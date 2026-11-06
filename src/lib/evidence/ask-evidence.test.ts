@@ -114,7 +114,7 @@ describe("askEvidencePack", () => {
   function gitWith(headFullSha: GitPort["headFullSha"]): GitPort {
     return {
       // An abbreviation's length depends on the clone, so the pack never uses it.
-      headSha: async () => "abcdef1",
+      headSha: async () => ({ ok: true, value: "abcdef1" }),
       headFullSha,
     } as Partial<GitPort> as GitPort;
   }

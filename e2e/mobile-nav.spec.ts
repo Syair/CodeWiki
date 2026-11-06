@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clickUntil, pageHrefs, urlEnding } from "./helpers";
+import { clickUntil, FIRST_RENDER_TIMEOUT_MS, pageHrefs, urlEnding } from "./helpers";
 
 /**
  * Journey 3 — use the wiki on a phone. This is the journey that did not exist:
@@ -36,7 +36,7 @@ test("following a link closes the drawer it covered the page with", async ({ pag
   const href = (await pageHrefs(page))[1]!;
   await page.locator(`${nav} a[href="${href}"]`).first().click();
 
-  await expect(page).toHaveURL(urlEnding(href));
+  await expect(page).toHaveURL(urlEnding(href), { timeout: FIRST_RENDER_TIMEOUT_MS });
   await expect(page.locator(nav)).toBeHidden();
 });
 

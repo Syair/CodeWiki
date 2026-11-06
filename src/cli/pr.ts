@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { isBranchName, runGit, systemGit, type GitPort, type GitRun } from "@/lib/git";
+import { formatCount } from "@/lib/format";
 import { toPosixPath } from "@/lib/util/path";
-import { openEvidencePlacement, type CloneFacts, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { ROUTING_MAP_FILE, WIKI_GITATTRIBUTES_FILE, WIKI_GITIGNORE_FILE } from "@/lib/wiki/layout";
-import { isPrAllowlisted, pageSlugOf } from "@/lib/wiki/pr-allowlist";
-import { checkRoutingMap, writeRoutingMap, type RoutingMapCheck } from "@/lib/wiki/routing-map";
-import { checkWikiDirHygiene, ensureWikiDirHygiene } from "@/lib/wiki/wiki-dir-hygiene";
+import { openEvidencePlacement, type CloneFacts, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
+import { ROUTING_MAP_FILE, WIKI_GITATTRIBUTES_FILE, WIKI_GITIGNORE_FILE } from "@/lib/wiki/store/layout";
+import { isPrAllowlisted, pageSlugOf } from "@/lib/wiki/store/pr-allowlist";
+import { checkRoutingMap, writeRoutingMap, type RoutingMapCheck } from "@/lib/wiki/store/routing-map";
+import { checkWikiDirHygiene, ensureWikiDirHygiene } from "@/lib/wiki/store/wiki-dir-hygiene";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { readSweepRecord, renderPrBody } from "./pr-body";
@@ -165,7 +167,7 @@ export async function prCommand(
     const tips = [facts.local?.tip, facts.tracking?.tip].filter(Boolean);
     if (facts.trunk === null || !tips.includes(headSha)) {
       return refuse(
-        `HEAD (${headSha.slice(0, 12)}) is not the tip of ${facts.trunk ?? "the trunk"}. ` +
+        `HEAD (${headSha.slice(0, LABEL_SHA_LENGTH)}) is not the tip of ${facts.trunk ?? "the trunk"}. ` +
           `Switch to ${facts.trunk ?? "the trunk"} and pull before opening a wiki PR.`,
       );
     }
@@ -245,7 +247,7 @@ export async function prCommand(
       "codewiki pr: the code clone's HEAD is not on its trunk, so the commit carries no CodeWiki-Anchor trailer.\n",
     );
   }
-  const branch = `codewiki/${topic}-${(anchor?.sha ?? headSha).slice(0, 12)}`;
+  const branch = `codewiki/${topic}-${(anchor?.sha ?? headSha).slice(0, LABEL_SHA_LENGTH)}`;
   if (!isBranchName(branch)) return refuse(`${branch} is not a usable branch name.`, EXIT.usage);
   const pages = stage.map((entry) => pageSlugOf(entry.path.slice(wikiPrefix.length))).filter((slug) => slug !== null);
   const subject = title?.trim() ?? defaultTitle(sweep, pages.length, anchor);
@@ -255,7 +257,7 @@ export async function prCommand(
   if (dryRun) {
     io.stdout(
       [
-        `Would commit ${plural(stage.length, "file")} in ${top} (${shape.kind}) on a new branch ${branch} ` +
+        `Would commit ${formatCount(stage.length, "file")} in ${top} (${shape.kind}) on a new branch ${branch} ` +
           `for a PR into ${base}:`,
         ...stage.map(
           (entry) =>
@@ -291,7 +293,7 @@ export async function prCommand(
     );
   }
   io.stdout(
-    `Committed ${plural(stage.length, "file")} on ${branch}` +
+    `Committed ${formatCount(stage.length, "file")} on ${branch}` +
       (rebuiltIndex ? " (index.json rebuilt first)" : "") +
       ".\n",
   );
@@ -349,12 +351,12 @@ async function anchorOf(
 }
 
 function defaultTitle(sweep: SweepReport | null, pages: number, anchor: Anchor | null): string {
-  const at = anchor ? ` at ${anchor.ref}@${anchor.sha.slice(0, 12)}` : "";
+  const at = anchor ? ` at ${anchor.ref}@${anchor.sha.slice(0, LABEL_SHA_LENGTH)}` : "";
   if (sweep?.run) {
     const updated = sweep.run.pages.filter((page) => page.status === "updated").length;
-    return `Refresh ${plural(updated, "CodeWiki Page")}${at}`;
+    return `Refresh ${formatCount(updated, "CodeWiki Page")}${at}`;
   }
-  return pages > 0 ? `Update ${plural(pages, "CodeWiki Page")}${at}` : `Update the CodeWiki wiki${at}`;
+  return pages > 0 ? `Update ${formatCount(pages, "CodeWiki Page")}${at}` : `Update the CodeWiki wiki${at}`;
 }
 
 /** The PR description without a sweep record: what changed, and the one check every wiki PR gets. */
@@ -363,7 +365,7 @@ function updateBody(stage: readonly StatusEntry[], wikiPrefix: string, anchor: A
   return [
     "## CodeWiki update",
     "",
-    ...(anchor ? [`Describes the code at \`${anchor.ref}@${anchor.sha.slice(0, 12)}\`.`, ""] : []),
+    ...(anchor ? [`Describes the code at \`${anchor.ref}@${anchor.sha.slice(0, LABEL_SHA_LENGTH)}\`.`, ""] : []),
     ...stage.map((entry) => `- \`${entry.path.slice(wikiPrefix.length)}\` (${verb(entry.xy)})`),
     "",
     "### Reviewer checklist",
@@ -434,10 +436,6 @@ function gitFailure(run: GitRun): string {
 
 function listed(paths: readonly string[]): string {
   return paths.length <= 5 ? paths.join(", ") : `${paths.slice(0, 5).join(", ")} and ${paths.length - 5} more`;
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /** Quote one argument for a POSIX shell line the user may paste. */

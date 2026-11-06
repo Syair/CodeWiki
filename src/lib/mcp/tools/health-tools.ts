@@ -5,9 +5,13 @@ import {
   checkDriftOp,
   coverageOp,
   type OpsPolicy,
-} from "@/lib/mcp/operations";
+} from "@/lib/wiki/operations/operations";
+import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
 import { addTool, guard, text } from "@/lib/mcp/tool-registration";
-import { UNATTENDED_NO_REWRITE, type McpAuthority } from "@/lib/mcp/authority";
+import { limitSchema } from "@/lib/wiki/operations/wiki-read-tools";
+import { PageRefSchema, RefStatusSchema } from "@/lib/wiki/operations/wire-schemas";
+import type { McpAuthority } from "@/lib/mcp/authority";
+import { UNATTENDED_NO_REWRITE } from "@/lib/wiki/operations/wiki-read-tools";
 
 /**
  * Register the health reads. `authority` only words the advice that would
@@ -40,28 +44,16 @@ export function registerHealthTools(
         "Read the guide: get_authoring_guide.",
       inputSchema: {
         concept: z.string().min(1).describe("The topic you intend to write about"),
-        limit: z.number().int().min(1).max(50).optional(),
+        limit: limitSchema,
         cwd: z.string().optional(),
       },
       outputSchema: {
         duplicate: z.boolean(),
-        page: z
-          .object({
-            id: z.string(),
-            slug: z.string(),
-            title: z.string(),
-            url: z.string(),
-          })
-          .optional(),
+        page: PageRefSchema.optional(),
         score: z.number().optional(),
         matches: z.array(
           z.object({
-            page: z.object({
-              id: z.string(),
-              slug: z.string(),
-              title: z.string(),
-              url: z.string(),
-            }),
+            page: PageRefSchema,
             score: z.number(),
           }),
         ),
@@ -69,7 +61,7 @@ export function registerHealthTools(
     },
     async ({ concept, limit, cwd: callCwd }) =>
       guard(async () => {
-        const result = await checkDedupOp(concept, callCwd, { limit });
+        const result = await checkDedupOp(await resolveAgentWikiTarget(callCwd), concept, { limit });
         const summary = result.duplicate
           ? `Duplicate of "${result.page.title}" (${result.page.url}) — ` +
             (direct
@@ -79,7 +71,7 @@ export function registerHealthTools(
           : `No duplicate — authoring a new page is appropriate.`;
         return {
           content: text(summary),
-          structuredContent: result as unknown as Record<string, unknown>,
+          structuredContent: result,
         };
       }),
   );
@@ -116,12 +108,7 @@ export function registerHealthTools(
         }),
         areas: z.array(
           z.object({
-            overview: z.object({
-              id: z.string(),
-              slug: z.string(),
-              title: z.string(),
-              url: z.string(),
-            }),
+            overview: PageRefSchema,
             documented: z.number(),
             mapped: z.number(),
             total: z.number(),
@@ -132,14 +119,7 @@ export function registerHealthTools(
             path: z.string(),
             tier: z.enum(["unmapped", "mapped"]),
             degree: z.number(),
-            area: z
-              .object({
-                id: z.string(),
-                slug: z.string(),
-                title: z.string(),
-                url: z.string(),
-              })
-              .nullable(),
+            area: PageRefSchema.nullable(),
           }),
         ),
         gapsTruncated: z.boolean(),
@@ -147,7 +127,7 @@ export function registerHealthTools(
     },
     async ({ limit, cwd: callCwd }) =>
       guard(async () => {
-        const report = await coverageOp(callCwd, policy);
+        const report = await coverageOp(await resolveAgentWikiTarget(callCwd), policy);
         const max = limit ?? 50;
         const gaps = report.gaps.slice(0, max);
         const { totals } = report;
@@ -214,14 +194,14 @@ export function registerHealthTools(
             id: z.string().nullable(),
             slug: z.string(),
             title: z.string(),
-            state: z.enum(["fresh", "stale", "broken", "unknown"]),
+            state: RefStatusSchema,
             refs: z.array(
               z.object({
                 kind: z.enum(["symbol", "lines", "file"]),
                 path: z.string(),
                 symbol: z.string().optional(),
                 lines: z.tuple([z.number(), z.number()]).optional(),
-                status: z.enum(["fresh", "stale", "broken", "unknown"]),
+                status: RefStatusSchema,
                 reason: z.string(),
                 notCompared: z
                   .object({
@@ -239,7 +219,7 @@ export function registerHealthTools(
     },
     async ({ paths, cwd: callCwd }) =>
       guard(async () => {
-        const result = await checkDriftOp(paths, callCwd);
+        const result = await checkDriftOp(await resolveAgentWikiTarget(callCwd), paths);
         const pages = result.pages.map((p) => ({
           id: p.id,
           slug: p.slug,
@@ -277,7 +257,4 @@ export function registerHealthTools(
         };
       }),
   );
-
-  // Mutating tools are omitted entirely in read-only mode so they never
-  // appear in tools/list.
 }

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import {
   packSearchIndex,
   type SearchEntry,
-} from "@/lib/wiki/search-payload";
+} from "@/lib/wiki/search/search-payload";
 import { CommandPalette } from "./command-palette";
 
 /**
@@ -98,5 +98,38 @@ describe("CommandPalette commands", () => {
       expect(screen.getByRole("button", { name: /Auth flow/ })).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: /Ask the wiki/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("CommandPalette index bounds", () => {
+  /** Serve an index the route marked truncated or complete. */
+  function serveIndex(truncated: boolean) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.startsWith("/api/search-index")) {
+          return Response.json({ index: packSearchIndex(ENTRIES), truncated });
+        }
+        return Response.json({ hits: [] });
+      }),
+    );
+  }
+
+  it("says so when the route shed part of the index", async () => {
+    serveIndex(true);
+    const user = userEvent.setup();
+    await openPalette(user);
+
+    expect(await screen.findByText(/index was truncated/i)).toBeInTheDocument();
+  });
+
+  it("says nothing about bounds for a complete index", async () => {
+    serveIndex(false);
+    const user = userEvent.setup();
+    await openPalette(user);
+
+    await screen.findByRole("button", { name: /Auth flow/ });
+    expect(screen.queryByText(/index was truncated/i)).not.toBeInTheDocument();
   });
 });

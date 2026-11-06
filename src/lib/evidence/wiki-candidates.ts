@@ -25,27 +25,16 @@
  */
 
 import { createHash } from "node:crypto";
-import { proseBlocks, proseSections } from "@/lib/wiki/body-search";
-import { foldCase } from "@/lib/wiki/text-fold";
-import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
+import { proseBlocks, proseSections } from "@/lib/wiki/search/body-search";
+import { extractCrossLinkIds } from "@/lib/wiki/store/crosslinks";
+import { foldCase } from "@/lib/util/text-fold";
+import { QUESTION_STOPWORDS, jaccard, textTerms, type TermPolicy } from "@/lib/util/text-match";
+import { loadWikiPages, type LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import type { EvidenceCandidate, EvidenceRetrieval, EvidenceSignals } from "./pack";
 
 export const WIKI_LEXICAL_STRATEGY = "wiki-lexical";
 /** Candidates the lexical retriever returns before selection. */
 export const DEFAULT_WIKI_CANDIDATE_CAP = 48;
-
-/**
- * Words that carry no intent in a code question. Short on purpose: a term
- * that is merely common is already discounted by its document frequency.
- */
-const STOP_WORDS = new Set(
-  (
-    "a an and are as at be by can do does for from has have how if in into is it its of on or " +
-    "that the this to was what when where which while who why will with would should could " +
-    "there their then than these those they them about any all each does did done not no " +
-    "codebase code"
-  ).split(" "),
-);
 
 /** One section of one Page: the unit of evidence. */
 export type WikiSection = {
@@ -65,24 +54,14 @@ export type WikiSection = {
   links: string[];
 };
 
-/** Fold and split on anything that is not a letter, digit or underscore. */
-function words(text: string): string[] {
-  return foldCase(text)
-    .split(/[^\p{L}\p{N}_]+/u)
-    .filter((word) => word.length > 1);
-}
+/** Words of two or more letters, digits or underscores, in any script, stemmed. */
+const LEXICAL_TERMS: TermPolicy = { split: "word", minLength: 2, stem: true };
+/** {@link LEXICAL_TERMS} without the words that carry no intent in a question. */
+const CONTENT_TERMS: TermPolicy = { ...LEXICAL_TERMS, stopwords: QUESTION_STOPWORDS };
 
-/** {@link words}, stemmed. */
+/** Every word of a text, stemmed. */
 export function lexicalTerms(text: string): string[] {
-  return words(text).map(stem);
-}
-
-/** A deliberately small plural/verb stemmer: enough to join "invocation(s)". */
-function stem(word: string): string {
-  if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
-  if (word.length > 4 && word.endsWith("es") && /(?:ss|x|ch|sh)es$/.test(word)) return word.slice(0, -2);
-  if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
-  return word;
+  return textTerms(text, LEXICAL_TERMS);
 }
 
 /**
@@ -91,9 +70,7 @@ function stem(word: string): string {
  * adjacent exactly when nothing but stop words separates them.
  */
 export function contentTerms(text: string): string[] {
-  return words(text)
-    .filter((word) => !STOP_WORDS.has(word))
-    .map(stem);
+  return textTerms(text, CONTENT_TERMS);
 }
 
 /** The question's distinct content terms, in first-occurrence order. */
@@ -126,7 +103,7 @@ export function pageSections(page: LoadedPage): WikiSection[] {
   ].sort();
   const { title, purpose } = page.frontmatter;
   const parentId = page.frontmatter.parent ?? null;
-  const links = crossLinkIds(page.body ?? "");
+  const links = extractCrossLinkIds(page.body ?? "").sort();
   return proseSections(proseBlocks(page.body ?? "")).map((section, index) => ({
     slug: page.slug,
     pageId: page.id,
@@ -142,25 +119,6 @@ export function pageSections(page: LoadedPage): WikiSection[] {
     parentId,
     links,
   }));
-}
-
-/** The target ids of a body's bound `<CrossLink id="…">` tags (ADR-0013). */
-export function crossLinkIds(body: string): string[] {
-  const ids = new Set<string>();
-  for (const tag of body.matchAll(/<CrossLink\b[^>]*?>/g)) {
-    const match = /\bid=(?:"([^"]+)"|'([^']+)'|\{\s*["']([^"']+)["']\s*\})/.exec(tag[0]);
-    const id = match ? (match[1] ?? match[2] ?? match[3]).trim() : "";
-    if (id) ids.add(id);
-  }
-  return [...ids].sort();
-}
-
-export function jaccard(a: readonly string[], b: readonly string[]): number {
-  if (!a.length || !b.length) return 0;
-  const left = new Set(a);
-  let shared = 0;
-  for (const item of new Set(b)) if (left.has(item)) shared += 1;
-  return shared / (left.size + new Set(b).size - shared);
 }
 
 function weightedCoverage(
@@ -248,7 +206,7 @@ export function scoreLexical(sections: readonly WikiSection[], question: string)
 }
 
 /** What every candidate built for one question shares. */
-export type CandidateContext = {
+type CandidateContext = {
   identifiers: readonly string[];
   /** The cited files proximity is measured against. */
   anchorPaths: readonly string[];

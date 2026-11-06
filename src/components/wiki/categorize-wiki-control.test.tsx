@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CategorizeRunSnapshot } from "@/lib/wiki/categorize-run-store";
+import type { CategorizeRunSnapshot } from "@/lib/wiki/categories/categorize-run-store";
 import { CategorizeWikiControl } from "./categorize-wiki-control";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -10,23 +10,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./agent-model-control", () => ({
   AgentModelBadge: ({ prefix }: { prefix: string }) => <span>{prefix} model</span>,
 }));
-vi.mock("./use-agents", () => ({
-  useAgents: () => ({
-    agents: [
-      {
-        id: "codex",
-        name: "Codex",
-        transport: "cli",
-        binary: "codex",
-        available: true,
-      },
-    ],
-    agentId: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ selection: { model: "gpt-5.6-sol", effort: "medium" } }),
+  };
+});
 
 const NOW = "2026-08-24T00:00:00.000Z";
 

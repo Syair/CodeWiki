@@ -22,55 +22,55 @@ references:
     body_hash: f7d5a6771c37c06a
     signature_hash: 1ff9bf857fc9d8e1
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: ensureRoles
     body_hash: 59c68e167d9ef730
     signature_hash: cb66b50b8901e5ab
   - kind: symbol
-    path: src/lib/wiki/category-service.ts
+    path: src/lib/wiki/categories/category-service.ts
     symbol: rebalanceCategories
     body_hash: d1ba89e2f41f03a4
     signature_hash: 8d3711601b870049
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: writeRoutingMap
     body_hash: 016a68fd6c5a53fb
     signature_hash: 15896cb96252c925
   - kind: symbol
-    path: src/lib/wiki/category-service.ts
+    path: src/lib/wiki/categories/category-service.ts
     symbol: categorizeTopLevelPages
     body_hash: 1379030e3e79442c
     signature_hash: 88fddebb6503b2a0
   - kind: symbol
-    path: src/lib/wiki/categories-rebalance.ts
+    path: src/lib/wiki/categories/categories-rebalance.ts
     symbol: matchCategories
     body_hash: c4573da7773f6f58
     signature_hash: 054262b9b591ed1e
   - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     symbol: runBatch
     body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
 capabilities:
-  - path: src/lib/wiki/category-service.ts
+  - path: src/lib/wiki/categories/category-service.ts
     symbol: rebalanceCategories
     purpose: rebalance the Category tier over every current top-level Page while preserving matching Category ids
     status: exported
     body_hash: d1ba89e2f41f03a4
     signature_hash: 8d3711601b870049
-  - path: src/lib/wiki/category-service.ts
+  - path: src/lib/wiki/categories/category-service.ts
     symbol: categorizeTopLevelPages
     purpose: seed Category pages by grouping the current top-level Pages
     status: exported
     body_hash: 1379030e3e79442c
     signature_hash: 88fddebb6503b2a0
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/store/routing-map.ts
     symbol: ensureRoles
     purpose: stamp explicit role:area on legacy overview pages that predate the role field
     status: exported
     body_hash: 59c68e167d9ef730
     signature_hash: cb66b50b8901e5ab
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/store/routing-map.ts
     symbol: writeRoutingMap
     purpose: rebuild and persist .codewiki/index.json from the pages currently on disk
     status: exported
@@ -108,13 +108,13 @@ The script is a thin CLI wrapper: it resolves an agent and a sha, then calls two
     <Citation path="src/lib/agents/index.ts" symbol="resolveAgent" /> resolves the first available configured coding agent, whether a local CLI or an enabled API transport — the grouping step needs one to draw the semantic clusters. `systemGit.headSha` verifies that the target directory has a HEAD commit before the write path can prepare Pages, whose publication step stamps `generated_at_sha`. Either missing preconditions abort the script before any file is touched.
   </Step>
   <Step number={2} title="Stamp explicit roles">
-    <Citation path="src/lib/wiki/routing-map.ts" symbol="ensureRoles" /> walks every page and, for any legacy `type: overview` page with no `role` field, writes `role: area`. Other page types keep the inferred `content` role; this migration makes the legacy Area axis explicit before grouping.
+    <Citation path="src/lib/wiki/store/routing-map.ts" symbol="ensureRoles" /> walks every page and, for any legacy `type: overview` page with no `role` field, writes `role: area`. Other page types keep the inferred `content` role; this migration makes the legacy Area axis explicit before grouping.
   </Step>
   <Step number={3} title="Rebalance the Category tier">
-    <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" /> does the actual grouping — see below. It rolls up every current Category-tier candidate — unfiled roots plus Pages already directly under a Category — matches the fresh grouping against any existing Category pages, and applies the result.
+    <Citation path="src/lib/wiki/categories/category-service.ts" symbol="rebalanceCategories" /> does the actual grouping — see below. It rolls up every current Category-tier candidate — unfiled roots plus Pages already directly under a Category — matches the fresh grouping against any existing Category pages, and applies the result.
   </Step>
   <Step number={4} title="Rebuild the routing map">
-    The script itself does not call <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" />. `ensureRoles` rebuilds `.codewiki/index.json` when it stamps legacy roles, and `rebalanceCategories` rebuilds it when an applied result creates, reuses, or dissolves Categories; a skipped result or an applied result with no structural changes does not trigger that service-level rebuild.
+    The script itself does not call <Citation path="src/lib/wiki/store/routing-map.ts" symbol="writeRoutingMap" />. `ensureRoles` rebuilds `.codewiki/index.json` when it stamps legacy roles, and `rebalanceCategories` rebuilds it when an applied result creates, reuses, or dissolves Categories; a skipped result or an applied result with no structural changes does not trigger that service-level rebuild.
   </Step>
 </StepList>
 
@@ -124,7 +124,7 @@ This changes parenting and mints/dissolves whole pages. The script prints a summ
 
 ## Why `rebalanceCategories`, specifically
 
-<Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" /> and its sibling <Citation path="src/lib/wiki/category-service.ts" symbol="categorizeTopLevelPages" /> share the rollup+apply core, but differ in reconciliation: `categorizeTopLevelPages` is the create-only seed primitive, while `rebalanceCategories` also matches the fresh top-level grouping against existing Category pages via <Citation path="src/lib/wiki/categories-rebalance.ts" symbol="matchCategories" />. A grouping that overlaps an existing Category's Page membership reuses that Category's id (title and intro refresh in place); a grouping that overlaps nothing creates a new Category; an existing Category nothing claims is dissolved (see <CrossLink id="01KX0BCKHTK190XXT58G5H045G" page="Dissolve" />).
+<Citation path="src/lib/wiki/categories/category-service.ts" symbol="rebalanceCategories" /> and its sibling <Citation path="src/lib/wiki/categories/category-service.ts" symbol="categorizeTopLevelPages" /> share the rollup+apply core, but differ in reconciliation: `categorizeTopLevelPages` is the create-only seed primitive, while `rebalanceCategories` also matches the fresh top-level grouping against existing Category pages via <Citation path="src/lib/wiki/categories/categories-rebalance.ts" symbol="matchCategories" />. A grouping that overlaps an existing Category's Page membership reuses that Category's id (title and intro refresh in place); a grouping that overlaps nothing creates a new Category; an existing Category nothing claims is dissolved (see <CrossLink id="01KX0BCKHTK190XXT58G5H045G" page="Dissolve" />).
 
 That reconciliation is exactly what makes `rebalanceCategories` the right primitive for both jobs the script does:
 
@@ -148,7 +148,7 @@ Result: `created.length === 5`, `reused === []`, `dissolved === []`.
 
 ## When a maintainer runs it, versus automatic triggers
 
-Only one trigger currently runs this machinery on its own: after a Round-1 Area-bootstrap batch finishes, <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> calls `rebalanceCategories` automatically after bootstrap batches or any batch that can introduce a root Page (best-effort — a failure or below-the-gate result is surfaced without corrupting the page batch). It reconciles the complete top-level Page set, not only freshly-generated Areas.
+Only one trigger currently runs this machinery on its own: after a Round-1 Area-bootstrap batch finishes, <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runBatch" /> calls `rebalanceCategories` automatically after bootstrap batches or any batch that can introduce a root Page (best-effort — a failure or below-the-gate result is surfaced without corrupting the page batch). It reconciles the complete top-level Page set, not only freshly-generated Areas.
 
 <Mermaid
   title="Automatic reconciliation vs. manual migration"

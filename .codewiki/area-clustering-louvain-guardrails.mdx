@@ -8,82 +8,82 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: partitionFiles
     body_hash: 51206bcd0def0cc5
     signature_hash: 28634c9f40de21ce
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: PartitionOptions
     body_hash: 48a08c1f8b40c88f
     signature_hash: 71a75c58ae10cf7a
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: mulberry32
     body_hash: aebf5bdd10df41f7
     signature_hash: dacebc2c1d03bfd2
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: splitCommunities
     body_hash: 972e2774ff6c0727
     signature_hash: d6b911c78c9729a5
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: cohesion
     body_hash: ada6f1737442f67c
     signature_hash: c5575187cecffb5f
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: deriveSplitSeed
     body_hash: 7f28b7b5b8cb8926
     signature_hash: 5a7574562930981c
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: induceSubgraph
     body_hash: b89f12e7ae137121
     signature_hash: 0cf87ebbc86119ea
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: mergeTiny
     body_hash: 26beef0796ca3a01
     signature_hash: af08baea6f662f28
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: capCount
     body_hash: ec4ddc4398d008bc
     signature_hash: 1a40edfffc7e5825
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: connectingWeights
     body_hash: 59bae0d9ba0131bd
     signature_hash: b335a1d4aaf311a5
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: Area
     body_hash: 0c5319eb1cd7635d
     signature_hash: a212239ab51a4c89
   - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
+    path: src/lib/code/graph/imports.ts
     symbol: ImportEdge
     body_hash: 7f8f3034e194e66c
     signature_hash: 88d5b838c0ed41c1
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     symbol: computeAreas
     body_hash: 63937a4f452f0c09
     signature_hash: 68d1dc4cd621ffb3
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     symbol: writeClustersArtifact
     body_hash: 3025a335c3d13e79
     signature_hash: 701c4dc17af003b1
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     symbol: ClusterArtifact
     body_hash: 9290e059e03a33f0
     signature_hash: 5d91f5f86b087826
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-outline.ts
+    path: src/lib/wiki/planning/area-outline.ts
     symbol: bootstrapCodeGraph
     body_hash: 8d714e0aca11aa58
     signature_hash: 02b03d6aa6aafd82
@@ -94,7 +94,7 @@ parent: 01KWBCVHEZAJFWGD4V9XQKK929
 
 The **Area partition** is where a repo's files get carved into the handful of top-level "Areas" that become wiki forest roots. **`partitionFiles`** takes the full file set plus the weighted import edges, runs **Louvain** community detection over an undirected graph, then pushes the raw communities through three guardrails — **split → merge-tiny → cap** — before anyone names them. The whole pass is seeded, so the same commit always yields the same Areas. Crucially, the partition is *authoritative*: the naming agent downstream only titles communities, it never re-draws their boundaries (ADR-0022).
 
-<Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="partitionFiles" />
+<Citation path="src/lib/code/graph/cluster.ts" symbol="partitionFiles" />
 
 ## The pipeline at a glance
 
@@ -109,7 +109,7 @@ The **Area partition** is where a repo's files get carved into the handful of to
 
 The ordering is deliberate and documented in the module header: **split runs first** so the two merge guardrails still get the final say on Area count. If split ran last it could blow past `maxAreas`; running it first means `capCount` always bounds the result. Defaults live on **`PartitionOptions`** — `minClusterSize: 3`, `maxAreas: defaultMaxAreas(nodes.length)`, `resolution: 1`, `oversizeFraction: 0.25`, `minSplitSize: 10`, `minCohesion: 0.15`, `minCohesionSize: 5`, `seed: 0x5eed`.
 
-<Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="PartitionOptions" />
+<Citation path="src/lib/code/graph/cluster.ts" symbol="PartitionOptions" />
 
 ## Step 1 — building the weighted graph
 
@@ -125,7 +125,7 @@ The graph never sees test, config, generated, or vendored files — those are st
 
 Community detection is `graphology-communities-louvain`, but with one twist: Louvain is randomized, so it is handed a deterministic RNG.
 
-<CodeEmbed path="src/lib/wiki/code-graph/cluster.ts" symbol="mulberry32">{`function mulberry32(seed: number): () => number {
+<CodeEmbed path="src/lib/code/graph/cluster.ts" symbol="mulberry32">{`function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a |= 0;
@@ -147,11 +147,11 @@ This is the subtle guardrail. Louvain can hand back one community that swallows 
 
 The idea is borrowed from graphify's `cluster.py` / `analyze.py` (MIT — Copyright © 2026 Safi Shamsi), but done natively with the seeded `louvain()` rather than porting code (ADR-0024).
 
-<Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="splitCommunities" />
+<Citation path="src/lib/code/graph/cluster.ts" symbol="splitCommunities" />
 
 ### Cohesion is structural, not weighted
 
-<CodeEmbed path="src/lib/wiki/code-graph/cluster.ts" symbol="cohesion">{`export function cohesion(graph: Graph, files: readonly string[]): number {
+<CodeEmbed path="src/lib/code/graph/cluster.ts" symbol="cohesion">{`export function cohesion(graph: Graph, files: readonly string[]): number {
   const n = files.length;
   if (n < 2) return 1;
   const inside = new Set(files);
@@ -173,7 +173,7 @@ The idea is borrowed from graphify's `cluster.py` / `analyze.py` (MIT — Copyri
 
 Each recursive re-partition needs its own RNG — but still deterministic. **`deriveSplitSeed`** folds the base seed together with the community's **sorted** member list using an FNV-style hash:
 
-<CodeEmbed path="src/lib/wiki/code-graph/cluster.ts" symbol="deriveSplitSeed">{`function deriveSplitSeed(base: number, members: readonly string[]): number {
+<CodeEmbed path="src/lib/code/graph/cluster.ts" symbol="deriveSplitSeed">{`function deriveSplitSeed(base: number, members: readonly string[]): number {
   let h = (base ^ 0x9e3779b9) >>> 0;
   for (const f of [...members].sort()) {
     for (let i = 0; i < f.length; i++) h = Math.imul(h ^ f.charCodeAt(i), 0x01000193) >>> 0;
@@ -213,18 +213,18 @@ After split produces a clean set of communities, two merge passes bound the fina
 <Tab id="merge-tiny" label="mergeTiny">
 Communities smaller than `minClusterSize` (default 3) are folded into their **strongest-connected neighbour** (most summed edge weight), falling back to the largest other community when there are no connecting edges. It loops until no tiny community remains, restarting the scan after each merge since the map mutates.
 
-<Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="mergeTiny" />
+<Citation path="src/lib/code/graph/cluster.ts" symbol="mergeTiny" />
 </Tab>
 <Tab id="cap" label="capCount">
 While more than `maxAreas` (whose default is derived from the file count by `defaultMaxAreas`) communities exist, the **single smallest** is repeatedly merged into its strongest neighbour (same fallback). This is the hard ceiling on how many Areas a wiki can have.
 
-<Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="capCount" />
+<Citation path="src/lib/code/graph/cluster.ts" symbol="capCount" />
 </Tab>
 </Tabs>
 
 Finally `partitionFiles` sorts each community's files, then sorts communities **largest-first** (ties broken by first filename) and assigns stable `Area` ids 0, 1, 2…. Same input → same ids, every run.
 
-<Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="Area" />
+<Citation path="src/lib/code/graph/cluster.ts" symbol="Area" />
 
 ## Why "authoritative" matters
 
@@ -238,12 +238,12 @@ The partition is the source of truth for Area membership, and nothing downstream
 
 In **`bootstrapCodeGraph`**, a non-empty in-memory `Area[]` is persisted and then fed to the naming agent, whose only job is to title each community; an empty result returns a `no-resolvable-imports` error before persistence or naming. The agent may *propose merges* as a reviewable suggestion, but it cannot repartition — the file-to-Area mapping is fixed by the algorithm above. See <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> for the naming stage that consumes this partition.
 
-<Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" />
+<Citation path="src/lib/wiki/planning/area-outline.ts" symbol="bootstrapCodeGraph" />
 
 ### `.clusters.json` is for audit, not for Area Planning
 
 **`writeClustersArtifact`** persists the partition as `.codewiki/.clusters.json` — a versioned `ClusterArtifact` carrying `generatedAt`, `fileCount`, and the `areas`. This exists so a human (or a future re-clustering pass) can inspect exactly which files landed in which Area. Upstream, **`computeAreas`** builds the import edges once and mines the same graph for god-nodes and import cycles alongside the partition.
 
-<Citation path="src/lib/wiki/code-graph/build.ts" symbol="writeClustersArtifact" />
+<Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="writeClustersArtifact" />
 
-Area-scoped Planning does not read this artifact. The Planning Module loads the current Area overview and recovers its file set from the Page's own References via `areaFilesFromReferences` in `src/lib/wiki/area-files.ts`. The artifact and the live Page cannot silently diverge because Planning scope comes from the Page that is actually on disk.
+Area-scoped Planning does not read this artifact. The Planning Module loads the current Area overview and recovers its file set from the Page's own References via `areaFilesFromReferences` in `src/lib/wiki/planning/area-files.ts`. The artifact and the live Page cannot silently diverge because Planning scope comes from the Page that is actually on disk.

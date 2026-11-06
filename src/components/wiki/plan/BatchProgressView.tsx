@@ -14,17 +14,13 @@ import {
   Terminal,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_LABEL } from "../vocab";
-import { pageFileLabel } from "@/lib/wiki/page-location";
-import type {
-  OutlineStateSnapshot,
-  BatchPageState,
-  BatchPageStatus,
-} from "./types";
+import { pageFileLabel } from "@/lib/wiki/store/page-location";
+import { slugPageUrl } from "@/lib/wiki/page/page-url";
 import { TokenUsageBadge } from "./TokenUsageBadge";
 import { RunModelBadge } from "./RunModelBadge";
-import type { Agent } from "../use-agents";
+import type { BatchPageState, BatchPageStatus, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 const STATUS_LABEL: Record<BatchPageStatus, string> = {
   queued: "Queued",
@@ -45,7 +41,8 @@ function StatusIcon({ status }: { status: BatchPageStatus }) {
 
 type Props = {
   state: OutlineStateSnapshot;
-  agent: Agent | null;
+  /** The Page writing Agent can run, so a failed Page may be retried. */
+  canRun: boolean;
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
   onStartOver?: () => Promise<void>;
@@ -55,7 +52,7 @@ type Props = {
 
 export function BatchProgressView({
   state,
-  agent,
+  canRun,
   onCancel,
   onRetry,
   onStartOver,
@@ -94,7 +91,7 @@ export function BatchProgressView({
     router.refresh();
     if (slug) {
       const page = state.batch.find((candidate) => candidate.slug === slug);
-      router.push(page?.url ?? `/wiki/${slug}`);
+      router.push(page?.url ?? slugPageUrl(slug));
     } else {
       router.push("/");
     }
@@ -102,7 +99,6 @@ export function BatchProgressView({
 
   return (
     <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
-      {/* Progress strip */}
       <div className="flex items-center gap-4 border-b border-border bg-muted/20 px-6 py-2.5">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {isComplete
@@ -198,14 +194,12 @@ export function BatchProgressView({
       {isComplete && state.categoryError && (
         <UnshelvedNotice
           reason={state.categoryError}
-          canRetry={Boolean(agent && onRetryCategorize)}
+          canRetry={canRun && Boolean(onRetryCategorize)}
           onRetry={onRetryCategorize}
         />
       )}
 
-      {/* Two-pane body */}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        {/* Left list */}
         <div className="w-96 shrink-0 overflow-y-auto border-r border-border bg-muted/5 px-3 py-3">
           <ul className="space-y-0.5">
             {state.batch.map((p) => (
@@ -255,12 +249,11 @@ export function BatchProgressView({
           </ul>
         </div>
 
-        {/* Right detail */}
         <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden">
           {focused && (
             <FocusedPanel
               page={focused}
-              agent={agent}
+              canRun={canRun}
               onRetry={onRetry}
             />
           )}
@@ -336,11 +329,11 @@ function UnshelvedNotice({
 
 function FocusedPanel({
   page,
-  agent,
+  canRun,
   onRetry,
 }: {
   page: BatchPageState;
-  agent: Agent | null;
+  canRun: boolean;
   onRetry: (pageId: string) => Promise<void>;
 }) {
   const router = useRouter();
@@ -360,7 +353,7 @@ function FocusedPanel({
   };
 
   const handleRetry = async () => {
-    if (retrying || !agent) return;
+    if (retrying || !canRun) return;
     setRetrying(true);
     try {
       await onRetry(page.id);
@@ -419,7 +412,7 @@ function FocusedPanel({
             </p>
             <button
               onClick={handleRetry}
-              disabled={retrying || !agent}
+              disabled={retrying || !canRun}
               className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {retrying ? (

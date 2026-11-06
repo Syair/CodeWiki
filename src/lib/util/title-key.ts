@@ -1,9 +1,8 @@
 /**
  * Title normalization for identity keys, in one place with its policies named.
  *
- * Four hand-written variants had accumulated across Planning, and the
- * differences between them are *not* interchangeable — two of them feed keys
- * that outlive the process:
+ * The policies are *not* interchangeable — two of them feed keys that outlive
+ * the process:
  *
  *   - {@link normalizeTitleKey} keys a Planning decision in the machine-local
  *     registry and a Proposal queue backlog id under `.cache`. Its exact

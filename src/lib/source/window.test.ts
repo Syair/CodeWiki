@@ -14,7 +14,7 @@ import {
   type ReadCappedSourceFileResult,
   type SourceWindow,
 } from "./window";
-import type { Reference } from "@/lib/wiki/schema";
+import type { Reference } from "@/lib/wiki/page/schema";
 import { scratchDir } from "@/test/scratch-dir";
 
 /** Unwrap an ok result or fail the test with the error. */
@@ -144,6 +144,14 @@ describe("openSourceWindow", () => {
     it("rejects disallowed extensions before reading", async () => {
       const r = await openSourceWindow({ path: "secrets.pem" }, { cwd: dir });
       expect(r).toMatchObject({ ok: false, code: "extension-not-allowed" });
+    });
+
+    it("opens the module-format TypeScript files drift parses and a Page can cite", async () => {
+      for (const name of ["esm.mts", "cjs.cts"]) {
+        await writeFile(join(dir, name), `export const ${name.slice(0, 3)} = 1;`, "utf8");
+        const w = win(await openSourceWindow({ path: name }, { cwd: dir }));
+        expect(w.body).toContain("export const");
+      }
     });
 
     it("maps ENOENT to not-found", async () => {

@@ -6,214 +6,203 @@
  *   POST {op:"apply", merges, reparents} → apply the approved ops and advance
  *          the marker.
  *   POST {op:"mark-consolidated"} → dismiss: advance the marker without applying.
+ *   POST {op:"judge"} → an Agent's (or the decision provider's) verdicts.
+ *   POST {op:"refresh-areas-preview" | "refresh-areas-apply"} → Refresh Areas.
  *
- * Detection/apply engines stay pure/unit-tested in `consolidate*.ts`; this
- * route is the thin HTTP + marker layer. Applies are NOT auto-committed to git
- * — the user (or their agent) commits, keeping "git is the undo" explicit.
+ * Detection/apply engines stay pure/unit-tested in `consolidate*.ts`, and the
+ * marker each write advances is the operations' (`consolidation-ops.ts`); this
+ * route parses, calls, and answers. Applies are NOT auto-committed to git —
+ * the user (or their agent) commits, keeping "git is the undo" explicit.
  */
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { markConsolidated } from "@/lib/projects/registry";
-import {
-  loadOrBuildRoutingMap,
-  loadOrBuildRoutingMapReadOnly,
-} from "@/lib/wiki/routing-map";
+import { readConsolidationMarker } from "@/lib/wiki/consolidation/consolidation-marker";
+import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/store/routing-map";
 import {
   proposeConsolidation,
   consolidationStatus,
   enrichProposal,
-} from "@/lib/wiki/consolidate";
+} from "@/lib/wiki/consolidation/consolidate";
 import {
-  applyConsolidation,
-  type MergeOp,
-  type ReparentOp,
-} from "@/lib/wiki/consolidate-apply";
-import { reviewConsolidation } from "@/lib/wiki/consolidate-decisions";
-import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
+  consolidationReviewStatus,
+  reviewConsolidation,
+} from "@/lib/wiki/consolidation/consolidate-decisions";
 import { readDecisionSettings } from "@/lib/decisions/store";
-import { getProviderCredentialStatus } from "@/lib/agents/credentials";
-import { judgeConsolidation } from "@/lib/wiki/consolidate-judge";
-import {
-  handle,
-  HttpError,
-  jsonError,
-  parseJson,
-  requireAgent,
-  requireProjectTarget,
-} from "@/app/api/http";
-import type { AreaRefreshStrategy } from "@/lib/wiki/refresh-areas";
+import { judgeConsolidation } from "@/lib/wiki/consolidation/consolidate-judge";
 import {
   previewAreaRefresh,
   type NamedNewArea,
-} from "@/lib/wiki/refresh-areas-service";
-import { commitAreaRefresh } from "@/lib/wiki/refresh-areas-apply";
+} from "@/lib/wiki/consolidation/refresh-areas-service";
+import { AREA_REFRESH_STRATEGIES } from "@/lib/wiki/consolidation/refresh-areas";
+import type { Same } from "@/lib/wiki/operations/wire-schemas";
+import {
+  applyConsolidationOp,
+  commitAreaRefreshOp,
+  markConsolidatedOp,
+} from "@/lib/wiki/operations/consolidation-ops";
+import type {
+  AreaRefreshApplyResult,
+  AreaRefreshPreviewResult,
+  ConsolidationApplyResult,
+  ConsolidationJudgeResult,
+  ConsolidationView,
+  MarkConsolidatedResult,
+} from "@/lib/wiki/consolidation/consolidate-wire";
+import { handle, HttpError, parseBody } from "@/app/api/http-errors";
+import {
+  DefaultAgentSelectionFields,
+  requireProjectTarget,
+} from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const { wikiDir, project } = await resolveAppWikiTarget();
-  // Read-only seam, not load-or-build: a safe method must not `mkdir` a
-  // `.codewiki/` into a repo whose wiki was never generated just because
-  // someone opened the Consolidate tab. Going through the named seam also
-  // fingerprint-checks the persisted map, so an out-of-date index.json is
-  // rebuilt in memory rather than served because the file happens to exist.
-  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
-  const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
-  const proposal = enrichProposal(proposeConsolidation(map), map);
-  const settings = await readDecisionSettings();
-  const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
-  const mode = settings.tasks.consolidation;
-  const available = mode !== "off" && (await getProviderCredentialStatus(provider.id)).configured;
-  return NextResponse.json({ status, proposal, decisionReview: { enabled: mode !== "off", mode: mode === "off" ? "shadow" : mode, available } });
+  return handle(async () => {
+    const { cwd, wikiDir } = await requireProjectTarget();
+    // Read-only seam, not load-or-build: a safe method must not `mkdir` a
+    // `.codewiki/` into a repo whose wiki was never generated just because
+    // someone opened the Consolidate tab. Going through the named seam also
+    // fingerprint-checks the persisted map, so an out-of-date index.json is
+    // rebuilt in memory rather than served because the file happens to exist.
+    const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+    const marker = await readConsolidationMarker(cwd);
+    const status = consolidationStatus(map, marker?.pageCount ?? null);
+    const proposal = enrichProposal(proposeConsolidation(map), map);
+    const decisionReview = await consolidationReviewStatus(await readDecisionSettings());
+    return NextResponse.json({ status, proposal, decisionReview } satisfies ConsolidationView);
+  });
 }
 
-type Body =
-  | { op: "mark-consolidated" }
-  | { op: "apply"; merges?: MergeOp[]; reparents?: ReparentOp[] }
-  | { op: "judge"; agentId: string; model?: string; effort?: string }
-  | {
-      op: "refresh-areas-preview";
-      strategy: AreaRefreshStrategy;
-      agentId?: string;
-      model?: string;
-      effort?: string;
-    }
-  | {
-      op: "refresh-areas-apply";
-      strategy: AreaRefreshStrategy;
-      token: string;
-      names: NamedNewArea[];
-      selectedAssignments?: string[];
-      selectedNewAreas?: string[];
-    };
-
-const RefreshStrategySchema = z.enum(["assign", "recluster"]);
+const RefreshStrategySchema = z.enum(AREA_REFRESH_STRATEGIES);
 const NamedNewAreaSchema = z.object({
   key: z.string().min(1),
   title: z.string().min(1).max(80),
   purpose: z.string().min(1),
   files: z.array(z.string().min(1)),
 });
+true satisfies Same<z.infer<typeof NamedNewAreaSchema>, NamedNewArea>;
+
+const BodySchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("mark-consolidated") }),
+  z.object({
+    op: z.literal("apply"),
+    merges: z.array(z.object({ keep: z.string().min(1), dissolve: z.string().min(1) })).default([]),
+    reparents: z.array(z.object({ page: z.string().min(1), newParent: z.string().min(1) })).default([]),
+  }),
+  z.object({ op: z.literal("judge"), ...DefaultAgentSelectionFields }),
+  z.object({
+    op: z.literal("refresh-areas-preview"),
+    strategy: RefreshStrategySchema,
+    // Optional: boundaries are mechanical, and an Agent only names a new Area.
+    ...DefaultAgentSelectionFields,
+  }),
+  z.object({
+    op: z.literal("refresh-areas-apply"),
+    strategy: RefreshStrategySchema,
+    token: z.string().min(1),
+    names: z.array(NamedNewAreaSchema),
+    selectedAssignments: z.array(z.string()).optional(),
+    selectedNewAreas: z.array(z.string()).optional(),
+  }),
+]);
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<Body>(req);
-    if (typeof body !== "object" || body === null || !("op" in body)) {
-      throw new HttpError(400, 'Expected { op: "apply" | "mark-consolidated" }');
-    }
-    const { wikiDir, project } = await requireProjectTarget();
+    const body = await parseBody(req, BodySchema);
+    const target = await requireProjectTarget();
+    const { cwd, wikiDir } = target;
 
-    if (body.op === "mark-consolidated") {
-      const map = await loadOrBuildRoutingMap(wikiDir);
-      const updated = await markConsolidated(project.path, map.pages.length);
-      return NextResponse.json({
-        ok: true,
-        baseline: updated.lastConsolidatedPageCount,
-        lastConsolidatedAt: updated.lastConsolidatedAt,
-      });
-    }
+    switch (body.op) {
+      case "mark-consolidated": {
+        const marker = await markConsolidatedOp(target);
+        return NextResponse.json({
+          ok: true,
+          baseline: marker.pageCount,
+          lastConsolidatedAt: marker.at,
+        } satisfies MarkConsolidatedResult);
+      }
 
-    if (body.op === "apply") {
-      // The ordering invariant (merges before reparents) and partial-failure
-      // accounting live in the domain (applyConsolidation), not this handler.
-      const results = await applyConsolidation(
-        wikiDir,
-        { merges: body.merges ?? [], reparents: body.reparents ?? [] },
-        { cwd: project.path },
-      );
-      const map = await loadOrBuildRoutingMap(wikiDir);
-      const updated = await markConsolidated(project.path, map.pages.length);
-      return NextResponse.json({
-        ok: results.failed.length === 0,
-        results,
-        baseline: updated.lastConsolidatedPageCount,
-      });
-    }
-
-    if (body.op === "judge") {
-      // Recompute from the live map rather than trusting a browser-supplied
-      // proposal (the refresh-areas principle: a proposal is a view over live
-      // state). Verdicts carry the *move* they judged — subject and
-      // destination — so the client joins them to whatever rows it is showing
-      // and a candidate the recompute changed stays unjudged. Keyed on the
-      // subject alone this silently mis-joined: a verdict about "file P under
-      // X" landed on a row proposing "file P under Y".
-      const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
-      const proposal = enrichProposal(proposeConsolidation(map), map);
-      const outcome = await reviewConsolidation({
-        proposal,
-        signal: req.signal,
-        fallback: async () => judgeConsolidation({
-          proposal,
-          agent: await requireAgent(body.agentId, body.model, body.effort),
-          cwd: project.path,
-          signal: req.signal,
-        }),
-      });
-      if (!outcome.ok) throw new HttpError(502, outcome.error);
-      return NextResponse.json({ ok: true, verdicts: outcome.verdicts, decision: outcome.decision });
-    }
-
-    if (body.op === "refresh-areas-preview") {
-      const strategy = RefreshStrategySchema.parse(body.strategy);
-      const agent = body.agentId
-        ? await requireAgent(body.agentId, body.model, body.effort)
-        : undefined;
-      try {
-        const preview = await previewAreaRefresh({
-          target: { cwd: project.path, wikiDir },
-          strategy,
-          agent,
-        });
-        return NextResponse.json({ ok: true, preview });
-      } catch (error) {
-        throw new HttpError(
-          409,
-          error instanceof Error ? error.message : String(error),
+      case "apply": {
+        const { results, marker } = await applyConsolidationOp(
+          target,
+          { merges: body.merges, reparents: body.reparents },
+          // The person who reviewed and chose these ops (ADR-0059).
+          "human",
         );
+        return NextResponse.json({
+          ok: results.failed.length === 0,
+          results,
+          baseline: marker.pageCount,
+        } satisfies ConsolidationApplyResult);
+      }
+
+      case "judge": {
+        // Recompute from the live map rather than trusting a browser-supplied
+        // proposal (the refresh-areas principle: a proposal is a view over live
+        // state). Verdicts carry the *move* they judged — subject and
+        // destination — so the client joins them to whatever rows it is showing
+        // and a candidate the recompute changed stays unjudged. Keyed on the
+        // subject alone this silently mis-joined: a verdict about "file P under
+        // X" landed on a row proposing "file P under Y".
+        const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+        const proposal = enrichProposal(proposeConsolidation(map), map);
+        const outcome = await reviewConsolidation({
+          proposal,
+          signal: req.signal,
+          fallback: async () => judgeConsolidation({
+            proposal,
+            agent: await requireProjectAgent(target, body),
+            cwd,
+            signal: req.signal,
+          }),
+        });
+        if (!outcome.ok) throw new HttpError(502, outcome.error);
+        return NextResponse.json({
+          ok: true,
+          verdicts: outcome.verdicts,
+          decision: outcome.decision,
+        } satisfies ConsolidationJudgeResult);
+      }
+
+      case "refresh-areas-preview": {
+        // A preview that cannot be named is the preview's own refusal; any
+        // other failure is a fault, answered as one.
+        const preview = await previewAreaRefresh({
+          target: { cwd, wikiDir },
+          strategy: body.strategy,
+          agent: body.agentId ? await requireProjectAgent(target, body) : undefined,
+        });
+        return NextResponse.json({ ok: true, preview } satisfies AreaRefreshPreviewResult);
+      }
+
+      case "refresh-areas-apply": {
+        // Name validation, the live-source recheck against the reviewed token,
+        // the write, the Coverage it produces and the marker are all one
+        // operation (COD-173); its refusals carry their own status.
+        const committed = await commitAreaRefreshOp(target, {
+          strategy: body.strategy,
+          token: body.token,
+          names: body.names,
+          selectedAssignments: body.selectedAssignments,
+          selectedNewAreas: body.selectedNewAreas,
+          // The person who reviewed this proposal in the web app (ADR-0059).
+          authority: "human",
+        });
+        return NextResponse.json({
+          ok: true,
+          result: {
+            ...committed.applied,
+            beforeUnmapped: committed.beforeUnmapped,
+            afterUnmapped: committed.afterUnmapped,
+            coverage: committed.coverage,
+            areas: committed.areas,
+          },
+          baseline: committed.marker.pageCount,
+        } satisfies AreaRefreshApplyResult);
       }
     }
-
-    if (body.op === "refresh-areas-apply") {
-      // Name validation, the live-source recheck against the reviewed token,
-      // the write, and the Coverage it produces are all one operation
-      // (COD-173); this maps its outcomes onto status codes.
-      const committed = await commitAreaRefresh({
-        cwd: project.path,
-        wikiDir,
-        strategy: RefreshStrategySchema.parse(body.strategy),
-        token: body.token,
-        names: z.array(NamedNewAreaSchema).parse(body.names),
-        selectedAssignments: body.selectedAssignments,
-        selectedNewAreas: body.selectedNewAreas,
-      });
-      if (!committed.ok) {
-        // A stale proposal and a refused Page both wrote nothing, and each
-        // message says what to do next.
-        throw committed.reason === "invalid-names"
-          ? new HttpError(400, committed.issues.join("; "))
-          : new HttpError(409, committed.message);
-      }
-      const updated = await markConsolidated(project.path, committed.pageCount);
-      return NextResponse.json({
-        ok: true,
-        result: {
-          ...committed.applied,
-          beforeUnmapped: committed.beforeUnmapped,
-          afterUnmapped: committed.afterUnmapped,
-          coverage: committed.coverage,
-          areas: committed.areas,
-        },
-        baseline: updated.lastConsolidatedPageCount,
-      });
-    }
-
-    return jsonError(
-      'Expected { op: "apply" | "mark-consolidated" | "refresh-areas-preview" | "refresh-areas-apply" }',
-      400,
-    );
   });
 }

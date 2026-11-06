@@ -1,13 +1,11 @@
 /**
  * The **Drift** rule (ADR-0002), as one pure total function.
  *
- * Drift classification used to live inside a 127-line orchestrator in
- * `check.ts` that mixed git, file I/O, and tree-sitter — so testing one
- * classification case meant spinning up a git repo, files, and a real parser.
- * COD-45 lifts the rule out: `check.ts` performs the effects and hands a fully
- * resolved {@link Probe} to {@link classifyReference}, which decides the status
- * with no I/O. The classifier owns *every* status — all four broken cases
- * included — which is the locality win; the orchestrator is left as I/O wiring.
+ * Kept apart from `check.ts` (COD-45) so one classification case can be tested
+ * without a git repo, files, or a real parser: `check.ts` performs the effects
+ * and hands a fully resolved {@link Probe} to {@link classifyReference}, which
+ * decides the status with no I/O. The classifier owns *every* status — all four
+ * broken cases included; the orchestrator is I/O wiring.
  *
  * Pure, total, synchronous: same `(ref, probe)` in ⇒ same `RefDrift` out.
  */
@@ -15,13 +13,13 @@
 // Type-only, deliberately: this module is imported by the drift dashboard, a
 // Client Component, and a value import from `schema` would pull zod into the
 // browser bundle for the sake of one lookup table.
-import type { Reference, Role } from "@/lib/wiki/schema";
-import { contentHash } from "./hash";
-// From `./symbol`, not `./treesitter`: the classifier is reached from the drift
+import type { Reference, Role } from "@/lib/wiki/page/schema";
+import { contentHash } from "@/lib/code/hash";
+// From `code/symbol`, not `code/treesitter`: the classifier is reached from the drift
 // dashboard, a Client Component, and importing the loader here pulls the
 // `web-tree-sitter` WASM runtime — and its `fs/promises` — into the browser
 // bundle, which fails the production build.
-import { symbolAmbiguityGuidance, type ResolvedSymbol } from "./symbol";
+import { symbolAmbiguityGuidance, type ResolvedSymbol } from "@/lib/code/symbol";
 
 export type RefStatus = "fresh" | "stale" | "broken" | "unknown";
 
@@ -123,12 +121,11 @@ export function notComparedReason(notCompared: NotCompared): string {
  * Decide one reference's drift status from its probe. Pure and total.
  *
  * Order matters, and the order is: captured hashes decide, git only fills in
- * for a reference that has none. The git shortcut used to run first and answer
+ * for a reference that has none. Run first, the git shortcut would answer
  * `fresh` on `fileChanged === false` outright — but `git diff` cannot see an
  * untracked or ignored path, so it reports every such file as unchanged
- * forever and the shortcut turned a rewritten file into a green badge with the
- * captured hash never consulted. It now only short-circuits a reference with
- * no hash, which is the one case where git genuinely is the best evidence we
+ * forever, turning a rewritten file into a green badge with the captured hash
+ * never consulted. So it only short-circuits a reference with no hash, which is the one case where git genuinely is the best evidence we
  * have (ADR-0002: git is an optimization, never the source of truth).
  */
 export function classifyReference(ref: Reference, probe: Probe): RefDrift {
@@ -319,10 +316,10 @@ const COARSE_BY_ROLE: Record<Role, boolean> = {
  * perpetually amber. Structural breakage (`broken` — a cited file or symbol is
  * gone) always counts, at every Role.
  *
- * The Role is required and the policy is derived, never passed: before COD-167
- * this took a `coarse` boolean that four of seven call sites silently omitted,
- * so the reader and the drift dashboard reported different states for the same
- * Area Page. A caller can no longer express that disagreement.
+ * The Role is required and the policy is derived, never passed: a `coarse`
+ * flag can be silently omitted by a call site, and then the reader and the
+ * drift dashboard report different states for the same Area Page (the
+ * pre-COD-167 bug). A caller cannot express that disagreement.
  */
 export function rollUpPageState(
   refs: readonly { status: RefStatus }[],

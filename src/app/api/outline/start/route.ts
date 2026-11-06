@@ -1,24 +1,13 @@
-import { startPlanning } from "@/lib/wiki/planning-ops";
-import type { PlanningIntent } from "@/lib/wiki/outline-state";
-import { handle, HttpError, parseJson, requireProjectTarget } from "@/app/api/http";
-import { opResponse } from "../respond";
 import { z } from "zod";
+import { startPlanning } from "@/lib/wiki/planning/planning-ops";
+import type { PlanningIntent } from "@/lib/wiki/page/page-url";
+import type { Same } from "@/lib/wiki/operations/wire-schemas";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { AgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
+import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-type Body = {
-  agentId: string;
-  /** Optional `--model` selection for the agent CLI (validated server-side). */
-  model?: string;
-  /** Optional model-specific effort selection (validated server-side). */
-  effort?: string;
-  /** Target codebase. Must name a *registered* project (409 otherwise). */
-  cwd?: string;
-  intent?: PlanningIntent;
-  scoutBudget?: number;
-  pageBudget?: number;
-};
 
 const PlanningIntentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("default") }),
@@ -26,6 +15,15 @@ const PlanningIntentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("area"), slug: z.string().min(1) }),
   z.object({ kind: z.literal("discovery") }),
 ]);
+true satisfies Same<z.infer<typeof PlanningIntentSchema>, PlanningIntent>;
+
+const Body = z.object({
+  ...AgentSelectionFields,
+  intent: PlanningIntentSchema.default({ kind: "default" }),
+  /** Clamped by the operation; the wire only has to send a number. */
+  scoutBudget: z.number().optional(),
+  pageBudget: z.number().optional(),
+});
 
 /**
  * POST /api/outline/start
@@ -37,23 +35,8 @@ const PlanningIntentSchema = z.discriminatedUnion("kind", [
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<Body>(req);
-    if (!body.agentId) throw new HttpError(400, "Missing agentId");
-    const intent = PlanningIntentSchema.safeParse(body.intent ?? { kind: "default" });
-    if (!intent.success) throw new HttpError(400, "Invalid Planning intent");
-
-    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
-    return opResponse(
-      await startPlanning({
-        cwd,
-        wikiDir,
-        agentId: body.agentId,
-        model: body.model,
-        effort: body.effort,
-        intent: intent.data,
-        scoutBudget: body.scoutBudget,
-        pageBudget: body.pageBudget,
-      }),
-    );
+    const body = await parseBody(req, Body);
+    const { cwd, wikiDir } = await requireProjectTarget();
+    return opResponse(await startPlanning({ cwd, wikiDir, ...body }));
   });
 }

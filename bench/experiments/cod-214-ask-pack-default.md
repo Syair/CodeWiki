@@ -6,7 +6,7 @@ This section was committed before any trial of this study ran, and it is not edi
 
 ### The question
 
-COD-208's study found that the frozen configuration (`deepseek` · `deepseek-v4-flash` · `high`) with a hybrid 8k-token EvidencePack (`--evidence 8000`) was its best arm: 80% (36/45) against 64% (29/45) without the pack, and cheaper per question. That rests on 15 questions, 3 trials each, and its question-clustered 95% interval for the difference is [−8.9, +37.8] points (`scripts/analyze-ask-default.mjs` over runs `bench-20261007-1039-5416` and `bench-20261007-1040-285e`).
+COD-208's study found that the frozen configuration (`deepseek` · `deepseek-v4-flash` · `high`) with a hybrid 8k-token EvidencePack (`--evidence 8000`) was its best arm: 80% (36/45) against 64% (29/45) without the pack, and cheaper per question. That rests on 15 questions, 3 trials each, and its question-clustered 95% interval for the difference is [−8.9, +37.8] points (`pnpm bench:analyze-ask-default` over runs `bench-20261007-1039-5416` and `bench-20261007-1040-285e`).
 
 COD-214 asks whether the pack should be Ask's default for that configuration.
 
@@ -15,7 +15,7 @@ COD-214 asks whether the pack should be Ask's default for that configuration.
 `bench/experiments/cod-214/qa-manifest.yaml`, at anchor `0d5ad65`, the anchor COD-208 used:
 
 - **The 15 COD-208 questions, unchanged.**
-- **30 held-out questions.** They were written and gold-annotated for this study before any run, and nothing was calibrated on them. Writers drafted candidates over disjoint slices of the anchor's Pages, avoiding every Page that already answers a COD-208 question. A selector balanced them to 10 locate, 10 symbol and 10 behavior questions. For each one, two annotators answered from the code at the anchor independently, without seeing the writer's answer, and an adjudicator chose the required and acceptable Pages. The adjudications are in `cod-214/qa-gold.json`.
+- **30 held-out questions.** They were written and gold-annotated for this study before any run, and nothing was calibrated on them. Writers drafted candidates over disjoint slices of the anchor's Pages, avoiding every Page that already answers a COD-208 question. A selector balanced them to 10 locate, 10 symbol and 10 behavior questions. For each one, two annotators answered from the code at the anchor independently, without seeing the writer's answer, and an adjudicator chose the required and acceptable Pages. The adjudications are each held-out case's `reason` in `cod-214/qa-manifest.yaml`.
 
 Each case's kind is a YAML comment, as in COD-208. Scoring is scorer v1: a trial succeeds when it cites every required Page, cites nothing outside required ∪ acceptable, and every quote verifies.
 
@@ -36,7 +36,7 @@ Every arm runs every question for 5 trials, from the same codewiki commit. The f
 
 ### The decision rule
 
-The pack becomes the frozen configuration's default only if every gate below holds. The gates are `ASK_DEFAULT_GATES` in `src/lib/bench/ask-default-eval.ts`, under test, and `scripts/analyze-ask-default.mjs` prints each one as PASS or FAIL.
+The pack becomes the frozen configuration's default only if every gate below holds. The gates are `ASK_DEFAULT_GATES` in `src/lib/bench/ask-default-eval.ts`, under test, and `pnpm bench:analyze-ask-default` prints each one as PASS or FAIL.
 
 **Primary gates, `pack` against `base`:**
 
@@ -117,7 +117,7 @@ All four ran their 225 trials. Failures stayed far below the 10% re-run threshol
 
 All but one were the configuration's own `output-unparseable`. The exception is one `routing` trial that failed in 0 s with an error. No run was repeated.
 
-`node --experimental-strip-types scripts/analyze-ask-default.mjs --base bench-20261007-1852-ac21 --pack bench-20261007-1852-ba90 --routing bench-20261007-1852-5b0d --routing-pack bench-20261007-1852-f667` prints every table below. The cold-cost table needs the runs' local traces.
+`pnpm bench:analyze-ask-default --base bench-20261007-1852-ac21 --pack bench-20261007-1852-ba90 --routing bench-20261007-1852-5b0d --routing-pack bench-20261007-1852-f667` prints every table below. The cold-cost table needs the runs' local traces.
 
 ### The gates, as measured
 
@@ -196,7 +196,7 @@ Success differences, from the paired cluster bootstrap over questions:
 
 ### ADR-0069's floor, re-checked
 
-The `routing` arm against `base` is COD-208's own comparison (`scripts/analyze-routing.mjs --compare`). It routed 8 questions, 40 turns:
+The `routing` arm against `base` is COD-208's own comparison (`pnpm bench:analyze-routing --compare`). It routed 8 questions, 40 turns:
 
 - 4 are COD-208's, the questions its thresholds were calibrated on;
 - 4 are held out.

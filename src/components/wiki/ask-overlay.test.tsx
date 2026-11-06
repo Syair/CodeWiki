@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AskAnswer } from "@/lib/wiki/ask";
+import type { AskAnswer } from "@/lib/wiki/ask/ask";
 import { OPEN_ASK_EVENT, _resetAskConversation } from "./ask-store";
 import { AskOverlay } from "./ask-overlay";
 
@@ -15,18 +15,12 @@ vi.mock("next/navigation", () => ({
 // The Agent selection is the "ask" feature profile's business, not this
 // overlay's — stubbed to a fixed choice so the cases below are about what gets
 // sent and rendered.
-vi.mock("./use-agents", () => ({
-  useAgents: () => ({
-    agents: [],
-    agentId: "claude",
-    model: "sonnet",
-    effort: "medium",
-    setAgentId: () => {},
-    setModel: () => {},
-    setEffort: () => {},
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ agents: [], selection: { agentId: "claude", model: "sonnet", effort: "medium" } }),
+  };
+});
 
 const PAGE = {
   id: "p-drift",
@@ -195,8 +189,8 @@ describe("AskOverlay", () => {
   });
 
   /**
-   * ADR-0052's discoverability problem: the floating button was the only way
-   * in. It stays, but the chord and the palette's Ask command both have to
+   * ADR-0052's discoverability problem: the floating button alone is too
+   * hidden a way in. It stays, but the chord and the open event both have to
    * raise the same panel — and neither may fire on `/wiki/ask`, where the page
    * itself owns the conversation.
    */
@@ -213,7 +207,7 @@ describe("AskOverlay", () => {
       await waitFor(() => expect(screen.getByLabelText("Question")).toHaveFocus());
     });
 
-    it("opens on the palette's open event", async () => {
+    it("opens on the open-Ask event other chrome may fire", async () => {
       render(<AskOverlay />);
 
       act(() => {

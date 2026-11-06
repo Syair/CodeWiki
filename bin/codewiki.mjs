@@ -16,7 +16,7 @@
  *   [path]      target codebase to document (default: current directory)
  *   --port N    first port to try (default: 3000; falls back to next free)
  *   --no-open   print the URL instead of opening a browser
- *               (also suppressed by CODEWIKI_NO_OPEN, or on Linux when
+ *               (also suppressed by CODEWIKI_NO_OPEN=1, or on Linux when
  *                neither DISPLAY nor WAYLAND_DISPLAY is set)
  */
 
@@ -25,11 +25,16 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
+import { userStateDir } from "./user-state.mjs";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { clearOwnedServerInfoFile, writeServerInfoFile } from "./server-info.mjs";
-import { collisionMessage, RESERVED_COMMANDS, runHeadless } from "./cli-commands.mjs";
+import { collisionMessage, runHeadless } from "./cli-commands.mjs";
+import { RESERVED_COMMAND_NAMES } from "./command-names.mjs";
+import { nodeFloorFailure } from "./node-floor.mjs";
+import { bundleMissingMessage, DIST_DIR, distBundle } from "./dist-layout.mjs";
+import { LOCAL_TOKEN_ENV } from "./local-auth.mjs";
+import { insideGitWorkTree, shouldOpenBrowser } from "./launch-environment.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -40,14 +45,11 @@ function fail(message) {
 
 // ---- node floor ------------------------------------------------------
 
-// The bundled Next declares node >=20.9 and package.json mirrors it, but npm
-// only *warns* on an engines mismatch. Below the floor dist/server.js crashes
-// on boot, which waitForReady() can only report as the useless "server exited
-// before becoming ready" — so name the real cause here.
-const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-if (nodeMajor < 20 || (nodeMajor === 20 && nodeMinor < 9)) {
-  fail(`requires Node 20.9 or newer, found ${process.versions.node}`);
-}
+// Below the floor (bin/node-floor.mjs) dist/server.js crashes on boot, which
+// waitForReady() can only report as the useless "server exited before
+// becoming ready", so name the real cause here.
+const belowFloor = nodeFloorFailure();
+if (belowFloor) fail(belowFloor);
 
 // ---- headless commands -----------------------------------------------
 
@@ -56,7 +58,7 @@ if (nodeMajor < 20 || (nodeMajor === 20 && nodeMinor < 9)) {
 // names are checked before any launcher flag is parsed, so `codewiki status
 // --json` never reads as an unknown launcher flag.
 let argv = process.argv.slice(2);
-if (argv.length > 0 && RESERVED_COMMANDS.includes(argv[0])) {
+if (argv.length > 0 && RESERVED_COMMAND_NAMES.includes(argv[0])) {
   const collision = collisionMessage(argv);
   if (collision) fail(collision);
   if (argv[0] === "serve") {
@@ -87,7 +89,7 @@ for (let i = 0; i < argv.length; i++) {
     console.log(
       "Usage: codewiki [serve] [path] [--port N] [--no-open]\n" +
         "       codewiki <command> [options]\n\n" +
-        `Commands: ${RESERVED_COMMANDS.filter((name) => name !== "serve").join(", ")}\n` +
+        `Commands: ${RESERVED_COMMAND_NAMES.filter((name) => name !== "serve").join(", ")}\n` +
         "Run `codewiki help` for what each one does.",
     );
     process.exit(0);
@@ -106,7 +108,7 @@ const target = resolve(targetArg ?? process.cwd());
 if (!existsSync(target) || !statSync(target).isDirectory()) {
   fail(`target is not a directory: ${target}`);
 }
-if (!existsSync(join(target, ".git"))) {
+if (!insideGitWorkTree(target)) {
   // Git is a v1 hard requirement (ADR-0002) — drift detection and
   // generated_at_sha stamps need it. Warn loudly but let the reader run.
   console.warn(
@@ -114,14 +116,8 @@ if (!existsSync(join(target, ".git"))) {
   );
 }
 
-const serverJs = join(pkgRoot, "dist", "server.js");
-if (!existsSync(serverJs)) {
-  fail(
-    `server bundle missing at ${serverJs}.\n` +
-      "If you are running from a source checkout, build it first:\n" +
-      "  pnpm build:dist",
-  );
-}
+const serverJs = distBundle(pkgRoot, "server");
+if (!existsSync(serverJs)) fail(bundleMissingMessage("server", serverJs));
 
 // ---- free port -------------------------------------------------------
 
@@ -151,14 +147,14 @@ const localToken = randomBytes(32).toString("base64url");
 const serverInfoOwner = randomBytes(16).toString("base64url");
 
 const child = spawn(process.execPath, [serverJs], {
-  cwd: join(pkgRoot, "dist"),
+  cwd: join(pkgRoot, DIST_DIR),
   env: {
     ...process.env,
     NODE_ENV: "production",
     PORT: String(port),
     HOSTNAME: "127.0.0.1",
     CODEWIKI_TARGET: target,
-    CODEWIKI_LOCAL_TOKEN: localToken,
+    [LOCAL_TOKEN_ENV]: localToken,
   },
   stdio: "inherit",
 });
@@ -209,19 +205,6 @@ async function selectTarget() {
   }
 }
 
-function shouldOpenBrowser() {
-  if (noOpenFlag || process.env.CODEWIKI_NO_OPEN) return false;
-  if (
-    process.platform !== "win32" &&
-    process.platform !== "darwin" &&
-    !process.env.DISPLAY &&
-    !process.env.WAYLAND_DISPLAY
-  ) {
-    return false; // headless Linux / WSL without an X server
-  }
-  return true;
-}
-
 function openBrowser() {
   const opts = { stdio: "ignore", detached: true };
   let opener;
@@ -236,10 +219,13 @@ function openBrowser() {
   opener.unref();
 }
 
-// Advertise the live server so an agent skill can discover the expand
-// endpoint (ADR-0014). One global file; the expand endpoint resolves the
-// project per request, so a single server.json suffices for the common case.
-const serverInfoPath = join(homedir(), ".codewiki", "server.json");
+// Advertise the live server so an Agent skill can find the running instance
+// and its local token (README, "~/.codewiki/server.json"). ADR-0014 added the
+// record for the expand endpoint, since retired; nothing in this repository
+// reads it now, but it is a documented record of the published CLI, so it
+// stays until that contract is withdrawn. One global file: the server
+// resolves the project per request.
+const serverInfoPath = join(userStateDir(), "server.json");
 async function writeServerInfo() {
   try {
     await writeServerInfoFile(
@@ -268,4 +254,6 @@ await writeServerInfo();
 await selectTarget();
 console.log(`\n  CodeWiki reading ${target}`);
 console.log(`  ${url}\n`);
-if (shouldOpenBrowser()) openBrowser();
+if (shouldOpenBrowser({ noOpenFlag, env: process.env, platform: process.platform })) {
+  openBrowser();
+}

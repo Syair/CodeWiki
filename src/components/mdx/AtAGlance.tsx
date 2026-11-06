@@ -1,10 +1,6 @@
-type Props = {
-  purpose: string;
-  inputs?: string;
-  outputs?: string;
-  guarantees?: string;
-  boundary?: string;
-};
+import type { MdxProps } from "./props";
+
+type Props = MdxProps<"AtAGlance">;
 
 /** A compact orientation block for substantial Flow and Overview pages. */
 export function AtAGlance({

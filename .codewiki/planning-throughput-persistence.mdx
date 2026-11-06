@@ -8,75 +8,75 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/planning-throughput-service.ts
+    path: src/lib/wiki/planning/planning-throughput-service.ts
     symbol: persistPlanningThroughput
     body_hash: eb4cdeaa4f114a27
     signature_hash: 897790821b0e61ee
   - kind: symbol
-    path: src/lib/wiki/planning-throughput-service.ts
+    path: src/lib/wiki/planning/planning-throughput-service.ts
     symbol: inferredStatus
     body_hash: 1cc3dfce27d953c7
     signature_hash: b1d521272b8f48ff
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: terminalPlanningThroughput
     body_hash: 18253730182516c8
     signature_hash: 089b02e66c434c25
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: getState
     body_hash: 1ecdc82e0baed7fe
     signature_hash: dc09d69a832aa544
   - kind: symbol
-    path: src/lib/wiki/planning-throughput-history.ts
+    path: src/lib/wiki/planning/planning-throughput-history.ts
     symbol: readPlanningRunHistory
     body_hash: 169c0763673baec1
     signature_hash: 6324d51b18b9b60d
   - kind: symbol
-    path: src/lib/wiki/planning-throughput-history.ts
+    path: src/lib/wiki/planning/planning-throughput-history.ts
     symbol: upsertPlanningRunHistory
     body_hash: e9376e75db4292f5
     signature_hash: 0cafefb7ec27a830
   - kind: symbol
-    path: src/lib/wiki/planning-throughput-history.ts
+    path: src/lib/wiki/planning/planning-throughput-history.ts
     symbol: isSummary
     body_hash: 8c15026de00e7c6b
     signature_hash: 60974dd4fa585a61
   - kind: symbol
-    path: src/lib/wiki/planning-throughput-history.ts
+    path: src/lib/wiki/planning/planning-throughput-history.ts
     symbol: PLANNING_RUN_HISTORY_LIMIT
     body_hash: 787b257b5e8e36e7
     signature_hash: 1321837b7f21f3e9
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/store/layout.ts
     symbol: planningRunHistoryPath
     body_hash: 714f5cfaa1cd19e8
     signature_hash: 95c5938dc13c0cab
   - kind: symbol
-    path: src/lib/wiki/planning-throughput.ts
+    path: src/lib/wiki/planning/planning-throughput.ts
     symbol: PlanningRunSummary
     body_hash: 1b91e77dd0dcc5fd
     signature_hash: bc5007b811c086da
 capabilities:
-  - path: src/lib/wiki/planning-throughput-service.ts
+  - path: src/lib/wiki/planning/planning-throughput-service.ts
     symbol: persistPlanningThroughput
     purpose: finalize and save a Planning run's throughput summary, inferring completed/failed/cancelled status when not given explicitly
     status: exported
     body_hash: eb4cdeaa4f114a27
     signature_hash: 897790821b0e61ee
-  - path: src/lib/wiki/outline-state.ts
+  - path: src/lib/wiki/planning/outline-state.ts
     symbol: terminalPlanningThroughput
     purpose: build a PlanningRunSummary for a Planning run's current outline-state and stamp it as that run's terminal summary
     status: exported
     body_hash: 18253730182516c8
     signature_hash: 089b02e66c434c25
-  - path: src/lib/wiki/planning-throughput-history.ts
+  - path: src/lib/wiki/planning/planning-throughput-history.ts
     symbol: readPlanningRunHistory
     purpose: read the machine-local JSON history of past Planning run summaries, tolerating a missing or corrupt file
     status: exported
     body_hash: 169c0763673baec1
     signature_hash: 6324d51b18b9b60d
-  - path: src/lib/wiki/planning-throughput-history.ts
+  - path: src/lib/wiki/planning/planning-throughput-history.ts
     symbol: upsertPlanningRunHistory
     purpose: insert or update one Planning run summary in the bounded on-disk history, deduped by runId and capped in size
     status: exported

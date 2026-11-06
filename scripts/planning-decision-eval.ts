@@ -5,13 +5,13 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { resolveAgent } from "@/lib/agents/resolve";
-import type { Agent, AgentResult } from "@/lib/agents/agent";
+import { decorateAgent, type AgentResult } from "@/lib/agents/agent";
 import { resolveDecisionProvider } from "@/lib/decisions/resolve";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 import { evaluateDecisionChoices } from "@/lib/decisions/choices";
-import { buildFrontierDecisionRequest, compareFrontierAliases } from "@/lib/wiki/frontier-update";
-import { buildScoutPrompt, proposeSliceScout } from "@/lib/wiki/scout-run";
-import { prepareScoutContext } from "@/lib/wiki/scout-context-decisions";
+import { buildFrontierDecisionRequest, compareFrontierAliases } from "@/lib/wiki/planning/frontier-update";
+import { buildScoutPrompt, proposeSliceScout } from "@/lib/wiki/planning/scout-run";
+import { prepareScoutContext } from "@/lib/wiki/planning/scout-context-decisions";
 import { sha256Hex } from "@/lib/util/hash";
 import { fixturePairs, fixtureSlice, frontierCases, sourceFiles } from "./planning-decision-fixture";
 
@@ -43,14 +43,14 @@ async function main() {
   if (!resolved.ok) throw new Error(resolved.message);
   const pairs = fixturePairs(); const slice = fixtureSlice();
   const diagnostics: { code: number | null; header: string[]; tokenSummary: string | null; execMarkers: number; usage?: AgentResult["usage"] }[] = [];
-  const agent: Agent = { ...resolved.agent, invoke: async (prompt, options) => {
+  const agent = decorateAgent(resolved.agent, async (prompt, options) => {
     const result = await resolved.agent.invoke(prompt, { ...options, cwd });
     const stderr = result.stderr ?? "";
     diagnostics.push({ code: result.code, header: stderr.split(/\r?\n/).filter((line) => /^(model:|provider:|reasoning effort:)/.test(line)),
       tokenSummary: stderr.match(/tokens used\s*[\r\n]+[\d,]+/)?.[0] ?? null,
       execMarkers: (stderr.match(/^exec\r?$/gm) ?? []).length, usage: result.usage });
     return result;
-  } };
+  });
   const manifest = { createdAt: new Date().toISOString(), source: "synthetic", labels: "predeclared fixture expectations, not human-reviewed gold",
     model: agent.model, effort: agent.effort, decisionModel: provider.model,
     fixtureHash: sha256Hex(JSON.stringify({ frontierCases, slice, sourceFiles })), frontierCases, slice,

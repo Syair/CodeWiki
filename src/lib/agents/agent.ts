@@ -1,31 +1,27 @@
 /**
  * The **Agent** port — the single seam through which every generation pipeline
- * invokes a coding-agent CLI (ADR-0006).
+ * invokes an Agent (ADR-0006/0042).
  *
- * Before this, four call sites (outline survey/outline passes, area naming,
- * per-page generation, area-detail) each reached past their own interface to
- * `invokeAgent` + `collectAgentOutput` directly, so the only test surface for
- * *all* AI generation was a real `claude`/`codex` on PATH. The port turns that
- * into one injected dependency with two adapters:
+ * A pipeline that reached a CLI or a provider API directly could be tested
+ * only against the real thing; the port makes the Agent one injected
+ * dependency with these adapters:
  *
- *   - {@link createCliAgent}  — production: spawns the selected CLI and collects
- *     its output (with the runaway-output caps).
- *   - {@link createFakeAgent} — tests: scripted responses, no process, records
- *     every call so a pipeline's retries / validation loops / streaming /
- *     cancellation can be driven with no CLI on PATH.
+ *   - {@link createCliAgent}  — a local coding-agent CLI (`claude`, `codex`):
+ *     spawns it and collects its output (with the runaway-output caps).
+ *   - the native runtime (`runtime/native-agent.ts`, ADR-0066) — an API Agent
+ *     such as DeepSeek (`createDeepSeekAgent`): CodeWiki owns the tool loop,
+ *     budgets and trace, and a model adapter translates the wire format.
+ *   - `createFakeAgent` (`src/test/agents.ts`) — tests: scripted responses, no
+ *     process, records every call so a pipeline's retries / validation loops /
+ *     streaming / cancellation can be driven with no CLI on PATH.
  *
  * The port exposes only what callers actually read — `id`, `version`, and the
  * capability to `invoke`. Detection details (`available` / `path` / `binary` /
  * `invokeArgs`) and the output caps (`MAX_STDOUT_CHARS`, `AgentOutputLimitError`)
  * stay behind the CLI adapter as internals — nothing catches the cap error.
- *
- * The {@link Agent} interface subsumes the old `Invoke` / `InvokeResult` types
- * that `area-outline` first proved.
  */
 
-import { invokeAgent } from "./invoke";
-import { collectAgentOutput, type CollectResult } from "./collect";
-import type { AgentStatus } from "./detect";
+import type { CollectResult } from "./collect";
 import type { NativeRuntimePolicy } from "./runtime/policy";
 
 /**
@@ -62,6 +58,22 @@ export type RepositoryAccessPolicy =
   | { mode: "full" };
 
 /**
+ * The pipeline stages an invocation can be attributed to. Closed, so a sink
+ * that buckets by stage (Planning cost, the bench trace) sees every label a
+ * caller can send; `other` is the label for work no stage owns.
+ */
+export type AgentStage =
+  | "survey"
+  | "outline"
+  | "scout"
+  | "merge"
+  | "frontier"
+  | "generation"
+  | "categorize"
+  | "ask"
+  | "other";
+
+/**
  * Telemetry-only labels attributing an invocation to a pipeline stage
  * (COD-106). Never alters the request or the prompt — decorators carry it
  * through to metering sinks so cost can be broken down by stage and unit
@@ -69,7 +81,7 @@ export type RepositoryAccessPolicy =
  * identifiers, never prompt or source content.
  */
 export type AgentAttribution = {
-  stage: string;
+  stage: AgentStage;
   unit?: string;
   /**
    * This invocation belongs to a speculative lane (ADR-0036). The lane marks
@@ -336,8 +348,6 @@ export function repositoryAccessPreamble(
   ].join("\n");
 }
 
-/** stdout/stderr/exit code of one invocation. `code` is null if the process
- * was killed by a signal before exiting cleanly. */
 /** Exact provider-reported usage when an adapter can expose it. CLI adapters
  * remain text-only and omit this field. Counts are cumulative for the complete
  * invocation, including any internal repository-tool rounds. */
@@ -384,8 +394,21 @@ export interface Agent {
   invoke(prompt: string, opts?: AgentInvokeOptions): Promise<AgentResult>;
 }
 
+/**
+ * The one way to wrap an Agent: the wrapper keeps `agent`'s identity whole
+ * ({@link agentIdentity}) and replaces only `invoke`. Every decorator — metering,
+ * capacity, budgets, timing, lane marks — goes through this, so a new Agent
+ * field reaches the outermost wrapper whichever order they were stacked in.
+ */
+export function decorateAgent(
+  agent: Agent,
+  invoke: (prompt: string, opts?: AgentInvokeOptions) => Promise<AgentResult>,
+): Agent {
+  return { ...agentIdentity(agent), invoke };
+}
+
 /** Everything about an Agent but its `invoke`, for a wrapper to copy whole. */
-export function agentIdentity(agent: Agent): Omit<Agent, "invoke"> {
+function agentIdentity(agent: Agent): Omit<Agent, "invoke"> {
   return {
     id: agent.id,
     version: agent.version,
@@ -393,161 +416,5 @@ export function agentIdentity(agent: Agent): Omit<Agent, "invoke"> {
     effort: agent.effort,
     toolChannel: agent.toolChannel,
     ...(agent.runtimePolicy ? { runtimePolicy: agent.runtimePolicy } : {}),
-  };
-}
-
-/**
- * Production adapter: spawn the selected CLI and collect its output. Throws if
- * the agent isn't available — callers resolve and availability-check an
- * `AgentStatus` (detect.ts) first, then wrap it here. An optional `model` binds
- * a `--model` selection to every invocation; it is validated against the
- * agent's catalog allowlist at spawn time (see invoke.ts / catalog.ts).
- */
-export function createCliAgent(
-  status: AgentStatus,
-  model?: string,
-  effort?: string,
-): Agent {
-  if (status.transport !== "cli") {
-    throw new Error(`Agent "${status.id}" is not a CLI process`);
-  }
-  if (!status.available) {
-    throw new Error(
-      `Agent "${status.id}" is not available — binary "${status.binary}" was not found on PATH.`,
-    );
-  }
-  return {
-    id: status.id,
-    version: status.version,
-    model: model ?? null,
-    effort: effort ?? null,
-    toolChannel: status.mcp ? "mcp" : null,
-    async invoke(prompt, opts = {}) {
-      // Advisory-only: the CLI transport cannot hard-enforce a repository
-      // access policy (see RepositoryAccessPolicy). A toolset attachment is
-      // the exception — `--allowedTools` is a hard allowlist (ADR-0052) —
-      // and it supersedes the policy preamble: the toolset is the access
-      // decision for that invocation.
-      const attachment =
-        opts.toolset?.cli && status.mcp
-          ? {
-              configPath: opts.toolset.cli.mcpConfigPath,
-              allowedTools: opts.toolset.cli.allowedTools,
-            }
-          : undefined;
-      const preamble = attachment
-        ? null
-        : repositoryAccessPreamble(opts.repositoryAccess);
-      const effective = preamble ? `${preamble}\n\n${prompt}` : prompt;
-      const child = invokeAgent(status, effective, {
-        cwd: opts.cwd,
-        model,
-        effort,
-        mcp: attachment,
-      });
-      const res = await collectAgentOutput(child, {
-        signal: opts.signal,
-        onChunk: opts.onChunk,
-      });
-      // A CLI cannot observe its agent's internal rounds or tool use, so
-      // telemetry reports only what is real here — no fabricated parity with
-      // the API adapter (COD-106).
-      return {
-        ...res,
-        invocation: {
-          transport: "cli",
-          terminalReason:
-            res.code === 0 ? "completed" : res.code === 143 ? "cancelled" : "error",
-          requestChars: effective.length,
-          responseChars: res.stdout.length,
-        },
-      };
-    },
-  };
-}
-
-/** A scripted response: a full result, or a bare string (⇒ `{ stdout, code 0 }`). */
-export type FakeResponse = string | Partial<AgentResult>;
-
-export type FakeAgentSpec = {
-  id?: string;
-  version?: string | null;
-  /** Tool-channel capability to report; defaults to "api" so toolset callers
-   * exercise their full path under the fake. */
-  toolChannel?: "api" | "mcp" | null;
-  /**
-   * What each invocation returns:
-   *   - a single {@link FakeResponse} reused for every call,
-   *   - an array consumed FIFO (one entry per call; throws once exhausted),
-   *   - or `(prompt, callIndex) => FakeResponse`.
-   */
-  respond:
-    | FakeResponse
-    | FakeResponse[]
-    | ((prompt: string, index: number) => FakeResponse);
-};
-
-export type FakeAgentCall = { prompt: string; opts: AgentInvokeOptions };
-
-/** Test adapter: an {@link Agent} that records every call it received. */
-export type FakeAgent = Agent & { readonly calls: FakeAgentCall[] };
-
-function normalizeResponse(r: FakeResponse): AgentResult {
-  if (typeof r === "string") return { stdout: r, stderr: "", code: 0 };
-  return {
-    stdout: r.stdout ?? "",
-    stderr: r.stderr ?? "",
-    code: r.code ?? 0,
-    ...(r.usage ? { usage: r.usage } : {}),
-    ...(r.invocation ? { invocation: r.invocation } : {}),
-  };
-}
-
-/**
- * Test adapter for the Agent port — no process, no PATH. Streams `stdout` to
- * `onChunk` (so progress consumers behave as with the real CLI) and honours an
- * aborted signal by reporting the SIGTERM exit code (143), matching how
- * `collectAgentOutput` resolves a cancelled CLI run.
- */
-export function createFakeAgent(spec: FakeAgentSpec): FakeAgent {
-  const calls: FakeAgentCall[] = [];
-  const { respond } = spec;
-  const queue = Array.isArray(respond) ? [...respond] : null;
-  let index = 0;
-
-  return {
-    id: spec.id ?? "fake",
-    version: spec.version === undefined ? "fake-1.0" : spec.version,
-    model: null,
-    effort: null,
-    toolChannel: spec.toolChannel === undefined ? "api" : spec.toolChannel,
-    calls,
-    async invoke(prompt, opts = {}) {
-      const i = index++;
-      calls.push({ prompt, opts });
-
-      let raw: FakeResponse;
-      if (Array.isArray(respond)) {
-        if (queue!.length === 0) {
-          throw new Error(
-            `createFakeAgent: no scripted response for call #${i + 1}`,
-          );
-        }
-        raw = queue!.shift()!;
-      } else if (typeof respond === "function") {
-        raw = respond(prompt, i);
-      } else {
-        raw = respond;
-      }
-
-      const result = normalizeResponse(raw);
-      // Stream first so a test that aborts from inside onChunk (the cancel
-      // pattern) is observed before we map the abort to exit code 143.
-      if (result.stdout && opts.onChunk) opts.onChunk(result.stdout);
-      if (opts.signal?.aborted) {
-        return { stdout: result.stdout, stderr: result.stderr, code: 143 };
-      }
-      return result;
-    },
   };
 }

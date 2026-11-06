@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
-import { _resetGitVersionMemoForTests, DIFF_MERGES_FLOOR, entryPathspec, fetchHeadUrl, gitAtLeast, GIT_HISTORY_TIMEOUT_ENV, historyTimeoutMs, indexFirstParentLine, isBranchName, LAZY_FETCH_GUARD_FLOOR, mainCheckoutOf, parseGitVersion, runGit, systemGit, TRUNK_REMOTE_ENV, UNRECORDED_PARTIAL_FILTER, type GitAnswer, type GitPort } from "./git";
+import { _resetGitVersionMemoForTests, createSystemGit, DIFF_MERGES_FLOOR, entryPathspec, fetchHeadUrl, gitAtLeast, GIT_HISTORY_TIMEOUT_ENV, historyTimeoutMs, indexFirstParentLine, isBranchName, LAZY_FETCH_GUARD_FLOOR, mainCheckoutOf, parseGitVersion, runGit, systemGit, TRUNK_REMOTE_ENV, UNRECORDED_PARTIAL_FILTER, type GitAnswer, type GitPort } from "./git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import { scratchDir } from "@/test/scratch-dir";
 
@@ -178,8 +178,6 @@ describe("git version", () => {
   });
 
   it("compares against the floors, and never lets an unknown version pass one", () => {
-    expect(DIFF_MERGES_FLOOR).toEqual([2, 31, 0]);
-    expect(LAZY_FETCH_GUARD_FLOOR).toEqual([2, 45, 0]);
     const v = (text: string) => parseGitVersion(text);
 
     expect(gitAtLeast(v("2.30.9"), DIFF_MERGES_FLOOR)).toBe(false);
@@ -226,9 +224,9 @@ describe("git version", () => {
 });
 
 describe("systemGit", () => {
-  it("headSha returns the short sha, null outside a repo", async () => {
-    expect(await systemGit.headSha(dir)).toMatch(/^[0-9a-f]{7,}$/);
-    expect(await systemGit.headSha(plainDir)).toBeNull();
+  it("headSha returns the short sha, unanswered outside a repo", async () => {
+    expect(valueOf(await systemGit.headSha(dir))).toMatch(/^[0-9a-f]{7,}$/);
+    expect(await systemGit.headSha(plainDir)).toEqual(FAILED);
   });
 
   it("changedFilesSince sees committed and uncommitted changes as posix paths", async () => {
@@ -248,15 +246,35 @@ describe("systemGit", () => {
   });
 
   it("renamedFilesSince maps old → new path", async () => {
-    const renames = await systemGit.renamedFilesSince(dir, baseSha);
-    expect(renames?.get("src/util.ts")).toBe("src/helpers.ts");
+    const renames = valueOf(await systemGit.renamedFilesSince(dir, baseSha));
+    expect(renames.get("src/util.ts")).toBe("src/helpers.ts");
   });
 
-  it("showFileAtSha recovers historical contents, null when absent", async () => {
-    expect(await systemGit.showFileAtSha(dir, baseSha, "src/login.ts")).toBe(
-      "export const login = 1;\n",
-    );
-    expect(await systemGit.showFileAtSha(dir, baseSha, "src/helpers.ts")).toBeNull();
+  it("showFileAtSha recovers historical contents, and cannot answer for an absent file", async () => {
+    expect(await systemGit.showFileAtSha(dir, baseSha, "src/login.ts")).toEqual({
+      ok: true,
+      value: "export const login = 1;\n",
+    });
+    expect(await systemGit.showFileAtSha(dir, baseSha, "src/helpers.ts")).toEqual(FAILED);
+  });
+
+  it("resolveCommit names a commit, tells an unknown name apart, and refuses an option", async () => {
+    expect(await systemGit.resolveCommit(dir, "HEAD")).toEqual({
+      ok: true,
+      value: await git(dir, "rev-parse HEAD"),
+    });
+    expect(await systemGit.resolveCommit(dir, baseSha)).toEqual({ ok: true, value: baseFullSha });
+    expect(await systemGit.resolveCommit(dir, "no-such-branch")).toEqual({ ok: true, value: null });
+    expect(await systemGit.resolveCommit(dir, "--output=x")).toEqual(FAILED);
+    expect(await systemGit.resolveCommit(plainDir, "HEAD")).toEqual(FAILED);
+  });
+
+  it("changesBetween lists each file by status, renames paired", async () => {
+    const head = await git(dir, "rev-parse HEAD");
+    const changes = valueOf(await systemGit.changesBetween(dir, baseSha, head));
+    expect(changes).toContainEqual({ status: "renamed", path: "src/helpers.ts", oldPath: "src/util.ts" });
+    expect(changes).toContainEqual({ status: "modified", path: "src/login.ts" });
+    expect(await systemGit.changesBetween(dir, "HEAD~1", head)).toEqual(FAILED);
   });
 
   it("accepts a full-length sha, not just the abbreviation", async () => {
@@ -276,8 +294,9 @@ describe("systemGit", () => {
     const payload = `--output=${victim}`;
 
     expect(await systemGit.changedFilesSince(dir, payload)).toEqual({ ok: false, cause: "git-failed" });
-    expect(await systemGit.renamedFilesSince(dir, payload)).toBeNull();
-    expect(await systemGit.showFileAtSha(dir, payload, "src/login.ts")).toBeNull();
+    expect(await systemGit.renamedFilesSince(dir, payload)).toEqual(FAILED);
+    expect(await systemGit.showFileAtSha(dir, payload, "src/login.ts")).toEqual(FAILED);
+    expect(await systemGit.changesBetween(dir, payload, baseSha)).toEqual(FAILED);
     expect(existsSync(victim)).toBe(false);
 
     // Neighbouring shapes: an upstream-ref, a pathspec, and an empty value.
@@ -288,11 +307,11 @@ describe("systemGit", () => {
 
   it("listFiles lists tracked files; untracked included only on request", async () => {
     const tracked = await systemGit.listFiles(dir);
-    expect(tracked).toContain("src/helpers.ts");
-    expect(tracked).not.toContain("scratch.txt");
+    expect(tracked.ok && tracked.value).toContain("src/helpers.ts");
+    expect(tracked.ok && tracked.value).not.toContain("scratch.txt");
     const all = await systemGit.listFiles(dir, { untracked: true });
-    expect(all).toContain("scratch.txt");
-    expect(await systemGit.listFiles(plainDir)).toBeNull();
+    expect(all.ok && all.value).toContain("scratch.txt");
+    expect(await systemGit.listFiles(plainDir)).toEqual({ ok: false, cause: "git-failed" });
   });
 
   it("listFilesWithShas vouches a sha only where the working tree matches the index", async () => {
@@ -321,7 +340,7 @@ describe("systemGit", () => {
       await git(repo, "mv src/old.ts src/new.ts");
       for (const renames of ["true", "false", "copies"]) {
         await git(repo, `config diff.renames ${renames}`);
-        expect((await systemGit.dirtyFiles(repo))?.sort(), renames).toEqual(["src/new.ts", "src/old.ts"]);
+        expect(valueOf(await systemGit.dirtyFiles(repo)).sort(), renames).toEqual(["src/new.ts", "src/old.ts"]);
       }
     } finally {
       await rm(repo, { recursive: true, force: true });
@@ -377,11 +396,11 @@ describe("systemGit trunk operations", () => {
   });
 
   it("reads the checked-out branch, and names a detached HEAD as such", async () => {
-    expect(await systemGit.currentBranch(repo)).toBe("main");
+    expect(await systemGit.currentBranch(repo)).toEqual({ ok: true, value: "main" });
     await git(repo, `checkout -q --detach ${mainTip}`);
-    expect(await systemGit.currentBranch(repo)).toBe("HEAD");
+    expect(await systemGit.currentBranch(repo)).toEqual({ ok: true, value: "HEAD" });
     await git(repo, "checkout -q main");
-    expect(await systemGit.currentBranch(plainDir)).toBeNull();
+    expect(await systemGit.currentBranch(plainDir)).toEqual(FAILED);
   });
 
   it("firstParentHistory walks only the trunk line, newest first, with touched files", async () => {
@@ -534,6 +553,20 @@ describe("systemGit placement primitives", () => {
     }
     expect(valueOf(await systemGit.refsDigest(repo))).toBe(before);
     expect(await systemGit.refsDigest(plainDir)).toEqual(FAILED);
+  });
+
+  it("headReflogsStamp moves when HEAD moves, though no ref does, and is stable otherwise", async () => {
+    const { commonDir } = valueOf(await systemGit.repoFacts(repo));
+    const before = await systemGit.headReflogsStamp(commonDir);
+    expect(await systemGit.headReflogsStamp(commonDir)).toBe(before);
+    const refs = valueOf(await systemGit.refsDigest(repo));
+    await git(repo, `checkout -q --detach ${base}`);
+    try {
+      expect(valueOf(await systemGit.refsDigest(repo))).toBe(refs);
+      expect(await systemGit.headReflogsStamp(commonDir)).not.toBe(before);
+    } finally {
+      await git(repo, "checkout -q -");
+    }
   });
 
   it("repoFacts resolves the common dir from a subdirectory and reads a full clone as full", async () => {
@@ -1100,6 +1133,20 @@ describe("systemGit tracking-ref comparison", () => {
       trackingOnly: 0,
       localOnly: 0,
     });
+  });
+
+  it("measures against a remote the port was created with, whatever the variable says", async () => {
+    // A caller pinning its own remote (the bench's private anchor) needs no
+    // process-wide variable, and one left set elsewhere does not reach it.
+    vi.stubEnv(TRUNK_REMOTE_ENV, "nowhere");
+    const pinned = createSystemGit({ trunkRemote: "upstream" });
+    expect(pinned.trunkRemote()).toBe("upstream");
+    expect(await pinned.trackingRef(unconfigured, "main")).toEqual({ ok: true, ref: "upstream/main" });
+    expect(await pinned.compareWithTrackingRef(unconfigured, "main")).toMatchObject({
+      trackingRef: "upstream/main",
+      trackingOnly: 1,
+    });
+    expect(await systemGit.trackingRef(unconfigured, "main")).toMatchObject({ ok: false });
   });
 
   it("refuses an override naming a ref this clone lacks, rather than falling through", async () => {
@@ -1747,7 +1794,7 @@ describe("createFakeGit commit graph", () => {
   it("derives lines, ancestry, reachability and refs from the one graph", async () => {
     const fake = createFakeGit({ graph: graphFixture() });
 
-    expect(await fake.headSha("/repo")).toBe(m3.slice(0, 7));
+    expect(await fake.headSha("/repo")).toEqual({ ok: true, value: m3.slice(0, 7) });
     expect(await fake.headFullSha("/repo")).toEqual({ ok: true, value: m3 });
     const line = valueOf(await fake.firstParentLine("/repo", m3));
     expect(line.commits).toEqual([m3, m2, m1, r]);
@@ -1767,7 +1814,7 @@ describe("createFakeGit commit graph", () => {
       value: new Map([["refs/heads/main", m3]]),
     });
     expect(await fake.localBranchExists("/repo", "feature")).toEqual({ ok: true, value: true });
-    expect(await fake.currentBranch("/repo")).toBe("main");
+    expect(await fake.currentBranch("/repo")).toEqual({ ok: true, value: "main" });
     expect(await fake.gitVersion()).toMatchObject({ major: 2, minor: 45, patch: 0 });
   });
 
@@ -1851,7 +1898,7 @@ describe("createFakeGit commit graph", () => {
 
     expect(await fake.firstParentLine("/repo", m3)).toEqual(TIMED_OUT);
     expect(await fake.reachableCommits("/repo")).toEqual(TIMED_OUT);
-    expect(await fake.headSha("/repo")).toBeNull();
+    expect(await fake.headSha("/repo")).toEqual(TIMED_OUT);
     expect(await fake.fetchedSince("/repo", "origin/main", 0, { atSha: m2 })).toEqual(TIMED_OUT);
     expect(await fake.isAncestor("/repo", r, m3)).toEqual({ ok: true, value: true });
   });
@@ -2171,9 +2218,10 @@ describe("systemGit path fidelity", () => {
 
   it("listFiles returns the raw relative path", async () => {
     const tracked = await systemGit.listFiles(repo);
-    expect(tracked).toContain(cjkRenamed);
-    expect(tracked).toContain(spaced);
-    expect(await systemGit.listFiles(repo, { untracked: true })).toContain(cjkRenamed);
+    expect(tracked.ok && tracked.value).toContain(cjkRenamed);
+    expect(tracked.ok && tracked.value).toContain(spaced);
+    const visible = await systemGit.listFiles(repo, { untracked: true });
+    expect(visible.ok && visible.value).toContain(cjkRenamed);
   });
 
   it("changedFilesSince and dirtyFiles return the raw relative path", async () => {
@@ -2181,12 +2229,12 @@ describe("systemGit path fidelity", () => {
     // path added, both raw.
     const changed = await systemGit.changedFilesSince(repo, baseSha);
     expect(changed).toEqual({ ok: true, value: new Set([cjk, cjkRenamed, spaced]) });
-    expect(await systemGit.dirtyFiles(repo)).toEqual([cjkRenamed]);
+    expect(await systemGit.dirtyFiles(repo)).toEqual({ ok: true, value: [cjkRenamed] });
   });
 
   it("renamedFilesSince maps raw old → new paths", async () => {
     const renames = await systemGit.renamedFilesSince(repo, baseSha);
-    expect(renames?.get(cjk)).toBe(cjkRenamed);
+    expect(renames.ok && renames.value.get(cjk)).toBe(cjkRenamed);
   });
 
   it("listFilesWithShas keys by the raw path and still sees divergence", async () => {

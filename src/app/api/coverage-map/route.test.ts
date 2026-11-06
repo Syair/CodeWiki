@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { buildRoutingMap } from "@/lib/wiki/routing-map";
-import { computeCoverage, createCoverageGraphSnapshot } from "@/lib/wiki/coverage";
-import type { CoverageGraph } from "@/lib/wiki/coverage";
+import { buildRoutingMap } from "@/lib/wiki/store/routing-map";
+import { computeCoverage, createCoverageGraphSnapshot } from "@/lib/wiki/coverage/coverage";
+import type { CoverageGraph } from "@/lib/wiki/coverage/coverage";
 
 const target = vi.hoisted(() => ({ cwd: "/coverage-repo", wikiDir: "/coverage-repo/.codewiki" }));
 const build = vi.hoisted(() => ({ buildCoverageGraph: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", () => ({
-  resolveAppWikiTarget: async () => target,
+vi.mock("@/app/api/preamble", () => ({
+  requireProjectTarget: async () => target,
 }));
-vi.mock("@/lib/wiki/coverage", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/coverage")>()),
+vi.mock("@/lib/wiki/coverage/coverage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/coverage/coverage")>()),
   buildCoverageGraph: build.buildCoverageGraph,
 }));
 
@@ -19,7 +19,7 @@ const { GET } = await import("./route");
 
 function fixture(): CoverageGraph {
   const map = buildRoutingMap([]);
-  const edges: import("@/lib/wiki/code-graph/imports").ImportEdge[] = [];
+  const edges: import("@/lib/code/graph/imports").ImportEdge[] = [];
   const report = computeCoverage({ universe: ["src/a.ts"], edges, map });
   return { report, edges, map };
 }
@@ -65,7 +65,9 @@ describe("GET /api/coverage-map snapshot handoff", () => {
           "http://localhost/api/coverage-map?node=outside:all&snapshot=missing-token",
         ),
       );
-    await expect(request()).rejects.toThrow("transient graph failure");
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await request()).status).toBe(500);
+    failed.mockRestore();
     expect(build.buildCoverageGraph).toHaveBeenCalledTimes(1);
 
     const response = await request();

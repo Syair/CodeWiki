@@ -2,9 +2,8 @@
  * CodeWiki's native Agent runtime (COD-206): a bounded, read-only tool loop
  * that drives any {@link ModelAdapter} behind the ordinary Agent port.
  *
- * Extracted from the DeepSeek adapter without changing what it does. Every
- * behavior the frozen COD-205 baseline measured lives here now, with the
- * limits it used read from a {@link NativeRuntimePolicy} instead of constants:
+ * Every behavior the frozen COD-205 baseline measured lives here, with the
+ * limits it used read from a {@link NativeRuntimePolicy}:
  * the tool-round budget and its final no-tools round, the transient retries of
  * one round, the repository-access policy and toolset injection (ADR-0042,
  * ADR-0043, ADR-0052), cancellation, the trace (COD-209), and the bounded
@@ -23,7 +22,8 @@ import type {
   AgentTransientCause,
   AgentUsage,
 } from "../agent";
-import { observeRepositoryToolCall, observeToolResult } from "../repository-tools";
+import { CANCELLED_EXIT_CODE } from "../cancellation";
+import { observeToolResult } from "../repository-tools";
 import type {
   ModelAdapter,
   ModelTurnOutcome,
@@ -38,12 +38,17 @@ export type NativeAgentSpec = {
   adapter: ModelAdapter;
   effort?: string | null;
   policy?: Partial<NativeRuntimePolicy>;
-  /** The repository tools this Agent declares when no toolset is injected. */
-  repositoryTools: readonly AgentToolDefinition[];
-  /** Builds the executor for those tools, under a `scoped` allowlist when given. */
-  createTools: (cwd: string, scope?: readonly string[]) => RuntimeToolExecutor;
-  /** Observes one repository-tool result for the trace; defaults to the built-in set's. */
-  observeRepositoryTool?: (name: string, content: string) => AgentToolObservation;
+  /**
+   * The repository tools this Agent declares when no toolset is injected, as
+   * one value (repository-tools.ts `repositoryToolSet`): their definitions, an
+   * executor for exactly those under a `scoped` allowlist when given, and how
+   * a result reads in the trace.
+   */
+  repositoryTools: {
+    definitions: readonly AgentToolDefinition[];
+    createExecutor: (cwd: string, scope?: readonly string[]) => RuntimeToolExecutor;
+    observe: (name: string, content: string) => AgentToolObservation;
+  };
   sleep?: (milliseconds: number) => Promise<void>;
 };
 
@@ -75,11 +80,6 @@ function addUsage(total: AgentUsage, usage: AgentUsage): void {
   total.reasoningTokens = (total.reasoningTokens ?? 0) + (usage.reasoningTokens ?? 0);
 }
 
-/** The policy an Agent runs under, or null for one the native runtime does not drive (a CLI). */
-export function runtimePolicyOf(agent: Agent): Readonly<NativeRuntimePolicy> | null {
-  return agent.runtimePolicy ?? null;
-}
-
 export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
   const policy = resolveRuntimePolicy(spec.policy);
   const { adapter } = spec;
@@ -87,8 +87,11 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
   const sleep =
     spec.sleep ??
     ((milliseconds) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
-  const knownRepositoryTools = new Set(spec.repositoryTools.map((tool) => tool.function.name));
-  const observeRepository = spec.observeRepositoryTool ?? observeRepositoryToolCall;
+  const repositoryTools = spec.repositoryTools;
+  const knownRepositoryTools = new Set(
+    repositoryTools.definitions.map((tool) => tool.function.name),
+  );
+  const observeRepository = repositoryTools.observe;
 
   return {
     id: spec.id,
@@ -130,7 +133,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
         }
       };
       if (opts.signal?.aborted) {
-        return { stdout: "", stderr: "", code: 143, invocation: invocation("cancelled") };
+        return { stdout: "", stderr: "", code: CANCELLED_EXIT_CODE, invocation: invocation("cancelled") };
       }
       const cwd = opts.cwd ?? process.cwd();
       const access = opts.repositoryAccess ?? { mode: "full" as const };
@@ -141,7 +144,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
       const toolset = opts.toolset ?? null;
       const withRepository = !toolset && access.mode !== "none";
       const withTools = Boolean(toolset) || withRepository;
-      const definitions = toolset ? toolset.definitions : spec.repositoryTools;
+      const definitions = toolset ? toolset.definitions : repositoryTools.definitions;
       const knownToolNames = toolset
         ? new Set(toolset.definitions.map((tool) => tool.function.name))
         : knownRepositoryTools;
@@ -150,7 +153,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
       const tools: RuntimeToolExecutor | null = toolset
         ? toolset
         : withRepository
-          ? spec.createTools(cwd, access.mode === "scoped" ? access.paths : undefined)
+          ? repositoryTools.createExecutor(cwd, access.mode === "scoped" ? access.paths : undefined)
           : null;
       const messages: RuntimeMessage[] = [
         {
@@ -223,7 +226,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
           await sleep(backoffFor(policy, attempt));
         }
 
-        if (!outcome || outcome.kind === "cancelled") return failure("", "cancelled", 143);
+        if (!outcome || outcome.kind === "cancelled") return failure("", "cancelled", CANCELLED_EXIT_CODE);
         if (outcome.kind === "transient") {
           // Retries ran out. `transientCause` is what tells the pipeline that
           // one more attempt, later, is worth making.

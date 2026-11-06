@@ -1,18 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RevalidatePageOptions } from "@/lib/wiki/page-refresh";
 
 const mocks = vi.hoisted(() => ({
   requireProjectTarget: vi.fn(),
-  revalidatePage: vi.fn(),
+  revalidatePageOp: vi.fn(),
 }));
 
-// The real handle/parseJson, so a refused body reaches the client as the
+// The real handle/parseBody, so a refused body reaches the client as the
 // route's own status; only the project lookup is stubbed.
-vi.mock("@/app/api/http", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/app/api/http")>()),
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireProjectTarget: mocks.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/page-refresh", () => ({ revalidatePage: mocks.revalidatePage }));
+vi.mock("@/lib/wiki/operations/operations", () => ({ revalidatePageOp: mocks.revalidatePageOp }));
 
 const { POST } = await import("./route");
 
@@ -30,7 +29,13 @@ function post(body: unknown): Promise<Response> {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireProjectTarget.mockResolvedValue({ cwd: "C:/repo", wikiDir: "C:/repo/.codewiki" });
-  mocks.revalidatePage.mockResolvedValue({ status: "revalidated", slug: "login-flow" });
+  mocks.revalidatePageOp.mockResolvedValue({
+    status: "revalidated",
+    slug: "login-flow",
+    url: "/wiki/login-flow",
+    verifiedAtSha: SHA,
+    sourceClean: true,
+  });
 });
 
 describe("POST /api/revalidate/page — Missing-evidence confirmation (ADR-0059)", () => {
@@ -38,7 +43,7 @@ describe("POST /api/revalidate/page — Missing-evidence confirmation (ADR-0059)
     const res = await post({ slug: "login-flow" });
 
     expect(res.status).toBe(200);
-    const opts = mocks.revalidatePage.mock.calls[0][0] as RevalidatePageOptions;
+    const opts = mocks.revalidatePageOp.mock.calls[0][2] as { authority: string };
     expect(opts.authority).toBe("human");
     expect(opts).not.toHaveProperty("confirmation");
   });
@@ -50,9 +55,9 @@ describe("POST /api/revalidate/page — Missing-evidence confirmation (ADR-0059)
     });
 
     expect(res.status).toBe(200);
-    expect(mocks.revalidatePage).toHaveBeenCalledTimes(1);
-    expect(mocks.revalidatePage.mock.calls[0][0]).toMatchObject({
-      slug: "login-flow",
+    expect(mocks.revalidatePageOp).toHaveBeenCalledTimes(1);
+    expect(mocks.revalidatePageOp.mock.calls[0][1]).toBe("login-flow");
+    expect(mocks.revalidatePageOp.mock.calls[0][2]).toMatchObject({
       authority: "human",
       confirmation: { shas: [SHA, "abc1234"], readAt: 1_790_000_000_000 },
     });
@@ -78,7 +83,24 @@ describe("POST /api/revalidate/page — Missing-evidence confirmation (ADR-0059)
 
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/^Invalid Missing-evidence confirmation: /);
-    expect(mocks.revalidatePage).not.toHaveBeenCalled();
+    expect(mocks.revalidatePageOp).not.toHaveBeenCalled();
     expect(mocks.requireProjectTarget).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/revalidate/page — a refusal's status", () => {
+  it.each([
+    [{ status: "not-found", slug: "gone" }, 404],
+    [{ status: "forbidden" }, 403],
+    [{ status: "busy" }, 409],
+    [{ status: "invalid", errors: ["src/gone.ts: file not found"] }, 409],
+  ])("answers %j with its outcome class's status and the result beside error", async (result, status) => {
+    mocks.revalidatePageOp.mockResolvedValue(result);
+    const res = await post({ slug: "login-flow" });
+
+    expect(res.status).toBe(status);
+    const body = await res.json();
+    expect(body).toMatchObject(result);
+    expect(typeof body.error).toBe("string");
   });
 });

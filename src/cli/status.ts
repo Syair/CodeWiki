@@ -1,10 +1,10 @@
 import { systemGit, type GitPort } from "@/lib/git";
-import { formatLag, type PageLag } from "@/lib/wiki/lag";
-import { basisFacts } from "@/lib/wiki/lag-trunk";
-import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-summary";
-import { CHECKOUT_REMEDIES, remedyInstruction } from "@/lib/wiki/placement-summary";
-import type { WikiTarget } from "@/lib/wiki/target";
-import { readWikiFreshness, type WikiFreshnessReading } from "@/lib/wiki/wiki-freshness";
+import { formatLag, type PageLag } from "@/lib/wiki/freshness/lag";
+import { basisFacts } from "@/lib/wiki/freshness/lag-trunk";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
+import { CHECKOUT_REMEDIES, LABEL_SHA_LENGTH, remedyInstruction } from "@/lib/wiki/placement/placement-summary";
+import type { WikiTarget } from "@/lib/wiki/store/target";
+import { readWikiFreshness, type WikiFreshnessReading } from "@/lib/wiki/freshness/wiki-freshness";
 import { booleanFlag, parseArgs } from "./args";
 import { EXIT, type CliIo, type ExitCode } from "./io";
 import { STATUS_SCHEMA_VERSION, type StatusReport } from "./status-schema";
@@ -34,16 +34,13 @@ export async function statusCommand(argv: readonly string[], io: CliIo): Promise
 }
 
 /** The reading, as data: every field `codewiki status --json` prints. */
-export async function statusReport(
-  target: WikiTarget,
-  opts: { git?: GitPort } = {},
-): Promise<StatusReport> {
-  const reading = await readWikiFreshness(target, opts.git ? { git: opts.git } : {});
+async function statusReport(target: WikiTarget): Promise<StatusReport> {
+  const reading = await readWikiFreshness(target);
   return {
     schemaVersion: STATUS_SCHEMA_VERSION,
     target: { source: target.cwd, wiki: target.wikiDir },
     sweepFailure: reading.sweepFailure,
-    basis: await basisBlock(reading, opts.git ?? systemGit),
+    basis: await basisBlock(reading, systemGit),
     summary: reading.summary,
     pages: reading.rows.map((row) => ({
       slug: row.slug,
@@ -122,7 +119,7 @@ export async function basisBlock(
 }
 
 /** The same report for a terminal: the strip's figures, then each Page that needs a hand. */
-export function statusText(report: StatusReport): string {
+function statusText(report: StatusReport): string {
   const lines: string[] = [];
   const { basis, summary } = report;
   lines.push(`CodeWiki status: ${report.target.wiki}`);
@@ -133,7 +130,7 @@ export function statusText(report: StatusReport): string {
   if (basis.identityError) lines.push(`  ${basis.identityError}`);
   lines.push(
     `  Lag counted at ${basis.trunkBasis?.label ?? `(no basis: ${basis.failure ?? "unknown"})`}` +
-      (basis.head ? ` · HEAD ${basis.head.slice(0, 12)}` : "") +
+      (basis.head ? ` · HEAD ${basis.head.slice(0, LABEL_SHA_LENGTH)}` : "") +
       ` · ${basis.shape}`,
   );
   for (const fact of basis.facts) lines.push(`  ${fact}`);

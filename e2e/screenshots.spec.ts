@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openFirstPageWhere } from "./helpers";
 
 /**
  * Screenshots of the surfaces this branch changed, for visual review.
@@ -52,7 +53,13 @@ test("desktop: reader with the skip link focused", async ({ page }) => {
 });
 
 test("desktop: reader, cross-links and the On this page rail", async ({ page }) => {
-  await page.goto("/wiki/api-request-hardening");
+  // Whichever Page leads the forest and has cross-links and a rail to show.
+  await openFirstPageWhere(
+    page,
+    async (article) =>
+      (await article.locator("a[href^='/wiki/']").count()) > 0 &&
+      (await page.locator("aside a[href^='#']").count()) > 0,
+  );
   await expect(page.locator("main h1").first()).toBeVisible();
   await page.screenshot({ path: shot("desktop-02-reader") });
 });

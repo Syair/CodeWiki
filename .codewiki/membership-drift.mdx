@@ -8,27 +8,27 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/category-service.ts
+    path: src/lib/wiki/categories/category-service.ts
     symbol: rebalanceCategories
     body_hash: d1ba89e2f41f03a4
     signature_hash: 8d3711601b870049
   - kind: symbol
-    path: src/lib/wiki/categories-rebalance.ts
+    path: src/lib/wiki/categories/categories-rebalance.ts
     symbol: matchCategories
     body_hash: c4573da7773f6f58
     signature_hash: 054262b9b591ed1e
   - kind: symbol
-    path: src/lib/wiki/categories-rebalance.ts
+    path: src/lib/wiki/categories/categories-rebalance.ts
     symbol: overlap
     body_hash: a674009458eec1ac
     signature_hash: e79c4e4225b1649d
   - kind: symbol
-    path: src/lib/wiki/category-write.ts
+    path: src/lib/wiki/categories/category-write.ts
     symbol: applyRebalance
     body_hash: 4971e688c562c4b3
     signature_hash: 95898dc82aa090ad
   - kind: symbol
-    path: src/lib/wiki/category-write.ts
+    path: src/lib/wiki/categories/category-write.ts
     symbol: categoryBody
     body_hash: 384df74f9866e6bd
     signature_hash: de9b1d613e6256b6
@@ -39,13 +39,13 @@ references:
       - 200
     body_hash: af1af0f8b8be1ccc
 capabilities:
-  - path: src/lib/wiki/category-service.ts
+  - path: src/lib/wiki/categories/category-service.ts
     symbol: rebalanceCategories
     purpose: re-run the Category rollup over all Areas and reconcile it against the existing tier, id-preserving
     status: exported
     body_hash: d1ba89e2f41f03a4
     signature_hash: 8d3711601b870049
-  - path: src/lib/wiki/categories-rebalance.ts
+  - path: src/lib/wiki/categories/categories-rebalance.ts
     symbol: matchCategories
     purpose: match a freshly proposed grouping of ids back to existing groups by set-membership overlap (Jaccard), so a persisting group keeps its id
     status: exported
@@ -64,23 +64,23 @@ For the ordinary reference-based lifecycle — hashing a page's cited symbols, f
 
 ## Why Categories sit outside the normal check
 
-A Category page is minted with `role: category`, `provenance: structural`, and an empty `references` array — see the shape written by <Citation path="src/lib/wiki/category-write.ts" symbol="categoryBody" />. Because Coverage and Drift both key off `references`, a Category is invisible to both: it never enters the review queue and never earns a Stale/Broken badge.
+A Category page is minted with `role: category`, `provenance: structural`, and an empty `references` array — see the shape written by <Citation path="src/lib/wiki/categories/category-write.ts" symbol="categoryBody" />. Because Coverage and Drift both key off `references`, a Category is invisible to both: it never enters the review queue and never earns a Stale/Broken badge.
 
 The reader shell encodes this explicitly: it skips rendering the freshness badge entirely for a Category, because "a Category goes stale on membership change, not on code drift" (<Citation path="src/components/wiki/reader-shell.tsx" lines={[198, 200]} />).
 
 ## How Consolidation detects it
 
-Consolidation's Category maintenance path is <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" />. Instead of diffing a hash, it re-derives the grouping from scratch and compares memberships:
+Consolidation's Category maintenance path is <Citation path="src/lib/wiki/categories/category-service.ts" symbol="rebalanceCategories" />. Instead of diffing a hash, it re-derives the grouping from scratch and compares memberships:
 
 <StepList>
 <Step number={1} title="Roll up every current top-level Page">
 `rebalanceCategories` loads the planning corpus and derives the categorization set from every unfiled root and direct Category child. If no Category tier exists and that set is below the size gate, it returns `skipped-small`; otherwise it re-runs the same clustering rollup used to seed the tier, producing a fresh set of proposed groupings, each a plain list of Page ids.
 </Step>
 <Step number={2} title="Match fresh groupings to existing Categories by overlap">
-<Citation path="src/lib/wiki/categories-rebalance.ts" symbol="matchCategories" /> compares every proposed grouping against every existing Category's current Page-id set using the private <Citation path="src/lib/wiki/categories-rebalance.ts" symbol="overlap" /> helper — Jaccard similarity of the two Page-id sets, `|A∩B| / |A∪B|` — and greedily assigns the best-scoring pairs, one existing Category claimed at most once. Ties break on the existing Category's id, then the proposal's index, so the same input always yields the same match.
+<Citation path="src/lib/wiki/categories/categories-rebalance.ts" symbol="matchCategories" /> compares every proposed grouping against every existing Category's current Page-id set using the private <Citation path="src/lib/wiki/categories/categories-rebalance.ts" symbol="overlap" /> helper — Jaccard similarity of the two Page-id sets, `|A∩B| / |A∪B|` — and greedily assigns the best-scoring pairs, one existing Category claimed at most once. Ties break on the existing Category's id, then the proposal's index, so the same input always yields the same match.
 </Step>
 <Step number={3} title="Apply: reuse, create, or dissolve">
-<Citation path="src/lib/wiki/category-write.ts" symbol="applyRebalance" /> reconciles the result under a wiki write lock so the corpus read followed by its many writes cannot interleave: a matched proposal **keeps the existing Category's id and slug**, refreshing its title and intro in place; an unmatched proposal is created as a new Category; an existing Category nothing claimed is **dissolved** (its file deleted, its selected Pages re-parented elsewhere by the matched proposals).
+<Citation path="src/lib/wiki/categories/category-write.ts" symbol="applyRebalance" /> reconciles the result under a wiki write lock so the corpus read followed by its many writes cannot interleave: a matched proposal **keeps the existing Category's id and slug**, refreshing its title and intro in place; an unmatched proposal is created as a new Category; an existing Category nothing claimed is **dissolved** (its file deleted, its selected Pages re-parented elsewhere by the matched proposals).
 </Step>
 </StepList>
 

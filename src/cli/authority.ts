@@ -1,4 +1,5 @@
-import type { CallerAuthority } from "@/lib/wiki/caller-authority";
+import { readFailClosedEnv } from "@/lib/util/fail-closed-env";
+import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import type { CliIo } from "./io";
 
 /**
@@ -11,14 +12,16 @@ import type { CliIo } from "./io";
  * endpoint reads CODEWIKI_MCP_AUTHORITY.
  */
 export function cliAuthority(io: CliIo, opts: { unattended: boolean }): CallerAuthority {
-  const raw = io.env.CODEWIKI_AUTHORITY?.trim().toLowerCase() ?? "";
-  if (raw !== "" && raw !== "human" && raw !== "unattended") {
-    io.stderr(
-      `codewiki: CODEWIKI_AUTHORITY=${JSON.stringify(io.env.CODEWIKI_AUTHORITY)} is not ` +
-        "`human` or `unattended`; running Unattended.\n",
-    );
-    return "unattended";
-  }
-  if (opts.unattended || raw === "unattended" || !io.interactive) return "unattended";
+  const asked = readFailClosedEnv<CallerAuthority>(
+    "CODEWIKI_AUTHORITY",
+    io.env.CODEWIKI_AUTHORITY,
+    {
+      accepts: { human: "human", unattended: "unattended" },
+      unset: "human",
+      closed: { value: "unattended", means: "running Unattended" },
+    },
+    (message) => io.stderr(`${message}\n`),
+  );
+  if (opts.unattended || asked === "unattended" || !io.interactive) return "unattended";
   return "human";
 }

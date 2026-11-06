@@ -18,6 +18,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import process from "node:process";
+import { distBundle } from "../bin/dist-layout.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -33,4 +34,4 @@ if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }
 
-await import(pathToFileURL(join(root, "dist", "mcp", "server.mjs")).href);
+await import(pathToFileURL(distBundle(root, "mcp")).href);

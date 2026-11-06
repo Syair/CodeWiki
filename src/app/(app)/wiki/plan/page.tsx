@@ -1,8 +1,9 @@
 import { PlanShell } from "@/components/wiki/plan/PlanShell";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
-import { inspectPlanningQueue } from "@/lib/wiki/planning-ops";
-import type { PlanningQueueSummary } from "@/lib/wiki/planning-queue";
+import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
+import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
+import { inspectPlanningQueue } from "@/lib/wiki/planning/planning-ops";
+import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
+import { parsePlanScope } from "@/lib/wiki/page/page-url";
 
 export const dynamic = "force-dynamic";
 
@@ -17,28 +18,13 @@ type PlanPageProps = {
   }>;
 };
 
-function first(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 export default async function PlanPage({ searchParams }: PlanPageProps) {
-  const params = await searchParams;
-  const scope = first(params.scope);
-  const slug = first(params.slug);
-  const initialScopedLaunch =
-    scope === "coverage"
-      ? ({ scope: "coverage" } as const)
-      : scope === "area" && slug
-        ? ({ scope: "area", slug } as const)
-        : scope === "discovery"
-          ? ({ scope: "discovery" } as const)
-          : null;
+  const initialScopedLaunch = parsePlanScope(await searchParams);
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
   // The page count and the queue inspection both need only the resolved target,
   // and the inspection is by far the slower of the two (it builds the coverage
-  // graph). Counting first meant the expensive half could not begin until the
-  // cheap half finished.
+  // graph), so it must not wait for the count to finish.
   //
   // Starting it unconditionally is safe because `inspectPlanningQueue` makes the
   // same empty-wiki check itself and returns before building anything — so a

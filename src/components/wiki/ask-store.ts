@@ -12,8 +12,10 @@
  */
 
 import { useSyncExternalStore } from "react";
-import type { AskAnswer, AskTurn } from "@/lib/wiki/ask";
-import { readActionResponse } from "@/lib/http/action-result";
+import type { AskTurn } from "@/lib/wiki/ask/ask";
+import type { AgentSelection } from "@/lib/agents/preferences";
+import { askQuestion } from "@/lib/wiki/ask/ask-client";
+import type { AskResponse } from "@/lib/wiki/ask/ask";
 
 /**
  * Turns resent as the conversation window. The route re-bounds whatever
@@ -24,10 +26,10 @@ import { readActionResponse } from "@/lib/http/action-result";
 const TRANSCRIPT_WINDOW = 6;
 
 /**
- * Event any other chrome fires to raise the Ask overlay (the palette's Ask
- * command, a future toolbar action). It lives here rather than in the overlay
- * so a caller can open Ask without importing the component — the same seam
- * the palette already exposes as `OPEN_SEARCH_EVENT`.
+ * Event other chrome may fire to raise the Ask overlay (the palette's Ask
+ * row navigates to `/wiki/ask` instead). It lives here rather than in the
+ * overlay so a caller can open Ask without importing the component — the same
+ * seam the palette exposes as `OPEN_SEARCH_EVENT`.
  */
 export const OPEN_ASK_EVENT = "codewiki:open-ask";
 
@@ -53,11 +55,6 @@ export function isAskShortcut(event: {
   );
 }
 
-/** The wire shape of a successful `POST /api/ask`. */
-export type AskResponse = AskAnswer & {
-  agent: { id: string; model: string };
-};
-
 /**
  * One question and whatever came back for it. `answer === null && error ===
  * null` is the in-flight state; exactly one of the two is set once the turn
@@ -70,7 +67,7 @@ export type AskExchange = {
   error: string | null;
 };
 
-export type AskConversation = {
+type AskConversation = {
   exchanges: readonly AskExchange[];
   pending: boolean;
 };
@@ -111,7 +108,7 @@ function patchExchange(key: number, patch: Partial<AskExchange>): void {
   });
 }
 
-export type AskSubmitOutcome = { ok: true } | { ok: false; question: string };
+type AskSubmitOutcome = { ok: true } | { ok: false; question: string };
 
 /**
  * Send one question. Resolves once the turn settles; on failure the outcome
@@ -120,9 +117,7 @@ export type AskSubmitOutcome = { ok: true } | { ok: false; question: string };
  */
 export async function submitAskQuestion(input: {
   question: string;
-  agentId?: string;
-  model?: string;
-  effort?: string;
+  agent: AgentSelection;
 }): Promise<AskSubmitOutcome> {
   const asked = input.question.trim();
   if (!asked || state.pending) return { ok: true };
@@ -137,26 +132,18 @@ export async function submitAskQuestion(input: {
   });
 
   try {
-    const res = await fetch("/api/ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const result = await askQuestion(
+      {
         question: asked,
         transcript,
-        agentId: input.agentId || undefined,
-        model: input.model || undefined,
-        effort: input.effort || undefined,
-      }),
-      signal: controller.signal,
-    });
-    const result = await readActionResponse<AskResponse>(res);
+        agent: input.agent,
+      },
+      controller.signal,
+    );
     if (result.ok) {
       patchExchange(key, { answer: result.data });
       return { ok: true };
     }
-    patchExchange(key, { error: result.error });
-    return { ok: false, question: asked };
-  } catch (error) {
     if (controller.signal.aborted) {
       // Cancelled (panel closed / page left): drop the turn that never
       // happened and hand the question back so it can be re-sent as typed.
@@ -166,7 +153,7 @@ export async function submitAskQuestion(input: {
       });
       return { ok: false, question: asked };
     }
-    patchExchange(key, { error: String(error) });
+    patchExchange(key, { error: result.error });
     return { ok: false, question: asked };
   } finally {
     if (abortController === controller) abortController = null;

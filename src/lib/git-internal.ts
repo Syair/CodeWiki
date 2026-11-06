@@ -14,33 +14,17 @@
 
 import { createHash } from "node:crypto";
 
-/**
- * An abbreviated-or-full git object name — the only shape allowed onto a git
- * argv. Shas arrive from `.codewiki/*.mdx` frontmatter, i.e. from whatever
- * repo the user pointed CodeWiki at, and an argv element beginning with `-` is
- * still an *option* to git no matter that no shell saw it: a
- * `generated_at_sha` of `--output=<path>` makes `git diff` truncate that path.
- * Hex-only admits no option token at all. Four is git's own minimum
- * abbreviation length, so nothing this rejects could have resolved anyway.
- */
-export const SHA_PATTERN = /^[0-9a-f]{4,64}$/i;
+import { isFullSha } from "./git-object-name";
 
-export function isSha(sha: string): boolean {
-  return SHA_PATTERN.test(sha);
-}
+export { FULL_SHA_PATTERN, isFullSha, isSha, STORED_SHA_PATTERN } from "./git-object-name";
 
 /**
- * A full object name: 40 hex digits (SHA-1) or 64 (SHA-256). The placement
- * primitives take nothing shorter. A stored abbreviation is a value placement
- * has not resolved yet, and git would resolve it against every object in the
- * store, reachable or not; placement resolves it against a first-parent line
- * or the reachable set first and hands git only the full name git printed
- * (ADR-0059: no stored sha reaches argv unplaced).
+ * A revision name a person typed (`origin/main`, `HEAD~3`, a sha), allowed
+ * onto argv only behind `--end-of-options`. Anything shaped like an option,
+ * or holding whitespace or NUL, is refused before git sees it.
  */
-export const FULL_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
-
-export function isFullSha(sha: string): boolean {
-  return FULL_SHA_PATTERN.test(sha);
+export function isRevisionName(revision: string): boolean {
+  return revision !== "" && !revision.startsWith("-") && !/[\s\0]/.test(revision);
 }
 
 /**
@@ -52,7 +36,7 @@ export function isFullSha(sha: string): boolean {
  * option token in any case; this guard is what turns a nonsense policy value
  * into a clean caller-facing error instead of an opaque git failure.
  */
-export const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/;
+const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/;
 
 export function isBranchName(name: string): boolean {
   return (
@@ -78,6 +62,15 @@ export const REMOTE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 /** The env override naming which remote holds the trunk's tracking ref. */
 export const TRUNK_REMOTE_ENV = "CODEWIKI_TRUNK_REMOTE";
+
+/**
+ * The remote {@link TRUNK_REMOTE_ENV} names, or undefined when it is unset or
+ * blank. Read only as a port's default: a caller that knows its remote gives
+ * it to the port instead of setting the variable for the whole process.
+ */
+export function trunkRemoteFromEnv(): string | undefined {
+  return process.env[TRUNK_REMOTE_ENV]?.trim() || undefined;
+}
 
 /** One git spawn's outcome, with the three failures told apart. */
 export type GitRun =
@@ -107,7 +100,7 @@ export type GitAnswer<T> =
   | { ok: true; value: T }
   | { ok: false; cause: "git-timed-out" | "git-failed" };
 
-export type GitUnanswered = Extract<GitAnswer<never>, { ok: false }>;
+type GitUnanswered = Extract<GitAnswer<never>, { ok: false }>;
 
 export const GIT_FAILED: GitUnanswered = { ok: false, cause: "git-failed" };
 export const GIT_TIMED_OUT: GitUnanswered = { ok: false, cause: "git-timed-out" };
@@ -122,6 +115,16 @@ export function unanswered(result: Extract<GitRun, { ok: false }>): GitUnanswere
 
 /** Why git could not answer a probe: {@link GitAnswer}'s failure causes. */
 export type GitCause = GitUnanswered["cause"];
+
+const GIT_CAUSE_TEXT: Record<GitCause, string> = {
+  "git-timed-out": "git timed out",
+  "git-failed": "git failed",
+};
+
+/** How a message names a {@link GitCause}: one table, so a new cause cannot read as another. */
+export function gitCauseText(cause: GitCause): string {
+  return GIT_CAUSE_TEXT[cause];
+}
 
 /**
  * A clone's **Tracking ref** for its trunk, or why it cannot be named. `ref`
@@ -142,11 +145,11 @@ export type TrackingRefResolution =
  * The **Tracking ref** resolution order (ADR-0059), shared by both adapters so
  * the fake cannot model a different policy from the real one:
  *
- *   1. `refs/remotes/$CODEWIKI_TRUNK_REMOTE/<trunk>` when the variable is set.
- *      It is then the only candidate: a value that is not a remote name, or a
- *      ref this clone lacks, is a configuration error naming the variable,
- *      never a fallthrough. The variable is an explicit override, not one side
- *      of a precedence chain (ADR-0040:30); an override that silently lost to
+ *   1. `refs/remotes/<remote>/<trunk>` when the port names a trunk remote
+ *      (`$CODEWIKI_TRUNK_REMOTE` by default). It is then the only candidate:
+ *      a value that is not a remote name, or a ref this clone lacks, is a
+ *      configuration error naming the variable, never a fallthrough. The
+ *      variable is an explicit override, not one side of a precedence chain (ADR-0040:30); an override that silently lost to
  *      another remote would measure against a ref its owner ruled out;
  *   2. the configured upstream of `refs/heads/<trunk>` (`git branch -u`), when
  *      it is a remote-tracking ref this clone holds — a fork's clone tracking
@@ -177,6 +180,8 @@ export async function resolveTrackingRef(
     /** Does `refs/remotes/<ref>` exist? */
     exists(ref: string): Promise<GitAnswer<boolean>>;
   },
+  /** The trunk remote the port is pinned to, if any (step 1). */
+  remote: string | undefined,
 ): Promise<TrackingRefResolution> {
   const none: TrackingRefResolution = { ok: true, ref: null };
   const unknown = (cause: GitCause): TrackingRefResolution => ({
@@ -185,7 +190,6 @@ export async function resolveTrackingRef(
     unanswered: cause,
   });
   if (!isBranchName(trunk)) return none;
-  const remote = process.env[TRUNK_REMOTE_ENV]?.trim();
   if (remote) {
     const ref = `${remote}/${trunk}`;
     if (!REMOTE_PATTERN.test(remote) || !isBranchName(ref)) {

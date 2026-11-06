@@ -9,35 +9,24 @@
  * so its output is safe to paste into an issue.
  */
 
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
+import { loadTraces } from "@/lib/bench/runs";
 import { TRACES_DIR } from "@/lib/bench/serialize";
 import type { TrialTraceSummary } from "@/lib/bench/trace";
-import {
-  compareRuns,
-  parseTrace,
-  renderComparison,
-  renderRunTrace,
-  summarizeTrial,
-} from "@/lib/bench/trace";
+import { compareRuns, renderComparison, renderRunTrace, summarizeTrial } from "@/lib/bench/trace";
 
 async function loadRun(
   repoRoot: string,
   runId: string,
-): Promise<{ trials: TrialTraceSummary[]; problems: string[] }> {
-  const dir = join(repoRoot, TRACES_DIR, runId);
-  const files = (await readdir(dir)).filter((name) => name.endsWith(".jsonl")).sort();
-  const trials: TrialTraceSummary[] = [];
-  const problems: string[] = [];
-  for (const file of files) {
-    const parsed = parseTrace(await readFile(join(dir, file), "utf8"));
-    problems.push(...parsed.problems.map((problem) => `${file}: ${problem}`));
-    if (parsed.events.length) trials.push(summarizeTrial(parsed.events));
-  }
+): Promise<{ trials: TrialTraceSummary[]; problems: string[] } | null> {
+  const traces = await loadTraces(repoRoot, runId);
+  if (!traces) return null;
+  const trials = traces.trials.map(summarizeTrial);
   trials.sort((a, b) => a.caseId.localeCompare(b.caseId) || a.trialIndex - b.trialIndex);
-  return { trials, problems };
+  return { trials, problems: traces.problems };
 }
 
 async function listRuns(repoRoot: string): Promise<string[]> {
@@ -78,12 +67,12 @@ async function main(): Promise<number> {
 
   const loaded = [];
   for (const runId of runIds) {
-    try {
-      loaded.push(await loadRun(repoRoot, runId));
-    } catch {
+    const run = await loadRun(repoRoot, runId);
+    if (!run) {
       console.error(`error: no trace for run "${runId}" under ${TRACES_DIR}`);
       return 1;
     }
+    loaded.push(run);
   }
   loaded.forEach((run) => warn(run.problems));
 

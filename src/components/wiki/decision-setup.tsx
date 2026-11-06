@@ -1,9 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { fetchJson, getJson } from "@/lib/http/action-result";
 import type { DecisionSettings } from "@/lib/decisions/settings";
-import type { DecisionReviewReport } from "@/lib/decisions/report";
+import {
+  decisionCredentialClient,
+  readDecisionSetup,
+  saveDecisionSettings,
+} from "@/lib/decisions/decisions-client";
+import type { DecisionSetupView } from "@/lib/decisions/store";
+import { describeFailure } from "@/lib/http/action-result";
 import { ProviderCredentialControl } from "./provider-credential-control";
 
 const tasks = [
@@ -12,28 +17,25 @@ const tasks = [
   { id: "scoutContext", label: "Planning · Scout context", description: "Experiment with omitting unrelated purpose summaries. Keep page identities, target gaps and source scope." },
 ] as const;
 
-type Setup = {
-  settings: DecisionSettings;
-  providers: { id: string; name: string; credentialEnv: string; models: { id: string; name: string }[] }[];
-  credential: { configured: boolean; source: "environment" | "stored" | null };
-  history: DecisionReviewReport[];
-};
+type Setup = DecisionSetupView;
 
 export function DecisionSetup() {
   const [data, setData] = useState<Setup | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Re-read the setup; answers the failure, worded, or null. */
   const refresh = useCallback(async () => {
-    const result = await getJson<Setup>("/api/decisions");
-    if (!result.ok) throw new Error(result.error);
+    const result = await readDecisionSetup();
+    if (!result.ok) return describeFailure(result, "Reading decision settings");
     setData(result.data);
+    return null;
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void getJson<Setup>("/api/decisions", { signal: controller.signal }).then((result) => {
+    void readDecisionSetup(controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       if (result.ok) setData(result.data);
-      else setError(result.error);
+      else setError(describeFailure(result, "Reading decision settings"));
     });
     return () => controller.abort();
   }, []);
@@ -41,15 +43,13 @@ export function DecisionSetup() {
   async function save(settings: DecisionSettings) {
     setBusy(true);
     setError(null);
-    try {
-      const result = await fetchJson<{ settings: DecisionSettings }>("/api/decisions", { method: "PUT", body: settings });
-      if (!result.ok) throw new Error(result.error);
+    const result = await saveDecisionSettings(settings);
+    if (result.ok) {
       setData((current) => current ? { ...current, settings: result.data.settings } : current);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save decision settings");
-    } finally {
-      setBusy(false);
+    } else {
+      setError(describeFailure(result, "Saving decision settings"));
     }
+    setBusy(false);
   }
   const provider = data?.providers.find((p) => p.id === data.settings.provider);
   const history = data?.history ?? [];
@@ -96,13 +96,13 @@ export function DecisionSetup() {
         context reduction, not answer accuracy or proven speedup. Turning off a step restores its original path.
       </p>
       {provider ? <ProviderCredentialControl providerId={provider.id} name={provider.name}
-        endpoint={`/api/decisions/${provider.id}-credential`} environmentVariable={provider.credentialEnv}
+        credential={decisionCredentialClient(provider.id)} environmentVariable={provider.credentialEnv}
         description="Enabled steps send bounded titles, summaries, endpoint names and source path metadata. No source bodies or repository tools are sent."
         source={data.credential.source} onRefresh={refresh} loading={busy} /> : null}
       {history.length ? <div className="mt-5 border-t border-border pt-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium">Recent decision reviews</h3>
-          <button type="button" className="text-xs text-primary underline" onClick={() => void refresh().catch(() => setError("Could not refresh review history"))}>Refresh history</button>
+          <button type="button" className="text-xs text-primary underline" onClick={() => void refresh().then((failure) => setError(failure))}>Refresh history</button>
         </div>
         <p className="mt-1 text-xs text-muted-foreground">Across this server. Agreement compares reviewers; it is not an accuracy score.</p>
         <ul className="mt-2 space-y-2 text-xs text-muted-foreground">

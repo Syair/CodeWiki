@@ -38,17 +38,17 @@ references:
     body_hash: a984f792bb08680c
     signature_hash: 8c863fcfc7c77d86
   - kind: symbol
-    path: src/lib/wiki/component-vocabulary.ts
+    path: src/lib/wiki/page/component-vocabulary.ts
     symbol: ALLOWED_COMPONENT_NAMES
     body_hash: 3016235fd16577ca
     signature_hash: e55da028d250e075
   - kind: symbol
-    path: src/lib/wiki/authoring-guide.ts
+    path: src/lib/wiki/generation/authoring-guide.ts
     symbol: CONTENT_GUIDANCE
     body_hash: c0d79a342f5b0ea7
     signature_hash: e0f57a061159bfe8
   - kind: symbol
-    path: src/lib/wiki/authoring-guide.ts
+    path: src/lib/wiki/generation/authoring-guide.ts
     symbol: componentRulesSection
     body_hash: cb1249cbdd1797ec
     signature_hash: 6f501446f2cfed53
@@ -95,7 +95,7 @@ capabilities:
     status: exported
     body_hash: d589bfc4aa299f98
     signature_hash: f27661da137ca545
-  - path: src/lib/wiki/authoring-guide.ts
+  - path: src/lib/wiki/generation/authoring-guide.ts
     symbol: componentRulesSection
     purpose: build the allowed MDX component list and usage rules section for an agent authoring prompt
     status: exported
@@ -146,10 +146,10 @@ Every frame in this family is inert. **AtAGlance**, **DataShape**, and **WorkedE
 `Step.tsx` is marked `"use client"`, but nothing in it uses a client API — no hooks, no handlers, no context. Behaviorally it belongs squarely in the passive family; the directive is an inconsistency, not a signal.
 </Note>
 
-The color families exist for scanability: a reader who has seen a few pages identifies indigo as orientation, cyan as data contract, and emerald as example without reading a label. And the family is **locked** — these components are registered in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> against the validation-side name list <Citation path="src/lib/wiki/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />, and adding an authorable vocabulary member is an ADR-level decision (ADR-0004), because every already-generated page must keep rendering.
+The color families exist for scanability: a reader who has seen a few pages identifies indigo as orientation, cyan as data contract, and emerald as example without reading a label. And the family is **locked** — these components are registered in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> against the validation-side name list <Citation path="src/lib/wiki/page/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />, and adding an authorable vocabulary member is an ADR-level decision (ADR-0004), because every already-generated page must keep rendering.
 
 ## Where the generator learns to use them
 
-The mapping from reader question to frame lives in **src/lib/wiki/authoring-guide.ts**. <Citation path="src/lib/wiki/authoring-guide.ts" symbol="CONTENT_GUIDANCE" /> tells the generator when to reach for each: a runtime sequence or state transition → `Mermaid`; ranking, scoring, selection, retry, branching, or multi-stage transformation → `WorkedExample` with concrete values; a central typed object or response contract → `DataShape`; a substantial Flow or Overview with clear purpose and boundaries → `AtAGlance`; reader-facing UI → annotated `Screenshot` only when a real stable image exists; alternative representations → `Tabs`, never for sequential steps; and a step-by-step user-facing walkthrough → `StepList` + `Step`. <Citation path="src/lib/wiki/authoring-guide.ts" symbol="componentRulesSection" /> supplies the exact prop forms and the allowed-component list.
+The mapping from reader question to frame lives in **src/lib/wiki/generation/authoring-guide.ts**. <Citation path="src/lib/wiki/generation/authoring-guide.ts" symbol="CONTENT_GUIDANCE" /> tells the generator when to reach for each: a runtime sequence or state transition → `Mermaid`; ranking, scoring, selection, retry, branching, or multi-stage transformation → `WorkedExample` with concrete values; a central typed object or response contract → `DataShape`; a substantial Flow or Overview with clear purpose and boundaries → `AtAGlance`; reader-facing UI → annotated `Screenshot` only when a real stable image exists; alternative representations → `Tabs`, never for sequential steps; and a step-by-step user-facing walkthrough → `StepList` + `Step`. <Citation path="src/lib/wiki/generation/authoring-guide.ts" symbol="componentRulesSection" /> supplies the exact prop forms and the allowed-component list.
 
 Because that guide is one shared text, both write paths — the spawned generation agent and Direct authors over the live endpoint — receive identical instructions for these frames; <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> covers how that single text reaches both.

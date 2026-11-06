@@ -1,21 +1,23 @@
 /**
  * The cross-link repair HTTP adapter.
  *
- * The operation itself moved to `@/lib/wiki/crosslink-repair` (COD-166), and is
+ * The operation itself lives in `@/lib/wiki/refresh/crosslink-repair` (COD-166), and is
  * tested there against a real wiki. What is left here is the adapter's whole
  * job: reject a request that never should reach the operation, and map each of
  * its outcomes onto the right status code.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PageRevisionConflict } from "@/lib/wiki/publication/publication-errors";
 
-const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
+const target = vi.hoisted(() => ({ requireProjectTarget: vi.fn() }));
 const op = vi.hoisted(() => ({ repairCrossLink: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", () => ({
-  resolveAppWikiTarget: target.resolveAppWikiTarget,
+vi.mock("@/app/api/preamble", () => ({
+  requireProjectTarget: target.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/crosslink-repair", () => ({
+vi.mock("@/lib/wiki/refresh/crosslink-repair", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/refresh/crosslink-repair")>()),
   repairCrossLink: op.repairCrossLink,
 }));
 
@@ -32,7 +34,7 @@ const valid = { slug: "login-flow", from: "Old Target", to: "New Target" };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  target.resolveAppWikiTarget.mockResolvedValue({
+  target.requireProjectTarget.mockResolvedValue({
     cwd: "/repo",
     wikiDir: "/repo/.codewiki",
   });
@@ -84,6 +86,18 @@ describe("POST /api/repair/crosslink", () => {
     );
     expect(res.status).toBe(400);
     expect(op.repairCrossLink).not.toHaveBeenCalled();
+  });
+
+  it("answers a Page that moved under the write with a 409 and its message, not a 500", async () => {
+    // The same refusal the Live endpoint's repair_crosslink reports in these
+    // words, since nothing was written and the message says why.
+    const moved = new PageRevisionConflict("login-flow");
+    op.repairCrossLink.mockRejectedValue(moved);
+
+    const res = await POST(post(valid));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: moved.message });
   });
 
   it("500s a failed write without leaking the host filesystem", async () => {

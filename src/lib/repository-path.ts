@@ -18,10 +18,9 @@
  */
 
 import { readdir, realpath } from "node:fs/promises";
-import { isAbsolute, join, normalize, resolve, sep } from "node:path";
+import { isAbsolute, join, normalize, resolve } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
-import { splitPage, joinPage } from "@/lib/drift/frontmatter";
-import { toPosixPath } from "@/lib/util/path";
+import { containsPath, extensionOf, toPosixPath } from "@/lib/util/path";
 
 /** A lexical path after repository-relative normalization. */
 export function normalizeRepositoryPath(path: string): string | null {
@@ -33,7 +32,7 @@ export function normalizeRepositoryPath(path: string): string | null {
   return segments.join("/");
 }
 
-export type RepositoryPathResult =
+type RepositoryPathResult =
   | { ok: true; path: string }
   | { ok: false; error: string };
 
@@ -132,7 +131,8 @@ export async function createRepositoryPathResolver(
   ]);
 
   const byFolded = new Map<string, Set<string>>();
-  for (const raw of [...(tracked ?? []), ...(visible ?? [])]) {
+  // A listing git could not give leaves the filesystem's spelling to decide.
+  for (const raw of [...(tracked.ok ? tracked.value : []), ...(visible.ok ? visible.value : [])]) {
     const path = normalizeRepositoryPath(raw);
     if (!path) continue;
     const key = folded(path);
@@ -201,151 +201,6 @@ export async function createRepositoryPathResolver(
   };
 }
 
-type PathCarrier = { path?: unknown };
-
-/** Canonicalize a list of frontmatter References or Capabilities in place. */
-async function canonicalizePathCarriers(
-  carriers: unknown[],
-  resolvePath: RepositoryPathResolver,
-): Promise<string[]> {
-  const errors: string[] = [];
-  for (const carrier of carriers) {
-    if (!carrier || typeof carrier !== "object") continue;
-    const item = carrier as PathCarrier;
-    if (typeof item.path !== "string") continue;
-    const resolved = await resolvePath(item.path);
-    if (!resolved.ok) {
-      errors.push(resolved.error);
-    } else {
-      item.path = resolved.path;
-    }
-  }
-  return errors;
-}
-
-/** Mask fenced and inline code while preserving offsets for tag rewriting. */
-function maskCode(source: string): string {
-  const chars = [...source];
-  let inFence = false;
-  let lineStart = true;
-  let inlineWidth = 0;
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i];
-    if (lineStart && !inlineWidth) {
-      // Whitespace before the fence must not cross a line boundary: `\s*`
-      // would let a blank line match a fence further down, and the masking
-      // below (which stops at this line's `\n`) then makes no progress —
-      // the scan pins to the blank line and the event loop never returns.
-      const fence = /^[ \t]*```/.exec(source.slice(i));
-      if (fence) {
-        inFence = !inFence;
-        const end = source.indexOf("\n", i);
-        const stop = end === -1 ? source.length : end;
-        for (let j = i; j < stop; j++) chars[j] = " ";
-        i = stop - 1;
-        lineStart = end !== -1;
-        continue;
-      }
-    }
-    if (inFence) {
-      if (char !== "\n") chars[i] = " ";
-      lineStart = char === "\n";
-      continue;
-    }
-    if (char === "\n") {
-      lineStart = true;
-      continue;
-    }
-    lineStart = false;
-    if (inlineWidth > 0) {
-      if (char === "`") {
-        let width = 1;
-        while (source[i + width] === "`") width++;
-        if (width === inlineWidth) {
-          for (let j = i; j < i + width; j++) chars[j] = " ";
-          i += width - 1;
-          inlineWidth = 0;
-          continue;
-        }
-      }
-      chars[i] = char === "\n" ? "\n" : " ";
-      continue;
-    }
-    if (char === "`") {
-      let width = 1;
-      while (source[i + width] === "`") width++;
-      inlineWidth = width;
-      for (let j = i; j < i + width; j++) chars[j] = " ";
-      i += width - 1;
-    }
-  }
-  return chars.join("");
-}
-
-/** Canonicalize string-literal `path=` values on body Citation tags. */
-export async function canonicalizeCitationBody(
-  body: string,
-  resolvePath: RepositoryPathResolver,
-): Promise<{ ok: true; body: string } | { ok: false; errors: string[] }> {
-  const masked = maskCode(body);
-  const tagPattern = /<Citation\b([\s\S]*?)\/?>/g;
-  const replacements: { start: number; end: number; value: string }[] = [];
-  const errors: string[] = [];
-  for (const match of masked.matchAll(tagPattern)) {
-    const full = match[0];
-    const offset = match.index ?? 0;
-    const attrs = body.slice(offset, offset + full.length);
-    const pathMatch = /((?:^|\s)path\s*=\s*)(["'])([^"']*)(\2)/.exec(attrs);
-    if (!pathMatch) continue;
-    const resolved = await resolvePath(pathMatch[3]);
-    if (!resolved.ok) {
-      errors.push(resolved.error);
-      continue;
-    }
-    const valueStart = offset + pathMatch.index + pathMatch[1].length + 1;
-    replacements.push({
-      start: valueStart,
-      end: valueStart + pathMatch[3].length,
-      value: resolved.path,
-    });
-  }
-  if (errors.length > 0) return { ok: false, errors };
-  let canonical = body;
-  for (const replacement of replacements.reverse()) {
-    canonical =
-      canonical.slice(0, replacement.start) +
-      replacement.value +
-      canonical.slice(replacement.end);
-  }
-  return { ok: true, body: canonical };
-}
-
-/** Canonicalize frontmatter References/Capabilities and body Citations. */
-export async function canonicalizePageReferences(
-  source: string,
-  resolvePath: RepositoryPathResolver,
-): Promise<{ ok: true; source: string } | { ok: false; errors: string[] }> {
-  const page = splitPage(source);
-  if (!page) return { ok: true, source };
-  const errors = [
-    ...(await canonicalizePathCarriers(
-      Array.isArray(page.data.references) ? page.data.references : [],
-      resolvePath,
-    )),
-    ...(await canonicalizePathCarriers(
-      Array.isArray(page.data.capabilities) ? page.data.capabilities : [],
-      resolvePath,
-    )),
-  ];
-  const body = await canonicalizeCitationBody(page.body, resolvePath);
-  if (!body.ok) {
-    errors.push(...body.errors);
-    return { ok: false, errors: [...new Set(errors)] };
-  }
-  if (errors.length > 0) return { ok: false, errors: [...new Set(errors)] };
-  return { ok: true, source: joinPage(page.data, body.body) };
-}
-
 /* ------------------------------------------------------------------------ */
 /* Containment                                                               */
 /* ------------------------------------------------------------------------ */
@@ -362,9 +217,9 @@ export async function canonicalizePageReferences(
  *   admitted. The Source window seam has always accepted those, and the
  *   containment check below is what makes that safe.
  */
-export type ContainedLexicalPolicy = "repository" | "relative";
+type ContainedLexicalPolicy = "repository" | "relative";
 
-export type ContainedPathOptions = {
+type ContainedPathOptions = {
   lexical: ContainedLexicalPolicy;
   /** When present, an extension outside the set fails before any I/O. */
   allowedExtensions?: ReadonlySet<string>;
@@ -372,7 +227,7 @@ export type ContainedPathOptions = {
   realRoot?: string;
 };
 
-export type ContainedPathResult =
+type ContainedPathResult =
   | { ok: true; path: string; real: string; ext: string }
   /** Failed the lexical rule before any path resolution or I/O. */
   | { ok: false; reason: "not-relative" }
@@ -380,12 +235,6 @@ export type ContainedPathResult =
   | { ok: false; reason: "escapes-root" }
   | { ok: false; reason: "extension-not-allowed"; ext: string }
   | { ok: false; reason: "io-error"; error: NodeJS.ErrnoException };
-
-/** Lowercased extension including the dot, or `""` when there is none. */
-function extensionOf(path: string): string {
-  const dot = path.lastIndexOf(".");
-  return dot === -1 ? "" : path.slice(dot).toLowerCase();
-}
 
 /**
  * The containment gate three seams had each written out: a lexical rule, then
@@ -430,7 +279,9 @@ export async function resolveContainedPath(
   // separator — comparing against the raw `cwd` would then never match.
   const root = resolve(cwd);
   const abs = resolve(root, lexical);
-  if (abs !== root && !abs.startsWith(root + sep)) {
+  // Both sides of each gate come from one resolver, so they share a spelling
+  // and are compared exactly: folding could only widen the gate.
+  if (!containsPath(root, abs, { foldCase: false })) {
     return { ok: false, reason: "escapes-root" };
   }
 
@@ -439,7 +290,7 @@ export async function resolveContainedPath(
       opts.realRoot === undefined ? realpath(root) : opts.realRoot,
       realpath(abs),
     ]);
-    if (real !== realRoot && !real.startsWith(realRoot + sep)) {
+    if (!containsPath(realRoot, real, { foldCase: false })) {
       return { ok: false, reason: "escapes-root" };
     }
     return { ok: true, path: lexical, real, ext };

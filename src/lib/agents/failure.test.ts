@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { AgentResult } from "./agent";
+import { AgentCancelledError, isCancellation } from "./cancellation";
 import {
   AGENT_FAILURE_DETAIL_CHARS,
+  agentExitMessage,
   agentFailureDetail,
+  invokeWithTransientRetry,
   isTransientAgentFailure,
+  TRANSIENT_RETRY_DELAY_MS,
   transientAgentCause,
 } from "./failure";
 
@@ -208,5 +213,71 @@ describe("transientAgentCause", () => {
     expect(transientAgentCause({ stderr: "DeepSeek failed.", code: 1, invocation: { transport: "api" } })).toBeNull();
     expect(transientAgentCause({ stdout: "", stderr: "Error: prompt is too long", code: 1 })).toBeNull();
     expect(transientAgentCause({ stdout: OVERLOADED_529, stderr: "", code: 143 })).toBeNull();
+  });
+});
+
+describe("agentExitMessage", () => {
+  it("names the Agent, its exit code and the reason it gave", () => {
+    expect(agentExitMessage("Survey agent", { stdout: OVERLOADED_529, stderr: "", code: 1 })).toBe(
+      `Survey agent exited with code 1: ${OVERLOADED_529.trim()}`,
+    );
+    expect(agentExitMessage("Agent", { stdout: "", stderr: "", code: 2 })).toBe("Agent exited with code 2");
+  });
+});
+
+describe("invokeWithTransientRetry", () => {
+  const busy: AgentResult = { stdout: OVERLOADED_529, stderr: "", code: 1 };
+  const scripted = (...results: AgentResult[]) => {
+    const calls: number[] = [];
+    return {
+      calls,
+      invoke: async () => {
+        calls.push(calls.length);
+        return results[Math.min(calls.length - 1, results.length - 1)];
+      },
+    };
+  };
+
+  it("retries a busy provider exactly once, after the pause", async () => {
+    const agent = scripted(busy);
+    const waits: number[] = [];
+    const result = await invokeWithTransientRetry(agent.invoke, {
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    expect(result).toBe(busy);
+    expect(agent.calls).toHaveLength(2);
+    expect(waits).toEqual([TRANSIENT_RETRY_DELAY_MS]);
+  });
+
+  it("never retries a crash, or anything when retries are off", async () => {
+    const crash = scripted({ stdout: "", stderr: "Error: prompt is too long", code: 1 });
+    await invokeWithTransientRetry(crash.invoke, { sleep: async () => {} });
+    expect(crash.calls).toHaveLength(1);
+    const off = scripted(busy);
+    await invokeWithTransientRetry(off.invoke, { retries: 0, sleep: async () => {} });
+    expect(off.calls).toHaveLength(1);
+  });
+
+  it("reads a cancel during the pause, or a cancellation thrown, as a cancelled result", async () => {
+    const controller = new AbortController();
+    const agent = scripted(busy);
+    const paused = await invokeWithTransientRetry(agent.invoke, {
+      signal: controller.signal,
+      sleep: async () => controller.abort(),
+    });
+    expect(isCancellation(paused)).toBe(true);
+    expect(agent.calls).toHaveLength(1);
+
+    const thrown = await invokeWithTransientRetry(async () => {
+      throw new AgentCancelledError();
+    });
+    expect(isCancellation(thrown)).toBe(true);
+    await expect(
+      invokeWithTransientRetry(async () => {
+        throw new Error("spawn failed");
+      }),
+    ).rejects.toThrow("spawn failed");
   });
 });

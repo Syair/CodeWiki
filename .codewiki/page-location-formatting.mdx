@@ -8,23 +8,23 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/page-location.ts
+    path: src/lib/projects/wiki-dir-name.ts
     symbol: WIKI_DIR
     body_hash: 061793fbc4ded638
     signature_hash: 2fb7a3cca5ce7ab7
   - kind: symbol
-    path: src/lib/wiki/page-location.ts
+    path: src/lib/wiki/store/page-location.ts
     symbol: pageFileLabel
     body_hash: fd745fbb5b9fc06e
     signature_hash: 8f39a7c67d2c1cae
 capabilities:
-  - path: src/lib/wiki/page-location.ts
+  - path: src/lib/wiki/store/page-location.ts
     symbol: pageFileLabel
     purpose: format a page's on-disk wiki path for display (e.g. ".codewiki/<slug>.mdx")
     status: exported
     body_hash: fd745fbb5b9fc06e
     signature_hash: 8f39a7c67d2c1cae
-  - path: src/lib/wiki/page-location.ts
+  - path: src/lib/projects/wiki-dir-name.ts
     symbol: WIKI_DIR
     purpose: the shared ".codewiki" directory name constant used across UI and node-side code
     status: exported
@@ -40,9 +40,9 @@ purpose: Explains page-location.ts, the single small module that owns the '.code
 
 ## The two exports
 
-<Citation path="src/lib/wiki/page-location.ts" symbol="WIKI_DIR" /> is the literal string `".codewiki"` — the default wiki directory name, relative to the codebase being documented.
+<Citation path="src/lib/wiki/store/page-location.ts" symbol="WIKI_DIR" /> is the literal string `".codewiki"` — the default wiki directory name, relative to the codebase being documented.
 
-<Citation path="src/lib/wiki/page-location.ts" symbol="pageFileLabel" /> takes a page's `slug` and an optional display base (defaulting to `WIKI_DIR`) and returns how its on-disk location reads in the UI:
+<Citation path="src/lib/wiki/store/page-location.ts" symbol="pageFileLabel" /> takes a page's `slug` and an optional display base (defaulting to `WIKI_DIR`) and returns how its on-disk location reads in the UI:
 
 ```ts
 pageFileLabel("page-location") // => ".codewiki/page-location.mdx"

@@ -1,69 +1,88 @@
-import { describe, expect, it, vi } from "vitest";
+/**
+ * The reader route run whole over a real temp wiki. Two seams are stubbed:
+ * the app's WikiTarget (it reads the machine-local project registry) and git,
+ * through the fake GitPort, so a clone's history is declared rather than
+ * built. The route's element is inspected, never rendered: what it hands the
+ * shell is the behaviour under test.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { GitPort } from "@/lib/git";
+import { answered } from "@/lib/git-internal";
+import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
+import { scratchDir } from "@/test/scratch-dir";
+import { writePage } from "@/test/page-file";
 
-const deps = vi.hoisted(() => ({
-  notFound: vi.fn(),
-  redirect: vi.fn(),
-  resolveTarget: vi.fn(),
-  resolvePage: vi.fn(),
-  compilePageCached: vi.fn(),
-  malformedPage: vi.fn(() => null),
-  readerShell: vi.fn(() => null),
-  loadWikiPagesCached: vi.fn(),
-  headSha: vi.fn(),
-  openEvidencePlacement: vi.fn(),
-  readPageFreshness: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  notFound: deps.notFound,
-  redirect: deps.redirect,
-}));
-vi.mock("@/lib/wiki/target", () => ({
-  resolveAppWikiTarget: deps.resolveTarget,
-}));
-vi.mock("@/lib/wiki/page-route", () => ({
-  resolvePageRequest: deps.resolvePage,
-}));
-vi.mock("@/lib/wiki/compile-cache", () => ({
-  compilePageCached: deps.compilePageCached,
-}));
-vi.mock("@/components/wiki/malformed-page", () => ({
-  MalformedPageView: deps.malformedPage,
-}));
-vi.mock("@/components/wiki/reader-shell", () => ({
-  ReaderShell: deps.readerShell,
-}));
-vi.mock("@/lib/wiki/wiki-index", () => ({
-  loadWikiPagesCached: deps.loadWikiPagesCached,
-}));
-// HEAD comes from the request's placement; a second rev-parse through
-// systemGit would let HEAD and the verdict describe two checkouts.
-vi.mock("@/lib/git", () => ({
-  systemGit: { headSha: deps.headSha },
-}));
-vi.mock("@/lib/wiki/wiki-pages", () => ({
-  listPagesWithFrontmatter: vi.fn(),
-}));
-vi.mock("@/lib/wiki/evidence-placement", () => ({
-  openEvidencePlacement: deps.openEvidencePlacement,
-  LABEL_SHA_LENGTH: 12,
-}));
-vi.mock("@/lib/wiki/page-freshness", () => ({
-  readPageFreshness: deps.readPageFreshness,
-}));
-vi.mock("@/lib/wiki/related", () => ({
-  relatedPagesForReader: vi.fn(),
-}));
-vi.mock("@/lib/wiki/page-url", () => ({
-  withSearchParams: vi.fn(),
-}));
-vi.mock("@/lib/wiki/page-location-server", () => ({
-  effectiveWikiLabelBase: vi.fn(),
+const state = vi.hoisted(() => ({
+  target: { cwd: "", wikiDir: "" },
+  git: null as unknown as GitPort,
+  /** Every GitPort method the route reached, in call order. */
+  gitCalls: [] as string[],
 }));
 
-import WikiPage from "./page";
+vi.mock("@/lib/wiki/store/target", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/store/target")>()),
+  resolveAppWikiTarget: async () => state.target,
+}));
+vi.mock("@/lib/git", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/git")>();
+  const systemGit = new Proxy({} as GitPort, {
+    get: (_, method: keyof GitPort) => {
+      const call = state.git[method];
+      if (typeof call !== "function") return call;
+      return (...args: unknown[]) => {
+        state.gitCalls.push(method);
+        return (call as (...a: unknown[]) => unknown)(...args);
+      };
+    },
+  });
+  return { ...actual, systemGit };
+});
 
-const malformedSource = [
+const { default: WikiPage } = await import("./page");
+const { MalformedPageView } = await import("@/components/wiki/malformed-page");
+const { ReaderShell } = await import("@/components/wiki/reader-shell");
+const { _resetPlacementMemoForTests } = await import("@/lib/wiki/placement/evidence-placement");
+const { _resetTrunkOrderCacheForTests } = await import("@/lib/wiki/freshness/lag-trunk");
+
+const c1 = "c1".repeat(20);
+const c2 = "c2".repeat(20);
+const CITED = "src/auth.ts";
+
+/** c1 ─ c2, c2 touching the cited file; main and HEAD at c2. */
+function clone(): FakeCommitGraph {
+  return {
+    commits: [
+      { sha: c1, files: [CITED], committedAt: 1_000 },
+      { sha: c2, parents: [c1], files: [CITED], committedAt: 2_000 },
+    ],
+    refs: { "refs/heads/main": c2 },
+    head: c2,
+    gitVersion: "git version 2.45.0",
+  };
+}
+
+function git(): GitPort {
+  return createFakeGit({ graph: clone(), changedFiles: [], dirtyFiles: [], files: [CITED] });
+}
+
+
+const AUTH = [
+  "---",
+  "title: Auth",
+  "type: module",
+  `generated_at_sha: ${c1}`,
+  "references:",
+  "  - kind: file",
+  `    path: ${CITED}`,
+  "---",
+  "",
+  "Auth prose.",
+  "",
+].join("\n");
+
+const MALFORMED = [
   "---",
   "title: Broken citation",
   "type: module",
@@ -71,169 +90,102 @@ const malformedSource = [
   "---",
   "",
   '<Citation symbol="login" />',
+  "",
 ].join("\n");
 
+type Element = { type: unknown; props: Record<string, unknown> };
+
+const open = async (slug: string): Promise<Element> =>
+  (await WikiPage({
+    params: Promise.resolve({ slug }),
+    searchParams: Promise.resolve({}),
+  })) as Element;
+
+beforeEach(async () => {
+  _resetPlacementMemoForTests();
+  _resetTrunkOrderCacheForTests();
+  vi.stubEnv("CODEWIKI_TRUNK_REMOTE", "");
+  const cwd = await scratchDir("reader-route-");
+  state.target = { cwd, wikiDir: join(cwd, ".codewiki") };
+  state.git = git();
+  state.gitCalls.length = 0;
+  await mkdir(join(cwd, "src"), { recursive: true });
+  await writeFile(join(cwd, CITED), "export const auth = 1;\n", "utf8");
+  await writePage("auth", AUTH, { wikiDir: state.target.wikiDir });
+  await writePage("broken-citation", MALFORMED, { wikiDir: state.target.wikiDir });
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(state.target.cwd, { recursive: true, force: true });
+});
+
 describe("WikiPage malformed reader boundary", () => {
-  it("returns the repair view shape before real React content can render", async () => {
-    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
-    deps.resolvePage.mockResolvedValue({
-      page: { slug: "broken-citation", source: malformedSource },
-      id: null,
-      canonicalUrl: "/wiki/broken-citation",
-      isCanonical: true,
-    });
+  it("returns the repair view before real React content can render, with no git work", async () => {
+    const result = await open("broken-citation");
 
-    const result = await WikiPage({
-      params: Promise.resolve({ slug: "broken-citation" }),
-      searchParams: Promise.resolve({}),
-    });
-
-    expect((result as { type: unknown }).type).toBe(deps.malformedPage);
-    expect((result as { props: Record<string, unknown> }).props).toEqual({
+    expect(result.type).toBe(MalformedPageView);
+    expect(result.props).toEqual({
       slug: "broken-citation",
-      source: malformedSource,
+      source: MALFORMED,
       errors: [expect.stringContaining('<Citation>: missing required "path" attribute')],
     });
-    expect(deps.compilePageCached).not.toHaveBeenCalled();
-    expect(deps.loadWikiPagesCached).not.toHaveBeenCalled();
-    // No git work for a Page that will not render: not even placement.
-    expect(deps.openEvidencePlacement).not.toHaveBeenCalled();
-    expect(deps.readPageFreshness).not.toHaveBeenCalled();
+    // A Page that will not render opens no placement and reads no freshness.
+    expect(state.gitCalls).toEqual([]);
   });
 });
 
 describe("WikiPage freshness", () => {
-  const source = ["---", "title: Auth", "type: module", "generated_at_sha: abc1234", "---", "", "Auth prose.", ""].join(
-    "\n",
-  );
-  const frontmatter = { title: "Auth", type: "module", generated_at_sha: "abc1234", references: [] };
+  it("hands the shell one freshness read, on the placement the request opened", async () => {
+    const result = await open("auth");
 
-  function renderable() {
-    deps.readPageFreshness.mockClear();
-    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
-    deps.resolvePage.mockResolvedValue({
-      page: { slug: "auth", source },
-      id: null,
-      canonicalUrl: "/wiki/auth",
-      isCanonical: true,
+    expect(result.type).toBe(ReaderShell);
+    expect(result.props).toMatchObject({
+      slug: "auth",
+      read: {
+        // Lag counts c2, the one trunk commit after the anchor on the cited file.
+        lag: { kind: "known", commits: 1 },
+        basis: `main@${c2.slice(0, 12)}`,
+        identityError: null,
+      },
     });
-    deps.compilePageCached.mockResolvedValue({ content: null, frontmatter });
-    deps.loadWikiPagesCached.mockResolvedValue([]);
-    deps.headSha.mockClear();
-    deps.openEvidencePlacement.mockClear();
-  }
-
-  async function shellProps(): Promise<Record<string, unknown>> {
-    const result = await WikiPage({ params: Promise.resolve({ slug: "auth" }), searchParams: Promise.resolve({}) });
-    return (result as { props: Record<string, unknown> }).props;
-  }
-
-  it("reads Drift and the verdict through the one per-Page composition, on the placement it opened", async () => {
-    renderable();
-    const placement = { facts: { head: "abc1234" } };
-    deps.openEvidencePlacement.mockResolvedValue(placement);
-    const drift = { state: "fresh", refs: [], placement: { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false } };
-    const verdict = { headline: "Up to date", remedy: null };
-    deps.readPageFreshness.mockResolvedValue({ drift, lag: { kind: "known" }, verdict, basis: "main@abc1234abc12" });
-
-    const props = await shellProps();
-    expect(deps.readPageFreshness).toHaveBeenCalledTimes(1);
-    expect(deps.readPageFreshness).toHaveBeenCalledWith(
-      { cwd: "/repo", wikiDir: "/repo/.codewiki" },
-      { key: "auth", frontmatter },
-      { placement },
-    );
-    expect(props).toMatchObject({ drift, freshness: verdict });
   });
 
   it("takes HEAD from the placement the verdict read, never from a second rev-parse", async () => {
-    renderable();
-    const head = "784ade4f0a1b2c3d4e5f60718293a4b5c6d7e8f9";
-    deps.openEvidencePlacement.mockResolvedValue({ facts: { head } });
-    deps.readPageFreshness.mockResolvedValue({
-      drift: { state: "fresh", refs: [], placement: { trunk: null } },
-      lag: { kind: "known" },
-      verdict: { remedy: null },
-      remedy: null,
-      basis: null,
-      identityError: null,
-    });
+    // A second probe would see a commit the placement never did.
+    state.git = { ...git(), headSha: async () => answered("f".repeat(40)) };
 
-    const props = await shellProps();
+    const result = await open("auth");
+
     // At the basis label's length, as the drift dashboard prints HEAD.
-    expect(props.currentHeadSha).toBe("784ade4f0a1b");
-    expect(deps.headSha).not.toHaveBeenCalled();
-    expect(deps.openEvidencePlacement).toHaveBeenCalledTimes(1);
+    expect(result.props.currentHeadSha).toBe(c2.slice(0, 12));
   });
 
-  it("hands the shell the verdict's remedy and the Trunk basis label", async () => {
-    renderable();
-    deps.openEvidencePlacement.mockResolvedValue({ facts: { head: null } });
-    const remedy = {
-      kind: "pull",
-      instruction: "Pull main in the code repository before any write on this Page.",
-    };
-    deps.readPageFreshness.mockResolvedValue({
-      drift: { state: "stale", refs: [], placement: { trunk: "main" } },
-      lag: { kind: "known" },
-      verdict: { remedy: "pull", recommended: null },
-      remedy,
-      basis: "origin/main@784ade4f0a1b",
-      identityError: null,
-    });
+  it("renders the Page with no HEAD and no Lag when git cannot answer", async () => {
+    // Freshness never blocks the read: an unreadable clone is "unknown".
+    state.git = createFakeGit({});
 
-    expect(await shellProps()).toMatchObject({
-      currentHeadSha: null,
-      remedy,
-      basis: "origin/main@784ade4f0a1b",
-    });
-  });
+    const result = await open("auth");
 
-  it("hands the shell the trunk a confirmation names and the clone's configuration error", async () => {
-    // The reader's confirm step names the trunk the placement judged against,
-    // and its dialog shows the code.root error in place of freshness advice
-    // (ADR-0059); both come from the one read, never a second one.
-    renderable();
-    deps.openEvidencePlacement.mockResolvedValue({ facts: { head: null } });
-    const identityError = "CODEWIKI_TARGET (/elsewhere) is not the code repository this wiki documents.";
-    deps.readPageFreshness.mockResolvedValue({
-      drift: { state: "stale", refs: [], placement: { trunk: "trunk-b" } },
-      lag: { kind: "known" },
-      verdict: { remedy: null, recommended: null, wrongRepository: true },
-      remedy: null,
-      basis: null,
-      identityError,
-    });
-
-    expect(await shellProps()).toMatchObject({ trunk: "trunk-b", identityError });
-  });
-
-  it("renders the Page with no verdict when freshness cannot be read", async () => {
-    renderable();
-    deps.openEvidencePlacement.mockResolvedValue({ facts: {} });
-    deps.readPageFreshness.mockRejectedValue(new Error("git exploded"));
-
-    expect(await shellProps()).toMatchObject({
+    expect(result.type).toBe(ReaderShell);
+    expect(result.props).toMatchObject({
       slug: "auth",
-      drift: null,
-      freshness: null,
-      remedy: null,
-      basis: null,
-      trunk: null,
-      identityError: null,
+      currentHeadSha: null,
+      read: { lag: { kind: "unknown" }, basis: null },
     });
   });
 
   it("renders the Page with no HEAD and no verdict when placement cannot open", async () => {
-    renderable();
-    deps.openEvidencePlacement.mockRejectedValue(new Error("no git"));
+    state.git = {
+      ...git(),
+      repoFacts: async () => {
+        throw new Error("no git");
+      },
+    };
 
-    expect(await shellProps()).toMatchObject({
-      slug: "auth",
-      currentHeadSha: null,
-      drift: null,
-      freshness: null,
-    });
-    expect(deps.headSha).not.toHaveBeenCalled();
+    const result = await open("auth");
+
+    expect(result.type).toBe(ReaderShell);
+    expect(result.props).toMatchObject({ slug: "auth", currentHeadSha: null, read: null });
   });
 });

@@ -1,9 +1,9 @@
 import type { AgentUsage } from "./agent";
+import type { AgentCatalogEntry } from "./catalog";
 import {
-  createRepositoryToolExecutor,
-  repositoryToolsFor,
   type RepositoryToolExecutor,
   type RepositoryToolSet,
+  repositoryToolSet,
 } from "./repository-tools";
 import type {
   ModelAdapter,
@@ -14,15 +14,8 @@ import type {
   RuntimeToolCall,
 } from "./runtime/contract";
 import { createNativeAgent, type NativeAgent } from "./runtime/native-agent";
-import { DEFAULT_RUNTIME_POLICY, type NativeRuntimePolicy } from "./runtime/policy";
+import type { NativeRuntimePolicy } from "./runtime/policy";
 
-const DEFAULT_BASE_URL = "https://api.deepseek.com";
-/**
- * The frozen baseline's tool-round budget, kept as an export for tests that
- * exercise the exhaustion path (ADR-0042/0043). The runtime reads it from
- * {@link DEFAULT_RUNTIME_POLICY}, which is where to change it.
- */
-export const MAX_TOOL_ROUNDS = DEFAULT_RUNTIME_POLICY.maxToolRounds;
 const TRANSIENT_STATUSES = new Set([429, 500, 503]);
 
 type DeepSeekToolCall = {
@@ -66,10 +59,13 @@ type DeepSeekTurnState = {
 
 export type DeepSeekAgentSpec = {
   apiKey: string;
-  model?: string;
+  /** Where the API is and which variable holds its key: the catalog entry's. */
+  api: Pick<NonNullable<AgentCatalogEntry["api"]>, "baseUrl" | "credentialEnv">;
+  /** An allowlisted catalog model; resolution supplies the default. */
+  model: string;
   effort?: string;
-  baseUrl?: string;
   fetchImpl?: typeof fetch;
+  /** Replaces the tool set's executor (a test seam); its definitions stay declared. */
   createTools?: (cwd: string, scope?: readonly string[]) => RepositoryToolExecutor;
   sleep?: (milliseconds: number) => Promise<void>;
   /** Runtime limits; omitted fields keep the frozen baseline's (COD-206). */
@@ -126,12 +122,12 @@ function runtimeCall(call: DeepSeekToolCall): RuntimeToolCall | null {
   return { id: call.id, name: call.function.name, arguments: call.function.arguments };
 }
 
-function providerError(status: number, detail?: string): string {
+function providerError(status: number, credentialEnv: string, detail?: string): string {
   const base =
     status === 400
       ? "DeepSeek rejected the request format."
       : status === 401
-        ? "DeepSeek authentication failed. Check DEEPSEEK_API_KEY."
+        ? `DeepSeek authentication failed. Check ${credentialEnv}.`
         : status === 402
           ? "DeepSeek account balance is insufficient."
           : status === 422
@@ -208,11 +204,11 @@ function wireMessages(messages: readonly RuntimeMessage[]): unknown[] {
  * effort parameter live here; the tool loop, budgets and retries live in the
  * native runtime.
  */
-export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
-  if (!spec.apiKey.trim()) throw new Error("DEEPSEEK_API_KEY is not configured");
-  const model = spec.model ?? "deepseek-v4-flash";
+function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
+  if (!spec.apiKey.trim()) throw new Error(`${spec.api.credentialEnv} is not configured`);
+  const { model } = spec;
   const fetchImpl = spec.fetchImpl ?? fetch;
-  const endpoint = `${(spec.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "")}/chat/completions`;
+  const endpoint = `${spec.api.baseUrl.replace(/\/$/, "")}/chat/completions`;
 
   return {
     label: "DeepSeek",
@@ -243,7 +239,7 @@ export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
           signal: request.signal,
         });
         if (!response.ok) {
-          const message = providerError(response.status, await errorDetail(response));
+          const message = providerError(response.status, spec.api.credentialEnv, await errorDetail(response));
           if (!TRANSIENT_STATUSES.has(response.status)) {
             return { kind: "failure", reason: "provider-error", message };
           }
@@ -327,17 +323,13 @@ export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
  * requires.
  */
 export function createDeepSeekAgent(spec: DeepSeekAgentSpec): NativeAgent {
-  const toolSet = spec.repositoryTools ?? "baseline";
+  const toolSet = spec.repositoryTools ?? repositoryToolSet("baseline");
   return createNativeAgent({
     id: "deepseek",
     adapter: createDeepSeekModel(spec),
     effort: spec.effort ?? null,
     ...(spec.policy ? { policy: spec.policy } : {}),
-    repositoryTools: repositoryToolsFor(toolSet),
-    createTools:
-      spec.createTools ??
-      ((cwd: string, scope?: readonly string[]) =>
-        createRepositoryToolExecutor(cwd, undefined, scope, toolSet)),
+    repositoryTools: spec.createTools ? { ...toolSet, createExecutor: spec.createTools } : toolSet,
     ...(spec.sleep ? { sleep: spec.sleep } : {}),
   });
 }

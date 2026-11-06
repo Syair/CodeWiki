@@ -8,38 +8,38 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/static-routes.ts
+    path: src/lib/wiki/store/static-routes.ts
     symbol: STATIC_WIKI_ROUTE_SLUGS
     body_hash: 131034711e8a661c
     signature_hash: 4bc378340a6c0b88
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/store/read.ts
     symbol: RESERVED_SLUGS
     body_hash: bd970f69598eba6a
     signature_hash: 512c16190f719d82
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/store/read.ts
     symbol: isValidSlug
     body_hash: f906c8196835dbe2
     signature_hash: afd6c70f1cf5b800
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/store/read.ts
     symbol: readPage
     body_hash: bc88d52c01bc31fb
     signature_hash: 51615f5d04e366ba
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/store/read.ts
     symbol: listPageFiles
     body_hash: 7c5b7a9f9ac81010
     signature_hash: 22c6802a902532de
   - kind: lines
-    path: src/lib/wiki/read.test.ts
+    path: src/lib/wiki/store/read.test.ts
     lines:
       - 36
       - 53
     body_hash: ba1c507559148059
   - kind: lines
-    path: src/lib/wiki/read.test.ts
+    path: src/lib/wiki/store/read.test.ts
     lines:
       - 95
       - 108
@@ -66,19 +66,19 @@ references:
     path: src/app/(app)/wiki/plan/page.tsx
     body_hash: d162f9b7c641a4c6
 capabilities:
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/store/read.ts
     symbol: isValidSlug
     purpose: validate a page slug against safe filename rules and reserved wiki routes
     status: exported
     body_hash: f906c8196835dbe2
     signature_hash: afd6c70f1cf5b800
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/store/read.ts
     symbol: readPage
     purpose: read one validated wiki page by slug without allowing invalid path segments
     status: exported
     body_hash: bc88d52c01bc31fb
     signature_hash: 51615f5d04e366ba
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/store/read.ts
     symbol: listPageFiles
     purpose: scan a wiki directory and report readable slugs plus skipped MDX files
     status: exported
@@ -90,7 +90,7 @@ purpose: Defines the route-name exclusion contract that prevents generated page 
 parent: 01M0JE2Z89T0D85V0ZY0EM67V2
 ---
 
-`STATIC_WIKI_ROUTE_SLUGS` is the exclusion list for first-level `/wiki/*` application routes that are not generated pages. It is a readonly tuple, so the same route vocabulary can be reused by the reader and validated against the application route tree. <Citation path="src/lib/wiki/static-routes.ts" symbol="STATIC_WIKI_ROUTE_SLUGS" />
+`STATIC_WIKI_ROUTE_SLUGS` is the exclusion list for first-level `/wiki/*` application routes that are not generated pages. It is a readonly tuple, so the same route vocabulary can be reused by the reader and validated against the application route tree. <Citation path="src/lib/wiki/store/static-routes.ts" symbol="STATIC_WIKI_ROUTE_SLUGS" />
 
 ## Reserved names
 
@@ -108,17 +108,17 @@ A generated page is stored as `<slug>.mdx`, and the slug is also the legacy URL 
 
 ## Read-time validation
 
-`read.ts` converts the tuple into `RESERVED_SLUGS`, a `Set<string>` used as the read-time route guard. <Citation path="src/lib/wiki/read.ts" symbol="RESERVED_SLUGS" /> The validation chain is:
+`read.ts` converts the tuple into `RESERVED_SLUGS`, a `Set<string>` used as the read-time route guard. <Citation path="src/lib/wiki/store/read.ts" symbol="RESERVED_SLUGS" /> The validation chain is:
 
 `STATIC_WIKI_ROUTE_SLUGS` → `RESERVED_SLUGS` → `slug.toLowerCase()` → reserved-route rejection.
 
-`isValidSlug` performs that reserved check before applying the safe filename pattern. Consequently, `plan`, `Plan`, and `PLAN` all return `false`, even though the pattern itself is case-insensitive. The uppercase test protects against case-insensitive filesystems where `Plan.mdx` could resolve to the same file as `plan.mdx`. <Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" />
+`isValidSlug` performs that reserved check before applying the safe filename pattern. Consequently, `plan`, `Plan`, and `PLAN` all return `false`, even though the pattern itself is case-insensitive. The uppercase test protects against case-insensitive filesystems where `Plan.mdx` could resolve to the same file as `plan.mdx`. <Citation path="src/lib/wiki/store/read.ts" symbol="isValidSlug" />
 
-`readPage` calls `isValidSlug` before constructing the path or calling `readFile`. An invalid or reserved slug returns `null`, so a request cannot turn a route name or traversal-like value into a readable page file. <Citation path="src/lib/wiki/read.ts" symbol="readPage" />
+`readPage` calls `isValidSlug` before constructing the path or calling `readFile`. An invalid or reserved slug returns `null`, so a request cannot turn a route name or traversal-like value into a readable page file. <Citation path="src/lib/wiki/store/read.ts" symbol="readPage" />
 
 ## Directory-scan diagnostics
 
-`listPageFiles` separates readable page slugs from `.mdx` files that exist on disk but no reader can open. It filters hidden and non-MDX entries, derives each slug, calls `isValidSlug`, and appends invalid files to `skipped` rather than discarding them. Reserved names receive the distinct `"reserved-slug"` reason through a second case-insensitive lookup in `RESERVED_SLUGS`; other invalid names receive `"invalid-characters"`. <Citation path="src/lib/wiki/read.ts" symbol="listPageFiles" />
+`listPageFiles` separates readable page slugs from `.mdx` files that exist on disk but no reader can open. It filters hidden and non-MDX entries, derives each slug, calls `isValidSlug`, and appends invalid files to `skipped` rather than discarding them. Reserved names receive the distinct `"reserved-slug"` reason through a second case-insensitive lookup in `RESERVED_SLUGS`; other invalid names receive `"invalid-characters"`. <Citation path="src/lib/wiki/store/read.ts" symbol="listPageFiles" />
 
 <DataShape name="Page file scan" description="The directory scan preserves both readable pages and actionable diagnostics.">
 | Field | Type | Meaning | Example |

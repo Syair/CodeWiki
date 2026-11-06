@@ -8,82 +8,82 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/proposal-evidence.ts
+    path: src/lib/wiki/planning/planning-contract.ts
     symbol: ProposalEvidence
     body_hash: 10a99657e6119ba2
     signature_hash: 31a3a1972001fa44
   - kind: symbol
-    path: src/lib/wiki/proposal-evidence.ts
+    path: src/lib/wiki/planning/planning-contract.ts
     symbol: HandoffEvidence
     body_hash: db0b690b1bd8f02e
     signature_hash: bf9a857e68d249bd
   - kind: symbol
-    path: src/lib/wiki/proposal-evidence.ts
+    path: src/lib/wiki/planning/planning-contract.ts
     symbol: NoveltyMatch
     body_hash: c87ad8b1f3b170f4
     signature_hash: 0e4675c74940c678
   - kind: symbol
-    path: src/lib/wiki/proposal-evidence.ts
+    path: src/lib/wiki/planning/proposal-evidence.ts
     symbol: aggregateProposalEvidence
     body_hash: 707b6987b67c34e3
     signature_hash: 0f22ae0cdec9ddb0
   - kind: symbol
-    path: src/lib/wiki/proposal-evidence.ts
+    path: src/lib/wiki/planning/proposal-evidence.ts
     symbol: noveltyMatches
     body_hash: c95a5160c3435d8a
     signature_hash: 8ea9c87d256ac150
   - kind: symbol
-    path: src/lib/wiki/proposal-evidence.ts
+    path: src/lib/wiki/planning/proposal-evidence.ts
     symbol: sourceOverlapMatches
     body_hash: 933c03987ab0c9b1
     signature_hash: b13d9f537033f476
   - kind: symbol
-    path: src/lib/wiki/expand.ts
+    path: src/lib/wiki/search/expand.ts
     symbol: findDuplicate
     body_hash: 3b73441a62bc6aaf
     signature_hash: 99c4cbddb925de93
   - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
+    path: src/lib/wiki/planning/outline-schema.ts
     symbol: CandidateReference
     body_hash: f98293d25e809e1f
     signature_hash: 46074c782e03b6ef
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: RoutingMap
     body_hash: 38219a7c4a288b71
     signature_hash: cc93f4216b7d7c5f
   - kind: symbol
-    path: src/lib/wiki/scout-schema.ts
+    path: src/lib/wiki/planning/scout-schema.ts
     symbol: ScoutResult
     body_hash: 8d0a1517cf4dbe9e
     signature_hash: 2c961d7957bfab4c
   - kind: symbol
-    path: src/lib/wiki/scout-schema.ts
+    path: src/lib/wiki/planning/scout-schema.ts
     symbol: ScoutHandoff
     body_hash: 5e8a9f985dec4be4
     signature_hash: e21cb0c13e89d716
   - kind: symbol
-    path: src/lib/wiki/planning-decisions.ts
+    path: src/lib/wiki/planning/planning-decisions.ts
     symbol: decisionIsActive
     body_hash: bce1fead230af46f
     signature_hash: 3c2c2861cd99f530
   - kind: file
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/planning/coverage-estimate.ts
     body_hash: 964f0d59aae72070
   - kind: file
-    path: src/lib/wiki/merge-run.ts
+    path: src/lib/wiki/planning/merge-run.ts
     body_hash: abdec55399a0387d
   - kind: file
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     body_hash: 49200bc9c33cbcaa
 capabilities:
-  - path: src/lib/wiki/proposal-evidence.ts
+  - path: src/lib/wiki/planning/proposal-evidence.ts
     symbol: aggregateProposalEvidence
     purpose: build the traceability record (source slices, target files, nearby pages, areas, handoffs) and stable content hash for a merged proposal, plus its novelty matches
     status: exported
     body_hash: 707b6987b67c34e3
     signature_hash: 0f22ae0cdec9ddb0
-  - path: src/lib/wiki/proposal-evidence.ts
+  - path: src/lib/wiki/planning/proposal-evidence.ts
     symbol: noveltyMatches
     purpose: detect whether a proposed page title or its target files likely duplicate an existing wiki page
     status: exported
@@ -113,7 +113,7 @@ purpose: Explains proposal-evidence.ts, the module that turns raw scout output i
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
 | sourceSliceIds | `string[]` | Sorted, deduped slice ids whose scout produced a matched candidate | `["slice:area-3:0"]` |
-| targetFiles | `string[]` | Union of `seed_gaps_addressed` from the matched candidates | `["src/lib/wiki/write.ts"]` |
+| targetFiles | `string[]` | Union of `seed_gaps_addressed` from the matched candidates | `["src/lib/wiki/store/write.ts"]` |
 | nearbyPageIds | `string[]` | Ids of pages the matched scouts already saw as nearby context | `["01K...A2"]` |
 | areaIds | `string[]` | Area ids the matched scouts ran under | `["area-3"]` |
 | handoffs | `HandoffEvidence[]` | Joined handoffs whose key is in `sourceHandoffKeys` | `[{key: "POST /api/login", ...}]` |
@@ -123,7 +123,7 @@ purpose: Explains proposal-evidence.ts, the module that turns raw scout output i
 
 ## aggregateProposalEvidence: filtering by id
 
-<Citation path="src/lib/wiki/proposal-evidence.ts" symbol="aggregateProposalEvidence" /> never inspects a proposal directly — it is told which ids belong to it via `sourceCandidateIds` and `sourceHandoffKeys`, and filters the batch-wide scout output down to just those:
+<Citation path="src/lib/wiki/planning/proposal-evidence.ts" symbol="aggregateProposalEvidence" /> never inspects a proposal directly — it is told which ids belong to it via `sourceCandidateIds` and `sourceHandoffKeys`, and filters the batch-wide scout output down to just those:
 
 - It builds two `Set`s (`wantedCandidates`, `wantedHandoffs`) from the input ids.
 - **`sourceScouts`** is every `ScoutResult` that produced at least one candidate whose `candidateId` is in `wantedCandidates` — a scout can contribute to more than one proposal, so this filter runs per proposal, not once per batch.
@@ -134,7 +134,7 @@ purpose: Explains proposal-evidence.ts, the module that turns raw scout output i
 
 The hash exists so a later run can tell whether a **previously-dismissed** proposal's underlying evidence has changed. It is computed over `JSON.stringify({ scouts, candidates, handoffs })`, where each of the three arrays is **sorted** before hashing — `sourceScouts` by each scout's own `evidenceHash`, and the id sets by lexical order. Sorting first means the hash depends only on *which* scouts/candidates/handoffs matched, never on the order the merge agent or scout batch happened to emit them in.
 
-<CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" /> is the consumer: `decisionIsActive` in <Citation path="src/lib/wiki/planning-decisions.ts" symbol="decisionIsActive" /> applies the stored decision by reason — duplicate decisions require their matched page to remain present, `not-useful` decisions remain active, and defer decisions compare the stored `evidenceHash` with the live proposal's `evidence.evidenceHash`.
+<CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" /> is the consumer: `decisionIsActive` in <Citation path="src/lib/wiki/planning/planning-decisions.ts" symbol="decisionIsActive" /> applies the stored decision by reason — duplicate decisions require their matched page to remain present, `not-useful` decisions remain active, and defer decisions compare the stored `evidenceHash` with the live proposal's `evidence.evidenceHash`.
 
 <Note type="info">
 `merge-run.ts` keeps a zeroed fallback (`evidenceHash: ""`, `noveltyMatches: []`) when no `RoutingMap` is available; `outline-state.ts` carries evidence as an optional field rather than constructing that object. `aggregateProposalEvidence` itself never returns the fallback — `finalizeMerge` skips this module in the no-map branch.
@@ -142,11 +142,11 @@ The hash exists so a later run can tell whether a **previously-dismissed** propo
 
 ## noveltyMatches: two detection strategies
 
-<Citation path="src/lib/wiki/proposal-evidence.ts" symbol="noveltyMatches" /> combines two independent detectors against the current `RoutingMap`, then dedupes the combined list.
+<Citation path="src/lib/wiki/planning/proposal-evidence.ts" symbol="noveltyMatches" /> combines two independent detectors against the current `RoutingMap`, then dedupes the combined list.
 
-**1. Title matching** calls <Citation path="src/lib/wiki/expand.ts" symbol="findDuplicate" /> with the proposal's title against every existing page title, using its default 0.6 token-overlap threshold. A hit becomes a single `NoveltyMatch` tagged `reason: "title"`.
+**1. Title matching** calls <Citation path="src/lib/wiki/search/expand.ts" symbol="findDuplicate" /> with the proposal's title against every existing page title, using its default 0.6 token-overlap threshold. A hit becomes a single `NoveltyMatch` tagged `reason: "title"`.
 
-**2. Source-file overlap** is this module's own <Citation path="src/lib/wiki/proposal-evidence.ts" symbol="sourceOverlapMatches" />: for every existing routing-map page, it counts how many of the proposal's `candidateReferences` paths also appear in that page's `references`, divided by the number of distinct proposal paths — a plain shared-file fraction, not a set (Jaccard) coefficient. Pages scoring **below 0.5 are dropped**; the rest are sorted by score descending, tie-broken by `pageId`.
+**2. Source-file overlap** is this module's own <Citation path="src/lib/wiki/planning/proposal-evidence.ts" symbol="sourceOverlapMatches" />: for every existing routing-map page, it counts how many of the proposal's `candidateReferences` paths also appear in that page's `references`, divided by the number of distinct proposal paths — a plain shared-file fraction, not a set (Jaccard) coefficient. Pages scoring **below 0.5 are dropped**; the rest are sorted by score descending, tie-broken by `pageId`.
 
 ### Title and overlap matches may both survive for the same page
 

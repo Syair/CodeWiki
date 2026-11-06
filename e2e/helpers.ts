@@ -6,8 +6,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * Must list *every* entry in that nav. A view left out of this list survives
  * the filter below and is handed to a journey as though it were a Page — the
  * spec still passes (these routes have an h1 and change the URL too) while
- * quietly stopping exercising the thing it is named after. `/wiki/ask` and
- * `/wiki/models` were both such holes.
+ * quietly stopping exercising the thing it is named after.
  */
 const VIEW_ROUTES = [
   "/wiki/plan",
@@ -34,6 +33,14 @@ export async function pageHrefs(page: Page): Promise<string[]> {
     (href) => href !== "" && !VIEW_ROUTES.some((route) => href.startsWith(route)),
   );
 }
+
+/**
+ * How long a Page's first visit may take to arrive on the dev server. The first
+ * request for a Page compiles its MDX, validates its Mermaid and reads its
+ * freshness off git, and on CI's runners that alone has run past the default
+ * 15s expect timeout, which is sized for interactions rather than cold renders.
+ */
+export const FIRST_RENDER_TIMEOUT_MS = 45_000;
 
 export const PALETTE = "[role=dialog][aria-label='Search the wiki']";
 
@@ -73,4 +80,30 @@ export async function openPalette(page: Page): Promise<Locator> {
 /** Anchor a URL fragment for `toHaveURL`. */
 export function urlEnding(href: string): RegExp {
   return new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+}
+
+/**
+ * Open the first Page, in forest order, that `qualifies`, and return its href.
+ *
+ * For a journey that needs a Page with some shape (a cross-link in its prose,
+ * an "On this page" rail) without naming one: the checked-in wiki is
+ * regenerated, so any title a spec hard-codes can be renamed or removed out
+ * from under it. `qualifies` runs once the Page's article has arrived.
+ * `limit` bounds how many cold renders the search may cost.
+ */
+export async function openFirstPageWhere(
+  page: Page,
+  qualifies: (article: Locator) => Promise<boolean>,
+  limit = 12,
+): Promise<string> {
+  await page.goto("/");
+  await expect(page.locator("#wiki-navigation")).toBeVisible();
+  const hrefs = (await pageHrefs(page)).slice(0, limit);
+  for (const href of hrefs) {
+    await page.goto(href);
+    const article = page.locator("article");
+    await expect(article).toBeAttached({ timeout: FIRST_RENDER_TIMEOUT_MS });
+    if (await qualifies(article)) return href;
+  }
+  throw new Error(`none of the first ${hrefs.length} Pages in the forest qualifies`);
 }

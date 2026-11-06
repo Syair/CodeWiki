@@ -26,19 +26,19 @@ references:
     path: src/lib/drift/index.ts
     body_hash: f24f55b6c91d9faf
   - kind: file
-    path: src/lib/wiki/drift-payload.ts
+    path: src/lib/wiki/freshness/drift-payload.ts
     body_hash: ee4cb94106e2ac8b
   - kind: file
-    path: src/lib/wiki/format-health.ts
+    path: src/lib/wiki/store/format-health.ts
     body_hash: 5e28540d676a5d35
   - kind: file
-    path: src/lib/wiki/page-location-server.ts
+    path: src/lib/wiki/store/page-location-server.ts
     body_hash: a256b48305564145
   - kind: file
-    path: src/lib/wiki/page-location.ts
+    path: src/lib/wiki/store/page-location.ts
     body_hash: 730a0f708f9ac7d2
   - kind: file
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     body_hash: 5420a2c8cac03547
   - kind: file
     path: src/components/wiki/sidebar-residents.ts
@@ -50,7 +50,7 @@ references:
     path: src/components/wiki/graph/graph-peek-card.tsx
     body_hash: e9120f53359d3da9
   - kind: file
-    path: src/lib/drift/fallback-locate.ts
+    path: src/lib/code/fallback-locate.ts
     body_hash: f51cc2800869f4fc
 id: 01KVVYD46Z0A7WJ5WEDWNKY9S4
 provenance: outline
@@ -79,7 +79,7 @@ capabilities:
     status: exported
     body_hash: d63b168c353b9d85
     signature_hash: fbbddd0ab7e467da
-  - path: src/lib/drift/hash.ts
+  - path: src/lib/code/hash.ts
     symbol: contentHash
     purpose: compute a short normalized content hash of source text so line-ending or whitespace changes don't count as drift
     status: exported
@@ -113,7 +113,7 @@ This subsystem answers the question that makes an AI-generated wiki trustworthy:
 
 The mechanism is a two-sided hash protocol implemented under `src/lib/drift/` (re-exported from <Citation path="src/lib/drift/index.ts" />). At **generation time**, <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" /> resolves every symbol/lines reference against the code as it exists *now* and stamps a `body_hash` (and `signature_hash`) into the page frontmatter.
 
-At **view time**, <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> re-resolves each reference and hands it to a pure rule that classifies it as `fresh`, `stale`, `broken`, or `unknown`; <Citation path="src/lib/drift/classify.ts" symbol="rollUpState" /> then folds the per-reference verdicts into one worst-wins page state. Both sides normalize identically through <Citation path="src/lib/drift/hash.ts" symbol="contentHash" />, so a mismatch always means the code changed — never that line endings differed. Git is used only as an optimization and fallback (an untouched file can't have drifted), and path containment keeps every read scoped to the target repo. See ADR-0002 for the full rationale.
+At **view time**, <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> re-resolves each reference and hands it to a pure rule that classifies it as `fresh`, `stale`, `broken`, or `unknown`; <Citation path="src/lib/drift/classify.ts" symbol="rollUpState" /> then folds the per-reference verdicts into one worst-wins page state. Both sides normalize identically through <Citation path="src/lib/code/hash.ts" symbol="contentHash" />, so a mismatch always means the code changed — never that line endings differed. Git is used only as an optimization and fallback (an untouched file can't have drifted), and path containment keeps every read scoped to the target repo. See ADR-0002 for the full rationale.
 
 <Mermaid chart={`flowchart LR
   G["Generate page"] --> C["captureReferenceHashes\nstamp body_hash"]

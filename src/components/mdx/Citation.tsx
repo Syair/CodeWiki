@@ -2,12 +2,9 @@
 
 import { createContext, useContext } from "react";
 import { FileCode2, Hash } from "lucide-react";
+import type { AuthoredProps } from "@/lib/wiki/page/component-vocabulary";
 
-export type CitationRef = {
-  path: string;
-  symbol?: string;
-  lines?: [number, number];
-};
+export type CitationRef = AuthoredProps<"Citation">;
 
 type CitationContextValue = {
   onOpen?: (ref: CitationRef) => void;
@@ -17,9 +14,7 @@ const CitationContext = createContext<CitationContextValue>({});
 
 export const CitationProvider = CitationContext.Provider;
 
-type Props = CitationRef;
-
-export function Citation({ path, symbol, lines }: Props) {
+export function Citation({ path, symbol, lines }: CitationRef) {
   const { onOpen } = useContext(CitationContext);
   const fileName = path.split("/").pop() ?? path;
   return (
@@ -31,9 +26,9 @@ export function Citation({ path, symbol, lines }: Props) {
     >
       {/* `inline` rather than `inline-flex` so a citation-dense sentence can
           break across lines at the chip instead of stranding it on the next
-          one; the underline carries the affordance the dropped border used to.
+          one; the underline carries the affordance a border would.
           The directory lives in `title` only — repeating `src/lib/wiki/` in
-          the running text tripled each chip's weight against the prose. */}
+          the running text triples each chip's weight against the prose. */}
       <FileCode2 className="mr-0.5 inline size-3 -translate-y-px text-muted-foreground" />
       {fileName}
       {symbol && (

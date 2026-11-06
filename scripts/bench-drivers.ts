@@ -6,19 +6,17 @@
  * describe something other than what is scored, and nothing downstream would
  * ever say so.
  *
- * Everything here does IO — Agent invocations, worktrees, disk reads — which is
- * why it sits in `scripts/` rather than `src/lib/bench/`, where the pure and
- * testable half lives.
+ * Everything here drives the product's workflows end to end — Agent
+ * invocations, Page generation and refresh, disk writes — which is why it
+ * sits in `scripts/` rather than `src/lib/bench/`, which holds the harness's
+ * own parts (scoring, fingerprints, traces, and the anchor checkout).
  */
 
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import process from "node:process";
 
-import { agentIdentity, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
-import { AGENTS } from "@/lib/agents/catalog";
-import { getDeepSeekCredential } from "@/lib/agents/credentials";
-import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
+import { decorateAgent, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
+import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
 import { resolveAgent } from "@/lib/agents/resolve";
 import type { AgentCall } from "@/lib/agents/metered";
 import type { Anchor, DiffAnchor } from "@/lib/bench/anchor";
@@ -32,25 +30,26 @@ import { renderTranscript, runsToPrune } from "@/lib/bench/transcript";
 import { terminalReasonOf } from "@/lib/bench/trial";
 import type {
   BenchCase,
+  BenchWorkflow,
   DiffOutput,
   FlowOutput,
   QaOutput,
   ScorerVerdict,
 } from "@/lib/bench/types";
-import { checkDriftForPaths } from "@/lib/drift/affected";
-import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
-import { planBetween } from "@/lib/drift/impact-io";
-import { TRUNK_REMOTE_ENV } from "@/lib/git";
-import { splitPage } from "@/lib/drift/frontmatter";
-import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask";
-import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask-routing";
+import { checkDriftForPaths } from "@/lib/wiki/freshness/affected";
+import type { ImpactPlan, ImpactPolicy } from "@/lib/wiki/freshness/impact";
+import { planBetween } from "@/lib/wiki/freshness/impact-io";
+import { createSystemGit, type GitPort } from "@/lib/git";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
+import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask/ask";
+import { FROZEN_ASK_CONFIGURATION, isFrozenAskConfiguration } from "@/lib/wiki/ask/ask-routing";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
-import { generatePage } from "@/lib/wiki/generate-page";
-import type { GenerateExecutionResult } from "@/lib/wiki/generate-page";
-import { refreshPages } from "@/lib/wiki/page-refresh";
-import { readPage } from "@/lib/wiki/read";
-import type { Reference } from "@/lib/wiki/schema";
+import { generatePage } from "@/lib/wiki/generation/generate-page";
+import type { GenerateExecutionResult } from "@/lib/wiki/generation/generate-page";
+import { refreshPages } from "@/lib/wiki/refresh/page-refresh";
+import { readPage } from "@/lib/wiki/store/read";
+import type { Reference } from "@/lib/wiki/page/schema";
 
 /** One Agent invocation, kept whole — stderr included. */
 export type Invocation = { prompt: string; result: AgentResult };
@@ -62,7 +61,7 @@ export type Invocation = { prompt: string; result: AgentResult };
  * the seeder harvests candidates — and computing the verdict here is what keeps
  * the case's narrowed type in scope, so neither caller needs a cast back to it.
  */
-export type DriveResult =
+type DriveResult =
   | { workflow: "qa"; output: QaOutput | null; verdict: ScorerVerdict | null }
   | { workflow: "flow"; output: FlowOutput; verdict: ScorerVerdict }
   | { workflow: "diff"; output: DiffOutput; verdict: ScorerVerdict };
@@ -79,7 +78,7 @@ export function invocationCounter(): () => number {
  * Deliberately not `meteredAgent`: that seam exists for the product's telemetry
  * sink and hands on `stdout` only. Which stream carries a failure varies by
  * agent and by failure — CodeWiki's own transient-failure matcher reads both
- * (`failure.ts:96`) rather than guessing — so a transcript that keeps only one
+ * (`isTransientAgentFailure`) rather than guessing — so a transcript that keeps only one
  * leaves some runs as an undiagnosable `error` category, which is the state
  * this harness can least afford.
  *
@@ -95,60 +94,57 @@ export function recordingAgent(
   trace?: TraceRecorder,
   nextInvocation: () => number = invocationCounter(),
 ): Agent {
-  return {
-    ...agentIdentity(agent),
-    async invoke(prompt, opts) {
-      if (!trace) {
-        const result = await agent.invoke(prompt, opts);
-        sink({ prompt, result });
-        return result;
-      }
+  return decorateAgent(agent, async (prompt, opts) => {
+    if (!trace) {
+      const result = await agent.invoke(prompt, opts);
+      sink({ prompt, result });
+      return result;
+    }
 
-      const invocation = nextInvocation();
-      trace.record({
-        kind: "invocation-start",
-        invocation,
-        promptDigest: digestText(prompt),
-        promptChars: prompt.length,
-        ...(opts?.attribution ? { stage: opts.attribution.stage } : {}),
-      });
-      const forward = opts?.onTraceEvent;
-      const traced: AgentInvokeOptions = {
-        ...opts,
-        onTraceEvent: (event) => {
-          trace.record({ ...event, invocation });
-          forward?.(event);
-        },
-      };
-      const startedAt = Date.now();
-      let result: AgentResult;
-      try {
-        result = await agent.invoke(prompt, traced);
-      } catch (err) {
-        trace.record({
-          kind: "invocation-end",
-          invocation,
-          transport: "unknown",
-          terminalReason: "error",
-          durationMs: Date.now() - startedAt,
-        });
-        throw err;
-      }
-      const telemetry = result.invocation;
+    const invocation = nextInvocation();
+    trace.record({
+      kind: "invocation-start",
+      invocation,
+      promptDigest: digestText(prompt),
+      promptChars: prompt.length,
+      ...(opts?.attribution ? { stage: opts.attribution.stage } : {}),
+    });
+    const forward = opts?.onTraceEvent;
+    const traced: AgentInvokeOptions = {
+      ...opts,
+      onTraceEvent: (event) => {
+        trace.record({ ...event, invocation });
+        forward?.(event);
+      },
+    };
+    const startedAt = Date.now();
+    let result: AgentResult;
+    try {
+      result = await agent.invoke(prompt, traced);
+    } catch (err) {
       trace.record({
         kind: "invocation-end",
         invocation,
-        transport: telemetry?.transport ?? "unknown",
-        terminalReason: terminalReasonOf(result),
+        transport: "unknown",
+        terminalReason: "error",
         durationMs: Date.now() - startedAt,
-        ...(telemetry?.apiRounds === undefined ? {} : { apiRounds: telemetry.apiRounds }),
-        ...(telemetry?.retries === undefined ? {} : { retries: telemetry.retries }),
-        ...(result.usage ? { usage: result.usage } : {}),
       });
-      sink({ prompt, result });
-      return result;
-    },
-  };
+      throw err;
+    }
+    const telemetry = result.invocation;
+    trace.record({
+      kind: "invocation-end",
+      invocation,
+      transport: telemetry?.transport ?? "unknown",
+      terminalReason: terminalReasonOf(result),
+      durationMs: Date.now() - startedAt,
+      ...(telemetry?.apiRounds === undefined ? {} : { apiRounds: telemetry.apiRounds }),
+      ...(telemetry?.retries === undefined ? {} : { retries: telemetry.retries }),
+      ...(result.usage ? { usage: result.usage } : {}),
+    });
+    sink({ prompt, result });
+    return result;
+  });
 }
 
 /**
@@ -162,14 +158,8 @@ export function routingRefusal(requested: {
   model: string | undefined;
   effort: string | undefined;
 }): string | null {
+  if (isFrozenAskConfiguration(requested)) return null;
   const frozen = FROZEN_ASK_CONFIGURATION;
-  if (
-    requested.agentId === frozen.agentId &&
-    requested.model === frozen.model &&
-    (requested.effort ?? frozen.effort) === frozen.effort
-  ) {
-    return null;
-  }
   return (
     `--routing routes only the frozen configuration ` +
     `(${frozen.agentId} · ${frozen.model} · ${frozen.effort}, or effort unset); ` +
@@ -186,7 +176,7 @@ export function routingRefusal(requested: {
  */
 export function routedAgentBuilder(input: {
   capacityKey: string;
-  repositoryTools: RepositoryToolSet;
+  repositoryTools: RepositoryToolSetId;
   record: (invocation: Invocation) => void;
   trace: TraceRecorder;
   nextInvocation: () => number;
@@ -222,24 +212,6 @@ export function toCall(invocation: Invocation): AgentCall {
     ...(result.usage ? { usage: result.usage } : {}),
     ...(result.invocation ? { invocation: result.invocation } : {}),
   };
-}
-
-/**
- * Every credential value a transcript could echo: the API catalog's
- * environment variables and the key stored through Model Setup.
- */
-export async function knownSecrets(): Promise<string[]> {
-  const secrets = AGENTS.flatMap((entry) => {
-    const value = entry.api ? process.env[entry.api.credentialEnv] : undefined;
-    return value ? [value] : [];
-  });
-  try {
-    const stored = await getDeepSeekCredential();
-    if (stored?.apiKey) secrets.push(stored.apiKey);
-  } catch {
-    // An unreadable store holds nothing this run could have used.
-  }
-  return secrets;
 }
 
 /**
@@ -313,7 +285,7 @@ export async function pruneRuns(repoRoot: string, tree: string, keep: number): P
  *
  * Read back from disk rather than taken from the result: what the Page *says*
  * it cites is what a reader gets, and CodeWiki canonicalizes citations on the
- * way out (`generate-page.ts:503`).
+ * way out (`canonicalizePageReferences`).
  */
 async function publishedReferences(
   wikiDir: string,
@@ -353,15 +325,8 @@ async function driveDiff(
   options: DriveOptions,
 ): Promise<DiffOutput> {
   // The anchor's private tracking ref is this run's trunk (see acquireDiffAnchor).
-  // Trials run one at a time, so a process-wide override is scoped by the finally.
-  const previous = process.env[TRUNK_REMOTE_ENV];
-  process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
-  try {
-    return await refreshAffected(agent, anchor, shaAfter, options);
-  } finally {
-    if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
-    else process.env[TRUNK_REMOTE_ENV] = previous;
-  }
+  const git = createSystemGit({ trunkRemote: anchor.trunkRemote });
+  return refreshAffected(agent, anchor, shaAfter, options, git);
 }
 
 async function refreshAffected(
@@ -369,10 +334,12 @@ async function refreshAffected(
   anchor: DiffAnchor,
   shaAfter: string,
   options: DriveOptions,
+  git: GitPort,
 ): Promise<DiffOutput> {
   const affected = await checkDriftForPaths(
     { cwd: anchor.root, wikiDir: anchor.wikiDir },
     anchor.changedPaths,
+    { git },
   );
   if (!affected.ok) throw new Error(`drift check failed: ${affected.message}`);
 
@@ -389,6 +356,7 @@ async function refreshAffected(
       anchor.shaBefore,
       shaAfter,
       options.impact,
+      git,
     );
     options.onImpactPlan?.(plan);
     // A Page only the expansion reached cites no changed file, so the drift
@@ -410,6 +378,7 @@ async function refreshAffected(
           // A throwaway wiki in a temporary worktree: nothing here acts for a
           // human, so it runs as the Unattended run it is (ADR-0059).
           authority: "unattended",
+          git,
         })
       ).pages
     : [];
@@ -426,8 +395,19 @@ async function refreshAffected(
   return output;
 }
 
+/**
+ * The prompt modules each workflow's Agent reads, declared beside the driver
+ * that runs it: the treatment's `promptTemplateDigest` is their union, so a
+ * workflow cannot be measured under wording the digest does not cover.
+ */
+export const WORKFLOW_PROMPT_SOURCES: Readonly<Record<BenchWorkflow, readonly string[]>> = {
+  qa: ["src/lib/wiki/ask/ask.ts", "src/lib/evidence/ask-evidence.ts"],
+  flow: ["src/lib/wiki/generation/prompts.ts", "src/lib/wiki/generation/authoring-guide.ts"],
+  diff: ["src/lib/wiki/refresh/refresh-prompt.ts", "src/lib/wiki/generation/prompts.ts"],
+};
+
 /** What a treatment changes about how a workflow is driven. */
-export type DriveOptions = {
+type DriveOptions = {
   /** Pre-select an EvidencePack into the qa prompt (COD-204). */
   evidence?: AskEvidenceOptions;
   onEvidencePack?: (pack: EvidencePack) => void;

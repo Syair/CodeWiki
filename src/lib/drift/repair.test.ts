@@ -5,18 +5,18 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
-import { fixedPlacement } from "@/lib/wiki/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import {
   MAX_PARSED_FILES,
   proposeRepairsForPage,
   REPAIR_READ_CONCURRENCY,
 } from "./repair";
-import { joinPage } from "./frontmatter";
-import { contentHash } from "./hash";
-import { resolveSymbol } from "./symbol-index";
-import type { Reference } from "@/lib/wiki/schema";
-import type { WikiTarget } from "@/lib/wiki/target";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
+import { contentHash } from "@/lib/code/hash";
+import { resolveSymbol } from "@/lib/code/symbol-index";
+import type { Reference } from "@/lib/wiki/page/schema";
+import type { WikiTarget } from "@/lib/wiki/store/target";
+import { WIKI_DIR } from "@/lib/wiki/store/layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);

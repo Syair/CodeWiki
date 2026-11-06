@@ -1,6 +1,9 @@
 /**
- * Catalog of local coding-agent CLIs the app knows how to drive. Adding a new
- * agent is a single object literal here — no other code changes required.
+ * Catalog of the Agents the app knows how to drive: local coding-agent CLIs
+ * and API Agents. A new CLI is a single object literal here. A new API Agent
+ * is a literal plus its provider's model adapter, keyed by `api.provider`
+ * (resolve.ts); its credential is stored, detected and redacted by that same
+ * key (lib/credentials).
  *
  * Each entry describes:
  *   - id          stable identifier used by API callers
@@ -50,7 +53,7 @@ export type AgentEffortOption = {
   args: readonly string[];
 };
 
-export type AgentEffortConfig = {
+type AgentEffortConfig = {
   /** Index in invokeArgs where the fixed effort fragment is inserted. */
   spliceAt: number;
   options: readonly AgentEffortOption[];
@@ -82,7 +85,7 @@ export type AgentModelDiscovery = {
  * validated in invoke.ts before they reach argv. Absent when the CLI has no
  * stable restriction surface (codex today, per ADR-0043's deferral).
  */
-export type AgentMcpConfig = {
+type AgentMcpConfig = {
   /** Index in `invokeArgs` to splice the whole attachment fragment at. */
   spliceAt: number;
   /** e.g. `["--mcp-config"]`; the config path follows as its value. */
@@ -107,7 +110,10 @@ export type AgentCatalogEntry = {
   effort?: AgentEffortConfig;
   mcp?: AgentMcpConfig;
   api?: {
+    /** The adapter that speaks this API, and the id its key is stored under. */
     provider: "deepseek";
+    /** How credential messages name the provider. */
+    providerName: string;
     baseUrl: string;
     credentialEnv: string;
     defaultModel: string;
@@ -115,6 +121,16 @@ export type AgentCatalogEntry = {
 };
 
 const STANDARD_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+const EFFORT_LABELS: Partial<Record<AgentEffortId, string>> = {
+  none: "Off (no thinking)",
+  xhigh: "Extra high",
+};
+
+/** An effort option with its one label, carrying a provider's fixed argv. */
+function effortOption(id: AgentEffortId, args: readonly string[]): AgentEffortOption {
+  return { id, label: EFFORT_LABELS[id] ?? `${id[0].toUpperCase()}${id.slice(1)}`, args };
+}
 const LEGACY_CODEX_EFFORTS = ["low", "medium", "high", "xhigh"] as const;
 
 export const AGENTS: readonly AgentCatalogEntry[] = [
@@ -140,11 +156,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
     },
     effort: {
       spliceAt: 0,
-      options: STANDARD_EFFORTS.map((id) => ({
-        id,
-        label: id === "xhigh" ? "Extra high" : `${id[0].toUpperCase()}${id.slice(1)}`,
-        args: ["--effort", id],
-      })),
+      options: STANDARD_EFFORTS.map((id) => effortOption(id, ["--effort", id])),
     },
     // ADR-0052: `claude` offers the stable restriction flags ADR-0043's last
     // rejection was waiting for. `--strict-mcp-config` keeps user-configured
@@ -196,11 +208,9 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
     },
     effort: {
       spliceAt: 1,
-      options: STANDARD_EFFORTS.map((id) => ({
-        id,
-        label: id === "xhigh" ? "Extra high" : `${id[0].toUpperCase()}${id.slice(1)}`,
-        args: ["--config", `model_reasoning_effort="${id}"`],
-      })),
+      options: STANDARD_EFFORTS.map((id) =>
+        effortOption(id, ["--config", `model_reasoning_effort="${id}"`]),
+      ),
     },
   },
   {
@@ -209,6 +219,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
     transport: "api",
     api: {
       provider: "deepseek",
+      providerName: "DeepSeek",
       baseUrl: "https://api.deepseek.com",
       credentialEnv: "DEEPSEEK_API_KEY",
       // Start with the economical Flash model. Pro remains intentionally
@@ -237,14 +248,88 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
     },
     effort: {
       spliceAt: 0,
-      options: ["none", "high", "max"].map((id) => ({
-        id: id as AgentEffortId,
-        label: id === "none" ? "Off (no thinking)" : `${id[0].toUpperCase()}${id.slice(1)}`,
-        args: [],
-      })),
+      options: (["none", "high", "max"] as const).map((id) => effortOption(id, [])),
     },
   },
 ] as const;
+
+/**
+ * The model a selection runs — the one "no model chosen" rule, which Agent
+ * resolution binds and the selection badge describes. A chosen model runs
+ * as-is; with none, an API Agent runs its catalog default (CodeWiki always
+ * names the model on the wire), while a CLI runs its own configured default,
+ * which CodeWiki cannot see (`model` undefined).
+ */
+export function effectiveModel(
+  entry: Pick<AgentCatalogEntry, "transport" | "api">,
+  model: string | null | undefined,
+):
+  | { model: string; source: "selected" | "catalog-default" }
+  | { model: undefined; source: "cli-default" } {
+  if (model) return { model, source: "selected" };
+  if (entry.transport === "api" && entry.api) {
+    return { model: entry.api.defaultModel, source: "catalog-default" };
+  }
+  return { model: undefined, source: "cli-default" };
+}
+
+/** What to tell a person whose API Agent has no credential. */
+export function missingCredentialMessage(
+  entry: Pick<AgentCatalogEntry, "name"> & { api: Pick<NonNullable<AgentCatalogEntry["api"]>, "credentialEnv"> },
+): string {
+  return `Configure ${entry.name} in Model Setup or set ${entry.api.credentialEnv}`;
+}
+
+/**
+ * Whether the catalog allows `model`, and `effort` on that model, for `entry`,
+ * whatever its transport. The one allowlist check: argv building
+ * ({@link modelArgsFor}, {@link effortArgsFor}), Agent resolution and the
+ * saved-preference resolvers all ask it. No model is the Agent's own default
+ * and always allowed; an effort needs a pinned model, because efforts are per
+ * model.
+ */
+type SelectionCheck =
+  | { ok: true }
+  | { ok: false; reason: "unknown-model" | "unknown-effort"; message: string };
+
+export function validateSelection(
+  entry: Pick<AgentCatalogEntry, "id" | "model">,
+  model: string | undefined,
+  effort: string | undefined,
+): SelectionCheck {
+  if (!model) {
+    return effort
+      ? {
+          ok: false,
+          reason: "unknown-effort",
+          message: `Effort "${effort}" requires a pinned model for agent "${entry.id}"`,
+        }
+      : { ok: true };
+  }
+  if (!entry.model) {
+    return {
+      ok: false,
+      reason: "unknown-model",
+      message: `Agent "${entry.id}" does not accept a model selection`,
+    };
+  }
+  const choice = entry.model.options.find((option) => option.id === model);
+  if (!choice) {
+    return {
+      ok: false,
+      reason: "unknown-model",
+      message: `Unknown model "${model}" for agent "${entry.id}"`,
+    };
+  }
+  if (effort && !choice.efforts?.includes(effort as AgentEffortId)) {
+    return {
+      ok: false,
+      reason: "unknown-effort",
+      message: `Effort "${effort}" is not supported by model "${model}"`,
+    };
+  }
+  return { ok: true };
+}
 
 /**
  * Resolve a requested model id into the argv fragment to splice into
@@ -254,7 +339,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
  * command line. `spliceAt` is returned alongside so callers splice at the
  * agent's chosen site.
  */
-export type ModelArgsResult =
+type ModelArgsResult =
   | { ok: true; args: readonly string[]; spliceAt: number }
   | { ok: false; message: string };
 
@@ -269,24 +354,16 @@ export function modelArgsFor(
       message: `Agent "${entry.id}" is not a CLI and has no model argv`,
     };
   }
-  if (!entry.model) {
-    return { ok: false, message: `Agent "${entry.id}" does not accept a model selection` };
-  }
-  const choice = entry.model.options.find((o) => o.id === model);
-  if (!choice) {
-    return {
-      ok: false,
-      message: `Unknown model "${model}" for agent "${entry.id}"`,
-    };
-  }
+  const check = validateSelection(entry, model, undefined);
+  if (!check.ok) return check;
   return {
     ok: true,
-    args: [...entry.model.flag, choice.id],
-    spliceAt: entry.model.spliceAt,
+    args: [...entry.model!.flag, model],
+    spliceAt: entry.model!.spliceAt,
   };
 }
 
-export type EffortArgsResult =
+type EffortArgsResult =
   | { ok: true; args: readonly string[]; spliceAt: number }
   | { ok: false; message: string };
 
@@ -303,22 +380,8 @@ export function effortArgsFor(
       message: `Agent "${entry.id}" is not a CLI and has no effort argv`,
     };
   }
-  if (!model) {
-    return {
-      ok: false,
-      message: `Effort "${effort}" requires a pinned model for agent "${entry.id}"`,
-    };
-  }
-  const selectedModel = entry.model?.options.find((option) => option.id === model);
-  if (!selectedModel) {
-    return { ok: false, message: `Unknown model "${model}" for agent "${entry.id}"` };
-  }
-  if (!selectedModel.efforts?.includes(effort as AgentEffortId)) {
-    return {
-      ok: false,
-      message: `Effort "${effort}" is not supported by model "${model}"`,
-    };
-  }
+  const check = validateSelection(entry, model, effort);
+  if (!check.ok) return check;
   const selectedEffort = entry.effort?.options.find((option) => option.id === effort);
   if (!selectedEffort || !entry.effort) {
     return {

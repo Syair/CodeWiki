@@ -48,7 +48,7 @@ export function redactSecrets(text: string, knownSecrets: readonly string[]): st
   return out;
 }
 
-export type TranscriptInvocation = {
+type TranscriptInvocation = {
   prompt: string;
   result: Pick<AgentResult, "code" | "stdout" | "stderr">;
 };

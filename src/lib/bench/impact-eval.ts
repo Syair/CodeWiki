@@ -9,9 +9,31 @@
  * error, refused before anything is scored ({@link missingGold}).
  */
 
-import type { ImpactPlan } from "@/lib/drift/impact";
+import type { ImpactPlan, ImpactPolicy } from "@/lib/wiki/freshness/impact";
 
-export type ImpactGold = { affected: readonly string[]; unaffected: readonly string[] };
+/**
+ * The impact policies a run can name: the production default and the
+ * policies the replay study compared it with. `pnpm bench --impact` takes any
+ * of them, and a treatment records the name; `pnpm bench:impact` plans every
+ * one but `default`, which is `closure-review` under the production name.
+ */
+export const IMPACT_PRESETS = {
+  default: {},
+  file: { mode: "file" },
+  symbol: { mode: "symbol" },
+  "symbol-revalidate": { mode: "symbol", revalidateNoise: true },
+  expanded: { mode: "expanded", propagation: "direct", depth: 1, dependencies: "refresh" },
+  "expanded-closure": { mode: "expanded", propagation: "closure", depth: 1, dependencies: "refresh" },
+  "expanded-closure-2": { mode: "expanded", propagation: "closure", depth: 2, dependencies: "refresh" },
+  "closure-review": { mode: "expanded", propagation: "closure", depth: 1, dependencies: "review" },
+  "closure-2-review": { mode: "expanded", propagation: "closure", depth: 2, dependencies: "review" },
+} as const satisfies Record<string, Partial<ImpactPolicy>>;
+
+export type ImpactPreset = keyof typeof IMPACT_PRESETS;
+
+export const isImpactPreset = (value: string): value is ImpactPreset => Object.hasOwn(IMPACT_PRESETS, value);
+
+type ImpactGold = { affected: readonly string[]; unaffected: readonly string[] };
 
 export type ImpactScore = {
   policy: string;
@@ -68,7 +90,7 @@ export function scorePlan(label: string, plan: ImpactPlan, gold: ImpactGold): Im
   };
 }
 
-export type PooledScore = {
+type PooledScore = {
   affected: number;
   truePositives: number;
   falseNegatives: number;

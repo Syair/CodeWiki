@@ -2,49 +2,33 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DriftReport } from "@/lib/drift/check";
-import type { Frontmatter } from "@/lib/wiki/schema";
-import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
-import { lagUnknown, type PageLag } from "@/lib/wiki/lag";
+import type { Frontmatter } from "@/lib/wiki/page/schema";
+import { freshnessVerdict } from "@/lib/wiki/freshness/freshness-verdict";
+import { lagUnknown, type PageLag } from "@/lib/wiki/freshness/lag";
 import {
   UNPLACED,
   remedyInstruction,
   remedyNotice,
   type PagePlacementSummary,
-} from "@/lib/wiki/placement-summary";
-import { headingSlug } from "@/lib/wiki/heading-anchor";
-import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
+} from "@/lib/wiki/placement/placement-summary";
+import { headingSlug } from "@/lib/wiki/page/heading-anchor";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/placement/policy";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-// The freshness dialog's Agent and generation hooks talk to API routes; these
-// cases only read what the dialog says about the Freshness anchor. Partial
-// mocks, because other reader modules import the hooks' siblings.
-vi.mock("./use-agents", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./use-agents")>()),
-  useAgents: () => ({
-    agents: [],
-    agentId: "",
-    setAgentId: () => {},
-    model: "",
-    setModel: () => {},
-    effort: "",
-    setEffort: () => {},
-    loadError: null,
-  }),
-}));
-vi.mock("./use-generation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./use-generation")>()),
-  useGeneration: () => ({
-    progress: { phase: "idle" },
-    running: false,
-    snapshot: null,
-    run: async () => ({ ok: false, cancelled: true, message: "" }),
-    cancel: () => {},
-    reset: () => {},
-  }),
-}));
+// The freshness dialog's Agent picker talks to an API route; these cases only
+// read what the dialog says about the Freshness anchor. A partial mock,
+// because other reader modules import the hook's siblings.
+vi.mock("./use-agents", async (importOriginal) => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    ...(await importOriginal<typeof import("./use-agents")>()),
+    useAgents: () => stubAgentChoice({ agents: [], selection: { agentId: "" } }),
+  };
+});
 
+import type { PageFreshnessReading } from "@/lib/wiki/freshness/page-freshness";
 import { ReaderShell } from "./reader-shell";
 
 function stubDefaultIntersectionObserver(): void {
@@ -85,6 +69,16 @@ beforeEach(() => {
   // ReaderShell's scroll-spy effect always constructs an observer when a
   // heading is present; every case gets a DOM-safe default before rendering.
   stubDefaultIntersectionObserver();
+  // The closed freshness dialog's generation hook looks for a run to adopt;
+  // there is none. Anything else the shell fetched would be news.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.startsWith("/api/generate/run")) throw new Error(`unexpected fetch: ${url}`);
+      return Response.json({ run: null });
+    }),
+  );
 });
 
 describe("ReaderShell heading identity", () => {
@@ -121,12 +115,7 @@ describe("ReaderShell heading identity", () => {
         tocEntries={tocEntries}
         pages={[]}
         currentHeadSha={null}
-        drift={null}
-        freshness={null}
-        remedy={null}
-        basis={null}
-        trunk={null}
-        identityError={null}
+        read={null}
         related={[]}
         wikiLocationBase=".codewiki"
       >
@@ -177,12 +166,7 @@ describe("ReaderShell heading identity", () => {
           tocEntries={[heading]}
           pages={[]}
           currentHeadSha={null}
-          drift={null}
-        freshness={null}
-        remedy={null}
-        basis={null}
-        trunk={null}
-        identityError={null}
+          read={null}
           related={[]}
           wikiLocationBase=".codewiki"
         >
@@ -250,12 +234,19 @@ describe("ReaderShell Freshness anchor", () => {
         tocEntries={[]}
         pages={[]}
         currentHeadSha={currentHeadSha}
-        drift={freshness?.drift ?? null}
-        freshness={verdict}
-        remedy={verdict?.remedy ? remedyNotice(verdict.remedy, placement.trunk) : null}
-        basis={freshness?.basis ?? null}
-        trunk={placement.trunk}
-        identityError={freshness?.identityError ?? null}
+        read={
+          freshness && verdict
+            ? ({
+                drift: { ...freshness.drift, placement },
+                lag: freshness.lag ?? knownLag,
+                verdict,
+                remedy: verdict.remedy ? remedyNotice(verdict.remedy, placement.trunk) : null,
+                basis: freshness.basis ?? null,
+                basisFacts: [],
+                identityError: freshness.identityError ?? null,
+              } as PageFreshnessReading)
+            : null
+        }
         related={[]}
         wikiLocationBase=".codewiki"
       >

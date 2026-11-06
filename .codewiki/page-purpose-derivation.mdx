@@ -8,53 +8,53 @@ generated_by:
   version: 2.1.216 (Claude Code)
 references:
   - kind: symbol
-    path: src/lib/wiki/page-purpose.ts
+    path: src/lib/wiki/page/page-purpose.ts
     symbol: derivePagePurpose
     body_hash: 2630e035c4abe0ea
     signature_hash: 5dc6f95185060434
   - kind: symbol
-    path: src/lib/wiki/page-purpose.ts
+    path: src/lib/wiki/page/page-purpose.ts
     symbol: normalizePagePurpose
     body_hash: 229ad61cdff9c48c
     signature_hash: cab645017e0bbcca
   - kind: symbol
-    path: src/lib/wiki/page-purpose.ts
+    path: src/lib/wiki/page/page-purpose.ts
     symbol: MAX_PAGE_PURPOSE_LENGTH
     body_hash: 40ffc7e48e362247
     signature_hash: 091c2cad92513417
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: buildRoutingMap
     body_hash: 69e0ebf5fdececdb
     signature_hash: 7d6e8eca2a564316
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: pageInputsFromDisk
     body_hash: cfecfb4100ff2ec3
     signature_hash: 873aa81efa1284de
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: loadRoutingMap
     body_hash: 20b38037d1912b5d
     signature_hash: 038ca66362a3e538
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: stampIdentity
     body_hash: 536e5fbb0813d6af
     signature_hash: 0d9634946f910259
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: ROUTING_MAP_VERSION
     body_hash: 3cc4608b050fc7f9
     signature_hash: 71382925fd8c459a
 capabilities:
-  - path: src/lib/wiki/page-purpose.ts
+  - path: src/lib/wiki/page/page-purpose.ts
     symbol: derivePagePurpose
     purpose: derive a one-line purpose/summary string for a page from its explicit purpose, AtAGlance attribute, first prose sentence, or title
     status: exported
     body_hash: 2630e035c4abe0ea
     signature_hash: 5dc6f95185060434
-  - path: src/lib/wiki/page-purpose.ts
+  - path: src/lib/wiki/page/page-purpose.ts
     symbol: normalizePagePurpose
     purpose: collapse whitespace and truncate a purpose/summary string to a single line under a max character length
     status: exported
@@ -66,7 +66,7 @@ purpose: Explains the pure module in page-purpose.ts that produces the one-line 
 parent: 01KXKQV6VDFEJ4PDWAFHWF7FRH
 ---
 
-Every routing-map entry and Planning Brief candidate carries a `purpose` string — a one-line description of what a page covers. `src/lib/wiki/page-purpose.ts` is the small, pure module that produces that string: `derivePagePurpose` picks the best available source, and `normalizePagePurpose` shapes whatever is picked into a single normalized line.
+Every routing-map entry and Planning Brief candidate carries a `purpose` string — a one-line description of what a page covers. `src/lib/wiki/page/page-purpose.ts` is the small, pure module that produces that string: `derivePagePurpose` picks the best available source, and `normalizePagePurpose` shapes whatever is picked into a single normalized line.
 
 <AtAGlance
   purpose="Derive and normalize the one-line `purpose` string attached to every routing-map entry."
@@ -82,7 +82,7 @@ Every routing-map entry and Planning Brief candidate carries a `purpose` string 
 
 ## The fallback chain
 
-<Citation path="src/lib/wiki/page-purpose.ts" symbol="derivePagePurpose" /> takes `{ purpose?, body?, title }` and walks four sources in order, returning the first one that produces text:
+<Citation path="src/lib/wiki/page/page-purpose.ts" symbol="derivePagePurpose" /> takes `{ purpose?, body?, title }` and walks four sources in order, returning the first one that produces text:
 
 <StepList>
 <Step number={1} title="Explicit purpose">
@@ -92,7 +92,7 @@ If `input.purpose` is a non-empty string after trimming, it wins outright — `d
 If there's no explicit purpose, the module searches the page body for an `<AtAGlance purpose="...">` opening tag and extracts the quoted `purpose` attribute value. This is the same `<AtAGlance>` component authors use for a page's orientation block (see <CrossLink id="01KXMSAJHFVQFQVZTZ831M7MKK" page="Callout section components" />), so a well-formed page effectively self-documents its routing-map summary.
 </Step>
 <Step number={3} title="First prose sentence">
-Failing that, <Citation path="src/lib/wiki/page-purpose.ts" symbol="firstProseSentence" /> extracts the first sentence of prose from the body — see below for how it strips the body down first.
+Failing that, <Citation path="src/lib/wiki/page/page-purpose.ts" symbol="firstProseSentence" /> extracts the first sentence of prose from the body — see below for how it strips the body down first.
 </Step>
 <Step number={4} title="Title">
 If the body yields nothing usable (empty body, all-code, all-headings), `derivePagePurpose` falls back to `input.title` itself.
@@ -127,14 +127,14 @@ Result: `"First useful sentence."` — the trailing `More.` never surfaces, and 
 
 ## Normalization: the 280-character contract
 
-<Citation path="src/lib/wiki/page-purpose.ts" symbol="normalizePagePurpose" /> is the single point where every candidate purpose — explicit, derived, or hand-authored — gets shaped to a consistent contract:
+<Citation path="src/lib/wiki/page/page-purpose.ts" symbol="normalizePagePurpose" /> is the single point where every candidate purpose — explicit, derived, or hand-authored — gets shaped to a consistent contract:
 
 - All whitespace runs (including newlines) collapse to a single space, then the string is trimmed. This is what turns a multi-line authored `purpose` into one line.
 - If the result is at or under `MAX_PAGE_PURPOSE_LENGTH` (280 characters), it's returned as-is.
 - If it's longer, it's truncated to 279 characters, trailing whitespace is trimmed off the cut, and an ellipsis (`…`) is appended — so the final string is always at most 280 characters.
 
 <Note type="info">
-`normalizePagePurpose` is exported and called independently of `derivePagePurpose` in one other place: <Citation path="src/lib/wiki/routing-map.ts" symbol="stampIdentity" /> normalizes an explicitly-supplied `purpose` before stamping it into a page's frontmatter at generation time. `derivePagePurpose` itself always normalizes its own result internally, so callers of `derivePagePurpose` never need to call `normalizePagePurpose` again.
+`normalizePagePurpose` is exported and called independently of `derivePagePurpose` in one other place: <Citation path="src/lib/wiki/store/routing-map.ts" symbol="stampIdentity" /> normalizes an explicitly-supplied `purpose` before stamping it into a page's frontmatter at generation time. `derivePagePurpose` itself always normalizes its own result internally, so callers of `derivePagePurpose` never need to call `normalizePagePurpose` again.
 </Note>
 
 ## Purity and where it's called from
@@ -143,9 +143,9 @@ Both functions are pure string transforms — no filesystem access, no network c
 
 The module's real leverage comes from being the single choke point every routing-map builder in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> runs through:
 
-- <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> calls `derivePagePurpose({ purpose: p.purpose, title: p.title })` for each already-parsed `PageInput` while assembling routing-map entries.
-- <Citation path="src/lib/wiki/routing-map.ts" symbol="pageInputsFromDisk" /> calls `derivePagePurpose({ purpose: fm.purpose, body: page.body, title: fm.title })` while reading each page's frontmatter and body off disk — this is the path that lets a page with no `purpose` field fall through to its `<AtAGlance>` tag, first sentence, or title.
-- <Citation path="src/lib/wiki/routing-map.ts" symbol="loadRoutingMap" /> calls it again during a legacy migration: when the map on disk is still `version: 4` (<Citation path="src/lib/wiki/routing-map.ts" symbol="ROUTING_MAP_VERSION" /> is now `5`), every existing entry's `purpose` is re-derived from `{ title, purpose }` on load, upgrading the map's shape in memory before it's returned.
+- <Citation path="src/lib/wiki/store/routing-map.ts" symbol="buildRoutingMap" /> calls `derivePagePurpose({ purpose: p.purpose, title: p.title })` for each already-parsed `PageInput` while assembling routing-map entries.
+- <Citation path="src/lib/wiki/store/routing-map.ts" symbol="pageInputsFromDisk" /> calls `derivePagePurpose({ purpose: fm.purpose, body: page.body, title: fm.title })` while reading each page's frontmatter and body off disk — this is the path that lets a page with no `purpose` field fall through to its `<AtAGlance>` tag, first sentence, or title.
+- <Citation path="src/lib/wiki/store/routing-map.ts" symbol="loadRoutingMap" /> calls it again during a legacy migration: when the map on disk is still `version: 4` (<Citation path="src/lib/wiki/store/routing-map.ts" symbol="ROUTING_MAP_VERSION" /> is now `5`), every existing entry's `purpose` is re-derived from `{ title, purpose }` on load, upgrading the map's shape in memory before it's returned.
 
 <Mermaid
   title="Purpose derivation call sites"

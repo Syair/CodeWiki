@@ -8,80 +8,80 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: file
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     body_hash: 367bcba84cb1f050
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: buildCoverageMapOverview
     body_hash: ad186397967a5747
     signature_hash: 9a2329b401b8d8bf
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: buildCoverageMapView
     body_hash: 772a1c21a12333db
     signature_hash: 96b32121ce2135e6
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: repositoryGroups
     body_hash: c42a953055183e35
     signature_hash: 89315ca619dbbb01
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: communityGroups
     body_hash: 08eb10c8bb0aae0c
     signature_hash: 6f4d5b0ce71cbd4d
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: aggregateEdges
     body_hash: 36a5a68257c525dd
     signature_hash: 503d6b7b76a7f0a1
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: areaNode
     body_hash: 5517364646de4a0d
     signature_hash: 70d85be68b95172e
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: categoryView
     body_hash: dd07e08020b35fcd
     signature_hash: ca83c9a2e16008f4
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: areaOrOutsideView
     body_hash: 687ab99d098b689f
     signature_hash: 21669af6c5c6f584
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: communityView
     body_hash: d5f801f99d8a5dc4
     signature_hash: 27d0c299e6713d37
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: directoryAtDepth
     body_hash: 53c2e31a90ef63cf
     signature_hash: 998bf230b4cf769e
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: commonDirectoryDepth
     body_hash: 8faf5d3405027f3a
     signature_hash: ec1ecf29cf49bb51
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: DIRECT_FILE_LIMIT
     body_hash: e0934c6d505f8a71
     signature_hash: 1b73379e59d67ec5
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: roleOf
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: CoverageGraph
     body_hash: b5fe986b4056d4b7
     signature_hash: eb2fc4eb69167f1a
   - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
+    path: src/lib/code/graph/imports.ts
     symbol: ImportEdge
     body_hash: 7f8f3034e194e66c
     signature_hash: 88d5b838c0ed41c1
@@ -91,19 +91,19 @@ references:
     body_hash: f989ca649c986628
     signature_hash: 472493ae790a3bc2
 capabilities:
-  - path: src/lib/wiki/coverage-map.ts
+  - path: src/lib/wiki/coverage/coverage-map.ts
     symbol: buildCoverageMapOverview
     purpose: build the initial repository-level Coverage Map view (Categories, Areas, Outside Areas)
     status: exported
     body_hash: ad186397967a5747
     signature_hash: 9a2329b401b8d8bf
-  - path: src/lib/wiki/coverage-map.ts
+  - path: src/lib/wiki/coverage/coverage-map.ts
     symbol: buildCoverageMapView
     purpose: resolve one bounded child level of the Coverage Map for a clicked node id
     status: exported
     body_hash: 772a1c21a12333db
     signature_hash: 96b32121ce2135e6
-  - path: src/lib/wiki/coverage-map.ts
+  - path: src/lib/wiki/coverage/coverage-map.ts
     symbol: DIRECT_FILE_LIMIT
     purpose: the file-count threshold that decides whether an Area opens directly to files or splits into path communities first
     status: exported
@@ -111,11 +111,11 @@ capabilities:
     signature_hash: 1b73379e59d67ec5
 id: 01KY5442S38PBWMPMHPK5PBA85
 provenance: outline
-purpose: Explains buildCoverageMapOverview and buildCoverageMapView in src/lib/wiki/coverage-map.ts, the pure functions that turn the full CoverageGraph (from src/lib/wiki/coverage.ts) plus the file-level import graph (src/lib/wiki/code-graph/imports.ts) into a bounded, semantic-zoom pro…
+purpose: Explains buildCoverageMapOverview and buildCoverageMapView in src/lib/wiki/coverage/coverage-map.ts, the pure functions that turn the full CoverageGraph (from src/lib/wiki/coverage/coverage.ts) plus the file-level import graph (src/lib/code/graph/imports.ts) into a bounded, sema…
 parent: 01KWBCVHEZAJFWGD4V9XQKK929
 ---
 
-`src/lib/wiki/coverage-map.ts` turns the full `CoverageGraph` into something a browser can actually render: a small, bounded set of nodes and edges for whatever scope the reader just clicked into. The production map projection path performs no I/O or network calls, and each map projection returns a `CoverageMapView` for exactly one level of a semantic-zoom hierarchy, never the whole file graph at once.
+`src/lib/wiki/coverage/coverage-map.ts` turns the full `CoverageGraph` into something a browser can actually render: a small, bounded set of nodes and edges for whatever scope the reader just clicked into. The production map projection path performs no I/O or network calls, and each map projection returns a `CoverageMapView` for exactly one level of a semantic-zoom hierarchy, never the whole file graph at once.
 
 <AtAGlance
   purpose="Project a full CoverageGraph plus the file-level import graph into a bounded, drill-down Coverage Map view."
@@ -152,13 +152,13 @@ Every group node also carries `files: string[]` internally (the `InternalNode` t
 
 ## Repository level: `repositoryGroups`
 
-`buildCoverageMapOverview` is the entry point for the very first view a reader sees. It calls `repositoryGroups`, which follows the wiki's navigation forest as closely as it can, using `roleOf` from `src/lib/wiki/schema.ts` (via `context`'s `areaEntries`/`categoryEntries` maps) to classify each routing-map page as `category` or `area`:
+`buildCoverageMapOverview` is the entry point for the very first view a reader sees. It calls `repositoryGroups`, which follows the wiki's navigation forest as closely as it can, using `roleOf` from `src/lib/wiki/page/schema.ts` (via `context`'s `areaEntries`/`categoryEntries` maps) to classify each routing-map page as `category` or `area`:
 
 - Every Area whose `parent` points at a page with `role === "category"` is folded into that **Category** node — one `groupNode` per Category, aggregating every file across its child Areas.
-- Every other Area (no parent, or a parent that isn't a Category) becomes its own **root Area** node via <Citation path="src/lib/wiki/coverage-map.ts" symbol="areaNode" />.
+- Every other Area (no parent, or a parent that isn't a Category) becomes its own **root Area** node via <Citation path="src/lib/wiki/coverage/coverage-map.ts" symbol="areaNode" />.
 - Any file with `file.area === null` — claimed by no Area at all — is swept into a single **`outside:all`** node titled "Outside Areas".
 
-<Citation path="src/lib/wiki/coverage-map.ts" symbol="repositoryGroups" /> sorts the result by file count descending, so the biggest regions of the repo lead the view. This is the same Category/Area split <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> documents for navigation — the Coverage Map reuses that structural role rather than inventing its own grouping.
+<Citation path="src/lib/wiki/coverage/coverage-map.ts" symbol="repositoryGroups" /> sorts the result by file count descending, so the biggest regions of the repo lead the view. This is the same Category/Area split <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> documents for navigation — the Coverage Map reuses that structural role rather than inventing its own grouping.
 
 ## Bounding an oversized Area: `communityGroups`
 
@@ -198,7 +198,7 @@ Result: the Area view shows a handful of community nodes (`ingest/parsers`, `ing
 
 ## Edge aggregation and the `MAX_DRAWN_EDGES` cap
 
-`aggregateEdges` takes the raw `ImportEdge[]` from the `CoverageGraph` (file-to-file, from `src/lib/wiki/code-graph/imports.ts`) and re-projects it onto whatever nodes are in the current view. Each file is mapped to its containing node id; an edge whose endpoints land in the same node (an internal import) is dropped, and edges between the same pair of nodes are merged into one weighted edge (`source < target` ordering keeps `A→B` and `B→A` from producing two separate keys).
+`aggregateEdges` takes the raw `ImportEdge[]` from the `CoverageGraph` (file-to-file, from `src/lib/code/graph/imports.ts`) and re-projects it onto whatever nodes are in the current view. Each file is mapped to its containing node id; an edge whose endpoints land in the same node (an internal import) is dropped, and edges between the same pair of nodes are merged into one weighted edge (`source < target` ordering keeps `A→B` and `B→A` from producing two separate keys).
 
 The merged edges are then sorted by weight descending and sliced to `MAX_DRAWN_EDGES` (72) — a repository with dense cross-Area imports would otherwise draw a dense, unreadable mesh. The `view` helper applies a second, view-size-relative cap on top: the repository level shows at most 12 edges, while a drill-down level shows `Math.max(12, Math.min(32, nodes.length * 2))` — roughly two edges per node, bounded between 12 and 32. Together these two caps mean an oversized or highly-interconnected group never floods the client with edges, regardless of how big the underlying import graph is.
 
@@ -242,9 +242,9 @@ The merged edges are then sorted by weight descending and sliced to `MAX_DRAWN_E
 
 ## The two entry points
 
-<Citation path="src/lib/wiki/coverage-map.ts" symbol="buildCoverageMapOverview" /> takes just a `CoverageGraph` and returns the fixed `"repository"` level — it's what the `/wiki/coverage/map` server page calls once, on load, to seed `CoverageMapPreview` with an initial view before any click happens.
+<Citation path="src/lib/wiki/coverage/coverage-map.ts" symbol="buildCoverageMapOverview" /> takes just a `CoverageGraph` and returns the fixed `"repository"` level — it's what the `/wiki/coverage/map` server page calls once, on load, to seed `CoverageMapPreview` with an initial view before any click happens.
 
-<Citation path="src/lib/wiki/coverage-map.ts" symbol="buildCoverageMapView" /> is the one the `/api/coverage-map` route calls on every subsequent click: given the same `CoverageGraph`, a `nodeId`, and an optional `parentId`, it returns the next bounded level or `null` for an unresolvable node. Both functions call the internal `context(graph)` helper first, which builds the file/degree/Area/Category lookup maps (`context`, <Citation path="src/lib/wiki/coverage-map.ts" symbol="areaNode" />'s home) that every resolver shares. When present, the `CoverageGraph`'s `degreeByFile` index supplies the same load-bearing degree values used by Coverage; hand-built fixtures fall back to `loadBearingDegreeFor`, and the lookup context is rebuilt fresh per call.
+<Citation path="src/lib/wiki/coverage/coverage-map.ts" symbol="buildCoverageMapView" /> is the one the `/api/coverage-map` route calls on every subsequent click: given the same `CoverageGraph`, a `nodeId`, and an optional `parentId`, it returns the next bounded level or `null` for an unresolvable node. Both functions call the internal `context(graph)` helper first, which builds the file/degree/Area/Category lookup maps (`context`, <Citation path="src/lib/wiki/coverage/coverage-map.ts" symbol="areaNode" />'s home) that every resolver shares. When present, the `CoverageGraph`'s `degreeByFile` index supplies the same load-bearing degree values used by Coverage; hand-built fixtures fall back to `loadBearingDegreeFor`, and the lookup context is rebuilt fresh per call.
 
 Because both entry points derive their result from their `CoverageGraph` argument, the freshness of a Coverage Map view is inherited from the graph snapshot supplied — see <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how `CoverageGraph`/`CoverageReport` get computed. The `/api/coverage-map` route reuses a valid `snapshotToken` across drill-down requests and creates a replacement snapshot when the handle is missing or expired, so the client stays on one exact graph snapshot until recovery is needed; see <CrossLink id="01KY53WYP1NDT02332VC8SVJDS" page="Coverage Map viewer" /> for the viewer flow.
 

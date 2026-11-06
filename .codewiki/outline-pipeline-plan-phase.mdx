@@ -13,57 +13,57 @@ references:
     body_hash: d35776fae331be5b
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: writeSurveyFile
     body_hash: d52cd738b8dbb7db
     signature_hash: f488134c9f9ef4e2
   - kind: symbol
-    path: src/lib/wiki/outline-prompts.ts
+    path: src/lib/wiki/planning/outline-prompts.ts
     symbol: buildSurveyPrompt
     body_hash: 93360c437bd09fe4
     signature_hash: 4ffcc98f75f3d7e5
   - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
+    path: src/lib/wiki/planning/outline-schema.ts
     symbol: extractOutlineJson
     body_hash: 312d42b88d90bc5d
     signature_hash: c61ff97e002170ee
   - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
+    path: src/lib/wiki/planning/outline-schema.ts
     symbol: ProposalSetSchema
     body_hash: e7885027faa36535
     signature_hash: d683b9879fdcd5fb
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: draftFromProposed
     body_hash: c7adf41775c2e6de
     signature_hash: cbab0d73e267361f
   - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
+    path: src/lib/wiki/planning/outline-phase.ts
     symbol: OutlinePhase
     body_hash: f9bd4d1dc4bf31ee
     signature_hash: 60950e4251e34fa0
   - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
+    path: src/lib/wiki/planning/outline-phase.ts
     symbol: ALLOWED
     body_hash: c4ea0c939e6d7a24
     signature_hash: db9dd01548a5d885
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: transitionPhase
     body_hash: 0aebd5024f7e6434
     signature_hash: 9925bb4f36f05041
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: setError
     body_hash: a9fb0f7d488d57ec
     signature_hash: 6b5a5e21e8d65199
@@ -83,7 +83,7 @@ references:
     body_hash: e2abdf629902aa0e
     signature_hash: 7c3f9e913acf1513
   - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     symbol: runBatch
     body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
@@ -93,7 +93,7 @@ references:
     body_hash: a26a3a380a2692a8
     signature_hash: 8f4889d101efeea0
 capabilities:
-  - path: src/lib/wiki/planning-ops.ts
+  - path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     purpose: prepare a Planning scope and launch its fire-and-forget pipeline
     status: exported
@@ -105,37 +105,37 @@ capabilities:
     status: exported
     body_hash: e2abdf629902aa0e
     signature_hash: 7c3f9e913acf1513
-  - path: src/lib/wiki/outline-run.ts
+  - path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     purpose: orchestrate the survey pass and the outline pass, streaming progress into the outline store
     status: exported
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
-  - path: src/lib/wiki/outline-batch.ts
+  - path: src/lib/wiki/planning/outline-batch.ts
     symbol: runBatch
     purpose: generate approved pages with bounded concurrency and drive the batch phase to summary
     status: exported
     body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
-  - path: src/lib/wiki/title-rule.ts
+  - path: src/lib/wiki/page/title-rule.ts
     symbol: flagRunbookTitle
     purpose: flag a page title that reads like a runbook instead of a topic noun phrase, returning a human reason
     status: exported
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
-  - path: src/lib/wiki/outline-schema.ts
+  - path: src/lib/wiki/planning/outline-schema.ts
     symbol: extractOutlineJson
     purpose: resiliently pull a fenced or raw JSON outline block out of streamed agent output
     status: exported
     body_hash: 312d42b88d90bc5d
     signature_hash: c61ff97e002170ee
-  - path: src/lib/wiki/outline-state.ts
+  - path: src/lib/wiki/planning/outline-state.ts
     symbol: transitionPhase
     purpose: move a project's outline phase along the legal transition table, refusing illegal moves
     status: exported
     body_hash: 0aebd5024f7e6434
     signature_hash: 9925bb4f36f05041
-  - path: src/lib/wiki/outline-state.ts
+  - path: src/lib/wiki/planning/outline-state.ts
     symbol: setError
     purpose: universal escape hatch that parks any phase in error
     status: exported
@@ -164,7 +164,7 @@ When a user clicks **Start planning** in `/wiki/plan`, CodeWiki prepares a froze
 
 ## Preparation and the start route
 
-`POST /api/outline/start` validates `agentId`, the optional `model`/`effort`, the discriminated Planning intent, and optional budgets. <Citation path="src/app/api/outline/start/route.ts" symbol="POST" /> resolves the registered project target and dispatches to <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" />. `startPlanning` refuses a concurrent non-terminal run, lists existing pages, and then chooses the preparation path:
+`POST /api/outline/start` validates `agentId`, the optional `model`/`effort`, the discriminated Planning intent, and optional budgets. <Citation path="src/app/api/outline/start/route.ts" symbol="POST" /> resolves the registered project target and dispatches to <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" />. `startPlanning` refuses a concurrent non-terminal run, lists existing pages, and then chooses the preparation path:
 
 - A fresh wiki initializes a `bootstrap` run and launches the Survey + Outline runner.
 - `coverage`, `area`, and default batch intents compute a live Coverage graph, select target gaps/slices, and freeze a planning brief and scope before spawning the runner. Non-Area batch preparation also reconciles the persistent Handoff frontier and can add a bounded flow lane; frontier failures fall back to breadth, while Area plans skip the flow lane.
@@ -174,18 +174,18 @@ The operation resets the project-scoped store, creates an abort controller, reco
 
 ## Survey and outline runner
 
-<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> owns the long-running runner. Unless the frozen scope already supplies slices or reuses a Survey, it transitions to `surveying`, loads a content-keyed Survey cache when available, otherwise streams the Survey Agent into state, writes `.codewiki/.survey.md` through <Citation path="src/lib/wiki/outline-run.ts" symbol="writeSurveyFile" />, and records a reusable cache when the repository identity is unchanged.
+<Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" /> owns the long-running runner. Unless the frozen scope already supplies slices or reuses a Survey, it transitions to `surveying`, loads a content-keyed Survey cache when available, otherwise streams the Survey Agent into state, writes `.codewiki/.survey.md` through <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="writeSurveyFile" />, and records a reusable cache when the repository identity is unchanged.
 
-The runner then transitions to `outlining`, builds the outline prompt (<Citation path="src/lib/wiki/outline-prompts.ts" symbol="buildSurveyPrompt" /> supplies the Survey framing), and parses the Agent's fenced or raw JSON with <Citation path="src/lib/wiki/outline-schema.ts" symbol="extractOutlineJson" />. Proposed pages are validated against <Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposalSetSchema" /> and title policy; <Citation path="src/lib/wiki/outline-state.ts" symbol="draftFromProposed" /> converts accepted proposals into draft state while preserving optional `area_files` and `evidence`. For Coverage and Area scopes, the same runner also executes bounded scouts and merge synthesis, best-effort folds scout Handoffs into the persistent frontier, and persists proposal-backlog evidence before entering review.
+The runner then transitions to `outlining`, builds the outline prompt (<Citation path="src/lib/wiki/planning/outline-prompts.ts" symbol="buildSurveyPrompt" /> supplies the Survey framing), and parses the Agent's fenced or raw JSON with <Citation path="src/lib/wiki/planning/outline-schema.ts" symbol="extractOutlineJson" />. Proposed pages are validated against <Citation path="src/lib/wiki/planning/outline-schema.ts" symbol="ProposalSetSchema" /> and title policy; <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="draftFromProposed" /> converts accepted proposals into draft state while preserving optional `area_files` and `evidence`. For Coverage and Area scopes, the same runner also executes bounded scouts and merge synthesis, best-effort folds scout Handoffs into the persistent frontier, and persists proposal-backlog evidence before entering review.
 
 ## Phase state and cancellation
 
-<Citation path="src/lib/wiki/outline-phase.ts" symbol="OutlinePhase" /> names the lifecycle phases and <Citation path="src/lib/wiki/outline-phase.ts" symbol="ALLOWED" /> is the legal transition table. Store writes use <Citation path="src/lib/wiki/outline-state.ts" symbol="transitionPhase" />; failures use <Citation path="src/lib/wiki/outline-state.ts" symbol="setError" />. Every terminal write is guarded by the run id captured when `runOutlinePipeline` starts, so a cancelled or superseded runner cannot overwrite a newer run's state.
+<Citation path="src/lib/wiki/planning/outline-phase.ts" symbol="OutlinePhase" /> names the lifecycle phases and <Citation path="src/lib/wiki/planning/outline-phase.ts" symbol="ALLOWED" /> is the legal transition table. Store writes use <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="transitionPhase" />; failures use <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="setError" />. Every terminal write is guarded by the run id captured when `runOutlinePipeline` starts, so a cancelled or superseded runner cannot overwrite a newer run's state.
 
 The UI does not subscribe to an in-process event stream. <Citation path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell" /> polls `GET /api/outline/state`, whose <Citation path="src/app/api/outline/state/route.ts" symbol="GET" /> returns the project snapshot while the phase is non-terminal. The snapshot includes streamed Survey text, progress, scout results, draft pages, and batch rows.
 
 ## Approval and bounded generation
 
-From `review`, `POST /api/outline/approve` dispatches to <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutlineWithBacklog" />. It accepts the selected draft ids, seeds each queue row (including the Area parent or planning brief when applicable), creates the generation controller, transitions to `batching`, and starts <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> without awaiting it. The batch runs pages with bounded concurrency, records per-page `done`/`failed` state, reconciles Categories, and ends in `summary`.
+From `review`, `POST /api/outline/approve` dispatches to <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutlineWithBacklog" />. It accepts the selected draft ids, seeds each queue row (including the Area parent or planning brief when applicable), creates the generation controller, transitions to `batching`, and starts <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runBatch" /> without awaiting it. The batch runs pages with bounded concurrency, records per-page `done`/`failed` state, reconciles Categories, and ends in `summary`.
 
 Routes map semantic operation results to HTTP only at <Citation path="src/app/api/outline/respond.ts" symbol="opResponse" />: success returns the latest JSON snapshot, while `bad-request`, `not-found`, `conflict`, and `internal` become 400/404/409/500. The operation layer remains transport-neutral and testable without Next.js.

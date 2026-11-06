@@ -33,6 +33,7 @@
 
 import { compareCandidates, scoreCandidate, resolveEvidenceConfig, selectEvidencePack } from "@/lib/evidence/pack";
 import type { EvidenceSelectionConfig } from "@/lib/evidence/pack";
+import { percentile } from "./stats";
 import {
   retrieveWikiCandidates,
   semanticIndex,
@@ -45,7 +46,7 @@ import {
 export const RETRIEVAL_QUERY_TYPES = ["manifest", "purpose", "capability", "symbol"] as const;
 export type RetrievalQueryType = (typeof RETRIEVAL_QUERY_TYPES)[number];
 
-export type RetrievalQuery = {
+type RetrievalQuery = {
   type: RetrievalQueryType;
   /** Stable within a study: the type and the source it was derived from. */
   id: string;
@@ -55,7 +56,7 @@ export type RetrievalQuery = {
 };
 
 /** What query derivation reads from a Page. */
-export type QuerySourcePage = {
+type QuerySourcePage = {
   slug: string;
   purpose: string | null;
   capabilities: { symbol: string; purpose: string }[];
@@ -63,7 +64,7 @@ export type QuerySourcePage = {
 };
 
 /** Most queries one derived type contributes, so no type outweighs the rest by volume. */
-export const MAX_QUERIES_PER_TYPE = 150;
+const MAX_QUERIES_PER_TYPE = 150;
 /** A symbol cited by more Pages than this is too generic to have an answer. */
 const MAX_SYMBOL_GOLD = 3;
 
@@ -230,7 +231,7 @@ export function runRetrievalStudy(
   return { results, indexBuildMs };
 }
 
-export type RetrievalMetrics = {
+type RetrievalMetrics = {
   n: number;
   recallAt1: number;
   recallAt3: number;
@@ -244,17 +245,12 @@ export type RetrievalMetrics = {
   fallbacks: number;
 };
 
-function quantile(sorted: readonly number[], q: number): number {
-  if (!sorted.length) return 0;
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
-}
-
 export function retrievalMetrics(results: readonly QueryResult[]): RetrievalMetrics {
   const n = results.length;
   const share = (predicate: (r: QueryResult) => boolean) =>
     n ? results.filter(predicate).length / n : 0;
   const within = (k: number) => share((r) => r.firstGoldRank !== null && r.firstGoldRank <= k);
-  const latencies = results.map((r) => r.latencyMs).sort((a, b) => a - b);
+  const latencies = results.map((r) => r.latencyMs);
   return {
     n,
     recallAt1: within(1),
@@ -264,8 +260,8 @@ export function retrievalMetrics(results: readonly QueryResult[]): RetrievalMetr
     mrr: n ? results.reduce((sum, r) => sum + (r.firstGoldRank ? 1 / r.firstGoldRank : 0), 0) / n : 0,
     packRecall: share((r) => r.inPack),
     evidencePrecision: n ? results.reduce((sum, r) => sum + r.evidencePrecision, 0) / n : 0,
-    latencyP50Ms: quantile(latencies, 0.5),
-    latencyP95Ms: quantile(latencies, 0.95),
+    latencyP50Ms: n ? percentile(latencies, 0.5) : 0,
+    latencyP95Ms: n ? percentile(latencies, 0.95) : 0,
     fallbacks: results.filter((r) => r.fallback !== null).length,
   };
 }

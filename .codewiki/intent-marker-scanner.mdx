@@ -43,7 +43,7 @@ references:
     body_hash: c8bc36f05bde964a
     signature_hash: 570a813e021e38cb
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
+    path: src/lib/code/treesitter.ts
     symbol: langForPath
     body_hash: dd7c09ad004e619c
     signature_hash: d34733ade9371c35
@@ -136,7 +136,7 @@ The module is deliberately cheap rather than thorough:
 
 ### collectIntentMarkers
 
-<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="collectIntentMarkers" /> is the orchestration entry point: it sorts the given file list for deterministic output, then for each file calls <Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" /> and skips the file outright if the language is unrecognised — there is no comment-syntax knowledge for a file tree-sitter can't grammar-map, so scanning it would be guesswork. It then calls the injected `read(path)` loader and skips the file silently if it throws (missing, unreadable, permissions). Only files that clear both checks are handed to `scanIntentMarkers`, with results concatenated in file order.
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="collectIntentMarkers" /> is the orchestration entry point: it sorts the given file list for deterministic output, then for each file calls <Citation path="src/lib/code/treesitter.ts" symbol="langForPath" /> and skips the file outright if the language is unrecognised — there is no comment-syntax knowledge for a file tree-sitter can't grammar-map, so scanning it would be guesswork. It then calls the injected `read(path)` loader and skips the file silently if it throws (missing, unreadable, permissions). Only files that clear both checks are handed to `scanIntentMarkers`, with results concatenated in file order.
 
 ### formatIntentMarkers
 

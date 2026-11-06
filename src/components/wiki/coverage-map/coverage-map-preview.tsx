@@ -7,7 +7,7 @@
  * (history, back, breadcrumb), the in-level filters, and the zoom transition
  * that makes "open" read as descending rather than as a page swap. Drawing is
  * `coverage-map-canvas`, the flanking panels are `coverage-map-panels`, and the
- * tier palette is `coverage-map-theme`.
+ * tier palette is `TIER_STYLE` in `vocab.ts`.
  */
 
 import Link from "next/link";
@@ -22,11 +22,11 @@ import {
   Search,
 } from "lucide-react";
 import { startTransition, useMemo, useRef, useState } from "react";
-import { getJson } from "@/lib/http/action-result";
-import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wiki/coverage-map";
+import { readCoverageMapLevel } from "@/lib/wiki/coverage/coverage-map-client";
+import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wiki/coverage/coverage-map";
 import { MapCanvas } from "./coverage-map-canvas";
 import { FileInspector, Stat } from "./coverage-map-panels";
-import { TIER, TIER_ORDER } from "./coverage-map-theme";
+import { TIER_ORDER, TIER_STYLE as TIER } from "../vocab";
 
 type TierFilter = CoverageMapTier | "all";
 type TransitionPhase = "idle" | "out" | "in";
@@ -67,7 +67,10 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
   /**
    * Install a level: rewrite the trail, reset the in-level view, then let the
    * zoom settle. Trail and level move in one transition — a render with the new
-   * level but the old trail would show the level twice in the breadcrumb.
+   * level but the old trail would show the level twice in the breadcrumb. The
+   * busy flag clears in that same transition: cleared ahead of it, the map read
+   * as ready while it still held the previous level, and a click there
+   * reopened that level with its expired snapshot token.
    */
   const settleLevel = (
     next: CoverageMapView,
@@ -80,6 +83,7 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
       setQuery("");
       setTierFilter("all");
       setPhase("in");
+      setBusy(false);
     });
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() => setPhase("idle")),
@@ -99,13 +103,11 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
     setError(null);
     setPendingTitle(node.title);
     setPhase("out");
-    // The node id is the whole request: its Parent is the server's to derive.
-    const params = new URLSearchParams({ node: node.id });
-    if (view.snapshotToken) params.set("snapshot", view.snapshotToken);
     const [result] = await Promise.all([
-      getJson<CoverageMapView>(`/api/coverage-map?${params}`, {
-        signal: controller.signal,
-      }),
+      readCoverageMapLevel(
+        { node: node.id, snapshot: view.snapshotToken },
+        controller.signal,
+      ),
       wait(280),
     ]);
     // A superseded request has already been replaced by the next one; it must
@@ -116,8 +118,8 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
     } else {
       setError(result.status === undefined ? OPEN_FAILED : result.error);
       setPhase("idle");
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   const restoreHistory = async (index: number) => {
@@ -127,7 +129,6 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
     setPhase("out");
     await wait(190);
     settleLevel(history[index], (items) => items.slice(0, index));
-    setBusy(false);
   };
 
   const trail = [...history, view];

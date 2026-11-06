@@ -1,13 +1,13 @@
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 
 /**
  * The graph view's state, as it travels in the URL (AUD-012).
  *
- * Only `focus` used to be addressable. Everything else — the type filters, the
- * search, the drift overlay, the shared-citation edges, the community hulls, the
- * code neighborhood — lived in `useState`, so the view a person had arrived at
- * after five interactions could not be linked, bookmarked, or reloaded. On a
- * view whose entire purpose is exploring, "look at this" was unanswerable.
+ * Every part of the view — the focus, the type filters, the search, the drift
+ * overlay, the shared-citation edges, the community hulls, the code
+ * neighborhood — is addressable, so the view a person arrives at after five
+ * interactions can be linked, bookmarked, or reloaded. On a view whose entire
+ * purpose is exploring, "look at this" has to be answerable.
  *
  * `focus` keeps its name and its slug encoding because links to it already exist
  * (the reader's "see this in the graph", the Coverage Map).
@@ -23,16 +23,6 @@ export type GraphViewState = {
   drift: boolean;
   overlap: boolean;
   hulls: boolean;
-};
-
-export const EMPTY_GRAPH_STATE: GraphViewState = {
-  focus: null,
-  file: null,
-  query: "",
-  types: null,
-  drift: false,
-  overlap: false,
-  hulls: false,
 };
 
 function flag(params: URLSearchParams, name: string): boolean {

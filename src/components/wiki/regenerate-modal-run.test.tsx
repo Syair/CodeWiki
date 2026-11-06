@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement/placement-summary";
+import { stubVerdict } from "@/test/stub-verdict";
 
 /**
  * The freshness dialog against the real generation hook (COD-195).
@@ -16,34 +17,28 @@ import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-su
 
 const runs = vi.hoisted(() => ({ reads: 0, cancels: 0 }));
 
-vi.mock("@/lib/wiki/gen-run-client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/gen-run-client")>()),
+vi.mock("@/lib/wiki/generation/gen-run-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/generation/gen-run-client")>()),
   genRunClient: {
     read: async () => {
       runs.reads += 1;
-      return { run: null };
+      return { ok: true, data: { run: null } };
     },
-    start: async () => ({ status: "transport-error", message: "no agent" }),
+    start: async () => ({ ok: false, error: "no agent" }),
     cancel: async () => {
       runs.cancels += 1;
-      return { run: null };
+      return { ok: true, data: { run: null } };
     },
   },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("./use-agents", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./use-agents")>()),
-  useAgents: () => ({
-    agents: [{ id: "codex", available: true }],
-    agentId: "codex",
-    setAgentId: () => {},
-    model: "",
-    setModel: () => {},
-    effort: "",
-    setEffort: () => {},
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async (importOriginal) => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    ...(await importOriginal<typeof import("./use-agents")>()),
+    useAgents: () => stubAgentChoice(),
+  };
+});
 vi.mock("./agent-model-control", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-model-control")>()),
   AgentModelField: () => null,
@@ -80,13 +75,13 @@ function dialog(open: boolean, remedy: CheckoutRemedyNotice | null = null) {
       headSha="bbbb222"
       wikiLocationBase=".codewiki"
       // A remedy's verdict recommends nothing and permits nothing.
-      recommended={remedy ? null : "refresh"}
-      alternates={remedy ? [] : ["regenerate", "revalidate", "investigate"]}
-      remedy={remedy}
-      humanOnly={[]}
+      verdict={stubVerdict(
+        remedy
+          ? { remedy: remedy.kind }
+          : { recommended: "refresh", alternates: ["regenerate", "revalidate", "investigate"] },
+      )}
       trunk="main"
-      configurationError={null}
-      hasStaleRefs
+      identityError={null}
     />
   );
 }
@@ -150,8 +145,6 @@ describe("RegenerateModal confirming missing evidence through the Revalidation r
     const values = ["F00DFEED0000", "c0ffee1"];
     const readAt = 1_790_000_000_000;
     const refusal = {
-      status: "needs-checkout-remedy",
-      slug: "auth",
       code: "evidence-missing",
       remedy: "fetch-then-confirm",
       values,
@@ -166,18 +159,32 @@ describe("RegenerateModal confirming missing evidence through the Revalidation r
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         posts.push({ url, body: String(init?.body) });
-        const answer =
+        // A refusal answers 409, the result beside `error` and the refusal
+        // under `refusal`, as the route's `outcomeResponse` sends it.
+        const [status, answer] =
           posts.length === 1
-            ? refusal
-            : {
-                status: "revalidated",
-                slug: "auth",
-                url: "/wiki/auth",
-                verifiedAtSha: "784ade4f0a1b",
-                sourceClean: true,
-              };
+            ? [
+                409,
+                {
+                  status: "needs-checkout-remedy",
+                  slug: "auth",
+                  ...refusal,
+                  error: refusal.message,
+                  refusal,
+                },
+              ]
+            : [
+                200,
+                {
+                  status: "revalidated",
+                  slug: "auth",
+                  url: "/wiki/auth",
+                  verifiedAtSha: "784ade4f0a1b",
+                  sourceClean: true,
+                },
+              ];
         return new Response(JSON.stringify(answer), {
-          status: 200,
+          status,
           headers: { "Content-Type": "application/json" },
         });
       }),
@@ -192,13 +199,12 @@ describe("RegenerateModal confirming missing evidence through the Revalidation r
         revalidated={false}
         headSha="aaaa111"
         wikiLocationBase=".codewiki"
-        recommended={null}
-        alternates={[]}
-        remedy={remedyNotice("fetch-then-confirm", "main")}
-        humanOnly={["regenerate", "revalidate"]}
+        verdict={stubVerdict({
+          remedy: "fetch-then-confirm",
+          humanOnly: ["regenerate", "revalidate"],
+        })}
         trunk="main"
-        configurationError={null}
-        hasStaleRefs={false}
+        identityError={null}
       />,
     );
     await flush();

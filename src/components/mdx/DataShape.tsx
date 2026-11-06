@@ -1,10 +1,6 @@
-import type { ReactNode } from "react";
+import type { MdxProps } from "./props";
 
-type Props = {
-  name: string;
-  description?: string;
-  children: ReactNode;
-};
+type Props = MdxProps<"DataShape">;
 
 /** A named data-contract frame whose body is normally a GFM field table. */
 export function DataShape({ name, description, children }: Props) {

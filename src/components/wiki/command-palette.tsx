@@ -11,13 +11,10 @@ import {
   Search,
   TextSearch,
 } from "lucide-react";
-import {
-  type SearchEntry,
-  type SearchIndexPayload,
-  unpackSearchIndex,
-} from "@/lib/wiki/search-payload";
-import type { BodyHit } from "@/lib/wiki/body-search";
-import { pageUrl } from "@/lib/wiki/page-url";
+import { type SearchEntry, unpackSearchIndex } from "@/lib/wiki/search/search-payload";
+import type { BodyHit } from "@/lib/wiki/search/body-search";
+import { readSearchIndex, searchBodies } from "@/lib/wiki/search/search-client";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 import { highlightParts } from "./highlight";
 import { useDialogPanel } from "./modal-shell";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";
@@ -61,9 +58,9 @@ const COMMAND_GROUP_LABEL = "Commands";
 /**
  * Non-search destinations the palette offers.
  *
- * Ask was reachable only from its floating button, which is the least
- * discoverable control in the reader (ADR-0052 asks for a synthesis surface, not
- * a hidden one). It navigates like every other palette row rather than raising
+ * Ask is listed because its floating button is the least discoverable control
+ * in the reader (ADR-0052 asks for a synthesis surface, not a hidden one). It
+ * navigates like every other palette row rather than raising
  * the overlay: the palette's whole vocabulary is "pick a place, go there", and
  * the chord in `keys` is the affordance for readers who want the panel instead.
  *
@@ -162,6 +159,8 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
+  /** The route shed part of the corpus to stay under its ceilings. */
+  const [truncated, setTruncated] = useState(false);
   /**
    * Prose results *and the query they answer*. Keeping the query alongside them
    * is what makes a stale group impossible: results whose query no longer
@@ -203,24 +202,15 @@ export function CommandPalette() {
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setEntries(null);
+    setTruncated(false);
     setQuery("");
     setSelected(0);
     setBodyResult(null);
-    // `no-cache`, not `no-store`: both give a fresh corpus on every open, but
-    // `no-store` skips the HTTP cache entirely, so the ETag the route goes to the
-    // trouble of computing never gets used and every open re-downloads the whole
-    // index — 335 KB on this repo (AUD-014). `no-cache` stores the response and
-    // revalidates, so an unchanged corpus costs a 304 instead.
-    fetch("/api/search-index", { cache: "no-cache" })
-      .then((r) =>
-        r.ok ? (r.json() as Promise<{ index: SearchIndexPayload }>) : null,
-      )
-      .then((d) => {
-        if (!cancelled) setEntries(d ? unpackSearchIndex(d.index) : []);
-      })
-      .catch(() => {
-        if (!cancelled) setEntries([]);
-      });
+    void readSearchIndex().then((result) => {
+      if (cancelled) return;
+      setEntries(result.ok ? unpackSearchIndex(result.data.index) : []);
+      setTruncated(result.ok && result.data.truncated);
+    });
     // Focus is placed by useDialogPanel, which also has to restore it on close.
     return () => {
       cancelled = true;
@@ -241,16 +231,10 @@ export function CommandPalette() {
         setBodyResult({ query: q, hits: [] });
         return;
       }
-      fetch(`/api/search-body?q=${encodeURIComponent(q)}`, {
-        cache: "no-cache",
-        signal: controller.signal,
-      })
-        .then((r) => (r.ok ? (r.json() as Promise<{ hits: BodyHit[] }>) : null))
-        .then((d) => setBodyResult({ query: q, hits: d?.hits ?? [] }))
-        .catch(() => {
-          if (controller.signal.aborted) return;
-          setBodyResult({ query: q, hits: [] });
-        });
+      void searchBodies(q, controller.signal).then((result) => {
+        if (!result.ok && result.aborted) return;
+        setBodyResult({ query: q, hits: result.ok ? result.data.hits : [] });
+      });
     }, BODY_SEARCH_DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
@@ -524,6 +508,14 @@ export function CommandPalette() {
                 </li>
               )}
             </ul>
+          )}
+          {entries !== null && truncated && (
+            // The index ships whole only up to a ceiling; past it the route
+            // sheds cited code first, then headings, so Pages go last.
+            <p className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
+              This wiki&rsquo;s index was truncated: some headings and cited code
+              may be missing. Page text search still covers every Page.
+            </p>
           )}
         </div>
       </div>

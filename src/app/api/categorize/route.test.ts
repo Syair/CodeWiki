@@ -9,30 +9,24 @@ const mocks = vi.hoisted(() => ({
   requireProjectTarget: vi.fn(),
 }));
 
-vi.mock("@/app/api/http", () => ({
-  handle: (fn: () => Promise<Response>) => fn(),
-  HttpError: class HttpError extends Error {
-    constructor(
-      readonly status: number,
-      message: string,
-    ) {
-      super(message);
-    }
-  },
-  parseJson: async (request: Request) => request.json(),
-  requireAgent: mocks.requireAgent,
+vi.mock("@/lib/wiki/operations/project-agent", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/operations/project-agent")>()),
+  requireProjectAgent: mocks.requireAgent,
+}));
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireProjectTarget: mocks.requireProjectTarget,
 }));
 vi.mock("@/lib/git", () => ({ systemGit: { headSha: mocks.headSha } }));
-vi.mock("@/lib/wiki/category-service", () => ({
+vi.mock("@/lib/wiki/categories/category-service", () => ({
   rebalanceCategories: mocks.rebalanceCategories,
 }));
-vi.mock("@/lib/wiki/routing-map", () => ({
+vi.mock("@/lib/wiki/store/routing-map", () => ({
   ensureRoles: mocks.ensureRoles,
 }));
 
 const { DELETE, GET, POST } = await import("./route");
-const { clearCategorizeRuns } = await import("@/lib/wiki/categorize-run-store");
+const { clearCategorizeRuns } = await import("@/lib/wiki/categories/categorize-run-store");
 
 const CWD = "C:/repo";
 
@@ -50,7 +44,7 @@ function primeHappyPath() {
     cwd: CWD,
     wikiDir: "C:/repo/.codewiki",
   });
-  mocks.headSha.mockResolvedValue("abc123");
+  mocks.headSha.mockResolvedValue({ ok: true, value: "abc123" });
   mocks.ensureRoles.mockResolvedValue([]);
 }
 
@@ -69,7 +63,7 @@ function post() {
 }
 
 function get() {
-  return GET(new Request("http://localhost/api/categorize"));
+  return GET();
 }
 
 afterEach(() => {
@@ -95,10 +89,10 @@ describe("POST /api/categorize", () => {
       result: null,
     });
 
+    // The Agent is the request's project's (COD-172).
     expect(mocks.requireAgent).toHaveBeenCalledWith(
-      "codex",
-      "gpt-5.6-sol",
-      "medium",
+      expect.objectContaining({ cwd: CWD }),
+      expect.objectContaining({ agentId: "codex", model: "gpt-5.6-sol", effort: "medium" }),
     );
     expect(mocks.rebalanceCategories).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -127,14 +121,14 @@ describe("POST /api/categorize", () => {
     mocks.rebalanceCategories.mockReturnValue(new Promise(() => {}));
 
     await post();
-    await expect(post()).rejects.toThrow(
-      "A categorization run is already in progress",
-    );
+    const second = await post();
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: "A categorization run is already in progress" });
   });
 
   it("records a refused precondition as a terminal error, not a thrown 409", async () => {
     primeHappyPath();
-    mocks.headSha.mockResolvedValue(null);
+    mocks.headSha.mockResolvedValue({ ok: false, cause: "git-failed" });
 
     expect((await post()).status).toBe(202);
     await vi.waitFor(async () => {
@@ -167,7 +161,7 @@ describe("POST /api/categorize", () => {
     await post();
 
     const cancelled = await (
-      await DELETE(new Request("http://localhost/api/categorize", { method: "DELETE" }))
+      await DELETE()
     ).json();
     expect(cancelled.run.phase).toBe("cancelling");
   });

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
+import { LOCAL_TOKEN_HEADER } from "./local-auth.mjs";
+
 /** Error returned by the local project registry during CLI target selection. */
-export class TargetSelectionError extends Error {
+class TargetSelectionError extends Error {
   constructor(request, status, detail) {
     super(`${request} failed with HTTP ${status}${detail ? `: ${detail}` : ""}`);
     this.name = "TargetSelectionError";
@@ -28,7 +30,7 @@ async function checkedPost(fetchImpl, request, endpoint, target, localToken) {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-codewiki-local-token": localToken,
+      [LOCAL_TOKEN_HEADER]: localToken,
     },
     body: JSON.stringify({ path: target }),
   });

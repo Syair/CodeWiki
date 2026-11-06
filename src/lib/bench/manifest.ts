@@ -15,18 +15,22 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
-import { listPageFiles, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
+import { isSha } from "@/lib/git";
+import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
+import { listPageFiles, readPage } from "@/lib/wiki/store/read";
 
-import type { BenchCase, BenchCaseSet, BenchManifest, GoldPageId } from "./types";
+import { QUESTION_KINDS } from "@/lib/wiki/ask/ask-routing";
+import { type BenchCase, type BenchCaseSet, type BenchManifest, type GoldPageId } from "./types";
 
-/** Abbreviated-or-full git object name; mirrors the GitPort's own guard. */
+/** Abbreviated-or-full git object name: the GitPort's own guard. */
 const shaSchema = z
   .string()
-  .regex(/^[0-9a-f]{4,64}$/i, "must be a hex git object name (4–64 chars)");
+  .refine(isSha, "must be a hex git object name (4–64 chars)");
 
 const caseSetSchema = z.enum(["smoke", "blessed"]);
 
@@ -55,6 +59,9 @@ const qaCaseSchema = z.object({
   ...caseBase,
   workflow: z.literal("qa"),
   question: z.string().min(1),
+  kind: z.enum(QUESTION_KINDS).optional(),
+  difficulty: z.string().min(1).optional(),
+  reason: z.string().min(1).optional(),
   gold: z.object({ pages: goldBucket(pageIdSchema) }),
 });
 
@@ -89,20 +96,19 @@ const manifestSchema = z.object({
   version: z.literal(1),
   anchor: shaSchema,
   scorerVersion: z.number().int().positive(),
-  cases: z.array(caseSchema).min(1),
+  /**
+   * Manifests whose cases come first, as if written here: an experiment
+   * reuses another study's cases rather than copying their gold. Paths are
+   * relative to this manifest.
+   */
+  include: z.array(z.string().min(1)).default([]),
+  cases: z.array(caseSchema).default([]),
 });
 
 /** A manifest that failed validation, with a message meant for a terminal. */
 export class ManifestError extends Error {}
 
-/**
- * Parse and validate manifest YAML.
- *
- * Duplicate case ids are rejected here rather than at use: two cases sharing
- * an id would silently merge in aggregation, reporting one case with 2N trials
- * and no sign that anything was lost.
- */
-export function parseManifest(yamlText: string): BenchManifest {
+function parseDocument(yamlText: string): z.infer<typeof manifestSchema> {
   let raw: unknown;
   try {
     raw = parseYaml(yamlText);
@@ -117,9 +123,35 @@ export function parseManifest(yamlText: string): BenchManifest {
     );
     throw new ManifestError(`manifest failed validation:\n${lines.join("\n")}`);
   }
+  return parsed.data;
+}
+
+/**
+ * One manifest from its own cases and its included manifests' cases.
+ *
+ * An included manifest must share the anchor and scorer: its gold names
+ * Pages at its own anchor, and a case scored under another scorer is a
+ * different measurement. Duplicate case ids are rejected here rather than at
+ * use: two cases sharing an id would silently merge in aggregation, reporting
+ * one case with 2N trials and no sign that anything was lost.
+ */
+function resolveManifest(
+  document: z.infer<typeof manifestSchema>,
+  included: readonly { path: string; manifest: BenchManifest }[],
+): BenchManifest {
+  for (const { path, manifest } of included) {
+    if (manifest.anchor !== document.anchor || manifest.scorerVersion !== document.scorerVersion) {
+      throw new ManifestError(
+        `included manifest ${path} is at anchor ${manifest.anchor}, scorer ${manifest.scorerVersion}; ` +
+          `this one is at anchor ${document.anchor}, scorer ${document.scorerVersion}`,
+      );
+    }
+  }
+  const cases = [...included.flatMap(({ manifest }) => manifest.cases), ...document.cases] as BenchCase[];
+  if (!cases.length) throw new ManifestError("manifest failed validation:\n  cases: no cases");
 
   const seen = new Set<string>();
-  for (const c of parsed.data.cases) {
+  for (const c of cases) {
     if (seen.has(c.id)) {
       throw new ManifestError(
         `duplicate case id "${c.id}" — ids are the stable identity results are compared on`,
@@ -128,10 +160,20 @@ export function parseManifest(yamlText: string): BenchManifest {
     seen.add(c.id);
   }
 
-  return parsed.data as BenchManifest;
+  return { version: document.version, anchor: document.anchor, scorerVersion: document.scorerVersion, cases };
 }
 
-export async function loadManifest(path: string): Promise<BenchManifest> {
+/** Parse and validate manifest YAML that includes no other manifest. */
+export function parseManifest(yamlText: string): BenchManifest {
+  const document = parseDocument(yamlText);
+  if (document.include.length) {
+    throw new ManifestError("a manifest with `include` must be loaded from its file (loadManifest)");
+  }
+  return resolveManifest(document, []);
+}
+
+/** Load a manifest, resolving `include` against its own directory. */
+export async function loadManifest(path: string, including: readonly string[] = []): Promise<BenchManifest> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -141,7 +183,15 @@ export async function loadManifest(path: string): Promise<BenchManifest> {
     }
     throw err;
   }
-  return parseManifest(text);
+  const document = parseDocument(text);
+  const chain = [...including, resolve(path)];
+  const included = [];
+  for (const relative of document.include) {
+    const target = resolve(dirname(path), relative);
+    if (chain.includes(target)) throw new ManifestError(`${path} includes itself through ${target}`);
+    included.push({ path: target, manifest: await loadManifest(target, chain) });
+  }
+  return resolveManifest(document, included);
 }
 
 /** The cases belonging to one case set, in manifest order. */

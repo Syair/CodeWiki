@@ -4,35 +4,30 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react";
-import { runGeneration } from "@/lib/wiki/gen-events";
-import type { RelatedHit } from "@/lib/wiki/find-related";
-import { readActionResponse } from "@/lib/http/action-result";
-import { fetchAgents, readAgentSelection } from "./use-agents";
+import type { GenPhase, GenUiPhase } from "@/lib/wiki/generation/gen-events";
+import type { RelatedHit } from "@/lib/wiki/search/find-related";
+import { findRelated as findRelatedPages } from "@/lib/wiki/search/search-client";
+import type { AgentSelection } from "@/lib/agents/preferences";
+import { readAgentChoice } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
+import { GEN_PHASE_SHORT_LABEL } from "./vocab";
+import { useGeneration } from "./use-generation";
 
 /**
  * Feature 1 selection toolbar (ADR-0014). Selecting text in a page floats two
  * actions near the selection:
  *   - Find related → read-only retrieval over the routing map (/api/find-related)
  *   - Expand       → generate a sub-page that deepens this page, parented to it
- *                    (/api/generate/page with provenance "selection")
+ *                    (a process-owned generation run, provenance "selection")
  * The selection itself is the precise control, so Expand uses the globally
- * preferred available Agent/model silently rather than prompting again.
+ * preferred available Agent/model silently rather than prompting again. The
+ * run is the project's generation run (COD-195), so leaving the page does not
+ * stop it; the new Page is written whether or not this toolbar is still
+ * showing.
  */
 
 /** What /api/find-related returns — the lib type is the contract. */
 type Related = RelatedHit;
-
-/** Compact labels for the toolbar's one-line status (vs the modals' fuller
- * GEN_PHASE_LABELS — this surface is a floating sliver, not a dialog). */
-const PHASE_LABEL: Record<string, string> = {
-  spawning: "Spawning agent…",
-  "agent-running": "Reading the codebase…",
-  "agent-exited": "Parsing output…",
-  extracting: "Extracting MDX…",
-  validating: "Validating…",
-  writing: "Writing page…",
-};
 
 /**
  * How long a `selectionchange` storm has to settle before the panel moves.
@@ -40,20 +35,18 @@ const PHASE_LABEL: Record<string, string> = {
  */
 const SELECTION_SETTLE_MS = 120;
 
+function phaseLabel(phase: GenUiPhase): string {
+  // Compact: this surface is a floating sliver, not a dialog.
+  return Object.hasOwn(GEN_PHASE_SHORT_LABEL, phase)
+    ? GEN_PHASE_SHORT_LABEL[phase as GenPhase]
+    : "";
+}
+
 type Mode =
   | { kind: "toolbar" }
   | { kind: "related"; loading: boolean; results: Related[] }
-  | {
-      kind: "expanding";
-      phase: string;
-      error?: string;
-      runAgent?: { id: string; model: string; effort: string };
-    }
-  | {
-      kind: "expanded";
-      url: string;
-      runAgent: { id: string; model: string; effort: string };
-    };
+  | { kind: "expanding"; error?: string; runAgent?: AgentSelection }
+  | { kind: "expanded"; url: string; runAgent: AgentSelection };
 
 type Selection = { text: string; top: number; left: number };
 
@@ -68,6 +61,10 @@ export function SelectionToolbar({
   const [sel, setSel] = useState<Selection | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: "toolbar" });
   const panelRef = useRef<HTMLDivElement>(null);
+  // Never adopts a run on mount: the run belongs to the selection that
+  // started it, and a toolbar on another Page has no selection to show it on.
+  const generation = useGeneration({ attach: () => false });
+  const { run: runGeneration } = generation;
 
   const dismiss = useCallback(() => {
     setSel(null);
@@ -76,9 +73,9 @@ export function SelectionToolbar({
 
   // Capture a selection inside the article.
   //
-  // `mouseup` alone meant the toolbar existed only for a mouse: selecting with
-  // Shift-Arrow, or Ctrl-A inside the article, fires no mouse event at all, so
-  // ADR-0014's two actions were unreachable from the keyboard. `keyup` covers
+  // `mouseup` alone would make the toolbar mouse-only: selecting with
+  // Shift-Arrow, or Ctrl-A inside the article, fires no mouse event at all,
+  // leaving ADR-0014's two actions unreachable from the keyboard. `keyup` covers
   // the deliberate case and `selectionchange` the rest (a caret drag, a
   // programmatic selection, Select-All from a menu).
   //
@@ -155,80 +152,40 @@ export function SelectionToolbar({
   const findRelated = useCallback(async () => {
     if (!sel) return;
     setMode({ kind: "related", loading: true, results: [] });
-    try {
-      const res = await fetch("/api/find-related", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: sel.text }),
-      });
-      const result = await readActionResponse<{ related: Related[] }>(res);
-      setMode({
-        kind: "related",
-        loading: false,
-        results: result.ok ? (result.data.related ?? []) : [],
-      });
-    } catch {
-      setMode({ kind: "related", loading: false, results: [] });
-    }
+    const result = await findRelatedPages(sel.text);
+    setMode({
+      kind: "related",
+      loading: false,
+      results: result.ok ? (result.data.related ?? []) : [],
+    });
   }, [sel]);
 
   const expand = useCallback(async () => {
     if (!sel) return;
-    setMode({ kind: "expanding", phase: "Starting…" });
+    setMode({ kind: "expanding" });
 
-    let agentId = "";
-    let model = "";
-    let effort = "";
-    let runAgent: { id: string; model: string; effort: string } | undefined;
-    try {
-      const selected = readAgentSelection(await fetchAgents(), "generation");
-      agentId = selected.agentId;
-      model = selected.model;
-      effort = selected.effort;
-      runAgent = agentId ? { id: agentId, model, effort } : undefined;
-    } catch {
-      // fall through to the no-agent error
-    }
-    if (!agentId) {
-      setMode({ kind: "expanding", phase: "", error: "No coding agent available on PATH." });
+    const choice = await readAgentChoice("generation");
+    if (!choice.ok) {
+      setMode({ kind: "expanding", error: choice.reason });
       return;
     }
-    setMode({ kind: "expanding", phase: "Starting…", runAgent });
+    // The selection read here, frozen for this run: a header change while it
+    // works does not re-point it.
+    const runAgent = choice.selection;
+    setMode({ kind: "expanding", runAgent });
 
-    const outcome = await runGeneration(
-      {
-        agentId,
-        // Keep an explicit empty string: it freezes "CLI default" for this
-        // run instead of re-reading a header change inside runGeneration.
-        model,
-        effort,
-        topic: sel.text,
-        parent: parentId ?? undefined,
-        provenance: "selection",
-      },
-      {
-        onEvent: (ev) => {
-          if (ev.kind === "phase") {
-            setMode({
-              kind: "expanding",
-              phase: PHASE_LABEL[ev.phase] ?? ev.phase,
-              runAgent,
-            });
-          }
-        },
-      },
-    );
+    const outcome = await runGeneration({
+      agent: runAgent,
+      topic: sel.text,
+      parent: parentId ?? undefined,
+      provenance: "selection",
+    });
     if (outcome.ok) {
-      setMode({ kind: "expanded", url: outcome.url, runAgent: runAgent! });
+      setMode({ kind: "expanded", url: outcome.url, runAgent });
     } else {
-      setMode({
-        kind: "expanding",
-        phase: "",
-        error: outcome.message,
-        runAgent,
-      });
+      setMode({ kind: "expanding", error: outcome.message, runAgent });
     }
-  }, [sel, parentId]);
+  }, [sel, parentId, runGeneration]);
 
   if (!sel) return null;
 
@@ -302,17 +259,15 @@ export function SelectionToolbar({
           ) : (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" />
-              <span>{mode.phase || "Generating sub-page…"}</span>
+              <span>
+                {generation.progress.phase === "idle"
+                  ? "Starting…"
+                  : phaseLabel(generation.progress.phase) || "Generating sub-page…"}
+              </span>
             </div>
           )}
           {mode.runAgent ? (
-            <AgentModelBadge
-              agentId={mode.runAgent.id}
-              model={mode.runAgent.model}
-              effort={mode.runAgent.effort}
-              prefix="Run"
-              className="mt-2"
-            />
+            <AgentModelBadge selection={mode.runAgent} prefix="Run" className="mt-2" />
           ) : null}
           <p className="mt-2 truncate text-[11px] text-muted-foreground/70" title={sel.text}>
             “{sel.text}”
@@ -326,9 +281,7 @@ export function SelectionToolbar({
             Sub-page generated.
           </p>
           <AgentModelBadge
-            agentId={mode.runAgent.id}
-            model={mode.runAgent.model}
-            effort={mode.runAgent.effort}
+            selection={mode.runAgent}
             prefix="Run"
             className="mt-2"
           />

@@ -2,31 +2,20 @@
 
 import { useState, type FormEvent } from "react";
 import { KeyRound, Loader2, ShieldCheck, Trash2 } from "lucide-react";
-import { fetchJson, type ActionFailure } from "@/lib/http/action-result";
-
-
-/**
- * The credential endpoint answers `{ error }` like every other route, so the
- * shared reader already has the message. What stays local is the fallback: a
- * status-only failure names *this* request, not a generic one.
- */
-function credentialError(failure: ActionFailure): string {
-  if (failure.status === undefined) return failure.error;
-  return failure.error === `Request failed (${failure.status})`
-    ? `Credential request failed (${failure.status})`
-    : failure.error;
-}
+import { describeFailure } from "@/lib/http/action-result";
+import type { CredentialClient } from "@/lib/credentials/credentials-client";
 
 export function ProviderCredentialControl({
-  providerId, name, endpoint, environmentVariable, source, description, onRefresh, loading = false,
+  providerId, name, credential, environmentVariable, source, description, onRefresh, loading = false,
 }: {
   providerId: string;
   name: string;
-  endpoint: string;
+  credential: CredentialClient;
   environmentVariable: string;
   source: "environment" | "stored" | null;
   description: string;
-  onRefresh: () => Promise<void>;
+  /** Re-read what the credential changed; answers the failure, worded, or null. */
+  onRefresh: () => Promise<string | null>;
   loading?: boolean;
 }) {
   const [apiKey, setApiKey] = useState("");
@@ -36,49 +25,37 @@ export function ProviderCredentialControl({
   const environmentManaged = source === "environment";
   const stored = source === "stored";
 
-  async function refreshAfterMutation() {
-    setApiKey("");
-    await onRefresh();
+  /**
+   * One mutation: the request, then the re-read it makes necessary. A failure
+   * of either is the error shown; the notice only follows both succeeding.
+   */
+  async function mutate(kind: "save" | "remove", done: string) {
+    setBusy(kind);
+    setError(null);
+    setNotice(null);
+    const result = await (kind === "save" ? credential.save(apiKey) : credential.remove());
+    if (!result.ok) {
+      setError(
+        describeFailure(result, kind === "save" ? "Saving the API key" : "Removing the API key"),
+      );
+    } else {
+      setApiKey("");
+      const refreshError = await onRefresh();
+      if (refreshError) setError(refreshError);
+      else setNotice(done);
+    }
+    setBusy(null);
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!apiKey.trim() || environmentManaged) return;
-    setBusy("save");
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await fetchJson(endpoint, {
-        method: "PUT",
-        body: { apiKey },
-      });
-      if (!result.ok) throw new Error(credentialError(result));
-      await refreshAfterMutation();
-      setNotice(stored ? `${name} API key replaced.` : `${name} API key saved.`);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the API key");
-    } finally {
-      setBusy(null);
-    }
+    await mutate("save", stored ? `${name} API key replaced.` : `${name} API key saved.`);
   }
 
   async function remove() {
     if (!stored) return;
-    setBusy("remove");
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await fetchJson(endpoint, {
-        method: "DELETE",
-      });
-      if (!result.ok) throw new Error(credentialError(result));
-      await refreshAfterMutation();
-      setNotice(`${name} API key removed.`);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not remove the API key");
-    } finally {
-      setBusy(null);
-    }
+    await mutate("remove", `${name} API key removed.`);
   }
 
   return (

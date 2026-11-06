@@ -1,9 +1,8 @@
 "use client";
 
 import { AlertTriangle, Info, Lightbulb, ShieldAlert } from "lucide-react";
-import type { ReactNode } from "react";
-
-type Type = "info" | "warning" | "tip" | "danger";
+import { NOTE_TYPES, type NoteType } from "@/lib/wiki/page/component-vocabulary";
+import type { MdxProps } from "./props";
 
 type NoteStyle = {
   Icon: typeof Info;
@@ -13,7 +12,7 @@ type NoteStyle = {
   label: string;
 };
 
-const STYLES: Record<Type, NoteStyle> = {
+const STYLES: Record<NoteType, NoteStyle> = {
   info: {
     Icon: Info,
     bg: "bg-sky-50 dark:bg-sky-950/40",
@@ -44,31 +43,23 @@ const STYLES: Record<Type, NoteStyle> = {
   },
 };
 
-function isNoteType(value: string): value is Type {
-  return Object.hasOwn(STYLES, value);
+function isNoteType(value: string): value is NoteType {
+  return (NOTE_TYPES as readonly string[]).includes(value);
 }
 
 /**
  * Style set for a `type`, falling back to `info` for anything off-vocabulary.
- * MDX props are agent-authored strings that no gate ever inspects — the
- * allowlist scan only reads tag names and the compile gate stubs every
- * component — so `type="caution"` reaches this component at render time. A bad
- * prop must degrade, never throw: there is no boundary between here and the
- * reader shell that could keep the page navigable.
+ * Every writer and the reader's preflight reject an off-vocabulary `type`
+ * (`validateComponentProps`), but a render that skips that gate still reaches
+ * here with whatever string the file holds. A bad prop must degrade, never
+ * throw: there is no boundary between here and the reader shell that could
+ * keep the page navigable.
  */
 export function noteStyle(type: string | undefined): NoteStyle {
   return type !== undefined && isNoteType(type) ? STYLES[type] : STYLES.info;
 }
 
-export function Note({
-  type = "info",
-  title,
-  children,
-}: {
-  type?: Type;
-  title?: string;
-  children: ReactNode;
-}) {
+export function Note({ type = "info", title, children }: MdxProps<"Note">) {
   const s = noteStyle(type);
   return (
     <div className={`my-5 flex gap-3 rounded-lg border ${s.border} ${s.bg} p-4`}>

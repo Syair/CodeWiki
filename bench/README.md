@@ -50,6 +50,13 @@ result history**: runs either side of the move are not comparable and must not
 be drawn on one trend line. The fingerprint enforces this — `manifestDigest`
 changes, and `compareFingerprints` returns `comparable: false`.
 
+A `qa` case's annotation (`kind`, `difficulty`, the adjudicator's `reason`) is
+outside the digest: labelling a question does not change it. A study manifest
+under `bench/experiments/` may `include:` another manifest at the same anchor
+and scorer, rather than copy its cases; the digest covers the resolved cases.
+The analysis scripts read runs from `bench/results`, `bench/local` and a
+study's archived runs in `bench/experiments/<study>/`.
+
 ## Case sets
 
 - `smoke` — one case per workflow. Measures *variance*, not coverage. Output
@@ -153,7 +160,7 @@ baseline's.
   as an `evidence-pack` event that has ids, scores, forms, digests and reasons
   but no evidence text. `flow` and `diff` are unaffected. COD-214 found no
   quality gain from the 8k pack, so it stays opt-in for Ask (ADR-0067).
-  `node --experimental-strip-types scripts/analyze-ask-default.mjs` prints that
+  `pnpm bench:analyze-ask-default` prints that
   study's pre-registered gates and, from local traces, a cold-cache cost per
   question. Repeated trials of one prompt, and concurrent arms that share one,
   read most of a pack from the provider's cache, so the measured cost
@@ -165,8 +172,8 @@ baseline's.
   study. It derives known-answer queries from the anchored wiki and reports
   Recall@K, MRR, pack recall, evidence precision and latency per strategy and
   query type, with no Agent call. See `bench/experiments/cod-207-retrieval.md`.
-- `--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure`
-  (COD-210) makes each `diff` case refresh the Pages an impact plan selects
+- `--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure|expanded-closure-2|closure-review|closure-2-review`
+  (COD-210, the presets in `src/lib/bench/impact-eval.ts`) makes each `diff` case refresh the Pages an impact plan selects
   (ADR-0068), not those the drift check calls stale. It also flags the Pages
   the plan lists for review, as a `needs-full-repair` refusal is flagged. The
   treatment records the resolved policy. Each trace records the plan as an
@@ -181,8 +188,8 @@ baseline's.
   Agent's runtime overrides. Each trace records an `ask-routing` event with the
   decision, its features, the pack id (null when no pack was built) and every
   attempt, but no question text. Both attempts' usage counts toward the trial.
-  `node --experimental-strip-types scripts/analyze-routing.mjs` compares arms
-  by question kind and, with `--compare`, a routed run against always-fallback,
+  `pnpm bench:analyze-routing` compares arms
+  by question kind (each case's `kind` in the study manifest) and, with `--compare`, a routed run against always-fallback,
   checking the declared quality floor. See `bench/experiments/cod-208-routing.md`.
 
 ### Impact replay (COD-210)

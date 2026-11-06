@@ -8,22 +8,22 @@ generated_by:
   version: null
 references:
   - kind: symbol
-    path: src/lib/wiki/area-files.ts
+    path: src/lib/wiki/planning/area-files.ts
     symbol: areaFilesFromReferences
     body_hash: 205facdedc8d7148
     signature_hash: 2d374d56d18143ca
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: loadAreaOverview
     body_hash: f651786f1464064f
     signature_hash: 216e553f05606f79
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: AreaOverviewInfo
     body_hash: 5cec18ce84a883b0
     signature_hash: 33c3f5a0e31101ea
 capabilities:
-  - path: src/lib/wiki/area-files.ts
+  - path: src/lib/wiki/planning/area-files.ts
     symbol: areaFilesFromReferences
     purpose: recover the deduped, sorted set of file paths an Area overview page cites, from its frontmatter references
     status: exported
@@ -47,7 +47,7 @@ parent: 01M0JG50KZGH8KVRHRH00067TW
   boundary="Pure projection — does not read files, load pages, or validate roles itself"
 />
 
-<Citation path="src/lib/wiki/area-files.ts" symbol="areaFilesFromReferences" /> maps every `reference.path` out of the input array, feeds them through a `Set` to dedupe, drops any falsy path, and sorts the result. The whole function is one expression:
+<Citation path="src/lib/wiki/planning/area-files.ts" symbol="areaFilesFromReferences" /> maps every `reference.path` out of the input array, feeds them through a `Set` to dedupe, drops any falsy path, and sorts the result. The whole function is one expression:
 
 ```ts
 export function areaFilesFromReferences(refs: readonly Reference[]): string[] {
@@ -69,8 +69,8 @@ The COD-46 reference appears directly in the `AreaOverviewInfo.files` field comm
 
 `areaFilesFromReferences` is consumed by `loadAreaOverview` in `planning-ops.ts`, which exports the `AreaOverviewInfo` shape used by Area-scoped planning. The former `planning-ops.ts` duplicate was removed, so this module is the single loader seam:
 
-<Citation path="src/lib/wiki/planning-ops.ts" symbol="loadAreaOverview" />
-<Citation path="src/lib/wiki/planning-ops.ts" symbol="AreaOverviewInfo" />
+<Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="loadAreaOverview" />
+<Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="AreaOverviewInfo" />
 
 ```ts
 async function loadAreaOverview(wikiDir: string, slug: string): Promise<AreaOverviewInfo | null> {
@@ -93,7 +93,7 @@ The loader reads the page, checks its structural role, and computes the claimed 
 | --- | --- | --- | --- |
 | id | `string \| null` | The overview's forest id — the parent id detail pages get planned under | `"01K..."` |
 | title | `string` | The overview's page title | `"Planning & coverage"` |
-| files | `string[]` | Deduped, sorted file paths the overview's own citations claim | `["src/lib/wiki/area-files.ts", "src/lib/wiki/outline-ops.ts"]` |
+| files | `string[]` | Deduped, sorted file paths the overview's own citations claim | `["src/lib/wiki/planning/area-files.ts", "src/lib/wiki/outline-ops.ts"]` |
 </DataShape>
 
 <Mermaid

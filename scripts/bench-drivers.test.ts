@@ -5,14 +5,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Agent, AgentInvokeOptions, AgentResult, AgentTraceEvent } from "@/lib/agents/agent";
-import { createFakeAgent } from "@/lib/agents/agent";
 import type { ResolveAgentInput } from "@/lib/agents/resolve";
 import { TRACES_DIR } from "@/lib/bench/serialize";
 import { createTraceRecorder, parseTrace } from "@/lib/bench/trace";
 import { observeCalls } from "@/lib/bench/trial";
-import { ROUTED_RUNTIME_POLICY, runAskTurn } from "@/lib/wiki/ask";
-import { FROZEN_ASK_CONFIGURATION, ROUTED_ASK_CONFIGURATION, type AskRoutingRecord } from "@/lib/wiki/ask-routing";
-import { _clearPageBodyCorpusCache } from "@/lib/wiki/body-search";
+import { ROUTED_RUNTIME_POLICY, runAskTurn } from "@/lib/wiki/ask/ask";
+import { FROZEN_ASK_CONFIGURATION, ROUTED_ASK_CONFIGURATION, type AskRoutingRecord } from "@/lib/wiki/ask/ask-routing";
+import { _clearPageBodyCorpusCache } from "@/lib/wiki/search/body-search";
 
 import type { Invocation } from "./bench-drivers";
 import {
@@ -21,8 +20,10 @@ import {
   routedAgentBuilder,
   routingRefusal,
   toCall,
+  WORKFLOW_PROMPT_SOURCES,
   writeTrace,
 } from "./bench-drivers";
+import { createFakeAgent } from "@/test/agents";
 
 const toolEvent: AgentTraceEvent = {
   kind: "tool",
@@ -52,13 +53,22 @@ function fakeAgent(behaviour: "ok" | "throw" = "ok"): Agent {
   } as Agent;
 }
 
+describe("WORKFLOW_PROMPT_SOURCES", () => {
+  it("names prompt modules that exist, so the treatment digest reads real wording", async () => {
+    const root = join(import.meta.dirname, "..");
+    for (const path of Object.values(WORKFLOW_PROMPT_SOURCES).flat()) {
+      await expect(readFile(join(root, path), "utf8")).resolves.toMatch(/prompt|instruction/i);
+    }
+  });
+});
+
 describe("recordingAgent with a trace", () => {
   it("frames each invocation and tags the adapter's events with it", async () => {
     const trace = createTraceRecorder();
     const sink: Invocation[] = [];
     const agent = recordingAgent(fakeAgent(), (inv) => sink.push(inv), trace);
 
-    await agent.invoke("first prompt", { attribution: { stage: "generate" } });
+    await agent.invoke("first prompt", { attribution: { stage: "generation" } });
     await agent.invoke("second");
 
     const events = trace.events();
@@ -70,7 +80,7 @@ describe("recordingAgent with a trace", () => {
       "tool",
       "invocation-end",
     ]);
-    expect(events[0]).toMatchObject({ invocation: 1, promptChars: 12, stage: "generate" });
+    expect(events[0]).toMatchObject({ invocation: 1, promptChars: 12, stage: "generation" });
     expect(events[4]).toMatchObject({ kind: "tool", invocation: 2 });
     expect(events[2]).toMatchObject({
       transport: "api",

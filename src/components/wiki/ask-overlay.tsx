@@ -47,7 +47,7 @@ export function AskOverlay() {
   const pathname = usePathname();
   // Agents are only detected once the reader actually opens Ask — the panel is
   // collapsed on most page views and the scan is not free.
-  const { agentId, model, effort } = useAgents({ profile: "ask", enabled: open });
+  const { selection } = useAgents({ profile: "ask", enabled: open });
 
   const close = useCallback(() => {
     setOpen(false);
@@ -71,8 +71,8 @@ export function AskOverlay() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, close]);
 
-  // The three ways in besides the floating button (ADR-0052 discoverability):
-  // the keyboard chord, and the open event the palette's Ask command fires.
+  // The ways in besides the floating button (ADR-0052 discoverability): the
+  // keyboard chord, and the open event other chrome may fire.
   // Both are inert on `/wiki/ask`, where the page already *is* the
   // conversation and this component renders nothing.
   const onAskRoute = pathname === "/wiki/ask";
@@ -109,7 +109,7 @@ export function AskOverlay() {
     const asked = question.trim();
     if (!asked || pending) return;
     setQuestion("");
-    const outcome = await submitAskQuestion({ question: asked, agentId, model, effort });
+    const outcome = await submitAskQuestion({ question: asked, agent: selection });
     // A failed turn is worth re-sending as typed — put the question back
     // rather than making the reader retype it out of the transcript.
     if (!outcome.ok) setQuestion(outcome.question);

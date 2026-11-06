@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Agent } from "@/lib/agents/agent";
-import { systemGit } from "@/lib/git";
-import type { RefreshPagesOptions, RefreshPagesResult } from "@/lib/wiki/page-refresh";
-import { planBetween } from "@/lib/drift/impact-io";
+import { systemGit, type GitPort } from "@/lib/git";
+import type { RefreshPagesOptions, RefreshPagesResult } from "@/lib/wiki/refresh/page-refresh";
+import { planBetween } from "@/lib/wiki/freshness/impact-io";
 import { commit, hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
 import { CliError, EXIT, type CliIo } from "./io";
 import { sweepCommand, type SweepDeps } from "./sweep";
@@ -81,10 +81,11 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
       env: {},
       interactive: opts.interactive ?? false,
     };
-    // As run() does: a refusal raised as a CliError ends with its own status.
+    // As run() does: a refusal raised as a CliError is printed and ends with its own status.
     const code = await sweepCommand(argv, io, d).catch((err: unknown) => {
-      if (err instanceof CliError) return err.exitCode;
-      throw err;
+      if (!(err instanceof CliError)) throw err;
+      stderr += `codewiki sweep: ${err.message}\n`;
+      return err.exitCode;
     });
     return { code, stdout, stderr };
   }
@@ -344,9 +345,29 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
     expect(code).toBe(EXIT.refused);
     expect(stderr).toContain("impact analysis failed: boom");
     expect(stdout).toBe("");
-    expect(d.planBetween).toHaveBeenCalledWith(expect.objectContaining({ cwd: repo }), wikiCommit, head);
     expect(d.resolveAgent).not.toHaveBeenCalled();
     expect(d.refreshPages).not.toHaveBeenCalled();
+  });
+
+  it("plans the impact through the sweep's own GitPort", async () => {
+    scratch.stubForCodeUnderTest();
+    const ranges: string[] = [];
+    const git: GitPort = {
+      ...systemGit,
+      async changesBetween(cwd, before, after) {
+        ranges.push(`${before}..${after}`);
+        return systemGit.changesBetween(cwd, before, after);
+      },
+    };
+    const d = {
+      ...deps(async () => {
+        throw new Error("no refresh in a dry run");
+      }),
+      git,
+    };
+    const { code } = await sweep(["--since", wikiCommit], d);
+    expect(code).toBe(EXIT.ok);
+    expect(ranges).toEqual([`${wikiCommit}..${head}`]);
   });
 
   it("shows the plan's review list, exclusions, fallback and notes, bounding long lists", async () => {

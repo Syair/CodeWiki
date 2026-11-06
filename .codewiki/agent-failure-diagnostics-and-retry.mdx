@@ -39,7 +39,7 @@ references:
     path: src/lib/agents/failure.test.ts
     symbol: isTransientAgentFailure
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     body_hash: 7eeb5994e5c333c3
     signature_hash: 368f940c5715a71c
@@ -67,4 +67,4 @@ With exit code `1` and stderr saying `Claude AI usage limit reached`, the messag
 
 The bounded stdout probe limits exposure to the Agent's generated prose. The patterns also seek error context rather than treating a bare mention of `429`, `529`, or capacity as a failed request. A page discussing rate limits or network faults must not cause its own invocation to retry. <Citation path="src/lib/agents/failure.ts" symbol="isTransientAgentFailure" /> <Citation path="src/lib/agents/failure.test.ts" symbol="isTransientAgentFailure" />
 
-Callers use the retry verdict to control another invocation and the detail to explain a retry or final failure. The retry count and delay belong to those callers; this module only classifies the result. <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" /> <CrossLink id="01M0JDESCY6E0K19J5MXSDME20" page="Agent output collection" />
+Callers use the retry verdict to control another invocation and the detail to explain a retry or final failure. The retry count and delay belong to those callers; this module only classifies the result. <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" /> <CrossLink id="01M0JDESCY6E0K19J5MXSDME20" page="Agent output collection" />

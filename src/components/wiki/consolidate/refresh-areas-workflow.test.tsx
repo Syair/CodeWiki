@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AreaRefreshPreview } from "@/lib/wiki/refresh-areas-service";
+import type { AreaRefreshPreview } from "@/lib/wiki/consolidation/refresh-areas-service";
 import { RefreshAreasView } from "./refresh-areas-workflow";
 
 /**
@@ -14,15 +14,12 @@ import { RefreshAreasView } from "./refresh-areas-workflow";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("../use-agents", () => ({
-  useAgents: () => ({
-    agents: [{ id: "codex", available: true }],
-    agentId: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-    loadError: null,
-  }),
-}));
+vi.mock("../use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ selection: { model: "gpt-5.6-sol", effort: "medium" } }),
+  };
+});
 
 function preview(over: Partial<AreaRefreshPreview> = {}): AreaRefreshPreview {
   return {
@@ -189,7 +186,6 @@ describe("Refresh Areas workflow", () => {
     render(<RefreshAreasView />);
     await buildPreview(user);
 
-    // Drop one file assignment before applying.
     await user.click(screen.getAllByRole("checkbox")[0]);
     await user.click(screen.getByRole("button", { name: /Apply/i }));
 

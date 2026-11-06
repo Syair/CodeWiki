@@ -17,10 +17,9 @@
 
 import type { GitAnswer, GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
-import type { CloneFacts } from "@/lib/wiki/evidence-placement";
-import { freshnessAnchor } from "@/lib/wiki/lag";
-import { placedSha, type Placement } from "@/lib/wiki/placement-summary";
-import type { Frontmatter, Reference } from "@/lib/wiki/schema";
+import type { CloneFacts } from "@/lib/wiki/placement/evidence-placement";
+import { freshnessAnchor, placedSha, type Placement } from "@/lib/wiki/placement/placement-summary";
+import type { Frontmatter, Reference } from "@/lib/wiki/page/schema";
 
 /**
  * The git baseline a page's drift is measured from. Revalidation metadata is
@@ -42,7 +41,7 @@ export function driftBaselineSha(
 }
 
 /** Which stored commit a Reference's evidence value is. */
-export type EvidenceValue = {
+type EvidenceValue = {
   /**
    * `evidence`: the Page anchor, every Reference's Evidence commit until P8
    * records one per Reference. `location`: the Reference's own `located_at`.
@@ -137,7 +136,7 @@ export type ChangedCache = Map<string, Set<string> | null | typeof DIFF_TIMED_OU
  * Drift words it as a timeout rather than as a missing baseline, since raising
  * the history timeout is what fixes it.
  */
-export const DIFF_TIMED_OUT = "git-timed-out";
+const DIFF_TIMED_OUT = "git-timed-out";
 
 /** A listing slot's entry: only diffs are ever cached as timed out. */
 function listingEntry(entry: Set<string> | null | typeof DIFF_TIMED_OUT | undefined): Set<string> | null {
@@ -150,7 +149,7 @@ export function changedEntry(answer: GitAnswer<Set<string>>): Set<string> | null
   return answer.cause === "git-timed-out" ? DIFF_TIMED_OUT : null;
 }
 
-export type GitFileListings = {
+type GitFileListings = {
   untracked: Set<string>;
   known: Set<string>;
 };
@@ -164,9 +163,9 @@ export async function gitFileListings(
     git.listFiles(cwd, { untracked: true }),
     git.listFiles(cwd),
   ]);
-  if (!withUntracked || !tracked) return null;
-  const trackedSet = new Set(tracked.map(toPosixPath));
-  const visibleSet = new Set(withUntracked.map(toPosixPath));
+  if (!withUntracked.ok || !tracked.ok) return null;
+  const trackedSet = new Set(tracked.value.map(toPosixPath));
+  const visibleSet = new Set(withUntracked.value.map(toPosixPath));
   const untracked = new Set(
     [...visibleSet].filter((path) => !trackedSet.has(path)),
   );
@@ -176,7 +175,7 @@ export async function gitFileListings(
   };
 }
 
-export type BaselineResult = {
+type BaselineResult = {
   changed: Set<string> | null;
   /** null means Git could not establish tracked/visible membership. */
   known: Set<string> | null;

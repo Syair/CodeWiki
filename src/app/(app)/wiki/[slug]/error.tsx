@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { FileWarning, RotateCcw } from "lucide-react";
+import { actionButtonVariants } from "@/components/ui/button";
 
 /**
  * The reader's render-time safety net. `page.tsx` already gates *compile*
@@ -51,7 +52,7 @@ export default function WikiPageError({
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               onClick={reset}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              className={actionButtonVariants()}
             >
               <RotateCcw className="size-3" />
               Try again

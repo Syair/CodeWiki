@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess, type ChildProcessByStdio } from "node:child_process";
 import { isAbsolute } from "node:path";
 import type { Readable, Writable } from "node:stream";
+import { processGlobal } from "@/lib/util/process-global";
 import type { AgentStatus } from "./detect";
 import { spawnSpecFor } from "./detect";
 import { effortArgsFor, modelArgsFor } from "./catalog";
@@ -84,7 +85,7 @@ function buildInvokeArgs(
 }
 
 /** Process handle with piped stdio. stdin is already written and closed. */
-export type AgentProcess = ChildProcessByStdio<Writable, Readable, Readable>;
+type AgentProcess = ChildProcessByStdio<Writable, Readable, Readable>;
 
 /* ------------------------------------------------------------------------ */
 /* Process-exit cleanup                                                      */
@@ -101,21 +102,16 @@ export type AgentProcess = ChildProcessByStdio<Writable, Readable, Readable>;
  * and still able to write a Page for a run that no longer exists. The
  * per-invocation AbortSignal only covers cancellation *inside* a live process.
  *
- * Anchored on `globalThis`: a dev hot reload re-evaluates this module while the
+ * Process-global: a dev hot reload re-evaluates this module while the
  * previous instance's children are still running, and a module-local set would
- * lose them.
+ * lose them; the exit hook is likewise installed once per process, not once
+ * per copy of the module.
  */
-const processState = globalThis as unknown as {
-  __codewikiAgentChildren?: Set<ChildProcess>;
-  __codewikiAgentExitHook?: true;
-};
-const liveChildren: Set<ChildProcess> = (processState.__codewikiAgentChildren ??=
-  new Set());
-
-/** Live agent children, for tests and diagnostics. */
-export function liveAgentChildCount(): number {
-  return liveChildren.size;
-}
+const processState = processGlobal("agents.children", () => ({
+  children: new Set<ChildProcess>(),
+  exitHookInstalled: false,
+}));
+const liveChildren = processState.children;
 
 /**
  * SIGTERM every tracked child and forget it — the body of the exit hook below,
@@ -142,8 +138,8 @@ export function killTrackedAgentChildren(): void {
  * Ctrl-C in `pnpm dev` would stop killing the server.
  */
 function installExitHook(): void {
-  if (processState.__codewikiAgentExitHook) return;
-  processState.__codewikiAgentExitHook = true;
+  if (processState.exitHookInstalled) return;
+  processState.exitHookInstalled = true;
   process.on("exit", killTrackedAgentChildren);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {

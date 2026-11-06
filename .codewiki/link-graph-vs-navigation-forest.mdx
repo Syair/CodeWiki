@@ -8,37 +8,37 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: GraphNode
     body_hash: 5f67a489b34fe69b
     signature_hash: a8a2f2bd03564d5f
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: scanCrossLinks
     body_hash: 6c8c64f1274810b7
     signature_hash: 5fcff148f0b07f0e
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: checkPageGraph
     body_hash: 3736b0fe273a3d93
     signature_hash: 254ab9b862ee884b
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: buildPageGraphData
     body_hash: 71b8ff5a3d08e80e
     signature_hash: 09e4dc069e8e4872
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: RoutingMapEntry
     body_hash: 6dd2ac71980eaf62
     signature_hash: 62b441cd1e0fd83d
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: FrontmatterSchema
     body_hash: fe079372c0b67e05
     signature_hash: 70dfa3e26592e101
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: writeRoutingMap
     body_hash: 016a68fd6c5a53fb
     signature_hash: 15896cb96252c925
@@ -73,23 +73,23 @@ Neither term names a single file. Both are modeled across `page-graph.ts`, `rout
 
 The **Page graph** (CONTEXT.md's canonical name) is the full set of pages plus their *link* relationships: cross-links between pages, and references from pages to code. It is many-to-many — any page may link to any number of others, and cycles are fine.
 
-The core shapes live in <Citation path="src/lib/wiki/page-graph.ts" symbol="GraphNode" />:
+The core shapes live in <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="GraphNode" />:
 
 - `GraphNode` — one page as a graph participant: `{ id, slug, title, type, parent, isOrphan }`. Note `parent` rides along here too (see below).
 - `GraphEdge` — a directed, deduped `{ source, target }` pair between page ids.
 - `PageGraphData` — the full `{ nodes, edges, files, overlapEdges }` bundle the knowledge-graph view renders.
 
-Edges are computed by <Citation path="src/lib/wiki/page-graph.ts" symbol="scanCrossLinks" />, the **one** scan of every authored `<CrossLink>` tag in every page body, resolved id-first with a title fallback. Everything downstream — the knowledge graph view, the reader's related-pages rail, and the drift dashboard's dangling-link/orphan check (<Citation path="src/lib/wiki/page-graph.ts" symbol="checkPageGraph" />) — projects from this single scan, so they agree on what "linked" and "dangling" mean.
+Edges are computed by <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="scanCrossLinks" />, the **one** scan of every authored `<CrossLink>` tag in every page body, resolved id-first with a title fallback. Everything downstream — the knowledge graph view, the reader's related-pages rail, and the drift dashboard's dangling-link/orphan check (<Citation path="src/lib/wiki/reader/page-graph.ts" symbol="checkPageGraph" />) — projects from this single scan, so they agree on what "linked" and "dangling" mean.
 
 A separate, toggleable layer — `overlapEdges` (ADR-0018) — adds "related but unlinked" edges between pages that cite overlapping code but were never explicitly cross-linked. That signal is covered in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" />; this page only notes that it, too, is part of the link graph, not the forest.
 
-Cross-link edges are **not persisted** anywhere — `scanCrossLinks` snapshots the page bodies and routing-map entries, keys the scan by that snapshot, and reuses an in-memory result when the key matches; <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> consumes the scan for graph data.
+Cross-link edges are **not persisted** anywhere — `scanCrossLinks` snapshots the page bodies and routing-map entries, keys the scan by that snapshot, and reuses an in-memory result when the key matches; <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="buildPageGraphData" /> consumes the scan for graph data.
 
 ## Navigation forest
 
 The navigation forest is the tree-shaped sidebar overlay: multiple **Roots**, each page reachable by exactly **one** path. It replaced an earlier type-grouped sidebar (ADR-0013); page `type` still exists as metadata but no longer decides placement.
 
-Unlike the link graph, the forest isn't modeled as its own tree object on disk. It's encoded as a flat list of entries with parent pointers — <Citation path="src/lib/wiki/routing-map.ts" symbol="RoutingMapEntry" /> — where a single field carries the forest: each entry’s `parent` holds the id of its parent page, or `null` for a Root. Nothing in the forest’s own shape authors that pointer — it is copied from each page’s frontmatter, validated by <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" />, and mirrored into the routing map (`index.json`) by <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" />, so the whole tree stays rebuildable from page frontmatter alone.
+Unlike the link graph, the forest isn't modeled as its own tree object on disk. It's encoded as a flat list of entries with parent pointers — <Citation path="src/lib/wiki/store/routing-map.ts" symbol="RoutingMapEntry" /> — where a single field carries the forest: each entry’s `parent` holds the id of its parent page, or `null` for a Root. Nothing in the forest’s own shape authors that pointer — it is copied from each page’s frontmatter, validated by <Citation path="src/lib/wiki/page/schema.ts" symbol="FrontmatterSchema" />, and mirrored into the routing map (`index.json`) by <Citation path="src/lib/wiki/store/routing-map.ts" symbol="writeRoutingMap" />, so the whole tree stays rebuildable from page frontmatter alone.
 
 The tree itself exists only at render time. The sidebar reads the flat `parent` pointers and reassembles them — bucketing every page under its parent id, with anything whose parent is absent falling back to a Root:
 

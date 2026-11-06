@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { planImpact, type ImpactPlan, type SelectedPage } from "@/lib/drift/impact";
-import { missingGold, poolScores, scorePlan } from "./impact-eval";
+import { planImpact, resolveImpactPolicy, type ImpactPlan, type SelectedPage } from "@/lib/wiki/freshness/impact";
+import { IMPACT_PRESETS, missingGold, poolScores, scorePlan } from "./impact-eval";
 
 function listed(...slugs: string[]): SelectedPage[] {
   return slugs.map((slug) => ({ slug, id: null, reason: "direct-stale", confidence: 1, evidence: [] }));
@@ -91,5 +91,18 @@ describe("missingGold", () => {
     const slugs = new Set(["a", "b"]);
     expect(missingGold({ affected: ["a", "z"], unaffected: ["b", "y", "z"] }, slugs)).toEqual(["y", "z"]);
     expect(missingGold({ affected: ["a"], unaffected: ["b"] }, slugs)).toEqual([]);
+  });
+});
+
+describe("IMPACT_PRESETS", () => {
+  it("names the production default as closure-review, which the replay plans in its place", () => {
+    expect(resolveImpactPolicy(IMPACT_PRESETS.default)).toEqual(resolveImpactPolicy(IMPACT_PRESETS["closure-review"]));
+  });
+
+  it("gives every other preset a policy of its own", () => {
+    const policies = Object.entries(IMPACT_PRESETS)
+      .filter(([name]) => name !== "default")
+      .map(([, preset]) => JSON.stringify(resolveImpactPolicy(preset)));
+    expect(new Set(policies).size).toBe(policies.length);
   });
 });

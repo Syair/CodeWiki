@@ -9,12 +9,13 @@
  * telemetry is an aggregate, and the aggregation rule is the same one the
  * distributions use: **a metric is unavailable unless every call reported it.**
  * Summing the observable subset would present a partial count as a total, which
- * is the fabricated parity `agent.ts:310` refuses.
+ * is the fabricated parity `AgentInvocationTelemetry` refuses.
  */
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
+import { terminalReasonOfExit } from "@/lib/agents/cancellation";
 import type { AgentCall } from "@/lib/agents/metered";
-import { estimateTokens } from "@/lib/wiki/token-usage";
+import { estimateTokens } from "@/lib/agents/token-usage";
 
 import type {
   BenchFailureCategory,
@@ -26,21 +27,18 @@ import type {
 } from "./types";
 
 /** The observed half of a trial: what the transport was able to report. */
-export type TrialObservation = Pick<BenchTrial, "usage" | "telemetry">;
+type TrialObservation = Pick<BenchTrial, "usage" | "telemetry">;
 
 /**
  * A call's terminal reason, falling back to its exit code.
  *
  * `invocation` is absent on legacy and fake results; the code is the only other
- * evidence, and 143 is the shared cancellation code both transports converge on
- * (`runtime/native-agent.ts`, `collect.ts:57`).
+ * evidence.
  */
 export function terminalReasonOf(
   call: Pick<AgentCall, "code" | "invocation">,
 ): AgentTerminalReason {
-  if (call.invocation) return call.invocation.terminalReason;
-  if (call.code === 0) return "completed";
-  return call.code === 143 ? "cancelled" : "error";
+  return call.invocation?.terminalReason ?? terminalReasonOfExit(call.code);
 }
 
 /**
@@ -84,7 +82,7 @@ function mergedToolCalls(
  * Token usage is the one metric that never degrades to unavailable: a CLI
  * adapter reports no counts, but the prompt and output are right there, so it
  * falls back to the same `chars / 4` approximation the rest of CodeWiki uses
- * (`token-usage.ts:16`) and marks the result `estimated`. That keeps
+ * (`CHARS_PER_TOKEN`) and marks the result `estimated`. That keeps
  * cross-transport cost comparable while never letting an estimate be read as a
  * measurement — the provenance model `PlanningTokenAttribution` established.
  */
@@ -173,7 +171,7 @@ export function classifyFailure(input: {
   return null;
 }
 
-export type BuildTrialInput = {
+type BuildTrialInput = {
   runId: string;
   caseId: string;
   workflow: BenchWorkflow;

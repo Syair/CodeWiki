@@ -7,8 +7,10 @@
  * windows, related/body/capability search, the import graph), health reads
  * (dedup precheck, coverage, drift), and the writes (`save_page`,
  * `revalidate_page`, `repair_crosslink`) that `CODEWIKI_MCP_READONLY`
- * withholds — over the domain operations in `operations.ts`, then maps their
- * results onto MCP content. There is no `expand` here (ADR-0027): the caller
+ * withholds — over the transport-neutral operations in `lib/wiki/operations/operations.ts`
+ * (the shared read tools declared in `lib/wiki/operations/wiki-read-tools.ts`), resolving
+ * each call's WikiTarget through the agent adapter and mapping results onto
+ * MCP content. There is no `expand` here (ADR-0027): the caller
  * is itself an agent, so CodeWiki never spawns a nested Agent on its behalf —
  * the write operation is Direct authoring via `save_page`, and no
  * `CODEWIKI_AGENT` is required.
@@ -35,47 +37,39 @@ import {
   McpServer,
   ResourceTemplate,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
-import {
-  getPageOp,
-  getRoutingMapOp,
-  listPageSlugs,
-  MCP_QUERY_OFFSET_MAX,
-  McpUserError,
-} from "@/lib/mcp/operations";
+import { buildAuthoringGuide } from "@/lib/wiki/generation/authoring-guide";
+import { OperationError } from "@/lib/outcome";
+import { FLAG_SPELLINGS, readFailClosedEnv } from "@/lib/util/fail-closed-env";
+import { z } from "zod";
+import { getPageOp, getRoutingMapOp, listPageSlugs } from "@/lib/wiki/operations/operations";
+import { getRoutingMapTool } from "@/lib/wiki/operations/wiki-read-tools";
+import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
 import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";
 import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
 import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
+// A named import, so the bundlers inline this one field of package.json, not
+// the whole manifest: the handshake reports the version that was published.
+import { version as packageVersion } from "../../../package.json";
 
-export const SERVER_NAME = "codewiki";
-export const SERVER_VERSION = "0.1.0";
+const SERVER_NAME = "codewiki";
+const SERVER_VERSION: string = packageVersion;
+
+/** The resource's query, held to the bounds its tool mirror declares. */
+const RoutingMapQuery = z.object(getRoutingMapTool.input);
 
 async function readRoutingMapResource(uri: URL) {
-  const query = uri.searchParams;
-  const parseIntParam = (
-    name: string,
-    min: number,
-    max: number,
-  ): number | undefined => {
-    const raw = query.get(name);
-    if (raw === null) return undefined;
-    if (!/^\d+$/.test(raw)) {
-      throw new McpUserError(`${name} must be an integer between ${min} and ${max}`);
-    }
-    const value = Number(raw);
-    if (!Number.isSafeInteger(value) || value < min || value > max) {
-      throw new McpUserError(`${name} must be an integer between ${min} and ${max}`);
-    }
-    return value;
-  };
-  const limit = parseIntParam("limit", 1, 50);
-  const offset = parseIntParam("offset", 0, MCP_QUERY_OFFSET_MAX);
-  const filter = query.get("filter") ?? undefined;
-  if (filter !== undefined && filter.length > 200) {
-    throw new McpUserError("filter must be at most 200 characters");
+  const raw: Record<string, unknown> = {};
+  for (const [name, value] of uri.searchParams) {
+    // A query string carries only text: a whole decimal is read as the number
+    // it spells, anything else stays text for the schema to refuse.
+    raw[name] = name !== "filter" && /^\d+$/.test(value) ? Number(value) : value;
   }
-  const map = await getRoutingMapOp(undefined, { limit, offset, filter });
+  const query = RoutingMapQuery.safeParse(raw);
+  if (!query.success) {
+    throw new OperationError("bad-request", `Invalid routing-map query: ${z.prettifyError(query.error)}`);
+  }
+  const map = await getRoutingMapOp(await resolveAgentWikiTarget(undefined), query.data);
   return {
     contents: [
       {
@@ -93,24 +87,23 @@ async function readRoutingMapResource(uri: URL) {
  * `Boolean(env)` was wrong in the one direction that matters: `=0`, `=false`
  * and `=off` are the shapes a user writes to *disable* a flag, and every one
  * of them is a non-empty string. So the affirmative and negative spellings are
- * both enumerated, and anything unrecognized **enables** read-only with a
- * warning on stderr — a value we cannot read is a user who meant to say
- * something about the flag, and the safe reading of an ambiguous instruction
- * about a write gate is to keep the gate closed.
+ * both enumerated, and anything unrecognized **enables** read-only, failing
+ * closed like every gate read from the environment (`readFailClosedEnv`).
  */
 export function parseReadOnlyEnv(
   raw: string | undefined,
   warn: (message: string) => void = (message) => console.warn(message),
 ): boolean {
-  const value = raw?.trim().toLowerCase() ?? "";
-  if (value === "") return false;
-  if (["1", "true", "yes", "on"].includes(value)) return true;
-  if (["0", "false", "no", "off"].includes(value)) return false;
-  warn(
-    `codewiki: CODEWIKI_MCP_READONLY="${raw}" is not a recognized boolean ` +
-      `(1/true/yes/on, 0/false/no/off); treating it as read-only.`,
+  return readFailClosedEnv(
+    "CODEWIKI_MCP_READONLY",
+    raw,
+    {
+      accepts: FLAG_SPELLINGS,
+      unset: false,
+      closed: { value: true, means: "treating it as read-only" },
+    },
+    warn,
   );
-  return true;
 }
 
 export function createCodewikiMcpServer(
@@ -227,7 +220,7 @@ export function createCodewikiMcpServer(
     "page",
     new ResourceTemplate("codewiki://page/{slug}", {
       list: async () => {
-        const slugs = await listPageSlugs();
+        const slugs = await listPageSlugs(await resolveAgentWikiTarget(undefined));
         return {
           resources: slugs.map((slug) => ({
             name: slug,
@@ -244,8 +237,8 @@ export function createCodewikiMcpServer(
     },
     async (uri, variables) => {
       const slug = String(variables.slug);
-      const page = await getPageOp(slug);
-      if (!page) throw new McpUserError(`No page with slug "${slug}".`);
+      const page = await getPageOp(await resolveAgentWikiTarget(undefined), slug);
+      if (!page) throw new OperationError("not-found", `No page with slug "${slug}".`);
       return {
         contents: [
           { uri: uri.href, mimeType: "text/markdown", text: page.body },

@@ -3,7 +3,7 @@ import {
   resolveAgentWikiTarget,
   WikiNotGeneratedError,
   type WikiTarget,
-} from "@/lib/wiki/target";
+} from "@/lib/wiki/store/target";
 import { stringFlag, type FlagSpec, type ParsedArgs } from "./args";
 import { CliError, EXIT, type CliIo } from "./io";
 

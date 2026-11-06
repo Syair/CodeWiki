@@ -8,17 +8,17 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/token-usage.ts
+    path: src/lib/agents/token-usage.ts
     symbol: estimateTokens
     body_hash: 35702dc3b6f29178
     signature_hash: 5fd9fde4db6a6d93
   - kind: symbol
-    path: src/lib/wiki/token-usage.ts
+    path: src/lib/agents/token-usage.ts
     symbol: bucketTotal
     body_hash: 73d8d6bebbcc7ae5
     signature_hash: d7c4ff17f9a9470d
   - kind: symbol
-    path: src/lib/wiki/token-usage.ts
+    path: src/lib/agents/token-usage.ts
     symbol: recordCall
     body_hash: f504ec1755322d9a
     signature_hash: 3c43cb3c768d577e
@@ -28,32 +28,32 @@ references:
     body_hash: 83f65f92da4c69dd
     signature_hash: 9404c5f6aad24143
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
-    path: src/lib/wiki/token-usage.ts
+    path: src/lib/agents/token-usage.ts
     symbol: emptyUsage
     body_hash: 8541ece1b6503330
     signature_hash: bbe80f15d27e6266
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: OutlineState
     body_hash: 4463a7210f61b7fb
     signature_hash: 1ade88a22565d0d6
   - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     symbol: runBatch
     body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
-    path: src/lib/wiki/planning-slices.ts
+    path: src/lib/wiki/planning/planning-slices.ts
     symbol: selectPlanningSlices
     body_hash: 09da68cac7e7138e
     signature_hash: 67a78bbf000f78da
@@ -63,25 +63,25 @@ references:
     body_hash: 9b1fd6c13ba8a2d0
     signature_hash: 9271dc2114ae7c1e
 capabilities:
-  - path: src/lib/wiki/token-usage.ts
+  - path: src/lib/agents/token-usage.ts
     symbol: estimateTokens
     purpose: estimate how many tokens a chunk of text costs, without a real tokenizer
     status: exported
     body_hash: 35702dc3b6f29178
     signature_hash: 5fd9fde4db6a6d93
-  - path: src/lib/wiki/token-usage.ts
+  - path: src/lib/agents/token-usage.ts
     symbol: recordCall
     purpose: fold one agent call's prompt/output into a running token-usage bucket
     status: exported
     body_hash: f504ec1755322d9a
     signature_hash: 3c43cb3c768d577e
-  - path: src/lib/wiki/token-usage.ts
+  - path: src/lib/agents/token-usage.ts
     symbol: bucketTotal
     purpose: headline token total (prompt + output) for a usage bucket
     status: exported
     body_hash: 73d8d6bebbcc7ae5
     signature_hash: d7c4ff17f9a9470d
-  - path: src/lib/wiki/token-usage.ts
+  - path: src/lib/agents/token-usage.ts
     symbol: emptyUsage
     purpose: construct a fresh zeroed planning/generation token-usage record
     status: exported
@@ -106,7 +106,7 @@ Every count here is approximate. It answers "how much did planning vs. generatio
 
 ## The estimate
 
-<Citation path="src/lib/wiki/token-usage.ts" symbol="estimateTokens" /> converts a text string into a token count with a single rule: `ceil(chars / 4)`. The 4-chars-per-token constant is a rough middle ground for mixed English + source — public tokenizers (cl100k/o200k, close to Claude's) sit near 4 for prose, but code is denser, so the estimate mildly *under*-counts code-heavy prompts.
+<Citation path="src/lib/agents/token-usage.ts" symbol="estimateTokens" /> converts a text string into a token count with a single rule: `ceil(chars / 4)`. The 4-chars-per-token constant is a rough middle ground for mixed English + source — public tokenizers (cl100k/o200k, close to Claude's) sit near 4 for prose, but code is denser, so the estimate mildly *under*-counts code-heavy prompts.
 
 That one function is the sole place the app touches a tokenizer. If a real CLI `usage` object becomes available, or the estimate needs to switch to an exact tokenizer, only this function changes — every bucket and every UI element downstream stays the same shape.
 
@@ -128,9 +128,9 @@ Two independent tallies exist per run, held in the `TokenUsage` type:
 - **`planning`** — the survey / outline / scouts / merge passes driven by <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />, including the scout fan-out over planning slices.
 - **`generation`** — the `runBatch` generation pump that turns approved proposals into pages, either as individual attempts or as multi-page groups when grouped generation is enabled.
 
-Each is a `TokenBucket`: `calls` (agent invocations, including validation retries — each retry spends tokens too), `promptTokens`, and `outputTokens`, both estimated. <Citation path="src/lib/wiki/token-usage.ts" symbol="bucketTotal" /> sums prompt + output into the one headline number the UI shows per bucket.
+Each is a `TokenBucket`: `calls` (agent invocations, including validation retries — each retry spends tokens too), `promptTokens`, and `outputTokens`, both estimated. <Citation path="src/lib/agents/token-usage.ts" symbol="bucketTotal" /> sums prompt + output into the one headline number the UI shows per bucket.
 
-<Citation path="src/lib/wiki/token-usage.ts" symbol="recordCall" /> folds one call's estimate into a bucket **in place** — a deliberate mutation, not a patch-and-replace, so the hot path of agent calls stays cheap while the polling UI still observes every increment on its next read.
+<Citation path="src/lib/agents/token-usage.ts" symbol="recordCall" /> folds one call's estimate into a bucket **in place** — a deliberate mutation, not a patch-and-replace, so the hot path of agent calls stays cheap while the polling UI still observes every increment on its next read.
 
 ## How a call reaches a bucket
 
@@ -138,26 +138,26 @@ The estimator never talks to an agent directly. It is wired in through <CrossLin
 
 `runOutlinePipeline` and `runBatch` each wrap a capacity-limited base agent once, at the top, route the sink into the matching bucket on the run's live `OutlineState`, and record per-invocation cost metadata:
 
-<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />
+<Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" />
 
-At run creation, <Citation path="src/lib/wiki/token-usage.ts" symbol="emptyUsage" />
+At run creation, <Citation path="src/lib/agents/token-usage.ts" symbol="emptyUsage" />
 constructs independent zeroed `planning` and `generation` buckets on
-<Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" />. The
+<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="OutlineState" />. The
 outline pipeline wraps its resolved Agent once and sends every completed call to
 `recordCall(state.tokenUsage.planning, call)`. That includes survey, ordinary
 outline, coverage scouts, merge, and validation retries because all of them use
 the wrapped port.
 
 The approved-page path performs the same decoration inside
-<Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" />, but records
+<Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runBatch" />, but records
 into `generation`. The pump invokes through that wrapper either per page or in multi-page groups when grouped generation is enabled; a retry still consumes an additional Agent call. The two buckets therefore describe pipeline
 responsibility rather than CLI identity: one selected Agent can contribute to
 both without merging their totals.
 
 Coverage planning does not estimate a hypothetical number of calls from the Gap
-list. <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" />
+list. <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" />
 creates the run state, and the selected slices from
-<Citation path="src/lib/wiki/planning-slices.ts" symbol="selectPlanningSlices" />
+<Citation path="src/lib/wiki/planning/planning-slices.ts" symbol="selectPlanningSlices" />
 determine which scouts actually invoke the metered Agent. Only calls that run are folded into the bucket; a scout-cache hit is recorded as avoided and contributes no Agent call or token estimate.
 
 ## UI totals

@@ -8,67 +8,67 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/drift/frontmatter.ts
+    path: src/lib/wiki/page/frontmatter.ts
     symbol: splitPage
     body_hash: 81130407775362df
     signature_hash: ab38a34027e89067
   - kind: symbol
-    path: src/lib/drift/frontmatter.ts
+    path: src/lib/wiki/page/frontmatter.ts
     symbol: joinPage
     body_hash: d351b2aaa867b63d
     signature_hash: 80969e887dfa90af
   - kind: symbol
-    path: src/lib/drift/frontmatter.ts
+    path: src/lib/wiki/page/frontmatter.ts
     symbol: requoteStringScalars
     body_hash: 41e4f96c0c0616dd
     signature_hash: 43d8a7cce9413f1f
   - kind: symbol
-    path: src/lib/drift/frontmatter.ts
+    path: src/lib/wiki/page/frontmatter.ts
     symbol: SplitPage
     body_hash: 15038d69a5486e27
     signature_hash: 131c09473e6d4539
   - kind: lines
-    path: src/lib/drift/frontmatter.ts
+    path: src/lib/wiki/page/frontmatter.ts
     lines:
       - 30
       - 38
     body_hash: 4dec69f04e4f8918
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: FrontmatterSchema
     body_hash: fe079372c0b67e05
     signature_hash: 70dfa3e26592e101
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/store/read.ts
     symbol: parseFrontmatterScalars
     body_hash: c782ba6bd26800b6
     signature_hash: c0a5e2982c7cf69a
   - kind: file
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/generation/save-page.ts
     body_hash: a20b44b33d7bb0ab
   - kind: file
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     body_hash: 943e9465bac36459
   - kind: file
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     body_hash: 3b773ca9ec1828b2
   - kind: file
-    path: src/lib/wiki/commit.ts
+    path: src/lib/wiki/publication/commit.ts
     body_hash: 1108a8a285e0f608
   - kind: file
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     body_hash: a9bafb708e5ef02e
   - kind: file
     path: src/app/api/drift/route.ts
     body_hash: 537941fde39903fb
 capabilities:
-  - path: src/lib/drift/frontmatter.ts
+  - path: src/lib/wiki/page/frontmatter.ts
     symbol: splitPage
     purpose: parse an MDX page's YAML frontmatter block into a schema-validated view plus a raw mutable object, returning null (not throwing) when the frontmatter is missing or invalid
     status: exported
     body_hash: 81130407775362df
     signature_hash: ab38a34027e89067
-  - path: src/lib/drift/frontmatter.ts
+  - path: src/lib/wiki/page/frontmatter.ts
     symbol: joinPage
     purpose: reassemble an MDX page's source text from a (possibly mutated) raw frontmatter object and a body string
     status: exported
@@ -92,7 +92,7 @@ parent: 01KXKQG9NYZMYFR8BXY97PVZBV
 
 ## Why not the reader's scalar parser
 
-`src/lib/wiki/read.ts` exports `parseFrontmatterScalars`, a regex-based scrape that returns a flat `Record<string, string>` of top-level scalars. It's deliberately not a real YAML parser — it exists only so the sidebar and page-title lookups can cheaply read `title`/`type` without paying for a full parse.
+`src/lib/wiki/store/read.ts` exports `parseFrontmatterScalars`, a regex-based scrape that returns a flat `Record<string, string>` of top-level scalars. It's deliberately not a real YAML parser — it exists only so the sidebar and page-title lookups can cheaply read `title`/`type` without paying for a full parse.
 
 Drift, save, and indexing work need more than scalars: the full `references:` array (with nested `kind`/`path`/`symbol`/`lines` objects), the complete field set for schema validation, and — critically — the ability to **write the frontmatter back** after editing one field. `parseFrontmatterScalars` can't do any of that; it only reads. `frontmatter.ts` exists to cover that gap with the real `yaml` package (`parse`/`stringify`), wrapped so callers still get a "no valid frontmatter" signal instead of a thrown exception.
 
@@ -163,7 +163,7 @@ Because `joinPage` takes the raw `data` object (not `frontmatter`), it never nee
 
 ## Why nearly everything imports this module
 
-Reading a page's citations to compute drift, editing one frontmatter field to persist a repair, or building the routing map's reverse indexes all require the same two things: a validated view of `references`/`type`/`title`, and a safe way to write changes back without clobbering unknown keys. `splitPage`/`joinPage` is imported directly by `save-page.ts`, `routing-map.ts`, `generate-page.ts`, `commit.ts`, `category-write.ts`, `outline-ops.ts`, `planning-ops.ts`, `wiki-pages.ts`, `src/lib/mcp/operations.ts`, and the drift API route (`src/app/api/drift/route.ts`) — effectively every module that touches a page's frontmatter after it's on disk. Centralizing the split/join logic here means the CRLF fix, the requoting hazard fix, and the unknown-key preservation guarantee only had to be solved once.
+Reading a page's citations to compute drift, editing one frontmatter field to persist a repair, or building the routing map's reverse indexes all require the same two things: a validated view of `references`/`type`/`title`, and a safe way to write changes back without clobbering unknown keys. `splitPage`/`joinPage` is imported directly by `save-page.ts`, `routing-map.ts`, `generate-page.ts`, `commit.ts`, `category-write.ts`, `outline-ops.ts`, `planning-ops.ts`, `wiki-pages.ts`, `src/lib/wiki/operations/operations.ts`, and the drift API route (`src/app/api/drift/route.ts`) — effectively every module that touches a page's frontmatter after it's on disk. Centralizing the split/join logic here means the CRLF fix, the requoting hazard fix, and the unknown-key preservation guarantee only had to be solved once.
 
 <Note type="warning" title="Always mutate data, never frontmatter">
 `frontmatter` is a `FrontmatterSchema.safeParse` result — reconstructing YAML from it instead of from `data` would silently drop any key an author added that isn't in the schema. Every caller that rewrites a page must mutate the `data` object and pass that into `joinPage`.

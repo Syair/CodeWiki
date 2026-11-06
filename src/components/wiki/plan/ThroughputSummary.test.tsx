@@ -7,7 +7,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { PlanningRunSummary } from "@/lib/wiki/planning-throughput";
+import type { PlanningRunSummary } from "@/lib/wiki/planning/planning-throughput";
 import { ThroughputSummary } from "./ThroughputSummary";
 
 function run(overrides: Partial<PlanningRunSummary> = {}): PlanningRunSummary {

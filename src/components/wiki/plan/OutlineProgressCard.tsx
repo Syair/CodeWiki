@@ -9,16 +9,15 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { OutlineStateSnapshot } from "./types";
+import { ageMs, formatAge, formatDuration } from "@/lib/format";
+import { describeRunLiveness } from "@/lib/runs/run-model";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 /** Presentation aliases derived from the server contract's single source of truth. */
 export type OutlineProgress = NonNullable<OutlineStateSnapshot["progress"]>;
-export type OutlineProgressStage = OutlineProgress["stage"];
+type OutlineProgressStage = OutlineProgress["stage"];
 
 type ScoutState = NonNullable<OutlineStateSnapshot["scouts"]>[number];
-
-const HEARTBEAT_STALE_MS = 30_000;
-const QUIET_ACTIVITY_MS = 10_000;
 
 const STAGE_LABELS: Record<OutlineProgressStage, string> = {
   indexing: "Indexing repository",
@@ -76,18 +75,12 @@ export function OutlineProgressCard({ state, now }: Props) {
   const stage = progress?.stage ?? fallbackStage(state.phase);
   const stageLabel = STAGE_LABELS[stage] ?? "Planning";
   const stageStartedAt = progress?.stageStartedAt ?? state.startedAt;
-  const elapsedMs = elapsedSince(stageStartedAt, referenceNow);
+  const elapsedMs = ageMs(stageStartedAt, referenceNow);
   const lastActivityAt = progress?.lastActivityAt ?? state.updatedAt;
   const heartbeatAt = progress?.heartbeatAt;
-  const activityAgeMs = elapsedSince(lastActivityAt, referenceNow);
-  const heartbeatAgeMs = heartbeatAt
-    ? elapsedSince(heartbeatAt, referenceNow)
-    : Number.POSITIVE_INFINITY;
-  const liveness = describeLiveness({
-    activityAgeMs,
-    heartbeatAgeMs,
-    hasHeartbeat: !!heartbeatAt,
-  });
+  const activityAgeMs = ageMs(lastActivityAt, referenceNow);
+  const heartbeatAgeMs = heartbeatAt ? ageMs(heartbeatAt, referenceNow) : null;
+  const liveness = describeRunLiveness({ activityAgeMs, heartbeatAgeMs });
   const hasDeterminateProgress =
     typeof progress?.completed === "number" &&
     Number.isFinite(progress.completed) &&
@@ -206,7 +199,7 @@ export function OutlineProgressCard({ state, now }: Props) {
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-3 text-[11px] text-muted-foreground">
         <span>Last activity {formatAge(activityAgeMs)} ago</span>
         {heartbeatAt ? (
-          <span>Heartbeat {formatAge(heartbeatAgeMs)} ago</span>
+          <span>Heartbeat {formatAge(heartbeatAgeMs ?? 0)} ago</span>
         ) : (
           <span>Heartbeat not reported yet</span>
         )}
@@ -262,76 +255,7 @@ function ScoutRow({ scout }: { scout: ScoutState }) {
   );
 }
 
-export function fallbackStage(phase: OutlineStateSnapshot["phase"]): OutlineProgressStage {
+function fallbackStage(phase: OutlineStateSnapshot["phase"]): OutlineProgressStage {
   return phase === "surveying" ? "indexing" : "proposing";
 }
 
-export function elapsedSince(timestamp: string | undefined, now: number): number {
-  if (!timestamp) return 0;
-  const parsed = Date.parse(timestamp);
-  if (!Number.isFinite(parsed)) return 0;
-  return Math.max(0, now - parsed);
-}
-
-export function formatDuration(durationMs: number): string {
-  const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes > 0) return `${minutes}m ${seconds}s`;
-  return `${seconds}s`;
-}
-
-export function formatAge(ageMs: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ageMs / 1000));
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-type LivenessInput = {
-  activityAgeMs: number;
-  heartbeatAgeMs: number;
-  hasHeartbeat: boolean;
-};
-
-type Liveness = {
-  kind: "active" | "quiet" | "stalled";
-  label: string;
-  message: string;
-};
-
-export function describeLiveness({
-  activityAgeMs,
-  heartbeatAgeMs,
-  hasHeartbeat,
-}: LivenessInput): Liveness {
-  if (!hasHeartbeat) {
-    return {
-      kind: "quiet",
-      label: "Waiting for heartbeat",
-      message: "Waiting for the agent to report its first heartbeat.",
-    };
-  }
-  if (heartbeatAgeMs >= HEARTBEAT_STALE_MS) {
-    return {
-      kind: "stalled",
-      label: "Heartbeat stale",
-      message: "No recent heartbeat — the agent may be stalled.",
-    };
-  }
-  if (activityAgeMs >= QUIET_ACTIVITY_MS) {
-    return {
-      kind: "quiet",
-      label: "Agent running",
-      message: "The agent is still running; waiting for output.",
-    };
-  }
-  return {
-    kind: "active",
-    label: "Agent active",
-    message: "The agent is active and reporting progress.",
-  };
-}

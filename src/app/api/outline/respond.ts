@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import { jsonError } from "@/app/api/http";
-import type { PlanningResult, PlanningErrorCode } from "@/lib/wiki/planning-ops";
+import { HTTP_STATUS, jsonError } from "@/app/api/http-errors";
+import type { PlanningErrorCode, PlanningResult } from "@/lib/wiki/planning/planning-ops";
 
-const STATUS: Record<PlanningErrorCode, number> = {
-  "bad-request": 400,
-  "not-found": 404,
-  conflict: 409,
-  internal: 500,
-};
+/** A Planning error code as a status: a refusal class's, or 500 for `internal`. */
+export function planningStatus(code: PlanningErrorCode): number {
+  return code === "internal" ? 500 : HTTP_STATUS[code];
+}
 
 /**
  * Map an outline-op result to an HTTP response — the one place the ops' semantic
@@ -17,5 +15,5 @@ const STATUS: Record<PlanningErrorCode, number> = {
  */
 export function opResponse(result: PlanningResult): Response {
   if (result.ok) return NextResponse.json(result.snapshot);
-  return jsonError(result.error.message, STATUS[result.error.code]);
+  return jsonError(result.error.message, planningStatus(result.error.code));
 }

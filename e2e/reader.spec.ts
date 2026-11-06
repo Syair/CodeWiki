@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { pageHrefs, urlEnding } from "./helpers";
+import { openFirstPageWhere, pageHrefs, urlEnding } from "./helpers";
 
 /**
  * Journey 1 — read the wiki. The thing the product is for: arrive, find a page
@@ -38,14 +38,20 @@ test("navigation in the reader is links, not buttons that navigate", async ({ pa
   // calling `router.push` or scrolling (AUD-011): identical to look at, and
   // incapable of Cmd-click, middle-click, "Copy link address", or being listed
   // as links by a screen reader. This asserts the shape a reader relies on.
-  await page.goto("/wiki/api-request-hardening");
-
+  //
   // The article streams in behind the route's loading skeleton, and `main`
   // wraps the sidebar as well — so anything scoped to `main` alone is
-  // satisfied by nav links before the page itself has arrived. Wait for the
-  // article, then assert against it.
+  // satisfied by nav links before the page itself has arrived. The helper
+  // waits for the article; the assertions below run against it. Which Page
+  // is not named: the first in the forest whose prose cross-links another
+  // and that has an "On this page" rail.
+  await openFirstPageWhere(
+    page,
+    async (candidate) =>
+      (await candidate.locator("a[href^='/wiki/']").count()) > 0 &&
+      (await page.locator("aside a[href^='#']").count()) > 0,
+  );
   const article = page.locator("article");
-  await expect(article).toBeAttached();
 
   // A cross-link inside prose points at a real page URL.
   const crossLink = article.locator("a[href^='/wiki/']").first();

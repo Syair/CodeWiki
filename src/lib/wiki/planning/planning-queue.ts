@@ -1,0 +1,46 @@
+import type { ProposalBacklogEntry } from "./proposal-backlog";
+
+export type PlanningQueueSummary = {
+  readyProposals: number;
+  staleProposals: number;
+  staleSlices: number;
+  updatingSlices: number;
+  areasRepresented: number;
+  targetGapsRepresented: number;
+  remainingLiveGaps: number;
+};
+
+function inScope(entry: ProposalBacklogEntry, eligible: Set<string>): boolean {
+  return Boolean(entry.evidence?.sourceSliceIds.some((sliceId) => eligible.has(sliceId)));
+}
+
+export function summarizePlanningQueue(input: {
+  entries: readonly ProposalBacklogEntry[];
+  eligibleSliceIds: readonly string[];
+  liveGapFiles: readonly string[];
+  updatingSliceIds?: readonly string[];
+}): PlanningQueueSummary {
+  const eligible = new Set(input.eligibleSliceIds);
+  const gaps = new Set(input.liveGapFiles);
+  const relevant = input.entries.filter((entry) => inScope(entry, eligible));
+  const ready = relevant.filter((entry) => entry.status === "ready");
+  const stale = relevant.filter((entry) => entry.status === "stale");
+  const staleSlices = new Set(stale.flatMap((entry) => entry.evidence?.sourceSliceIds ?? []));
+  const areas = new Set(ready.flatMap((entry) => entry.evidence?.areaIds ?? []));
+  const targets = new Set(
+    ready.flatMap((entry) => entry.evidence?.targetFiles ?? []).filter((path) => gaps.has(path)),
+  );
+  const updating = new Set(
+    (input.updatingSliceIds ?? []).filter((sliceId) => eligible.has(sliceId)),
+  );
+  const staleNotUpdating = [...staleSlices].filter((sliceId) => !updating.has(sliceId));
+  return {
+    readyProposals: ready.length,
+    staleProposals: stale.length,
+    staleSlices: staleNotUpdating.length,
+    updatingSlices: updating.size,
+    areasRepresented: areas.size,
+    targetGapsRepresented: targets.size,
+    remainingLiveGaps: gaps.size,
+  };
+}

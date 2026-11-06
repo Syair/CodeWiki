@@ -21,7 +21,7 @@ references:
     path: src/lib/agents/collect.ts
     body_hash: 1144e3ab94cca7c6
   - kind: file
-    path: src/lib/agents/credentials.ts
+    path: src/lib/credentials/store.ts
     body_hash: 72b64fe5984c12aa
   - kind: file
     path: src/lib/agents/deepseek.ts
@@ -121,7 +121,7 @@ references:
     body_hash: f5c4c287e49e9a17
     signature_hash: d99c97ad3566883d
   - kind: symbol
-    path: src/lib/agents/credentials.ts
+    path: src/lib/credentials/store.ts
     symbol: getDeepSeekCredential
     body_hash: fa57cec8047b4fef
     signature_hash: c7d2dc7b7664913a
@@ -161,7 +161,7 @@ references:
     body_hash: e8406ae11521cbc5
     signature_hash: f3cc704e1df021c3
   - kind: symbol
-    path: src/app/api/http.ts
+    path: src/app/api/preamble.ts
     symbol: requireAgent
     body_hash: d1eafabff477c5ab
     signature_hash: f7ab1531fc097a11
@@ -178,10 +178,10 @@ references:
     path: src/app/api/generate/target.ts
     body_hash: bd0ba5bd8fb9ed18
   - kind: file
-    path: src/lib/wiki/gen-run.ts
+    path: src/lib/wiki/generation/gen-run.ts
     body_hash: 5dd12416031329b6
   - kind: file
-    path: src/lib/wiki/run-store.ts
+    path: src/lib/runs/run-store.ts
     body_hash: 5bcaf369f06d261a
   - kind: file
     path: scripts/bench-drivers.ts

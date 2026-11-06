@@ -4,7 +4,6 @@ import { describe, expect, it, afterEach } from "vitest";
 import { createFakeGit } from "@/test/fake-git";
 import { scratchDir } from "@/test/scratch-dir";
 import {
-  canonicalizePageReferences,
   createRepositoryPathResolver,
   normalizeRepositoryPath,
   resolveContainedPath,
@@ -23,29 +22,6 @@ describe("repository path canonicalization", () => {
     expect(normalizeRepositoryPath("../auth.ts")).toBeNull();
     expect(normalizeRepositoryPath("/etc/passwd")).toBeNull();
     expect(normalizeRepositoryPath("C:\\auth.ts")).toBeNull();
-  });
-
-  it("rejects unsafe Citation paths at the authoring seam", async () => {
-    const cwd = await scratchDir("repository-path-");
-    dirs.push(cwd);
-    const resolvePath = await createRepositoryPathResolver(
-      cwd,
-      createFakeGit({ files: ["src/auth.ts"] }),
-    );
-    const result = await canonicalizePageReferences(
-      [
-        "---",
-        "title: Auth",
-        "type: flow",
-        "generated_at_sha: fake123",
-        "references: []",
-        "---",
-        "",
-        'See <Citation path="../auth.ts" />.',
-      ].join("\n"),
-      resolvePath,
-    );
-    expect(result).toMatchObject({ ok: false });
   });
 
   it("resolves case variants to the unique tracked spelling", async () => {
@@ -94,72 +70,6 @@ describe("repository path canonicalization", () => {
       ok: true,
       path: "src/Ignored.ts",
     });
-  });
-
-  it("rewrites body Citation and frontmatter Reference spellings together", async () => {
-    const cwd = await scratchDir("repository-path-");
-    dirs.push(cwd);
-    const resolvePath = await createRepositoryPathResolver(
-      cwd,
-      createFakeGit({ files: ["src/Auth.ts"] }),
-    );
-    const source = [
-      "---",
-      "title: Auth",
-      "type: flow",
-      "generated_at_sha: fake123",
-      "references:",
-      "  - kind: file",
-      "    path: SRC\\\\auth.ts",
-      "---",
-      "",
-      'See <Citation path=".\\\\src\\\\auth.ts" />.',
-      "",
-    ].join("\n");
-    const result = await canonicalizePageReferences(source, resolvePath);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.source).toContain("path: src/Auth.ts");
-    expect(result.source).toContain('<Citation path="src/Auth.ts" />');
-  });
-
-  it("masks a fence after a blank line without stalling the scan", async () => {
-    const cwd = await scratchDir("repository-path-");
-    dirs.push(cwd);
-    const resolvePath = await createRepositoryPathResolver(
-      cwd,
-      createFakeGit({ files: ["src/Auth.ts"] }),
-    );
-    // The blank line before the fence is the regression: the fence probe used
-    // to match across it, mask nothing, and pin the scan on the blank line
-    // forever (vitest's timeout is what fails here without the fix).
-    const source = [
-      "---",
-      "title: Auth",
-      "type: flow",
-      "generated_at_sha: fake123",
-      "references: []",
-      "---",
-      "",
-      'See <Citation path=".\\\\src\\\\auth.ts" />.',
-      "",
-      "```md",
-      '  <Citation path="SRC/auth.ts" />',
-      "```",
-      "",
-      "  ```md",
-      '<Citation path="src\\\\AUTH.ts" />',
-      "  ```",
-      "",
-    ].join("\n");
-    const result = await canonicalizePageReferences(source, resolvePath);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    // Only the prose Citation is rewritten; both fenced ones (flush and
-    // indented fences) stay masked and untouched.
-    expect(result.source).toContain('<Citation path="src/Auth.ts" />');
-    expect(result.source).toContain('<Citation path="SRC/auth.ts" />');
-    expect(result.source).toContain('<Citation path="src\\\\AUTH.ts" />');
   });
 });
 
@@ -228,6 +138,16 @@ describe("resolveContainedPath", () => {
         allowedExtensions: new Set([".ts"]),
       }),
     ).resolves.toMatchObject({ ok: true });
+    // The extension table's own rule: a dotfile has no extension, and a dot
+    // in a directory name is not the file's.
+    for (const path of ["src/.ts", "src.ts/Makefile"]) {
+      await expect(
+        resolveContainedPath(cwd, path, {
+          lexical: "repository",
+          allowedExtensions: new Set([".ts"]),
+        }),
+      ).resolves.toEqual({ ok: false, reason: "extension-not-allowed", ext: "" });
+    }
   });
 
   it("hands the caller the errno instead of choosing a domain meaning", async () => {

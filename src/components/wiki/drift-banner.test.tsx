@@ -3,14 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { DriftReport } from "@/lib/drift/check";
 import { notComparedReason } from "@/lib/drift/classify";
-import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
-import { lagUnknown, type PageLag } from "@/lib/wiki/lag";
+import { freshnessVerdict } from "@/lib/wiki/freshness/freshness-verdict";
+import { lagUnknown, type PageLag } from "@/lib/wiki/freshness/lag";
 import {
   UNPLACED,
   remedyInstruction,
   type PagePlacementSummary,
-} from "@/lib/wiki/placement-summary";
-import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
+} from "@/lib/wiki/placement/placement-summary";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/placement/policy";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // The repair panel fetches proposals from an API route; these cases only ask

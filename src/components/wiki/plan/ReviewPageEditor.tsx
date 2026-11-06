@@ -10,34 +10,27 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import type { PageType } from "@/lib/wiki/schema";
-import type { DraftPage, OutlineStateSnapshot } from "./types";
-import { formatReference, PAGE_TYPE_ORDER } from "./types";
-import { PAGE_TYPE_LABEL } from "../vocab";
+import type { PageType } from "@/lib/wiki/page/schema";
+import type { PlanningEditAction } from "@/lib/wiki/planning/planning-client";
+import type { PlanningDecisionReason } from "@/lib/wiki/planning/planning-contract";
+import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
+import { PAGE_TYPE_LABEL, PAGE_TYPE_STYLE } from "../vocab";
 import { SurveyView } from "./SurveyView";
 import { EditTrigger } from "./edit-trigger";
 import type {
   ReviewAction,
   ReviewEditField,
 } from "./review-state";
+import type { DraftPage, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import { PAGE_TYPE_ORDER } from "../vocab";
 
-const TYPE_BADGE: Record<PageType, string> = {
-  flow: "bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-100 dark:ring-indigo-800",
-  overview:
-    "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-100 dark:ring-emerald-800",
-  module:
-    "bg-slate-100 text-slate-800 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700",
-  glossary:
-    "bg-amber-50 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-100 dark:ring-amber-800",
-};
-
-export type ReviewEditorActions = {
+type ReviewEditorActions = {
   dispatch: Dispatch<ReviewAction>;
-  editApi: (body: object) => Promise<void>;
+  editApi: (action: PlanningEditAction) => Promise<boolean>;
   deletePage: (id: string) => Promise<void>;
   rememberDecision: (
     page: DraftPage,
-    reason: "duplicate" | "defer" | "not-useful",
+    reason: PlanningDecisionReason,
     existingPageId?: string,
   ) => Promise<void>;
   commitTitleEdit: () => Promise<void>;
@@ -86,7 +79,7 @@ export function ReviewPageEditor({
               <div className="mx-auto max-w-2xl">
                 <div className="flex items-center gap-3">
                   <span
-                    className={`${TYPE_BADGE[selected.type]} rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider`}
+                    className={`${PAGE_TYPE_STYLE[selected.type]?.badge ?? ""} rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider`}
                   >
                     {PAGE_TYPE_LABEL[selected.type]}
                   </span>
@@ -253,7 +246,7 @@ export function ReviewPageEditor({
                         const isTarget = targetSet.has(ref.path);
                         return (
                           <li
-                            key={`${formatReference(ref)}-${idx}`}
+                            key={`${referenceDisplayLabel(ref)}-${idx}`}
                             className={`flex items-center gap-2 rounded-md border px-3 py-2 ${
                               isTarget
                                 ? "border-indigo-300 bg-indigo-50/60 dark:border-indigo-800 dark:bg-indigo-950/30"

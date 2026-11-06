@@ -15,14 +15,14 @@
 
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 import type { Agent } from "@/lib/agents/agent";
-import { AGENTS } from "@/lib/agents/catalog";
+import { AGENTS, missingCredentialMessage } from "@/lib/agents/catalog";
 import { resolveAgent } from "@/lib/agents/resolve";
-import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
-import { runtimePolicyOf } from "@/lib/agents/runtime/native-agent";
+import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
 import {
   DEFAULT_RUNTIME_POLICY,
   type NativeRuntimePolicy,
@@ -32,44 +32,36 @@ import {
   MAX_TOOL_RESULT_CHARS,
 } from "@/lib/agents/repository-tools";
 import { systemGit } from "@/lib/git";
+import { samePath } from "@/lib/util/path";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
-import {
-  EVIDENCE_PACK_VERSION,
-  evidencePackSummary,
-  resolveEvidenceConfig,
-} from "@/lib/evidence/pack";
+import { evidencePackSummary, resolveEvidenceConfig } from "@/lib/evidence/pack";
 import {
   DEFAULT_RETRIEVAL_STRATEGY,
   RETRIEVAL_STRATEGIES,
-  STRATEGY_IDENTITY,
   isRetrievalStrategy,
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
 import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
-import { ROUTED_EVIDENCE, ROUTED_RUNTIME_POLICY, type AskRoutingOptions } from "@/lib/wiki/ask";
+import { ROUTED_EVIDENCE, ROUTED_RUNTIME_POLICY, type AskRoutingOptions } from "@/lib/wiki/ask/ask";
 import {
   ASK_ROUTING_VERSION,
   DEFAULT_ASK_ROUTING_POLICY,
   FROZEN_ASK_CONFIGURATION,
   ROUTED_ASK_CONFIGURATION,
-} from "@/lib/wiki/ask-routing";
-import {
-  IMPACT_POLICY_VERSION,
-  impactTraceSummary,
-  resolveImpactPolicy,
-  type ImpactPolicy,
-} from "@/lib/drift/impact";
+} from "@/lib/wiki/ask/ask-routing";
+import { IMPACT_POLICY_VERSION, impactTraceSummary, resolveImpactPolicy } from "@/lib/wiki/freshness/impact";
 
 import { withAnchor } from "@/lib/bench/anchor";
 import { aggregateRun } from "@/lib/bench/aggregate";
+import { IMPACT_PRESETS, isImpactPreset, type ImpactPreset } from "@/lib/bench/impact-eval";
 import {
   digestManifest,
   digestPromptTemplates,
+  evidenceTreatment,
   repositoryToolsTreatment,
 } from "@/lib/bench/fingerprint";
 import type { GoldGap } from "@/lib/bench/manifest";
 import {
-  ManifestError,
   casesByAnchor,
   describeGoldGaps,
   loadManifest,
@@ -89,13 +81,13 @@ import {
   traceToolRetrieval,
 } from "@/lib/bench/trace";
 import { DEFAULT_RETAINED_RUNS } from "@/lib/bench/transcript";
+import { allKnownSecrets } from "@/lib/credentials/store";
 import { buildTrial } from "@/lib/bench/trial";
 
 import type { Invocation } from "./bench-drivers";
 import {
   driveCase,
   invocationCounter,
-  knownSecrets,
   pruneRuns,
   recordingAgent,
   routedAgentBuilder,
@@ -104,6 +96,7 @@ import {
   withCaseAnchor,
   writeTrace,
   writeTranscript,
+  WORKFLOW_PROMPT_SOURCES,
 } from "./bench-drivers";
 import type {
   BenchCase,
@@ -116,18 +109,27 @@ import type {
 } from "@/lib/bench/types";
 
 /** Prompt templates whose wording silently redefines what a baseline measured. */
-const PROMPT_TEMPLATE_SOURCES = [
-  "src/lib/wiki/prompts.ts",
-  "src/lib/wiki/authoring-guide.ts",
-  "src/lib/wiki/refresh-prompt.ts",
-];
+const PROMPT_TEMPLATE_SOURCES = [...new Set(Object.values(WORKFLOW_PROMPT_SOURCES).flat())];
 
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");
 
 /** The frozen baseline treatment (COD-205). Overridable for reference configs. */
-const DEFAULT_AGENT = "deepseek";
-const DEFAULT_MODEL = "deepseek-v4-flash";
-const DEFAULT_EFFORT = "high";
+const {
+  agentId: DEFAULT_AGENT,
+  model: DEFAULT_MODEL,
+  effort: DEFAULT_EFFORT,
+} = FROZEN_ASK_CONFIGURATION;
+
+/** How to make `agentId` resolvable, from its catalog entry. */
+function credentialHint(agentId: string): string {
+  const entry = AGENTS.find((candidate) => candidate.id === agentId);
+  if (entry?.api) {
+    return `${missingCredentialMessage({ name: entry.name, api: entry.api })}, then re-run.`;
+  }
+  return entry?.binary
+    ? `Install ${entry.binary} on PATH, then re-run.`
+    : "Pick an Agent from the catalog, then re-run.";
+}
 const DEFAULT_TRIALS = 5;
 
 type Args = {
@@ -142,7 +144,7 @@ type Args = {
   /** Run only these case ids, from any set. Such a run is never a baseline. */
   cases: string[];
   /** The repository tools a native Agent declares (COD-211). */
-  tools: RepositoryToolSet;
+  tools: RepositoryToolSetId;
   /** The qa EvidencePack budget in tokens, or null for none (COD-204). */
   evidenceBudget: number | null;
   /** The EvidencePack's retrieval strategy (COD-207); null for the default. */
@@ -155,51 +157,13 @@ type Args = {
 
 class UsageError extends Error {}
 
-/**
- * The impact policies a diff treatment can name (COD-210): the production
- * default and the policies the replay study compared it with
- * (`scripts/bench-impact.ts`).
- */
-const IMPACT_PRESETS = {
-  default: {},
-  file: { mode: "file" },
-  symbol: { mode: "symbol" },
-  "symbol-revalidate": { mode: "symbol", revalidateNoise: true },
-  expanded: { mode: "expanded", propagation: "direct", dependencies: "refresh" },
-  "expanded-closure": { mode: "expanded", propagation: "closure", dependencies: "refresh" },
-} as const satisfies Record<string, Partial<ImpactPolicy>>;
-type ImpactPreset = keyof typeof IMPACT_PRESETS;
-const isImpactPreset = (value: string): value is ImpactPreset => Object.hasOwn(IMPACT_PRESETS, value);
-
-/** The EvidencePack configuration as a treatment records it (COD-204). */
-function evidenceTreatment(
-  options: AskEvidenceOptions,
-): NonNullable<BenchFingerprint["treatment"]["evidence"]> {
-  const config = resolveEvidenceConfig(options.config);
-  const strategy = STRATEGY_IDENTITY[options.strategy ?? DEFAULT_RETRIEVAL_STRATEGY];
-  return {
-    version: EVIDENCE_PACK_VERSION,
-    workflows: ["qa"],
-    retrieval: strategy.name,
-    retrievalVersion: strategy.version,
-    candidateCap: options.candidateCap ?? DEFAULT_WIKI_CANDIDATE_CAP,
-    budgetTokens: config.budgetTokens,
-    weights: { ...config.weights },
-    minScore: config.minScore,
-    maxItems: config.maxItems,
-    overflow: config.overflow,
-    minPartialTokens: config.minPartialTokens,
-    charsPerToken: config.charsPerToken,
-  };
-}
-
-function parseArgs(argv: readonly string[]): Args {
+export function parseArgs(argv: readonly string[]): Args {
   const args: Args = {
     set: "smoke",
     trials: DEFAULT_TRIALS,
     agentId: DEFAULT_AGENT,
-    model: DEFAULT_MODEL,
-    effort: DEFAULT_EFFORT,
+    model: undefined,
+    effort: undefined,
     manifest: DEFAULT_MANIFEST,
     transcripts: false,
     cases: [],
@@ -240,11 +204,6 @@ function parseArgs(argv: readonly string[]): Args {
       }
       case "--agent":
         args.agentId = need();
-        // A reference config picks its own model/effort from its catalog entry.
-        if (args.agentId !== DEFAULT_AGENT) {
-          args.model = undefined;
-          args.effort = undefined;
-        }
         break;
       case "--model":
         args.model = need();
@@ -304,6 +263,12 @@ function parseArgs(argv: readonly string[]): Args {
     }
   }
 
+  // After the loop, so flag order cannot matter: a reference Agent picks its
+  // own model/effort from its catalog entry unless the flags pin them.
+  if (args.agentId === DEFAULT_AGENT) {
+    args.model ??= DEFAULT_MODEL;
+    args.effort ??= DEFAULT_EFFORT;
+  }
   if (args.retrieval !== null && args.evidenceBudget === null) {
     throw new UsageError("--retrieval needs --evidence: retrieval only feeds an EvidencePack");
   }
@@ -319,7 +284,7 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
              [--model M] [--effort E] [--manifest PATH] [--transcripts]
              [--case ID]... [--tools baseline|symbols] [--evidence TOKENS]
              [--retrieval lexical|expanded|hybrid|reranked]
-             [--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure]
+             [--impact ${Object.keys(IMPACT_PRESETS).join("|")}]
              [--routing]
 
 Defaults reproduce the COD-205 baseline treatment:
@@ -374,11 +339,7 @@ async function main(): Promise<number> {
   const repoRoot = process.cwd();
 
   // 1. Manifest — the environment half of the run's identity.
-  const manifest = await loadManifest(join(repoRoot, args.manifest)).catch(
-    (err: unknown) => {
-      throw err instanceof ManifestError ? err : err;
-    },
-  );
+  const manifest = await loadManifest(join(repoRoot, args.manifest));
   let cases = selectCases(manifest, args.set);
   if (args.cases.length) {
     const unknown = args.cases.filter((id) => !manifest.cases.some((c) => c.id === id));
@@ -408,14 +369,13 @@ async function main(): Promise<number> {
         `error: cannot resolve Agent "${args.agentId}": ${resolved.message}`,
         "",
         "A baseline must come from a real Agent. The runner will not substitute",
-        "fabricated results. Set DEEPSEEK_API_KEY, or configure the credential in",
-        "Model Setup, then re-run.",
+        "fabricated results. " + credentialHint(args.agentId),
       ].join("\n"),
     );
     return 1;
   }
   const agent = resolved.agent;
-  const runtimePolicy = runtimePolicyOf(agent);
+  const runtimePolicy = agent.runtimePolicy ?? null;
   const tools = repositoryToolsTreatment(args.tools, {
     id: agent.id,
     nativeRuntime: runtimePolicy !== null,
@@ -462,7 +422,7 @@ async function main(): Promise<number> {
     promptTemplateDigest: digestPromptTemplates(await readPromptTemplates(repoRoot)),
     // The CodeWiki doing the documenting, distinct from the anchor, which
     // pins what is documented. COD-211 moves this and leaves the anchor alone.
-    codewikiSha: await systemGit.headSha(repoRoot),
+    codewikiSha: await systemGit.headSha(repoRoot).then((head) => (head.ok ? head.value : null)),
     ...tools.treatment,
     ...(evidence ? { evidence: evidenceTreatment(evidence) } : {}),
     ...(args.routing
@@ -507,11 +467,10 @@ async function main(): Promise<number> {
     ].join("\n"),
   );
 
-  // 4. Anchor + gold precheck. A gold Page that no longer resolves must stop
-  //    the run: left alone it scores zero and reads as "the Agent got worse".
-  // Gold precheck before anything is spent — once per distinct anchor, because
-  // a diff case's gold describes the wiki at *its* shaBefore, not the
-  // manifest's.
+  // 4. Anchor + gold precheck, before anything is spent. A gold Page that no
+  //    longer resolves must stop the run: left alone it scores zero and reads
+  //    as "the Agent got worse". Once per distinct anchor, because a diff
+  //    case's gold describes the wiki at *its* shaBefore, not the manifest's.
   const gaps: GoldGap[] = [];
   for (const [sha, group] of casesByAnchor(manifest, cases)) {
     gaps.push(
@@ -529,7 +488,7 @@ async function main(): Promise<number> {
 
   const runId = newRunId(new Date(), randomBytes(2).toString("hex"));
   const trials: BenchTrial[] = [];
-  const secrets = args.transcripts ? await knownSecrets() : null;
+  const secrets = args.transcripts ? await allKnownSecrets() : null;
 
   for (const benchCase of cases) {
     for (let trialIndex = 0; trialIndex < args.trials; trialIndex += 1) {
@@ -713,10 +672,14 @@ async function runTrial(input: {
   return trial;
 }
 
-main().then(
-  (code) => process.exit(code),
-  (err) => {
-    console.error(err instanceof Error ? `error: ${err.message}` : err);
-    process.exit(1);
-  },
-);
+// Run only as the entry point, so a test can import parseArgs without
+// starting a run.
+if (process.argv[1] && samePath(resolve(process.argv[1]), fileURLToPath(import.meta.url))) {
+  main().then(
+    (code) => process.exit(code),
+    (err) => {
+      console.error(err instanceof Error ? `error: ${err.message}` : err);
+      process.exit(1);
+    },
+  );
+}

@@ -1,10 +1,10 @@
-import { checkPageGraph } from "@/lib/wiki/page-graph";
-import { checkAllPagesFormat } from "@/lib/wiki/format-health";
-import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { readWikiFreshness } from "@/lib/wiki/wiki-freshness";
+import { checkPageGraph } from "@/lib/wiki/reader/page-graph";
+import { checkAllPagesFormat } from "@/lib/wiki/store/format-health";
+import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
+import { readWikiFreshness } from "@/lib/wiki/freshness/wiki-freshness";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
-import { effectiveWikiLabelBase } from "@/lib/wiki/page-location-server";
+import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export default async function DriftPage() {
   // consistent snapshot instead of three that could interleave with a write.
   const loaded = await loadWikiPagesCached(wikiDir);
   // Cached + request-deduped: a hard load of this page also fires the
-  // sidebar's /api/drift?all=1 fetch, and both now share one sweep. The
+  // sidebar's /api/drift?all=1 fetch, and both share one sweep. The
   // reading is the one `codewiki status` prints, so the strip and the CLI
   // count this wiki the same way.
   const [freshness, graph, malformed] = await Promise.all([

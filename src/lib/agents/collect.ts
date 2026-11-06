@@ -1,8 +1,6 @@
 /**
  * Collect a spawned agent's stdio to completion, with hard caps so a runaway
  * agent (looping output, megabytes of repeated errors) cannot OOM the server.
- * Shared by the outline pipeline and the per-page generation pipeline, which
- * previously each had their own uncapped copy of this loop.
  *
  * Caps compare accumulated string length, which approximates bytes within 2×
  * — exact accounting isn't worth the cost for a safety guard.
@@ -11,9 +9,9 @@
 import type { ChildProcess } from "node:child_process";
 
 /** stdout is the product; past this size the run cannot succeed anyway. */
-export const MAX_STDOUT_CHARS = 10 * 1024 * 1024;
+const MAX_STDOUT_CHARS = 10 * 1024 * 1024;
 /** stderr is diagnostics only — keep the head, drop the rest. */
-export const MAX_STDERR_CHARS = 1024 * 1024;
+const MAX_STDERR_CHARS = 1024 * 1024;
 
 export class AgentOutputLimitError extends Error {
   constructor(limit: number) {
@@ -30,7 +28,7 @@ export type CollectResult = {
   code: number | null;
 };
 
-export type CollectOptions = {
+type CollectOptions = {
   /** SIGTERMs the child when this fires; the run resolves via its exit code. */
   signal?: AbortSignal;
   /** Called with each stdout chunk as it arrives (live progress UIs). */

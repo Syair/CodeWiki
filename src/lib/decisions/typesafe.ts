@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { acquireAgentCapacity } from "@/lib/agents/capacity";
+import { acquireCapacity } from "@/lib/util/keyed-capacity";
 import type { DecisionAnswer, DecisionProvider, DecisionRequest, DecisionResult } from "./provider";
 
 const probability = z.number().min(0).max(1);
@@ -15,7 +15,7 @@ const responseSchema = z.object({
 });
 
 /** Translate only at the adapter boundary; business rules never speak Noul. */
-export function typeSafePayload(request: DecisionRequest, model: string) {
+function typeSafePayload(request: DecisionRequest, model: string) {
   return {
     model, state: request.state,
     questions: Object.fromEntries(Object.entries(request.questions).map(([id, question]) => [id,
@@ -57,7 +57,7 @@ export function createTypeSafeProvider(input: {
             (q.kind === "score" && (q.levels.length < 2 || q.levels.length > 10)))) {
           return { ok: false, reason: "input-limit", ...meta() };
         }
-        release = await acquireAgentCapacity({ key: "decision:typesafe", limit: 4, signal });
+        release = await acquireCapacity({ key: "decision:typesafe", limit: 4, signal });
         requests++;
         // One attempt: the accelerator must yield promptly to the existing path.
         const response = await (input.fetchImpl ?? fetch)("https://api.typesafe.ai/v1/systemone", {

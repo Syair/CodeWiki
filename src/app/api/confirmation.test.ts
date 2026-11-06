@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HttpError } from "@/app/api/http";
+import { HttpError } from "@/app/api/http-errors";
 import { parseConfirmation } from "./confirmation";
 
 describe("parseConfirmation", () => {

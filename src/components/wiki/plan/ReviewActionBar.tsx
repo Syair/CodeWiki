@@ -7,9 +7,10 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
-import type { PlanImpactEstimate } from "@/lib/wiki/coverage-estimate";
-import type { Agent } from "../use-agents";
-import type { OutlineStateSnapshot } from "./types";
+import type { PlanImpactEstimate } from "@/lib/wiki/planning/coverage-estimate";
+import type { AgentChoice } from "../use-agents";
+import type { PlanningDecisionAction } from "@/lib/wiki/planning/planning-client";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 type BatchSummary = {
   gapsConsidered: number;
@@ -18,7 +19,8 @@ type BatchSummary = {
 };
 
 type Props = {
-  agent: Agent | null;
+  /** The Planning Agent that re-proposes. */
+  choice: AgentChoice;
   busy: boolean;
   keepCount: number;
   newConcept: string;
@@ -30,7 +32,7 @@ type Props = {
   onRepropose: () => void;
   onCancel: () => void;
   onApprove: () => void;
-  onDecision: (body: object) => void;
+  onDecision: (action: PlanningDecisionAction) => void;
 };
 
 /**
@@ -38,7 +40,7 @@ type Props = {
  * impact summary. It receives commands, not mutation endpoints.
  */
 export function ReviewActionBar({
-  agent,
+  choice,
   busy,
   keepCount,
   newConcept,
@@ -68,7 +70,7 @@ export function ReviewActionBar({
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button
           onClick={onRepropose}
-          disabled={busy || !agent}
+          disabled={busy || !choice.canRun}
           className="flex items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw className="size-3" />
@@ -157,7 +159,7 @@ export function ReviewActionBar({
 
       <button
         onClick={onApprove}
-        disabled={busy || keepCount === 0 || !agent}
+        disabled={busy || keepCount === 0 || !choice.canRun}
         className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? (
@@ -167,11 +169,10 @@ export function ReviewActionBar({
         )}
         Approve {keepCount} page{keepCount === 1 ? "" : "s"}
       </button>
-      {!agent && (
+      {choice.unavailableReason && (
         <p className="mt-2 flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400">
           <AlertTriangle className="mt-0.5 size-2.5 shrink-0" />
-          No agent available — install <code>claude</code> or <code>codex</code>{" "}
-          and reload.
+          {choice.unavailableReason}
         </p>
       )}
     </div>

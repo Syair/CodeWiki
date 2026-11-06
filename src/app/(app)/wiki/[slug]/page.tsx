@@ -1,23 +1,22 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
-import {
-  extractH2Headings,
-  parseFrontmatterScalars,
-} from "@/lib/wiki/read";
-import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
-import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { type CompiledPage } from "@/lib/wiki/render";
-import { compilePageCached } from "@/lib/wiki/compile-cache";
-import { checkPageFormat } from "@/lib/wiki/format-health";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { LABEL_SHA_LENGTH, openEvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { readPageFreshness } from "@/lib/wiki/page-freshness";
-import { relatedPagesForReader } from "@/lib/wiki/related";
+import { extractH2Headings } from "@/lib/wiki/store/read";
+import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
+import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
+import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import type { CompiledPage } from "@/lib/wiki/page/compile-core";
+import { compilePageCached } from "./compile-cache";
+import { checkPageFormat } from "@/lib/wiki/store/format-health";
+import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
+import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
+import { readPageFreshness } from "@/lib/wiki/freshness/page-freshness";
+import { relatedPagesForReader } from "@/lib/wiki/reader/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
 import { MalformedPageView } from "@/components/wiki/malformed-page";
-import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page-url";
-import { resolvePageRequest } from "@/lib/wiki/page-route";
-import { effectiveWikiLabelBase } from "@/lib/wiki/page-location-server";
+import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page/page-url";
+import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
+import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 
 type Params = Promise<{ slug: string }>;
 type SearchParams = Promise<PageSearchParams>;
@@ -42,11 +41,10 @@ export default async function WikiPage({
   }
 
   // An externally-edited page can stop being valid wiki MDX; that must never
-  // crash the reader. Run the same renderability gate as `checkPageFormat`
-  // (ADR-0007), including Mermaid grammar validation,
-  // — the component allowlist scan catches rogue components, which compile
-  // fine but throw mid-React-render, and the compile catches broken
-  // frontmatter/MDX. On failure, fall back to the malformed view, which names
+  // crash the reader. The renderability gate (ADR-0007) includes Mermaid
+  // grammar validation; its component allowlist scan catches rogue components,
+  // which compile fine but throw mid-React-render, and the compile catches
+  // broken frontmatter/MDX. On failure, fall back to the malformed view, which names
   // what's wrong and offers the one-click reformat repair.
   let format: Awaited<ReturnType<typeof checkPageFormat>>;
   try {
@@ -70,10 +68,19 @@ export default async function WikiPage({
   // second `rev-parse`: Drift, Lag, the verdict and the HEAD the Version rail
   // prints then describe one checkout even when a commit lands mid-request.
   // Printed at the basis label's length, as the drift dashboard prints it.
-  const placementPromise = openEvidencePlacement({ cwd, wikiDir });
-  const currentHeadShaPromise = placementPromise
-    .then((placement) => placement.facts.head?.slice(0, LABEL_SHA_LENGTH) ?? null)
-    .catch(() => null);
+  //
+  // Each read below degrades rather than failing the Page, and says so in the
+  // terminal: the degradation is deliberate, a bug behind it must not be
+  // invisible (as /wiki/plan logs its own).
+  const degrade = <T,>(what: string, fallback: T) => (error: unknown): T => {
+    console.error(`[wiki/${raw.slug}] ${what}; rendering without it:`, error);
+    return fallback;
+  };
+  const placementPromise = openEvidencePlacement({ cwd, wikiDir })
+    .catch(degrade("could not open Evidence placement", null));
+  const currentHeadShaPromise = placementPromise.then(
+    (placement) => placement?.facts.head?.slice(0, LABEL_SHA_LENGTH) ?? null,
+  );
 
   let compiled: CompiledPage | null = null;
   let compileError: string | null = null;
@@ -97,11 +104,12 @@ export default async function WikiPage({
     // every surface reads, by the one composition get_page reads through too,
     // on the request's one placement. Freshness never blocks the read
     // experience: a failed check renders as "unknown", not an error page.
-    placementPromise
-      .then((placement) =>
-        readPageFreshness({ cwd, wikiDir }, { key: raw.slug, frontmatter }, { placement }),
-      )
-      .catch(() => null),
+    placementPromise.then((placement) =>
+      placement
+        ? readPageFreshness({ cwd, wikiDir }, { key: raw.slug, frontmatter }, { placement })
+          .catch(degrade("could not read freshness", null))
+        : null,
+    ),
   ]);
   // One corpus read shared with the page sidebar and related rail (COD-47).
   const [pages, related] = await Promise.all([
@@ -109,7 +117,7 @@ export default async function WikiPage({
     // Related-pages rail (COD-18). A page with no stamped id can't be scored;
     // relevance failures never block the read, so they degrade to an empty rail.
     frontmatter.id
-      ? relatedPagesForReader(wikiDir, frontmatter.id, {}, loaded).catch(() => [])
+      ? relatedPagesForReader(wikiDir, frontmatter.id, {}, loaded).catch(degrade("could not score related Pages", []))
       : Promise.resolve([]),
   ]);
   const tocEntries = extractH2Headings(raw.source);
@@ -121,15 +129,7 @@ export default async function WikiPage({
       tocEntries={tocEntries}
       pages={pages}
       currentHeadSha={currentHeadSha}
-      drift={read?.drift ?? null}
-      freshness={read?.verdict ?? null}
-      remedy={read?.remedy ?? null}
-      basis={read?.basis ?? null}
-      // The trunk the verdict's placement judged against, for the name a
-      // Missing-evidence confirmation gives it, and the clone's code.root
-      // error, for the reader's configuration notice (ADR-0059).
-      trunk={read?.drift.placement.trunk ?? null}
-      identityError={read?.identityError ?? null}
+      read={read}
       related={related}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     >

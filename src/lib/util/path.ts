@@ -7,8 +7,7 @@ import { isAbsolute } from "node:path";
  * map, and compared against Git's changed-file set — all in posix spelling. A
  * Windows working tree hands the same path back with `\`, so every seam that
  * joins one of those sets to a filesystem-derived path has to fold the
- * separator first. Four modules had grown their own private `posix()` for it
- * (drift check/sweep/repair and the GitPort); this is that function, once.
+ * separator first.
  *
  * Deliberately lexical and total: it never touches the filesystem, never
  * rejects, and never normalizes `.`/`..` — {@link normalizeRepositoryPath} in
@@ -19,16 +18,27 @@ export function toPosixPath(path: string): string {
 }
 
 /**
- * Windows and default macOS (APFS/HFS+) volumes treat `Wiki` and `wiki` as one
- * directory; most Linux filesystems do not. Keyed off the OS rather than
- * probed: the paths compared are git's and CodeWiki's spellings of one tree,
- * or a registry path not yet created, never opened. The one copy of this
- * rule: the registry's wiki-dir collisions (ADR-0023), the deployment shape
- * and the Revalidation's clean check all read it, so none can fold a path
- * another compares exactly.
+ * Lowercased extension of a path's file name, including the dot; "" when it
+ * has none. A dotfile (`.ts`) has none, and a dot in a directory name is not
+ * the file's: the one rule the extension table (`code/extensions`) and the
+ * containment gate that admits by it (`repository-path`) both read, so the
+ * gate cannot open a file the table rejects.
  */
-export const CASE_INSENSITIVE_FS =
-  process.platform === "win32" || process.platform === "darwin";
+export function extensionOf(path: string): string {
+  const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? "" : name.slice(dot).toLowerCase();
+}
+
+// Path identity (CASE_INSENSITIVE_FS, pathIdentity, samePath, containsPath)
+// is dependency-free ESM beside the bins, which compare paths before any
+// bundle loads; this module is its home for the library.
+export {
+  CASE_INSENSITIVE_FS,
+  containsPath,
+  pathIdentity,
+  samePath,
+} from "../../../bin/path-identity.mjs";
 
 /**
  * Repository-relative roots in posix spelling, without a leading `./` or a
@@ -50,7 +60,7 @@ export function normalizedRoots(roots: readonly string[]): string[] {
     );
 }
 
-export type BelowRootOptions = {
+type BelowRootOptions = {
   /**
    * Compare case-insensitively. Opt in with {@link CASE_INSENSITIVE_FS} where
    * the two sides can spell one directory in different case: a path git

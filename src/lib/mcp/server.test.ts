@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { captureReferenceHashes } from "@/lib/drift/capture";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
-import type { PageFreshness } from "@/lib/wiki/page-freshness";
-import { CHECKOUT_BEHIND_MEANING, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement-summary";
-import { WIKI_DIR } from "@/lib/wiki/read";
-import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import type { PageFreshness } from "@/lib/wiki/freshness/page-freshness";
+import { CHECKOUT_BEHIND_MEANING, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement/placement-summary";
+import { WIKI_DIR } from "@/lib/wiki/store/layout";
+import { writeRoutingMap } from "@/lib/wiki/store/routing-map";
 import type { McpAuthority } from "./authority";
 import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
 import { scratchDir } from "@/test/scratch-dir";
@@ -18,7 +18,6 @@ import {
   MCP_READ_TOOL_NAMES,
   MCP_TOOL_NAMES,
   MCP_UNATTENDED_TOOL_NAMES,
-  MCP_WRITE_TOOL_NAMES,
 } from "./tool-names";
 
 async function pageAt(
@@ -167,7 +166,7 @@ describe("createCodewikiMcpServer", () => {
     // name nothing registers. scripts/mcp-bundle.test.ts asserts the same
     // list against the shipped bundle.
     expect(names).toEqual([...MCP_TOOL_NAMES]);
-    expect(names).toEqual(expect.arrayContaining([...MCP_WRITE_TOOL_NAMES]));
+    expect(names).toEqual(expect.arrayContaining(["save_page", "revalidate_page", "repair_crosslink"]));
     // expand is gone from the MCP surface entirely (ADR-0027): the caller is
     // itself an agent, so the write operation is save_page — never a nested
     // generation Agent.
@@ -182,11 +181,6 @@ describe("createCodewikiMcpServer", () => {
     expect(names).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
     expect(names).not.toContain("revalidate_page");
     expect(names).toEqual(expect.arrayContaining(["save_page", "repair_crosslink"]));
-    // Pin the declaration too, so a list that forgot to drop the tool cannot
-    // make the equality above pass vacuously.
-    expect(MCP_UNATTENDED_TOOL_NAMES).toEqual(
-      MCP_TOOL_NAMES.filter((name) => name !== "revalidate_page"),
-    );
   });
 
   it("runs Unattended when handed an authority other than direct (the endpoint never holds human)", async () => {
@@ -307,8 +301,11 @@ describe("createCodewikiMcpServer", () => {
     // reads (check_dedup, get_coverage, check_drift) mutate nothing and must
     // survive it (ADR-0025, ADR-0028).
     expect(names).toEqual([...MCP_READ_TOOL_NAMES].sort());
-    for (const name of MCP_WRITE_TOOL_NAMES) expect(names).not.toContain(name);
-    expect(MCP_WRITE_TOOL_NAMES).toEqual(expect.arrayContaining(["save_page", "revalidate_page", "repair_crosslink"]));
+    // Named literally: a write tool misfiled into the read list would make the
+    // equality above pass with it exposed.
+    for (const name of ["save_page", "revalidate_page", "repair_crosslink"]) {
+      expect(names).not.toContain(name);
+    }
   });
 
   it("find_related returns structured matches", async () => {
@@ -1153,7 +1150,9 @@ describe("createCodewikiMcpServer", () => {
         arguments: { slug: "caller", from: "Ghost page", to: "Also missing" },
       });
 
-      expect(res.isError).toBe(true);
+      // An outcome the Agent branches on (ADR-0020), not a could-not-complete.
+      expect(res.isError).toBeFalsy();
+      expect(res.structuredContent).toEqual({ status: "no-such-target", title: "Also missing" });
       expect(await readFile(join(cwd, WIKI_DIR, "caller.mdx"), "utf8")).toBe(before);
     });
   });

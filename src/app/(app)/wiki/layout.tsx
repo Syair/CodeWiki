@@ -1,6 +1,6 @@
-import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
-import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
+import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
 import { WikiSidebar } from "@/components/wiki/sidebar";
 import { CommandPalette } from "@/components/wiki/command-palette";
 import { AskOverlay } from "@/components/wiki/ask-overlay";
@@ -16,7 +16,7 @@ export default async function WikiLayout({
   // (COD-47) — the sidebar here, the page's own sidebar, and the related-pages
   // rail all draw on it through cache(). The nav listing derives from that
   // single corpus rather than walking the directory again: this layout wraps
-  // every wiki route, so a second read sat on the critical path of every
+  // every wiki route, so a second read would sit on the critical path of every
   // navigation.
   const loaded = await loadWikiPagesCached(wikiDir);
   const pages = await listPagesWithFrontmatter(wikiDir, loaded);

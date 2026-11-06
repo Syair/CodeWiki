@@ -12,7 +12,7 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createCodewikiMcpServer } from "@/lib/mcp/server";
 
-export async function main(): Promise<void> {
+async function main(): Promise<void> {
   const server = createCodewikiMcpServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);

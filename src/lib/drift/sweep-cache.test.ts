@@ -5,17 +5,18 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkAllPagesDetailedCached, type SweepOptions } from "./check";
 import { _clearSweepCache } from "./sweep-cache";
-import { contentHash } from "./hash";
-import { resolveSymbol } from "./symbol-index";
+import { contentHash } from "@/lib/code/hash";
+import { resolveSymbol } from "@/lib/code/symbol-index";
 import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { GIT_FAILED } from "@/lib/git-internal";
 import { createFakeGit } from "@/test/fake-git";
 import {
-  fixedPlacement,
   openEvidencePlacement,
   type CloneFacts,
   type EvidencePlacement,
-} from "@/lib/wiki/evidence-placement";
-import type { Placement } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
+import type { Placement } from "@/lib/wiki/placement/placement-summary";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);
@@ -405,7 +406,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
         // The first two calls are repositoryContentKey's, so the content key
         // still resolves; the sweep's own untracked listing is what fails.
         listCalls += 1;
-        return listCalls <= 2 ? fake.listFiles(c, opts) : null;
+        return listCalls <= 2 ? fake.listFiles(c, opts) : GIT_FAILED;
       },
       async changedFilesSince(_c, since) {
         asked.push(since);
@@ -428,7 +429,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
     const git: GitPort = {
       ...fake,
       async headSha() {
-        return null;
+        return GIT_FAILED;
       },
       async changedFilesSince(cwd, since) {
         asked.push(since);
@@ -769,7 +770,6 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
   });
 });
 
-// rollUpState + the per-status classification rules moved to classify.test.ts
-// (COD-45) — they're pure now and need no git fixtures. The cases above keep
-// the real-git wiring smokes (the changedCache reuse, the fileChanged
+// The pure classification rules are covered in classify.test.ts. The cases
+// above are the real-git wiring smokes (the changedCache reuse, the fileChanged
 // optimization, uncommitted-edit detection) end-to-end through tree-sitter.

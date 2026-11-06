@@ -8,7 +8,7 @@
  * It shares build-mcp.mjs's settings (node-bundle.mjs) and the tree-sitter
  * runtime that script vendors into dist/node_modules: dist/cli/cli.mjs sits
  * one directory below dist/ exactly as dist/mcp/server.mjs does, so the
- * grammar probe in lib/drift/treesitter finds the same copy.
+ * grammar probe in lib/code/treesitter finds the same copy.
  *
  * `--dist <dir>` builds a self-contained package instead, bundle and vendored
  * runtime both under <dir>, for scripts/cli-bundle.test.ts: a test that
@@ -20,13 +20,14 @@
  */
 
 import { mkdir, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { bundleIn, DIST_DIR } from "../bin/dist-layout.mjs";
 import { bundleForNode, root, vendorRuntime } from "./node-bundle.mjs";
 
 const distFlag = process.argv.indexOf("--dist");
-const dist = distFlag === -1 ? join(root, "dist") : resolve(process.argv[distFlag + 1]);
-const outdir = join(dist, "cli");
-const outfile = join(outdir, "cli.mjs");
+const dist = distFlag === -1 ? join(root, DIST_DIR) : resolve(process.argv[distFlag + 1]);
+const outfile = bundleIn(dist, "cli");
+const outdir = dirname(outfile);
 
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });

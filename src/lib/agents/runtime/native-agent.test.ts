@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentToolDefinition, AgentTraceEvent } from "../agent";
 import { createNativeAgent, type NativeAgentSpec } from "./native-agent";
 import { DEFAULT_RUNTIME_POLICY, resolveRuntimePolicy } from "./policy";
-import { answer, callTools, createScriptedModel, type ScriptedTurn } from "./scripted-model";
+import { answer, callTools, createScriptedModel, type ScriptedTurn } from "@/test/agents";
+import { observeRepositoryToolCall } from "../repository-tools";
 
 const READ_FILE: AgentToolDefinition = {
   type: "function",
@@ -20,8 +21,11 @@ function agentWith(
   const agent = createNativeAgent({
     id: "native-test",
     adapter: model,
-    repositoryTools: [READ_FILE],
-    createTools: () => ({ execute }),
+    repositoryTools: {
+      definitions: [READ_FILE],
+      createExecutor: () => ({ execute }),
+      observe: observeRepositoryToolCall,
+    },
     sleep,
     ...over,
   });

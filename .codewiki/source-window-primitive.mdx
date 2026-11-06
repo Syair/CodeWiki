@@ -18,7 +18,7 @@ references:
     body_hash: 35101fd311ba39a3
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: getSourceOp
     body_hash: e7ef90b9b3642fb5
     signature_hash: 646bdd29b720f4e0
@@ -117,7 +117,7 @@ The **`GET /api/source`** route decodes `?path`, `?symbol`, and `?lines` (via **
 <Tab id="agent" label="Agent — MCP get_source">
 **`getSourceOp`** is the second adapter — the Live endpoint's `get_source` tool. It resolves the agent's `WikiTarget`, calls the *same* `openSourceWindow`, and composes only the reverse-index `citedBy`. No Shiki: the agent consumes raw text per the transport-neutral contract.
 
-<Citation path="src/lib/mcp/operations.ts" symbol="getSourceOp" />
+<Citation path="src/lib/wiki/operations/operations.ts" symbol="getSourceOp" />
 </Tab>
 </Tabs>
 

@@ -3,7 +3,7 @@
  * `find_references`.
  *
  * They answer with CodeWiki's own language analysis, the tree-sitter symbol
- * index the drift check already trusts (`drift/symbol-index.ts`), rather than
+ * index the drift check already trusts (`code/symbol-index.ts`), rather than
  * a second, weaker one. Where no grammar exists the answer says so: a file in
  * an unsupported language yields line matches marked `lexical`, never a
  * declaration it could not actually parse.
@@ -26,11 +26,12 @@
 
 import type { Node } from "web-tree-sitter";
 
-import { MAX_CITED_FILE_BYTES } from "@/lib/drift/read-source";
-import { indexSymbols, OversizedSourceError, resolveSymbol } from "@/lib/drift/symbol-index";
-import type { ResolvedSymbol } from "@/lib/drift/symbol";
-import { declarationNameNode } from "@/lib/drift/languages";
-import { langForPath, withTree, type LangId } from "@/lib/drift/treesitter";
+import { MAX_CITED_FILE_BYTES } from "@/lib/code/read-source";
+import { indexSymbols, OversizedSourceError, resolveSymbol } from "@/lib/code/symbol-index";
+import type { ResolvedSymbol } from "@/lib/code/symbol";
+import { declarationNameNode } from "@/lib/code/languages";
+import { langForPath, withTree, type LangId } from "@/lib/code/treesitter";
+import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
@@ -50,7 +51,7 @@ export const MAX_SYMBOL_READ_FILES = 5_000;
  * before the scan reached any code.
  */
 export const MAX_SYMBOL_PARSE_FILES = 400;
-export const MAX_SYMBOL_RESULTS = 50;
+const MAX_SYMBOL_RESULTS = 50;
 export const MAX_REFERENCE_RESULTS = 100;
 /** Unsupported-language line matches reported alongside, at most. */
 const MAX_LEXICAL_MATCHES = 20;
@@ -141,10 +142,10 @@ export const SYMBOL_TOOL_NAMES: ReadonlySet<string> = new Set(
 );
 
 /** A file larger than the read allowed, left unread. */
-export type OversizedSource = { oversized: true };
+type OversizedSource = { oversized: true };
 
 /** Lines of one file containing a literal, as a streamed scan keeps them. */
-export type StreamedLines = {
+type StreamedLines = {
   /** At most the requested number, each cut to its first SCAN_LINE_CHARS characters. */
   matches: { line: number; text: string }[];
   /** Matching lines, counted to one past the requested number. */
@@ -225,10 +226,9 @@ function isRootSpelling(prefix: string): boolean {
 function candidatesOf(
   ctx: SymbolToolContext,
   prefix: unknown,
-  normalize: (p: string) => string | null,
 ): readonly string[] | null {
   if (typeof prefix !== "string" || isRootSpelling(prefix)) return ctx.files;
-  const normalized = normalize(prefix);
+  const normalized = normalizeRepositoryPath(prefix);
   if (normalized === null) return null;
   const within = ctx.files.filter((file) => file === normalized || file.startsWith(`${normalized}/`));
   return within.length > 0 ? within : null;
@@ -339,15 +339,11 @@ function symbolId(path: string, container: string | null | undefined, bare: stri
   return `${path}#${container ? `${container}.` : ""}${bare}`;
 }
 
-export async function findSymbol(
-  ctx: SymbolToolContext,
-  args: Args,
-  normalize: (p: string) => string | null,
-): Promise<unknown> {
+export async function findSymbol(ctx: SymbolToolContext, args: Args): Promise<unknown> {
   const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
   if (!SYMBOL_PATTERN.test(symbol)) return { ok: false, error: SYMBOL_ERRORS.symbol };
   const limit = limitOf(args.limit, 20, MAX_SYMBOL_RESULTS);
-  const candidates = candidatesOf(ctx, args.path_prefix, normalize);
+  const candidates = candidatesOf(ctx, args.path_prefix);
   if (candidates === null) return { ok: false, error: ctx.pathError };
   const { bare, container } = splitSymbol(symbol);
 
@@ -422,14 +418,10 @@ export async function findSymbol(
   };
 }
 
-export async function readSymbol(
-  ctx: SymbolToolContext,
-  args: Args,
-  normalize: (p: string) => string | null,
-): Promise<unknown> {
+export async function readSymbol(ctx: SymbolToolContext, args: Args): Promise<unknown> {
   const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
   if (!SYMBOL_PATTERN.test(symbol)) return { ok: false, error: SYMBOL_ERRORS.symbol };
-  const path = typeof args.path === "string" ? normalize(args.path) : null;
+  const path = typeof args.path === "string" ? normalizeRepositoryPath(args.path) : null;
   if (path === null || !ctx.allowed.has(path)) return { ok: false, error: ctx.pathError };
   const lang = langForPath(path);
   if (!lang) return { ok: false, error: SYMBOL_ERRORS.unsupported };
@@ -513,15 +505,11 @@ type FileReferences = {
   cut: boolean;
 };
 
-export async function findReferences(
-  ctx: SymbolToolContext,
-  args: Args,
-  normalize: (p: string) => string | null,
-): Promise<unknown> {
+export async function findReferences(ctx: SymbolToolContext, args: Args): Promise<unknown> {
   const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
   if (!SYMBOL_PATTERN.test(symbol)) return { ok: false, error: SYMBOL_ERRORS.symbol };
   const limit = limitOf(args.limit, 50, MAX_REFERENCE_RESULTS);
-  const candidates = candidatesOf(ctx, args.path_prefix, normalize);
+  const candidates = candidatesOf(ctx, args.path_prefix);
   if (candidates === null) return { ok: false, error: ctx.pathError };
   const { bare } = splitSymbol(symbol);
 

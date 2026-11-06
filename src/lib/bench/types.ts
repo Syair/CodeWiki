@@ -9,7 +9,7 @@
  * Two rules shape the whole file:
  *
  *   - **Absence means unobservable, never zero.** A CLI Agent cannot see its
- *     own internal rounds (`agent.ts:310`), so a metric it cannot report is
+ *     own internal rounds (`AgentInvocationTelemetry`), so a metric it cannot report is
  *     {@link Observed} `unavailable`, not `0`. Filling a zero would make a CLI
  *     run look infinitely efficient. This mirrors `PlanningTokenAttribution`.
  *   - **Free text never reaches a persisted record.** Counts, digests, and
@@ -19,8 +19,9 @@
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
-import type { ImpactPolicy } from "@/lib/drift/impact";
-import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask-routing";
+import type { ImpactPolicy } from "@/lib/wiki/freshness/impact";
+import type { EvidenceSelectionConfig } from "@/lib/evidence/pack";
+import type { AskConfiguration, AskRoutingPolicy, QuestionKind } from "@/lib/wiki/ask/ask-routing";
 
 /** The three complete workflows the benchmark exercises. */
 export type BenchWorkflow = "qa" | "flow" | "diff";
@@ -60,9 +61,23 @@ type CaseBase = {
   sets: BenchCaseSet[];
 };
 
+
 export type QaCase = CaseBase & {
   workflow: "qa";
   question: string;
+  /**
+   * The annotation: the question's kind and difficulty, and the
+   * adjudicator's reason for its gold. Not part of the run's identity
+   * (`digestManifest` leaves them out); no run or scorer reads them.
+   */
+  /**
+   * What the question asks for (COD-208), in Ask routing's vocabulary.
+   * Routing never reads it; it classifies the question text on its own.
+   * Analyses slice by it.
+   */
+  kind?: QuestionKind;
+  difficulty?: string;
+  reason?: string;
   gold: {
     /**
      * Ask is wiki-scoped (ADR-0052): its five tools read Pages and nothing
@@ -117,7 +132,7 @@ export type BenchManifest = {
  * `manifestDigest` covers the anchor sha, every case's gold, and each diff
  * case's sha pair in one field — the manifest already holds all of it.
  */
-export type BenchEnvironment = {
+type BenchEnvironment = {
   manifestDigest: string;
   caseSet: BenchCaseSet;
   scorerVersion: number;
@@ -178,7 +193,7 @@ export type BenchTreatment = {
 };
 
 /** Ask routing, as a treatment records it (COD-208). */
-export type BenchRoutingTreatment = {
+type BenchRoutingTreatment = {
   version: number;
   policy: AskRoutingPolicy;
   routed: AskConfiguration;
@@ -198,15 +213,19 @@ export type BenchRoutingTreatment = {
 };
 
 /** An impact policy, as a treatment records it (COD-210). */
-export type BenchImpactTreatment = {
+type BenchImpactTreatment = {
   version: number;
   /** The preset the run named, such as `default` or `symbol`. */
   preset: string;
   policy: ImpactPolicy;
 };
 
-/** An EvidencePack configuration, as a treatment records it (COD-204). */
-export type BenchEvidenceTreatment = {
+/**
+ * An EvidencePack configuration, as a treatment records it (COD-204): the
+ * whole selection config, so a field added to it is part of the treatment
+ * without a second edit here.
+ */
+export type BenchEvidenceTreatment = EvidenceSelectionConfig & {
   version: number;
   /** The workflows the pack is built for; the others run as the baseline. */
   workflows: BenchWorkflow[];
@@ -214,13 +233,6 @@ export type BenchEvidenceTreatment = {
   /** The retrieval strategy's own version (COD-207). */
   retrievalVersion?: number;
   candidateCap: number;
-  budgetTokens: number;
-  weights: Record<string, number>;
-  minScore: number;
-  maxItems: number;
-  overflow: string;
-  minPartialTokens: number;
-  charsPerToken: number;
 };
 
 export type BenchFingerprint = {
@@ -270,7 +282,7 @@ export type ToolRetrieval = {
  * Observations recorded alongside a verdict but never folded into `success`.
  * Each answers a question the aggregate scores cannot.
  */
-export type BenchTrialNotes = {
+type BenchTrialNotes = {
   /** qa: no tool channel, so the Agent answered over pre-retrieved passages. */
   degraded?: boolean;
   /** qa: cited quotes the verifier could not find verbatim in the Page. */

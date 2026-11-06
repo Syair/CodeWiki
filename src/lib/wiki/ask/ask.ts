@@ -1,0 +1,817 @@
+/**
+ * **Ask** (ADR-0052) — the read-only conversational surface: answer questions
+ * no single Page answers, quoting Page bodies verbatim and landing every
+ * answer on validated Page links.
+ *
+ * This module owns everything except transport: the shared toolset (the same
+ * five read operations on every Agent), the CLI MCP attachment, the prompt,
+ * and the grounding checks. Grounding is a *server-side check, not a promise
+ * the Agent keeps*: page links are resolved against the Routing map (an
+ * unresolvable slug is dropped, never rendered) and quotes are verified
+ * verbatim against Page prose before they render with a verified badge.
+ *
+ * Conversation state is a stateless resend: the caller keeps the transcript
+ * and this module prepends a bounded window of it to each fresh invocation —
+ * one code path across all three Agents, and the same window the overlay
+ * renders.
+ */
+
+import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { distBundle } from "../../../../bin/dist-layout.mjs";
+import { z } from "zod";
+import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents/agent";
+import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
+import { rankedPages, type EvidencePack } from "@/lib/evidence/pack";
+import { classifyError, zodIssueLines } from "@/lib/outcome";
+import { loadPageBodyCorpus, pageBodyHits, proseSections } from "@/lib/wiki/search/body-search";
+import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
+import { generateValidatedJson, type AgentJsonOutcome } from "@/lib/agents/agent-json";
+import {
+  askQualityGate,
+  awaitsRetrieval,
+  decideAskRoute,
+  type AskAttemptRecord,
+  type AskConfiguration,
+  type AskFallbackCause,
+  type AskRoutingPolicy,
+  type AskRoutingRecord,
+} from "./ask-routing";
+import {
+  loadOrBuildRoutingMapReadOnly,
+  type RoutingMap,
+} from "@/lib/wiki/store/routing-map";
+import type { WikiTarget } from "@/lib/wiki/store/target";
+import { WIKI_READ_TOOLS, type WikiReadTool } from "@/lib/wiki/operations/wiki-read-tools";
+
+/** Turns of history resent per invocation. Tool traces are never resent —
+ * only questions, answers, and cited slugs, so the window stays cheap. */
+const ASK_TRANSCRIPT_WINDOW = 6;
+/** Pages one answer may land on. */
+const MAX_ANSWER_PAGES = 8;
+/** Characters kept of one resent question or answer. */
+const MAX_TURN_CHARS = 8_000;
+/** Quotes one answer may carry. */
+const MAX_ANSWER_QUOTES = 8;
+/** Passages pre-retrieved for an Agent with no tool channel (degraded form). */
+const DEGRADED_PASSAGE_LIMIT = 8;
+
+export type AskPageRef = {
+  id: string;
+  slug: string;
+  title: string;
+  /** Canonical id-bearing reader permalink from the Routing map. */
+  url: string;
+};
+
+type AskQuote = {
+  /** Whitespace-normalized quote text as the Agent returned it. */
+  quote: string;
+  /** The Page the quote is attributed to (always a validated ref). */
+  page: AskPageRef;
+  /** True only when the text was found verbatim in that Page's prose. */
+  verified: boolean;
+};
+
+/** One completed exchange, as the overlay stores and this module resends it. */
+export type AskTurn = {
+  question: string;
+  answer: string;
+  /** Slugs the answer landed on — enough for the window; refs re-resolve. */
+  pageSlugs: string[];
+};
+
+export type AskAnswer = {
+  status: "answered";
+  answer: string;
+  pages: AskPageRef[];
+  quotes: AskQuote[];
+  /** True when the Agent had no tool channel and answered single-round over
+   * pre-retrieved passages (ADR-0052's degraded form; surfaced in the UI). */
+  degraded: boolean;
+  /** Under routing (COD-208), the configuration whose answer this is. */
+  configuration?: AskConfiguration;
+};
+
+type AskFailure = { status: "failed"; message: string };
+export type AskResult = AskAnswer | AskFailure;
+
+/**
+ * What `POST /api/ask` answers for an answered turn, which the route builds
+ * and the overlay reads: the answer, and the Agent with the model and effort
+ * it answered on (under routing, COD-208, the routed configuration's).
+ */
+export type AskResponse = AskAnswer & {
+  agent: { id: string; model: string | null; effort: string | null };
+};
+
+/* ------------------------------------------------------------------ */
+/* Shared toolset — the five read operations, bound to one WikiTarget  */
+/* ------------------------------------------------------------------ */
+
+/** MCP server key in the attachment config; tool names derive from it. */
+const MCP_SERVER_KEY = "codewiki";
+/** The read allowlist: the shared read tools (`wiki-read-tools.ts`), and only
+ * those — `save_page`/`revalidate_page`/`get_source` are excluded by
+ * omission, which is what makes Ask structurally read-only and wiki-only
+ * (ADR-0052). */
+const ASK_TOOL_NAMES = WIKI_READ_TOOLS.map((tool) => tool.name);
+
+const ASK_ALLOWED_MCP_TOOLS = ASK_TOOL_NAMES.map(
+  (name) => `mcp__${MCP_SERVER_KEY}__${name}`,
+);
+
+/**
+ * The authority Ask's tool texts are worded for: the one its CLI transport's
+ * spawned endpoint holds (`writeAskMcpConfig`), so both transports tell the
+ * answering model the same thing about every tool.
+ */
+const ASK_AUTHORITY = "unattended" as const;
+
+const ASK_SYSTEM_INSTRUCTION =
+  "You are CodeWiki's Ask agent. Answer questions about this codebase using ONLY the wiki pages reachable through the provided tools — never from any other knowledge. Quote page prose verbatim when you quote. Return only the JSON the user prompt specifies.";
+
+function json(value: unknown): string {
+  return JSON.stringify(value);
+}
+
+/** A tool's refusal as the model reads it, with a code the trace reads. */
+function toolError(code: AgentToolObservation["outcome"], error: string): string {
+  return json({ error, code });
+}
+
+/**
+ * The bounded trace record of one Ask tool result (COD-209). Ask's tools
+ * answer with their payload on success and `{ error, code }` otherwise, not
+ * the repository tools' `{ ok }`, so they say for themselves which is which:
+ * the code, never the wording. Counts only: never a hit, a query, or Page
+ * text.
+ */
+export function observeAskTool(content: string): AgentToolObservation {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return { outcome: "error" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { outcome: "error" };
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.error === "string") {
+    return record.code === "unknown-tool" ||
+      record.code === "invalid-arguments" ||
+      record.code === "not-found"
+      ? { outcome: record.code }
+      : { outcome: "error" };
+  }
+  for (const key of ["hits", "related", "capabilities"]) {
+    if (Array.isArray(record[key])) return { outcome: "ok", items: (record[key] as unknown[]).length };
+  }
+  return { outcome: "ok" };
+}
+
+/** A tool's input schema as the JSON Schema a native tool definition carries. */
+function parametersOf(input: z.ZodRawShape): Record<string, unknown> {
+  const schema = z.toJSONSchema(z.object(input)) as Record<string, unknown>;
+  // The dialect marker is the document's, not the parameters'.
+  delete schema.$schema;
+  return schema;
+}
+
+/**
+ * The API-transport binding of the Ask toolset: the shared read tools
+ * (ADR-0052), declared once in `wiki-read-tools.ts` and run in-process on an
+ * explicitly resolved WikiTarget (the request's project, not the agent
+ * adapter's). Their names, descriptions, schemas and bounds are the Live
+ * endpoint's, so the CLI transport's Agent and this one are told the same
+ * things and held to the same limits.
+ */
+function buildAskToolset(target: WikiTarget): AgentToolset {
+  const byName = new Map<string, WikiReadTool>(
+    WIKI_READ_TOOLS.map((tool) => [tool.name, tool as unknown as WikiReadTool]),
+  );
+  const definitions: AgentToolset["definitions"] = WIKI_READ_TOOLS.map((tool) => ({
+    type: "function",
+    function: {
+      name: tool.name,
+      description: tool.description(ASK_AUTHORITY),
+      parameters: parametersOf(tool.input),
+    },
+  }));
+
+  return {
+    definitions,
+    systemInstruction: ASK_SYSTEM_INSTRUCTION,
+    observe: (_name, _rawArguments, content) => observeAskTool(content),
+    async execute(name, rawArguments) {
+      const tool = byName.get(name);
+      if (!tool) return toolError("unknown-tool", `Unknown tool "${name}"`);
+      let raw: unknown;
+      try {
+        raw = JSON.parse(rawArguments || "{}");
+      } catch {
+        return toolError("invalid-arguments", `${name}: arguments are not JSON`);
+      }
+      const args = z.object(tool.input).safeParse(raw);
+      if (!args.success) {
+        return toolError("invalid-arguments", `${name}: ${zodIssueLines(args.error).join("; ")}`);
+      }
+      try {
+        return json(await tool.run(target, args.data));
+      } catch (err) {
+        const refusal = classifyError(err);
+        if (!refusal) throw err;
+        return toolError(refusal.outcome === "not-found" ? "not-found" : "error", refusal.message);
+      }
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* CLI MCP attachment                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Author the per-invocation MCP config the claude transport attaches with
+ * `--mcp-config` (ADR-0052). The spawned server is the Live endpoint itself,
+ * pointed at this WikiTarget via its own env contract; `--strict-mcp-config`
+ * keeps the user's own MCP servers out of the run. Returns the config path
+ * and a cleanup that best-effort deletes it.
+ */
+async function writeAskMcpConfig(target: {
+  cwd: string;
+  wikiDir: string;
+  /** The CodeWiki app root (where dist/ and scripts/ live). */
+  appRoot?: string;
+}): Promise<{ configPath: string; cleanup: () => Promise<void> }> {
+  const appRoot = target.appRoot ?? process.cwd();
+  const bundled = distBundle(appRoot, "mcp");
+  // Dev fallback: the sanctioned launcher builds the ESM bundle then runs it
+  // (the server cannot run from source under tsx — see scripts/mcp-dev.mjs).
+  const entry = existsSync(bundled) ? bundled : join(appRoot, "scripts", "mcp-dev.mjs");
+  const config = {
+    mcpServers: {
+      [MCP_SERVER_KEY]: {
+        command: process.execPath,
+        args: [entry],
+        env: {
+          CODEWIKI_TARGET: target.cwd,
+          CODEWIKI_WIKI_DIR: target.wikiDir,
+          // Ask is read-only (ADR-0052): the endpoint registers no write tool
+          // and persists no cache, rather than relying on the CLI allowlist
+          // alone. Pinning Unattended keeps it from taking direct authority
+          // whenever CI happens to be unset (ADR-0059), and matches the
+          // authority Ask's tool texts are worded for.
+          CODEWIKI_MCP_READONLY: "1",
+          CODEWIKI_MCP_AUTHORITY: ASK_AUTHORITY,
+        },
+      },
+    },
+  };
+  const dir = join(tmpdir(), "codewiki-ask");
+  await mkdir(dir, { recursive: true });
+  const configPath = join(dir, `mcp-${randomBytes(8).toString("hex")}.json`);
+  await writeFile(configPath, JSON.stringify(config, null, 2), "utf8");
+  return {
+    configPath,
+    cleanup: async () => {
+      try {
+        await unlink(configPath);
+      } catch {
+        // Best-effort: a leaked config is inert and tmp-cleaned eventually.
+      }
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Prompt                                                              */
+/* ------------------------------------------------------------------ */
+
+const askResponseSchema = z.object({
+  answer: z.string().min(1),
+  pages: z
+    .array(z.object({ slug: z.string().min(1) }))
+    .max(MAX_ANSWER_PAGES),
+  quotes: z
+    .array(z.object({ slug: z.string().min(1), quote: z.string().min(1) }))
+    .max(MAX_ANSWER_QUOTES)
+    .optional(),
+});
+
+type AgentAnswer = z.infer<typeof askResponseSchema>;
+
+function askWindow(turns: readonly AskTurn[]): AskTurn[] {
+  return turns.slice(-ASK_TRANSCRIPT_WINDOW);
+}
+
+/**
+ * A transcript as a transport received it. It is client-held state, so it is
+ * read defensively and every field re-bounded by the limits the window and an
+ * answer already have: a hostile window must not become prompt bloat, and a
+ * malformed turn is dropped rather than refusing the question.
+ */
+export function parseAskTranscript(value: unknown): AskTurn[] {
+  if (!Array.isArray(value)) return [];
+  const turns: AskTurn[] = [];
+  for (const item of value.slice(-ASK_TRANSCRIPT_WINDOW)) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    if (typeof record.question !== "string" || typeof record.answer !== "string") {
+      continue;
+    }
+    const pageSlugs = Array.isArray(record.pageSlugs)
+      ? record.pageSlugs.filter((s): s is string => typeof s === "string").slice(0, MAX_ANSWER_PAGES)
+      : [];
+    turns.push({
+      question: record.question.slice(0, MAX_TURN_CHARS),
+      answer: record.answer.slice(0, MAX_TURN_CHARS),
+      pageSlugs,
+    });
+  }
+  return turns;
+}
+
+function transcriptSection(turns: readonly AskTurn[]): string {
+  if (turns.length === 0) return "";
+  const lines = turns.flatMap((turn) => [
+    `Q: ${turn.question}`,
+    `A: ${turn.answer}`,
+    turn.pageSlugs.length ? `(cited: ${turn.pageSlugs.join(", ")})` : "",
+    "",
+  ]);
+  return ["## Conversation so far", "", ...lines].join("\n");
+}
+
+function catalogSection(map: RoutingMap | null): string {
+  if (!map) return "";
+  const lines = map.pages.map((p) => `- ${p.slug} — ${p.title} (${p.type})`);
+  return ["## Page catalog (slug — title)", "", ...lines].join("\n");
+}
+
+const RESPONSE_CONTRACT = [
+  "## Response format",
+  "",
+  "Return ONLY a JSON object, no prose around it:",
+  "",
+  "```json",
+  "{",
+  '  "answer": "the answer, plain markdown, citing pages by title",',
+  '  "pages": [{ "slug": "<slug of every page the answer draws on>" }],',
+  '  "quotes": [{ "slug": "<slug>", "quote": "<verbatim sentence(s) copied exactly from that page\'s prose>" }]',
+  "}",
+  "```",
+  "",
+  "Rules:",
+  "- Every slug must be one you saw in a tool result or the catalog — never invent one.",
+  "- Quotes must be copied character-for-character from page prose; they are checked verbatim and a changed word marks them unverified.",
+  "- If the wiki does not answer the question, say so in `answer`, return the closest pages, and do not guess.",
+].join("\n");
+
+function buildAskPrompt(input: {
+  question: string;
+  window: readonly AskTurn[];
+  map: RoutingMap | null;
+  /** Pre-retrieved passages for the degraded (no tool channel) form. */
+  passages?: { slug: string; pageTitle: string; heading: string | null; passage: string }[];
+  /** Pre-selected evidence (COD-204); absent, the prompt is the baseline's. */
+  evidence?: EvidencePack;
+  validationErrors?: readonly string[];
+}): string {
+  const sections = [
+    "Answer a reader's question about this codebase's wiki.",
+    "",
+    input.passages
+      ? input.evidence?.items.length
+        ? "You have NO tools. Answer in one round from the evidence pack, passages and catalog below — nothing else."
+        : "You have NO tools. Answer in one round from the passages and catalog below — nothing else."
+      : "Use the provided read-only wiki tools (search_wiki, get_page, find_related, get_routing_map, capability_search) to find the pages that answer the question. Read pages before quoting them. Do not read repository source; the wiki is the only ground truth here.",
+    "",
+    catalogSection(input.map),
+    "",
+    transcriptSection(input.window),
+    "",
+    input.passages
+      ? [
+          "## Retrieved passages",
+          "",
+          ...input.passages.map(
+            (p) =>
+              `- [${p.slug}] ${p.pageTitle}${p.heading ? ` › ${p.heading}` : ""}: ${p.passage}`,
+          ),
+        ].join("\n")
+      : "",
+    "",
+    // Passages travel only in the degraded form, which has no tool channel.
+    input.evidence ? renderAskEvidence(input.evidence, { tools: !input.passages }) : "",
+    "",
+    RESPONSE_CONTRACT,
+    "",
+    input.validationErrors?.length
+      ? [
+          "## Your previous response was rejected",
+          "",
+          ...input.validationErrors.map((e) => `- ${e}`),
+          "",
+        ].join("\n")
+      : "",
+    `## Question`,
+    "",
+    input.question,
+  ];
+  return sections.filter(Boolean).join("\n");
+}
+
+/* ------------------------------------------------------------------ */
+/* Grounding checks                                                    */
+/* ------------------------------------------------------------------ */
+
+function foldWhitespace(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Resolve the Agent's slugs against the Routing map and verify quotes against
+ * Page prose. Unresolvable slugs are dropped, never rendered (ADR-0052);
+ * quotes on a valid Page render with `verified` reflecting a verbatim
+ * whitespace-folded containment check against the same prose corpus
+ * `search_wiki` serves.
+ */
+async function validateAskResponse(
+  response: AgentAnswer,
+  target: { cwd: string; wikiDir: string },
+  map: RoutingMap | null,
+): Promise<{ pages: AskPageRef[]; quotes: AskQuote[] }> {
+  const bySlug = new Map(
+    (map?.pages ?? []).map((p) => [
+      p.slug,
+      { id: p.id, slug: p.slug, title: p.title, url: p.url } satisfies AskPageRef,
+    ]),
+  );
+
+  const seen = new Set<string>();
+  const pages: AskPageRef[] = [];
+  for (const { slug } of response.pages) {
+    const ref = bySlug.get(slug);
+    if (ref && !seen.has(slug)) {
+      seen.add(slug);
+      pages.push(ref);
+    }
+  }
+
+  const quotes: AskQuote[] = [];
+  if (response.quotes?.length) {
+    const corpus = await loadPageBodyCorpus(target.wikiDir);
+    // One line per Page section, its paragraphs run together: the EvidencePack
+    // shows a section's paragraphs as one passage (ADR-0067), so a quote may
+    // span a paragraph break, which whitespace folding turns into a space. A
+    // quote may never span sections, since a heading separates them.
+    //
+    // The prose omits fenced code, charts and component markup and leaves no
+    // trace of them, and the pack shows them the same way. So a quote may also
+    // span one of them, which is the looser "verbatim" in ADR-0052's
+    // amendment. Tightening that needs an omission marker in the pack text and
+    // a matching break here. Both change together, under a new pack version.
+    const proseBySlug = new Map(
+      corpus.map((doc) => [
+        doc.slug,
+        proseSections(doc.blocks)
+          .map((section) => foldWhitespace(section.blocks.map((b) => b.text).join(" ")))
+          .join("\n"),
+      ]),
+    );
+    const { loadWikiPage } = await import("@/lib/wiki/store/wiki-pages");
+    for (const q of response.quotes) {
+      const ref = bySlug.get(q.slug);
+      if (!ref) continue; // A quote on an invalid page is dropped with it.
+      const folded = foldWhitespace(q.quote);
+      // Two legitimate quote sources, two haystacks: `search_wiki` and the
+      // EvidencePack serve the markup-stripped corpus text, `get_page` serves
+      // the raw MDX body — a quote copied faithfully from either counts as
+      // verbatim.
+      let verified =
+        folded.length > 0 && (proseBySlug.get(q.slug) ?? "").includes(folded);
+      if (!verified && folded.length > 0) {
+        const body = (await loadWikiPage(q.slug, target.wikiDir))?.body;
+        verified = Boolean(body && foldWhitespace(body).includes(folded));
+      }
+      quotes.push({ quote: folded, page: ref, verified });
+    }
+  }
+
+  return { pages, quotes };
+}
+
+/* ------------------------------------------------------------------ */
+/* One Ask turn                                                        */
+/* ------------------------------------------------------------------ */
+
+export type RunAskTurnInput = {
+  agent: Agent;
+  cwd: string;
+  wikiDir: string;
+  question: string;
+  transcript?: readonly AskTurn[];
+  signal?: AbortSignal;
+  /** The CodeWiki app root for the CLI MCP attachment; defaults to cwd of
+   * the server process. Injectable for tests. */
+  appRoot?: string;
+  /**
+   * Pre-select an EvidencePack into the prompt (COD-204). Off by default: the
+   * baseline's prompt is unchanged byte for byte. The tools stay available.
+   */
+  evidence?: AskEvidenceOptions & { onPack?: (pack: EvidencePack) => void };
+  /**
+   * Route the turn (COD-208, ADR-0069): a question the policy places in the
+   * routed class runs first on the cheaper configuration, and falls back to
+   * `agent` once if that attempt fails or misses the quality gate. Absent or
+   * disabled, the turn runs exactly as before routing.
+   */
+  routing?: AskRoutingOptions;
+};
+
+export type AskRoutingOptions = {
+  enabled: boolean;
+  policy?: AskRoutingPolicy;
+  /**
+   * Build an Agent for a configuration under the given native-runtime
+   * overrides (always {@link ROUTED_RUNTIME_POLICY}); null when it cannot be
+   * built. The overrides are what hold the routed attempt to one request per
+   * provider round, so a builder must pass them on.
+   */
+  createAgent: (
+    configuration: AskConfiguration,
+    runtimePolicy: Readonly<Partial<NativeRuntimePolicy>>,
+  ) => Promise<Agent | null>;
+  /** Called once per turn with the decision and every attempt. */
+  onRecord?: (record: AskRoutingRecord) => void;
+  /**
+   * Called with the EvidencePack routing built itself, when the routed
+   * attempt reads it. A pack the caller asked for is reported through
+   * `evidence.onPack` instead, so it is never reported twice.
+   */
+  onPack?: (pack: EvidencePack) => void;
+  /** Injectable clock for attempt durations. */
+  now?: () => number;
+  /** The routed attempt's deadline; {@link ROUTED_ATTEMPT_TIMEOUT_MS} unless a test shortens it. */
+  attemptTimeoutMs?: number;
+};
+
+/**
+ * The routed attempt's own deadline. The evaluation's longest routed attempt
+ * took 10.4 s (p50 5.7 s, ADR-0069). An attempt still running after a minute
+ * is not going to be the cheap answer, and the deadline leaves the fallback
+ * at least about two of `/api/ask`'s three minutes.
+ */
+const ROUTED_ATTEMPT_TIMEOUT_MS = 60_000;
+
+/**
+ * The native runtime's limits for the routed Agent: one request per provider
+ * round, so a busy or unreachable provider hands over to the fallback at once
+ * instead of retrying in place (COD-213's round retries). The fallback runs
+ * on the caller's Agent, with the frozen defaults and its own retries.
+ */
+export const ROUTED_RUNTIME_POLICY: Readonly<Partial<NativeRuntimePolicy>> = Object.freeze({
+  roundAttempts: 1,
+});
+
+/**
+ * The routed configuration reads an EvidencePack before it answers: the pack
+ * that measured the question's retrieval concentration for the decision. The
+ * fallback attempt never gets one unless the caller asked, so it is the
+ * pre-routing turn byte for byte. Exported so a benchmark treatment records
+ * the pack configuration a routed prompt was built under.
+ */
+export const ROUTED_EVIDENCE: AskEvidenceOptions = {};
+
+const configurationOf = (agent: Agent): AskConfiguration => ({
+  agentId: agent.id,
+  model: agent.model ?? null,
+  effort: agent.effort ?? null,
+});
+
+/** What a failed attempt's validate/retry loop said about why. */
+type AttemptFailure = Pick<
+  Extract<AgentJsonOutcome<unknown>, { ok: false }>,
+  "cause" | "transientCause" | "terminalReason"
+>;
+
+/**
+ * A failed attempt's cause in routing's vocabulary (ADR-0069). Only an
+ * overloaded or rate-limited provider is `capacity`; a provider body or an
+ * output that never parsed or validated is `malformed`; anything else, a
+ * network failure included, is `provider-error`. Never asked about a
+ * cancellation.
+ */
+function failureCause(failure: AttemptFailure): AskFallbackCause {
+  if (failure.cause === "invalid") return "malformed";
+  if (failure.transientCause === "malformed-body" || failure.terminalReason === "malformed-response") {
+    return "malformed";
+  }
+  if (failure.transientCause === "rate-limit" || failure.transientCause === "capacity") return "capacity";
+  return "provider-error";
+}
+
+/**
+ * Run one Ask exchange: choose the Agent's tool channel (API toolset, CLI
+ * MCP attachment, or the degraded pre-retrieved form), invoke through the
+ * shared validate/retry loop, then apply the grounding checks. Under routing,
+ * the first attempt may run on the routed configuration, and at most one
+ * fallback attempt follows it.
+ */
+export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
+  const { agent, cwd, wikiDir, question } = input;
+  const target = { cwd, wikiDir };
+  const window = askWindow(input.transcript ?? []);
+  const map = await loadOrBuildRoutingMapReadOnly(wikiDir).catch(() => null);
+  const routing = input.routing?.enabled ? input.routing : null;
+  const now = input.routing?.now ?? Date.now;
+
+  const cleanups: (() => Promise<void>)[] = [];
+  try {
+    let evidence: EvidencePack | undefined;
+    if (input.evidence) {
+      evidence = await askEvidencePack(target, question, input.evidence);
+      input.evidence.onPack?.(evidence);
+    }
+
+    /** One attempt on one Agent, with its own tool channel. */
+    const attempt = async (
+      attemptAgent: Agent,
+      options: { evidence: EvidencePack | undefined; routed: boolean; signal?: AbortSignal },
+    ): Promise<{ result: AskResult; failure?: AttemptFailure }> => {
+      const toolset = buildAskToolset(target);
+      let degraded = false;
+      let passages: NonNullable<Parameters<typeof buildAskPrompt>[0]["passages"]> = [];
+      if (attemptAgent.toolChannel === "mcp") {
+        const channel = await writeAskMcpConfig({ ...target, appRoot: input.appRoot });
+        cleanups.push(channel.cleanup);
+        toolset.cli = {
+          mcpConfigPath: channel.configPath,
+          allowedTools: ASK_ALLOWED_MCP_TOOLS,
+        };
+      } else if (attemptAgent.toolChannel !== "api") {
+        // No usable channel (codex today): the degraded single-round form —
+        // CodeWiki retrieves, the Agent only synthesizes (ADR-0052).
+        degraded = true;
+        // The question goes in verbatim, so the relaxed fallback is what keeps
+        // a degraded turn from starting with zero passages.
+        passages = await pageBodyHits(wikiDir, question, {
+          limit: DEGRADED_PASSAGE_LIMIT,
+          relax: true,
+        });
+      }
+
+      const outcome = await generateValidatedJson({
+        agent: attemptAgent,
+        label: "Ask",
+        buildPrompt: (errors) =>
+          buildAskPrompt({
+            question,
+            window,
+            map,
+            ...(degraded ? { passages } : {}),
+            ...(options.evidence ? { evidence: options.evidence } : {}),
+            validationErrors: errors,
+          }),
+        requiredKey: "answer",
+        schema: askResponseSchema,
+        transform: (data) => ({ value: data }),
+        cwd,
+        signal: options.signal ?? input.signal,
+        ...(degraded ? {} : { toolset }),
+        attribution: { stage: "ask" },
+        // A routed attempt is one Agent invocation: no validation retry and
+        // no pipeline transient retry, and its Agent makes one request per
+        // provider round (ROUTED_RUNTIME_POLICY). Any failure hands over to
+        // the fallback, which keeps its own bounded retries.
+        ...(options.routed ? { maxAttempts: 1, retryTransient: false } : {}),
+      });
+
+      if (!outcome.ok) {
+        const { cause, transientCause, terminalReason } = outcome;
+        return {
+          result: { status: "failed", message: outcome.error },
+          failure: {
+            cause,
+            ...(transientCause ? { transientCause } : {}),
+            ...(terminalReason ? { terminalReason } : {}),
+          },
+        };
+      }
+
+      const { pages, quotes } = await validateAskResponse(outcome.value, target, map);
+      return {
+        result: {
+          status: "answered",
+          answer: outcome.value.answer,
+          pages,
+          quotes,
+          degraded,
+        },
+      };
+    };
+
+    if (!routing) return (await attempt(agent, { evidence, routed: false })).result;
+
+    // The retrieval-free rules first: a turn one of them keeps (another
+    // Agent, a follow-up, a question outside the routed class) never reads
+    // the whole wiki for a pack it would not use. A pack that cannot be built
+    // is no retrieval, and the turn falls back rather than failing.
+    const routeInput = {
+      question,
+      transcriptTurns: window.length,
+      agent: configurationOf(agent),
+      enabled: true,
+    };
+    let decision = decideAskRoute({ ...routeInput, retrieval: null }, routing.policy);
+    let routedEvidence: EvidencePack | null = null;
+    if (awaitsRetrieval(decision)) {
+      routedEvidence =
+        evidence ?? (await askEvidencePack(target, question, ROUTED_EVIDENCE).catch(() => null));
+      if (routedEvidence) {
+        decision = decideAskRoute({ ...routeInput, retrieval: rankedPages(routedEvidence) }, routing.policy);
+      }
+    }
+    const attempts: AskAttemptRecord[] = [];
+    const record = (fallback: AskFallbackCause | null) =>
+      routing.onRecord?.({ decision, packId: routedEvidence?.packId ?? null, attempts, fallback });
+
+    let fallback: AskFallbackCause | null = null;
+    if (decision.route === "routed" && routedEvidence) {
+      const started = now();
+      const routedAgent = await routing
+        .createAgent(decision.configuration, ROUTED_RUNTIME_POLICY)
+        .catch(() => null);
+      if (!routedAgent) {
+        fallback = "unavailable";
+        attempts.push({ configuration: decision.configuration, outcome: "failed", cause: fallback, durationMs: now() - started });
+      } else {
+        if (!evidence) routing.onPack?.(routedEvidence);
+        // The routed attempt's own deadline, so a slow attempt cannot spend
+        // the fallback's time. Only the caller's signal is a cancellation.
+        const deadline = new AbortController();
+        const timer = setTimeout(() => deadline.abort(), routing.attemptTimeoutMs ?? ROUTED_ATTEMPT_TIMEOUT_MS);
+        const signal = input.signal ? AbortSignal.any([input.signal, deadline.signal]) : deadline.signal;
+        let routedOutcome: Awaited<ReturnType<typeof attempt>>;
+        try {
+          routedOutcome = await attempt(routedAgent, { evidence: routedEvidence, routed: true, signal });
+        } finally {
+          clearTimeout(timer);
+        }
+        const { result, failure } = routedOutcome;
+        const durationMs = now() - started;
+        const cancelled = failure?.cause === "cancelled";
+        const timedOut = cancelled && !input.signal?.aborted && deadline.signal.aborted;
+        if (cancelled && !timedOut) {
+          attempts.push({ configuration: decision.configuration, outcome: "cancelled", cause: null, durationMs });
+          record(null);
+          return result;
+        }
+        fallback = failure
+          ? timedOut
+            ? "timeout"
+            : failureCause(failure)
+          : result.status === "answered" && askQualityGate(result)
+            ? "quality-gate"
+            : null;
+        attempts.push({
+          configuration: decision.configuration,
+          outcome: result.status === "answered" ? "answered" : "failed",
+          cause: fallback,
+          durationMs,
+        });
+        if (fallback === null && result.status === "answered") {
+          record(null);
+          return { ...result, configuration: decision.configuration };
+        }
+      }
+    }
+
+    // A cancellation that lands between the attempts still never falls back.
+    // No fallback ran, so the record names none; the routed attempt's own
+    // cause still says why it would have handed over.
+    if (attempts.length > 0 && input.signal?.aborted) {
+      record(null);
+      return { status: "failed", message: CANCELLED_MESSAGE };
+    }
+
+    // The fallback, or the only attempt for a question routing kept: the
+    // caller's own Agent, as the turn ran before routing. Never retried here.
+    const started = now();
+    const { result, failure } = await attempt(agent, { evidence, routed: false });
+    attempts.push({
+      configuration: configurationOf(agent),
+      outcome: result.status === "answered" ? "answered" : failure?.cause === "cancelled" ? "cancelled" : "failed",
+      cause: failure && failure.cause !== "cancelled" ? failureCause(failure) : null,
+      durationMs: now() - started,
+    });
+    record(fallback);
+    return result.status === "answered" ? { ...result, configuration: configurationOf(agent) } : result;
+  } finally {
+    for (const cleanup of cleanups) await cleanup();
+  }
+}

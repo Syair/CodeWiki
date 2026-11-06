@@ -10,6 +10,8 @@
  * Pure functions only. No clock, no IO.
  */
 
+import { mean, percentile } from "./stats";
+
 import type {
   BenchFailureCategory,
   BenchFingerprint,
@@ -21,27 +23,13 @@ import type {
   RunAggregate,
 } from "./types";
 
-/**
- * Nearest-rank percentile: the value at `floor(p · n)`, clamped to the last
- * index so `p = 1` stays in range.
- *
- * No interpolation. With n = 5 an interpolated median would report a latency
- * no run actually had, and the whole point of these numbers is that a reader
- * can go find the trial they came from.
- */
-function percentile(sorted: readonly number[], p: number): number {
-  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
-}
-
 export function distribution(values: readonly number[]): Distribution {
   if (values.length === 0) {
     throw new Error(
       "distribution: empty sample — the caller must choose between `unavailable` and omission",
     );
   }
-  const sorted = [...values].sort((a, b) => a - b);
-  const mean = sorted.reduce((sum, v) => sum + v, 0) / sorted.length;
-  return { p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95), mean };
+  return { p50: percentile(values, 0.5), p95: percentile(values, 0.95), mean: mean(values) };
 }
 
 /**

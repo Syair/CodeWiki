@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { TYPE_ORDER } from "./graph-theme";
 import {
-  EMPTY_GRAPH_STATE,
   graphStateToQuery,
   parseGraphState,
   searchParamsFrom,
   type GraphViewState,
 } from "./graph-url-state";
+
+/** What an empty query parses to: everything off, every type visible. */
+const EMPTY_GRAPH_STATE: GraphViewState = {
+  focus: null,
+  file: null,
+  query: "",
+  types: null,
+  drift: false,
+  overlap: false,
+  hulls: false,
+};
 
 const parse = (query: string): GraphViewState =>
   parseGraphState(new URLSearchParams(query), TYPE_ORDER);

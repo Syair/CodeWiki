@@ -13,46 +13,51 @@ import {
   Unlink,
   XCircle,
 } from "lucide-react";
-// Import the severity map from the pure classify module, not the `@/lib/drift`
-// barrel: the barrel re-exports repair.ts, which drags web-tree-sitter (a
-// node-only module) into this client bundle. Types are erased, so the type
-// imports below can stay on the barrel.
+// Values come only from the pure classify module: `check` and `repair` reach
+// web-tree-sitter (a node-only module), which must stay out of this client
+// bundle. Type imports are erased, so they may name any drift module.
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { RefDrift, RefStatus } from "@/lib/drift/check";
-import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
+import type { DriftDashboardRow } from "@/lib/wiki/freshness/drift-payload";
 import {
   sameCommit,
   type TrunkBasisReading,
   type WikiFreshnessSummary,
-} from "@/lib/wiki/freshness-summary";
-import { formatLag } from "@/lib/wiki/lag";
-import { remedyInstruction } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/freshness/freshness-summary";
+import { bulkRefreshable, mayRefresh } from "@/lib/wiki/freshness/freshness-verdict";
+import { formatLag } from "@/lib/wiki/freshness/lag";
+import { remedyInstruction } from "@/lib/wiki/placement/placement-summary";
 import {
   CHECKOUT_BEHIND_DOT,
   CHECKOUT_BEHIND_LABEL,
   MALFORMED_BADGE,
+  REF_STATUS_LOUDEST_FIRST,
   REMEDY_STEP,
   STATE_BADGE,
   STATE_DOT,
-  refLabel,
 } from "./vocab";
-import { pageFileLabel } from "@/lib/wiki/page-location";
-import type { GraphHealth } from "@/lib/wiki/page-graph";
-import type { MalformedPage } from "@/lib/wiki/format-health";
+import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
+import { pageFileLabel } from "@/lib/wiki/store/page-location";
+import type { GraphHealth } from "@/lib/wiki/reader/page-graph";
+import type { MalformedPage } from "@/lib/wiki/store/format-health";
 import {
   pageBatchRefreshClient,
   type PageBatchRefreshStart,
-} from "@/lib/wiki/page-refresh-client";
-import type { RefreshPageResult } from "@/lib/wiki/page-refresh";
-import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
+} from "@/lib/wiki/refresh/page-refresh-client";
+import type { RefreshPageResult } from "@/lib/wiki/refresh/page-refresh";
+import type { RefreshRunSnapshot } from "@/lib/wiki/refresh/refresh-run";
+import { describeRunLiveness, isRunInFlight } from "@/lib/runs/run-model";
+import { ageMs, formatAge, formatDuration } from "@/lib/format";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
 import { FreshnessSummaryStrip } from "./freshness-summary-strip";
-import { pageUrl } from "@/lib/wiki/page-url";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { useProcessRun } from "./use-process-run";
-import { refreshFailureMessage } from "./refresh-failure";
+import { refreshFailureMessage } from "@/lib/wiki/refresh/refresh-failure";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
+import { actionButtonVariants } from "@/components/ui/button";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus =
@@ -118,9 +123,8 @@ export function DriftDashboard({
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const { agents, agentId, model, effort } = useAgents({
-    profile: "maintenance",
-  });
+  const choice = useAgents({ profile: "maintenance" });
+  const { agents, selection, canRun, unavailableReason } = choice;
   // Reattachment, poll-failure tolerance, eviction, cancellation, and
   // terminal-once are the shared process-run client (COD-196); this view only
   // decides what a snapshot looks like and what a finished run must refresh.
@@ -139,16 +143,10 @@ export function DriftDashboard({
   // Bulk refresh can still spend several bounded Agent calls, so it gets an
   // explicit confirm step rather than firing on the first click.
   const [confirmingBulk, setConfirmingBulk] = useState(false);
-  const runInFlight = refreshRun ? isRefreshRunInFlight(refreshRun.phase) : false;
+  const runInFlight = refreshRun ? isRunInFlight(refreshRun.phase) : false;
   const running = process.running;
   const runMetrics = refreshRun?.metrics ?? null;
-  const activeRunAgent = refreshRun && runInFlight
-    ? {
-        id: refreshRun.agent.id,
-        model: refreshRun.agent.model ?? "",
-        effort: refreshRun.agent.effort ?? "",
-      }
-    : null;
+  const activeRunAgent = refreshRun && runInFlight ? refreshRun.agent : null;
   const { state: runState, errors: runErrors } = displayStateForRun(refreshRun);
 
   const sorted = [...pages].sort(
@@ -167,14 +165,14 @@ export function DriftDashboard({
     (acc, p) => ((acc[p.state] += 1), acc),
     { fresh: 0, stale: 0, broken: 0, unknown: 0 } as Record<RefStatus, number>,
   );
-  const stalePages = pages.filter(refreshable);
+  // The set `codewiki sweep` selects (ADR-0041, amended 2026-11-06); a row's
+  // own Refresh button follows the wider `mayRefresh`.
+  const stalePages = pages.filter((page) => bulkRefreshable(page.verdict));
 
   const runBulk = async (slugs: string[]) => {
-    if (running || !agentId || slugs.length === 0) return;
-    await process.start({ agentId, model, effort, slugs });
+    if (running || !canRun || slugs.length === 0) return;
+    await process.start({ slugs, agent: selection });
   };
-
-  const availableAgents = agents?.filter((a) => a.available) ?? [];
 
   return (
     // Same scroll-container reasoning as model-setup.tsx: this is the route's
@@ -212,7 +210,7 @@ export function DriftDashboard({
               {malformed.length} malformed
             </span>
           )}
-          {(["broken", "stale", "unknown", "fresh"] as const).map((s) => (
+          {REF_STATUS_LOUDEST_FIRST.map((s) => (
             <span
               key={s}
               className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATE_BADGE[s]}`}
@@ -221,12 +219,10 @@ export function DriftDashboard({
             </span>
           ))}
           <span className="flex-1" />
-          {agentId ? (
+          {canRun ? (
             <AgentModelBadge
               agents={agents}
-              agentId={activeRunAgent?.id ?? agentId}
-              model={activeRunAgent?.model ?? model}
-              effort={activeRunAgent?.effort ?? effort}
+              selection={activeRunAgent ?? selection}
               prefix={running ? "Run" : "Using"}
             />
           ) : null}
@@ -234,8 +230,8 @@ export function DriftDashboard({
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setConfirmingBulk(true)}
-                disabled={!agentId || availableAgents.length === 0}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canRun}
+                className={actionButtonVariants()}
               >
                 <RefreshCw className="size-3" />
                 Refresh {stalePages.length} stale page
@@ -286,9 +282,7 @@ export function DriftDashboard({
             </p>
             <AgentModelBadge
               agents={agents}
-              agentId={agentId}
-              model={model}
-              effort={effort}
+              selection={selection}
               prefix="Will use"
               className="mt-2"
             />
@@ -298,7 +292,7 @@ export function DriftDashboard({
                   setConfirmingBulk(false);
                   runBulk(stalePages.map((p) => p.slug));
                 }}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                className={actionButtonVariants()}
               >
                 <RefreshCw className="size-3" />
                 Yes, refresh {stalePages.length} page
@@ -336,12 +330,10 @@ export function DriftDashboard({
           </div>
         )}
 
-        {agents !== null &&
-          availableAgents.length === 0 &&
+        {unavailableReason &&
           (stalePages.length > 0 || malformed.length > 0) && (
             <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-              No coding agents detected on PATH — install <code>claude</code> or{" "}
-              <code>codex</code> to refresh from here.
+              {unavailableReason}
             </p>
           )}
 
@@ -349,10 +341,7 @@ export function DriftDashboard({
             louder than any freshness state below. */}
         <MalformedSection
           malformed={malformed}
-          agents={agents}
-          agentId={agentId}
-          model={model}
-          effort={effort}
+          choice={choice}
           disabled={running}
           // The trunk a reformat's Missing-evidence confirmation names.
           trunk={trunk?.trunk ?? null}
@@ -371,10 +360,9 @@ export function DriftDashboard({
                 run={runState[p.slug] ?? "idle"}
                 runError={runErrors[p.slug]}
                 canRegen={
-                  refreshable(p) &&
+                  mayRefresh(p.verdict) &&
                   !running &&
-                  availableAgents.length > 0 &&
-                  !!agentId
+                  canRun
                 }
                 onRegen={() => runBulk([p.slug])}
                 wikiLocationBase={wikiLocationBase}
@@ -386,10 +374,7 @@ export function DriftDashboard({
         {pages.length > 0 && (
           <GraphHealthSection
             graph={graph}
-            agents={agents}
-            agentId={agentId}
-            model={model}
-            effort={effort}
+            choice={choice}
           />
         )}
       </div>
@@ -412,11 +397,7 @@ function classifyRunResult(
         "Agent proposed unchanged. Open the Page to confirm Revalidation.",
     };
   }
-  return { status: "failed", message: refreshFailureMessage(outcome) };
-}
-
-function isRefreshRunInFlight(phase: RefreshRunSnapshot["phase"]): boolean {
-  return phase === "running" || phase === "cancelling";
+  return { status: "failed", message: refreshFailureMessage(outcome, CONFIRM_FROM_THE_PAGE) };
 }
 
 function displayStateForRun(run: RefreshRunSnapshot | null): {
@@ -463,9 +444,10 @@ function RefreshRunProgress({
   const elapsedMs = ageMs(run.startedAt, observedAt);
   const activityAgeMs = ageMs(run.lastActivityAt, observedAt);
   const heartbeatAgeMs = ageMs(run.heartbeatAt, observedAt);
-  const inFlight = isRefreshRunInFlight(run.phase);
-  const staleHeartbeat = inFlight && heartbeatAgeMs >= 30_000;
-  const quiet = inFlight && !staleHeartbeat && activityAgeMs >= 10_000;
+  const liveness = isRunInFlight(run.phase)
+    ? describeRunLiveness({ activityAgeMs, heartbeatAgeMs })
+    : null;
+  const staleHeartbeat = liveness?.kind === "stalled";
   const label =
     run.phase === "complete"
       ? "Refresh complete"
@@ -476,13 +458,6 @@ function RefreshRunProgress({
           : run.phase === "cancelling"
             ? "Cancelling refresh"
             : "Refreshing pages";
-  const liveness = staleHeartbeat
-    ? "Heartbeat stale — the refresh may be stalled."
-    : quiet
-      ? "Agent calls are still running; waiting for output."
-      : inFlight
-        ? "Agent calls are active and reporting progress."
-        : null;
 
   return (
     <section
@@ -504,7 +479,7 @@ function RefreshRunProgress({
           <p className="text-xs font-medium text-foreground">{label}</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {completed} of {total} Pages finished · {running} running · {queued} queued
-            {failed > 0 ? ` · ${failed} failed` : ""} · {formatRunDuration(elapsedMs)} elapsed
+            {failed > 0 ? ` · ${failed} failed` : ""} · {formatDuration(elapsedMs)} elapsed
           </p>
         </div>
         <span className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -537,11 +512,11 @@ function RefreshRunProgress({
             role="status"
             aria-live="polite"
           >
-            {liveness}
+            {liveness.message}
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Last activity {formatRunAge(activityAgeMs)} ago · heartbeat{" "}
-            {formatRunAge(heartbeatAgeMs)} ago
+            Last activity {formatAge(activityAgeMs)} ago · heartbeat{" "}
+            {formatAge(heartbeatAgeMs)} ago
           </p>
         </div>
       ) : null}
@@ -550,23 +525,6 @@ function RefreshRunProgress({
       ) : null}
     </section>
   );
-}
-
-function ageMs(timestamp: string, now: number): number {
-  const parsed = Date.parse(timestamp);
-  return Number.isFinite(parsed) ? Math.max(0, now - parsed) : 0;
-}
-
-function formatRunDuration(durationMs: number): string {
-  const totalSeconds = Math.floor(durationMs / 1_000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-}
-
-function formatRunAge(durationMs: number): string {
-  const seconds = Math.floor(durationMs / 1_000);
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m`;
 }
 
 function formatElapsed(elapsedMs: number): string {
@@ -597,20 +555,6 @@ function measuredAt(
   if (!headSha) return ` · Lag at ${trunk.label}`;
   if (sameCommit(trunk.tip, headSha)) return ` at ${trunk.label} (HEAD)`;
   return ` · drift at HEAD ${headSha} · Lag at ${trunk.label}`;
-}
-
-/**
- * Whether a row may be refreshed from here: Stale, under no Checkout remedy,
- * and read in a clone that passed the wiki's `code.root` check: exactly the
- * Stale set this list always offered, minus the Pages whose every stamp
- * Publication would refuse (ADR-0059; ADR-0059:27). Not "the verdict permits
- * refresh": a Fresh or drift-unknown verdict permits it too, which would
- * widen the set rather than narrow it.
- */
-function refreshable(page: DriftDashboardRow): boolean {
-  return (
-    page.state === "stale" && page.verdict.remedy === null && !page.verdict.wrongRepository
-  );
 }
 
 /** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */
@@ -699,7 +643,7 @@ function PageRow({
             <span className="sr-only">: {instruction}</span>
           </span>
         )}
-        {refreshable(page) && run !== "running" && run !== "queued" && (
+        {mayRefresh(page.verdict) && run !== "running" && run !== "queued" && (
           <button
             onClick={onRegen}
             disabled={!canRegen}
@@ -790,8 +734,8 @@ function RefList({
           <li key={i} className="flex items-start gap-2">
             <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${dotFor(r)}`} />
             <div className="min-w-0">
-              <p className="truncate font-mono text-xs" title={refLabel(r.ref)}>
-                {refLabel(r.ref)}
+              <p className="truncate font-mono text-xs" title={referenceDisplayLabel(r.ref)}>
+                {referenceDisplayLabel(r.ref)}
               </p>
               <p className="text-[11px] text-muted-foreground">{r.reason}</p>
             </div>

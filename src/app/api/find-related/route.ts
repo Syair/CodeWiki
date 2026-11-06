@@ -9,24 +9,22 @@
  */
 
 import { NextResponse } from "next/server";
-import { findRelatedHits } from "@/lib/wiki/find-related";
-import { handle, HttpError, parseJson, requireProjectTarget } from "@/app/api/http";
+import { z } from "zod";
+import { findRelatedHits } from "@/lib/wiki/search/find-related";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const BodySchema = z.object({
+  query: z.string().trim().min(1, "Missing query"),
+});
+
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<{ query?: unknown; cwd?: unknown }>(req);
-
-    const query = typeof body.query === "string" ? body.query.trim() : "";
-    if (!query) throw new HttpError(400, "Missing query");
-
-    // A wire-supplied `cwd` picks the wiki this reads — so it must be a
-    // registered project even though this read never writes the map.
-    const { wikiDir } = await requireProjectTarget({
-      cwd: typeof body.cwd === "string" ? body.cwd : undefined,
-    });
+    const { query } = await parseBody(req, BodySchema);
+    const { wikiDir } = await requireProjectTarget();
     const related = await findRelatedHits(wikiDir, query);
 
     return NextResponse.json({ related });

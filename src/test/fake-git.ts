@@ -9,11 +9,12 @@
  * reads from too.
  */
 
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import {
   fetchHeadUrl,
   indexFirstParentLine,
   parseGitVersion,
+  type FileChange,
   type GitPort,
   type TrackingRefComparison,
   type TrunkCommit,
@@ -25,6 +26,8 @@ import {
   isBranchName,
   isFullRefname,
   isFullSha,
+  isRevisionName,
+  isSha,
   pinsAreFull,
   recordsTrackedFetch,
   refsDigestOf,
@@ -32,8 +35,9 @@ import {
   resolveTrackingRef,
   shallowKeyOf,
   type TrackingRefResolution,
+  trunkRemoteFromEnv,
 } from "@/lib/git-internal";
-import { toPosixPath } from "@/lib/util/path";
+import { containsPath, toPosixPath } from "@/lib/util/path";
 
 /**
  * Fixture for {@link createFakeGit}. Every field defaults to the "no usable
@@ -41,15 +45,29 @@ import { toPosixPath } from "@/lib/util/path";
  */
 export type FakeGitFixture = {
   headSha?: string;
+  /**
+   * The trunk remote the port is pinned to, as `createSystemGit` pins one.
+   * Omitted, the fake reads `CODEWIKI_TRUNK_REMOTE` as the real port does.
+   */
+  trunkRemote?: string;
+  /**
+   * Revision name → the full sha `resolveCommit` answers, null for a name
+   * that resolves to no commit. A name not listed resolves to none when the
+   * fixture lists any (or holds a {@link graph}, whose HEAD, refs and held
+   * shas resolve too); with neither, git cannot answer.
+   */
+  revisions?: Record<string, string | null>;
+  /** `"<before>..<after>"` → what `changesBetween` lists. Omit ⇒ `git-failed`. */
+  changesBetween?: Record<string, FileChange[]>;
   /** Paths changed since any sha. Omit ⇒ no baseline (`git-failed`). */
   changedFiles?: string[];
-  /** Paths dirty against HEAD. Omit ⇒ no usable git (null). */
+  /** Paths dirty against HEAD. Omit ⇒ no usable git (`git-failed`). */
   dirtyFiles?: string[];
-  /** old-path → new-path renames. */
+  /** old-path → new-path renames. Omit ⇒ `git-failed`. */
   renames?: Record<string, string>;
-  /** `"<sha>:<path>"` → file contents for showFileAtSha. */
+  /** `"<sha>:<path>"` → file contents for showFileAtSha; any other read is `git-failed`. */
   filesAtSha?: Record<string, string>;
-  /** Tracked file listing; also returned for `untracked` listings. */
+  /** Tracked file listing; also returned for `untracked` listings. Omit ⇒ `git-failed`. */
   files?: string[];
   /** Untracked, non-ignored files returned only for `listFiles({ untracked: true })`. */
   untrackedFiles?: string[];
@@ -98,7 +116,7 @@ export type FakeGitFixture = {
   graph?: FakeCommitGraph;
 };
 
-export type FakeTrunkFixture = {
+type FakeTrunkFixture = {
   /** Trunk branch name. Default `"main"`. */
   name?: string;
   /** Local branches that exist. Default: just the trunk. */
@@ -207,17 +225,9 @@ export type FakeWorkTree = {
   gitlinks?: string[];
 };
 
-/** Is `dir` the directory `root` or inside it, folding case where the filesystem does? */
-function withinDir(root: string, dir: string): boolean {
-  const fold = (path: string) =>
-    process.platform === "win32" || process.platform === "darwin" ? path.toLowerCase() : path;
-  const top = fold(resolve(root));
-  const at = fold(resolve(dir));
-  return at === top || at.startsWith(top.endsWith(sep) ? top : top + sep);
-}
-
 /** The methods that answer a {@link GitAnswer}, and so can report a timeout. */
 const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
+  "headSha",
   "headFullSha",
   "repoFacts",
   "showToplevel",
@@ -225,6 +235,7 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "isIgnored",
   "gitlinksAmong",
   "refTips",
+  "currentBranch",
   "localBranchExists",
   "remoteDefaultBranch",
   "firstParentLine",
@@ -234,7 +245,12 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "refsDigest",
   "firstParentHistory",
   "fetchedSince",
+  "resolveCommit",
+  "changesBetween",
   "changedFilesSince",
+  "dirtyFiles",
+  "renamedFilesSince",
+  "showFileAtSha",
 ]);
 
 function timedOutAnswer(method: keyof GitPort): unknown {
@@ -387,17 +403,22 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
 
   // The real resolution order over the fixture's refs. Only the trunk carries
   // a modelled upstream; any other branch has none configured.
+  const trunkRemote = () => fixture.trunkRemote ?? trunkRemoteFromEnv();
   const trackingRefOf = async (trunk: string): Promise<TrackingRefResolution> => {
     if (!topology) return { ok: true, ref: null };
     const upstream = graph ? graphFixture?.upstream : topology.upstream;
-    return resolveTrackingRef(trunk, {
-      upstream: async () => answered(trunk === trunkName ? (upstream ?? null) : null),
-      exists: async (ref) => answered(remoteRefExists(ref)),
-    });
+    return resolveTrackingRef(
+      trunk,
+      {
+        upstream: async () => answered(trunk === trunkName ? (upstream ?? null) : null),
+        exists: async (ref) => answered(remoteRefExists(ref)),
+      },
+      trunkRemote(),
+    );
   };
 
   // Without a graph, the Lag fixture's newest commit is the one tip the fake
-  // can name: the local trunk's, exactly what the old branch-named walk read.
+  // can name: the local trunk's.
   const flatTrunkRef = `refs/heads/${trunkName}`;
   const flatTip = (): string | null =>
     fixture.trunkHistory && branches.includes(trunkName)
@@ -406,8 +427,8 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
 
   const port: GitPort = {
     async headSha() {
-      if (graph) return graph.head()?.slice(0, 7) ?? null;
-      return fixture.headSha ?? null;
+      const head = graph ? graph.head()?.slice(0, 7) : fixture.headSha;
+      return head ? answered(head) : GIT_FAILED;
     },
     async headFullSha() {
       const head = graph?.head();
@@ -422,14 +443,14 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return answered({
         commonDir: resolve(cwd, ".git"),
         toplevel:
-          tree && withinDir(tree.toplevel, cwd) ? toPosixPath(resolve(tree.toplevel)) : resolve(cwd),
+          tree && containsPath(tree.toplevel, cwd) ? toPosixPath(resolve(tree.toplevel)) : resolve(cwd),
         shallow: cut.length > 0,
         shallowKey: cut.length > 0 ? shallowKeyOf(cut.map((sha) => `${sha}\n`).join("")) : "full",
       });
     },
     async showToplevel(dir) {
       const tree = graphFixture?.workTree;
-      if (!tree || !withinDir(tree.toplevel, dir)) return GIT_FAILED;
+      if (!tree || !containsPath(tree.toplevel, dir)) return GIT_FAILED;
       return answered(toPosixPath(resolve(tree.toplevel)));
     },
     async partialCloneFilters() {
@@ -438,12 +459,12 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
     async isIgnored(cwd, path) {
       const tree = graphFixture?.workTree;
-      if (!tree || !withinDir(tree.toplevel, cwd)) return GIT_FAILED;
+      if (!tree || !containsPath(tree.toplevel, cwd)) return GIT_FAILED;
       return answered((tree.ignored ?? []).includes(path));
     },
     async gitlinksAmong(cwd, paths) {
       const tree = graphFixture?.workTree;
-      if (!tree || !withinDir(tree.toplevel, cwd)) return GIT_FAILED;
+      if (!tree || !containsPath(tree.toplevel, cwd)) return GIT_FAILED;
       const gitlinks = new Set(tree.gitlinks ?? []);
       return answered([...new Set(paths.filter((path) => gitlinks.has(path)))].sort());
     },
@@ -487,26 +508,64 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
         .map(([ref, sha]) => `${sha} ${ref}`);
       return answered(refsDigestOf(lines));
     },
+    async headReflogsStamp() {
+      // A HEAD reflog moves with HEAD, and holds what only it still names.
+      return JSON.stringify([graphFixture?.head ?? null, graphFixture?.reflogOnly ?? []]);
+    },
     async gitVersion() {
       return graphFixture?.gitVersion ? parseGitVersion(graphFixture.gitVersion) : null;
+    },
+    async resolveCommit(_cwd, revision) {
+      if (!isRevisionName(revision)) return GIT_FAILED;
+      const listed = fixture.revisions;
+      if (listed && Object.hasOwn(listed, revision)) return answered(listed[revision]);
+      if (!graph) return listed ? answered(null) : GIT_FAILED;
+      if (revision === "HEAD") return answered(graph.head());
+      const refs = graph.refs();
+      for (const ref of [revision, `refs/heads/${revision}`, `refs/remotes/${revision}`]) {
+        const sha = refs.get(ref);
+        if (sha) return answered(sha);
+      }
+      if (!isSha(revision)) return answered(null);
+      const needle = revision.toLowerCase();
+      const matches = [...graph.held().keys()].filter((sha) => sha.startsWith(needle));
+      return answered(matches.length === 1 ? matches[0] : null);
+    },
+    async changesBetween(_cwd, before, after) {
+      if (!isSha(before) || !isSha(after)) return GIT_FAILED;
+      const listed = fixture.changesBetween?.[`${before}..${after}`];
+      return listed
+        ? answered(
+            listed.map((change) => ({
+              ...change,
+              path: toPosixPath(change.path),
+              ...(change.oldPath ? { oldPath: toPosixPath(change.oldPath) } : {}),
+            })),
+          )
+        : GIT_FAILED;
     },
     async changedFilesSince() {
       return fixture.changedFiles ? answered(new Set(fixture.changedFiles.map(toPosixPath))) : GIT_FAILED;
     },
     async dirtyFiles() {
-      return fixture.dirtyFiles ? fixture.dirtyFiles.map(toPosixPath) : null;
+      return fixture.dirtyFiles ? answered(fixture.dirtyFiles.map(toPosixPath)) : GIT_FAILED;
     },
     async renamedFilesSince() {
-      return fixture.renames ? new Map(Object.entries(fixture.renames)) : null;
+      return fixture.renames ? answered(new Map(Object.entries(fixture.renames))) : GIT_FAILED;
     },
     async showFileAtSha(_cwd, sha, path) {
-      return fixture.filesAtSha?.[`${sha}:${toPosixPath(path)}`] ?? null;
+      const key = `${sha}:${toPosixPath(path)}`;
+      return fixture.filesAtSha && Object.hasOwn(fixture.filesAtSha, key)
+        ? answered(fixture.filesAtSha[key])
+        : GIT_FAILED;
     },
     async listFiles(_cwd, opts) {
-      if (!fixture.files) return null;
-      return opts?.untracked
-        ? [...fixture.files, ...(fixture.untrackedFiles ?? [])].map(toPosixPath)
-        : fixture.files.map(toPosixPath);
+      if (!fixture.files) return GIT_FAILED;
+      return answered(
+        opts?.untracked
+          ? [...fixture.files, ...(fixture.untrackedFiles ?? [])].map(toPosixPath)
+          : fixture.files.map(toPosixPath),
+      );
     },
     async listFilesWithShas() {
       if (!fixture.fileShas) return null;
@@ -516,17 +575,17 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
 
     async currentBranch() {
-      if (!topology) return null;
-      if (topology.branch !== undefined || !graph) return topology.branch ?? trunkName;
+      if (!topology) return GIT_FAILED;
+      if (topology.branch !== undefined || !graph) return answered(topology.branch ?? trunkName);
       // The branch whose tip HEAD sits at, the trunk first; else detached.
       const head = graph.head();
       const all = graph.refs();
-      if (head && all.get(flatTrunkRef) === head) return trunkName;
+      if (head && all.get(flatTrunkRef) === head) return answered(trunkName);
       const local = [...all]
         .filter(([ref, sha]) => ref.startsWith("refs/heads/") && sha === head)
         .map(([ref]) => ref.slice("refs/heads/".length))
         .sort();
-      return local[0] ?? "HEAD";
+      return answered(local[0] ?? "HEAD");
     },
 
     async localBranchExists(_cwd, branch) {
@@ -560,6 +619,7 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return answered(bound([...fixture.trunkHistory]));
     },
 
+    trunkRemote,
     async trackingRef(_cwd, trunk) {
       return trackingRefOf(trunk);
     },
