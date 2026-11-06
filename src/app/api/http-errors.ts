@@ -158,22 +158,16 @@ export function etagJson(req: Request, body: string): Response {
 }
 
 /**
- * Parse a JSON request body, or throw a 400. `T` is unchecked: a route that
- * names one still validates every field it reads, which {@link parseBody}
- * does in one step.
+ * A JSON request body checked against `schema`, the one way a route reads
+ * one: a body that is not JSON is a 400 "Invalid JSON body", one the schema
+ * rejects a 400 naming each issue.
  */
-export async function parseJson<T = unknown>(req: Request): Promise<T> {
+export async function parseBody<S extends z.ZodType>(req: Request, schema: S): Promise<z.output<S>> {
+  let raw: unknown;
   try {
-    return (await req.json()) as T;
+    raw = await req.json();
   } catch {
     throw new HttpError(400, "Invalid JSON body");
   }
-}
-
-/**
- * A JSON request body checked against `schema`: a body that is not JSON is a
- * 400 "Invalid JSON body", one the schema rejects a 400 naming each issue.
- */
-export async function parseBody<S extends z.ZodType>(req: Request, schema: S): Promise<z.output<S>> {
-  return schema.parse(await parseJson(req));
+  return schema.parse(raw);
 }

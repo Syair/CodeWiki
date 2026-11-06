@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Agent } from "@/lib/agents/agent";
+import { OperationError } from "@/lib/outcome";
 import type { GitPort } from "@/lib/git";
 import { surveyPath } from "@/lib/wiki/store/layout";
 import { buildCoverageGraph } from "@/lib/wiki/coverage/coverage";
@@ -42,6 +43,8 @@ async function surveyContext(wikiDir: string): Promise<string> {
 /**
  * Build a read-only Refresh Areas proposal. The import graph draws every
  * boundary; the Agent is invoked only when a genuinely new Area needs a name.
+ * A proposal that cannot be named (no Agent given, or its answer unusable)
+ * is a `conflict` refusal; anything else thrown is a fault, not the caller's.
  */
 export async function previewAreaRefresh(input: {
   target: WikiTarget;
@@ -56,7 +59,7 @@ export async function previewAreaRefresh(input: {
 
   if (plan.newAreas.length > 0) {
     if (!input.agent) {
-      throw new Error("An Agent is required to name new Areas");
+      throw new OperationError("conflict", "An Agent is required to name new Areas");
     }
     const named = await nameAreas({
       areas: plan.newAreas.map((area, id) => ({ id, files: area.files })),
@@ -64,11 +67,11 @@ export async function previewAreaRefresh(input: {
       agent: input.agent,
       cwd: input.target.cwd,
     });
-    if (!named.ok) throw new Error(named.error);
+    if (!named.ok) throw new OperationError("conflict", named.error);
     const namesById = new Map(named.names.map((name) => [name.id, name]));
     namedNewAreas = plan.newAreas.map((area, id) => {
       const name = namesById.get(id);
-      if (!name) throw new Error(`Agent did not name ${area.key}`);
+      if (!name) throw new OperationError("conflict", `Agent did not name ${area.key}`);
       return {
         key: area.key,
         title: name.title,
