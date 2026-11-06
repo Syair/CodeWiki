@@ -4841,6 +4841,7 @@
         "src/app/api/find-related/route.ts",
         "src/lib/wiki/find-related.ts",
         "src/lib/wiki/title-match.ts",
+        "src/lib/wiki/text-match.ts",
         "src/lib/wiki/page-url.ts",
         "src/lib/wiki/target.ts",
         "src/lib/wiki/routing-map.ts",
@@ -5479,18 +5480,18 @@
         "src/lib/wiki/component-vocabulary.ts"
       ],
       "symbols": [
+        "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached",
         "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
+        "src/app/(app)/wiki/[slug]/render.tsx#compilePage",
         "src/components/mdx/Heading.tsx#H2",
         "src/components/mdx/Heading.tsx#textOf",
         "src/components/mdx/index.ts#MDX_COMPONENTS",
         "src/components/wiki/reader-shell.tsx#ReaderShell",
-        "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached",
         "src/lib/wiki/compile-core.tsx#compilePageWithComponents",
         "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES",
         "src/lib/wiki/heading-anchor.ts#headingSlug",
         "src/lib/wiki/heading-anchor.ts#plainHeadingText",
-        "src/lib/wiki/read.ts#extractH2Headings",
-        "src/app/(app)/wiki/[slug]/render.tsx#compilePage"
+        "src/lib/wiki/read.ts#extractH2Headings"
       ],
       "files": [],
       "lines": [],
@@ -6990,11 +6991,11 @@
       ],
       "symbols": [],
       "files": [
-        "src/app/(app)/wiki/[slug]/page.tsx",
-        "src/app/api/generate/page/route.ts",
         "src/app/(app)/wiki/[slug]/compile-cache.ts",
-        "src/lib/wiki/compile-core.tsx",
-        "src/app/(app)/wiki/[slug]/render.tsx"
+        "src/app/(app)/wiki/[slug]/page.tsx",
+        "src/app/(app)/wiki/[slug]/render.tsx",
+        "src/app/api/generate/page/route.ts",
+        "src/lib/wiki/compile-core.tsx"
       ],
       "lines": [],
       "capabilities": []
@@ -7985,10 +7986,11 @@
         "src/lib/wiki/title-rule.ts"
       ],
       "symbols": [
-        "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
-        "src/components/mdx/index.ts#MDX_COMPONENTS",
         "src/app/(app)/wiki/[slug]/compile-cache.ts#_clearCompileCache",
         "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached",
+        "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
+        "src/app/(app)/wiki/[slug]/render.tsx#compilePage",
+        "src/components/mdx/index.ts#MDX_COMPONENTS",
         "src/lib/wiki/compile-core.tsx#compilePageWithComponents",
         "src/lib/wiki/compile-core.tsx#rejectBareMdxExpressions",
         "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES",
@@ -7997,7 +7999,6 @@
         "src/lib/wiki/format-health.ts#salvageIdentity",
         "src/lib/wiki/generate-page.ts#generatePage",
         "src/lib/wiki/read.ts#readPage",
-        "src/app/(app)/wiki/[slug]/render.tsx#compilePage",
         "src/lib/wiki/save-page.ts#savePage",
         "src/lib/wiki/schema.ts#ALLOWED_JSX_TAGS",
         "src/lib/wiki/schema.ts#FrontmatterSchema",
@@ -8657,13 +8658,13 @@
         "src/app/page.tsx"
       ],
       "symbols": [
+        "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached",
         "src/app/(app)/wiki/[slug]/loading.tsx#PageLoading",
         "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
         "src/app/not-found.tsx#NotFound",
         "src/app/page.tsx#Home",
         "src/components/wiki/reader-shell.tsx#ReaderShell",
-        "src/lib/drift/check.ts#checkPageDrift",
-        "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached"
+        "src/lib/drift/check.ts#checkPageDrift"
       ],
       "files": [],
       "lines": [],
@@ -14750,6 +14751,12 @@
       "01KXKNZBMNNMFZ63STM3RQ189V",
       "01KYP814H849TDHKDYT6KS2RZK"
     ],
+    "src/app/(app)/wiki/[slug]/compile-cache.ts": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01M06QZPTZBSRD0BNMAJ9FS7PH",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01M07377J65QPQX4GZAB5V55QT"
+    ],
     "src/app/(app)/wiki/[slug]/error.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01KYP814H849TDHKDYT6KS2RZK"
@@ -14769,6 +14776,11 @@
       "01KY541EPBQXTEFPWR5PKE9QN9",
       "01M0RVYP73QWQ8T770ZEESBN3H",
       "01KYP814H849TDHKDYT6KS2RZK"
+    ],
+    "src/app/(app)/wiki/[slug]/render.tsx": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01M06QZPTZBSRD0BNMAJ9FS7PH",
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/app/(app)/wiki/ask/page.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025"
@@ -16084,12 +16096,6 @@
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01M0K6MN6WTYMWQAKQ4YSVMY3H"
     ],
-    "src/app/(app)/wiki/[slug]/compile-cache.ts": [
-      "01KYY8DGA3R40458NFMCBX41B5",
-      "01M06QZPTZBSRD0BNMAJ9FS7PH",
-      "01KXKQG9NYZMYFR8BXY97PVZBV",
-      "01M07377J65QPQX4GZAB5V55QT"
-    ],
     "src/lib/wiki/compile-core.tsx": [
       "01KYY8DGA3R40458NFMCBX41B5",
       "01M06QZPTZBSRD0BNMAJ9FS7PH",
@@ -16693,11 +16699,6 @@
       "01KY2T24Z5Z8R30J8JFJWNG85R",
       "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
-    "src/app/(app)/wiki/[slug]/render.tsx": [
-      "01KYY8DGA3R40458NFMCBX41B5",
-      "01M06QZPTZBSRD0BNMAJ9FS7PH",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
     "src/lib/wiki/renderability.test.ts": [
       "01M073ZJM4X7E4EY41V17YHE1Y"
     ],
@@ -16859,6 +16860,9 @@
     "src/lib/wiki/text-fold.ts": [
       "01M0RW0Y682TDS5V4ZX965STVX"
     ],
+    "src/lib/wiki/text-match.ts": [
+      "01KY2SYWS3HW2X7M9QV876EN4N"
+    ],
     "src/lib/wiki/title-match.ts": [
       "01KY2SYWS3HW2X7M9QV876EN4N",
       "01KWBCZBANEXPN4CHEKSN0NXC0"
@@ -17007,6 +17011,14 @@
       "01KXKNZBMNNMFZ63STM3RQ189V",
       "01KYP814H849TDHKDYT6KS2RZK"
     ],
+    "src/app/(app)/wiki/[slug]/compile-cache.ts#_clearCompileCache": [
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
+    ],
+    "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01M07377J65QPQX4GZAB5V55QT"
+    ],
     "src/app/(app)/wiki/[slug]/error.tsx#WikiPageError": [
       "01KYP814H849TDHKDYT6KS2RZK"
     ],
@@ -17021,6 +17033,10 @@
       "01M07377J65QPQX4GZAB5V55QT",
       "01KY541EPBQXTEFPWR5PKE9QN9",
       "01KYP814H849TDHKDYT6KS2RZK"
+    ],
+    "src/app/(app)/wiki/[slug]/render.tsx#compilePage": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/app/(app)/wiki/consolidate/page.tsx#ConsolidatePage": [
       "01KY3ZVYEA97ZTMSGQ36ZS0S32"
@@ -18995,14 +19011,6 @@
     "src/lib/wiki/commit.ts#reportForestViolations": [
       "01M0K7H1XXC9460MA1B56JR2BK"
     ],
-    "src/app/(app)/wiki/[slug]/compile-cache.ts#_clearCompileCache": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached": [
-      "01KYY8DGA3R40458NFMCBX41B5",
-      "01KXKQG9NYZMYFR8BXY97PVZBV",
-      "01M07377J65QPQX4GZAB5V55QT"
-    ],
     "src/lib/wiki/compile-core.tsx#compilePageWithComponents": [
       "01KYY8DGA3R40458NFMCBX41B5",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
@@ -20512,10 +20520,6 @@
     ],
     "src/lib/wiki/relevance.ts#sharedUnitsOf": [
       "01KXMS913A8YAN2CTSFSYTM17V"
-    ],
-    "src/app/(app)/wiki/[slug]/render.tsx#compilePage": [
-      "01KYY8DGA3R40458NFMCBX41B5",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/lib/wiki/renderability.ts#PageRenderabilityCheck": [
       "01M074G3PESJT52G9RM0RY5YD9"
