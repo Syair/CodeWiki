@@ -1,30 +1,18 @@
-import { NextResponse } from "next/server";
+import { z } from "zod";
 import {
   cancelCategorizeRun,
   getCategorizeRun,
   startCategorizeRun,
-} from "@/lib/wiki/categorize-run-store";
-import {
-  handle,
-  HttpError,
-  parseJson,
-  requireAgent,
-  requireProjectTarget,
-} from "@/app/api/http";
+} from "@/lib/wiki/categories/categorize-run-store";
+import { AgentSelectionFields } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
+import { runRoute } from "@/app/api/run-route";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Body = {
-  agentId: string;
-  model?: string;
-  effort?: string;
-  /** Target codebase. Must name a registered project when supplied. */
-  cwd?: string;
-};
-
 /**
- * POST /api/categorize
+ * /api/categorize
  *
  * Starts `runCategorization` — the same operation `pnpm categorize` runs,
  * including its git precondition and the role migration that has to precede
@@ -32,50 +20,20 @@ type Body = {
  * operation writes Pages and the derived Routing map directly to the selected
  * project's wiki; git remains the undo.
  *
- * The run outlives this request, so navigating away no longer discards it: the
- * control polls GET below and reattaches. The old synchronous response is gone
- * because there was nowhere to put a result the caller might never collect.
+ * The run outlives the request, so navigating away does not discard it: the
+ * control polls GET and reattaches. DELETE cancels the Agent rollup; the
+ * apply phase takes no signal, so it either stops the run before it writes or
+ * lets a started write finish.
  */
-export async function POST(req: Request) {
-  return handle(async () => {
-    const body = await parseJson<Body>(req);
-    if (!body.agentId || typeof body.agentId !== "string") {
-      throw new HttpError(400, "Missing agentId");
-    }
-
-    const agent = await requireAgent(body.agentId, body.model, body.effort);
-    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
-
+export const { POST, GET, DELETE } = runRoute({
+  run: { start: startCategorizeRun, get: getCategorizeRun, cancel: cancelCategorizeRun },
+  name: "A categorization run",
+  body: z.object(AgentSelectionFields),
+  input: async (body, target) => ({
+    cwd: target.cwd,
+    wikiDir: target.wikiDir,
+    agent: await requireProjectAgent(target, body),
     // Started by the person using the web app, for them (ADR-0059).
-    const started = startCategorizeRun({ cwd, wikiDir, agent, authority: "human" });
-    if (!started.ok) {
-      throw new HttpError(409, "A categorization run is already in progress");
-    }
-    return NextResponse.json(started.snapshot, { status: 202 });
-  });
-}
-
-/** Latest process-owned run for this project; survives navigation and reloads. */
-export async function GET(req: Request) {
-  return handle(async () => {
-    const url = new URL(req.url);
-    const { cwd } = await requireProjectTarget({
-      cwd: url.searchParams.get("cwd") ?? undefined,
-    });
-    return NextResponse.json({ run: getCategorizeRun(cwd) });
-  });
-}
-
-/**
- * Cancels the Agent rollup. The apply phase takes no signal, so this either
- * stops the run before it writes or lets a started write finish.
- */
-export async function DELETE(req: Request) {
-  return handle(async () => {
-    const url = new URL(req.url);
-    const { cwd } = await requireProjectTarget({
-      cwd: url.searchParams.get("cwd") ?? undefined,
-    });
-    return NextResponse.json({ run: cancelCategorizeRun(cwd) });
-  });
-}
+    authority: "human" as const,
+  }),
+});

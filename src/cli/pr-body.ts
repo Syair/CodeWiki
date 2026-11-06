@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-summary";
+import { formatCount } from "@/lib/format";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { boundedList, SweepReportSchema, type SweepReport } from "./sweep-schema";
@@ -69,7 +71,6 @@ export async function readSweepRecord(path: string, cwd: string): Promise<SweepR
   return parsed.data;
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** One table cell: no pipes or line breaks to end the row early. */
 function cell(text: string): string {
@@ -92,10 +93,10 @@ export function renderPrBody(report: SweepReport): string {
     const updated = run.pages.filter((page) => page.status === "updated").length;
     const agent = [run.agent.model, run.agent.effort].filter(Boolean).join(", ");
     lines.push(
-      `Refreshed **${updated} of ${plural(run.pages.length, "Page")}** with ` +
+      `Refreshed **${updated} of ${formatCount(run.pages.length, "Page")}** with ` +
         `\`${run.agent.id}\`${agent ? ` (${agent})` : ""}` +
         (run.anchor
-          ? ` at Run anchor \`${run.anchor.ref}@${run.anchor.sha.slice(0, 12)}\`.`
+          ? ` at Run anchor \`${run.anchor.ref}@${run.anchor.sha.slice(0, LABEL_SHA_LENGTH)}\`.`
           : "; the run was refused before it resolved a Run anchor."),
       "",
     );
@@ -108,7 +109,7 @@ export function renderPrBody(report: SweepReport): string {
   for (const fact of basis.facts) lines.push(`- ${fact}`);
   if (run) {
     lines.push(
-      `- ${plural(run.metrics.agentCalls, "Agent call")} · ` +
+      `- ${formatCount(run.metrics.agentCalls, "Agent call")} · ` +
         `${run.metrics.inputTokens} input / ${run.metrics.outputTokens} output tokens · ` +
         `${Math.round(run.metrics.elapsedMs / 1000)} s`,
     );
@@ -121,12 +122,12 @@ export function renderPrBody(report: SweepReport): string {
   lines.push(
     "### Before the run",
     "",
-    `- ${summary.needAttention} of ${plural(summary.citingPages, "citing Page")} needed attention` +
+    `- ${summary.needAttention} of ${formatCount(summary.citingPages, "citing Page")} needed attention` +
       (actions ? ` (${actions})` : ""),
     summary.lag.known > 0
       ? `- Lag p50 ${summary.lag.p50} · p90 ${summary.lag.p90} · max ${summary.lag.max?.commits ?? 0} commits` +
           ` · ${summary.lag.unknown} unknown`
-      : `- Lag unknown for ${plural(summary.lag.unknown, "Page")}`,
+      : `- Lag unknown for ${formatCount(summary.lag.unknown, "Page")}`,
     "",
   );
 
@@ -155,12 +156,12 @@ export function renderPrBody(report: SweepReport): string {
   // The review list exists only in this record (ADR-0068), and on the PR path
   // the record is a file no one opens, so the body is where a person meets it.
   if (impact) {
-    const short = (sha: string) => sha.slice(0, 12);
+    const short = (sha: string) => sha.slice(0, LABEL_SHA_LENGTH);
     lines.push(
       "### Impact plan",
       "",
       `- Scoped to \`${short(impact.revision.before)}..${short(impact.revision.after)}\` ` +
-        `(${plural(impact.changed.files, "changed file")}, plan \`${short(impact.planId)}\`): ` +
+        `(${formatCount(impact.changed.files, "changed file")}, plan \`${short(impact.planId)}\`): ` +
         `${impact.selected.length} to refresh, ${impact.review.length} to review, ${impact.excluded.length} excluded`,
     );
     if (!impact.since.ancestor) {
@@ -178,7 +179,7 @@ export function renderPrBody(report: SweepReport): string {
   if (run?.pages.some((page) => page.status === "updated")) {
     lines.push(
       "- [ ] Each refreshed Page's edits match the code" +
-        (run.anchor ? ` at \`${run.anchor.ref}@${run.anchor.sha.slice(0, 12)}\`` : ""),
+        (run.anchor ? ` at \`${run.anchor.ref}@${run.anchor.sha.slice(0, LABEL_SHA_LENGTH)}\`` : ""),
     );
   }
   for (const page of run?.pages ?? []) {
@@ -200,7 +201,7 @@ export function renderPrBody(report: SweepReport): string {
         `- [ ] \`${page.slug}\`: reached only through an import (confidence ${Number(page.confidence.toFixed(2))}); ` +
         `if it still holds, run \`codewiki revalidate ${page.slug}\` from a terminal, ` +
         `otherwise regenerate it from /wiki/${page.slug}`,
-      (n) => `- [ ] And ${plural(n, "more Page")} to review, listed in the sweep record (\`impact.review\`)`,
+      (n) => `- [ ] And ${formatCount(n, "more Page")} to review, listed in the sweep record (\`impact.review\`)`,
     ),
   );
   lines.push("- [ ] `codewiki index --check` passes", "");

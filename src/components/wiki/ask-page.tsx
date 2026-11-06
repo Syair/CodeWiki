@@ -16,7 +16,7 @@ import {
   SendHorizontal,
   Trash2,
 } from "lucide-react";
-import type { AskPageRef } from "@/lib/wiki/ask";
+import type { AskPageRef } from "@/lib/wiki/ask/ask";
 import {
   clearAskConversation,
   submitAskQuestion,
@@ -24,6 +24,7 @@ import {
 } from "./ask-store";
 import { AskExchangeView } from "./ask-turns";
 import { useAgents } from "./use-agents";
+import { AgentModelBadge } from "./agent-model-control";
 
 /** Every Page the conversation has landed on, with how often. */
 function citedPages(
@@ -46,7 +47,7 @@ export function AskPage() {
   const [question, setQuestion] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
-  const { agentId, model, effort } = useAgents({ profile: "ask" });
+  const { agents, selection, canRun } = useAgents({ profile: "ask" });
   const rail = useMemo(() => citedPages(exchanges), [exchanges]);
 
   useEffect(() => {
@@ -65,7 +66,7 @@ export function AskPage() {
     const asked = question.trim();
     if (!asked || pending) return;
     setQuestion("");
-    const outcome = await submitAskQuestion({ question: asked, agentId, model, effort });
+    const outcome = await submitAskQuestion({ question: asked, agent: selection });
     if (!outcome.ok) setQuestion(outcome.question);
   };
 
@@ -89,11 +90,13 @@ export function AskPage() {
         </Link>
         <MessageCircleQuestion className="size-4 shrink-0 text-muted-foreground" />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">Ask</h1>
-        {agentId && (
-          <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
-            {agentId}
-            {model ? ` · ${model}` : ""}
-          </span>
+        {canRun && (
+          <AgentModelBadge
+            agents={agents}
+            selection={selection}
+            framed={false}
+            className="hidden sm:inline-flex"
+          />
         )}
       </header>
 

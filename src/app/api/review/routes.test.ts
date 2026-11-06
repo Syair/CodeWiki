@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createFakeAgent, type Agent } from "@/lib/agents/agent";
+import type { Agent } from "@/lib/agents/agent";
+import { createFakeAgent } from "@/test/agents";
 import { _closeAllReviewSessions } from "@/lib/review/session";
 import { removeRepos, sessionRepo, SLOW } from "@/lib/review/test-repo";
 import type { ReviewAnswer, ReviewDiffWire, ReviewExplanation, ReviewPayload, ReviewRefs, ReviewSourceWire, ReviewWikiWire } from "@/lib/review/wire";
@@ -12,11 +13,11 @@ import type { ReviewAnswer, ReviewDiffWire, ReviewExplanation, ReviewPayload, Re
 // detection; neither is under test, so both point at this file's fixtures.
 let projectRoot = "";
 let agent: Agent = createFakeAgent({ respond: "{}" });
-vi.mock("@/app/api/http", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/app/api/http")>()),
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireProjectTarget: async () => ({ cwd: projectRoot, wikiDir: join(projectRoot, ".codewiki"), project: { cwd: projectRoot } }),
-  requireAgent: async () => agent,
 }));
+vi.mock("@/lib/wiki/operations/project-agent", () => ({ requireProjectAgent: async () => agent }));
 
 const review = await import("./route");
 const refs = await import("./refs/route");

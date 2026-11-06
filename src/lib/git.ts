@@ -17,12 +17,12 @@
  *     on git 2.45 and later a partial clone's missing object is an error
  *     rather than a network read. Older git ignores the variable, which is why
  *     callers gate historical reads on the clone's filter and version as well;
- *   - a failure reads one of two ways. The long-standing calls degrade to
+ *   - a failure reads one of two ways. A few long-standing calls degrade to
  *     `null` on any git failure (not a repo, unknown sha, timeout), and
- *     callers map `null` to their own domain default. The placement primitives
- *     answer a {@link GitAnswer} instead, because a walk that ran out of time
- *     and one git refused lead to different verdicts: a repository too large
- *     to answer in bounds must never read as "absent";
+ *     callers map `null` to their own domain default. Every other call
+ *     answers a {@link GitAnswer}, because a walk that ran out of time and one
+ *     git refused lead to different verdicts, and neither is an empty answer:
+ *     a repository too large to answer in bounds must never read as "absent";
  *   - a hung git (network FS, lock contention) must never pin a request:
  *     every call carries a timeout;
  *   - args pass as discrete argv elements (`execFile`, no shell), so shas and
@@ -31,12 +31,20 @@
  *     is shape-checked here before it can become argv (see {@link isSha}), and
  *     the placement primitives take only full shas git itself printed
  *     ({@link isFullSha});
- *   - returned paths are repo-relative posix, matching how frontmatter
- *     References and the routing map store them.
+ *   - one path vocabulary: every path the port takes or answers is relative
+ *     to `cwd`, the source root, in posix spelling, which is how `ls-files`
+ *     prints paths and how frontmatter References and the routing map store
+ *     them. Diffs and the Lag walk run under `--relative` and blob reads name
+ *     `<sha>:./<path>`, so a source root below the repository's top level (a
+ *     monorepo's package) compares like with like, and what lies outside it
+ *     is not listed. A caller that needs the whole work tree asks at its top
+ *     level ({@link GitPort.showToplevel}), and a caller that memoizes an
+ *     answer per clone keys it on `cwd` as well.
  */
 
 import { execFile as execFileCb } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readEnvInt } from "@/lib/util/fail-closed-env";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, win32 } from "node:path";
@@ -50,13 +58,14 @@ import {
   isBranchName,
   isFullRefname,
   isFullSha,
+  isRevisionName,
   isSha,
   pinsAreFull,
   recordsTrackedFetch,
   refsDigestOf,
   REMOTE_PATTERN,
   resolveTrackingRef,
-  SHA_PATTERN,
+  trunkRemoteFromEnv,
   shallowKeyOf,
   unanswered,
   type GitAnswer,
@@ -67,13 +76,17 @@ import {
 
 /** The shared vocabulary is this module's public surface too — see {@link ./git-internal}. */
 export {
+  FULL_SHA_PATTERN,
+  gitCauseText,
   isBranchName,
   isFullSha,
+  isRevisionName,
+  isSha,
+  STORED_SHA_PATTERN,
   TRUNK_REMOTE_ENV,
   type GitAnswer,
   type GitCause,
   type GitRun,
-  type TrackingRefResolution,
 } from "./git-internal";
 
 const execFile = promisify(execFileCb);
@@ -99,10 +112,10 @@ const HISTORY_TIMEOUT_MS = 120_000;
  * the default.
  */
 export function historyTimeoutMs(): number {
-  const raw = process.env[GIT_HISTORY_TIMEOUT_ENV]?.trim();
-  if (!raw || !/^\d+$/.test(raw)) return HISTORY_TIMEOUT_MS;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= 1_000 ? value : HISTORY_TIMEOUT_MS;
+  return readEnvInt(GIT_HISTORY_TIMEOUT_ENV, process.env[GIT_HISTORY_TIMEOUT_ENV], {
+    fallback: HISTORY_TIMEOUT_MS,
+    min: 1_000,
+  });
 }
 
 /** {@link runGit} under {@link historyTimeoutMs}. */
@@ -157,6 +170,7 @@ export async function runGit(
       timeout: opts.timeoutMs ?? TIMEOUT_MS,
       maxBuffer: opts.maxBuffer ?? MAX_BUFFER,
       env: spawnEnv(),
+      windowsHide: true,
     });
     return { ok: true, stdout };
   } catch (err) {
@@ -196,7 +210,7 @@ function splitLines(stdout: string): string[] {
 
 export type GitVersion = { major: number; minor: number; patch: number; text: string };
 
-export type GitVersionFloor = readonly [major: number, minor: number, patch: number];
+type GitVersionFloor = readonly [major: number, minor: number, patch: number];
 
 /**
  * The oldest git whose `log` takes `--diff-merges=first-parent`, which every
@@ -276,18 +290,11 @@ export function _resetGitVersionMemoForTests(): void {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Tracking ref                                                              */
-/* ------------------------------------------------------------------------- */
-
-
-
-
-/* ------------------------------------------------------------------------- */
 /* Clone facts and first-parent lines                                        */
 /* ------------------------------------------------------------------------- */
 
 /** What one `rev-parse` says about a clone, plus the digest its memos key on. */
-export type RepoFacts = {
+type RepoFacts = {
   /** The absolute git common dir: the one `.git` every worktree shares. */
   commonDir: string;
   /** The work tree's top level, exactly as git prints it (forward slashes on Windows). */
@@ -353,7 +360,7 @@ async function readRepoFacts(cwd: string): Promise<GitAnswer<RepoFacts>> {
 }
 
 /** Where a value sits on one first-parent line. */
-export type LineLookup =
+type LineLookup =
   | { kind: "member"; full: string; index: number }
   | { kind: "non-member" }
   | { kind: "ambiguous" };
@@ -389,7 +396,7 @@ export function indexFirstParentLine(commits: readonly string[]): FirstParentLin
     commits,
     lookup(value) {
       const needle = value.trim().toLowerCase();
-      if (!SHA_PATTERN.test(needle)) return { kind: "non-member" };
+      if (!isSha(needle)) return { kind: "non-member" };
       const exact = position.get(needle);
       if (exact !== undefined) return { kind: "member", full: needle, index: exact };
       sorted ??= [...position.keys()].sort();
@@ -482,8 +489,12 @@ function promisorFilters(entries: Array<[string, string | null]>): string[] {
 /* ------------------------------------------------------------------------- */
 
 export interface GitPort {
-  /** Short HEAD sha; null when `cwd` has no usable git repo. */
-  headSha(cwd: string): Promise<string | null>;
+  /**
+   * Short HEAD sha. Unanswered when `cwd` is in no repository git will open,
+   * HEAD is unborn, or git did not answer in time: a refusal that reads
+   * "no HEAD commit" must not be what a timeout says.
+   */
+  headSha(cwd: string): Promise<GitAnswer<string>>;
   /**
    * HEAD's full sha (`rev-parse --verify HEAD`): the commit a read places
    * evidence against. An unborn HEAD fails like any other git failure.
@@ -560,16 +571,39 @@ export interface GitPort {
   /**
    * A digest of every ref and the sha it names (`for-each-ref`), so a cache
    * whose rows depended on {@link reachableCommits} can tell, for one cheap
-   * spawn, whether any ref has moved since. Reflog entries are not in it; the
-   * sweep cache stamps the HEAD reflogs itself, with fs.
+   * spawn, whether any ref has moved since. Reflog entries are not in it:
+   * {@link headReflogsStamp} covers the HEAD reflogs.
    */
   refsDigest(cwd: string): Promise<GitAnswer<string>>;
+  /**
+   * The size and mtime of the HEAD reflog of the main worktree and of each
+   * linked one, under the clone's `commonDir` (from {@link repoFacts}). Every
+   * move of a HEAD appends to its reflog, so a checkout that leaves a commit
+   * named only there moves this stamp while no ref moves. A missing log (none
+   * written yet, or the reftable backend, which keeps reflogs in its tables)
+   * stamps as absent: the check is inert there, never wrong. Read from disk,
+   * no spawn, so it never fails.
+   */
+  headReflogsStamp(commonDir: string): Promise<string>;
   /** The git binary's version, read once per process; null when unreadable. */
   gitVersion(): Promise<GitVersion | null>;
   /**
-   * Repo-relative posix paths changed between `sha` and the working tree
-   * (committed + staged + unstaged all count). Unanswered when git refused
-   * the baseline or ran out of time, which Drift words apart (design P7).
+   * The commit a revision name (`origin/main`, `HEAD~3`, a sha) names, as a
+   * full sha; null when it names none in this repository. Unanswered when
+   * git could not say, or the name is shaped like an option
+   * ({@link isRevisionName}).
+   */
+  resolveCommit(cwd: string, revision: string): Promise<GitAnswer<string | null>>;
+  /**
+   * Every file that differs between two commits, with renames paired
+   * (`--name-status -M`). Rename detection compares blob contents, and a
+   * clone missing a blob fails rather than fetching it (ADR-0059).
+   */
+  changesBetween(cwd: string, before: string, after: string): Promise<GitAnswer<FileChange[]>>;
+  /**
+   * Paths changed between `sha` and the working tree (committed + staged +
+   * unstaged all count). Unanswered when git refused the baseline or ran out
+   * of time, which Drift words apart (design P7).
    *
    * `--no-renames`: rename detection compares blob contents, which a blobless
    * clone would have to fetch, and a rename then lists its old path as well
@@ -578,8 +612,9 @@ export interface GitPort {
    */
   changedFilesSince(cwd: string, sha: string): Promise<GitAnswer<Set<string>>>;
   /**
-   * Repo-relative posix paths dirty against HEAD (staged + unstaged, the
-   * "what did I just touch" set for drift repair); null on any git failure.
+   * Paths dirty against HEAD (staged + unstaged, the "what did I just touch"
+   * set for drift repair). Asked at the top level, this is the whole work
+   * tree's.
    *
    * `--no-renames`, as {@link changedFilesSince}: git's default rename
    * detection prints a staged rename as its new path alone, which hides the
@@ -588,33 +623,31 @@ export interface GitPort {
    * dir would vanish from the Revalidation's clean check once that check
    * leaves the wiki's own paths out (ADR-0039, `verified_source_clean`). Both
    * sides are listed, whatever the user's `diff.renames`.
-   *
-   * Paths are against the repository's top level, from wherever `cwd` sits
-   * in it. With `relative`, git's `--relative` instead lists only the paths
-   * below `cwd`, against `cwd`: the vocabulary `ls-files` ({@link listFiles})
-   * and every cited path share, so a source root below the top level
-   * compares like with like (ADR-0059, clean cited paths).
    */
-  dirtyFiles(cwd: string, opts?: { relative?: boolean }): Promise<string[] | null>;
+  dirtyFiles(cwd: string): Promise<GitAnswer<string[]>>;
   /**
-   * old-path → new-path renames between `sha` and the working tree; null on
-   * failure. Rename detection reads historical blobs, so callers pass only a
-   * placed sha (`placedSha`), and only where the clone may read blobs without
-   * a lazy fetch (`facts.history.blobs`).
+   * old-path → new-path renames between `sha` and the working tree. Rename
+   * detection reads historical blobs, so callers pass only a placed sha
+   * (`placedSha`), and only where the clone may read blobs without a lazy
+   * fetch (`facts.history.blobs`).
    */
-  renamedFilesSince(cwd: string, sha: string): Promise<Map<string, string> | null>;
+  renamedFilesSince(cwd: string, sha: string): Promise<GitAnswer<Map<string, string>>>;
   /**
-   * File contents as of `sha`; null when git can't produce them. A historical
-   * blob read: callers pass only a placed sha (`placedSha`), and only where
+   * File contents as of `sha`. Unanswered when git cannot produce them,
+   * including when `sha` holds no such file: git exits alike for that and for
+   * an object it lacks. A historical blob read: callers pass only a placed
+   * sha (`placedSha`) or one git itself printed, and only where
    * `facts.history.blobs` allows it.
    */
-  showFileAtSha(cwd: string, sha: string, path: string): Promise<string | null>;
+  showFileAtSha(cwd: string, sha: string, path: string): Promise<GitAnswer<string>>;
   /**
    * Repo file listing (posix): tracked files, plus untracked-but-not-ignored
    * ones when `untracked` is set. As `ls-files` prints them, only the files
-   * below `cwd`, relative to it. Null on failure.
+   * below `cwd`, relative to it. Unanswered when git could not list them,
+   * which is never an empty repository: a caller that reads it as one plans
+   * from a File universe it does not have.
    */
-  listFiles(cwd: string, opts?: { untracked?: boolean }): Promise<string[] | null>;
+  listFiles(cwd: string, opts?: { untracked?: boolean }): Promise<GitAnswer<string[]>>;
   /**
    * Tracked files with the content identity git can vouch for: path → blob
    * sha when the working tree is byte-identical to the indexed blob, null
@@ -626,11 +659,12 @@ export interface GitPort {
    */
   listFilesWithShas(cwd: string): Promise<Map<string, string | null> | null>;
   /**
-   * The checked-out branch name; the literal `"HEAD"` when detached, null on
-   * any git failure. Used to name the branch back to a caller whose write was
-   * refused for being off the **Trunk** (ADR-0040).
+   * The checked-out branch name; the literal `"HEAD"` when detached,
+   * unanswered when git could not say. Used to name the branch back to a
+   * caller whose write was refused for being off the **Trunk** (ADR-0040),
+   * which must not call a HEAD detached because git failed to name its branch.
    */
-  currentBranch(cwd: string): Promise<string | null>;
+  currentBranch(cwd: string): Promise<GitAnswer<string>>;
   /**
    * Whether `refs/heads/<branch>` resolves locally; unanswered when git could
    * not say. Trunk resolution tells the two apart: a branch it could not
@@ -678,6 +712,14 @@ export interface GitPort {
    * `unanswered` says which.
    */
   trackingRef(cwd: string, trunk: string): Promise<TrackingRefResolution>;
+  /**
+   * The remote this port measures the trunk against ahead of the upstream →
+   * origin order (ADR-0059), or undefined for that order. The system port
+   * reads `CODEWIKI_TRUNK_REMOTE` unless {@link createSystemGit} pinned one,
+   * so a caller with its own remote (the bench's private anchor) needs no
+   * process-wide variable.
+   */
+  trunkRemote(): string | undefined;
   /**
    * When this clone last fetched `trackingRef` (`<remote>/<branch>`), epoch
    * ms: the newest `FETCH_HEAD`, in the git common dir or any linked
@@ -789,9 +831,60 @@ export type TrunkCommit = {
   sha: string;
   /** Commit timestamp, epoch milliseconds. */
   committedAt: number;
-  /** Repo-relative posix paths this commit touched. */
+  /**
+   * Posix paths this commit touched below `cwd`, relative to it. A commit
+   * that touched nothing there is still listed, with none: it still holds its
+   * position in the order.
+   */
   files: string[];
 };
+
+/** One file two commits disagree about ({@link GitPort.changesBetween}). */
+export type FileChange = {
+  /** Git's status letter, named; a type change or anything rarer reads as `modified`. */
+  status: "added" | "deleted" | "modified" | "renamed" | "copied";
+  /** The file's path after the change. */
+  path: string;
+  /** For a rename or a copy, the path it came from. */
+  oldPath?: string;
+};
+
+const NAME_STATUS: Record<string, FileChange["status"]> = {
+  A: "added",
+  D: "deleted",
+  R: "renamed",
+  C: "copied",
+};
+
+/**
+ * A `diff --name-status -z` listing. The status and each path are separate
+ * NUL-terminated records: `M\0path\0` for one-path statuses, `R<score>\0old\0
+ * new\0` for renames and copies, so the stream is walked by status rather
+ * than by line.
+ */
+function parseNameStatus(stdout: string): FileChange[] {
+  const records = splitNul(stdout);
+  const changes: FileChange[] = [];
+  for (let i = 0; i < records.length; ) {
+    const code = records[i];
+    const twoPaths = /^[RC]\d*$/.test(code);
+    const first = records[i + 1];
+    const second = records[i + 2];
+    i += twoPaths ? 3 : 2;
+    if (twoPaths) {
+      if (first && second) {
+        changes.push({
+          status: NAME_STATUS[code[0]],
+          path: toPosixPath(second),
+          oldPath: toPosixPath(first),
+        });
+      }
+    } else if (first) {
+      changes.push({ status: NAME_STATUS[code[0]] ?? "modified", path: toPosixPath(first) });
+    }
+  }
+  return changes;
+}
 
 /**
  * Newline-separated paths. Only for output produced under
@@ -890,6 +983,17 @@ export function fetchHeadUrl(url: string): string {
 
 
 /**
+ * One per-worktree git file, for every worktree of a clone: the main
+ * worktree's at `<commonDir>/<rel>`, then each linked one's at
+ * `<commonDir>/worktrees/<id>/<rel>` in id order. The one reader of git's
+ * on-disk worktree layout.
+ */
+async function worktreeGitFiles(commonDir: string, rel: string): Promise<string[]> {
+  const linked = await readdir(join(commonDir, "worktrees")).catch(() => [] as string[]);
+  return [join(commonDir, rel), ...[...linked].sort().map((id) => join(commonDir, "worktrees", id, rel))];
+}
+
+/**
  * The newest FETCH_HEAD across a clone that records a fetch of the Tracking
  * ref ({@link recordsTrackedFetch}): the main checkout's in the common dir,
  * and each linked worktree's under `worktrees/<name>/`. Git writes the file
@@ -911,13 +1015,8 @@ async function newestTrackedFetch(
   commonDir: string,
   want: TrackedFetch,
 ): Promise<number | null> {
-  const linked = await readdir(join(commonDir, "worktrees")).catch(() => [] as string[]);
-  const candidates = [
-    join(commonDir, "FETCH_HEAD"),
-    ...linked.map((name) => join(commonDir, "worktrees", name, "FETCH_HEAD")),
-  ];
   const times = await Promise.all(
-    candidates.map(async (path) => {
+    (await worktreeGitFiles(commonDir, "FETCH_HEAD")).map(async (path) => {
       try {
         const [info, content] = await Promise.all([stat(path), readFile(path, "utf8")]);
         return info.isFile() && recordsTrackedFetch(content, want) ? info.mtimeMs : null;
@@ -995,11 +1094,13 @@ export function mainCheckoutOf(commonDir: string): string | null {
   return parent === trimmed || parent === "." ? null : parent;
 }
 
-/** The real adapter: spawns `git` in the target codebase. */
-export const systemGit: GitPort = {
+/** The real adapter's methods but the two that depend on its trunk remote. */
+const SYSTEM_GIT: Omit<GitPort, "trackingRef" | "trunkRemote"> = {
   async headSha(cwd) {
-    const out = await run(cwd, ["rev-parse", "--short", "HEAD"]);
-    return out?.trim() || null;
+    const result = await runGit(cwd, ["rev-parse", "--short", "HEAD"]);
+    if (!result.ok) return unanswered(result);
+    const sha = result.stdout.trim();
+    return sha ? answered(sha) : GIT_FAILED;
   },
 
   async headFullSha(cwd) {
@@ -1137,68 +1238,117 @@ export const systemGit: GitPort = {
     return answered(refsDigestOf(splitLines(result.stdout)));
   },
 
+  async headReflogsStamp(commonDir) {
+    const logs = await worktreeGitFiles(commonDir, join("logs", "HEAD"));
+    const stamps = await Promise.all(
+      logs.map(async (log) => {
+        try {
+          const s = await stat(log);
+          return `${log}\0${s.size}:${s.mtimeMs}`;
+        } catch {
+          return `${log}\0absent`;
+        }
+      }),
+    );
+    return stamps.join("\0");
+  },
+
   async gitVersion() {
     return readGitVersion();
   },
 
+  async resolveCommit(cwd, revision) {
+    if (!isRevisionName(revision)) return GIT_FAILED;
+    const result = await runGit(cwd, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--end-of-options",
+      `${revision}^{commit}`,
+    ]);
+    // `--verify --quiet` exits 1, silently, for a name that resolves to no
+    // commit; 128 (no repository) and a timeout are git failing.
+    if (!result.ok) {
+      return result.kind === "exit" && result.code === 1 ? answered(null) : unanswered(result);
+    }
+    const sha = result.stdout.trim().toLowerCase();
+    return isFullSha(sha) ? answered(sha) : GIT_FAILED;
+  },
+
+  async changesBetween(cwd, before, after) {
+    if (!isSha(before) || !isSha(after)) return GIT_FAILED;
+    const result = await runHistoryGit(cwd, [
+      "diff",
+      "--relative",
+      "--name-status",
+      "-z",
+      "-M",
+      before,
+      after,
+    ]);
+    if (!result.ok) return unanswered(result);
+    return answered(parseNameStatus(result.stdout));
+  },
+
   async changedFilesSince(cwd, sha) {
     if (!isSha(sha)) return GIT_FAILED;
-    const result = await runHistoryGit(cwd, ["diff", "--name-only", "-z", "--no-renames", sha]);
+    const result = await runHistoryGit(cwd, [
+      "diff",
+      "--relative",
+      "--name-only",
+      "-z",
+      "--no-renames",
+      sha,
+    ]);
     if (!result.ok) return unanswered(result);
     return answered(new Set(splitNul(result.stdout).map(toPosixPath)));
   },
 
-  async dirtyFiles(cwd, opts) {
-    const out = await run(cwd, [
+  async dirtyFiles(cwd) {
+    const result = await runGit(cwd, [
       "diff",
-      ...(opts?.relative ? ["--relative"] : []),
+      "--relative",
       "--name-only",
       "-z",
       "--no-renames",
       "HEAD",
     ]);
-    return out === null ? null : splitNul(out).map(toPosixPath);
+    if (!result.ok) return unanswered(result);
+    return answered(splitNul(result.stdout).map(toPosixPath));
   },
 
   async renamedFilesSince(cwd, sha) {
-    if (!isSha(sha)) return null;
-    const renamed = await runHistoryGit(cwd, [
+    if (!isSha(sha)) return GIT_FAILED;
+    const result = await runHistoryGit(cwd, [
       "diff",
+      "--relative",
       "--name-status",
       "-z",
       "--find-renames",
       sha,
     ]);
-    if (!renamed.ok) return null;
-    const out = renamed.stdout;
-    // Under `-z` the status and each path are separate NUL-terminated records:
-    // `M\0path\0` for one-path statuses, `R<score>\0old\0new\0` for renames
-    // (and `C` copies), so the stream is walked by status rather than by line.
-    const map = new Map<string, string>();
-    const records = splitNul(out);
-    for (let i = 0; i < records.length; ) {
-      const status = records[i];
-      const twoPaths = /^[RC]\d*$/.test(status);
-      if (/^R\d*$/.test(status) && records[i + 1] && records[i + 2]) {
-        map.set(toPosixPath(records[i + 1]), toPosixPath(records[i + 2]));
-      }
-      i += twoPaths ? 3 : 2;
+    if (!result.ok) return unanswered(result);
+    const renames = new Map<string, string>();
+    for (const change of parseNameStatus(result.stdout)) {
+      if (change.status === "renamed" && change.oldPath) renames.set(change.oldPath, change.path);
     }
-    return map;
+    return answered(renames);
   },
 
   async showFileAtSha(cwd, sha, path) {
-    if (!isSha(sha)) return null;
-    const blob = await runHistoryGit(cwd, ["show", `${sha}:${toPosixPath(path)}`]);
-    return blob.ok ? blob.stdout : null;
+    if (!isSha(sha)) return GIT_FAILED;
+    // `./` resolves the path from `cwd`, not from the top level.
+    const result = await runHistoryGit(cwd, ["show", `${sha}:./${toPosixPath(path)}`]);
+    return result.ok ? answered(result.stdout) : unanswered(result);
   },
 
   async listFiles(cwd, opts) {
     const args = opts?.untracked
       ? ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
       : ["ls-files", "-z"];
-    const out = await run(cwd, args);
-    return out === null ? null : splitNul(out).map(toPosixPath);
+    const result = await runGit(cwd, args);
+    if (!result.ok) return unanswered(result);
+    return answered(splitNul(result.stdout).map(toPosixPath));
   },
 
   async listFilesWithShas(cwd) {
@@ -1225,8 +1375,10 @@ export const systemGit: GitPort = {
   },
 
   async currentBranch(cwd) {
-    const out = await run(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
-    return out?.trim() || null;
+    const result = await runGit(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    if (!result.ok) return unanswered(result);
+    const branch = result.stdout.trim();
+    return branch ? answered(branch) : GIT_FAILED;
   },
 
   async localBranchExists(cwd, branch) {
@@ -1257,6 +1409,7 @@ export const systemGit: GitPort = {
       "--first-parent",
       "--diff-merges=first-parent",
       "--name-only",
+      "--relative",
       "--no-renames",
       "--format=%x00%H%x1f%ct",
       ...(opts.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),
@@ -1279,40 +1432,6 @@ export const systemGit: GitPort = {
       });
     }
     return answered(commits);
-  },
-
-  async trackingRef(cwd, trunk) {
-    return resolveTrackingRef(trunk, {
-      async upstream() {
-        // `%(upstream)` prints the configured ref even before its first fetch,
-        // and a local branch (`refs/heads/…`) when the upstream remote is `.`;
-        // only a remote-tracking ref is a Tracking ref, and `exists` checks
-        // the rest. A trunk with no local branch prints nothing and exits 0.
-        const result = await runGit(cwd, [
-          "for-each-ref",
-          "--format=%(upstream)",
-          `refs/heads/${trunk}`,
-        ]);
-        if (!result.ok) return unanswered(result);
-        const ref = result.stdout.trim();
-        return answered(
-          ref.startsWith("refs/remotes/") ? ref.slice("refs/remotes/".length) : null,
-        );
-      },
-      async exists(ref) {
-        // `--verify --quiet` exits 1, silently, for a ref that is not there;
-        // 128 (no repository, dubious ownership) and a timeout are git failing.
-        const result = await runGit(cwd, [
-          "rev-parse",
-          "--verify",
-          "--quiet",
-          `refs/remotes/${ref}`,
-        ]);
-        if (result.ok) return answered(result.stdout.trim() !== "");
-        if (result.kind === "exit" && result.code === 1) return answered(false);
-        return unanswered(result);
-      },
-    });
   },
 
   async lastFetchAt(cwd, trackingRef) {
@@ -1373,7 +1492,8 @@ export const systemGit: GitPort = {
     if (!isBranchName(branch)) return null;
     const { localSha, trackingSha } = opts ?? {};
     if (!pinsAreFull(localSha, trackingSha)) return null;
-    const port: GitPort = this ?? systemGit;
+    // Called on the whole port these methods were spread into (createSystemGit).
+    const port = (this as GitPort | undefined) ?? systemGit;
     const resolution = await port.trackingRef(cwd, branch);
     const tracking = resolution.ok ? resolution.ref : null;
     if (!tracking) return null;
@@ -1419,3 +1539,56 @@ export const systemGit: GitPort = {
     return answered(null);
   },
 };
+
+/** How the real adapter probes a clone for its Tracking ref candidates. */
+function trackingRefProbes(cwd: string, trunk: string): Parameters<typeof resolveTrackingRef>[1] {
+  return {
+    async upstream() {
+      // `%(upstream)` prints the configured ref even before its first fetch,
+      // and a local branch (`refs/heads/…`) when the upstream remote is `.`;
+      // only a remote-tracking ref is a Tracking ref, and `exists` checks
+      // the rest. A trunk with no local branch prints nothing and exits 0.
+      const result = await runGit(cwd, [
+        "for-each-ref",
+        "--format=%(upstream)",
+        `refs/heads/${trunk}`,
+      ]);
+      if (!result.ok) return unanswered(result);
+      const ref = result.stdout.trim();
+      return answered(
+        ref.startsWith("refs/remotes/") ? ref.slice("refs/remotes/".length) : null,
+      );
+    },
+    async exists(ref) {
+      // `--verify --quiet` exits 1, silently, for a ref that is not there;
+      // 128 (no repository, dubious ownership) and a timeout are git failing.
+      const result = await runGit(cwd, [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `refs/remotes/${ref}`,
+      ]);
+      if (result.ok) return answered(result.stdout.trim() !== "");
+      if (result.kind === "exit" && result.code === 1) return answered(false);
+      return unanswered(result);
+    },
+  };
+}
+
+/**
+ * The real adapter: spawns `git` in the target codebase. `trunkRemote` pins
+ * the remote that holds the trunk's Tracking ref; without it the port reads
+ * `CODEWIKI_TRUNK_REMOTE` on each resolution.
+ */
+export function createSystemGit(options: { trunkRemote?: string } = {}): GitPort {
+  const trunkRemote = () => options.trunkRemote ?? trunkRemoteFromEnv();
+  return {
+    ...SYSTEM_GIT,
+    trunkRemote,
+    trackingRef: (cwd, trunk) =>
+      resolveTrackingRef(trunk, trackingRefProbes(cwd, trunk), trunkRemote()),
+  };
+}
+
+/** The real adapter, under `CODEWIKI_TRUNK_REMOTE`. */
+export const systemGit: GitPort = createSystemGit();

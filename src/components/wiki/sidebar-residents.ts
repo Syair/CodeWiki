@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { PageDriftSummary, RefStatus } from "@/lib/drift/check";
-import type { PageSummary } from "@/lib/wiki/read";
-import type {
-  OutlinePhase,
-  OutlineStateSnapshot,
-} from "@/components/wiki/plan/types";
+import { useEffect, useState } from "react";
+import type { RefStatus } from "@/lib/drift/check";
+import type { PageSummary } from "@/lib/wiki/store/read";
+import { readConsolidation } from "@/lib/wiki/consolidation/consolidate-client";
+import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
+import { isTerminal, type OutlinePhase } from "@/lib/wiki/planning/outline-phase";
+import {
+  refreshOutlineState,
+  rescheduleOutlineState,
+  subscribeOutlineState,
+} from "@/lib/wiki/planning/planning-client";
 
 /**
  * The Sidebar's *resident* reads (COD-203): the wiki-wide Drift rollup that
@@ -20,18 +24,10 @@ import type {
  * a rendered rail in the way.
  */
 
-/** Phases in which a Planning run is still working. */
-function isPlanningActive(phase: OutlinePhase): boolean {
-  return phase !== "idle" && phase !== "summary" && phase !== "error";
-}
-
 /**
- * One rollup fetch paints every page's freshness dot ("Check all", ADR-0002).
- *
- * This is the single client-side reader of `/api/drift?all=1`: any other
- * surface that wants per-slug freshness (the Graph's node tint, say) should
- * call this rather than repeating the fetch, since the two would otherwise
- * both run on a route where both are mounted.
+ * One rollup read paints every page's freshness dot ("Check all", ADR-0002).
+ * It is the shared `readDriftRollup`, so the Graph's drift rings, mounted on
+ * the same route, ride the same request.
  *
  * The dependency key includes each page's `generatedAt`, not just its slug, so
  * the dots refetch after a *regeneration* too: overwriting a page in place
@@ -48,17 +44,11 @@ export function useResidentDriftSummary(
 
   useEffect(() => {
     let cancelled = false;
-    // `no-cache` so the route's ETag can answer 304 when nothing has drifted —
-    // `no-store` would skip the cache and re-download the whole rollup.
-    fetch("/api/drift?all=1", { cache: "no-cache" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { pages: PageDriftSummary[] } | null) => {
-        if (cancelled || !d) return;
-        const map: Record<string, RefStatus> = {};
-        for (const p of d.pages) map[p.slug] = p.state;
-        setDriftBySlug(map);
-      })
-      .catch(() => {});
+    // A failed rollup leaves the dots as they were: a freshness dot that
+    // cannot be computed has nothing better to show than its last answer.
+    void readDriftRollup().then((result) => {
+      if (!cancelled && result.ok) setDriftBySlug(result.data);
+    });
     return () => {
       cancelled = true;
     };
@@ -96,15 +86,12 @@ export function useResidentConsolidationDue(input: {
 
   useEffect(() => {
     let cancelled = false;
-    // `no-cache` rather than `no-store` for the same reason as the drift
-    // rollup: an unchanged answer should cost a 304, not a recompute.
-    fetch("/api/consolidate", { cache: "no-cache" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body: { status?: { due?: boolean } } | null) => {
-        if (cancelled) return;
-        setDue(body?.status?.due === true);
-      })
-      .catch(() => {});
+    // Shared with the Consolidate page's own read, which mounts on the same
+    // navigation that flips `onConsolidateRoute`.
+    void readConsolidation().then((result) => {
+      if (cancelled) return;
+      setDue(result.ok && result.data.status?.due === true);
+    });
     return () => {
       cancelled = true;
     };
@@ -114,13 +101,13 @@ export function useResidentConsolidationDue(input: {
 }
 
 /**
- * Poll Planning state so the nav button can offer "Resume planning →" when a
+ * Follow Planning state so the nav button can offer "Resume planning →" when a
  * run is in flight.
  *
- * This rail is resident on every wiki route, so a flat 5s interval was a
- * request every five seconds for the entire time the app was open — in a
+ * This rail is resident on every wiki route, so a flat 5s interval would be a
+ * request every five seconds for the entire time the app is open — in a
  * background tab, on an idle wiki, forever, to learn "still idle" (AUD-014).
- * Two things fix that without losing responsiveness where it matters:
+ * Two rules avoid that without losing responsiveness where it matters:
  *
  *   - Nothing polls while the tab is hidden. A hidden tab cannot show the
  *     button, and the state is re-read the moment it comes back.
@@ -129,91 +116,41 @@ export function useResidentConsolidationDue(input: {
  *     another tab or process, which 30s notices soon enough for a nav
  *     affordance.
  *
- * Both cadences are wall-clock timeouts rather than an interval, so a slow
- * response cannot stack requests.
+ * The poll is the shared Planning state feed: on `/wiki/plan` the session
+ * rides the same requests (and this rail its full snapshots) instead of the
+ * two polling side by side. The feed keeps one request in flight at a time
+ * and schedules the next only after the last settles, so a slow response
+ * cannot stack requests.
  */
 export function useResidentPlanningPhase(): {
   phase: OutlinePhase;
   active: boolean;
 } {
   const [phase, setPhase] = useState<OutlinePhase>("idle");
-  const etagRef = useRef<string | null>(null);
-  const requestRef = useRef(false);
-  const scheduleRef = useRef<(() => void) | null>(null);
-  const mountedRef = useRef(false);
-  const activeRef = useRef(false);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const schedule = () => {
-      if (cancelled || document.hidden) return;
-      timer = setTimeout(tick, activeRef.current ? 5_000 : 30_000);
-    };
-    // A StrictMode replay can leave the first request in flight while the
-    // second effect is installed. Its completion hands scheduling to this
-    // latest effect instead of stranding the poller.
-    scheduleRef.current = schedule;
-
-    const tick = async () => {
-      if (cancelled || document.hidden) return;
-      if (requestRef.current) return;
-      requestRef.current = true;
-      try {
-        const headers = etagRef.current
-          ? { "If-None-Match": etagRef.current }
-          : undefined;
-        const res = await fetch("/api/outline/state?fields=phase", {
-          cache: "no-store",
-          ...(headers ? { headers } : {}),
-        });
-        if (res.status !== 200) return;
-        if (!mountedRef.current) return;
-        const etag = res.headers.get("ETag");
-        if (etag && /^"[^"]+"$/.test(etag)) etagRef.current = etag;
-        const data = (await res.json()) as Pick<OutlineStateSnapshot, "phase">;
-        if (!mountedRef.current) return;
-        activeRef.current = isPlanningActive(data.phase);
-        setPhase(data.phase);
-      } catch {
-        // A failed check is not worth reporting in navigational chrome; the
-        // next one will tell us.
-      } finally {
-        requestRef.current = false;
-        if (!cancelled) {
-          schedule();
-        } else {
-          // If StrictMode replaced this effect, let the replacement schedule
-          // after this shared request settles. A real unmount clears the ref.
-          scheduleRef.current?.();
-        }
-      }
-    };
-
+    const unsubscribe = subscribeOutlineState({
+      representation: "phase",
+      cadence: (latest) => {
+        if (document.hidden) return null;
+        return latest !== null && !isTerminal(latest) ? 5_000 : 30_000;
+      },
+      onUpdate: (update) =>
+        setPhase(update.representation === "full" ? update.snapshot.phase : update.phase),
+      // A failed check is not worth reporting in navigational chrome; the
+      // next one will tell us.
+    });
     // Coming back to the tab is the moment the answer is most likely stale.
     const onVisible = () => {
-      clearTimeout(timer);
-      if (document.hidden) return;
-      void tick();
+      if (document.hidden) rescheduleOutlineState();
+      else void refreshOutlineState();
     };
     document.addEventListener("visibilitychange", onVisible);
-    void tick();
-
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      if (scheduleRef.current === schedule) scheduleRef.current = null;
       document.removeEventListener("visibilitychange", onVisible);
+      unsubscribe();
     };
   }, []);
 
-  return { phase, active: isPlanningActive(phase) };
+  return { phase, active: !isTerminal(phase) };
 }

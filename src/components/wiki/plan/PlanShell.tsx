@@ -3,14 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
-import type {
-  OutlineStateSnapshot,
-  OutlinePhase,
-  PlanningIntent,
-} from "./types";
 // Pure rule, no runtime state — safe to pull into the client bundle.
-import { isPrePublicationPhase } from "@/lib/wiki/outline-phase";
-import { useAgentSettings } from "../use-agents";
+import { isPrePublicationPhase } from "@/lib/wiki/planning/outline-phase";
+import { useAgentSettings, useProfileAgent } from "../use-agents";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
@@ -18,12 +13,10 @@ import { SummaryView } from "./SummaryView";
 import { RunModelBadge } from "./RunModelBadge";
 import {
   usePlanningSession,
-  type PlanningAgentSelection,
 } from "./use-planning-session";
-import {
-  type PlanningBatchPreset,
-  type PlanningQueueSummary,
-} from "@/lib/wiki/planning-queue";
+import type { AgentSelection } from "@/lib/agents/preferences";
+import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
+import { DEFAULT_PAGE_BUDGET, isScoutPlan, type PlanningBatchPreset } from "@/lib/wiki/planning/planning-contract";
 import {
   ActionErrorBanner,
   CancelStrip,
@@ -32,17 +25,15 @@ import {
   IdleView,
   ScopedPlanSkeleton,
 } from "./plan-shell-views";
-
-export type ScopedPlanLaunch =
-  | { scope: "coverage" }
-  | { scope: "area"; slug: string }
-  | { scope: "discovery" };
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
+import type { PlanningIntent, ScopedPlanIntent } from "@/lib/wiki/page/page-url";
 
 export function PlanShell({
   initialScopedLaunch = null,
   initialWikiDescriptor,
 }: {
-  initialScopedLaunch?: ScopedPlanLaunch | null;
+  initialScopedLaunch?: ScopedPlanIntent | null;
   initialWikiDescriptor: { pageCount: number; queueSummary: PlanningQueueSummary | null };
 }) {
   // Transport, polling, and error/snapshot policy belong to the Planning
@@ -57,55 +48,23 @@ export function PlanShell({
     refresh,
   } = session;
   const [pendingScopedLaunch, setPendingScopedLaunch] =
-    useState<ScopedPlanLaunch | null>(initialScopedLaunch);
-  // Planning needs *two* profile selections — the planning Agent it surveys
-  // and outlines with, and the generation Agent every published Page is
-  // written by. `useAgentSettings` already resolves every profile from one
-  // detection read and one preferences subscription, so both come from it;
-  // pairing `useAgents` with a bare `readAgentSelection` meant one selection
-  // tracked preference changes and the other only re-read on render.
-  const {
-    agents,
-    selections,
-    setAgentId,
-    setModel: setProfileModel,
-    setEffort: setProfileEffort,
-  } = useAgentSettings();
-  const {
-    agentId: selectedAgentId,
-    model: selectedModel,
-    effort: selectedEffort,
-  } = selections.planning;
-  const setSelectedAgentId = useCallback(
-    (id: string) => setAgentId("planning", id),
-    [setAgentId],
-  );
-  const setSelectedModel = useCallback(
-    (model: string) => setProfileModel("planning", model),
-    [setProfileModel],
-  );
-  const setSelectedEffort = useCallback(
-    (effort: string) => setProfileEffort("planning", effort),
-    [setProfileEffort],
-  );
-  const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(8);
-
-  const agent = agents?.find((a) => a.id === selectedAgentId) ?? null;
-  const writingSelection = selections.generation;
-  const writingAgent =
-    agents?.find((candidate) => candidate.id === writingSelection.agentId) ?? null;
+    useState<ScopedPlanIntent | null>(initialScopedLaunch);
+  // Planning needs *two* profiles — the planning Agent it surveys and
+  // outlines with, and the generation Agent every published Page is written
+  // by. Both come from one `useAgentSettings` (one detection read, one
+  // preferences subscription), so both track preference changes.
+  const settings = useAgentSettings();
+  const planning = useProfileAgent(settings, "planning");
+  const writing = useProfileAgent(settings, "generation");
+  const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(DEFAULT_PAGE_BUDGET);
 
   /** The planning Agent as the session's mutations take it. */
-  const planningSelection: PlanningAgentSelection | null = agent
-    ? { agentId: agent.id, model: selectedModel, effort: selectedEffort }
+  const planningSelection: AgentSelection | null = planning.canRun
+    ? planning.selection
     : null;
   /** The Page-writing Agent: approve, retry, and categorization run under it. */
-  const writingRunSelection: PlanningAgentSelection | null = writingAgent
-    ? {
-        agentId: writingAgent.id,
-        model: writingSelection.model,
-        effort: writingSelection.effort,
-      }
+  const writingRunSelection: AgentSelection | null = writing.canRun
+    ? writing.selection
     : null;
 
   const NO_WRITING_AGENT = "No Page writing Agent is available. Check Model setup.";
@@ -127,8 +86,8 @@ export function PlanShell({
 
   /** A scoped start shows the workspace skeleton until the run is installed. */
   const startScoped = useCallback(
-    async (intent: PlanningIntent, launch: ScopedPlanLaunch) => {
-      setPendingScopedLaunch(launch);
+    async (intent: ScopedPlanIntent) => {
+      setPendingScopedLaunch(intent);
       try {
         await startPlanning(intent);
       } finally {
@@ -140,15 +99,15 @@ export function PlanShell({
 
   const handleStart = () => startPlanning({ kind: "default" });
   const handleStartCoverage = useCallback(
-    () => startScoped({ kind: "coverage" }, { scope: "coverage" }),
+    () => startScoped({ kind: "coverage" }),
     [startScoped],
   );
   const handleStartArea = useCallback(
-    (slug: string) => startScoped({ kind: "area", slug }, { scope: "area", slug }),
+    (slug: string) => startScoped({ kind: "area", slug }),
     [startScoped],
   );
   const handleStartDiscovery = useCallback(
-    () => startScoped({ kind: "discovery" }, { scope: "discovery" }),
+    () => startScoped({ kind: "discovery" }),
     [startScoped],
   );
 
@@ -160,29 +119,19 @@ export function PlanShell({
   useEffect(() => {
     if (!initialScopedLaunch) return;
     if (scopedAutoStartRef.current) return;
-    if (!state || agents === null) return;
+    if (!state || planning.agents === null) return;
     if (typeof window === "undefined") return;
     scopedAutoStartRef.current = true;
     window.history.replaceState(null, "", window.location.pathname);
-    if (!agent || state.phase !== "idle") {
+    if (!planning.canRun || state.phase !== "idle") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPendingScopedLaunch(null);
       return;
     }
     // Canonical "run an action once on mount from a navigation param" — the
     // action's state update is the whole point, same as the initial read.
-    if (initialScopedLaunch.scope === "coverage") void handleStartCoverage();
-    else if (initialScopedLaunch.scope === "area") void handleStartArea(initialScopedLaunch.slug);
-    else void handleStartDiscovery();
-  }, [
-    initialScopedLaunch,
-    state,
-    agents,
-    agent,
-    handleStartCoverage,
-    handleStartArea,
-    handleStartDiscovery,
-  ]);
+    void startScoped(initialScopedLaunch);
+  }, [initialScopedLaunch, state, planning.agents, planning.canRun, startScoped]);
 
   const handleApprove = async (pageIds: string[]) => {
     if (!writingRunSelection) return setActionError(NO_WRITING_AGENT);
@@ -215,8 +164,8 @@ export function PlanShell({
   if (!state) {
     // This is the *server-rendered* Plan page: the phase comes from a fetch, so
     // every first paint lands here and every later phase view supplies its own
-    // visible h1. Without a heading in this branch the route had none at all on
-    // arrival.
+    // visible h1. Without a heading in this branch the route would have none at
+    // all on arrival.
     if (loadError) {
       return (
         <div
@@ -259,14 +208,14 @@ export function PlanShell({
         />
       )}
 
-      {(state.scope?.kind === "batch" || state.scope?.kind === "area") && state.phase !== "idle" && (
+      {isScoutPlan(state.scope) && state.phase !== "idle" && (
         <CoverageScopeBanner
           scope={state.scope.coverage}
           areaTitle={state.scope.kind === "area" ? state.scope.areaTitle : undefined}
         />
       )}
 
-      {(state.scope?.kind === "batch" || state.scope?.kind === "area") &&
+      {isScoutPlan(state.scope) &&
         state.scope.partitionDrift &&
         state.phase !== "idle" && (
           <div className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
@@ -289,13 +238,7 @@ export function PlanShell({
 
       {state.phase === "idle" && (
           <IdleView
-            agents={agents}
-            agent={agent}
-          setSelectedAgentId={setSelectedAgentId}
-          model={selectedModel}
-          setModel={setSelectedModel}
-          effort={selectedEffort}
-          setEffort={setSelectedEffort}
+            choice={planning}
           existingPagesCount={initialWikiDescriptor.pageCount}
           queueSummary={initialWikiDescriptor.queueSummary}
           pageBudget={pageBudget}
@@ -323,8 +266,9 @@ export function PlanShell({
       {state.phase === "review" && (
           <ReviewView
             state={state}
-            agent={agent}
-          onMutated={session.refresh}
+            choice={planning}
+          onEdit={session.edit}
+          onDecide={session.decide}
           onApprove={handleApprove}
           onRepropose={handleRepropose}
           onCancel={handleCancel}
@@ -334,7 +278,7 @@ export function PlanShell({
       {(state.phase === "batching" || state.phase === "categorizing") && (
           <BatchProgressView
             state={state}
-            agent={writingAgent}
+            canRun={writing.canRun}
           onCancel={handleCancel}
           onRetry={handleRetry}
         />
@@ -343,7 +287,7 @@ export function PlanShell({
       {state.phase === "summary" && (
           <SummaryView
             state={state}
-            agent={writingAgent}
+            canRun={writing.canRun}
           onCancel={handleCancel}
           onRetry={handleRetry}
           onRetryCategorize={handleRetryCategorize}
@@ -365,7 +309,7 @@ export function PlanShell({
           onStartOver={handleCancel}
           onRepropose={
             canReproposeAfterError(state) &&
-            (state.surveyMarkdown || state.scope?.kind === "batch" || state.scope?.kind === "area")
+            (state.surveyMarkdown || isScoutPlan(state.scope))
               ? handleRepropose
               : undefined
           }
@@ -378,8 +322,8 @@ export function PlanShell({
 /**
  * The phase the failed run was in. `setError` records it, so this reads it
  * rather than inferring it — the inference below can only name phases that
- * leave an artefact behind, which is why a failure in `categorizing` used to
- * report `batching`. It stays as the fallback for runs that failed before the
+ * leave an artefact behind, so a failure in `categorizing` would read as
+ * `batching`. It stays as the fallback for runs that failed before the
  * phase was recorded (a state carried across a dev hot reload).
  */
 function describePriorPhase(state: OutlineStateSnapshot): OutlinePhase | null {

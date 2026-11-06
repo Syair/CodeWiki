@@ -13,32 +13,32 @@ references:
     body_hash: b9cb1ff2e05ed303
     signature_hash: bed7be6b8ca85c35
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: GraphHealth
     body_hash: 41bc997d4e98b81d
     signature_hash: c45ed09327b41884
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: DanglingLink
     body_hash: 2f5599b882b7bdec
     signature_hash: e11bb5ca433ddd03
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: OrphanPage
     body_hash: 35a8959c257f00fc
     signature_hash: a87048a599a67f96
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: RepointSuggestion
     body_hash: e63dec679cce3798
     signature_hash: ea8d903a64bb9a59
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: suggestRepoint
     body_hash: acd6aba4347af3e2
     signature_hash: e490f542ac0b162c
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     symbol: checkPageGraph
     body_hash: 3736b0fe273a3d93
     signature_hash: 254ab9b862ee884b
@@ -53,7 +53,7 @@ references:
     body_hash: 7b56083c515eb01e
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: runGeneration
     body_hash: a3697fc4acbb5eb2
     signature_hash: 8eb15760573101b3
@@ -63,7 +63,7 @@ references:
     body_hash: f1482bf9a022bf08
     signature_hash: 94153df37f10d0ad
   - kind: symbol
-    path: src/lib/wiki/page-url.ts
+    path: src/lib/wiki/page/page-url.ts
     symbol: pageUrl
     body_hash: 0789323df72f3080
     signature_hash: c906396745d1e58a
@@ -79,19 +79,19 @@ capabilities:
     status: exported
     body_hash: 37424060c7a2fb14
     signature_hash: 375882eeb4d05bd3
-  - path: src/lib/wiki/gen-events.ts
+  - path: src/lib/wiki/generation/gen-events.ts
     symbol: runGeneration
     purpose: POST a page generation request, stream its progress events, and resolve to a single ok/fail outcome without throwing
     status: exported
     body_hash: a3697fc4acbb5eb2
     signature_hash: 8eb15760573101b3
-  - path: src/lib/wiki/page-graph.ts
+  - path: src/lib/wiki/reader/page-graph.ts
     symbol: suggestRepoint
     purpose: find the closest existing page title to re-point a dangling link at, distinguishing an exact/confident match from a fuzzy one to review
     status: exported
     body_hash: acd6aba4347af3e2
     signature_hash: e490f542ac0b162c
-  - path: src/lib/wiki/page-graph.ts
+  - path: src/lib/wiki/reader/page-graph.ts
     symbol: checkPageGraph
     purpose: compute page-to-page link integrity for a wiki directory — dangling cross-links and orphan pages, resolved the same id-first way as the reader
     status: exported
@@ -187,7 +187,7 @@ const applyGroup = async (g: DanglingGroup, to: string | null) => {
 
 `busy` and `errors` are both keyed by `g.target`, so an in-flight or failed action renders inline next to the row it came from without disturbing any other group. `repoint(g)` calls `applyGroup(g, g.suggestion.title)`; `remove(g)` calls `applyGroup(g, null)`; both call `router.refresh()` on success so the (now possibly shorter) `GraphHealth` snapshot re-renders.
 
-`generate(g)` takes a different path: it calls <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" /> with `{ agentId, profile: "maintenance", model, effort, topic: g.target }` and waits for generation to finish, then refreshes on `outcome.ok`. A cancelled outcome (`outcome.cancelled`) clears busy state silently; any other failed outcome displays its message inline.
+`generate(g)` takes a different path: it calls <Citation path="src/lib/wiki/generation/gen-events.ts" symbol="runGeneration" /> with `{ agentId, profile: "maintenance", model, effort, topic: g.target }` and waits for generation to finish, then refreshes on `outcome.ok`. A cancelled outcome (`outcome.cancelled`) clears busy state silently; any other failed outcome displays its message inline.
 
 <Mermaid
   title="Per-group action network calls"
@@ -219,7 +219,7 @@ The route handler (<Citation path="src/app/api/repair/crosslink/route.ts" symbol
 
 ## Orphans and Consolidate
 
-The orphan list is plain: each `OrphanPage` (title, type, and a `pageUrl`-built link via <Citation path="src/lib/wiki/page-url.ts" symbol="pageUrl" />) renders with no action buttons of its own, plus a fixed **View in Graph** link to `/wiki/graph` for graph inspection. A note beside the list reminds the reviewer that the pages are already filed in the sidebar and need a link from a related page to connect them to the Page graph. For manual filing and merge/re-parent/discard actions, see <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
+The orphan list is plain: each `OrphanPage` (title, type, and a `pageUrl`-built link via <Citation path="src/lib/wiki/page/page-url.ts" symbol="pageUrl" />) renders with no action buttons of its own, plus a fixed **View in Graph** link to `/wiki/graph` for graph inspection. A note beside the list reminds the reviewer that the pages are already filed in the sidebar and need a link from a related page to connect them to the Page graph. For manual filing and merge/re-parent/discard actions, see <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
 
 <Note type="info" title="Overview pages are excluded from orphan detection">
 `checkPageGraph` filters `type !== "overview"` before checking for inbound edges, since category/area overview pages are reachable from the sidebar forest by design and aren't expected to receive cross-links.

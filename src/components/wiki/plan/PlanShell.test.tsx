@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { emptyUsage } from "@/lib/wiki/token-usage";
-import type { OutlineStateSnapshot } from "./types";
+import { emptyUsage } from "@/lib/agents/token-usage";
 import { PlanShell } from "./PlanShell";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 /**
  * COD-198 — the Planning client Adapter, exercised through the actions a
- * reviewer actually takes. Before it, each button carried its own transport
- * and its own answer to "what happens when this fails"; these pin the single
- * policy: one tagged-intent start path, a mutation snapshot applied without a
+ * reviewer actually takes. These pin its single policy, whichever button was
+ * pressed: one tagged-intent start path, a mutation snapshot applied without a
  * follow-up read, and a refusal that reattaches instead of stranding the view.
  */
 
@@ -17,27 +17,31 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
 }));
 /**
- * Both of PlanShell's Agent selections — planning and generation — now come
- * from the one profile-resolving hook, so the mock supplies that shape rather
- * than a hook plus a loose selection reader.
+ * Both of PlanShell's Agent selections — planning and generation — come from
+ * the one profile-resolving hook, so the mock supplies that shape.
  */
-const SELECTION = { agentId: "codex", model: "gpt-5.6-sol", effort: "medium" };
-vi.mock("../use-agents", () => ({
-  useAgentSettings: () => ({
-    agents: [{ id: "codex", available: true, models: [] }],
+vi.mock("../use-agents", async (importOriginal) => {
+  const { detectedAgent } = await import("@/test/agent-choice");
+  const selection = { agentId: "codex", model: "gpt-5.6-sol", effort: "medium" };
+  const settings: import("../use-agents").AgentSettings = {
+    agents: [detectedAgent()],
     selections: {
-      planning: SELECTION,
-      generation: SELECTION,
-      maintenance: SELECTION,
-      ask: SELECTION,
+      planning: selection,
+      generation: selection,
+      maintenance: selection,
+      ask: selection,
     },
     setAgentId: () => {},
     setModel: () => {},
     setEffort: () => {},
-    refreshAgents: async () => {},
+    refreshAgents: async () => null,
     loadError: null,
-  }),
-}));
+  };
+  return {
+    ...(await importOriginal<typeof import("../use-agents")>()),
+    useAgentSettings: () => settings,
+  };
+});
 
 function snapshot(over: Partial<OutlineStateSnapshot> = {}): OutlineStateSnapshot {
   return {
@@ -76,6 +80,8 @@ const json = (body: unknown, init: ResponseInit = {}) =>
   });
 
 beforeEach(() => {
+  // The state feed is a module singleton: start each case with no answer.
+  resetOutlineStateFeed();
   calls = [];
   stateBody = snapshot();
   mutationResponses = new Map();
@@ -169,13 +175,13 @@ describe("Planning session transport", () => {
   });
 
   it("sends a scoped Coverage launch down the same path", async () => {
-    shell({ initialScopedLaunch: { scope: "coverage" } });
+    shell({ initialScopedLaunch: { kind: "coverage" } });
     await waitFor(() => expect(startCalls()).toHaveLength(1));
     expect(startIntents()).toEqual([{ kind: "coverage" }]);
   });
 
   it("sends a scoped Area launch down the same path, carrying its slug", async () => {
-    shell({ initialScopedLaunch: { scope: "area", slug: "drift" } });
+    shell({ initialScopedLaunch: { kind: "area", slug: "drift" } });
     await waitFor(() => expect(startCalls()).toHaveLength(1));
     expect(startIntents()).toEqual([{ kind: "area", slug: "drift" }]);
   });

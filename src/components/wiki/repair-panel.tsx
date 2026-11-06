@@ -2,17 +2,13 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, SearchX, ShieldCheck, Wrench } from "lucide-react";
-import type { PageRepairs, RepairCandidate, RefRepair } from "@/lib/drift/repair";
-import { readActionResponse } from "@/lib/http/action-result";
-import {
-  confirmationFor,
-  readCheckoutRefusal,
-  type CheckoutRemedyRefusal,
-  type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
-import { confirmMissingEvidenceLabel, refLabel } from "./vocab";
-import { MissingEvidenceStep } from "./missing-evidence-step";
+import { Check, Loader2, SearchX, Wrench } from "lucide-react";
+import type { RepairCandidate, RefRepair } from "@/lib/drift/repair";
+import type { MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
+import { applyRepair, proposeRepairs } from "@/lib/wiki/refresh/repair-client";
+import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
+import { MissingEvidenceConfirm } from "./missing-evidence-step";
+import { useConfirmableAction } from "./use-confirmable-action";
 
 const CONFIDENCE_BADGE: Record<RepairCandidate["confidence"], { label: string; cls: string }> = {
   exact: {
@@ -34,73 +30,12 @@ const CONFIDENCE_BADGE: Record<RepairCandidate["confidence"], { label: string; c
 };
 
 /**
- * What one accepted repair came back as, read from `/api/repair/apply`.
- *
- * - `applied`: the anchor was re-pointed. In a Wiki repository the repaired
- *   Reference was also stamped with a Location commit (ADR-0059:94), which
- *   `locatedAt` names; null in the in-repo shape, which stamps none.
- * - `confirm`: an `evidence-missing` refusal (409), which a human answers
- *   with a Missing-evidence confirmation.
- * - `refused`: anything else that wrote nothing, in the one message the
- *   server worded: a Checkout refusal that asks the checkout to move (409,
- *   pull or fetch full history), a Location commit that could not be stamped
- *   (409: off-trunk, configuration, or a retry), a forbidden authority
- *   (403), or a plain failure.
+ * Where one Reference's repair stands. A `confirm` one waits on the
+ * Missing-evidence step `useConfirmableAction` holds for it.
  */
-export type RepairApplyOutcome =
-  | { kind: "applied"; locatedAt: string | null }
-  | { kind: "confirm"; refusal: CheckoutRemedyRefusal }
-  | { kind: "refused"; message: string };
-
-function safeJson(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Read a repair's response, structured bodies included. The route answers
- * every refusal with `error`, the one message every surface prints, and puts
- * a Checkout refusal's fields beside it (ADR-0059), so the confirm step can
- * re-send the values and read time without parsing words. A body that holds
- * no refusal of a known shape is read by its `error` alone, as the shared
- * action reader reads any failure, so nothing reads as a success and nothing
- * is left unworded.
- */
-export async function readRepairApply(res: Response): Promise<RepairApplyOutcome> {
-  if (res.ok) {
-    const body = safeJson(await res.text());
-    const locatedAt =
-      typeof body === "object" && body !== null && "locatedAt" in body
-        ? (body as { locatedAt: unknown }).locatedAt
-        : null;
-    return { kind: "applied", locatedAt: typeof locatedAt === "string" ? locatedAt : null };
-  }
-  const body = safeJson(await res.clone().text());
-  if (typeof body === "object" && body !== null) {
-    const { kind, message } = body as { kind?: unknown; message?: unknown };
-    if (kind === "needs-checkout-remedy") {
-      const refusal = readCheckoutRefusal(body);
-      if (refusal && confirmationFor(refusal)) return { kind: "confirm", refusal };
-      if (refusal) return { kind: "refused", message: refusal.message };
-    }
-    if ((kind === "refused" || kind === "forbidden") && typeof message === "string" && message) {
-      return { kind: "refused", message };
-    }
-  }
-  const result = await readActionResponse(res);
-  return {
-    kind: "refused",
-    message: result.ok ? `Repair failed (${res.status})` : result.error,
-  };
-}
-
-/** Where one Reference's repair stands. */
 type RepairStatus =
   | { kind: "applied"; locatedAt: string | null }
-  | { kind: "confirm"; candidate: RepairCandidate; refusal: CheckoutRemedyRefusal }
+  | { kind: "confirm"; candidate: RepairCandidate }
   | { kind: "refused"; message: string };
 
 /**
@@ -114,8 +49,8 @@ type RepairStatus =
  * In a Wiki repository accepting a repair also stamps a Location commit
  * (ADR-0059:94), so it can be refused for the checkout's sake. Each refusal
  * shows its own message under the Reference it concerns; an `evidence-missing`
- * one becomes a confirm step, which re-sends exactly the refusal's values and
- * read time with the same proposal, and a second refusal replaces it.
+ * one becomes a confirm step, which re-sends the same proposal with the
+ * confirmation.
  */
 export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: string | null }) {
   const router = useRouter();
@@ -130,21 +65,14 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/repair/propose?slug=${encodeURIComponent(slug)}`, {
-      cache: "no-store",
-    })
-      .then((r) => readActionResponse<PageRepairs>(r))
-      .then((result) => {
-        if (cancelled) return;
-        if (!result.ok) {
-          setState({ kind: "error", message: result.error });
-          return;
-        }
-        setState({ kind: "ok", repairs: result.data.repairs });
-      })
-      .catch((err) => {
-        if (!cancelled) setState({ kind: "error", message: String(err) });
-      });
+    void proposeRepairs(slug).then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setState({ kind: "error", message: result.error });
+        return;
+      }
+      setState({ kind: "ok", repairs: result.data.repairs });
+    });
     return () => {
       cancelled = true;
     };
@@ -152,46 +80,37 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
 
   const settle = (refIndex: number, next: RepairStatus) =>
     setStatus((current) => new Map(current).set(refIndex, next));
+  const confirmable = useConfirmableAction<number>();
 
   const accept = async (
     repair: RefRepair,
     candidate: RepairCandidate,
     confirmation?: MissingEvidenceConfirmation,
   ) => {
-    const key = `${repair.refIndex}:${refLabel(candidate.ref)}`;
+    const key = `${repair.refIndex}:${referenceDisplayLabel(candidate.ref)}`;
     setApplying(key);
     try {
-      const res = await fetch("/api/repair/apply", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          slug,
-          refIndex: repair.refIndex,
-          original: repair.ref,
-          replacement: candidate.ref,
-          ...(confirmation ? { confirmation } : {}),
-        }),
+      const outcome = await applyRepair({
+        slug,
+        refIndex: repair.refIndex,
+        original: repair.ref,
+        replacement: candidate.ref,
+        ...(confirmation ? { confirmation } : {}),
       });
-      const outcome = await readRepairApply(res);
-      switch (outcome.kind) {
-        case "applied":
-          settle(repair.refIndex, outcome);
-          startTransition(() => {
-            router.refresh();
-          });
-          return;
-        case "confirm":
-          settle(repair.refIndex, { kind: "confirm", candidate, refusal: outcome.refusal });
-          return;
-        case "refused":
-          settle(repair.refIndex, outcome);
-          return;
+      if (outcome.ok) {
+        confirmable.settle(repair.refIndex, null);
+        settle(repair.refIndex, { kind: "applied", locatedAt: outcome.data.locatedAt ?? null });
+        startTransition(() => {
+          router.refresh();
+        });
+        return;
       }
-    } catch (err) {
-      settle(repair.refIndex, {
-        kind: "refused",
-        message: err instanceof Error ? err.message : String(err),
-      });
+      settle(
+        repair.refIndex,
+        confirmable.settle(repair.refIndex, outcome.refusal)
+          ? { kind: "confirm", candidate }
+          : { kind: "refused", message: outcome.error },
+      );
     } finally {
       setApplying(null);
     }
@@ -228,10 +147,11 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
       </div>
       {state.repairs.map((repair) => {
         const current = status.get(repair.refIndex);
+        const step = confirmable.refusalFor(repair.refIndex);
         return (
           <div key={repair.refIndex} className="text-xs">
-            <p className="truncate font-mono" title={refLabel(repair.ref)}>
-              {refLabel(repair.ref)}
+            <p className="truncate font-mono" title={referenceDisplayLabel(repair.ref)}>
+              {referenceDisplayLabel(repair.ref)}
             </p>
             {current?.kind === "applied" ? (
               <p className="mt-1 flex items-start gap-1.5 opacity-80">
@@ -249,28 +169,23 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                   "Anchor updated — re-checking drift…"
                 )}
               </p>
-            ) : current?.kind === "confirm" ? (
-              <div className="mt-2 space-y-2">
-                <MissingEvidenceStep refusal={current.refusal} trunk={trunk} />
-                <p className="truncate font-mono opacity-80" title={refLabel(current.candidate.ref)}>
-                  → {refLabel(current.candidate.ref)}
+            ) : current?.kind === "confirm" && step ? (
+              <MissingEvidenceConfirm
+                refusal={step}
+                trunk={trunk}
+                onConfirm={() =>
+                  confirmable.confirm(repair.refIndex, (confirmation) =>
+                    void accept(repair, current.candidate, confirmation),
+                  )
+                }
+                disabled={applying !== null}
+                busy={applying !== null}
+                className="flex items-center gap-1.5 rounded border border-current/30 px-2 py-1 text-[11px] font-medium hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <p className="truncate font-mono opacity-80" title={referenceDisplayLabel(current.candidate.ref)}>
+                  → {referenceDisplayLabel(current.candidate.ref)}
                 </p>
-                <button
-                  onClick={() => {
-                    const confirmation = confirmationFor(current.refusal);
-                    if (confirmation) void accept(repair, current.candidate, confirmation);
-                  }}
-                  disabled={applying !== null}
-                  className="flex items-center gap-1.5 rounded border border-current/30 px-2 py-1 text-[11px] font-medium hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {applying !== null ? (
-                    <Loader2 className="size-3 animate-spin" />
-                  ) : (
-                    <ShieldCheck className="size-3" />
-                  )}
-                  {confirmMissingEvidenceLabel(trunk, current.refusal.values.length)}
-                </button>
-              </div>
+              </MissingEvidenceConfirm>
             ) : repair.candidates.length === 0 ? (
               <p className="mt-1 flex items-center gap-1.5 opacity-75">
                 <SearchX className="size-3" />
@@ -286,7 +201,7 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                 )}
                 <ul className="mt-1 space-y-1.5">
                   {repair.candidates.map((c) => {
-                    const key = `${repair.refIndex}:${refLabel(c.ref)}`;
+                    const key = `${repair.refIndex}:${referenceDisplayLabel(c.ref)}`;
                     const badge = CONFIDENCE_BADGE[c.confidence];
                     return (
                       <li
@@ -295,9 +210,9 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                       >
                         <span
                           className="min-w-0 flex-1 truncate font-mono"
-                          title={refLabel(c.ref)}
+                          title={referenceDisplayLabel(c.ref)}
                         >
-                          → {refLabel(c.ref)}
+                          → {referenceDisplayLabel(c.ref)}
                         </span>
                         <span
                           className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${badge.cls}`}

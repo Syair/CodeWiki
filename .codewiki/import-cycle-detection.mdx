@@ -8,37 +8,37 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/code-graph/cycles.ts
+    path: src/lib/code/graph/cycles.ts
     symbol: findImportCycles
     body_hash: e02cf13922fedd96
     signature_hash: 5cca23fe6e0b4c3e
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     symbol: computeAreas
     body_hash: 63937a4f452f0c09
     signature_hash: 68d1dc4cd621ffb3
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-naming.ts
+    path: src/lib/wiki/planning/area-naming.ts
     symbol: buildAreaNamingPrompt
     body_hash: e953bbbd97983a17
     signature_hash: f9641c0bbe5c947e
   - kind: symbol
-    path: src/lib/wiki/code-graph/cycles.ts
+    path: src/lib/code/graph/cycles.ts
     symbol: ImportCycle
     body_hash: 971edf9cf430e126
     signature_hash: ef0f003680ac717d
   - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
+    path: src/lib/code/graph/imports.ts
     symbol: ImportEdge
     body_hash: 7f8f3034e194e66c
     signature_hash: 88d5b838c0ed41c1
   - kind: symbol
-    path: src/lib/wiki/code-graph/cycles.ts
+    path: src/lib/code/graph/cycles.ts
     symbol: CycleOptions
     body_hash: 39151d72b6e1520a
     signature_hash: 07679cee1351c399
 capabilities:
-  - path: src/lib/wiki/code-graph/cycles.ts
+  - path: src/lib/code/graph/cycles.ts
     symbol: findImportCycles
     purpose: enumerate directed simple cycles (circular imports) in a file-level import graph, shortest-first and deterministically ordered
     status: exported
@@ -62,7 +62,7 @@ parent: 01KWBCVHEZAJFWGD4V9XQKK929
   boundary="Pure graph computation only — performs no new source extraction or parsing"
 />
 
-<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="findImportCycles" /> is a pure function: no I/O, no parsing, just a traversal over an adjacency map built from the edges it's handed. It runs inside <Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" />, alongside `rankLoadBearing`; `partitionFiles` is called only when the graph has edges, so an edgeless bootstrap returns no Areas. Its output is returned as advisory graph context for the Area bootstrap and <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />.
+<Citation path="src/lib/code/graph/cycles.ts" symbol="findImportCycles" /> is a pure function: no I/O, no parsing, just a traversal over an adjacency map built from the edges it's handed. It runs inside <Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="computeAreas" />, alongside `rankLoadBearing`; `partitionFiles` is called only when the graph has edges, so an edgeless bootstrap returns no Areas. Its output is returned as advisory graph context for the Area bootstrap and <Citation path="src/lib/wiki/planning/area-naming.ts" symbol="buildAreaNamingPrompt" />.
 
 <Note type="info" title="Provenance">
 The algorithm is adapted from graphify's `analyze.py::find_import_cycles` (MIT — Copyright (c) 2026 Safi Shamsi). It computes no new extraction over the codebase; it re-derives a signal from a graph <CrossLink id="01KWBCVHEZAJFWGD4V9XQKK929" page="Import-graph insight miners" /> already built for other purposes.
@@ -70,7 +70,7 @@ The algorithm is adapted from graphify's `analyze.py::find_import_cycles` (MIT �
 
 ## ImportCycle — the shape of a result
 
-An <Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="ImportCycle" /> `ImportCycle` is a `string[]` of repo-relative file paths in traversal order, **rotated to start at its lexicographically smallest member**. `["a", "b", "c"]` means `a → b → c → a` — the array never repeats the start node at the end.
+An <Citation path="src/lib/code/graph/cycles.ts" symbol="ImportCycle" /> `ImportCycle` is a `string[]` of repo-relative file paths in traversal order, **rotated to start at its lexicographically smallest member**. `["a", "b", "c"]` means `a → b → c → a` — the array never repeats the start node at the end.
 
 <DataShape name="ImportCycle" description="A directed simple cycle, canonicalized to a fixed starting point so the same cycle is never reported twice under different rotations.">
 | Field | Type | Meaning | Example |
@@ -87,7 +87,7 @@ The canonicalization isn't a post-processing step — it falls directly out of h
 - Any edge where `e.from === e.to` is skipped outright — a self-loop isn't a meaningful architectural cycle, and it would otherwise poison the DFS's `path.length >= 2` cycle-closing check.
 - Every other edge adds both endpoints to the node set and records `from → to` in the adjacency map (edge weight is discarded; only reachability matters here).
 
-<Citation path="src/lib/wiki/code-graph/imports.ts" symbol="ImportEdge" /> is `{ from: string; to: string; weight: number }` — the same edge shape `buildImportEdges` produces for the whole bootstrap, so this map-building step is the only place `cycles.ts` touches the raw edge list.
+<Citation path="src/lib/code/graph/imports.ts" symbol="ImportEdge" /> is `{ from: string; to: string; weight: number }` — the same edge shape `buildImportEdges` produces for the whole bootstrap, so this map-building step is the only place `cycles.ts` touches the raw edge list.
 
 ## The per-start DFS: why each cycle is found exactly once
 
@@ -127,7 +127,7 @@ When a neighbor equals `start` itself, that's not a "skip" — it's a close: if 
 
 ## Bounds and their defaults
 
-<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="CycleOptions" /> exposes three optional bounds:
+<Citation path="src/lib/code/graph/cycles.ts" symbol="CycleOptions" /> exposes three optional bounds:
 
 - **`maxLength`** (default `5`) — the longest cycle length considered. The implementation uses iterative deepening, enumerating all cycles up to depth 2, then 3, and so on; a cycle longer than `maxLength` is never discovered.
 - **`limit`** (default `20`) — a cap on returned cycles. Each completed pass is sorted shortest-first, and once a pass has at least `limit` cycles, deeper passes cannot displace them.

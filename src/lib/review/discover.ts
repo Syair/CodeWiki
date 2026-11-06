@@ -12,13 +12,13 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { createRepositoryToolExecutor } from "@/lib/agents/repository-tools";
-import { changedFiles, gatherImporters } from "@/lib/drift/impact-io";
-import type { ChangedFile as ImpactChangedFile } from "@/lib/drift/impact";
-import { indexSymbols } from "@/lib/drift/symbol-index";
-import { langForPath } from "@/lib/drift/treesitter";
-import { deriveReferences } from "@/lib/wiki/citation-references";
-import { roleOf, type Reference } from "@/lib/wiki/schema";
-import { loadWikiPages } from "@/lib/wiki/wiki-pages";
+import { changedFiles, gatherImporters } from "@/lib/wiki/freshness/impact-io";
+import type { ChangedFile as ImpactChangedFile } from "@/lib/wiki/freshness/impact";
+import { indexSymbols } from "@/lib/code/symbol-index";
+import { langForPath } from "@/lib/code/treesitter";
+import { deriveReferences } from "@/lib/wiki/page/citation-references";
+import { roleOf, type Reference } from "@/lib/wiki/page/schema";
+import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
 import type { OpenReviewSnapshot } from "./snapshot";
 import type {
   CandidateEvidence,
@@ -121,7 +121,7 @@ export async function discoverCandidates(open: OpenReviewSnapshot, opts: Discove
     wikiRel !== null && (snapshot.sourceRel === "" || wikiRel.startsWith(`${snapshot.sourceRel}/`))
       ? wikiRel.slice(snapshot.sourceRel ? snapshot.sourceRel.length + 1 : 0)
       : ".codewiki";
-  const raw = await changedFiles(headRoot, snapshot.before, snapshot.head, wikiUnderSource);
+  const raw = await changedFiles(headRoot, snapshot.before, snapshot.head, { wiki: wikiUnderSource });
   const { prev, next } = await hunks(headRoot, snapshot.before, snapshot.head);
   checkpoint();
 

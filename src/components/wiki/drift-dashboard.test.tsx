@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
-import { driftDashboardPages } from "@/lib/wiki/drift-payload";
-import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness-summary";
-import { remedyInstruction, type PagePlacementSummary } from "@/lib/wiki/placement-summary";
-import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
+import type { RefreshRunSnapshot } from "@/lib/wiki/refresh/refresh-run";
+import { driftDashboardPages } from "@/lib/wiki/freshness/drift-payload";
+import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness/freshness-summary";
+import { remedyInstruction, type PagePlacementSummary } from "@/lib/wiki/placement/placement-summary";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/placement/policy";
 import type { RefDrift, RefStatus } from "@/lib/drift/check";
 import { notComparedReason } from "@/lib/drift/classify";
+import { mayRefresh } from "@/lib/wiki/freshness/freshness-verdict";
+import { selectSweep } from "@/lib/wiki/freshness/sweep-selection";
 import { DriftDashboard } from "./drift-dashboard";
-import { CONFIRM_FROM_THE_PAGE } from "./refresh-failure";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const refreshApi = vi.hoisted(() => ({
@@ -22,21 +24,20 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./agent-model-control", () => ({
   AgentModelBadge: ({ prefix }: { prefix: string }) => <span>{prefix} model</span>,
 }));
-vi.mock("./use-agents", () => ({
-  useAgents: () => ({
-    agents: [{ id: "codex", available: true }],
-    agentId: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-  }),
-}));
+vi.mock("./use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ selection: { model: "gpt-5.6-sol", effort: "medium" } }),
+  };
+});
 vi.mock("./graph-health", () => ({ GraphHealthSection: () => null }));
 vi.mock("./malformed-section", () => ({ MalformedSection: () => null }));
-vi.mock("@/lib/wiki/page-refresh-client", () => ({
+vi.mock("@/lib/wiki/refresh/page-refresh-client", () => ({
+  // The run client answers ActionResults; the cases state the route's bodies.
   pageBatchRefreshClient: {
-    read: refreshApi.read,
-    start: refreshApi.start,
-    cancel: refreshApi.cancel,
+    read: async () => ({ ok: true, data: await refreshApi.read() }),
+    start: (body: unknown) => refreshApi.start(body),
+    cancel: async () => ({ ok: true, data: await refreshApi.cancel() }),
   },
 }));
 
@@ -66,6 +67,14 @@ const staleRef = {
   status: "stale" as const,
   reason: "changed",
 };
+
+function freshRefs(count: number): RefDrift[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ref: { kind: "file" as const, path: `src/fresh-${index}.ts` },
+    status: "fresh" as const,
+    reason: "unchanged",
+  }));
+}
 
 const pages = driftDashboardPages(
   [
@@ -455,10 +464,12 @@ describe("DriftDashboard Refresh eligibility", () => {
       row("stale-behind", "stale", [staleRef], PULL),
       row("stale-plain", "stale", [staleRef]),
       row("stale-elsewhere", "stale", [staleRef], WRONG),
+      // One citation of ten changed at low Lag: the verdict recommends refresh.
+      row("stale-small", "stale", [staleRef, ...freshRefs(9)]),
     ],
     {
       lag: new Map(
-        ["fresh-page", "unknown-page", "stale-behind", "stale-plain", "stale-elsewhere"].map((slug) => [
+        ["fresh-page", "unknown-page", "stale-behind", "stale-plain", "stale-elsewhere", "stale-small"].map((slug) => [
           slug,
           lag,
         ]),
@@ -491,10 +502,15 @@ describe("DriftDashboard Refresh eligibility", () => {
     refreshApi.read.mockResolvedValue({ run: null });
   });
 
-  it("verdicts permit refresh on the Fresh and drift-unknown rows, which is not eligibility", () => {
+  it("reads its rows' eligibility off the verdicts", () => {
     const verdicts = Object.fromEntries(mixed.map((page) => [page.slug, page.verdict]));
-    expect(verdicts["fresh-page"].alternates).toContain("refresh");
-    expect(verdicts["unknown-page"].alternates).toContain("refresh");
+    // No changed citation, or one Drift could not compare: Refresh cannot run.
+    expect(mayRefresh(verdicts["fresh-page"])).toBe(false);
+    expect(mayRefresh(verdicts["unknown-page"])).toBe(false);
+    // Every citation changed: regeneration is advised, Refresh stays offered.
+    expect(verdicts["stale-plain"].recommended).toBe("regenerate");
+    expect(mayRefresh(verdicts["stale-plain"])).toBe(true);
+    expect(verdicts["stale-small"].recommended).toBe("refresh");
     expect(verdicts["stale-behind"].remedy).toBe("pull");
     expect(verdicts["stale-plain"].remedy).toBeNull();
     // No remedy either, yet nothing offered: the fix is the clone's configuration.
@@ -518,18 +534,22 @@ describe("DriftDashboard Refresh eligibility", () => {
     expect(remedy).toHaveAttribute("title", mixed[2].verdict.reason);
   });
 
-  it("shows Refresh on a Stale row with no remedy", async () => {
+  it("shows Refresh on a Stale row with no remedy, whatever its verdict recommends", async () => {
     renderMixed();
 
-    const button = await within(rowOf("stale-plain")).findByRole("button", { name: "Refresh" });
-    await waitFor(() => expect(button).toBeEnabled());
-    expect(within(rowOf("stale-plain")).queryByText("pull first")).toBeNull();
+    for (const slug of ["stale-plain", "stale-small"]) {
+      const button = await within(rowOf(slug)).findByRole("button", { name: "Refresh" });
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(within(rowOf(slug)).queryByText("pull first")).toBeNull();
+    }
   });
 
-  it("bulk-refreshes exactly the Stale set minus remedy Pages and another repository's Pages", async () => {
-    refreshApi.start.mockResolvedValue({ status: "transport-error", message: "stop here" });
+  it("bulk-refreshes exactly the Pages a codewiki sweep selects", async () => {
+    refreshApi.start.mockResolvedValue({ ok: false, error: "stop here" });
     renderMixed();
 
+    const swept = selectSweep(mixed).selected.map((page) => page.slug);
+    expect(swept).toEqual(["stale-small"]);
     const bulk = await screen.findByRole("button", { name: /^Refresh 1 stale page/ });
     await waitFor(() => expect(bulk).toBeEnabled());
     const user = userEvent.setup();
@@ -537,7 +557,7 @@ describe("DriftDashboard Refresh eligibility", () => {
     await user.click(screen.getByRole("button", { name: "Yes, refresh 1 page" }));
 
     await waitFor(() => expect(refreshApi.start).toHaveBeenCalledTimes(1));
-    expect(refreshApi.start.mock.calls[0][0]).toMatchObject({ slugs: ["stale-plain"] });
+    expect(refreshApi.start.mock.calls[0][0]).toMatchObject({ slugs: swept });
   });
 });
 

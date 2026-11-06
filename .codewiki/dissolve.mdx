@@ -8,27 +8,27 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/consolidation/consolidate-apply.ts
     symbol: MergeOp
     body_hash: 72b4c081e00468ca
     signature_hash: c0012dede0b16c97
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/consolidation/consolidate-apply.ts
     symbol: applyMerge
     body_hash: 7aee7e5e76f87935
     signature_hash: a7e42c3d69ece672
   - kind: symbol
-    path: src/lib/wiki/wiki-pages.ts
+    path: src/lib/wiki/store/wiki-pages.ts
     symbol: unionReferences
     body_hash: cac2401f0bb4ffed
     signature_hash: 5290002f1115e41e
   - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
+    path: src/lib/wiki/store/crosslinks.ts
     symbol: rewriteCrossLinkId
     body_hash: 51c8e10d802b308b
     signature_hash: 3eb70c9c69cd79fc
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/consolidation/consolidate-apply.ts
     symbol: MergeResult
     body_hash: 79da8cb27d281ead
     signature_hash: e4903049f6a2ce95
@@ -45,25 +45,25 @@ The word names the page's fate, not an action you invoke directly. When <CrossLi
 
 When the detector finds two pages whose citation sets overlap past the merge threshold, it must pick which one survives. The rule lives in the candidate builder: **keep the more comprehensive page** (more references); ties break toward the smaller id.
 
-<CodeEmbed path="src/lib/wiki/consolidate.ts" symbol="MergeCandidate">{`// Keep the more comprehensive page (more references); ties → smaller id.
+<CodeEmbed path="src/lib/wiki/consolidation/consolidate.ts" symbol="MergeCandidate">{`// Keep the more comprehensive page (more references); ties → smaller id.
 const keepA =
   a.refs.size > b.refs.size ||
   (a.refs.size === b.refs.size && a.entry.id <= b.entry.id);
 const keep = keepA ? a : b;
 const dissolve = keepA ? b : a;`}</CodeEmbed>
 
-The two ids travel together as a <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="MergeOp" /> — `{ keep: string; dissolve: string }` — from proposal to the approved wire shape.
+The two ids travel together as a <Citation path="src/lib/wiki/consolidation/consolidate-apply.ts" symbol="MergeOp" /> — `{ keep: string; dissolve: string }` — from proposal to the approved wire shape.
 
 ## What dissolving does
 
-<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyMerge" /> is the write boundary for a page merge: it loads the pages, applies the merge to a pending structural change, and commits that prepared change while holding the wiki write lock. Nothing about the loser is discarded silently — its content contributions are absorbed into the survivor first, and only then is the file removed:
+<Citation path="src/lib/wiki/consolidation/consolidate-apply.ts" symbol="applyMerge" /> is the write boundary for a page merge: it loads the pages, applies the merge to a pending structural change, and commits that prepared change while holding the wiki write lock. Nothing about the loser is discarded silently — its content contributions are absorbed into the survivor first, and only then is the file removed:
 
 <StepList>
   <Step number={1} title="Union references">
-    The dissolved page's citations are folded into the survivor via <Citation path="src/lib/wiki/wiki-pages.ts" symbol="unionReferences" />, deduplicated structurally so nothing is cited twice.
+    The dissolved page's citations are folded into the survivor via <Citation path="src/lib/wiki/store/wiki-pages.ts" symbol="unionReferences" />, deduplicated structurally so nothing is cited twice.
   </Step>
   <Step number={2} title="Repoint inbound links">
-    Every cross-link that pointed at the dissolved id is rewritten to the keep id with <Citation path="src/lib/wiki/crosslinks.ts" symbol="rewriteCrossLinkId" /> — including links on the keep page itself.
+    Every cross-link that pointed at the dissolved id is rewritten to the keep id with <Citation path="src/lib/wiki/store/crosslinks.ts" symbol="rewriteCrossLinkId" /> — including links on the keep page itself.
   </Step>
   <Step number={3} title="Re-parent children">
     Pages whose `parent` was the dissolved page are re-parented to the survivor, so ordinary children are not orphaned. If the survivor is itself that child, it instead inherits the dissolved page's parent; a merge that would create an ancestor cycle is rejected before commit.
@@ -74,7 +74,7 @@ The two ids travel together as a <Citation path="src/lib/wiki/consolidate-apply.
 </StepList>
 
 <Note type="info" title="Ordering is the safety guarantee">
-Writes precede the delete on purpose. If the process dies mid-merge, the dissolved page still exists on disk and every link still resolves to it — **nothing points at nothing**. The <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="MergeResult" /> reports the survivor's slug, the `dissolvedSlug`, and how many links and children moved.
+Writes precede the delete on purpose. If the process dies mid-merge, the dissolved page still exists on disk and every link still resolves to it — **nothing points at nothing**. The <Citation path="src/lib/wiki/consolidation/consolidate-apply.ts" symbol="MergeResult" /> reports the survivor's slug, the `dissolvedSlug`, and how many links and children moved.
 </Note>
 
 ## Dissolve is not discard

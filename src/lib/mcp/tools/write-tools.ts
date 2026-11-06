@@ -1,30 +1,63 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { repairCrossLinkOp, revalidatePageOp, savePageOp } from "@/lib/wiki/operations/operations";
+import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import {
-  McpUserError,
-  repairCrossLinkOp,
-  revalidatePageOp,
-  savePageOp,
-} from "@/lib/mcp/operations";
-import { PAGE_TYPES } from "@/lib/wiki/schema";
-import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
-import { CHECKOUT_REFUSAL_CODES } from "@/lib/wiki/checkout-refusal";
-import { CHECKOUT_REMEDIES, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement-summary";
-import type { McpAuthority } from "@/lib/mcp/authority";
-import { addTool, guard, text } from "@/lib/mcp/tool-registration";
+  crossLinkRepairOutcome,
+  type CrossLinkRepairResult,
+} from "@/lib/wiki/refresh/crosslink-repair";
+import type { RevalidatePageResult } from "@/lib/wiki/refresh/page-refresh";
+import { NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement/placement-summary";
+import {
+  checkoutRefusalMessage,
+  revalidationOutcome,
+  WIKI_WRITE_BUSY,
+} from "@/lib/wiki/refresh/refresh-failure";
+import { CapabilityWireSchema, CheckoutRefusalFieldsShape, PageRefSchema } from "@/lib/wiki/operations/wire-schemas";
+import type { SavePageOutcome } from "@/lib/wiki/generation/save-page";
+import { unattendedAuthorityCause, type McpAuthority } from "@/lib/mcp/authority";
+import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
+import { addTool, errorResult, guard, text } from "@/lib/mcp/tool-registration";
 
 /**
- * The fields a `needs-checkout-remedy` result carries beside its `message`
- * (ADR-0059): which Checkout remedy, and the Page's evidence values behind it.
- * Built from the runtime lists, so a code or remedy added there reaches these
- * schemas in the same change instead of failing the SDK's output check.
+ * The statuses each write tool returns as a branchable result; every other
+ * status of the operation's result is a refusal reported as `isError`. One
+ * list per tool feeds both its output schema's enum and its handler, so a
+ * status cannot be published as branchable and then come back as an error
+ * (the SDK fails a result whose status its schema does not list), or the
+ * other way round.
  */
-const checkoutRefusalShape = {
-  code: z.enum(CHECKOUT_REFUSAL_CODES).optional(),
-  remedy: z.enum(CHECKOUT_REMEDIES).nullable().optional(),
-  values: z.array(z.string()).optional(),
-  readAt: z.number().nullable().optional(),
-};
+const REVALIDATE_RESULTS = [
+  "revalidated",
+  "invalid",
+  "conflict",
+  "busy",
+  "needs-checkout-remedy",
+] as const satisfies readonly RevalidatePageResult["status"][];
+/** Only a Page that does not exist (`not-found`) is a could-not-complete. */
+const CROSSLINK_RESULTS = [
+  "repaired",
+  "invalid",
+  "no-such-target",
+  "no-such-link",
+] as const satisfies readonly CrossLinkRepairResult["status"][];
+/** save_page returns every status as branchable. */
+const SAVE_PAGE_RESULTS = [
+  "created",
+  "updated",
+  "duplicate",
+  "invalid",
+  "busy",
+  "forbidden",
+  "needs-checkout-remedy",
+] as const satisfies readonly SavePageOutcome["status"][];
+
+function branchable<T extends { status: string }, S extends T["status"]>(
+  list: readonly S[],
+  result: T,
+): result is Extract<T, { status: S }> {
+  return (list as readonly string[]).includes(result.status);
+}
 
 /**
  * What an Agent does with an `evidence-missing` refusal: hand it on. Only a
@@ -52,13 +85,6 @@ const MISSING_EVIDENCE_HAND_OFF =
 const HUMAN_CLEARS_MISSING_EVIDENCE =
   "by fetching in the code repository's main checkout " +
   `(or ${NO_MAIN_CHECKOUT_FETCH}), as its message says, and confirming in CodeWiki`;
-
-/** A `needs-checkout-remedy` summary: the refusal's own words, handed on when evidence is missing. */
-function remedySummary(outcome: { code: string; message: string }): string {
-  return outcome.code === "evidence-missing"
-    ? `${outcome.message} ${MISSING_EVIDENCE_HAND_OFF}`
-    : outcome.message;
-}
 
 /**
  * Register the write tools for a server holding `authority` (ADR-0059).
@@ -100,9 +126,7 @@ export function registerWriteTools(
           cwd: z.string().optional(),
         },
         outputSchema: {
-          // Additive only: the SDK throws on an output enum miss, so every
-          // status revalidatePage can return here is listed.
-          status: z.enum(["revalidated", "invalid", "conflict", "busy", "needs-checkout-remedy"]),
+          status: z.enum(REVALIDATE_RESULTS),
           slug: z.string().optional(),
           url: z.string().optional(),
           verifiedAtSha: z.string().optional(),
@@ -110,32 +134,31 @@ export function registerWriteTools(
           errors: z.array(z.string()).optional(),
           target: z.enum(["source"]).optional(),
           message: z.string().optional(),
-          ...checkoutRefusalShape,
+          ...CheckoutRefusalFieldsShape,
         },
       },
       async ({ ref, cwd: callCwd }) =>
         guard(async () => {
-          const outcome = await revalidatePageOp(ref, callCwd);
-          if (outcome.status === "not-found" || outcome.status === "forbidden") {
-            throw new McpUserError(
+          // Always direct: this tool is registered on a direct-authority
+          // server only, since an Unattended run never Revalidates (ADR-0059).
+          const outcome = await revalidatePageOp(await resolveAgentWikiTarget(callCwd), ref, {
+            authority: "direct",
+          });
+          const { message } = revalidationOutcome(outcome, MISSING_EVIDENCE_HAND_OFF);
+          if (!branchable(REVALIDATE_RESULTS, outcome)) {
+            return errorResult(
               outcome.status === "not-found"
-                ? `No Page with slug "${outcome.slug}".`
-                : REVALIDATION_FORBIDDEN,
+                ? `${message} Inspect get_page or the routing map for its slug or id.`
+                : message,
             );
           }
           const summary =
-            outcome.status === "revalidated"
-              ? `Revalidated "${outcome.slug}" at ${outcome.verifiedAtSha} without changing Page prose.`
-              : outcome.status === "invalid"
-                ? `Could not Revalidate:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
-                : outcome.status === "conflict"
-                  ? outcome.message
-                  : outcome.status === "needs-checkout-remedy"
-                    ? remedySummary(outcome)
-                    : "Another wiki write is in progress; try again shortly.";
+            outcome.status === "invalid"
+              ? `Could not Revalidate:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
+              : message;
           return {
             content: text(summary),
-            structuredContent: { ...outcome },
+            structuredContent: outcome,
           };
         }),
     );
@@ -165,41 +188,33 @@ export function registerWriteTools(
           cwd: z.string().optional(),
         },
         outputSchema: {
-          status: z.enum([
-            "repaired",
-            "invalid",
-            "not-found",
-            "no-such-target",
-            "no-such-link",
-          ]),
+          status: z.enum(CROSSLINK_RESULTS),
           count: z.number().optional(),
           errors: z.array(z.string()).optional(),
+          /** no-such-target: the title no Page carries. */
+          title: z.string().optional(),
+          /** no-such-link: the title the Page no longer links to. */
+          from: z.string().optional(),
         },
       },
       async ({ slug, from, to, cwd: callCwd }) =>
         guard(async () => {
-          const outcome = await repairCrossLinkOp({ slug, from, to }, callCwd, authority);
-          if (outcome.status === "not-found") {
-            throw new McpUserError(`No Page with slug "${outcome.slug}".`);
-          }
-          if (outcome.status === "no-such-target") {
-            throw new McpUserError(
-              `No Page titled "${outcome.title}" — check the routing map for the exact title, or pass to:null to unwrap.`,
-            );
-          }
-          if (outcome.status === "no-such-link") {
-            throw new McpUserError(
-              `No CrossLink to "${outcome.from}" in "${slug}" — the Page may have changed since you read it.`,
-            );
-          }
+          const outcome = await repairCrossLinkOp(
+            await resolveAgentWikiTarget(callCwd),
+            { slug, from, to },
+            authority,
+          );
+          const { message } = crossLinkRepairOutcome(outcome, { slug, to });
+          if (!branchable(CROSSLINK_RESULTS, outcome)) return errorResult(message);
           const summary =
-            outcome.status === "repaired"
-              ? `Repaired ${outcome.count} CrossLink(s) in "${slug}"` +
-                `${to === null ? " (unwrapped to text)." : ` → "${to}".`}`
-              : `Could not repair:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`;
+            outcome.status === "invalid"
+              ? `Could not repair:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
+              : outcome.status === "no-such-target"
+                ? `${message} Check the routing map for the exact title, or pass to:null to unwrap.`
+                : message;
           return {
             content: text(summary),
-            structuredContent: { ...outcome },
+            structuredContent: outcome,
           };
         }),
     );
@@ -265,14 +280,10 @@ export function registerWriteTools(
             .describe("MDX body without frontmatter"),
           capabilities: z
             .array(
-              z.object({
-                path: z.string().min(1),
-                symbol: z.string().min(1),
-                purpose: z
-                  .string()
-                  .min(1)
-                  .describe("What it does, in the words a searcher would type"),
-                status: z.enum(["exported", "internal"]),
+              CapabilityWireSchema.extend({
+                purpose: CapabilityWireSchema.shape.purpose.describe(
+                  "What it does, in the words a searcher would type",
+                ),
               }),
             )
             .optional()
@@ -285,35 +296,22 @@ export function registerWriteTools(
           cwd: z.string().optional(),
         },
         outputSchema: {
-          // Additive only: the SDK throws on an output enum miss, so every
-          // status savePage can return is listed here.
-          status: z.enum([
-            "created",
-            "updated",
-            "duplicate",
-            "invalid",
-            "busy",
-            "forbidden",
-            "needs-checkout-remedy",
-          ]),
-          page: z
-            .object({
-              id: z.string(),
-              slug: z.string(),
-              title: z.string(),
-              url: z.string(),
-            })
-            .optional(),
+          // Every status savePage can return: the handler's outcome is held
+          // to this shape at compile time (addTool), since the SDK throws on
+          // an output enum miss.
+          status: z.enum(SAVE_PAGE_RESULTS),
+          page: PageRefSchema.optional(),
           score: z.number().optional(),
           errors: z.array(z.string()).optional(),
           warnings: z.array(z.string()).optional(),
           message: z.string().optional(),
-          ...checkoutRefusalShape,
+          ...CheckoutRefusalFieldsShape,
         },
       },
       async ({ id, title, type, parentId, body, capabilities, cwd: callCwd }) =>
         guard(async () => {
           const outcome = await savePageOp(
+            await resolveAgentWikiTarget(callCwd),
             {
               id,
               title,
@@ -322,7 +320,6 @@ export function registerWriteTools(
               body,
               capabilities,
             },
-            callCwd,
             authority,
           );
           const summary =
@@ -344,39 +341,13 @@ export function registerWriteTools(
                         .map((e) => `- ${e}`)
                         .join("\n")}`
                     : outcome.status === "forbidden"
-                      ? // Every production endpoint takes its authority from
-                        // the env (main.ts), and anything but "direct" there
-                        // runs Unattended (parseMcpAuthorityEnv), so the cause
-                        // is worded as the variable not saying "direct".
-                        "Not updated: an Unattended run may create Pages but never " +
-                        "update one, and this Live endpoint runs Unattended because " +
-                        'CODEWIKI_MCP_AUTHORITY is not "direct" (unset while CI is ' +
-                        'set, "unattended", or a value it does not recognize, "human" ' +
-                        "included). Nothing was written."
+                      ? "Not updated: an Unattended run may create Pages but never " +
+                        `update one, and this Live endpoint runs Unattended because ${unattendedAuthorityCause()}. ` +
+                        "Nothing was written."
                       : outcome.status === "needs-checkout-remedy"
-                        ? remedySummary(outcome)
-                        : "Another write is in progress; try again shortly.";
-          const structured: Record<string, unknown> = { status: outcome.status };
-          if (outcome.status === "created" || outcome.status === "updated") {
-            structured.page = outcome.page;
-            if (outcome.status === "created" && outcome.warnings?.length) {
-              structured.warnings = outcome.warnings;
-            }
-          }
-          if (outcome.status === "duplicate") {
-            structured.page = outcome.page;
-            structured.score = outcome.score;
-          }
-          if (outcome.status === "invalid") structured.errors = outcome.errors;
-          if (outcome.status === "forbidden") structured.message = outcome.message;
-          if (outcome.status === "needs-checkout-remedy") {
-            structured.code = outcome.code;
-            structured.remedy = outcome.remedy;
-            structured.values = outcome.values;
-            structured.readAt = outcome.readAt;
-            structured.message = outcome.message;
-          }
-          return { content: text(summary), structuredContent: structured };
+                        ? checkoutRefusalMessage(outcome, MISSING_EVIDENCE_HAND_OFF)
+                        : WIKI_WRITE_BUSY;
+          return { content: text(summary), structuredContent: outcome };
         }),
     );
 

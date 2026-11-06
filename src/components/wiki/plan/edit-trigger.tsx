@@ -4,11 +4,11 @@
  * The display half of a click-to-edit field: shows the current value and swaps
  * in the editor when activated.
  *
- * It has to be a real `<button>`. Review's title, purpose, and topic each used
- * to be a bare `onClick` on an `<h1>`/`<p>`, which a pointer could reach and a
- * keyboard could not: no tab stop, no Enter or Space, and nothing telling a
- * screen-reader user the text did anything at all. Renaming a proposed page —
- * the whole point of the review step — was mouse-only (AUD-005).
+ * It has to be a real `<button>`. A bare `onClick` on an `<h1>`/`<p>` is
+ * reachable by a pointer and not by a keyboard: no tab stop, no Enter or
+ * Space, and nothing telling a screen-reader user the text does anything at
+ * all — which would leave renaming a proposed page, the whole point of the
+ * review step, mouse-only (AUD-005).
  *
  * The value stays the accessible *name* (so the field still announces what it
  * holds) and `action` becomes the description, which is the pairing a

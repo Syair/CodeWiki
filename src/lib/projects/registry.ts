@@ -9,46 +9,38 @@
  * file, so writes go through `atomicReplace` (unique staging sibling + rename)
  * *and* through a per-process queue plus cross-process directory lock keyed on
  * the config path — see {@link mutateRegistry}. This file gates every request
- * (`getTargetCwd` → `loadRegistry`), so an unreadable one must degrade, never
- * throw.
+ * (`resolveAppWikiTarget` → `getCurrentProject` → `loadRegistry`), so an
+ * unreadable one must degrade, never throw.
  *
  * A project's identity is its source root, and that identity is *normalized*:
  * paths are stored through {@link storedPath} and looked up through
  * {@link findProject}, which compares under {@link samePath}. Raw string
  * equality would make `C:\Repo`, `C:\repo\` and `C:/Repo/sub/..` three
  * different projects pointing at one directory.
+ *
+ * A record holds that identity, its name and its wiki location, nothing a
+ * feature keeps about the project: that lives in `project-state.ts`, keyed on
+ * this identity, so the registry depends on no feature's stored shape.
  */
 
-import {
-  readFile,
-  mkdir,
-  rename,
-  realpath,
-  stat,
-  readdir,
-  cp,
-  rm,
-} from "node:fs/promises";
+import { readFile, mkdir, rename, realpath, stat } from "node:fs/promises";
 import { realpathSync } from "node:fs";
-import { randomUUID } from "node:crypto";
-import { join, basename, isAbsolute, dirname, parse, resolve, sep } from "node:path";
+import { join, basename, isAbsolute, parse, resolve } from "node:path";
 import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/fs/atomic-file";
+import { OperationError } from "@/lib/outcome";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
-import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
-import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
-import { withExpandLocks } from "@/lib/wiki/expand-lock";
-import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
+import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
+import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
+import { WIKI_DIR } from "../../../bin/wiki-dir.mjs";
 
 export type Project = {
   /**
-   * Back-compatible source-root interface. Always equal to `displayPath`;
-   * callers may keep using `path` while identity comparisons use
-   * `canonicalPath`.
+   * The source root as shown to the user and handed to the coding Agent, in
+   * its stored spelling ({@link storedPath}). Identity comparisons use
+   * `canonicalPath`, never this.
    */
   path: string;
-  /** Normalized path shown to the user and handed to the coding Agent. */
-  displayPath?: string;
   /**
    * Real filesystem identity of the source root. Symlinks/junctions are
    * resolved and case is folded where the host filesystem is case-insensitive.
@@ -62,22 +54,23 @@ export type Project = {
    * Where the wiki for this project is written (ADR-0023). Absent ⇒ the
    * in-repo default `join(path, ".codewiki")`. When present it is the *literal*
    * wiki directory (no nested `.codewiki/`), letting an external repo be
-   * documented without writing into it. Machine-local and per-user, like the
-   * fields below — it lives here, never in the source repo. Optional so older
-   * registries load unchanged.
+   * documented without writing into it. Machine-local and per-user — it lives
+   * here, never in the source repo. Optional so older registries load
+   * unchanged.
    */
   outputPath?: string;
-  /**
-   * Accumulation marker for consolidation (ADR-0015): the total page count at
-   * the last consolidation. "Pages added since" = current count − this, which
-   * drives the on-open "time to consolidate" prompt. Optional; older
-   * registries load unchanged.
-   */
-  lastConsolidatedPageCount?: number;
-  /** ISO-8601 timestamp of the last consolidation. */
-  lastConsolidatedAt?: string;
-  /** Explicit personal Planning feedback; machine-local and never committed. */
-  planningDecisions?: PlanningDecision[];
+};
+
+/**
+ * Per-project feature state older registries stored on the record itself:
+ * the consolidation marker (ADR-0015) and personal Planning decisions
+ * (ADR-0034). It now lives in `project-state.ts`; a record keeps these fields
+ * verbatim, untyped, only until that store has migrated them out.
+ */
+export type LegacyProjectFields = {
+  lastConsolidatedPageCount?: unknown;
+  lastConsolidatedAt?: unknown;
+  planningDecisions?: unknown;
 };
 
 export type Registry = {
@@ -86,9 +79,23 @@ export type Registry = {
   currentPath: string | null;
 };
 
-const CONFIG_DIR = join(homedir(), ".codewiki");
-const CONFIG_PATH = join(CONFIG_DIR, "config.json");
-const REGISTRY_LOCK_DIR = join(CONFIG_DIR, ".locks", "registry");
+/**
+ * What a project's wiki dir holds, as `GET /api/projects` adds it to each
+ * record (ADR-0023): the dir it resolves to ({@link effectiveWikiDir}) and
+ * whether a migration would move it (it holds a wiki CodeWiki wrote).
+ */
+export type ProjectWikiState = { effectiveWikiDir: string; wikiMigratable: boolean };
+
+/** What `GET /api/projects` answers: the registry, each project enriched. */
+export type EnrichedRegistry = {
+  projects: (Project & ProjectWikiState)[];
+  currentPath: string | null;
+};
+
+// Resolved per call, like every store under the user-state dir, so a moved
+// HOME moves the registry with it.
+const configPath = () => join(userStateDir(), "config.json");
+const registryLockDir = () => userStateLockDir("registry");
 
 const EMPTY: Registry = { projects: [], currentPath: null };
 
@@ -110,7 +117,7 @@ type ReadRegistryResult = {
 async function readRaw(): Promise<ReadRegistryResult> {
   let text: string;
   try {
-    text = await readFile(CONFIG_PATH, "utf8");
+    text = await readFile(configPath(), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       return { registry: { ...EMPTY }, needsWrite: false };
@@ -130,10 +137,10 @@ async function readRaw(): Promise<ReadRegistryResult> {
         needsWrite = true;
         return [];
       }
-      const project = normalizeProjectRecord(candidate as Project);
+      const project = normalizeProjectRecord(candidate as LegacyProject);
       if (
         project.path !== (candidate as Project).path ||
-        project.displayPath !== (candidate as Project).displayPath ||
+        "displayPath" in candidate ||
         project.canonicalPath !== (candidate as Project).canonicalPath
       ) {
         needsWrite = true;
@@ -154,20 +161,20 @@ async function readRaw(): Promise<ReadRegistryResult> {
     };
   } catch {
     // Unparseable registry. Rethrowing here 500s every page render and every
-    // API route (`getTargetCwd` → `loadRegistry`) until the user deletes the
+    // API route (`resolveAppWikiTarget` → `loadRegistry`) until the user deletes the
     // file by hand, so keep the bad bytes for forensics and carry on empty —
     // the bootstrap below re-registers the current project immediately.
-    await rename(CONFIG_PATH, `${CONFIG_PATH}.corrupt-${Date.now()}`).catch(() => {});
+    await rename(configPath(), `${configPath()}.corrupt-${Date.now()}`).catch(() => {});
     console.warn(
-      `codewiki: ${CONFIG_PATH} was not valid JSON; backed it up and started a fresh registry`,
+      `codewiki: ${configPath()} was not valid JSON; backed it up and started a fresh registry`,
     );
     return { registry: { ...EMPTY }, needsWrite: false };
   }
 }
 
 async function writeRaw(registry: Registry): Promise<void> {
-  await mkdir(CONFIG_DIR, { recursive: true });
-  await atomicReplace(CONFIG_PATH, JSON.stringify(registry, null, 2));
+  await mkdir(userStateDir(), { recursive: true });
+  await atomicReplace(configPath(), JSON.stringify(registry, null, 2));
 }
 
 /**
@@ -186,7 +193,6 @@ async function readBootstrapped(): Promise<{ registry: Registry; needsWrite: boo
 
   const bootstrap: Project = {
     path: fallback,
-    displayPath: fallback,
     canonicalPath: await canonicalProjectPath(fallback),
     name: basename(fallback) || "Project",
     addedAt: new Date().toISOString(),
@@ -203,22 +209,30 @@ async function readBootstrapped(): Promise<{ registry: Registry; needsWrite: boo
 
 const writes = new Map<string, Promise<unknown>>();
 
+/**
+ * Wraps the mutation callback and registry write, inside the registry lock:
+ * how a caller holds its own leases over a whole cycle.
+ */
+type HoldDirs = <T>(dirs: readonly string[], work: () => Promise<T>) => Promise<T>;
+
 type MutateRegistryOptions = {
-  /** Wiki leases held across the mutation callback and registry write. */
-  lockDirs?: (registry: Registry) => readonly string[];
-  lockWaitMs?: number;
+  /** Directories `hold` leases across the mutation callback and registry write. */
+  holdDirs?: { dirs: (registry: Registry) => readonly string[]; hold: HoldDirs };
   write?: (registry: Registry) => Promise<void>;
 };
 
+/** How to undo, or to complete, the side effect a mutation made beside the registry. */
 type MutationJournal = {
+  /** Undo it; runs when the registry write (or `finalize`) fails. */
   rollback?: () => Promise<void>;
+  /** Complete deferred cleanup once the registry write has succeeded. */
   finalize?: () => Promise<void>;
 };
 
 /**
  * Run one whole load-mutate-write cycle as a critical section. Every mutator
  * here rewrites the *entire* file from a snapshot it just read, so two
- * overlapping requests — two tabs, two Planning decisions — would otherwise
+ * overlapping requests — two tabs adding two projects — would otherwise
  * read the same snapshot and the second write would silently discard the
  * first's change. The read therefore has to happen inside the queued work and
  * cross-process lock, not before either. The Promise queue avoids needless
@@ -232,9 +246,10 @@ async function mutateRegistry<T>(
   mutate: (reg: Registry, journal: MutationJournal) => T | Promise<T>,
   options: MutateRegistryOptions = {},
 ): Promise<T> {
-  const prior: Promise<unknown> = writes.get(CONFIG_PATH) ?? Promise.resolve();
+  const queue = configPath();
+  const prior: Promise<unknown> = writes.get(queue) ?? Promise.resolve();
   const next = prior.catch(() => {}).then(() =>
-    withCrossProcessLock(REGISTRY_LOCK_DIR, async () => {
+    withCrossProcessLock(registryLockDir(), async () => {
       const { registry } = await readBootstrapped();
       const before = JSON.parse(JSON.stringify(registry)) as Registry;
       const journal: MutationJournal = {};
@@ -274,21 +289,15 @@ async function mutateRegistry<T>(
           throw error;
         }
       };
-      if (!options.lockDirs) return work();
-      const locked = await withExpandLocks(options.lockDirs(registry), work, {
-        waitMs: options.lockWaitMs,
-      });
-      if (!locked.ok) {
-        throw new Error("A wiki generation is in progress; try again when it finishes.");
-      }
-      return locked.value;
+      if (!options.holdDirs) return work();
+      return options.holdDirs.hold(options.holdDirs.dirs(registry), work);
     }),
   );
-  writes.set(CONFIG_PATH, next);
+  writes.set(queue, next);
   try {
     return await next;
   } finally {
-    if (writes.get(CONFIG_PATH) === next) writes.delete(CONFIG_PATH);
+    if (writes.get(queue) === next) writes.delete(queue);
   }
 }
 
@@ -318,9 +327,9 @@ export async function addProject(input: {
   /** Optional wiki output override (ADR-0023). Blank ⇒ in-repo default. */
   outputPath?: string;
 }): Promise<Project> {
-  if (!input.path) throw new Error("path required");
+  if (!input.path) throw new OperationError("bad-request", "path required");
   if (!(await pathIsDirectory(input.path))) {
-    throw new Error(`path is not a directory: ${input.path}`);
+    throw new OperationError("bad-request", `path is not a directory: ${input.path}`);
   }
   // Normalize before anything keys on it, so the entry we write and every later
   // lookup agree on one spelling of this directory.
@@ -339,7 +348,6 @@ export async function addProject(input: {
     }
     const next: Project = {
       path,
-      displayPath: path,
       canonicalPath,
       name: input.name?.trim() || basename(path) || "Project",
       addedAt: new Date().toISOString(),
@@ -378,7 +386,7 @@ function normalizeOutputPath(
   const trimmed = raw.trim();
   if (trimmed === "") return undefined;
   if (!isAbsolute(trimmed)) {
-    throw new Error(`Output path must be absolute: ${trimmed}`);
+    throw new OperationError("bad-request", `Output path must be absolute: ${trimmed}`);
   }
   assertOwnableOutputPath(trimmed, projectPath);
   return trimmed;
@@ -387,8 +395,8 @@ function normalizeOutputPath(
 /**
  * Hard-refuse an output path CodeWiki must never treat as its own directory.
  * The wiki dir is a directory CodeWiki writes into and, on "Migrate now",
- * relocates *wholesale* (`moveDir`). A single mistyped override that names the
- * project root, the user's home dir, a filesystem root — or any ancestor of
+ * relocates *wholesale* (`wiki/store/wiki-dir-migration.ts`). A single
+ * mistyped override that names the project root, the user's home dir, a filesystem root — or any ancestor of
  * those — would therefore make the next migrate move that entire tree
  * somewhere else. Recoverable, but never what anyone meant, so it is rejected
  * at the boundary rather than confirmed later. (ADR-0023 also asks for a UI
@@ -398,15 +406,17 @@ function normalizeOutputPath(
 function assertOwnableOutputPath(outputPath: string, projectPath: string): void {
   const resolved = resolve(outputPath);
   if (parse(resolved).root === resolved) {
-    throw new Error(`Output path must not be a filesystem root: ${outputPath}`);
+    throw new OperationError("bad-request", `Output path must not be a filesystem root: ${outputPath}`);
   }
   if (containsPath(resolved, homedir())) {
-    throw new Error(
+    throw new OperationError(
+      "bad-request",
       `Output path must not be your home directory, or contain it: ${outputPath}`,
     );
   }
   if (containsPath(resolved, projectPath)) {
-    throw new Error(
+    throw new OperationError(
+      "bad-request",
       `Output path must not be the project root, or contain it: ${outputPath}. ` +
         `Pick a directory CodeWiki can own outright, e.g. ${join(projectPath, WIKI_DIR)}.`,
     );
@@ -414,31 +424,11 @@ function assertOwnableOutputPath(outputPath: string, projectPath: string): void 
 }
 
 /**
- * Canonical form of a path for *equality comparison* (ADR-0023). `resolve()`
- * normalizes separators and `.`/`..` but not case, so on a case-insensitive
- * volume two paths that name the same directory can compare unequal. Fold case
- * there ({@link CASE_INSENSITIVE_FS}, keyed off the OS rather than probed,
- * because the paths compared here often don't exist yet: a redirect targets a
- * not-yet-created dir). The fold is conservative — on a case-sensitive volume that happens to
- * be mounted on macOS it may over-match — but a false collision (we refuse a
- * redirect) is far safer than a missed one (two wikis silently corrupt a dir).
- */
-function canonicalPath(p: string): string {
-  const resolved = resolve(p);
-  return CASE_INSENSITIVE_FS ? resolved.toLowerCase() : resolved;
-}
-
-/** Whether two paths refer to the same directory on this platform. */
-export function samePath(a: string, b: string): boolean {
-  return canonicalPath(a) === canonicalPath(b);
-}
-
-/**
  * The form a project path is *stored* in. `resolve()` collapses `.`/`..`,
  * normalizes separators, and drops a trailing one, so `C:\repo\` and
  * `C:/repo/sub/..` land on the same string. Case is deliberately preserved:
  * this is the path shown in the switcher and handed to the coding Agent, and
- * only {@link canonicalPath} — comparison — folds it.
+ * only {@link pathIdentity} — comparison — folds it (ADR-0023).
  */
 function storedPath(p: string): string {
   return resolve(p);
@@ -454,20 +444,23 @@ function storedPath(p: string): string {
 async function canonicalProjectPath(p: string): Promise<string> {
   const resolved = storedPath(p);
   const physical = await realpath(resolved).catch(() => resolved);
-  return canonicalPath(physical);
+  return pathIdentity(physical);
 }
 
+/**
+ * A record as an earlier version wrote it: `displayPath` was a second copy of
+ * `path`, kept equal to it on every write. Read for its spelling, then dropped.
+ */
+type LegacyProject = Project & { displayPath?: string };
+
 /** Bring legacy registry entries onto the explicit display/identity contract. */
-function normalizeProjectRecord(project: Project): Project {
-  const displayPath = storedPath(project.displayPath ?? project.path);
+function normalizeProjectRecord(record: LegacyProject): Project {
+  const { displayPath: legacyPath, ...project } = record;
+  const path = storedPath(legacyPath ?? project.path);
   return {
     ...project,
-    path: displayPath,
-    displayPath,
-    canonicalPath: canonicalProjectPathSync(
-      displayPath,
-      project.canonicalPath,
-    ),
+    path,
+    canonicalPath: canonicalProjectPathSync(path, project.canonicalPath),
   };
 }
 
@@ -478,15 +471,15 @@ function normalizeProjectRecord(project: Project): Project {
  * separator from a shell tab-completion, `C:\Repo` vs `c:\repo` on Windows,
  * `/Users/me/Repo` vs `/Users/me/repo` on default macOS. Comparing raw strings
  * made those *different projects* — a second registry entry pointing at one
- * directory, two wikis writing it, and per-user state (planning decisions,
- * consolidation markers) split across the pair.
+ * directory, two wikis writing it, and the per-user state keyed on the
+ * project (`project-state.ts`) split across the pair.
  */
 function findProject(reg: Registry, path: string): Project | undefined {
   const pathKey = canonicalProjectPathSync(path);
   return reg.projects.find(
     (project) =>
       project.canonicalPath === pathKey ||
-      samePath(project.displayPath ?? project.path, path),
+      samePath(project.path, path),
   );
 }
 
@@ -501,9 +494,9 @@ function canonicalProjectPathSync(
 ): string {
   const resolved = storedPath(p);
   try {
-    return canonicalPath(realpathSync.native(resolved));
+    return pathIdentity(realpathSync.native(resolved));
   } catch {
-    return canonicalPath(unavailableFallback ?? resolved);
+    return pathIdentity(unavailableFallback ?? resolved);
   }
 }
 
@@ -513,16 +506,8 @@ function canonicalProjectPathSync(
  */
 function requireProject(reg: Registry, path: string): Project {
   const target = findProject(reg, path);
-  if (!target) throw new Error(`Project not registered: ${path}`);
+  if (!target) throw new OperationError("not-found", `Project not registered: ${path}`);
   return target;
-}
-
-/** Whether `ancestor` *is* `descendant` or contains it, under {@link canonicalPath}. */
-export function containsPath(ancestor: string, descendant: string): boolean {
-  const a = canonicalPath(ancestor);
-  const d = canonicalPath(descendant);
-  if (a === d) return true;
-  return d.startsWith(a.endsWith(sep) ? a : a + sep);
 }
 
 /**
@@ -534,169 +519,12 @@ function assertOutputPath(reg: Registry, path: string, outputPath: string): void
   for (const p of reg.projects) {
     if (samePath(p.path, path)) continue;
     if (samePath(effectiveWikiDir(p), outputPath)) {
-      throw new Error(
+      throw new OperationError(
+        "conflict",
         `Output path collides with project "${p.name}" (${p.path}). ` +
           `Two projects cannot write the same wiki directory.`,
       );
     }
-  }
-}
-
-/** Whether `dir` exists and contains at least one entry. */
-async function dirHasContent(dir: string): Promise<boolean> {
-  try {
-    return (await readdir(dir)).length > 0;
-  } catch {
-    return false;
-  }
-}
-
-/** Page-file extension, mirroring `layout.ts`'s `<slug>.mdx` convention. */
-const PAGE_EXT = ".mdx";
-
-/**
- * Every top-level name CodeWiki mints inside a wiki dir: the routing map, the
- * `.mdx` pages, the dot-prefixed artifacts and runtime state (`.survey.md`,
- * `.clusters.json`, `.locks/`, `.cache/` — all declared in `layout.ts`), and
- * `atomicReplace` staging siblings a kill may have orphaned.
- */
-function isWikiArtifact(name: string): boolean {
-  return (
-    name === ROUTING_MAP_FILE ||
-    name.startsWith(".") ||
-    name.endsWith(PAGE_EXT) ||
-    name.endsWith(".tmp")
-  );
-}
-
-/**
- * Whether `dir` holds a wiki CodeWiki wrote, and may therefore move. Nothing
- * validates that a project's `outputPath` names a directory CodeWiki created —
- * `setOutputPath` is a records-only repoint — yet `migrateOutput` relocates
- * whatever it names. So ownership is established from the contents: a routing
- * map is present, or every entry is a wiki artifact and at least one is a page.
- */
-async function looksLikeWiki(dir: string): Promise<boolean> {
-  let entries: string[];
-  try {
-    entries = await readdir(dir);
-  } catch {
-    return false;
-  }
-  if (entries.includes(ROUTING_MAP_FILE)) return true;
-  return entries.some((name) => name.endsWith(PAGE_EXT)) && entries.every(isWikiArtifact);
-}
-
-export type MigrationFs = {
-  mkdir: typeof mkdir;
-  rename: typeof rename;
-  cp: typeof cp;
-  rm: typeof rm;
-};
-
-const defaultMigrationFs: MigrationFs = { mkdir, rename, cp, rm };
-
-type DirectoryMove = {
-  /** Undo the move; source remains authoritative after a failed transaction. */
-  rollback: () => Promise<void>;
-  /** Complete deferred source cleanup after registry persistence succeeds. */
-  finalize: () => Promise<void>;
-};
-
-async function restoreEmptyDestination(
-  dest: string,
-  existed: boolean,
-  fs: MigrationFs,
-): Promise<void> {
-  if (!existed) return;
-  await fs.mkdir(dest, { recursive: true });
-}
-
-/** Move a directory, falling back to staged copy+remove across filesystems. */
-async function moveDir(
-  src: string,
-  dest: string,
-  fs: MigrationFs = defaultMigrationFs,
-): Promise<DirectoryMove> {
-  await fs.mkdir(dirname(dest), { recursive: true });
-  const destinationExisted = await pathExists(dest);
-  if (destinationExisted) {
-    // migrateOutput has already rejected non-empty destinations. Removing an
-    // empty one lets rename install the source atomically while preserving the
-    // ability to recreate that empty directory if the transaction rolls back.
-    // Re-check here as well: an unrelated writer could populate the directory
-    // between validation and this move, and migration must never clobber it.
-    if (!(await pathIsDirectory(dest))) {
-      throw new Error(`Destination already exists: ${dest}.`);
-    }
-    if (await dirHasContent(dest)) {
-      throw new Error(`Destination is not empty: ${dest}.`);
-    }
-    await fs.rm(dest, { recursive: true, force: true });
-  }
-  try {
-    await fs.rename(src, dest);
-    return {
-      rollback: async () => {
-        if (await pathExists(src)) return;
-        await fs.rename(dest, src);
-        await restoreEmptyDestination(dest, destinationExisted, fs);
-      },
-      finalize: async () => {},
-    };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EXDEV") {
-      // Copy to a private sibling first. Until the final same-filesystem
-      // rename, readers see neither a partial destination nor a split tree.
-      const staging = join(
-        dirname(dest),
-        `.${basename(dest)}.migration-${randomUUID()}`,
-      );
-      try {
-        await fs.cp(src, staging, { recursive: true });
-        await fs.rename(staging, dest);
-      } catch (copyError) {
-        await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
-        await restoreEmptyDestination(dest, destinationExisted, fs).catch(() => {});
-        throw copyError;
-      }
-      const tombstone = join(
-        dirname(src),
-        `.${basename(src)}.migration-${randomUUID()}`,
-      );
-      try {
-        await fs.rename(src, tombstone);
-      } catch (tombstoneError) {
-        await fs.rm(dest, { recursive: true, force: true }).catch(() => {});
-        await restoreEmptyDestination(dest, destinationExisted, fs).catch(() => {});
-        throw tombstoneError;
-      }
-      return {
-        rollback: async () => {
-          await fs.rm(dest, { recursive: true, force: true });
-          await fs.rename(tombstone, src);
-          await restoreEmptyDestination(dest, destinationExisted, fs);
-        },
-        finalize: async () => {
-          // The destination is committed and the tombstone is no longer part
-          // of the registry's effective wiki path. Cleanup is best effort: a
-          // hidden tombstone is safer than deleting the only complete source
-          // copy after a successful registry commit.
-          await fs.rm(tombstone, { recursive: true, force: true }).catch(() => {});
-        },
-      };
-    }
-    await restoreEmptyDestination(dest, destinationExisted, fs).catch(() => {});
-    throw err;
-  }
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
   }
 }
 
@@ -710,83 +538,64 @@ export async function setOutputPath(
   path: string,
   outputPath: string | null,
 ): Promise<Project> {
-  const normalized = normalizeOutputPath(outputPath, path);
-  return mutateRegistry((reg) => {
-    const target = requireProject(reg, path);
-    if (normalized !== undefined) assertOutputPath(reg, target.path, normalized);
-    if (normalized !== undefined) target.outputPath = normalized;
-    else delete target.outputPath;
-    return target;
-  });
+  return repointOutput(path, outputPath);
 }
 
+/** The wiki move a {@link repointOutput} relocation is asked to make. */
+type OutputRelocation = { from: string; to: string };
+
 /**
- * Migrate the wiki (ADR-0023): move the project's current wiki directory to a
- * new location, then repoint `outputPath`. Self-contained — the source is the
- * project's *current* effective wiki dir, so it never depends on a prior
- * `setOutputPath`. A blank `outputPath` migrates back to the in-repo default.
- *
- * Guards: the destination must not be the same as the source, must be empty if
- * it exists, must not collide with another project, and the source must have
- * content, look like a wiki CodeWiki owns, and not be mid-generation.
+ * Repoint a project's `outputPath` as one registry transaction. With
+ * `relocate`, the destination is checked even when it is the in-repo
+ * default, and `relocate` runs inside the transaction, after the output-path
+ * guards and before the registry write, from the project's *current*
+ * effective wiki dir: whatever it did is rolled back if the write fails and
+ * finalized once it succeeds. With `holdDirs`, both directories are leased
+ * across all of it. Moving files, and what may be moved, is the wiki layer's
+ * (`wiki/store/wiki-dir-migration.ts`); this layer only keeps the record honest.
  */
-export async function migrateOutput(
+export async function repointOutput(
   path: string,
   outputPath: string | null,
   options: {
-    fs?: Partial<MigrationFs>;
-    lockWaitMs?: number;
+    relocate?: (move: OutputRelocation) => Promise<MutationJournal | void>;
+    holdDirs?: HoldDirs;
     /** Test seam for proving registry-write rollback without global mocks. */
     writeRegistry?: (registry: Registry) => Promise<void>;
   } = {},
 ): Promise<Project> {
   const normalized = normalizeOutputPath(outputPath, path);
-  const fs: MigrationFs = { ...defaultMigrationFs, ...options.fs };
+  const destination = (project: Project): string =>
+    normalized ?? join(project.path, WIKI_DIR);
+  const { relocate, holdDirs } = options;
   return mutateRegistry(
     async (reg, journal) => {
       const target = requireProject(reg, path);
-
-      const dest = normalized ?? join(target.path, WIKI_DIR);
-      assertOutputPath(reg, target.path, dest);
-
-      const src = effectiveWikiDir(target);
-      if (!samePath(src, dest)) {
-        if (!(await dirHasContent(src))) {
-          throw new Error(`Nothing to migrate: ${src} is empty.`);
-        }
-        if (!(await looksLikeWiki(src))) {
-          throw new Error(
-            `Refusing to migrate ${src}: it does not hold a CodeWiki wiki ` +
-              `(no ${ROUTING_MAP_FILE} and no ${PAGE_EXT} pages, or files CodeWiki ` +
-              `did not write). Migrate moves the whole directory, so point the ` +
-              `output path at the wiki itself, or repoint it without moving.`,
-          );
-        }
-        // Preserve the historical allowance for an empty directory while
-        // refusing files or directories that could contain user data.
-        if ((await pathExists(dest)) && !(await pathIsDirectory(dest))) {
-          throw new Error(`Destination already exists: ${dest}.`);
-        }
-        if (await dirHasContent(dest)) {
-          throw new Error(`Destination is not empty: ${dest}.`);
-        }
-        const moved = await moveDir(src, dest, fs);
-        journal.rollback = moved.rollback;
-        journal.finalize = moved.finalize;
+      if (relocate) {
+        const to = destination(target);
+        assertOutputPath(reg, target.path, to);
+        const moved = await relocate({ from: effectiveWikiDir(target), to });
+        if (moved) Object.assign(journal, moved);
+      } else if (normalized !== undefined) {
+        assertOutputPath(reg, target.path, normalized);
       }
-
       if (normalized !== undefined) target.outputPath = normalized;
       else delete target.outputPath;
       return target;
     },
     {
-      lockWaitMs: options.lockWaitMs,
       write: options.writeRegistry,
-      lockDirs: (reg) => {
-        const target = requireProject(reg, path);
-        const dest = normalized ?? join(target.path, WIKI_DIR);
-        return [effectiveWikiDir(target), dest];
-      },
+      ...(holdDirs
+        ? {
+            holdDirs: {
+              dirs: (reg: Registry) => {
+                const target = requireProject(reg, path);
+                return [effectiveWikiDir(target), destination(target)];
+              },
+              hold: holdDirs,
+            },
+          }
+        : {}),
     },
   );
 }
@@ -802,54 +611,37 @@ export async function setCurrentProject(path: string): Promise<Project> {
   });
 }
 
-export async function getPlanningDecisions(path: string): Promise<PlanningDecision[]> {
-  const reg = await loadRegistry();
-  return findProject(reg, path)?.planningDecisions ?? [];
+/** The legacy feature fields `path`'s record still carries (see {@link LegacyProjectFields}). */
+export async function readLegacyProjectFields(path: string): Promise<LegacyProjectFields> {
+  const project = await getProjectByPath(path);
+  if (!project) return {};
+  const record = project as Project & LegacyProjectFields;
+  const fields: LegacyProjectFields = {};
+  for (const key of LEGACY_PROJECT_FIELDS) {
+    if (record[key] !== undefined) fields[key] = record[key];
+  }
+  return fields;
 }
 
-export async function savePlanningDecision(
+/** Drop legacy feature fields from `path`'s record once their store holds them. */
+export async function dropLegacyProjectFields(
   path: string,
-  decision: PlanningDecision,
-): Promise<Project> {
-  return mutateRegistry((reg) => {
-    const target = requireProject(reg, path);
-    const decisions = (target.planningDecisions ?? []).filter((item) => item.key !== decision.key);
-    target.planningDecisions = [...decisions, decision];
-    return target;
+  fields: readonly (keyof LegacyProjectFields)[],
+): Promise<void> {
+  const project = await getProjectByPath(path);
+  const record = project as (Project & LegacyProjectFields) | null;
+  if (!record || fields.every((key) => record[key] === undefined)) return;
+  await mutateRegistry((reg) => {
+    const target = findProject(reg, path) as (Project & LegacyProjectFields) | undefined;
+    if (target) for (const key of fields) delete target[key];
   });
 }
 
-export async function removePlanningDecision(path: string, key: string): Promise<Project> {
-  return mutateRegistry((reg) => {
-    const target = requireProject(reg, path);
-    target.planningDecisions = (target.planningDecisions ?? []).filter((item) => item.key !== key);
-    return target;
-  });
-}
-
-export async function clearPlanningDecisions(path: string): Promise<Project> {
-  return mutateRegistry((reg) => {
-    const target = requireProject(reg, path);
-    delete target.planningDecisions;
-    return target;
-  });
-}
-
-/**
- * Advance a project's consolidation marker (ADR-0015) to the current page
- * count and stamp the time. Throws if the project isn't registered.
- */
-export async function markConsolidated(
-  path: string,
-  pageCount: number,
-): Promise<Project> {
-  return mutateRegistry((reg) => {
-    const target = requireProject(reg, path);
-    target.lastConsolidatedPageCount = pageCount;
-    target.lastConsolidatedAt = new Date().toISOString();
-    return target;
-  });
-}
+const LEGACY_PROJECT_FIELDS: readonly (keyof LegacyProjectFields)[] = [
+  "lastConsolidatedPageCount",
+  "lastConsolidatedAt",
+  "planningDecisions",
+];
 
 export async function removeProject(path: string): Promise<void> {
   await mutateRegistry((reg) => {

@@ -7,7 +7,8 @@
 import { execFile as execFileCb } from "node:child_process";
 import { promisify } from "node:util";
 import { NextResponse } from "next/server";
-import { handle, requireProjectTarget } from "@/app/api/http";
+import { handle } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 import type { ReviewRefs } from "@/lib/review/wire";
 
 export const runtime = "nodejs";

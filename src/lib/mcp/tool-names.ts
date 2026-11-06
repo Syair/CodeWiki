@@ -40,7 +40,7 @@ export const MCP_READ_TOOL_NAMES = [
  * ADR-0027), explicit revalidation, and the shared CrossLink repair — there is
  * deliberately no `expand`: the caller is itself an Agent (ADR-0027).
  */
-export const MCP_WRITE_TOOL_NAMES = [
+const MCP_WRITE_TOOL_NAMES = [
   "repair_crosslink",
   "revalidate_page",
   "save_page",
@@ -55,7 +55,7 @@ export type McpToolName =
  * never Revalidates (ADR-0059), so the unattended Live endpoint drops
  * `revalidate_page`; `save_page` stays, refusing updates and taking creates.
  */
-export const MCP_DIRECT_ONLY_TOOL_NAMES = [
+const MCP_DIRECT_ONLY_TOOL_NAMES = [
   "revalidate_page",
 ] as const satisfies readonly (typeof MCP_WRITE_TOOL_NAMES)[number][];
 

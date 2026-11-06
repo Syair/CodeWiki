@@ -2,8 +2,8 @@ import { stat } from "node:fs/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createFakeAgent } from "@/lib/agents/agent";
-import { contentHash } from "@/lib/drift/hash";
+import { createFakeAgent } from "@/test/agents";
+import { contentHash } from "@/lib/code/hash";
 import { candidateWikiContext, citationStatus, reviewFileDiff, reviewSource } from "./context";
 import { askAboutCandidate, candidateBrief, explainCandidate } from "./explain";
 import { _closeAllReviewSessions, closeReviewSession, createReviewSession, getReviewSession, MAX_REVIEW_SESSIONS, sessionWork, type ReviewSession } from "./session";

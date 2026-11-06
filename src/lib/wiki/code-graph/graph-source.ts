@@ -4,11 +4,10 @@
  * bootstrap (ADR-0022), live Coverage, the Coverage Map, Planning slices, and
  * Refresh Areas.
  *
- * Before this Module the bootstrap loaded tsconfig/jsconfig resolution while
- * live Coverage did not, so a repo whose imports go through `paths` aliases or
- * a bare `baseUrl` was partitioned on edges Coverage could never see: the same
- * repository, two differently-connected graphs, and a Gap list ranked by a
- * degree the Areas disagreed with.
+ * One acquisition, so a repo whose imports go through `paths` aliases or a
+ * bare `baseUrl` is never partitioned on edges Coverage cannot see: two
+ * differently-connected graphs of one repository would rank the Gap list by a
+ * degree the Areas disagree with.
  *
  * What it owns, so no consumer re-derives any of it:
  *   - the tracked File universe (`git ls-files`, `isGraphNodePath`-filtered);
@@ -27,25 +26,25 @@
  */
 
 import { join } from "node:path";
+import { LruMap } from "@/lib/util/memo";
 import { systemGit, type GitPort } from "@/lib/git";
 import {
   buildImportEdges,
   loadModuleResolutionConfig,
   readImportSourceFile,
-  type ImportEdge,
   type ModuleResolutionOptions,
-} from "./imports";
+} from "@/lib/code/graph/imports";
 import {
   readImportGraphArtifact,
   writeImportGraphArtifact,
   type CachedImportGraph,
-} from "@/lib/wiki/import-graph-cache";
-import { importGraphContentIdentity } from "@/lib/wiki/repository-content";
+} from "./import-graph-cache";
+import { importGraphContentIdentity } from "@/lib/code/repository-content";
 
 /** The File universe plus its import edges — the repo-only half of any build. */
-export type ImportGraphSnapshot = CachedImportGraph;
+type ImportGraphSnapshot = CachedImportGraph;
 
-export type ImportGraphRequest = {
+type ImportGraphRequest = {
   /** Source root of the target repository. */
   cwd: string;
   /** Wiki dir holding the persisted artifact; null skips disk caching only. */
@@ -61,14 +60,25 @@ export type ImportGraphRequest = {
 /**
  * List the repo's tracked files (relative, POSIX). Prefers `git ls-files` so we
  * inherit `.gitignore`; the import resolver and exclude set filter the rest.
- * Returns [] if the directory isn't a git repo or git is unavailable — callers
- * treat that as "nothing to cluster".
+ *
+ * Throws when git cannot list them. The target is a git repository, so an
+ * unlistable one has an unknown graph, not an empty one: read as empty, every
+ * change would sit outside a graph that seemed to have been read, and impact
+ * would never take its `graph-unavailable` fallback (ADR-0068).
  */
-export async function listTrackedFiles(
+async function listTrackedFiles(
   cwd: string,
   git: GitPort = systemGit,
 ): Promise<string[]> {
-  return (await git.listFiles(cwd)) ?? [];
+  const listed = await git.listFiles(cwd);
+  if (!listed.ok) {
+    throw new Error(
+      listed.cause === "git-timed-out"
+        ? `git ran out of time listing the files of ${cwd}, so its import graph is unknown`
+        : `git could not list the files of ${cwd}, so its import graph is unknown`,
+    );
+  }
+  return listed.value;
 }
 
 /**
@@ -120,7 +130,7 @@ export function moduleResolutionKey(resolution: ModuleResolutionOptions): string
  * planning-slice builders — and `/api/coverage-map`, which fires on *every*
  * drill-down click.
  *
- * Small and insertion-order evicted: one live target plus whatever a project
+ * Small and least-recently-used evicted: one live target plus whatever a project
  * switch left behind, never a set that grows with uptime.
  */
 const GRAPH_CACHE_MAX = 4;
@@ -132,7 +142,7 @@ type GraphCacheEntry = {
   settled: boolean;
 };
 
-const graphCache = new Map<string, GraphCacheEntry>();
+const graphCache = new LruMap<string, GraphCacheEntry>(GRAPH_CACHE_MAX);
 
 /** Test/diagnostic hook. */
 export function _clearImportGraphCache(): void {
@@ -171,9 +181,6 @@ export async function loadImportGraph(
       hit.observers.add(request.onFileProgress);
       if (hit.lastProgress) request.onFileProgress(hit.lastProgress);
     }
-    // Refresh recency: re-insert so the live target survives eviction.
-    graphCache.delete(key);
-    graphCache.set(key, hit);
     return hit.promise;
   }
 
@@ -265,11 +272,5 @@ export async function loadImportGraph(
     },
   );
 
-  if (graphCache.size > GRAPH_CACHE_MAX) {
-    const oldest = graphCache.keys().next().value;
-    if (oldest !== undefined) graphCache.delete(oldest);
-  }
   return pending;
 }
-
-export type { ImportEdge };

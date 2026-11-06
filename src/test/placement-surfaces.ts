@@ -7,21 +7,21 @@
  * writes, so the two read a Page exactly alike.
  */
 
-import { splitPage } from "@/lib/drift/frontmatter";
-import { contentHash } from "@/lib/drift/hash";
-import type { sweepDrift } from "@/lib/drift/sweep";
-import { resolveSymbol } from "@/lib/drift/symbol-index";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
+import { contentHash } from "@/lib/code/hash";
+import type { sweepDrift } from "@/lib/wiki/freshness/sweep";
+import { resolveSymbol } from "@/lib/code/symbol-index";
 import type { GitPort } from "@/lib/git";
-import { driftDashboardPages } from "@/lib/wiki/drift-payload";
-import { summarizeWikiFreshness } from "@/lib/wiki/freshness-summary";
-import { freshnessAnchor } from "@/lib/wiki/lag";
-import { measureWikiLag, readTrunkBasis } from "@/lib/wiki/lag-trunk";
-import { pageFreshness, readPageFreshness } from "@/lib/wiki/page-freshness";
-import { remedyInstruction } from "@/lib/wiki/placement-summary";
-import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
-import type { WikiTarget } from "@/lib/wiki/target";
+import { driftDashboardPages } from "@/lib/wiki/freshness/drift-payload";
+import { summarizeWikiFreshness } from "@/lib/wiki/freshness/freshness-summary";
+import { freshnessAnchor } from "@/lib/wiki/placement/placement-summary";
+import { measureWikiLag, readTrunkBasis } from "@/lib/wiki/freshness/lag-trunk";
+import { pageFreshness, readPageFreshness } from "@/lib/wiki/freshness/page-freshness";
+import { remedyInstruction } from "@/lib/wiki/placement/placement-summary";
+import { resolveFreshnessThresholds } from "@/lib/wiki/placement/policy";
+import type { WikiTarget } from "@/lib/wiki/store/target";
 
-export type SymbolRef = {
+type SymbolRef = {
   kind: "symbol";
   path: string;
   symbol: string;
@@ -29,8 +29,8 @@ export type SymbolRef = {
   /** The source whose `symbol` the Reference's hashes are taken from; none when absent. */
   hashed?: string;
 };
-export type FileRef = { kind: "file"; path: string };
-export type Cap = { path: string; symbol: string; purpose: string; hashed: string };
+type FileRef = { kind: "file"; path: string };
+type Cap = { path: string; symbol: string; purpose: string; hashed: string };
 
 type Swept = Extract<Awaited<ReturnType<typeof sweepDrift>>, { ok: true }>;
 

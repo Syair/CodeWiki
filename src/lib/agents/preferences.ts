@@ -1,10 +1,9 @@
 import {
-  AGENTS,
-  type AgentCatalogEntry,
   type AgentModelConfig,
+  validateSelection,
 } from "./catalog";
 
-export const AGENT_PREFERENCES_STORAGE_KEY = "codewiki-agent-preferences";
+const AGENT_PREFERENCES_STORAGE_KEY = "codewiki-agent-preferences";
 const AGENT_PREFERENCES_CHANGE_EVENT = "codewiki-agent-preferences-change";
 const PREFERENCES_VERSION = 3;
 
@@ -49,7 +48,7 @@ export const AGENT_FEATURE_PROFILES = [
 
 export type AgentFeatureProfile = (typeof AGENT_FEATURE_PROFILES)[number]["id"];
 
-export type AgentProfilePreferences = {
+type AgentProfilePreferences = {
   agentId: string;
   /** Models are keyed by Agent because provider ids are not interchangeable. */
   models: Record<string, string>;
@@ -57,12 +56,12 @@ export type AgentProfilePreferences = {
   efforts: Record<string, Record<string, string>>;
 };
 
-export type AgentPreferences = {
+type AgentPreferences = {
   version: typeof PREFERENCES_VERSION;
   profiles: Record<AgentFeatureProfile, AgentProfilePreferences>;
 };
 
-export type SelectableAgent = {
+type SelectableAgent = {
   id: string;
   available: boolean;
   model?: AgentModelConfig;
@@ -77,7 +76,7 @@ export type AgentSelection = { agentId: string; model: string; effort: string };
  * every value still passes the runtime allowlist, so a CLI that does not offer
  * the model degrades to its own default instead of failing the run.
  */
-export const PROFILE_DEFAULTS: Partial<
+const PROFILE_DEFAULTS: Partial<
   Record<AgentFeatureProfile, AgentSelection>
 > = {
   generation: { agentId: "codex", model: "gpt-6-sol", effort: "low" },
@@ -299,18 +298,10 @@ export function resolveAgentSelection(
   if (!selected) return { agentId: "", model: "", effort: "" };
 
   const requested = wantedModel(preferences, profile, selected.id);
-  const model = selected.model?.options.some((option) => option.id === requested)
-    ? requested
-    : "";
-  const modelOption = selected.model?.options.find((option) => option.id === model);
-  const requestedEffort = model
-    ? wantedEffort(preferences, profile, selected.id, model)
-    : "";
-  const effort = modelOption?.efforts?.includes(
-    requestedEffort as NonNullable<typeof modelOption.efforts>[number],
-  )
-    ? requestedEffort
-    : "";
+  const model = requested && validateSelection(selected, requested, undefined).ok ? requested : "";
+  const requestedEffort = model ? wantedEffort(preferences, profile, selected.id, model) : "";
+  const effort =
+    requestedEffort && validateSelection(selected, model, requestedEffort).ok ? requestedEffort : "";
   return { agentId: selected.id, model, effort };
 }
 
@@ -362,38 +353,4 @@ export function subscribeAgentPreferences(onChange: () => void): () => void {
     window.removeEventListener("storage", onChange);
     window.removeEventListener(AGENT_PREFERENCES_CHANGE_EVENT, onChange);
   };
-}
-
-/** Validated model for picker-less paths. */
-export function preferredModelForAgent(
-  agentId: string,
-  preferences: AgentPreferences = readAgentPreferences(),
-  catalog: readonly Pick<AgentCatalogEntry, "id" | "model">[] = AGENTS,
-  profile: AgentFeatureProfile = "generation",
-): string {
-  const agent = catalog.find((entry) => entry.id === agentId);
-  const requested = wantedModel(preferences, profile, agentId);
-  return agent?.model?.options.some((option) => option.id === requested)
-    ? requested
-    : "";
-}
-
-/** Validated effort for picker-less paths. */
-export function preferredEffortForAgent(
-  agentId: string,
-  model: string,
-  preferences: AgentPreferences = readAgentPreferences(),
-  catalog: readonly Pick<AgentCatalogEntry, "id" | "model">[] = AGENTS,
-  profile: AgentFeatureProfile = "generation",
-): string {
-  if (!model) return "";
-  const modelOption = catalog
-    .find((entry) => entry.id === agentId)
-    ?.model?.options.find((option) => option.id === model);
-  const requested = wantedEffort(preferences, profile, agentId, model);
-  return modelOption?.efforts?.includes(
-    requested as NonNullable<typeof modelOption.efforts>[number],
-  )
-    ? requested
-    : "";
 }

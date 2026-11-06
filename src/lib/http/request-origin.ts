@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
+import { LOCAL_TOKEN_ENV, LOCAL_TOKEN_HEADER } from "../../../bin/local-auth.mjs";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-export const LOCAL_TOKEN_HEADER = "x-codewiki-local-token";
 
 function forbidden(): Response {
   return Response.json(
@@ -42,7 +42,7 @@ function tokensMatch(actual: string | null, expected: string | undefined): boole
  */
 export function rejectUnsafeCrossOriginRequest(
   request: Request,
-  localToken = process.env.CODEWIKI_LOCAL_TOKEN,
+  localToken = process.env[LOCAL_TOKEN_ENV],
 ): Response | null {
   const host = request.headers.get("host");
   if (!host || !isLoopbackHost(host)) return forbidden();

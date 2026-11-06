@@ -13,7 +13,7 @@
  */
 
 import { RefreshCw } from "lucide-react";
-import type { AreaRefreshPreview, NamedNewArea } from "@/lib/wiki/refresh-areas-service";
+import type { AreaRefreshPreview, NamedNewArea } from "@/lib/wiki/consolidation/refresh-areas-service";
 import {
   AssignmentRow,
   DeltaStat,

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
+const target = vi.hoisted(() => ({ requireProjectTarget: vi.fn() }));
 const repair = vi.hoisted(() => ({ applyRepair: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", () => ({
-  resolveAppWikiTarget: target.resolveAppWikiTarget,
+vi.mock("@/app/api/preamble", () => ({
+  requireProjectTarget: target.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/repair-apply", () => ({
+vi.mock("@/lib/wiki/refresh/repair-apply", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/refresh/repair-apply")>()),
   applyRepair: repair.applyRepair,
 }));
 
@@ -28,7 +29,7 @@ function post(extra: Record<string, unknown> = {}): Request {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  target.resolveAppWikiTarget.mockResolvedValue({
+  target.requireProjectTarget.mockResolvedValue({
     cwd: "/repo",
     wikiDir: "/repo/.codewiki",
   });
@@ -116,21 +117,25 @@ describe("POST /api/repair/apply", () => {
     expect(repair.applyRepair).not.toHaveBeenCalled();
   });
 
-  it("returns a Checkout remedy refusal as 409 with its structured fields beside the one message", async () => {
+  it("returns a Checkout remedy refusal as 409, the refusal under `refusal` beside the one message", async () => {
     const refusal = {
-      kind: "needs-checkout-remedy",
       code: "evidence-missing",
       remedy: "fetch-then-confirm",
       values: ["0123456789ab"],
       readAt: 1_790_000_000_000,
       message: "This Page holds evidence the code repository's clone does not have (0123456789ab).",
     };
-    repair.applyRepair.mockResolvedValue(refusal);
+    repair.applyRepair.mockResolvedValue({ kind: "needs-checkout-remedy", ...refusal });
 
     const response = await POST(post());
 
     expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual({ error: refusal.message, ...refusal });
+    await expect(response.json()).resolves.toEqual({
+      kind: "needs-checkout-remedy",
+      ...refusal,
+      error: refusal.message,
+      refusal,
+    });
   });
 
   it.each(["off-trunk", "configuration", "anchor-unavailable"] as const)(

@@ -8,8 +8,8 @@
  *
  * Each case checks out `after` with the wiki as it stood at `before`, which is
  * the benchmark's diff anchor. It then plans the refresh under every policy in
- * VARIANTS (`file`, `symbol`, `symbol+revalidate`, `expanded`,
- * `expanded-closure`, `expanded-closure-2`, `closure-review`,
+ * IMPACT_PRESETS but `default` (`file`, `symbol`, `symbol-revalidate`,
+ * `expanded`, `expanded-closure`, `expanded-closure-2`, `closure-review`,
  * `closure-2-review`) and scores the selection against the case's gold, which
  * an Agent panel annotated (provenance in bench/impact-cases.yaml): Pages that
  * must be refreshed, and Pages that cite a changed file but stay true. A gold
@@ -25,34 +25,24 @@ import { promisify } from "node:util";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
-import { withDiffAnchor } from "@/lib/bench/anchor";
-import { missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
-import { impactPlanSummary, planImpact, type ImpactMode, type ImpactPlan, type ImpactPolicy } from "@/lib/drift/impact";
-import { gatherImpactInput } from "@/lib/drift/impact-io";
-import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import { withDiffAnchor, type DiffAnchor } from "@/lib/bench/anchor";
+import { IMPACT_PRESETS, missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
+import { percentile } from "@/lib/bench/stats";
+import { impactPlanSummary, planImpact, type ImpactPlan } from "@/lib/wiki/freshness/impact";
+import { gatherImpactInput } from "@/lib/wiki/freshness/impact-io";
+import { createSystemGit, STORED_SHA_PATTERN } from "@/lib/git";
 
 const execFile = promisify(execFileCb);
-/**
- * The policies compared: the three modes; `symbol` revalidating noise;
- * `expanded` with closure propagation at one and two hops; and those two
- * listing their dependency Pages for review instead of refreshing them.
- */
-const VARIANTS: { label: string; policy: Partial<ImpactPolicy> & { mode: ImpactMode } }[] = [
-  { label: "file", policy: { mode: "file" } },
-  { label: "symbol", policy: { mode: "symbol" } },
-  { label: "symbol+revalidate", policy: { mode: "symbol", revalidateNoise: true } },
-  { label: "expanded", policy: { mode: "expanded", propagation: "direct", depth: 1, dependencies: "refresh" } },
-  { label: "expanded-closure", policy: { mode: "expanded", propagation: "closure", depth: 1, dependencies: "refresh" } },
-  { label: "expanded-closure-2", policy: { mode: "expanded", propagation: "closure", depth: 2, dependencies: "refresh" } },
-  { label: "closure-review", policy: { mode: "expanded", propagation: "closure", depth: 1, dependencies: "review" } },
-  { label: "closure-2-review", policy: { mode: "expanded", propagation: "closure", depth: 2, dependencies: "review" } },
-];
+/** Every preset but `default`, which plans the same as `closure-review`. */
+const VARIANTS = Object.entries(IMPACT_PRESETS)
+  .filter(([label]) => label !== "default")
+  .map(([label, policy]) => ({ label, policy }));
 const CASES_FILE = join("bench", "impact-cases.yaml");
 
 const caseSchema = z.object({
   id: z.string().min(1),
-  before: z.string().regex(/^[0-9a-f]{7,40}$/),
-  after: z.string().regex(/^[0-9a-f]{7,40}$/),
+  before: z.string().regex(STORED_SHA_PATTERN),
+  after: z.string().regex(STORED_SHA_PATTERN),
   covers: z.array(z.string()).min(1),
   note: z.string().min(1),
   gold: z.object({
@@ -64,6 +54,15 @@ const fileSchema = z.object({ version: z.literal(1), cases: z.array(caseSchema) 
 
 type Labeled = { label: string; plan: ImpactPlan };
 
+/** The anchor's tree and wiki, read with its private tracking ref as the trunk (acquireDiffAnchor). */
+function anchorInput(anchor: DiffAnchor) {
+  return {
+    root: anchor.root,
+    wikiDir: anchor.wikiDir,
+    git: createSystemGit({ trunkRemote: anchor.trunkRemote }),
+  };
+}
+
 /** Every policy's plan for one pair, and the slugs of the Pages the wiki held at `before`. */
 async function plans(
   repoRoot: string,
@@ -71,20 +70,13 @@ async function plans(
   after: string,
 ): Promise<{ plans: Labeled[]; ms: number; slugs: Set<string> }> {
   return withDiffAnchor(repoRoot, before, after, async (anchor) => {
-    const previous = process.env[TRUNK_REMOTE_ENV];
-    process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
-    try {
-      const started = performance.now();
-      const input = await gatherImpactInput({ root: anchor.root, wikiDir: anchor.wikiDir, before, after });
-      const out = VARIANTS.map(({ label, policy }) => ({
-        label,
-        plan: planImpact({ revision: { before, after }, ...input, policy }),
-      }));
-      return { plans: out, ms: performance.now() - started, slugs: new Set(input.pages.map((page) => page.slug)) };
-    } finally {
-      if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
-      else process.env[TRUNK_REMOTE_ENV] = previous;
-    }
+    const started = performance.now();
+    const input = await gatherImpactInput({ ...anchorInput(anchor), before, after });
+    const out = VARIANTS.map(({ label, policy }) => ({
+      label,
+      plan: planImpact({ revision: { before, after }, ...input, policy }),
+    }));
+    return { plans: out, ms: performance.now() - started, slugs: new Set(input.pages.map((page) => page.slug)) };
   });
 }
 
@@ -153,19 +145,12 @@ async function dump(repoRoot: string, pairs: string[]): Promise<void> {
   for (const pair of pairs) {
     const [before, after] = pair.split("..");
     const out = await withDiffAnchor(repoRoot, before, after, async (anchor) => {
-      const previous = process.env[TRUNK_REMOTE_ENV];
-      process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
-      try {
-        const input = await gatherImpactInput({ root: anchor.root, wikiDir: anchor.wikiDir, before, after });
-        const labeled = VARIANTS.map(({ label, policy }) => ({
-          label,
-          plan: planImpact({ revision: { before, after }, ...input, policy }),
-        }));
-        return { input, labeled };
-      } finally {
-        if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
-        else process.env[TRUNK_REMOTE_ENV] = previous;
-      }
+      const input = await gatherImpactInput({ ...anchorInput(anchor), before, after });
+      const labeled = VARIANTS.map(({ label, policy }) => ({
+        label,
+        plan: planImpact({ revision: { before, after }, ...input, policy }),
+      }));
+      return { input, labeled };
     });
     const candidates = new Set<string>();
     for (const { plan } of out.labeled) {
@@ -236,11 +221,6 @@ async function explore(repoRoot: string, count: number): Promise<void> {
  */
 const MEASURED_PER_PAGE = { inputTokens: 47_400, cachedInputTokens: 43_853, outputTokens: 8_142, ms: 33_743 };
 
-function quantile(values: readonly number[], q: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0;
-}
-
 /**
  * Score every case under every policy. With `repeat` above 1 each case is
  * planned that many times from a fresh anchor: the plans must come out
@@ -271,7 +251,7 @@ async function evaluate(repoRoot: string, only: string[], repeat: number): Promi
     results.push({ id: benchCase.id, covers: benchCase.covers, ms, scored, plans: out });
     console.log(
       `\n${benchCase.id}  [${benchCase.covers.join(", ")}]  ${benchCase.before}..${benchCase.after}  ` +
-        `analysis ${quantile(ms, 0.5).toFixed(0)} ms (max ${Math.max(...ms).toFixed(0)}, n=${ms.length})`,
+        `analysis ${percentile(ms, 0.5).toFixed(0)} ms (max ${Math.max(...ms).toFixed(0)}, n=${ms.length})`,
     );
     console.log(`  gold affected: ${benchCase.gold.affected.join(", ") || "—"}`);
     console.log(`  gold unaffected: ${benchCase.gold.unaffected.join(", ") || "—"}`);
@@ -313,8 +293,8 @@ async function evaluate(repoRoot: string, only: string[], repeat: number): Promi
   }
   const latencies = results.flatMap((r) => r.ms);
   console.log(
-    `\nanalysis latency over ${latencies.length} plans: p50 ${quantile(latencies, 0.5).toFixed(0)} ms · ` +
-      `p95 ${quantile(latencies, 0.95).toFixed(0)} ms · max ${Math.max(...latencies).toFixed(0)} ms`,
+    `\nanalysis latency over ${latencies.length} plans: p50 ${percentile(latencies, 0.5).toFixed(0)} ms · ` +
+      `p95 ${percentile(latencies, 0.95).toFixed(0)} ms · max ${Math.max(...latencies).toFixed(0)} ms`,
   );
 
   const outDir = join(repoRoot, "bench", "local");

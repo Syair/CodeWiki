@@ -8,27 +8,27 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/drift/symbol.ts
+    path: src/lib/code/symbol.ts
     symbol: ResolvedSymbol
     body_hash: 1f954707db221008
     signature_hash: bdb95eaaa9261d6d
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
+    path: src/lib/code/treesitter.ts
     symbol: indexSymbols
     body_hash: 8be341088a1c93ea
     signature_hash: 07488d69257f3b8c
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
+    path: src/lib/code/treesitter.ts
     symbol: selectDeclaration
     body_hash: 8230d85f6de331b6
     signature_hash: 946e0d7fce8eafa5
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
+    path: src/lib/code/treesitter.ts
     symbol: resolveSymbol
     body_hash: 631949c31484c5a5
     signature_hash: e953b3f34bf5a525
   - kind: symbol
-    path: src/lib/drift/symbol.ts
+    path: src/lib/code/symbol.ts
     symbol: symbolAmbiguityGuidance
     body_hash: 5784903ee4091daf
     signature_hash: f96616232ce3231d
@@ -58,25 +58,25 @@ references:
     body_hash: f1a49fef01cd9890
     signature_hash: 19cfa882555a4890
 capabilities:
-  - path: src/lib/drift/symbol.ts
+  - path: src/lib/code/symbol.ts
     symbol: symbolAmbiguityGuidance
     purpose: suggest container-qualified names for ambiguous symbol citations
     status: exported
     body_hash: 5784903ee4091daf
     signature_hash: f96616232ce3231d
-  - path: src/lib/drift/treesitter.ts
+  - path: src/lib/code/treesitter.ts
     symbol: indexSymbols
     purpose: index all citable declarations in source by symbol name
     status: exported
     body_hash: 8be341088a1c93ea
     signature_hash: 07488d69257f3b8c
-  - path: src/lib/drift/treesitter.ts
+  - path: src/lib/code/treesitter.ts
     symbol: selectDeclaration
     purpose: choose a declaration for a bare or qualified symbol citation
     status: exported
     body_hash: 8230d85f6de331b6
     signature_hash: 946e0d7fce8eafa5
-  - path: src/lib/drift/treesitter.ts
+  - path: src/lib/code/treesitter.ts
     symbol: resolveSymbol
     purpose: resolve a source symbol and detect duplicate-name ambiguity
     status: exported
@@ -118,13 +118,13 @@ purpose: Defines the safe meaning of a symbol citation when multiple declaration
 parent: 01M06QZPTZVC236DKZ55V4JP2B
 ---
 
-A symbol citation is ambiguous when its bare name matches multiple current declarations and resolution cannot identify one without guessing. CodeWiki treats this as an evidence-safety state: the returned candidate is not a valid hash target, and the citation must name its enclosing container before Drift can compare symbol evidence. The resolver represents this result as a `ResolvedSymbol` <Citation path="src/lib/drift/symbol.ts" symbol="ResolvedSymbol" />.
+A symbol citation is ambiguous when its bare name matches multiple current declarations and resolution cannot identify one without guessing. CodeWiki treats this as an evidence-safety state: the returned candidate is not a valid hash target, and the citation must name its enclosing container before Drift can compare symbol evidence. The resolver represents this result as a `ResolvedSymbol` <Citation path="src/lib/code/symbol.ts" symbol="ResolvedSymbol" />.
 
 For the surrounding capture and view lifecycle, see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />. This page isolates the identity rule that keeps duplicate names from producing false freshness.
 
 ## Bare and qualified names
 
-`indexSymbols` <Citation path="src/lib/drift/treesitter.ts" symbol="indexSymbols" /> parses the current source and groups every citable declaration under its final bare name. Each entry records `container`: the nearest enclosing named declaration, or `null` at file scope. `selectDeclaration` <Citation path="src/lib/drift/treesitter.ts" symbol="selectDeclaration" /> applies the citation's spelling instead of silently choosing the first match in document order.
+`indexSymbols` <Citation path="src/lib/code/treesitter.ts" symbol="indexSymbols" /> parses the current source and groups every citable declaration under its final bare name. Each entry records `container`: the nearest enclosing named declaration, or `null` at file scope. `selectDeclaration` <Citation path="src/lib/code/treesitter.ts" symbol="selectDeclaration" /> applies the citation's spelling instead of silently choosing the first match in document order.
 
 - **Bare name:** `handle` prefers a unique file-scope declaration over same-named nested methods.
 - **Qualified name:** `api.handle` uses `handle` as the name and `api` as the container qualifier, selecting that container when it produces one candidate.
@@ -146,7 +146,7 @@ An ambiguous result still carries the normal declaration fields because `selectD
 
 ## Qualification guidance
 
-`symbolAmbiguityGuidance` <Citation path="src/lib/drift/symbol.ts" symbol="symbolAmbiguityGuidance" /> reduces a citation to its final bare segment, removes duplicate container names, and formats the repair instruction. For `handle` with containers `["api", "legacy"]`, the exact output is `qualify it as api.handle or legacy.handle.` Without container metadata, it emits `qualify it with its enclosing container (for example Container.handle).`
+`symbolAmbiguityGuidance` <Citation path="src/lib/code/symbol.ts" symbol="symbolAmbiguityGuidance" /> reduces a citation to its final bare segment, removes duplicate container names, and formats the repair instruction. For `handle` with containers `["api", "legacy"]`, the exact output is `qualify it as api.handle or legacy.handle.` Without container metadata, it emits `qualify it with its enclosing container (for example Container.handle).`
 
 <WorkedExample title="Two handle declarations" takeaway="Qualification turns an uncertain name into a stable declaration identity.">
 Current source:
@@ -161,7 +161,7 @@ export const legacy = {
 };
 ```
 
-`resolveSymbol` <Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" /> with `handle` returns `ambiguous: true` and `ambiguousContainers: ["api", "legacy"]`. The guidance is `qualify it as api.handle or legacy.handle.`
+`resolveSymbol` <Citation path="src/lib/code/treesitter.ts" symbol="resolveSymbol" /> with `handle` returns `ambiguous: true` and `ambiguousContainers: ["api", "legacy"]`. The guidance is `qualify it as api.handle or legacy.handle.`
 
 Changing the citation to `api.handle` selects the `api` container, leaves `ambiguous` unset, and gives capture a single declaration whose body and signature can be hashed.
 </WorkedExample>

@@ -1,17 +1,15 @@
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { reproposePlanning } from "@/lib/wiki/planning-ops";
-import { handle, HttpError, parseJson } from "@/app/api/http";
+import { reproposePlanning } from "@/lib/wiki/planning/planning-ops";
+import { z } from "zod";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { AgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Body = {
-  agentId: string;
-  /** Optional `--model` selection for the agent CLI (validated server-side). */
-  model?: string;
-  effort?: string;
-};
+const Body = z.object({
+  ...AgentSelectionFields,
+});
 
 /**
  * POST /api/outline/re-propose
@@ -22,10 +20,8 @@ type Body = {
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<Body>(req);
-    if (!body.agentId) throw new HttpError(400, "Missing agentId");
-
-    const { cwd, wikiDir } = await resolveAppWikiTarget();
+    const body = await parseBody(req, Body);
+    const { cwd, wikiDir } = await requireProjectTarget();
     return opResponse(
       await reproposePlanning({
         cwd,

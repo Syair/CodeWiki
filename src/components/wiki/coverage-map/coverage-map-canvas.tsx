@@ -11,12 +11,13 @@
  */
 
 import { useMemo, useState } from "react";
-import type { CoverageMapEdge, CoverageMapNode } from "@/lib/wiki/coverage-map";
-import { TIER, shorten, tierOf } from "./coverage-map-theme";
+import type { CoverageMapEdge, CoverageMapNode } from "@/lib/wiki/coverage/coverage-map";
+import { shorten, tierOf } from "./coverage-map-theme";
+import { TIER_STYLE as TIER } from "../vocab";
 
 type PositionedNode = CoverageMapNode & { x: number; y: number };
 
-export function positionNodes(
+function positionNodes(
   nodes: readonly CoverageMapNode[],
 ): PositionedNode[] {
   if (nodes.length === 0) return [];

@@ -8,32 +8,32 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: roleOf
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: computeCoverage
     body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
   - kind: symbol
-    path: src/lib/wiki/planning-slices.ts
+    path: src/lib/wiki/planning/planning-slices.ts
     symbol: areaMembership
     body_hash: 1929310d3577f55b
     signature_hash: 3afda29b0ef4ab18
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
-    path: src/lib/wiki/category-service.ts
+    path: src/lib/wiki/categories/category-service.ts
     symbol: categorizeTopLevelPages
     body_hash: 1379030e3e79442c
     signature_hash: 88fddebb6503b2a0
   - kind: symbol
-    path: src/lib/wiki/category-service.ts
+    path: src/lib/wiki/categories/category-service.ts
     symbol: rebalanceCategories
     body_hash: d1ba89e2f41f03a4
     signature_hash: 8d3711601b870049
@@ -43,13 +43,13 @@ references:
     body_hash: 980f38fa43d922fd
     signature_hash: 2deb2841372927ed
 capabilities:
-  - path: src/lib/wiki/schema.ts
+  - path: src/lib/wiki/page/schema.ts
     symbol: roleOf
     purpose: resolve a Page's structural role while preserving compatibility with Pages written before role existed
     status: exported
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
-  - path: src/lib/wiki/coverage.ts
+  - path: src/lib/wiki/coverage/coverage.ts
     symbol: computeCoverage
     purpose: classify each file as Unmapped, Mapped, or Documented from live source and Page References
     status: exported
@@ -70,7 +70,7 @@ The proxy broke once a second kind of root-like page showed up. ADR-0032 introdu
 
 ## Role as the replacement
 
-The fix separates the two jobs into orthogonal axes. `type` keeps its four values and keeps meaning only "reading lens," per ADR-0013's rule that `type` never drives navigation. A new `role` field — `category | area | content`, absent defaults to `content` — carries structure instead. <Citation path="src/lib/wiki/schema.ts" symbol="roleOf" /> is the single chokepoint every call site now reads through: it returns the stamped `role` when present, or infers `area` from a legacy `type: "overview"` page that predates the migration, or `content` otherwise.
+The fix separates the two jobs into orthogonal axes. `type` keeps its four values and keeps meaning only "reading lens," per ADR-0013's rule that `type` never drives navigation. A new `role` field — `category | area | content`, absent defaults to `content` — carries structure instead. <Citation path="src/lib/wiki/page/schema.ts" symbol="roleOf" /> is the single chokepoint every call site now reads through: it returns the stamped `role` when present, or infers `area` from a legacy `type: "overview"` page that predates the migration, or `content` otherwise.
 
 That inference is what let the migration ship as a fallout rather than a rewrite — every already-written Area overview keeps behaving exactly as it did, until the next write stamps `role` explicitly.
 
@@ -105,19 +105,19 @@ ADR-0032 calls out four sites that read `type === "overview"` to mean "this is a
 <StepList>
 <Step number={1} title="Coverage's Mapped predicate">
 
-<Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" /> classifies every file in the universe as claimed either by an Area overview (mechanically stamped, counts as **Mapped**) or by an authored citer (counts toward **Documented**). The Area check now reads `roleOf(entry) === "area"` when walking the routing map's pages, instead of testing `entry.type`. A Category page's `references` are always empty (its defining constraint), so even without this change it could never contribute a Mapped file — but the explicit `role` check is what keeps the two concepts from ever being conflated as the Category tier grows.
+<Citation path="src/lib/wiki/coverage/coverage.ts" symbol="computeCoverage" /> classifies every file in the universe as claimed either by an Area overview (mechanically stamped, counts as **Mapped**) or by an authored citer (counts toward **Documented**). The Area check now reads `roleOf(entry) === "area"` when walking the routing map's pages, instead of testing `entry.type`. A Category page's `references` are always empty (its defining constraint), so even without this change it could never contribute a Mapped file — but the explicit `role` check is what keeps the two concepts from ever being conflated as the Category tier grows.
 
-The same predicate reappears in <Citation path="src/lib/wiki/planning-slices.ts" symbol="areaMembership" />, which mirrors Coverage's file→Area attribution so Planning slices agree with the rollups on which Area owns which file.
+The same predicate reappears in <Citation path="src/lib/wiki/planning/planning-slices.ts" symbol="areaMembership" />, which mirrors Coverage's file→Area attribution so Planning slices agree with the rollups on which Area owns which file.
 
 </Step>
 <Step number={2} title="Area Planning parent seeding">
 
-Before an Area can be deepened, <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> delegates the lookup to its role-aware `loadAreaOverview` helper, which returns no overview unless `roleOf(page.frontmatter) === "area"` — a Category or ordinary Page cannot seed an Area plan. Once accepted, the overview's Page id flows into the tagged Area scope's `parentId`, which every approved detail Page inherits as its `parent`.
+Before an Area can be deepened, <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" /> delegates the lookup to its role-aware `loadAreaOverview` helper, which returns no overview unless `roleOf(page.frontmatter) === "area"` — a Category or ordinary Page cannot seed an Area plan. Once accepted, the overview's Page id flows into the tagged Area scope's `parentId`, which every approved detail Page inherits as its `parent`.
 
 </Step>
 <Step number={3} title="Refresh-Areas overview matching">
 
-The Category tier is *seeded* once at bootstrap and *rebalanced* whenever the Area set changes — riding the same Refresh Areas event that re-clusters Areas (ADR-0030). Bootstrap uses <Citation path="src/lib/wiki/category-service.ts" symbol="categorizeTopLevelPages" />, while the production maintenance path uses <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" />. Both perform role-aware root selection: Category pages are excluded, while unfiled roots and existing direct Category children are grouped. The `roleOf(...)` result — not `type` — keeps re-clustering correct even when an overview's reading lens remains `type: overview`.
+The Category tier is *seeded* once at bootstrap and *rebalanced* whenever the Area set changes — riding the same Refresh Areas event that re-clusters Areas (ADR-0030). Bootstrap uses <Citation path="src/lib/wiki/categories/category-service.ts" symbol="categorizeTopLevelPages" />, while the production maintenance path uses <Citation path="src/lib/wiki/categories/category-service.ts" symbol="rebalanceCategories" />. Both perform role-aware root selection: Category pages are excluded, while unfiled roots and existing direct Category children are grouped. The `roleOf(...)` result — not `type` — keeps re-clustering correct even when an overview's reading lens remains `type: overview`.
 
 </Step>
 </StepList>

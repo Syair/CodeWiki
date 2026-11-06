@@ -11,9 +11,9 @@
 
 import Link from "next/link";
 import { ExternalLink, X } from "lucide-react";
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import type { RefStatus } from "@/lib/drift/check";
-import { canonicalPageUrl } from "@/lib/wiki/page-url";
+import { canonicalPageUrl } from "@/lib/wiki/page/page-url";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { TYPE_COLOR } from "./graph-theme";
 

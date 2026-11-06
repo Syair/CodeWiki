@@ -9,10 +9,11 @@
  */
 
 import { NextResponse } from "next/server";
-import { handle, HttpError, parseJson, requireProjectTarget } from "@/app/api/http";
+import { z } from "zod";
+import { handle, HttpError, parseBody } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 import { closeReviewSession, createReviewSession } from "@/lib/review/session";
 import { ReviewSnapshotError, type ReviewSnapshotErrorCode } from "@/lib/review/snapshot";
-import type { ReviewRequest } from "@/lib/review/types";
 import { requireReviewSession, reviewPayload } from "./session-http";
 
 export const runtime = "nodejs";
@@ -28,24 +29,17 @@ const STATUS: Record<ReviewSnapshotErrorCode, number> = {
   cancelled: 499,
 };
 
-type Body = { comparison?: unknown; base?: unknown; before?: unknown; head?: unknown; cwd?: unknown };
+const Ref = z.string().trim().min(1);
 
-const ref = (value: unknown, name: string): string => {
-  if (typeof value !== "string" || !value.trim()) throw new HttpError(400, `Missing ${name}`);
-  return value.trim();
-};
-
-function parseRequest(body: Body): ReviewRequest {
-  if (body.comparison === "branch") return { comparison: "branch", base: ref(body.base, "base"), head: ref(body.head, "head") };
-  if (body.comparison === "commits") return { comparison: "commits", before: ref(body.before, "before"), head: ref(body.head, "head") };
-  throw new HttpError(400, 'comparison must be "branch" or "commits"');
-}
+const BodySchema = z.discriminatedUnion("comparison", [
+  z.object({ comparison: z.literal("branch"), base: Ref, head: Ref }),
+  z.object({ comparison: z.literal("commits"), before: Ref, head: Ref }),
+]);
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<Body>(req);
-    const request = parseRequest(body);
-    const target = await requireProjectTarget({ cwd: typeof body.cwd === "string" ? body.cwd : undefined });
+    const request = await parseBody(req, BodySchema);
+    const target = await requireProjectTarget();
     try {
       const session = await createReviewSession(target, request, { signal: req.signal });
       return NextResponse.json(reviewPayload(session));

@@ -18,11 +18,13 @@ import {
   FolderTree,
   GitMerge,
 } from "lucide-react";
-import type { ConsolidationStatus } from "@/lib/wiki/consolidate";
-import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
-import { mergeKey, pct, reparentKey, type Data } from "./standard-proposal";
+import type { ConsolidationStatus } from "@/lib/wiki/consolidation/consolidate";
+import type { CandidateVerdict } from "@/lib/wiki/consolidation/consolidate-judge";
+import { percent as pct } from "@/lib/format";
+import { mergeKey, reparentKey, type Data } from "./standard-proposal";
+import { actionButtonVariants } from "@/components/ui/button";
 
-export function StatusBar({ status }: { status: ConsolidationStatus }) {
+function StatusBar({ status }: { status: ConsolidationStatus }) {
   return (
     <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-muted/20 px-4 py-2.5 text-xs">
       <span>
@@ -199,7 +201,7 @@ export function LoadedView({
             <button
               onClick={onApply}
               disabled={selectedCount === 0}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              className={actionButtonVariants()}
             >
               <Combine className="size-3.5" />
               Apply {selectedCount} selected

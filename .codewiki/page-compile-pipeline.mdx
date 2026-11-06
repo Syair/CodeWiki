@@ -8,32 +8,32 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/compile-core.tsx
+    path: src/lib/wiki/page/compile-core.tsx
     symbol: compilePageWithComponents
     body_hash: 9e5fc5ce108efa7b
     signature_hash: 0c199168f9f65801
   - kind: symbol
-    path: src/lib/wiki/compile-core.tsx
+    path: src/lib/wiki/page/compile-core.tsx
     symbol: rejectBareMdxExpressions
     body_hash: ae92728570f5084f
     signature_hash: 6db5473ea762e331
   - kind: symbol
-    path: src/lib/wiki/compile-cache.ts
+    path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: compilePageCached
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
   - kind: symbol
-    path: src/lib/wiki/compile-cache.ts
+    path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: _clearCompileCache
     body_hash: 59e304e117daa1cc
     signature_hash: 4fbb6a0a6bb53960
   - kind: symbol
-    path: src/lib/wiki/component-vocabulary.ts
+    path: src/lib/wiki/page/component-vocabulary.ts
     symbol: ALLOWED_COMPONENT_NAMES
     body_hash: 3016235fd16577ca
     signature_hash: e55da028d250e075
   - kind: symbol
-    path: src/lib/wiki/render.tsx
+    path: src/app/(app)/wiki/[slug]/render.tsx
     symbol: compilePage
     body_hash: da73b514b32a0053
     signature_hash: 5cf773f70158ab29
@@ -43,17 +43,17 @@ references:
     body_hash: a984f792bb08680c
     signature_hash: 8c863fcfc7c77d86
   - kind: symbol
-    path: src/lib/wiki/validate.ts
+    path: src/lib/wiki/page/validate.ts
     symbol: validateComponents
     body_hash: 03072782c8bba41a
     signature_hash: 660a61ed033b6f8b
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: FrontmatterSchema
     body_hash: fe079372c0b67e05
     signature_hash: 70dfa3e26592e101
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/store/read.ts
     symbol: readPage
     body_hash: bc88d52c01bc31fb
     signature_hash: 51615f5d04e366ba
@@ -63,70 +63,70 @@ references:
     body_hash: d704e2b23b63422b
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/generation/save-page.ts
     symbol: savePage
     body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
-    path: src/lib/wiki/format-health.ts
+    path: src/lib/wiki/store/format-health.ts
     symbol: checkPageFormat
     body_hash: 8e6b58473855707e
     signature_hash: e4d807093417b9cf
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     symbol: generatePage
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
   - kind: symbol
-    path: src/lib/wiki/title-rule.ts
+    path: src/lib/wiki/page/title-rule.ts
     symbol: validateTitle
     body_hash: 5e719a4be4fed86a
     signature_hash: 260eb9ba6bb30b32
   - kind: symbol
-    path: src/lib/wiki/component-vocabulary.ts
+    path: src/lib/wiki/page/component-vocabulary.ts
     symbol: ALLOWED_COMPONENT_NAMES
     body_hash: 3016235fd16577ca
     signature_hash: e55da028d250e075
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: ALLOWED_JSX_TAGS
     body_hash: 1061fc3d4eaedfc1
     signature_hash: 9ec8684cc63b8618
   - kind: symbol
-    path: src/lib/wiki/title-rule.ts
+    path: src/lib/wiki/page/title-rule.ts
     symbol: flagRunbookTitle
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
   - kind: symbol
-    path: src/lib/wiki/format-health.ts
+    path: src/lib/wiki/store/format-health.ts
     symbol: checkAllPagesFormat
     body_hash: df5e806a1c84a67e
     signature_hash: 89bd5dafa068347b
   - kind: symbol
-    path: src/lib/wiki/format-health.ts
+    path: src/lib/wiki/store/format-health.ts
     symbol: salvageIdentity
     body_hash: 28c53b2823d5ed5d
     signature_hash: 1153a85c93d3baed
 capabilities:
-  - path: src/lib/wiki/compile-core.tsx
+  - path: src/lib/wiki/page/compile-core.tsx
     symbol: compilePageWithComponents
     purpose: compile MDX source plus frontmatter into a React tree using a caller-supplied component map — the single gate any page must pass
     status: exported
     body_hash: 9e5fc5ce108efa7b
     signature_hash: 0c199168f9f65801
-  - path: src/lib/wiki/compile-cache.ts
+  - path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: compilePageCached
     purpose: compile a page for the reader with a process-level, content-hashed memo so identical source is never recompiled twice
     status: exported
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
-  - path: src/lib/wiki/render.tsx
+  - path: src/app/(app)/wiki/[slug]/render.tsx
     symbol: compilePage
     purpose: compile a page with the real reader UI component set (uncached) for generation-time and drift-sweep checks
     status: exported
     body_hash: da73b514b32a0053
     signature_hash: 5cf773f70158ab29
-  - path: src/lib/wiki/validate.ts
+  - path: src/lib/wiki/page/validate.ts
     symbol: validateComponents
     purpose: scan MDX source for JSX tags outside the locked component allowlist before or alongside compiling
     status: exported

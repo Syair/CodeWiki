@@ -18,8 +18,8 @@ import { createHash } from "node:crypto";
 
 import type { AgentTerminalReason, AgentTraceEvent, AgentUsage } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
-import type { ImpactTraceSummary } from "@/lib/drift/impact";
-import type { AskRoutingRecord } from "@/lib/wiki/ask-routing";
+import type { ImpactTraceSummary } from "@/lib/wiki/freshness/impact";
+import type { AskRoutingRecord } from "@/lib/wiki/ask/ask-routing";
 import type { EvidencePackSummary } from "@/lib/evidence/pack";
 
 import { scoreToolRetrieval } from "./scorers";
@@ -41,7 +41,7 @@ export const TRACE_SCHEMA_VERSION = 1;
  * The frozen baseline's worst case is 25 rounds of a few tool calls each, so
  * this bounds a runaway loop's file without touching a real run.
  */
-export const MAX_TRACE_EVENTS = 2_000;
+const MAX_TRACE_EVENTS = 2_000;
 
 type AgentStep = AgentTraceEvent & { invocation: number };
 
@@ -205,7 +205,7 @@ export function readPathObserved(events: readonly TraceEvent[]): boolean {
 /**
  * The repository files a case's gold lives in, or null when its gold is not
  * repository files. Only `required` counts: `acceptable` earns no credit
- * elsewhere either. `diff` reads source, but has no driver yet.
+ * elsewhere either. `diff` reads source, but its gold is the Pages it flags.
  */
 export function goldFilesOf(benchCase: BenchCase): string[] | null {
   if (benchCase.workflow !== "flow") return null;
@@ -235,7 +235,7 @@ export function traceToJsonl(events: readonly TraceEvent[]): string {
 /* Reading a trace back                                                */
 /* ------------------------------------------------------------------ */
 
-export type ParsedTrace = {
+type ParsedTrace = {
   events: TraceEvent[];
   /** Why lines were skipped, or why the whole file was refused. Never fatal. */
   problems: string[];
@@ -415,7 +415,7 @@ function impactOf(events: readonly TraceEvent[]): TrialTraceSummary["impact"] {
  * the crash did, so its counts are not a measurement. They are null when no
  * trial completed.
  */
-export type CaseTraceStats = {
+type CaseTraceStats = {
   n: number;
   /** Trials whose trace reached trial-end. */
   complete: number;
@@ -460,7 +460,7 @@ export function caseStats(trials: readonly TrialTraceSummary[]): CaseTraceStats 
   };
 }
 
-export type CaseComparison = {
+type CaseComparison = {
   caseId: string;
   a: CaseTraceStats | null;
   b: CaseTraceStats | null;

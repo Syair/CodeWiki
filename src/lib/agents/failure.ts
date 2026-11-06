@@ -1,5 +1,6 @@
 /**
- * Reading a failed Agent invocation: what to *report*, and whether to *retry*.
+ * Reading a failed Agent invocation: what to *report*, and whether to *retry*
+ * — and the one transient retry every lane runs on that reading.
  *
  * A CLI Agent writes diagnostics wherever it likes, and the two questions have
  * different answers on the same evidence.
@@ -24,7 +25,8 @@
  * rate limiting must never be mistaken for a rate-limited invocation.
  */
 
-import type { AgentInvocationTelemetry, AgentTransientCause } from "./agent";
+import type { AgentInvocationTelemetry, AgentResult, AgentTransientCause } from "./agent";
+import { CANCELLED_EXIT_CODE, cancelledResult, isCancellation } from "./cancellation";
 
 /** Reported detail is a diagnostic, not a payload — keep it loggable. */
 export const AGENT_FAILURE_DETAIL_CHARS = 400;
@@ -77,9 +79,6 @@ const TRANSIENT_PATTERNS: readonly (readonly [RegExp, AgentTransientCause])[] = 
 /** CLI diagnostic lines (`ERROR: …`) — Codex prints these after a long banner and the echoed prompt. */
 const ERROR_LINE = /^ERROR: .+$/gm;
 
-/** Exit code the CLI adapter reports for our own SIGTERM (128 + 15). */
-const CANCELLED_EXIT_CODE = 143;
-
 function clampHead(text: string, chars: number): string {
   return text.length > chars ? `${text.slice(0, chars)}…` : text;
 }
@@ -116,8 +115,8 @@ export function agentFailureDetail(res: {
  * True when this failure is worth another attempt: the provider was busy or the
  * transport broke, rather than the agent itself failing.
  *
- * A clean exit is never transient, and neither is a cancellation — `code === 143`
- * is our own SIGTERM, and `code === null` means some signal killed the child
+ * A clean exit is never transient, and neither is a cancellation — the cancel
+ * exit code is our own SIGTERM, and `code === null` means some signal killed the child
  * before it could exit, which retrying would only repeat.
  *
  * An API adapter reports its verdict structurally (COD-213): an invocation
@@ -153,12 +152,75 @@ export function transientAgentCause(res: TransientProbe): AgentTransientCause | 
 }
 
 /**
+ * How a failed invocation is reported: the Agent's label, its exit code and
+ * the reason {@link agentFailureDetail} picked, in one wording for every lane.
+ */
+export function agentExitMessage(
+  label: string,
+  res: { stdout?: string; stderr?: string; code: number | null },
+): string {
+  const detail = agentFailureDetail(res);
+  return `${label} exited with code ${String(res.code)}${detail ? `: ${detail}` : ""}`;
+}
+
+/**
  * Pause before the single transient retry (ADR-0007, amended 2026-09-23).
- * Provider capacity clears in seconds, not milliseconds. Shared by every lane
- * that retries a busy provider once — Page generation and Page refresh — so
- * the two cannot drift into different notions of "come back later".
+ * Provider capacity clears in seconds, not milliseconds.
  */
 export const TRANSIENT_RETRY_DELAY_MS = 10_000;
+
+export type TransientRetryOptions = {
+  signal?: AbortSignal;
+  /**
+   * ADR-0007's one retry, or none for a caller whose own fallback is the
+   * second attempt (Ask routing, ADR-0069). Never more. Default 1.
+   */
+  retries?: 0 | 1;
+  /** Pause before the retry. Default {@link TRANSIENT_RETRY_DELAY_MS}. */
+  delayMs?: number;
+  /** Called before the pause, so a progress UI can say why it waits. */
+  onRetry?: (info: {
+    delayMs: number;
+    /** The provider's own words, when it gave any. */
+    detail: string | null;
+  }) => void;
+  /** Waits out the pause; injected so a caller can time it or a test skip it. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+};
+
+/**
+ * One Agent call under ADR-0007's transient rule, the only one every lane
+ * uses: a failure {@link isTransientAgentFailure} accepts gets exactly one
+ * more attempt with the same prompt after a pause; anything else is final, so
+ * a crashed Agent is never asked twice. The native runtime's per-round
+ * retries sit below this and do not count against it.
+ *
+ * A call that throws a cancellation, or throws once the run is cancelled (an
+ * abort while still queued for capacity), and a pause the run's cancel cuts
+ * short both return {@link cancelledResult}: a cancelled run maps the same way
+ * whether or not its call had started.
+ */
+export async function invokeWithTransientRetry(
+  invoke: () => Promise<AgentResult>,
+  options: TransientRetryOptions = {},
+): Promise<AgentResult> {
+  const { signal } = options;
+  const attempt = async (): Promise<AgentResult> => {
+    try {
+      return await invoke();
+    } catch (error) {
+      if (isCancellation(error, signal)) return cancelledResult();
+      throw error;
+    }
+  };
+  const first = await attempt();
+  if (options.retries === 0 || signal?.aborted || !isTransientAgentFailure(first)) return first;
+  const delayMs = options.delayMs ?? TRANSIENT_RETRY_DELAY_MS;
+  options.onRetry?.({ delayMs, detail: agentFailureDetail(first) });
+  await (options.sleep ?? sleepUnlessAborted)(delayMs, signal);
+  if (signal?.aborted) return cancelledResult();
+  return attempt();
+}
 
 /** Wait out a retry pause, returning early the moment the run is cancelled. */
 export function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {

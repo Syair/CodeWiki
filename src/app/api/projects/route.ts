@@ -1,60 +1,47 @@
-import { readdir } from "node:fs/promises";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import {
   addProject,
   effectiveWikiDir,
   loadRegistry,
-  migrateOutput,
   removeProject,
   setOutputPath,
+  type EnrichedRegistry,
 } from "@/lib/projects/registry";
-import { handle, jsonError, parseJson } from "@/app/api/http";
+import { migrateOutput, wikiDirMigratable } from "@/lib/wiki/store/wiki-dir-migration";
+import { handle, parseBody } from "@/app/api/http-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** A project's registered path: the registry's own key. */
+const ProjectPath = z.string().min(1);
+
 /**
  * The registry, with each project enriched (ADR-0023) by its resolved wiki
- * directory and whether that directory currently holds anything — the switcher
- * uses `wikiHasContent` to disable "Migrate now" when there is nothing to move.
+ * directory and whether the migration would move it — the switcher uses
+ * `wikiMigratable` to disable "Migrate now" when the move would be refused.
  */
 export async function GET() {
-  const reg = await loadRegistry();
-  const projects = await Promise.all(
-    reg.projects.map(async (p) => {
-      const dir = effectiveWikiDir(p);
-      let wikiHasContent = false;
-      try {
-        wikiHasContent = (await readdir(dir)).length > 0;
-      } catch {
-        // dir doesn't exist yet — nothing to migrate
-      }
-      return { ...p, effectiveWikiDir: dir, wikiHasContent };
-    }),
-  );
-  return NextResponse.json({ projects, currentPath: reg.currentPath });
+  return handle(async () => {
+    const reg = await loadRegistry();
+    const projects = await Promise.all(
+      reg.projects.map(async (p) => {
+        const dir = effectiveWikiDir(p);
+        return { ...p, effectiveWikiDir: dir, wikiMigratable: await wikiDirMigratable(dir) };
+      }),
+    );
+    return NextResponse.json({ projects, currentPath: reg.currentPath } satisfies EnrichedRegistry);
+  }, "api/projects");
 }
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body =
-      await parseJson<{ path?: string; name?: string; outputPath?: string }>(req);
-    if (!body.path || typeof body.path !== "string") {
-      return jsonError("Missing path", 400);
-    }
-    try {
-      const project = await addProject({
-        path: body.path,
-        name: body.name,
-        outputPath: body.outputPath,
-      });
-      return NextResponse.json(project);
-    } catch (err) {
-      return jsonError(
-        err instanceof Error ? err.message : "Failed to add project",
-        400,
-      );
-    }
+    const body = await parseBody(
+      req,
+      z.object({ path: ProjectPath, name: z.string().optional(), outputPath: z.string().optional() }),
+    );
+    return NextResponse.json(await addProject(body));
   });
 }
 
@@ -63,38 +50,35 @@ export async function POST(req: Request) {
  *   - op:"edit"    → setOutputPath: repoint registry only, no file movement.
  *   - op:"migrate" → migrateOutput: move the existing wiki, then repoint.
  * `outputPath: null`/"" clears the override (back to the in-repo default);
- * for migrate that moves the wiki back in-repo. Guard violations (relative
- * path, cross-project collision, non-empty destination, generation in
- * progress, nothing to migrate) come back as 400 with the message.
+ * for migrate that moves the wiki back in-repo. Guard violations are the
+ * registry's and the migration's own refusals, each with its outcome class: a
+ * relative or forbidden path is a 400, an unregistered project a 404, a
+ * collision, non-empty destination or nothing to migrate a 409, a generation
+ * in progress busy. Anything else is an internal fault, never the caller's.
  */
 export async function PATCH(req: Request) {
   return handle(async () => {
-    const body =
-      await parseJson<{ path?: string; outputPath?: string | null; op?: "edit" | "migrate" }>(req);
-    if (!body.path || typeof body.path !== "string") {
-      return jsonError("Missing path", 400);
-    }
+    const body = await parseBody(
+      req,
+      z.object({
+        path: ProjectPath,
+        outputPath: z.string().nullable().optional(),
+        op: z.enum(["edit", "migrate"]).optional(),
+      }),
+    );
     const outputPath = body.outputPath ?? null;
-    try {
-      const project =
-        body.op === "migrate"
-          ? await migrateOutput(body.path, outputPath)
-          : await setOutputPath(body.path, outputPath);
-      return NextResponse.json(project);
-    } catch (err) {
-      return jsonError(
-        err instanceof Error ? err.message : "Failed to update output location",
-        400,
-      );
-    }
+    const project =
+      body.op === "migrate"
+        ? await migrateOutput(body.path, outputPath)
+        : await setOutputPath(body.path, outputPath);
+    return NextResponse.json(project);
   });
 }
 
 export async function DELETE(req: Request) {
   return handle(async () => {
-    const body = await parseJson<{ path?: string }>(req);
-    if (!body.path) return jsonError("Missing path", 400);
-    await removeProject(body.path);
+    const { path } = await parseBody(req, z.object({ path: ProjectPath }));
+    await removeProject(path);
     return new Response(null, { status: 204 });
   });
 }

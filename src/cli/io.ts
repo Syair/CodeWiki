@@ -1,3 +1,5 @@
+import type { FailureOutcome } from "@/lib/outcome";
+
 /**
  * What a CLI command may touch of its process, passed in so a test drives a
  * command exactly as the bundle does without spawning one. Commands never
@@ -47,6 +49,20 @@ export const EXIT = {
 } as const;
 
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];
+
+/**
+ * Each refusal class as an exit status: the one table every command answers
+ * an operation's refusal by. A command line names things by its flags and
+ * arguments, so one that names nothing (`--agent nosuch`) is a usage error
+ * like one that is malformed; a refusal of a well-formed request is `refused`.
+ */
+export const EXIT_FOR_OUTCOME: Record<FailureOutcome, ExitCode> = {
+  "bad-request": EXIT.usage,
+  "not-found": EXIT.usage,
+  conflict: EXIT.refused,
+  forbidden: EXIT.refused,
+  busy: EXIT.refused,
+};
 
 /** A refusal a command raises to end the run with its message and status. */
 export class CliError extends Error {

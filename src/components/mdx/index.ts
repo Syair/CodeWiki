@@ -1,12 +1,12 @@
 /**
- * The locked component vocabulary available inside `.codewiki/*.mdx` pages.
- *
- * This map is passed to next-mdx-remote's renderer. Adding a new component
- * is an ADR-level decision (see ADR-0004) — every page already generated
- * must keep working with the resulting vocabulary.
+ * The renderer for the locked component vocabulary (ADR-0004/0033) inside
+ * `.codewiki/*.mdx` pages, passed to next-mdx-remote. The vocabulary and each
+ * component's props are declared once in `@/lib/wiki/page/component-vocabulary`;
+ * this map must render every name declared there, which `tsc` enforces.
  */
 
 import type { ComponentType } from "react";
+import type { VocabularyComponentName } from "@/lib/wiki/page/component-vocabulary";
 import { AtAGlance } from "./AtAGlance";
 import { Citation } from "./Citation";
 import { CodeEmbed } from "./CodeEmbed";
@@ -19,21 +19,16 @@ import { Screenshot, ScreenshotAnnotation } from "./Screenshot";
 import { Step, StepList } from "./Step";
 import { Tab, Tabs } from "./Tabs";
 import { WorkedExample } from "./WorkedExample";
+import type { MdxProps } from "./props";
 
-export { AtAGlance } from "./AtAGlance";
-export { Citation, type CitationRef, CitationProvider } from "./Citation";
-export { CodeEmbed } from "./CodeEmbed";
-export { CrossLink, CrossLinkProvider } from "./CrossLink";
-export { DataShape } from "./DataShape";
-export { Mermaid } from "./Mermaid";
-export { Note } from "./Note";
-export { Screenshot, ScreenshotAnnotation, type Annotation } from "./Screenshot";
-export { Step, StepList } from "./Step";
-export { Tab, Tabs } from "./Tabs";
-export { WorkedExample } from "./WorkedExample";
+export { type CitationRef, CitationProvider } from "./Citation";
+export { CrossLinkProvider } from "./CrossLink";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const MDX_COMPONENTS: Record<string, ComponentType<any>> = {
+type VocabularyRenderers = {
+  readonly [N in VocabularyComponentName]: ComponentType<MdxProps<N>>;
+};
+
+export const MDX_COMPONENTS = {
   AtAGlance,
   Citation,
   CodeEmbed,
@@ -53,6 +48,4 @@ export const MDX_COMPONENTS: Record<string, ComponentType<any>> = {
   // these does not widen what a page may author; ALLOWED_COMPONENT_NAMES is
   // still the vocabulary.
   h2: H2,
-};
-
-export { ALLOWED_COMPONENT_NAMES } from "@/lib/wiki/component-vocabulary";
+} satisfies VocabularyRenderers & { h2: typeof H2 };

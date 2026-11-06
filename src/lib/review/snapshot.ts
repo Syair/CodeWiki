@@ -13,10 +13,10 @@ import { join, relative } from "node:path";
 import { promisify } from "node:util";
 
 import { acquireAnchor, type Anchor } from "@/lib/bench/anchor";
-import { resolveRevision } from "@/lib/drift/impact-io";
+import { resolveRevision } from "@/lib/wiki/freshness/impact-io";
 import { toPosixPath } from "@/lib/util/path";
-import { deriveDeploymentShape } from "@/lib/wiki/deployment-shape";
-import type { WikiTarget } from "@/lib/wiki/target";
+import { deriveDeploymentShape } from "@/lib/wiki/placement/deployment-shape";
+import type { WikiTarget } from "@/lib/wiki/store/target";
 import { REVIEW_POLICY_VERSION, type ReviewRequest, type ReviewSnapshot, type ReviewWiki } from "./types";
 import { reviewWorktreeOptions, sweepOrphanedReviewWorktrees } from "./worktrees";
 

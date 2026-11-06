@@ -1,26 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  isRunTransportError,
-  type RunClient,
-  type RunTransportError,
-} from "@/lib/wiki/run-client";
-import { isRunInFlight, type RunPhase } from "@/lib/wiki/run-store";
+import type { ActionFailure, ActionResult } from "@/lib/http/action-result";
+import type { RunClient } from "@/lib/runs/run-client";
+import { isRunInFlight, type RunPhase, type RunRead } from "@/lib/runs/run-model";
 
 /**
  * The browser half of a process-owned run (COD-195, COD-196).
  *
  * `run-client` is the transport — three verbs against one endpoint. This is the
- * *lifecycle* above it, and it is the part three surfaces had each written for
- * themselves: Page generation, Categorization, and Drift batch refresh all
- * reattach on mount, poll while a run works, tolerate a dropped request, notice
- * an evicted snapshot, cancel, and act once when a run reaches terminal. They
- * did not agree — Drift carried its own GET/DELETE and tolerated *zero* poll
- * failures, so a single dropped request during a multi-minute batch surfaced as
- * an error the other two would have ridden out.
+ * *lifecycle* above it, shared by Page generation, Categorization, and Drift
+ * batch refresh: each reattaches on mount, polls while a run works, tolerates a
+ * dropped request, notices an evicted snapshot, cancels, and acts once when a
+ * run reaches terminal.
  *
- * The rules, now stated once:
+ * The rules:
  *
  *   - **the run outlives the component.** Unmounting detaches this client; the
  *     Agent keeps working. Remounting adopts an eligible in-flight run, which
@@ -49,10 +43,10 @@ export const RUN_POLL_MS = 1_000;
 export const MAX_RUN_POLL_FAILURES = 5;
 
 /** The lifecycle fields this Module reads; every `RunCore` snapshot has them. */
-export type ProcessRunSnapshot = { id: string; phase: RunPhase };
+type ProcessRunSnapshot = { id: string; phase: RunPhase };
 
 /** Why a client stopped following a run it was watching. */
-export type RunLostReason =
+type RunLostReason =
   /** {@link MAX_RUN_POLL_FAILURES} consecutive transport failures. */
   | "transport"
   /** The server had no snapshot to return — retention evicted it. */
@@ -60,7 +54,7 @@ export type RunLostReason =
 
 export type ProcessRunLoss = { message: string; reason: RunLostReason };
 
-export type UseProcessRunOptions<TSnapshot extends ProcessRunSnapshot, TStart> = {
+type UseProcessRunOptions<TSnapshot extends ProcessRunSnapshot, TStart> = {
   client: RunClient<TSnapshot, TStart>;
   /**
    * How this run is named in a lost-run message — "generation run",
@@ -80,7 +74,7 @@ export type UseProcessRunOptions<TSnapshot extends ProcessRunSnapshot, TStart> =
   onLost?: (loss: ProcessRunLoss) => void;
 };
 
-export type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
+type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
   /** The server's snapshot, or null when this client is idle or detached. */
   snapshot: TSnapshot | null;
   /** In flight per the snapshot, or a start still in the air. */
@@ -91,10 +85,9 @@ export type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
   error: string | null;
   /** `Date.now()` of the most recent successful read, for freshness readouts. */
   observedAt: number | null;
-  start(body: TStart): Promise<TSnapshot | RunTransportError>;
+  start(body: TStart): Promise<ActionResult<TSnapshot>>;
+  /** Stop the run (DELETE), whichever surface started it. */
   cancel(): Promise<void>;
-  /** Read once, out of band with the poll (a manual refresh button). */
-  refresh(): Promise<void>;
   /** Stop following without stopping the run. */
   detach(): void;
 };
@@ -146,16 +139,16 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   }, []);
 
   const consume = useCallback(
-    (result: { run: TSnapshot | null } | RunTransportError, origin: "attach" | "live") => {
-      if (isRunTransportError(result)) {
-        setError(result.message);
+    (result: ActionResult<RunRead<TSnapshot>>, origin: "attach" | "live") => {
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
-      if (!result.run) {
+      if (!result.data.run) {
         lose(`The ${label} is no longer available.`, "evicted");
         return;
       }
-      observe(result.run, origin);
+      observe(result.data.run, origin);
     },
     [label, lose, observe],
   );
@@ -167,9 +160,9 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   useEffect(() => {
     let active = true;
     void client.read().then((result) => {
-      if (!active || isRunTransportError(result) || !result.run) return;
+      if (!active || !result.ok || !result.data.run) return;
       const adopt = attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
-      if (adopt(result.run)) observe(result.run, "attach");
+      if (adopt(result.data.run)) observe(result.data.run, "attach");
     });
     return () => {
       active = false;
@@ -183,18 +176,18 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
     const interval = setInterval(() => {
       void client.read().then((result) => {
         if (!active) return;
-        if (isRunTransportError(result)) {
+        if (!result.ok) {
           failuresRef.current += 1;
           if (failuresRef.current < MAX_RUN_POLL_FAILURES) return;
-          lose(result.message, "transport");
+          lose(result.error, "transport");
           return;
         }
         failuresRef.current = 0;
-        if (!result.run) {
+        if (!result.data.run) {
           lose(`The ${label} is no longer available.`, "evicted");
           return;
         }
-        observe(result.run, "live");
+        observe(result.data.run, "live");
       });
     }, RUN_POLL_MS);
     return () => {
@@ -204,32 +197,32 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   }, [client, inFlight, snapshot?.id, label, lose, observe]);
 
   const start = useCallback(
-    async (body: TStart): Promise<TSnapshot | RunTransportError> => {
+    async (body: TStart): Promise<ActionResult<TSnapshot>> => {
       setStarting(true);
       setError(null);
       try {
         const started = await client.start(body);
-        if (isRunTransportError(started)) {
+        if (!started.ok) {
           // A duplicate start means another caller installed the run between
           // this client's read and POST. Re-read only that explicit conflict and
           // adopt it when the surface's target predicate agrees. A 400/500 (or a
           // conflict with no retained run) is still the original start error;
           // absence is not evidence of eviction.
-          if (started.httpStatus === 409) {
+          if (started.status === 409) {
             const current = await client.read();
-            if (!isRunTransportError(current) && current.run) {
+            if (current.ok && current.data.run) {
               const adopt =
                 attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
-              if (adopt(current.run)) {
-                observe(current.run, "live");
-                return current.run;
+              if (adopt(current.data.run)) {
+                observe(current.data.run, "live");
+                return { ok: true, data: current.data.run };
               }
             }
           }
-          setError(started.message);
-          return started;
+          setError(started.error);
+          return started satisfies ActionFailure;
         }
-        observe(started, "live");
+        observe(started.data, "live");
         return started;
       } finally {
         // A 409 reattachment is part of the start transaction. Keeping this
@@ -242,10 +235,6 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
 
   const cancel = useCallback(async () => {
     consume(await client.cancel(), "live");
-  }, [client, consume]);
-
-  const refresh = useCallback(async () => {
-    consume(await client.read(), "live");
   }, [client, consume]);
 
   const detach = useCallback(() => {
@@ -262,7 +251,6 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
     observedAt,
     start,
     cancel,
-    refresh,
     detach,
   };
 }

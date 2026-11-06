@@ -8,15 +8,15 @@ generated_by:
   version: 2.1.238 (Claude Code)
 references:
   - kind: file
-    path: src/lib/wiki/agent-telemetry.ts
+    path: src/lib/wiki/planning/agent-telemetry.ts
     body_hash: b3ab99e398373c39
   - kind: symbol
-    path: src/lib/wiki/agent-telemetry.ts
+    path: src/lib/wiki/planning/agent-telemetry.ts
     symbol: createProjectAgentTelemetry
     body_hash: 50cf94dfd3e0865b
     signature_hash: ce2670e7185fd19a
   - kind: symbol
-    path: src/lib/wiki/agent-telemetry.ts
+    path: src/lib/wiki/planning/agent-telemetry.ts
     symbol: ProjectAgentTelemetry
     body_hash: af9668cb49f0f411
     signature_hash: 2276e2829b634271
@@ -32,17 +32,17 @@ references:
       - 82
     body_hash: 80e14531fc53ec49
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: currentRunId
     body_hash: 8d9f3343ef952542
     signature_hash: e620419275fe043c
   - kind: symbol
-    path: src/lib/wiki/planning-throughput.ts
+    path: src/lib/wiki/planning/planning-throughput.ts
     symbol: invocationRecordFromCall
     body_hash: bd22ad9cb821b567
     signature_hash: 166e56b2045a7a63
   - kind: symbol
-    path: src/lib/wiki/token-usage.ts
+    path: src/lib/agents/token-usage.ts
     symbol: recordCall
     body_hash: f504ec1755322d9a
     signature_hash: 3c43cb3c768d577e
@@ -57,30 +57,30 @@ references:
     body_hash: 4d6516982c955c28
     signature_hash: 7976a3dcdbb6f4f2
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     body_hash: d3aeccae80d25ef7
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: reproposePlanning
     body_hash: 0d21a29a8436b3f1
     signature_hash: 344f828363e31f98
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     body_hash: c15cadca102564a4
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     symbol: runBatch
     body_hash: 196c824273b08e76
     signature_hash: d51718a48b07b95e
   - kind: file
-    path: src/lib/wiki/agent-telemetry.test.ts
+    path: src/lib/wiki/planning/agent-telemetry.test.ts
     body_hash: a2e1c5acaa3c97f5
 capabilities:
-  - path: src/lib/wiki/agent-telemetry.ts
+  - path: src/lib/wiki/planning/agent-telemetry.ts
     symbol: createProjectAgentTelemetry
     purpose: create the telemetry sink that bills a project's agent/LLM calls — split token cost between generation and planning and log each invocation for throughput
     status: exported
@@ -94,7 +94,7 @@ parent: 01KY44PY8FWM73B2HB4GT3MG76
 
 `agent-telemetry.ts` is the single place a project's Agent invocations get
 billed (COD-172). It exports one factory,
-<Citation path="src/lib/wiki/agent-telemetry.ts" symbol="createProjectAgentTelemetry" />,
+<Citation path="src/lib/wiki/planning/agent-telemetry.ts" symbol="createProjectAgentTelemetry" />,
 plus the contract it returns.
 
 Before it, each pipeline wrapped the Agent it was handed in its own metering
@@ -127,23 +127,23 @@ moments in a run's life.
 `AgentPolicy`, so the returned Agent is already metered by the time the pipeline
 touches it. Callers do this at resolution time:
 <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutline" />,
-<Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" />, and
-<Citation path="src/lib/wiki/planning-ops.ts" symbol="reproposePlanning" /> each
+<Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" />, and
+<Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="reproposePlanning" /> each
 build one sink and share it across the run and any lane running beside it. See
 <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="Agent resolution seam" /> for how the policy wraps the Agent
 and <CrossLink id="01KY3X2XCHH178DZBVGFABW9BJ" page="Agent capacity pool" /> for the other half of that policy.
 
 `ownedBy(runId)` is called later, from inside the pipeline that owns the run —
-<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> for
+<Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" /> for
 the outline lane and
-<Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> for the
+<Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runBatch" /> for the
 page-generation lane — because the run identity does not exist yet when the
 Agent is resolved.
 
 ## The ownership guard
 
 The first line of `onCall` is the fence: if an owner was set and
-<Citation path="src/lib/wiki/outline-state.ts" symbol="currentRunId" /> no longer
+<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="currentRunId" /> no longer
 equals it, the call is dropped entirely — no bucket increment, no throughput
 event.
 
@@ -176,7 +176,7 @@ resolves its sink inline and never calls `ownedBy` — has no run that a later r
 could supersede, so every call it makes should land. The test suite pins both
 halves of this: billing stops after a new controller is minted when an owner was
 claimed, and continues across one when it was not
-(<Citation path="src/lib/wiki/agent-telemetry.test.ts" />).
+(<Citation path="src/lib/wiki/planning/agent-telemetry.test.ts" />).
 </Note>
 
 ## The cost split
@@ -198,7 +198,7 @@ overhead, so it all lands in the planning bucket.
 
 Page invocations now label themselves `generation`, so the batch pump does not
 need to supply a fallback stage on the sink's behalf. For what
-<Citation path="src/lib/wiki/token-usage.ts" symbol="recordCall" /> does with a
+<Citation path="src/lib/agents/token-usage.ts" symbol="recordCall" /> does with a
 bucket — measured provider usage versus estimate — see
 <CrossLink id="01KXG5Z8MXKP5C73ZDP4061BE7" page="Token usage estimation" />.
 
@@ -219,7 +219,7 @@ coarse two-way cost split does not flatten the fine-grained stage record.
 
 The same call is then forwarded as a second, independent record. The sink builds
 it with
-<Citation path="src/lib/wiki/planning-throughput.ts" symbol="invocationRecordFromCall" />
+<Citation path="src/lib/wiki/planning/planning-throughput.ts" symbol="invocationRecordFromCall" />
 from `{call, agent}`, spreading in `speculative: true` only when
 `call.attribution?.speculative` is set, and passes the result to
 `recordPlanningThroughput` as a `kind: "invocation"` event.

@@ -1,6 +1,6 @@
 /** Authored synthetic fixtures: no private repository content and no claimed human gold labels. */
-import type { AliasPair, FrontierEntry } from "@/lib/wiki/handoff-frontier";
-import type { PlanningSlice } from "@/lib/wiki/planning-slices";
+import type { AliasPair, FrontierEntry } from "@/lib/wiki/planning/handoff-frontier";
+import type { PlanningSlice } from "@/lib/wiki/planning/planning-slices";
 export const frontierCases = [
   { kind: "http", a: "POST /api/orders", b: "POST /api/orders (order creation)", expected: "same", reason: "Same method and literal route; parenthetical is descriptive." },
   { kind: "event", a: "invoice.finalized", b: "event: invoice.finalized", expected: "same", reason: "Same literal event identifier with channel description." },

@@ -10,33 +10,34 @@ import {
   FolderInput,
   Trash2,
 } from "lucide-react";
-import type { Project, Registry } from "@/lib/projects/registry";
-import { fetchJson, getJson, postJson } from "@/lib/http/action-result";
+import type { Project, ProjectWikiState, Registry } from "@/lib/projects/registry";
+import {
+  addProject,
+  readProjects,
+  removeProject,
+  setProjectOutput,
+  switchProject,
+} from "@/lib/projects/projects-client";
 import { useDialogPanel } from "@/components/wiki/modal-shell";
-import { WIKI_DIR } from "@/lib/wiki/page-location";
-
-/**
- * The GET /api/projects response enriches each project (ADR-0023) with its
- * resolved wiki dir and whether that dir has content (drives the Migrate
- * button's enabled state). The `initial` prop is the bare registry; enriched
- * fields populate on the first refresh.
- */
-type EnrichedProject = Project & {
-  effectiveWikiDir?: string;
-  wikiHasContent?: boolean;
-};
-type EnrichedRegistry = {
-  projects: EnrichedProject[];
-  currentPath: string | null;
-};
+import { WIKI_DIR } from "@/lib/wiki/store/page-location";
 
 type Props = {
+  /** The bare registry; enriched fields populate on the first refresh. */
   initial: Registry;
+};
+
+/**
+ * The registry as the switcher holds it: bare as the server rendered it,
+ * each project's wiki state filled in once `GET /api/projects` answers.
+ */
+type ShownRegistry = {
+  projects: (Project & Partial<ProjectWikiState>)[];
+  currentPath: string | null;
 };
 
 export function ProjectSwitcher({ initial }: Props) {
   const router = useRouter();
-  const [registry, setRegistry] = useState<EnrichedRegistry>(initial);
+  const [registry, setRegistry] = useState<ShownRegistry>(initial);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState("");
@@ -69,7 +70,7 @@ export function ProjectSwitcher({ initial }: Props) {
     null;
 
   const refresh = async () => {
-    const result = await getJson<EnrichedRegistry>("/api/projects");
+    const result = await readProjects();
     if (result.ok) setRegistry(result.data);
   };
 
@@ -88,7 +89,7 @@ export function ProjectSwitcher({ initial }: Props) {
   }, [open]);
 
   // Toggle the panel; on open, pull the enriched registry
-  // (effectiveWikiDir / wikiHasContent) so Migrate's enabled state is current.
+  // (effectiveWikiDir / wikiMigratable) so Migrate's enabled state is current.
   const toggleOpen = () => {
     const next = !open;
     setOpen(next);
@@ -97,7 +98,7 @@ export function ProjectSwitcher({ initial }: Props) {
 
   const switchTo = async (path: string) => {
     setError(null);
-    const result = await postJson("/api/projects/current", { path });
+    const result = await switchProject(path);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -120,7 +121,7 @@ export function ProjectSwitcher({ initial }: Props) {
       setError("Path required");
       return;
     }
-    const result = await postJson<Project>("/api/projects", {
+    const result = await addProject({
       path,
       outputPath: newOutput.trim() || undefined,
     });
@@ -139,10 +140,7 @@ export function ProjectSwitcher({ initial }: Props) {
     setError(null);
     setPendingRemoval(null);
     const wasCurrent = path === registry.currentPath;
-    const result = await fetchJson("/api/projects", {
-      method: "DELETE",
-      body: { path },
-    });
+    const result = await removeProject(path);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -156,18 +154,18 @@ export function ProjectSwitcher({ initial }: Props) {
     });
   };
 
-  const openOutputEditor = (p: EnrichedProject) => {
+  const openOutputEditor = (p: Project) => {
     setManagingPath(p.path);
     setOutputDraft(p.outputPath ?? "");
     setOutputError(null);
   };
 
-  // op:"edit" repoints the registry only; op:"migrate" moves the wiki first.
   const saveOutput = async (path: string, op: "edit" | "migrate") => {
     setOutputError(null);
-    const result = await fetchJson("/api/projects", {
-      method: "PATCH",
-      body: { path, op, outputPath: outputDraft.trim() || null },
+    const result = await setProjectOutput({
+      path,
+      op,
+      outputPath: outputDraft.trim() || null,
     });
     if (!result.ok) {
       setOutputError(result.error);
@@ -308,12 +306,12 @@ export function ProjectSwitcher({ initial }: Props) {
                           </button>
                           <button
                             onClick={() => saveOutput(p.path, "migrate")}
-                            disabled={!p.wikiHasContent}
+                            disabled={!p.wikiMigratable}
                             className="rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
                             title={
-                              p.wikiHasContent
+                              p.wikiMigratable
                                 ? "Move the existing wiki to this location"
-                                : "Nothing to migrate — the wiki directory is empty"
+                                : "Nothing to migrate — the wiki directory holds no CodeWiki wiki"
                             }
                           >
                             Migrate now
@@ -466,8 +464,8 @@ export function ProjectSwitcher({ initial }: Props) {
 }
 
 /**
- * The confirmation `window.confirm` used to give: same question, but as a real
- * dialog — focus moves into it, Escape and Cancel both dismiss, Tab stays
+ * The removal confirmation as a real dialog rather than `window.confirm`:
+ * focus moves into it, Escape and Cancel both dismiss, Tab stays
  * inside, and focus returns to the trash button that opened it.
  */
 function RemoveProjectDialog({

@@ -8,7 +8,7 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     symbol: generatePage
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
@@ -21,33 +21,33 @@ references:
     body_hash: eae7a780d490f852
     signature_hash: 3188356e103068f0
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: runGeneration
     body_hash: a3697fc4acbb5eb2
     signature_hash: 8eb15760573101b3
   - kind: lines
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     lines:
       - 157
       - 182
     body_hash: 3e0d3ef1419dd1d8
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     symbol: CancelledError
     body_hash: 06c14d0445d66863
     signature_hash: 169978b4fe871046
   - kind: symbol
-    path: src/lib/wiki/extract.ts
+    path: src/lib/wiki/page/extract.ts
     symbol: extractMdx
     body_hash: 46b0edc2261e5689
     signature_hash: 385d8fcc67502a14
   - kind: symbol
-    path: src/lib/wiki/extract.ts
+    path: src/lib/wiki/page/extract.ts
     symbol: extractFencedBlock
     body_hash: 10719f7caa2c8dd9
     signature_hash: 85d7cada187d59b1
   - kind: lines
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     lines:
       - 315
       - 412
@@ -58,70 +58,70 @@ references:
     body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: GEN_PHASE_LABELS
     body_hash: 10b784b260be4d68
     signature_hash: 55b1b933fa588c75
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: readGenEvents
     body_hash: 3f5c81f280c46474
     signature_hash: c9788688769fde72
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: reduceGenEvent
     body_hash: c748eca6f33c2387
     signature_hash: 6179441a924d336d
 capabilities:
-  - path: src/lib/wiki/generate-page.ts
+  - path: src/lib/wiki/generation/generate-page.ts
     symbol: generatePage
     purpose: generate one validated MDX wiki page from a topic — spawn agent, extract, validate with one retry, stamp identity, write to disk
     status: exported
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
-  - path: src/lib/wiki/extract.ts
+  - path: src/lib/wiki/page/extract.ts
     symbol: extractMdx
     purpose: pull an MDX page body out of noisy agent stdout (fenced code block or raw frontmatter)
     status: exported
     body_hash: 46b0edc2261e5689
     signature_hash: 385d8fcc67502a14
-  - path: src/lib/wiki/extract.ts
+  - path: src/lib/wiki/page/extract.ts
     symbol: extractFencedBlock
     purpose: generic fenced-code-block extraction shared by MDX and JSON payload parsing from agent output
     status: exported
     body_hash: 10719f7caa2c8dd9
     signature_hash: 85d7cada187d59b1
-  - path: src/lib/wiki/validate.ts
+  - path: src/lib/wiki/page/validate.ts
     symbol: validateComponents
     purpose: check that only the allowed MDX component set appears in a page's source
     status: exported
     body_hash: 03072782c8bba41a
     signature_hash: 660a61ed033b6f8b
-  - path: src/lib/wiki/title-rule.ts
+  - path: src/lib/wiki/page/title-rule.ts
     symbol: validateTitle
     purpose: enforce the topic-noun page title rule (reject runbook/how-to style titles)
     status: exported
     body_hash: 5e719a4be4fed86a
     signature_hash: 260eb9ba6bb30b32
-  - path: src/lib/wiki/render.tsx
+  - path: src/app/(app)/wiki/[slug]/render.tsx
     symbol: compilePage
     purpose: compile MDX source and parse its frontmatter, surfacing compile errors
     status: exported
     body_hash: da73b514b32a0053
     signature_hash: 5cf773f70158ab29
-  - path: src/lib/wiki/gen-events.ts
+  - path: src/lib/wiki/generation/gen-events.ts
     symbol: runGeneration
     purpose: POST a generation request, stream its SSE events, and fold them into one outcome — for fire-and-observe callers
     status: exported
     body_hash: a3697fc4acbb5eb2
     signature_hash: 8eb15760573101b3
-  - path: src/lib/wiki/gen-events.ts
+  - path: src/lib/wiki/generation/gen-events.ts
     symbol: readGenEvents
     purpose: parse a /api/generate/page SSE response body into typed GenEvents
     status: exported
     body_hash: 3f5c81f280c46474
     signature_hash: c9788688769fde72
-  - path: src/lib/wiki/gen-events.ts
+  - path: src/lib/wiki/generation/gen-events.ts
     symbol: reduceGenEvent
     purpose: fold one GenEvent into progress UI state (the generation modal's state machine)
     status: exported
@@ -144,11 +144,11 @@ provenance: outline
 parent: 01M06QZPTZ65XJVVZQY5K00FNF
 ---
 
-One page is born from a single call to <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />. It first adopts `opts.anchor` or resolves the Freshness anchor before spawning; it normally spawns an agent against the source tree and pulls MDX out of the agent's stdout (or starts from `opts.initialOutput` when a caller supplies the first attempt), validates it (with exactly one retry), stamps identity and drift hashes, and, for ordinary callers, writes the page plus a refreshed routing map to disk; outline batching can set `deferPublish` and leave the short publication tail to its batch publisher. The function knows nothing about HTTP — it reports progress through a caller-supplied `onEvent` callback, and every caller folds those **`GenEvent`**s its own way.
+One page is born from a single call to <Citation path="src/lib/wiki/generation/generate-page.ts" symbol="generatePage" />. It first adopts `opts.anchor` or resolves the Freshness anchor before spawning; it normally spawns an agent against the source tree and pulls MDX out of the agent's stdout (or starts from `opts.initialOutput` when a caller supplies the first attempt), validates it (with exactly one retry), stamps identity and drift hashes, and, for ordinary callers, writes the page plus a refreshed routing map to disk; outline batching can set `deferPublish` and leave the short publication tail to its batch publisher. The function knows nothing about HTTP — it reports progress through a caller-supplied `onEvent` callback, and every caller folds those **`GenEvent`**s its own way.
 
 ## The seam
 
-The same pipeline runs from several places: the HTTP route at <Citation path="src/app/api/generate/page/route.ts" />, the outline batch runner, and — through the shared client hook <Citation path="src/components/wiki/use-generation.ts" symbol="useGeneration" /> — bulk regen, malformed-page repair, and graph-health repair. The route binds request cancellation before its pre-stream reads and compile work, then wraps `generatePage` in a `ReadableStream` and serializes each event as an SSE `data:` frame; every browser caller drains that stream through <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" />. Because the pipeline itself is caller-agnostic, the validation discipline, slug resolution, and atomic write all live in one spot and every surface above it stays thin.
+The same pipeline runs from several places: the HTTP route at <Citation path="src/app/api/generate/page/route.ts" />, the outline batch runner, and — through the shared client hook <Citation path="src/components/wiki/use-generation.ts" symbol="useGeneration" /> — bulk regen, malformed-page repair, and graph-health repair. The route binds request cancellation before its pre-stream reads and compile work, then wraps `generatePage` in a `ReadableStream` and serializes each event as an SSE `data:` frame; every browser caller drains that stream through <Citation path="src/lib/wiki/generation/gen-events.ts" symbol="runGeneration" />. Because the pipeline itself is caller-agnostic, the validation discipline, slug resolution, and atomic write all live in one spot and every surface above it stays thin.
 
 <Note type="info" title="Not the only way a page gets born">
 This is the lifecycle for an **agent-authored** page. A calling agent can also author a page's body itself and hand it to CodeWiki for validation-and-stamp-only, skipping the spawn/extract/retry loop entirely — see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />.
@@ -199,13 +199,13 @@ A normal run builds a research prompt from the topic. A **reformat** run instead
 
 ## The agent invocation
 
-Each attempt runs through the internal `runOnce` helper (<Citation path="src/lib/wiki/generate-page.ts" lines={[157, 182]} />). It emits a `spawning` phase, calls `agent.invoke(prompt, { cwd, signal, onChunk })`, and streams the child's stdout out as `agent-stdout` events. See <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="The agent port" /> for how `invoke` shells out to a local agent CLI.
+Each attempt runs through the internal `runOnce` helper (<Citation path="src/lib/wiki/generation/generate-page.ts" lines={[157, 182]} />). It emits a `spawning` phase, calls `agent.invoke(prompt, { cwd, signal, onChunk })`, and streams the child's stdout out as `agent-stdout` events. See <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="The agent port" /> for how `invoke` shells out to a local agent CLI.
 
-On a non-zero exit code, cancellation is disambiguated from failure: if the abort signal fired or the code is **143** (`128 + SIGTERM`, the signal CodeWiki sends on cancel), `runOnce` throws <Citation path="src/lib/wiki/generate-page.ts" symbol="CancelledError" /> so the UI shows "Cancelled" instead of a scary crash. Any other non-zero code is a real agent failure — no retry at this layer; the outline batch runner exposes a manual "retry this page" instead of an automatic backoff.
+On a non-zero exit code, cancellation is disambiguated from failure: if the abort signal fired or the code is **143** (`128 + SIGTERM`, the signal CodeWiki sends on cancel), `runOnce` throws <Citation path="src/lib/wiki/generation/generate-page.ts" symbol="CancelledError" /> so the UI shows "Cancelled" instead of a scary crash. Any other non-zero code is a real agent failure — no retry at this layer; the outline batch runner exposes a manual "retry this page" instead of an automatic backoff.
 
 ## Extract → validate → one retry
 
-The agent tends to wrap its answer in a fenced block and sometimes adds stray commentary, so <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> strips a terminal `CODEWIKI_PAGE_COMPLETE` marker when present, then pulls the `mdx`/`markdown`/`md` fence (or raw output that opens with the `---` frontmatter delimiter) out of the remaining stdout. It's a thin wrapper over the generic <Citation path="src/lib/wiki/extract.ts" symbol="extractFencedBlock" /> — which can treat a whole labeled document fence as the envelope and, among multiple unlabeled fences, choose the largest payload — and the same fence-hunting strategy backs outline JSON and area-naming JSON elsewhere in the pipeline.
+The agent tends to wrap its answer in a fenced block and sometimes adds stray commentary, so <Citation path="src/lib/wiki/page/extract.ts" symbol="extractMdx" /> strips a terminal `CODEWIKI_PAGE_COMPLETE` marker when present, then pulls the `mdx`/`markdown`/`md` fence (or raw output that opens with the `---` frontmatter delimiter) out of the remaining stdout. It's a thin wrapper over the generic <Citation path="src/lib/wiki/page/extract.ts" symbol="extractFencedBlock" /> — which can treat a whole labeled document fence as the envelope and, among multiple unlabeled fences, choose the largest payload — and the same fence-hunting strategy backs outline JSON and area-naming JSON elsewhere in the pipeline.
 
 Validation runs in `tryValidate` through these gates (the title check is skipped on reformat):
 
@@ -224,7 +224,7 @@ If the first attempt fails any gate, `generatePage` emits a `validation-error`, 
 
 ## Commit: identity, drift, links, disk
 
-Once a source passes validation, the `writing` phase performs a fixed sequence before the file lands (<Citation path="src/lib/wiki/generate-page.ts" lines={[315, 412]} />).
+Once a source passes validation, the `writing` phase performs a fixed sequence before the file lands (<Citation path="src/lib/wiki/generation/generate-page.ts" lines={[315, 412]} />).
 
 <StepList>
   <Step number={1} title="Capture reference hashes">
@@ -243,8 +243,8 @@ Once a source passes validation, the `writing` phase performs a fixed sequence b
 
 ## The event stream and its consumers
 
-Every phase transition is a `GenEvent`. The stream begins with a `start` event carrying agent, model/effort, topic, type, target, and freshness-SHA metadata; after that, the shared phase vocabulary — `spawning`, `agent-running`, `agent-exited`, `extracting`, `validating`, `writing`, plus terminal `done`/`error`/`cancelled` — is exposed across every surface via <Citation path="src/lib/wiki/gen-events.ts" symbol="GEN_PHASE_LABELS" />.
+Every phase transition is a `GenEvent`. The stream begins with a `start` event carrying agent, model/effort, topic, type, target, and freshness-SHA metadata; after that, the shared phase vocabulary — `spawning`, `agent-running`, `agent-exited`, `extracting`, `validating`, `writing`, plus terminal `done`/`error`/`cancelled` — is exposed across every surface via <Citation path="src/lib/wiki/generation/gen-events.ts" symbol="GEN_PHASE_LABELS" />.
 
-On the client, <Citation path="src/lib/wiki/gen-events.ts" symbol="readGenEvents" /> parses the SSE frames (buffering partial frames, skipping malformed ones so a single garbled agent write never kills the stream), <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" /> wraps that in a full POST-and-fold call, and <Citation path="src/lib/wiki/gen-events.ts" symbol="reduceGenEvent" /> folds each event into the `GenProgress` a modal renders. `useGeneration` wires all three into one React hook — `progress`/`running`/`run`/`cancel` — so every UI that drives a generation (the New-page modal, malformed-page repair, graph-health repair, bulk regen) shares one state machine instead of hand-rolling it.
+On the client, <Citation path="src/lib/wiki/generation/gen-events.ts" symbol="readGenEvents" /> parses the SSE frames (buffering partial frames, skipping malformed ones so a single garbled agent write never kills the stream), <Citation path="src/lib/wiki/generation/gen-events.ts" symbol="runGeneration" /> wraps that in a full POST-and-fold call, and <Citation path="src/lib/wiki/generation/gen-events.ts" symbol="reduceGenEvent" /> folds each event into the `GenProgress` a modal renders. `useGeneration` wires all three into one React hook — `progress`/`running`/`run`/`cancel` — so every UI that drives a generation (the New-page modal, malformed-page repair, graph-health repair, bulk regen) shares one state machine instead of hand-rolling it.
 
 Because the reducer is pure and framework-free, wire data is treated as untrusted: an unknown phase or event kind leaves the progress state unchanged rather than corrupting it. The batch-driven multi-page variant of this same lifecycle is covered in <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />.

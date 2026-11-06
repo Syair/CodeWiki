@@ -4,23 +4,15 @@
  */
 
 import { NextResponse } from "next/server";
-import { handle, HttpError } from "@/app/api/http";
+import { handle, HTTP_STATUS, HttpError } from "@/app/api/http-errors";
 import { reviewSource } from "@/lib/review/context";
 import type { ReviewSourceWire } from "@/lib/review/wire";
 import { highlightLines } from "@/lib/source/highlight";
-import { parseLineRange, type SourceWindowErrorCode } from "@/lib/source/window";
+import { parseLineRange, sourceWindowOutcome } from "@/lib/source/window";
 import { requireReviewSession } from "../session-http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const STATUS: Record<SourceWindowErrorCode, number> = {
-  "not-found": 404,
-  "is-directory": 400,
-  "not-readable": 403,
-  "extension-not-allowed": 400,
-  "escapes-root": 400,
-};
 
 export async function GET(req: Request) {
   return handle(async () => {
@@ -34,8 +26,8 @@ export async function GET(req: Request) {
       symbol: params.get("symbol") ?? undefined,
       lines: parseLineRange(params.get("lines")),
     });
-    if (!result.ok) throw new HttpError(STATUS[result.code], result.message);
-    const body: ReviewSourceWire = { ...result.window, side, linesHtml: await highlightLines(result.window.body, result.window.ext) };
+    if (!result.ok) throw new HttpError(HTTP_STATUS[sourceWindowOutcome(result.code)], result.message);
+    const body: ReviewSourceWire = { ...result.window, side, linesHtml: await highlightLines(result.window.body, result.window.path) };
     return NextResponse.json(body);
   });
 }

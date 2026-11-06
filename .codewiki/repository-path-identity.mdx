@@ -26,22 +26,22 @@ references:
     body_hash: 84f46436c954ca18
     signature_hash: 2df5bdab46028913
   - kind: symbol
-    path: src/lib/repository-path.ts
+    path: src/lib/wiki/page/citation-references.ts
     symbol: canonicalizeCitationBody
     body_hash: 728870f8dad36359
     signature_hash: dd91ffa70715d4e6
   - kind: symbol
-    path: src/lib/repository-path.ts
+    path: src/lib/wiki/page/citation-references.ts
     symbol: canonicalizePageReferences
     body_hash: 41e633e8eebb73de
     signature_hash: a559595821cd638a
   - kind: symbol
-    path: src/lib/drift/frontmatter.ts
+    path: src/lib/wiki/page/frontmatter.ts
     symbol: splitPage
     body_hash: 81130407775362df
     signature_hash: ab38a34027e89067
   - kind: symbol
-    path: src/lib/drift/frontmatter.ts
+    path: src/lib/wiki/page/frontmatter.ts
     symbol: joinPage
     body_hash: d351b2aaa867b63d
     signature_hash: 80969e887dfa90af
@@ -64,25 +64,25 @@ capabilities:
     status: internal
     body_hash: 84f46436c954ca18
     signature_hash: 2df5bdab46028913
-  - path: src/lib/repository-path.ts
+  - path: src/lib/wiki/page/citation-references.ts
     symbol: canonicalizeCitationBody
     purpose: rewrite quoted Citation path attributes to canonical repository file paths
     status: exported
     body_hash: 728870f8dad36359
     signature_hash: dd91ffa70715d4e6
-  - path: src/lib/repository-path.ts
+  - path: src/lib/wiki/page/citation-references.ts
     symbol: canonicalizePageReferences
     purpose: synchronize frontmatter reference and capability paths with body Citation paths
     status: exported
     body_hash: 41e633e8eebb73de
     signature_hash: a559595821cd638a
-  - path: src/lib/drift/frontmatter.ts
+  - path: src/lib/wiki/page/frontmatter.ts
     symbol: splitPage
     purpose: split an MDX page into validated frontmatter data and body while retaining raw keys
     status: exported
     body_hash: 81130407775362df
     signature_hash: ab38a34027e89067
-  - path: src/lib/drift/frontmatter.ts
+  - path: src/lib/wiki/page/frontmatter.ts
     symbol: joinPage
     purpose: rebuild an MDX page from frontmatter data and body without dropping unknown keys
     status: exported
@@ -161,7 +161,7 @@ The Git-derived index is captured once, while filesystem spelling outcomes are m
 
 ## Citation body rewriting
 
-<Citation path="src/lib/repository-path.ts" symbol="canonicalizeCitationBody" /> rewrites only string-literal `path=` attributes on body `<Citation>` tags. Before scanning, the private <Citation path="src/lib/repository-path.ts" symbol="maskCode" /> helper replaces fenced and inline code with spaces while preserving offsets, so examples inside code are not mistaken for live citations.
+<Citation path="src/lib/wiki/page/citation-references.ts" symbol="canonicalizeCitationBody" /> rewrites only string-literal `path=` attributes on body `<Citation>` tags. Before scanning, the private <Citation path="src/lib/repository-path.ts" symbol="maskCode" /> helper replaces fenced and inline code with spaces while preserving offsets, so examples inside code are not mistaken for live citations.
 
 The scanner accepts single- or double-quoted path values and sends each value through the shared resolver. Dynamic expressions, unquoted attributes, and tags inside fenced or inline code remain untouched. Successful replacements are applied from the end of the body toward the beginning, preserving offsets and every surrounding attribute or prose character.
 
@@ -169,11 +169,11 @@ Resolver failures are collected instead of throwing at the first bad citation. I
 
 ## Frontmatter reference synchronization
 
-<Citation path="src/lib/repository-path.ts" symbol="canonicalizePageReferences" /> synchronizes the body with frontmatter `references` and `capabilities`. It first uses <Citation path="src/lib/drift/frontmatter.ts" symbol="splitPage" />; when the source has no parseable or schema-valid frontmatter, it returns the original source unchanged and leaves acceptance validation to the surrounding write path.
+<Citation path="src/lib/wiki/page/citation-references.ts" symbol="canonicalizePageReferences" /> synchronizes the body with frontmatter `references` and `capabilities`. It first uses <Citation path="src/lib/wiki/page/frontmatter.ts" symbol="splitPage" />; when the source has no parseable or schema-valid frontmatter, it returns the original source unchanged and leaves acceptance validation to the surrounding write path.
 
 For a valid page, each array-valued carrier is inspected for an object with a string `path`. Those paths are replaced in the raw parsed frontmatter data, and the body is passed through `canonicalizeCitationBody` using the same resolver. Errors from both frontmatter collections and the body are aggregated and deduplicated; any error returns `ok: false` rather than a partially rewritten page.
 
-On success, <Citation path="src/lib/drift/frontmatter.ts" symbol="joinPage" /> rebuilds the page from the mutated raw data and canonical body. Mutating raw data rather than only the schema projection preserves unknown frontmatter keys, while the body remains unchanged except for intended path replacements. This is semantic preservation rather than byte-preserving YAML formatting: the frontmatter fence and YAML block are re-emitted by `joinPage`. See <CrossLink id="01KY2TZ2EWRWPDAZ9CDTW2FFEW" page="Frontmatter split/join" /> for that broader primitive.
+On success, <Citation path="src/lib/wiki/page/frontmatter.ts" symbol="joinPage" /> rebuilds the page from the mutated raw data and canonical body. Mutating raw data rather than only the schema projection preserves unknown frontmatter keys, while the body remains unchanged except for intended path replacements. This is semantic preservation rather than byte-preserving YAML formatting: the frontmatter fence and YAML block are re-emitted by `joinPage`. See <CrossLink id="01KY2TZ2EWRWPDAZ9CDTW2FFEW" page="Frontmatter split/join" /> for that broader primitive.
 
 ## Boundary with surrounding flows
 

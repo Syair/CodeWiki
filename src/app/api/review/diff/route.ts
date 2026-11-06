@@ -1,7 +1,7 @@
 /** GET /api/review/diff?session&path — one changed file's diff in the pinned snapshot. */
 
 import { NextResponse } from "next/server";
-import { handle, HttpError } from "@/app/api/http";
+import { handle, HttpError } from "@/app/api/http-errors";
 import { reviewFileDiff } from "@/lib/review/context";
 import { requireReviewSession } from "../session-http";
 

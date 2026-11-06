@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
-import {
-  contentSecurityPolicy,
-  cspDirectives,
-  securityHeaders,
-} from "./security-headers";
+import { securityHeaders } from "./security-headers";
+
+/** The Content-Security-Policy header value a response carries. */
+function csp(dev: boolean): string {
+  const header = securityHeaders(dev).find((h) => h.key === "Content-Security-Policy");
+  if (!header) throw new Error("no Content-Security-Policy header");
+  return header.value;
+}
 
 /** The values for one CSP directive, or undefined if it isn't in the policy. */
 function directive(dev: boolean, name: string): string[] | undefined {
-  return cspDirectives(dev).find(([key]) => key === name)?.slice(1);
+  return csp(dev)
+    .split(";")
+    .map((part) => part.trim().split(/\s+/))
+    .find(([key]) => key === name)
+    ?.slice(1);
 }
 
 describe("content security policy", () => {
@@ -41,10 +48,9 @@ describe("content security policy", () => {
     expect(directive(false, "form-action")).toEqual(["'self'"]);
   });
 
-  it("serializes as a header value", () => {
-    const value = contentSecurityPolicy(false);
-    expect(value).toContain("default-src 'self'");
-    expect(value.split("; ")).toHaveLength(cspDirectives(false).length);
+  it("serializes as one header value, defaulting every fetch to this origin", () => {
+    expect(directive(false, "default-src")).toEqual(["'self'"]);
+    expect(csp(false)).not.toMatch(/[\r\n]/);
   });
 });
 

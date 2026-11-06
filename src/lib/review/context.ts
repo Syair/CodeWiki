@@ -9,17 +9,17 @@
 import { execFile as execFileCb } from "node:child_process";
 import { promisify } from "node:util";
 
-import { contentHash } from "@/lib/drift/hash";
-import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
-import { defaultSymbolResolver } from "@/lib/drift/symbol-index";
-import { langForPath } from "@/lib/drift/treesitter";
+import { contentHash } from "@/lib/code/hash";
+import { readProjectFile, sliceLines } from "@/lib/code/read-source";
+import { defaultSymbolResolver } from "@/lib/code/symbol-index";
+import { langForPath } from "@/lib/code/treesitter";
 import { openSourceWindow, type OpenSourceWindowResult, type SourceWindowRequest } from "@/lib/source/window";
-import { deriveReferences } from "@/lib/wiki/citation-references";
-import { roleOf, type Reference } from "@/lib/wiki/schema";
-import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { describeLag } from "@/lib/wiki/lag";
-import { pageLag } from "@/lib/wiki/page-freshness";
-import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
+import { deriveReferences } from "@/lib/wiki/page/citation-references";
+import { roleOf, type Reference } from "@/lib/wiki/page/schema";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { describeLag } from "@/lib/wiki/freshness/lag";
+import { pageLag } from "@/lib/wiki/freshness/page-freshness";
+import { loadWikiPages, type LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { unitKey } from "./discover";
 import type { ReviewSession } from "./session";
 import type { ReviewCandidate } from "./types";

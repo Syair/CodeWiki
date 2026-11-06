@@ -24,7 +24,7 @@ function apiCall(over: Partial<AgentCall> = {}): AgentCall {
   };
 }
 
-/** A CLI-transport call: no usage, no rounds, no tool counts (`agent.ts:310`). */
+/** A CLI-transport call: no usage, no rounds, no tool counts (`AgentInvocationTelemetry`). */
 function cliCall(over: Partial<AgentCall> = {}): AgentCall {
   return {
     prompt: "a".repeat(400),

@@ -1,20 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { MdxProps } from "./props";
 
-export function StepList({ children }: { children: ReactNode }) {
+export function StepList({ children }: MdxProps<"StepList">) {
   return <ol className="my-6 flex flex-col gap-8">{children}</ol>;
 }
 
-export function Step({
-  number,
-  title,
-  children,
-}: {
-  number: number;
-  title: string;
-  children: ReactNode;
-}) {
+export function Step({ number, title, children }: MdxProps<"Step">) {
   return (
     <li className="flex gap-4">
       <div className="flex shrink-0 flex-col items-center">

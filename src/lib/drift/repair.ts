@@ -19,7 +19,7 @@
  * remains Stale and hashless originals remain hashless.
  *
  * Read-only by construction: accepting a proposal writes a Page, so it lives
- * in `wiki/repair-apply.ts` behind Publication (ADR-0047) rather than here.
+ * in `wiki/refresh/repair-apply.ts` behind Publication (ADR-0047) rather than here.
  *
  * Proposals are made only for a Reference the checkout compared and found
  * Broken. A Checkout-behind Reference (ADR-0059) reads Unknown, so it gets
@@ -33,20 +33,19 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
-import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { placedSha } from "@/lib/wiki/placement-summary";
-import type { Reference } from "@/lib/wiki/schema";
-import { readPage } from "@/lib/wiki/read";
-import type { WikiTarget } from "@/lib/wiki/target";
-import { splitPage } from "./frontmatter";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { placedSha } from "@/lib/wiki/placement/placement-summary";
+import type { Reference } from "@/lib/wiki/page/schema";
+import type { WikiTarget } from "@/lib/wiki/store/target";
+import { loadWikiPage } from "@/lib/wiki/store/wiki-pages";
 import { checkPageDrift } from "./check";
-import { contentHash } from "./hash";
-import { langForPath, type LangId } from "./treesitter";
-import { defaultSymbolResolver } from "./symbol-index";
-import type { ResolvedSymbol } from "./symbol";
-import { readProjectFile, sliceLines, type ProjectFile } from "./read-source";
+import { contentHash } from "@/lib/code/hash";
+import { langForPath, type LangId } from "@/lib/code/treesitter";
+import { defaultSymbolResolver } from "@/lib/code/symbol-index";
+import type { ResolvedSymbol } from "@/lib/code/symbol";
+import { readProjectFile, sliceLines, type ProjectFile } from "@/lib/code/read-source";
 
-export type RepairConfidence = "exact" | "signature" | "rename" | "name";
+type RepairConfidence = "exact" | "signature" | "rename" | "name";
 
 export type RepairCandidate = {
   /** Proposed replacement anchor; hashes retain original evidence for ranking. */
@@ -79,7 +78,7 @@ export const REPAIR_READ_CONCURRENCY = 16;
 
 type RepairReadFile = (cwd: string, path: string) => Promise<ProjectFile>;
 
-export type RepairProposalOptions = {
+type RepairProposalOptions = {
   git?: GitPort;
   /** Test-only lower bound; never raises the production MAX_PARSED_FILES cap. */
   maxParsedFiles?: number;
@@ -255,7 +254,8 @@ async function proposeForSymbol(
   let sigHash = ref.signature_hash ?? null;
   if (!bodyHash) {
     const lang = langForPath(ref.path);
-    const original = lang && sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+    const blob = lang && sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+    const original = blob?.ok ? blob.value : null;
     if (original && lang) {
       const resolved = await defaultSymbolResolver(original, lang, ref.symbol).catch(
         () => null,
@@ -361,7 +361,8 @@ async function proposeForLines(
   git: GitPort,
   corpus: CandidateCorpus,
 ): Promise<RepairCandidate[]> {
-  const original = sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+  const blob = sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+  const original = blob?.ok ? blob.value : null;
   if (!original) return [];
   const cited = sliceLines(original, ref.lines);
   if (cited === null) return [];
@@ -425,9 +426,8 @@ export async function proposeRepairsForPage(
 ): Promise<PageRepairs | null> {
   const { cwd, wikiDir } = target;
   const git = opts?.git ?? systemGit;
-  const raw = await readPage(slug, wikiDir);
-  const page = raw ? splitPage(raw.source) : null;
-  if (!page) return null;
+  const page = await loadWikiPage(slug, wikiDir);
+  if (!page?.frontmatter) return null;
 
   const placement = opts?.placement ?? (await openEvidencePlacement(target, { git }));
   const report = await checkPageDrift(page.frontmatter, { cwd, placement }, { git });
@@ -448,9 +448,9 @@ export async function proposeRepairsForPage(
   // just don't apply, and the file listing falls back to nothing.
   const [renames, projectFiles] = await Promise.all([
     sha
-      ? git.renamedFilesSince(cwd, sha).then((m) => m ?? new Map<string, string>())
+      ? git.renamedFilesSince(cwd, sha).then((m) => (m.ok ? m.value : new Map<string, string>()))
       : Promise.resolve(new Map<string, string>()),
-    git.listFiles(cwd, { untracked: true }).then((f) => f ?? []),
+    git.listFiles(cwd, { untracked: true }).then((f) => (f.ok ? f.value : [])),
   ]);
 
   const rankedCandidates = broken.map(({ ref }) => {

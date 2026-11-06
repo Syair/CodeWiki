@@ -1,17 +1,17 @@
-import type { RefStatus } from "@/lib/drift/classify";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import {
-  REPAIR_ACTIONS,
   describeTrackingComparison,
   type FreshnessFigures,
   type TrunkBasisReading,
   type WikiFreshnessSummary,
-} from "@/lib/wiki/freshness-summary";
-import { formatLag, formatSpan, type LagUnknownCause } from "@/lib/wiki/lag";
-import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
-import { LAG_UNKNOWN_CAUSE_NAME, REMEDY_NAME } from "./vocab";
+} from "@/lib/wiki/freshness/freshness-summary";
+import { formatLag, formatSpan, type LagUnknownCause } from "@/lib/wiki/freshness/lag";
+import type { CheckoutRemedy } from "@/lib/wiki/placement/placement-summary";
+import { LAG_UNKNOWN_CAUSE_NAME, REF_STATUS_LOUDEST_FIRST, REMEDY_NAME } from "./vocab";
 
 /** Loudest first, matching the dashboard chips beneath the strip. */
-const DRIFT_ORDER: readonly RefStatus[] = ["broken", "stale", "unknown", "fresh"];
+const DRIFT_ORDER = REF_STATUS_LOUDEST_FIRST;
 
 const TERM = "text-[10px] font-semibold uppercase tracking-wider";
 const FIGURE = "font-medium tabular-nums text-foreground";
@@ -194,7 +194,7 @@ function LagLine({ summary }: { summary: WikiFreshnessSummary }) {
       {oldestAnchor && (
         <>
           {" · oldest anchor "}
-          <span className="font-mono">{oldestAnchor.sha.slice(0, 7)}</span>
+          <span className="font-mono">{oldestAnchor.sha.slice(0, LABEL_SHA_LENGTH)}</span>
           {oldestAnchor.ageMs !== null && `, ${anchorAge(oldestAnchor.ageMs)}`}
           {` (${oldestAnchor.pages} Page${oldestAnchor.pages === 1 ? "" : "s"})`}
         </>

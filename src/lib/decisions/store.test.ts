@@ -10,6 +10,7 @@ afterEach(async () => { await rm(location.home, { recursive: true, force: true }
 
 describe("machine-local decision configuration and credentials", () => {
   it("defaults off, persists across reloads, and fails closed on invalid configuration", async () => {
+    vi.stubEnv("TYPESAFE_API_KEY", "env-secret");
     let store = await import("./store");
     expect(await store.readDecisionSettings()).toEqual(DEFAULT_DECISION_SETTINGS);
     const enabled = { ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, consolidation: "active" as const } };
@@ -22,31 +23,31 @@ describe("machine-local decision configuration and credentials", () => {
   });
   it("preserves both credentials through concurrent saves and independent removal", async () => {
     vi.stubEnv("DEEPSEEK_API_KEY", ""); vi.stubEnv("TYPESAFE_API_KEY", "");
-    const credentials = await import("@/lib/agents/credentials");
-    await Promise.all([credentials.saveDeepSeekCredential("deepseek-secret"), credentials.saveProviderCredential("typesafe", "jev-secret")]);
-    expect(await credentials.getDeepSeekCredential()).toMatchObject({ apiKey: "deepseek-secret" });
+    const credentials = await import("@/lib/credentials/store");
+    await Promise.all([credentials.saveProviderCredential("deepseek", "deepseek-secret"), credentials.saveProviderCredential("typesafe", "jev-secret")]);
+    expect(await credentials.getProviderCredential("deepseek")).toMatchObject({ apiKey: "deepseek-secret" });
     expect(await credentials.getProviderCredentialStatus("typesafe")).toEqual({ configured: true, source: "stored" });
-    await credentials.removeStoredDeepSeekCredential();
+    await credentials.removeStoredProviderCredential("deepseek");
     expect(await credentials.getProviderCredential("typesafe")).toMatchObject({ apiKey: "jev-secret" });
-    await credentials.saveDeepSeekCredential("replacement");
+    await credentials.saveProviderCredential("deepseek", "replacement");
     await credentials.removeStoredProviderCredential("typesafe");
-    expect(await credentials.getDeepSeekCredential()).toMatchObject({ apiKey: "replacement" });
+    expect(await credentials.getProviderCredential("deepseek")).toMatchObject({ apiKey: "replacement" });
     expect(await credentials.getProviderCredential("typesafe")).toBeNull();
   });
   it("environment keys take precedence and never appear in status", async () => {
-    const credentials = await import("@/lib/agents/credentials");
+    const credentials = await import("@/lib/credentials/store");
     await credentials.saveProviderCredential("typesafe", "stored-secret");
     vi.stubEnv("TYPESAFE_API_KEY", "env-secret");
     expect(await credentials.getProviderCredential("typesafe")).toEqual({ apiKey: "env-secret", source: "environment" });
     expect(JSON.stringify(await credentials.getProviderCredentialStatus("typesafe"))).not.toContain("secret");
-    expect(await readFile(credentials.credentialStorePath(), "utf8")).toContain("stored-secret");
+    expect(await readFile(join(location.home, ".codewiki", "secrets.json"), "utf8")).toContain("stored-secret");
   });
   it("adding TypeSafe preserves a legacy DeepSeek key", async () => {
     vi.stubEnv("DEEPSEEK_API_KEY", "");
     await writeFile(join(location.home, "secrets.json"), JSON.stringify({ version: 1, providers: { deepseek: { apiKey: "legacy" } } }));
-    const credentials = await import("@/lib/agents/credentials");
+    const credentials = await import("@/lib/credentials/store");
     await credentials.saveProviderCredential("typesafe", "new-key");
-    expect(await credentials.getDeepSeekCredential()).toMatchObject({ apiKey: "legacy" });
+    expect(await credentials.getProviderCredential("deepseek")).toMatchObject({ apiKey: "legacy" });
   });
   it("bounds telemetry history and strips unrecognized content on reads", async () => {
     const store = await import("./store");

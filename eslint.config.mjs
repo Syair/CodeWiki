@@ -2,6 +2,101 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+// Folder layering of src/lib (X20), lowest first. A folder imports only from
+// rows above it; folders on one row are peers and may not import each other
+// unless `peers: true`. A declaration two layers share moves down to the
+// lower one; `reads` names the few higher files a row may still import, each
+// one an import-free declaration it reads by design. Tests are exempt:
+// integration tests reach upward to stage a scenario. A file placed directly
+// in src/lib/wiki/ sits in no zone, so new modules go into the folder that
+// owns them.
+const LAYERS = [
+  {
+    peers: true,
+    dirs: [
+      "src/lib/util",
+      "src/lib/fs",
+      "src/lib/git.ts",
+      "src/lib/git-internal.ts",
+      "src/lib/git-object-name.ts",
+      "src/lib/outcome.ts",
+      "src/lib/http",
+      "src/lib/format.ts",
+      "src/lib/theme.ts",
+      "src/lib/utils.ts",
+      "src/lib/repository-path.ts",
+      "src/lib/projects",
+    ],
+  },
+  { dirs: ["src/lib/code"] },
+  { dirs: ["src/lib/source"] },
+  // The secret store reads each provider where its consumer declares it
+  // (ADR-0054): the two catalogs, which import nothing.
+  { dirs: ["src/lib/credentials"], reads: ["src/lib/agents/catalog.ts", "src/lib/decisions/catalog.ts"] },
+  { dirs: ["src/lib/agents", "src/lib/decisions"] },
+  { dirs: ["src/lib/runs"] },
+  { dirs: ["src/lib/wiki/page"] },
+  { dirs: ["src/lib/wiki/store"] },
+  { dirs: ["src/lib/wiki/placement"] },
+  { dirs: ["src/lib/drift"] },
+  { dirs: ["src/lib/wiki/code-graph", "src/lib/wiki/publication"] },
+  {
+    dirs: [
+      "src/lib/wiki/search",
+      "src/lib/wiki/reader",
+      "src/lib/wiki/coverage",
+      "src/lib/wiki/freshness",
+    ],
+  },
+  { dirs: ["src/lib/evidence"] },
+  { dirs: ["src/lib/wiki/generation"] },
+  { dirs: ["src/lib/wiki/refresh", "src/lib/wiki/categories"] },
+  { dirs: ["src/lib/wiki/planning"] },
+  { dirs: ["src/lib/wiki/consolidation"] },
+  { dirs: ["src/lib/wiki/operations"] },
+  { dirs: ["src/lib/wiki/ask"] },
+];
+/** Entry points: they may import any layer, and no layer may import them. */
+const ENTRY = [
+  "src/lib/mcp",
+  "src/lib/bench",
+  "src/cli",
+  "src/app",
+  "src/components",
+  "scripts",
+  "bench",
+  "e2e",
+];
+const LAYER_MESSAGE =
+  "src/lib layering (eslint.config.mjs LAYERS): import only from lower rows; move the shared declaration down instead.";
+const layerZones = LAYERS.flatMap(({ dirs, peers, reads = [] }, i) =>
+  dirs.flatMap((target) => {
+    const forbidden = [
+      ...LAYERS.slice(i + 1).flatMap((l) => l.dirs),
+      ...(peers ? [] : dirs.filter((d) => d !== target)),
+      ...ENTRY,
+    ];
+    // A dir holding a `reads` file gets a zone of its own, since an exception
+    // is relative to the one `from` it carves out of.
+    const exceptIn = (dir) =>
+      reads.filter((file) => file.startsWith(`${dir}/`)).map((file) => `./${file.slice(dir.length + 1)}`);
+    const carved = forbidden.filter((dir) => exceptIn(dir).length > 0);
+    return [
+      {
+        target: `./${target}`,
+        from: forbidden.filter((dir) => !carved.includes(dir)).map((d) => `./${d}`),
+        message: LAYER_MESSAGE,
+      },
+      ...carved.map((dir) => ({
+        target: `./${target}`,
+        from: `./${dir}`,
+        except: exceptIn(dir),
+        message: LAYER_MESSAGE,
+      })),
+    ];
+  }),
+);
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -46,6 +141,11 @@ const eslintConfig = defineConfig([
         },
       ],
     },
+  },
+  {
+    files: ["src/lib/**/*.{ts,tsx,mjs}"],
+    ignores: ["**/*.test.ts", "**/*.test.tsx"],
+    rules: { "import/no-restricted-paths": ["error", { zones: layerZones }] },
   },
 ]);
 

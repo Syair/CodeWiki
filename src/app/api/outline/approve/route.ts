@@ -1,16 +1,14 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { approveOutlineWithBacklog } from "@/lib/wiki/planning-ops";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { AgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
+import { approveOutlineWithBacklog } from "@/lib/wiki/planning/planning-ops";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  agentId: z.string().min(1),
-  model: z.string().min(1).optional(),
-  effort: z.string().min(1).optional(),
+  ...AgentSelectionFields,
   pageIds: z.array(z.string().min(1)).min(1),
 });
 
@@ -22,35 +20,20 @@ const Body = z.object({
  * concurrency runner. Returns the post-seed snapshot immediately.
  */
 export async function POST(req: Request) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return new Response("Invalid JSON body", { status: 400 });
-  }
-  const parsed = Body.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: "Invalid body",
-        issues: parsed.error.issues.map(
-          (i) => `${i.path.join(".") || "<root>"}: ${i.message}`,
-        ),
-      },
-      { status: 400 },
+  return handle(async () => {
+    const { agentId, model, effort, pageIds } = await parseBody(req, Body);
+    const { cwd, wikiDir } = await requireProjectTarget();
+    return opResponse(
+      await approveOutlineWithBacklog({
+        cwd,
+        wikiDir,
+        agentId,
+        model,
+        effort,
+        pageIds,
+        // The person who approved these Pages in the web app (ADR-0059).
+        authority: "human",
+      }),
     );
-  }
-  const { agentId, model, effort, pageIds } = parsed.data;
-
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  return opResponse(
-    await approveOutlineWithBacklog({
-      cwd,
-      wikiDir,
-      agentId,
-      model,
-      effort,
-      pageIds,
-    }),
-  );
+  });
 }

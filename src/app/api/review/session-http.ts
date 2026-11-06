@@ -4,7 +4,7 @@
  * export only handlers and route config.
  */
 
-import { HttpError } from "@/app/api/http";
+import { HttpError } from "@/app/api/http-errors";
 import { getReviewSession, type ReviewSession } from "@/lib/review/session";
 import type { ReviewPayload } from "@/lib/review/wire";
 

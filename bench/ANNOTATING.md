@@ -107,6 +107,11 @@ pnpm bench --set smoke --trials 1
 The gold precheck runs before anything is spent and names any Page id that no
 longer resolves.
 
+A `qa` case may also carry its annotation: `kind` (`locate`, `symbol` or
+`behavior`), `difficulty`, and the adjudicator's `reason` for the gold. No run
+or scorer reads them, and the manifest digest leaves them out, so they are the
+place for provenance rather than a separate file.
+
 ## A worked example, with the current gold's mistakes
 
 The `flow-agent-capacity-pool` case covers `src/lib/agents/capacity.ts` — 94

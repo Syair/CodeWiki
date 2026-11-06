@@ -1,16 +1,21 @@
-import { refreshFailureMessage } from "@/components/wiki/refresh-failure";
-import { resolveAgent } from "@/lib/agents/resolve";
-import { impactPlanSummary, type ImpactPlan } from "@/lib/drift/impact";
-import { planBetween, resolveRevision } from "@/lib/drift/impact-io";
+import { agentResolutionOutcome, resolveAgent } from "@/lib/agents/resolve";
+import { impactPlanSummary, type ImpactPlan } from "@/lib/wiki/freshness/impact";
+import { planBetween } from "@/lib/wiki/freshness/impact-io";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { systemGit, type GitPort } from "@/lib/git";
-import { budgetedAgent, type BudgetExhausted } from "@/lib/wiki/agent-budget";
-import { refreshPages, type RefreshPageResult } from "@/lib/wiki/page-refresh";
-import { isValidSlug } from "@/lib/wiki/read";
-import { selectSweep, type SweepCandidate } from "@/lib/wiki/sweep-selection";
-import { readWikiFreshness } from "@/lib/wiki/wiki-freshness";
+import { OperationError } from "@/lib/outcome";
+import { budgetedAgent, type BudgetExhausted } from "@/lib/agents/agent-budget";
+import { mayRefresh, REFRESH_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
+import { refreshPages } from "@/lib/wiki/refresh/page-refresh";
+import { resolveProjectAgent } from "@/lib/wiki/operations/project-agent";
+import { refreshOutcome } from "@/lib/wiki/refresh/refresh-failure";
+import { isValidSlug } from "@/lib/wiki/store/read";
+import { selectSweep, type SweepCandidate } from "@/lib/wiki/freshness/sweep-selection";
+import { readWikiFreshness } from "@/lib/wiki/freshness/wiki-freshness";
+import { sinceRangeOp, type SinceRange } from "@/lib/wiki/operations/operations";
 import { booleanFlag, parseArgs, stringFlag, type ParsedArgs } from "./args";
 import { cliAuthority } from "./authority";
-import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
+import { CliError, EXIT, EXIT_FOR_OUTCOME, type CliIo, type ExitCode } from "./io";
 import { basisBlock } from "./status";
 import { boundedList, SWEEP_SCHEMA_VERSION, type SweepReport } from "./sweep-schema";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";
@@ -72,16 +77,12 @@ const defaultDeps: SweepDeps = {
 };
 
 /**
- * Refresh today recaptures the evidence of every Reference on the Page, not
- * only of those the Agent was shown changing, so an Unattended run would
- * re-attest References no one reviewed. Located refresh (design P10) removes
- * that; until it ships, an Unattended sweep may select but not refresh.
+ * Where a terminal's human confirms missing evidence: a sweep takes no
+ * confirmation (it answers one Page's refusal), so it is given on the Page,
+ * and the sweep run again.
  */
-const UNATTENDED_REFRESH_REFUSED =
-  "An Unattended run cannot refresh Pages yet: a refresh recaptures the evidence of every " +
-  "Reference on a Page, including those the Agent did not change, and only a person may " +
-  "vouch for that. Run it from an interactive terminal without --unattended, or add " +
-  "--dry-run to see what it would refresh.";
+const CONFIRM_THEN_SWEEP =
+  "A person confirms it on the Page in CodeWiki (its freshness dialog); then run the sweep again.";
 
 export async function sweepCommand(
   argv: readonly string[],
@@ -132,48 +133,25 @@ export async function sweepCommand(
   };
   const target = await resolveCliTarget(args, io);
   const authority = cliAuthority(io, { unattended: booleanFlag(args, "unattended") });
-  if (refresh && !dryRun && authority === "unattended") {
-    io.stderr(`codewiki sweep: ${UNATTENDED_REFRESH_REFUSED}\n`);
+  // refreshPages refuses such a caller itself; answering here first keeps
+  // the run from reading every Page only to be told no.
+  if (refresh && !dryRun && !mayRefresh(authority)) {
+    io.stderr(
+      `codewiki sweep: ${REFRESH_FORBIDDEN} Run it from an interactive terminal without ` +
+        "--unattended, or add --dry-run to see what it would refresh.\n",
+    );
     return EXIT.refused;
   }
 
   // A revision that names no commit is a usage error, found before any reading.
-  let revisions: [string, string] | null = null;
-  let sinceRecord: NonNullable<SweepReport["impact"]>["since"] | null = null;
+  let range: SinceRange | null = null;
   if (since !== undefined) {
-    let commit: string;
-    let head: string;
     try {
-      [commit, head] = await Promise.all([resolveRevision(target.cwd, since), resolveRevision(target.cwd, "HEAD")]);
+      range = await sinceRangeOp(target, since, deps.git);
     } catch (err) {
-      throw new CliError(`--since: ${err instanceof Error ? err.message : String(err)}`, EXIT.usage);
+      if (!(err instanceof OperationError)) throw err;
+      throw new CliError(`--since: ${err.message}`, EXIT_FOR_OUTCOME[err.outcome]);
     }
-    // "The commits since <rev>" are those `git log <rev>..HEAD` lists. A tree
-    // diff from <rev> itself would also count, reversed, every change <rev>
-    // made after it diverged from HEAD (`--since origin/main` on a branch
-    // main has moved past), and widen the scope with Pages this branch never
-    // touched. So the plan runs from the merge base, as `git diff <rev>...HEAD`.
-    const bases = await deps.git.mergeBases(target.cwd, commit, head);
-    if (!bases.ok) {
-      io.stderr(`codewiki sweep: --since: git could not find where ${since} and HEAD diverge (${bases.cause})\n`);
-      return EXIT.refused;
-    }
-    const [base, ...others] = bases.value;
-    if (base === undefined) {
-      throw new CliError(
-        `--since: ${since} shares no history with HEAD in this clone (a shallow clone may need more history fetched)`,
-        EXIT.usage,
-      );
-    }
-    if (others.length > 0) {
-      throw new CliError(
-        `--since: ${since} and HEAD have ${bases.value.length} merge bases ` +
-          `(${bases.value.map((sha) => sha.slice(0, 12)).join(", ")}); name one of them instead`,
-        EXIT.usage,
-      );
-    }
-    revisions = [base, head];
-    sinceRecord = { revision: since, commit, ancestor: base === commit };
   }
 
   const reading = await readWikiFreshness(target, { git: deps.git });
@@ -182,9 +160,9 @@ export async function sweepCommand(
     return EXIT.refused;
   }
   let impact: ImpactPlan | null = null;
-  if (revisions) {
+  if (range) {
     try {
-      impact = await (deps.planBetween ?? planBetween)(target, ...revisions);
+      impact = await (deps.planBetween ?? planBetween)(target, range.before, range.after, undefined, deps.git);
     } catch (err) {
       io.stderr(`codewiki sweep: impact analysis failed: ${err instanceof Error ? err.message : String(err)}\n`);
       return EXIT.refused;
@@ -214,8 +192,8 @@ export async function sweepCommand(
       ),
       deferred: selection.deferred,
     },
-    ...(impact && sinceRecord
-      ? { impact: { ...impactPlanSummary(impact), since: sinceRecord, uncertainty: impact.uncertainty } }
+    ...(impact && range
+      ? { impact: { ...impactPlanSummary(impact), since: range.since, uncertainty: impact.uncertainty } }
       : {}),
     caps,
     run: null,
@@ -226,17 +204,18 @@ export async function sweepCommand(
     return EXIT.ok;
   }
 
-  const resolved = await deps.resolveAgent({
-    ...optional("agentId", stringFlag(args, "agent")),
-    ...optional("model", stringFlag(args, "model")),
-    ...optional("effort", stringFlag(args, "effort")),
-    policy: { capacityKey: target.cwd },
-  });
+  const resolved = await resolveProjectAgent(
+    target,
+    {
+      ...optional("agentId", stringFlag(args, "agent")),
+      ...optional("model", stringFlag(args, "model")),
+      ...optional("effort", stringFlag(args, "effort")),
+    },
+    { resolve: deps.resolveAgent },
+  );
   if (!resolved.ok) {
     io.stderr(`codewiki sweep: ${resolved.message}\n`);
-    return resolved.reason === "unavailable" || resolved.reason === "none-available"
-      ? EXIT.refused
-      : EXIT.usage;
+    return EXIT_FOR_OUTCOME[agentResolutionOutcome(resolved.reason)];
   }
 
   const abort = new AbortController();
@@ -288,7 +267,7 @@ export async function sweepCommand(
     pages: result.pages.map(({ slug, result: outcome }) => ({
       slug,
       status: outcome.status,
-      message: outcomeMessage(outcome),
+      message: refreshOutcome(outcome, CONFIRM_THEN_SWEEP).message,
       editsApplied: outcome.status === "updated" ? outcome.editsApplied : null,
     })),
   };
@@ -302,25 +281,11 @@ export async function sweepCommand(
   return complete ? EXIT.ok : EXIT.partial;
 }
 
-function outcomeMessage(outcome: RefreshPageResult): string {
-  switch (outcome.status) {
-    case "updated":
-      return `Refreshed ${outcome.editsApplied} localized edit${outcome.editsApplied === 1 ? "" : "s"}.`;
-    case "revalidation-required":
-      return (
-        outcome.summary ||
-        "The Agent believes the Page remains accurate; a person may Revalidate it."
-      );
-    default:
-      return refreshFailureMessage(outcome);
-  }
-}
-
 function print(io: CliIo, args: ParsedArgs, report: SweepReport): void {
   io.stdout(booleanFlag(args, "json") ? `${JSON.stringify(report, null, 2)}\n` : sweepText(report));
 }
 
-export function sweepText(report: SweepReport): string {
+function sweepText(report: SweepReport): string {
   const lines: string[] = [];
   const { selection } = report;
   const count = (n: number) => `${n} Page${n === 1 ? "" : "s"}`;
@@ -351,7 +316,7 @@ export function sweepText(report: SweepReport): string {
     const updated = run.pages.filter((page) => page.status === "updated").length;
     lines.push(
       `Refreshed ${updated} of ${count(run.pages.length)} with ${run.agent.id}` +
-        (run.anchor ? ` at ${run.anchor.ref}@${run.anchor.sha.slice(0, 12)}` : "") +
+        (run.anchor ? ` at ${run.anchor.ref}@${run.anchor.sha.slice(0, LABEL_SHA_LENGTH)}` : "") +
         ` (${run.metrics.agentCalls} Agent calls).`,
     );
     for (const page of run.pages) {
@@ -369,14 +334,21 @@ export function sweepText(report: SweepReport): string {
 }
 
 /**
+ * Hex digits of an Impact plan id printed in the summary. A plan id is a
+ * content hash naming the plan (ADR-0068), not a commit, so it is not held to
+ * LABEL_SHA_LENGTH; `--json` carries it whole.
+ */
+const PLAN_ID_LABEL_LENGTH = 12;
+
+/**
  * The plan's verdicts before the sweep's own: the Pages the plan routes to
  * refresh are then filtered by their Freshness verdicts as with `--pages`.
  */
 function impactText(impact: NonNullable<SweepReport["impact"]>, count: (n: number) => string): string[] {
   const rest = (n: number) => `  … and ${n} more (see --json)`;
   const lines = [
-    `Impact of ${impact.revision.before.slice(0, 12)}..${impact.revision.after.slice(0, 12)} ` +
-      `(${impact.changed.files} changed file${impact.changed.files === 1 ? "" : "s"}, plan ${impact.planId.slice(0, 12)}): ` +
+    `Impact of ${impact.revision.before.slice(0, LABEL_SHA_LENGTH)}..${impact.revision.after.slice(0, LABEL_SHA_LENGTH)} ` +
+      `(${impact.changed.files} changed file${impact.changed.files === 1 ? "" : "s"}, plan ${impact.planId.slice(0, PLAN_ID_LABEL_LENGTH)}): ` +
       `${count(impact.selected.length)} to refresh, ${count(impact.review.length)} to review, ` +
       `${count(impact.excluded.length)} excluded.`,
   ];
@@ -416,8 +388,8 @@ function impactText(impact: NonNullable<SweepReport["impact"]>, count: (n: numbe
 /** Where a diverged `--since` was planned from, which the range alone does not say. */
 function divergedNote(impact: NonNullable<SweepReport["impact"]>): string {
   return (
-    `${impact.since.revision} (${impact.since.commit.slice(0, 12)}) is not an ancestor of HEAD: ` +
-    `planned from their merge base ${impact.revision.before.slice(0, 12)}, so only HEAD's commits since then count.`
+    `${impact.since.revision} (${impact.since.commit.slice(0, LABEL_SHA_LENGTH)}) is not an ancestor of HEAD: ` +
+    `planned from their merge base ${impact.revision.before.slice(0, LABEL_SHA_LENGTH)}, so only HEAD's commits since then count.`
   );
 }
 

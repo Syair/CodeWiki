@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Boxes, ArrowRight } from "lucide-react";
-import type { PageSummary } from "@/lib/wiki/read";
-import { pageUrl } from "@/lib/wiki/page-url";
+import type { PageSummary } from "@/lib/wiki/store/read";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 
 /**
  * The mechanical child-Page index on a Category page. A Category is a

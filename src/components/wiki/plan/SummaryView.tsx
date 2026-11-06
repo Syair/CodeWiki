@@ -10,12 +10,13 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
-import { getJson } from "@/lib/http/action-result";
+import { readCoveragePlanResult } from "@/lib/wiki/planning/planning-client";
+import { planUrl } from "@/lib/wiki/page/page-url";
+import { isScoutPlan } from "@/lib/wiki/planning/planning-contract";
 import { BatchProgressView } from "./BatchProgressView";
-import type { OutlineStateSnapshot } from "./types";
-import type { CoveragePlanResult } from "@/lib/wiki/coverage-result";
-import type { Agent } from "../use-agents";
+import type { CoveragePlanResult } from "@/lib/wiki/planning/coverage-result";
 import { ThroughputSummary } from "./ThroughputSummary";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 /**
  * The summary state reuses the batch two-pane shell (BatchProgressView). For a
@@ -25,7 +26,8 @@ import { ThroughputSummary } from "./ThroughputSummary";
  */
 export function SummaryView(props: {
   state: OutlineStateSnapshot;
-  agent: Agent | null;
+  /** The Page writing Agent can run. */
+  canRun: boolean;
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
   onStartOver: () => Promise<void>;
@@ -33,8 +35,8 @@ export function SummaryView(props: {
   /** Re-run the Category pass when this run's pass failed (ADR-0032). */
   onRetryCategorize?: () => Promise<void>;
 }) {
-  const { state, agent, onReplan, ...rest } = props;
-  const batchProps = { state, agent, ...rest };
+  const { state, canRun, onReplan, ...rest } = props;
+  const batchProps = { state, canRun, ...rest };
   if (state.outcome) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -46,7 +48,7 @@ export function SummaryView(props: {
       </div>
     );
   }
-  if (state.scope?.kind !== "batch" && state.scope?.kind !== "area") {
+  if (!isScoutPlan(state.scope)) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <ThroughputSummary
@@ -65,7 +67,7 @@ export function SummaryView(props: {
       />
       <CoveragePlanResultPanel
         state={state}
-        canReplan={Boolean(agent && onReplan)}
+        canReplan={canRun && Boolean(onReplan)}
         onReplan={onReplan}
       />
       <BatchProgressView {...batchProps} />
@@ -92,16 +94,13 @@ function CoveragePlanResultPanel({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const measured = await getJson<CoveragePlanResult>(
-      "/api/outline/coverage-result",
-    );
+    const measured = await readCoveragePlanResult();
     if (measured.ok) {
       setResult(measured.data);
       setError(null);
     } else {
       // A route message when there is one; the generic line for a request that
-      // never reached the server (`status` is absent exactly then), which is
-      // also what a non-JSON failure body used to degrade to.
+      // never reached the server (`status` is absent exactly then).
       setError(
         measured.status === undefined
           ? "Couldn't measure Coverage impact."
@@ -113,16 +112,12 @@ function CoveragePlanResultPanel({
   }, []);
 
   useEffect(() => {
-    // Fetch on mount and whenever the batch's terminal composition changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load, batchSig]);
 
   const closed = result?.closed.length ?? 0;
-  const coverage =
-    state.scope?.kind === "batch" || state.scope?.kind === "area"
-      ? state.scope.coverage
-      : undefined;
+  const coverage = isScoutPlan(state.scope) ? state.scope.coverage : undefined;
   const total = result?.targetTotal ?? coverage?.targetFiles.length ?? 0;
   const remaining = result?.remaining.length ?? 0;
   const delta = result ? result.after - result.before : 0;
@@ -240,7 +235,7 @@ function NoWorkSummary({
           : `Planning considered ${outcome.gapsConsidered} gap${outcome.gapsConsidered === 1 ? "" : "s"}, but scouts found no useful new Page or every candidate was already covered${outcome.hiddenByDecisions ? ` (${outcome.hiddenByDecisions} hidden by your decisions)` : ""}.`}
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-sm">
-        <Link href="/wiki/plan?scope=discovery" className="font-medium text-primary hover:underline">
+        <Link href={planUrl({ kind: "discovery" })} className="font-medium text-primary hover:underline">
           Discover emerging concepts
         </Link>
         <Link href="/wiki/drift" className="font-medium text-primary hover:underline">

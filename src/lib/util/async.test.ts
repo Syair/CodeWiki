@@ -70,6 +70,13 @@ describe("mapBounded", () => {
     expect(seen).toContain(2);
   });
 
+  it("runs one at a time rather than starting no worker for a limit below one", async () => {
+    const { state, run } = tracker();
+    await expect(mapBounded([1, 2, 3], 0, (n) => run(() => n))).resolves.toEqual([1, 2, 3]);
+    await expect(mapBounded([1, 2], Number.NaN, (n) => run(() => n))).resolves.toEqual([1, 2]);
+    expect(state.peak).toBe(1);
+  });
+
   it("stops launching new work once the signal aborts", async () => {
     const controller = new AbortController();
     const seen: number[] = [];
@@ -88,5 +95,97 @@ describe("mapBounded", () => {
     expect(out.length).toBe(6);
     expect(out[0]).toBe(1);
     expect(out[2]).toBeUndefined();
+  });
+});
+
+describe("mapBounded with settle all", () => {
+  const settleAll = <T, R>(
+    items: readonly T[],
+    limit: number,
+    fn: (item: T, index: number) => Promise<R>,
+  ) => mapBounded(items, limit, fn, { settle: "all" });
+
+  it("bounds work, preserves input order, and settles every item before the earliest error", async () => {
+    let active = 0;
+    let peak = 0;
+    const settled: number[] = [];
+    let releaseFirstWave!: () => void;
+    const firstWave = new Promise<void>((resolve) => {
+      releaseFirstWave = resolve;
+    });
+    let firstWaveStarted = 0;
+    const output = await settleAll(
+      Array.from({ length: 10 }, (_, index) => index),
+      3,
+      async (item) => {
+        active += 1;
+        peak = Math.max(peak, active);
+        if (item < 3) {
+          firstWaveStarted += 1;
+          if (firstWaveStarted === 3) releaseFirstWave();
+          await firstWave;
+        }
+        active -= 1;
+        settled.push(item);
+        return item * 2;
+      },
+    );
+    expect(output).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18]);
+    expect(peak).toBe(3);
+    expect(settled).toHaveLength(10);
+
+    active = 0;
+    peak = 0;
+    settled.length = 0;
+    let releaseEarliest!: () => void;
+    const earliestGate = new Promise<void>((resolve) => {
+      releaseEarliest = resolve;
+    });
+    let releaseLater!: () => void;
+    const laterGate = new Promise<void>((resolve) => {
+      releaseLater = resolve;
+    });
+    let resolveOthers!: () => void;
+    const othersDone = new Promise<void>((resolve) => {
+      resolveOthers = resolve;
+    });
+    let resolveNonzero!: () => void;
+    const nonzeroDone = new Promise<void>((resolve) => {
+      resolveNonzero = resolve;
+    });
+    let nonzeroSettled = 0;
+    const rejected = settleAll(
+      Array.from({ length: 10 }, (_, index) => index),
+      3,
+      async (item) => {
+        active += 1;
+        peak = Math.max(peak, active);
+        if (item === 0) await earliestGate;
+        if (item === 1) {
+          await laterGate;
+          await Promise.reject(new Error("later")).finally(() => {
+            active -= 1;
+            settled.push(item);
+            nonzeroSettled += 1;
+            if (nonzeroSettled === 9) resolveNonzero();
+          });
+          return item;
+        }
+        active -= 1;
+        settled.push(item);
+        if (item === 0) throw new Error("earliest");
+        nonzeroSettled += 1;
+        if (nonzeroSettled === 8) resolveOthers();
+        return item;
+      },
+    );
+    // The later failure settles first; the earliest one must still surface.
+    await othersDone;
+    releaseLater();
+    await nonzeroDone;
+    releaseEarliest();
+    await expect(rejected).rejects.toThrow("earliest");
+    expect(peak).toBe(3);
+    expect(settled).toHaveLength(10);
   });
 });

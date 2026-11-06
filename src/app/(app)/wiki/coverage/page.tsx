@@ -1,5 +1,5 @@
-import { buildCoverageReport } from "@/lib/wiki/coverage";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { buildCoverageReport } from "@/lib/wiki/coverage/coverage";
+import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
 import { CoverageDashboard } from "@/components/wiki/coverage-dashboard";
 
 // Coverage is a live computation (ADR-0029): the denominator moves with every

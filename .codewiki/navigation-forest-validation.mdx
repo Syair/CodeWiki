@@ -8,64 +8,64 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/categories.ts
+    path: src/lib/wiki/categories/categories.ts
     symbol: ForestNode
     body_hash: c3ee9931ebdb7fe1
     signature_hash: b41f83dce25052da
   - kind: symbol
-    path: src/lib/wiki/categories.ts
+    path: src/lib/wiki/categories/categories.ts
     symbol: ForestViolation
     body_hash: d77ea395dfceb7a8
     signature_hash: 7a279bbdec4e332b
   - kind: symbol
-    path: src/lib/wiki/categories.ts
+    path: src/lib/wiki/categories/categories.ts
     symbol: onParentCycle
     body_hash: 762ac260daccb370
     signature_hash: d0f51667383e6dd6
   - kind: symbol
-    path: src/lib/wiki/categories.ts
+    path: src/lib/wiki/categories/categories.ts
     symbol: validateForest
     body_hash: 0c7dc89509b791de
     signature_hash: 4f57b649c29c6b97
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: forestNodes
     body_hash: 7922675587dc5255
     signature_hash: 076b9cbeb7ec4b96
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     symbol: validateParentRequest
     body_hash: 595654e8cc3ef63d
     signature_hash: b65d0eb3b973555d
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     symbol: validateParentTarget
     body_hash: 01ed92e39294e6e3
     signature_hash: c11ef77a16549773
   - kind: symbol
-    path: src/lib/wiki/commit.ts
+    path: src/lib/wiki/publication/commit.ts
     symbol: commitStructuralChange
     body_hash: af9d5ce745d0cb76
     signature_hash: f7ec6f5d905e683c
   - kind: symbol
-    path: src/lib/wiki/commit.ts
+    path: src/lib/wiki/publication/commit.ts
     symbol: reportForestViolations
     body_hash: 02796ebb8c559047
     signature_hash: 6f30f654690e86d9
 capabilities:
-  - path: src/lib/wiki/categories.ts
+  - path: src/lib/wiki/categories/categories.ts
     symbol: validateForest
     purpose: validate navigation forest cycles, category invariants, and conditional filing rules
     status: exported
     body_hash: 0c7dc89509b791de
     signature_hash: 4f57b649c29c6b97
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/store/routing-map.ts
     symbol: forestNodes
     purpose: project routing-map pages into nodes for navigation forest validation
     status: exported
     body_hash: 7922675587dc5255
     signature_hash: 076b9cbeb7ec4b96
-  - path: src/lib/wiki/commit.ts
+  - path: src/lib/wiki/publication/commit.ts
     symbol: commitStructuralChange
     purpose: commit structural page changes and rebuild the routing map under the wiki lock
     status: exported
@@ -77,7 +77,7 @@ purpose: "Explains the deterministic structural backstop for the navigation fore
 parent: 01M0JE2Z89T0D85V0ZY0EM67V2
 ---
 
-The navigation forest is the strict parent-pointer tree derived from page metadata. `ForestNode` is the validator's minimal structural view, `ForestViolation` is its stable diagnostic shape, and `validateForest` is the pure rule engine that returns an empty list for a valid forest. <Citation path="src/lib/wiki/categories.ts" symbol="ForestNode" /> <Citation path="src/lib/wiki/categories.ts" symbol="ForestViolation" /> <Citation path="src/lib/wiki/categories.ts" symbol="validateForest" />
+The navigation forest is the strict parent-pointer tree derived from page metadata. `ForestNode` is the validator's minimal structural view, `ForestViolation` is its stable diagnostic shape, and `validateForest` is the pure rule engine that returns an empty list for a valid forest. <Citation path="src/lib/wiki/categories/categories.ts" symbol="ForestNode" /> <Citation path="src/lib/wiki/categories/categories.ts" symbol="ForestViolation" /> <Citation path="src/lib/wiki/categories/categories.ts" symbol="validateForest" />
 
 For the distinction between this tree and the many-to-many link graph, see <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" />.
 
@@ -124,15 +124,15 @@ The conditional boundary is deliberate. The validator treats categorization as a
 
 ## Self-cycle detection
 
-`onParentCycle` starts each ancestor walk with the node's own id in a `seen` set, then follows parent ids through the lookup map. Returning to the starting id proves that the node is on a cycle. A self-parent is the length-one case and receives the more specific “its own parent” detail. <Citation path="src/lib/wiki/categories.ts" symbol="onParentCycle" />
+`onParentCycle` starts each ancestor walk with the node's own id in a `seen` set, then follows parent ids through the lookup map. Returning to the starting id proves that the node is on a cycle. A self-parent is the length-one case and receives the more specific “its own parent” detail. <Citation path="src/lib/wiki/categories/categories.ts" symbol="onParentCycle" />
 
 If a longer cycle is `A → B → C → A`, each of `A`, `B`, and `C` eventually sees its own id and receives a `parent-cycle` violation. A `LEAF` below `C` sees another already-seen cycle member before returning to `LEAF`, so it is not reported. An ordinary chain reaches a null parent and is valid; missing ancestors are handled separately by the parent-publication gate.
 
 ## Routing-map projection and publication boundaries
 
-`forestNodes` projects each routing-map page into the exact shape the validator needs: page id, slug as the diagnostic label, resolved structural role, parent id, and the length of its reference list. It intentionally does not materialize child arrays; `validateForest` derives direct child counts from the projected parent pointers. <Citation path="src/lib/wiki/routing-map.ts" symbol="forestNodes" />
+`forestNodes` projects each routing-map page into the exact shape the validator needs: page id, slug as the diagnostic label, resolved structural role, parent id, and the length of its reference list. It intentionally does not materialize child arrays; `validateForest` derives direct child counts from the projected parent pointers. <Citation path="src/lib/wiki/store/routing-map.ts" symbol="forestNodes" />
 
-For a caller-supplied explicit parent, `validateParentRequest` runs before the coding-agent run or publication. `validateParentTarget` first requires an existing parent and an ancestor chain that terminates at a root without a cycle or missing ancestor. It then appends a synthetic content `ForestNode` under that parent and runs `validateForest` over the projected map. <Citation path="src/lib/wiki/generate-page.ts" symbol="validateParentRequest" /> <Citation path="src/lib/wiki/generate-page.ts" symbol="validateParentTarget" />
+For a caller-supplied explicit parent, `validateParentRequest` runs before the coding-agent run or publication. `validateParentTarget` first requires an existing parent and an ancestor chain that terminates at a root without a cycle or missing ancestor. It then appends a synthetic content `ForestNode` under that parent and runs `validateForest` over the projected map. <Citation path="src/lib/wiki/generation/generate-page.ts" symbol="validateParentRequest" /> <Citation path="src/lib/wiki/generation/generate-page.ts" symbol="validateParentTarget" />
 
 ## Parent-gate outcomes
 
@@ -156,6 +156,6 @@ Only violations attached to the requested parent or the synthetic child are acti
   Check-->>Commit: violation list for warning reporting`}
 />
 
-`commitStructuralChange` writes changed pages, deletes removed pages, awaits the routing-map rebuild, and then calls `reportForestViolations`. That post-commit check invokes `validateForest(forestNodes(map))` and logs each stable rule and detail as a warning rather than throwing: the files are already on disk, while structural operations remain responsible for refusing changes that would knowingly create invalid structure. <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> <Citation path="src/lib/wiki/commit.ts" symbol="reportForestViolations" />
+`commitStructuralChange` writes changed pages, deletes removed pages, awaits the routing-map rebuild, and then calls `reportForestViolations`. That post-commit check invokes `validateForest(forestNodes(map))` and logs each stable rule and detail as a warning rather than throwing: the files are already on disk, while structural operations remain responsible for refusing changes that would knowingly create invalid structure. <Citation path="src/lib/wiki/publication/commit.ts" symbol="commitStructuralChange" /> <Citation path="src/lib/wiki/publication/commit.ts" symbol="reportForestViolations" />
 
 For the proposal and application semantics behind merges and re-parenting, see <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />. This split keeps parent validation preventative and commit validation observable without making an already-landed structural write silently disappear.

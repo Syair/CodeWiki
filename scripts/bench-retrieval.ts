@@ -32,7 +32,7 @@ import {
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
 import { loadWikiSections } from "@/lib/evidence/wiki-candidates";
-import { loadWikiPages } from "@/lib/wiki/wiki-pages";
+import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
 
 type Args = { budget: number; strategies: RetrievalStrategy[]; manifest: string };
 

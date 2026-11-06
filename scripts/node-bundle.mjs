@@ -9,19 +9,13 @@ import { build } from "esbuild";
 import { copyFile, cp, mkdir, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GRAMMAR_PACKAGES, TREE_SITTER_PACKAGES } from "../src/lib/code/grammars.mjs";
+import { NODE_FLOOR } from "../bin/node-floor.mjs";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Packages kept external (resolved at runtime) and vendored next to the bundles.
-export const EXTERNAL_PACKAGES = [
-  "web-tree-sitter",
-  "tree-sitter-typescript",
-  "tree-sitter-javascript",
-  "tree-sitter-python",
-  "tree-sitter-go",
-  "tree-sitter-rust",
-  "tree-sitter-java",
-];
+export const EXTERNAL_PACKAGES = TREE_SITTER_PACKAGES;
 
 /** Bundle one entry point into one ESM file for node. */
 export async function bundleForNode({ entry, outfile }) {
@@ -31,7 +25,8 @@ export async function bundleForNode({ entry, outfile }) {
     bundle: true,
     platform: "node",
     format: "esm",
-    target: "node20",
+    // The oldest Node the bins let start (package.json engines).
+    target: `node${NODE_FLOOR.major}.${NODE_FLOOR.minor}`,
     // Mirror tsconfig's "@/*" → "src/*" path alias.
     alias: { "@": join(root, "src") },
     // The generation validator drags CSS through the component tree; it's
@@ -54,18 +49,11 @@ export async function bundleForNode({ entry, outfile }) {
 }
 
 // Grammar packages are never imported as modules — `Language.load` reads the
-// package-root `.wasm` via fs (lib/drift/treesitter). Vendoring the whole
+// package-root `.wasm` via fs (lib/code/treesitter). Vendoring the whole
 // package would ship multi-MB `src/parser.c` sources and native prebuilds for
 // six platforms that the WASM runtime never touches (~100 MB unpacked), so
 // these vendor as package.json + *.wasm only.
-const WASM_ONLY_PACKAGES = new Set([
-  "tree-sitter-typescript",
-  "tree-sitter-javascript",
-  "tree-sitter-python",
-  "tree-sitter-go",
-  "tree-sitter-rust",
-  "tree-sitter-java",
-]);
+const WASM_ONLY_PACKAGES = new Set(GRAMMAR_PACKAGES);
 
 /** Vendor just a package's manifest and its package-root .wasm binaries. */
 async function vendorWasmOnly(pkg, vendorDir) {

@@ -34,6 +34,7 @@ cases:
   - id: qa-agent-capacity-pool
     workflow: qa
     sets: [smoke, blessed]
+    kind: behavior
     question: >-
       How does CodeWiki bound the number of Agent invocations running at once,
       and what happens to a call that arrives while the pool is full?

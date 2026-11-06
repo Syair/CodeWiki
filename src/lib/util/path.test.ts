@@ -1,6 +1,14 @@
-import { resolve } from "node:path";
+import { join, parse, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { belowRoot, CASE_INSENSITIVE_FS, normalizedRoots, toPosixPath } from "./path";
+import {
+  belowRoot,
+  CASE_INSENSITIVE_FS,
+  containsPath,
+  normalizedRoots,
+  pathIdentity,
+  samePath,
+  toPosixPath,
+} from "./path";
 
 describe("toPosixPath", () => {
   it("folds Windows separators without touching anything else", () => {
@@ -17,9 +25,63 @@ describe("toPosixPath", () => {
   });
 });
 
-describe("CASE_INSENSITIVE_FS", () => {
-  it("is the host's case rule: Windows and macOS fold, everything else does not", () => {
-    expect(CASE_INSENSITIVE_FS).toBe(process.platform === "win32" || process.platform === "darwin");
+describe("samePath (ADR-0023 wiki-dir comparison)", () => {
+  const home = resolve("/home/u");
+
+  it("treats an identical path as the same directory, distinct ones as different", () => {
+    expect(samePath(join(home, "wiki"), join(home, "wiki"))).toBe(true);
+    expect(samePath(join(home, "wiki"), join(home, "other"))).toBe(false);
+  });
+
+  it("normalizes `.`, `..`, separators and a trailing separator before comparing", () => {
+    expect(samePath(join(home, "x", "..", "wiki"), join(home, "wiki"))).toBe(true);
+    expect(samePath(`${home}/./wiki`, join(home, "wiki"))).toBe(true);
+    expect(samePath(`${join(home, "wiki")}/`, join(home, "wiki"))).toBe(true);
+  });
+
+  it("folds case by the host's rule unless told otherwise", () => {
+    // The WikiTarget env binding and the registry read this one rule, so a
+    // macOS source root cannot be one project to the registry and a mismatch
+    // to the binding.
+    expect(samePath(join(home, "Wiki"), join(home, "wiki"))).toBe(CASE_INSENSITIVE_FS);
+    expect(samePath(join(home, "Wiki"), join(home, "wiki"), { foldCase: true })).toBe(true);
+    expect(samePath(join(home, "Wiki"), join(home, "wiki"), { foldCase: false })).toBe(false);
+  });
+
+  it("agrees with pathIdentity, the key a stored identity is compared through", () => {
+    expect(pathIdentity(join(home, "Wiki")) === pathIdentity(join(home, "wiki"))).toBe(
+      samePath(join(home, "Wiki"), join(home, "wiki")),
+    );
+  });
+});
+
+describe("containsPath", () => {
+  const repo = resolve("/work/repo");
+
+  it("contains itself and everything beneath it", () => {
+    expect(containsPath(repo, repo)).toBe(true);
+    expect(containsPath(repo, join(repo, "src", "a.ts"))).toBe(true);
+    expect(containsPath(`${repo}/`, join(repo, "src"))).toBe(true);
+  });
+
+  it("never contains a sibling sharing the prefix, a parent, or anything else", () => {
+    expect(containsPath(repo, `${repo}-old`)).toBe(false);
+    expect(containsPath(repo, join(repo, ".."))).toBe(false);
+    expect(containsPath(repo, resolve("/elsewhere"))).toBe(false);
+  });
+
+  it("lets a filesystem root contain every path on it", () => {
+    const root = parse(repo).root;
+    expect(containsPath(root, repo)).toBe(true);
+    expect(containsPath(root, root)).toBe(true);
+  });
+
+  it("folds case by the host's rule, and exactly when a gate asks", () => {
+    const upper = join(repo, "SRC");
+    expect(containsPath(join(repo, "src"), upper)).toBe(CASE_INSENSITIVE_FS);
+    expect(containsPath(join(repo, "src"), upper, { foldCase: false })).toBe(false);
+    // Folding widens the spelling, never the boundary.
+    expect(containsPath(repo, `${repo.toUpperCase()}-old`, { foldCase: true })).toBe(false);
   });
 });
 

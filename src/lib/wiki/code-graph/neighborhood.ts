@@ -21,21 +21,22 @@
  * this module can fake.
  */
 
-import { isGraphNodePath, type ImportEdge } from "./imports";
-import { rankLoadBearing, type GodNode } from "./god-nodes";
-import { findImportCycles, type ImportCycle } from "./cycles";
-import { citingPages, type RoutingMap } from "@/lib/wiki/routing-map";
+import { isGraphNodePath, type ImportEdge } from "@/lib/code/graph/imports";
+import { rankLoadBearing, type GodNode } from "@/lib/code/graph/god-nodes";
+import { findImportCycles, type ImportCycle } from "@/lib/code/graph/cycles";
+import { citingPages, type RoutingMap } from "@/lib/wiki/store/routing-map";
+import { toPosixPath } from "@/lib/util/path";
 
 /** The File universe plus its import edges, as every consumer receives it. */
-export type GraphSnapshot = {
+type GraphSnapshot = {
   nodes: readonly string[];
   edges: readonly ImportEdge[];
 };
 
-export type CitingPage = { id: string; slug: string; title: string };
+type CitingPage = { id: string; slug: string; title: string };
 
 /** One edge endpoint, with the pages that document it. */
-export type FileNeighbor = {
+type FileNeighbor = {
   path: string;
   /** Import count along this edge — how many statements bind the two files. */
   weight: number;
@@ -91,7 +92,7 @@ const CYCLE_POOL = 200;
 
 /** Graph nodes are project-relative POSIX; meet a caller's spelling halfway. */
 export function normalizeGraphPath(input: string): string {
-  let path = input.trim().replace(/\\/g, "/");
+  let path = toPosixPath(input.trim());
   while (path.startsWith("./")) path = path.slice(2);
   return path;
 }

@@ -10,22 +10,25 @@
  */
 
 import { NextResponse } from "next/server";
-import { handle, parseJson, requireAgent } from "@/app/api/http";
+import { z } from "zod";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { DefaultAgentSelectionFields } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 import { cancelExplanation, explainInSession } from "@/lib/review/explain";
 import { requireCandidate, requireReviewSession } from "../session-http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Body = { session?: unknown; candidate?: unknown; agentId?: unknown; model?: unknown; effort?: unknown };
-const str = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+const BodySchema = z.object({ session: z.string(), candidate: z.string(), ...DefaultAgentSelectionFields });
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<Body>(req);
-    const session = await requireReviewSession(str(body.session) ?? null);
-    const candidate = requireCandidate(session, str(body.candidate) ?? null);
-    const agent = await requireAgent(str(body.agentId), str(body.model), str(body.effort));
+    const { session: id, candidate: candidateId, ...selection } = await parseBody(req, BodySchema);
+    const session = await requireReviewSession(id);
+    const candidate = requireCandidate(session, candidateId);
+    // The Agent's capacity and telemetry are those of the project the review was opened on.
+    const agent = await requireProjectAgent(session.target, selection);
     return NextResponse.json(await explainInSession(session, agent, candidate));
   });
 }

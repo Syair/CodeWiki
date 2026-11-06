@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildForest, filterPages } from "./sidebar-forest";
 import { activeAncestorSlugs } from "./sidebar-selection";
-import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
-import { buildRoutingMap, type PageInput } from "@/lib/wiki/routing-map";
-import type { PageSummary } from "@/lib/wiki/read";
+import { buildPlanningBrief } from "@/lib/wiki/planning/planning-brief";
+import { buildRoutingMap, type PageInput } from "@/lib/wiki/store/routing-map";
+import type { PageSummary } from "@/lib/wiki/store/read";
 
 function page(p: Partial<PageSummary> & { slug: string }): PageSummary {
   return {
@@ -56,7 +56,7 @@ describe("buildForest", () => {
   });
 
   it("does not mutate the pages it was given", () => {
-    // It is memoized on `pages` identity now, so re-sorting the caller's array
+    // It is memoized on `pages` identity, so re-sorting the caller's array
     // in place would make a second call disagree with the first.
     const pages = [
       page({ slug: "b", type: "module" }),
@@ -107,7 +107,7 @@ describe("filterPages", () => {
 });
 
 /**
- * COD-199 — the Sidebar's two ancestor walks and the Planning Brief's now read
+ * COD-199 — the Sidebar's two ancestor walks and the Planning Brief's read
  * one traversal policy, so what the reader sees expanded and what the Planning
  * Agent is told about a Page's lineage are the same chain.
  */

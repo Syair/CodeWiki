@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { handle } from "@/app/api/http";
+import { handle } from "@/app/api/http-errors";
 import { candidateWikiContext } from "@/lib/review/context";
 import type { ReviewWikiWire } from "@/lib/review/wire";
 import { requireCandidate, requireReviewSession } from "../session-http";

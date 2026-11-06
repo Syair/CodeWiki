@@ -8,61 +8,61 @@ generated_by:
   version: 2.1.238 (Claude Code)
 references:
   - kind: file
-    path: src/lib/wiki/scout-pipeline.ts
+    path: src/lib/wiki/planning/scout-pipeline.ts
     body_hash: a17327f791bfa833
   - kind: symbol
-    path: src/lib/wiki/scout-pipeline.ts
+    path: src/lib/wiki/planning/scout-pipeline.ts
     symbol: foldScoutResults
     body_hash: bd7bae6717bb3c1f
     signature_hash: ba26fad00543130a
   - kind: symbol
-    path: src/lib/wiki/scout-pipeline.ts
+    path: src/lib/wiki/planning/scout-pipeline.ts
     symbol: ScoutLane
     body_hash: f73d37487837e329
     signature_hash: f3ac922d2ac7f8f0
   - kind: symbol
-    path: src/lib/wiki/scout-pipeline.ts
+    path: src/lib/wiki/planning/scout-pipeline.ts
     symbol: FoldScoutsInput
     body_hash: dd9e5aa06c6833d3
     signature_hash: 7fed0ceefc5642ee
   - kind: symbol
-    path: src/lib/wiki/scout-pipeline.ts
+    path: src/lib/wiki/planning/scout-pipeline.ts
     symbol: FoldScoutsResult
     body_hash: b2851efaa520e1ee
     signature_hash: 949eb66e9ed05bda
   - kind: symbol
-    path: src/lib/wiki/scout-pipeline.ts
+    path: src/lib/wiki/planning/scout-pipeline.ts
     symbol: ScoutPipelineDeps
     body_hash: c19283ffbe209785
     signature_hash: 1ed62eae8eff850f
   - kind: lines
-    path: src/lib/wiki/scout-pipeline.ts
+    path: src/lib/wiki/planning/scout-pipeline.ts
     lines:
       - 57
       - 62
     body_hash: b7e9a7febb18eefa
   - kind: symbol
-    path: src/lib/wiki/merge-run.ts
+    path: src/lib/wiki/planning/merge-run.ts
     symbol: mergeScoutProposals
     body_hash: 1b7da5c445abd2e7
     signature_hash: 4be2a86d929decad
   - kind: symbol
-    path: src/lib/wiki/frontier-update.ts
+    path: src/lib/wiki/planning/frontier-update.ts
     symbol: updateFrontierAfterScouts
     body_hash: 9f495dc58e817886
     signature_hash: 69da3a91087a4883
   - kind: symbol
-    path: src/lib/wiki/proposal-backlog.ts
+    path: src/lib/wiki/planning/proposal-backlog.ts
     symbol: persistMergedProposals
     body_hash: 488122c3d44a8f40
     signature_hash: 5805cbfe6bd296d0
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: runScoutAhead
     body_hash: 54d14f49f03c113f
     signature_hash: c358eb85853423d8
   - kind: lines
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     lines:
       - 346
       - 382
@@ -74,25 +74,25 @@ references:
       - 22
     body_hash: 451cbdd3ae536e3b
 capabilities:
-  - path: src/lib/wiki/scout-pipeline.ts
+  - path: src/lib/wiki/planning/scout-pipeline.ts
     symbol: foldScoutResults
     purpose: merge scout candidates into page proposals, fold their handoffs into the frontier, and save the proposals to the backlog in one call
     status: exported
     body_hash: bd7bae6717bb3c1f
     signature_hash: ba26fad00543130a
-  - path: src/lib/wiki/merge-run.ts
+  - path: src/lib/wiki/planning/merge-run.ts
     symbol: mergeScoutProposals
     purpose: turn raw scout candidates into deduplicated page proposals, validating that each cites only files in its own slice
     status: exported
     body_hash: 1b7da5c445abd2e7
     signature_hash: 4be2a86d929decad
-  - path: src/lib/wiki/frontier-update.ts
+  - path: src/lib/wiki/planning/frontier-update.ts
     symbol: updateFrontierAfterScouts
     purpose: record a batch of scout handoffs into the cross-batch frontier and resolve alias matches
     status: exported
     body_hash: 9f495dc58e817886
     signature_hash: 69da3a91087a4883
-  - path: src/lib/wiki/proposal-backlog.ts
+  - path: src/lib/wiki/planning/proposal-backlog.ts
     symbol: persistMergedProposals
     purpose: write merged page proposals to the durable proposal backlog as reusable drafts
     status: exported
@@ -106,7 +106,7 @@ parent: 01M35YPN55SYZDWD6RBDGF4TAN
 
 `scout-pipeline.ts` is the single spine both scout lanes run after their
 scouts return: validate the merge evidence, merge, fold Handoffs, persist.
-It exports one function, <Citation path="src/lib/wiki/scout-pipeline.ts" symbol="foldScoutResults" />,
+It exports one function, <Citation path="src/lib/wiki/planning/scout-pipeline.ts" symbol="foldScoutResults" />,
 plus the four types that describe its contract.
 
 This page is about that contract. The end-to-end story of how the speculative
@@ -123,7 +123,7 @@ foreground story in <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pip
 
 ## ScoutLane is a label, not a branch
 
-<Citation path="src/lib/wiki/scout-pipeline.ts" symbol="ScoutLane" /> is
+<Citation path="src/lib/wiki/planning/scout-pipeline.ts" symbol="ScoutLane" /> is
 `"foreground" | "speculative"`, and it is the only difference the spine
 observes between its two callers. Grep the module and you find the field in
 exactly two places: the `console.error` for a failed frontier fold, and the
@@ -162,20 +162,20 @@ precisely to keep that true, with one extra test asserting the label reaches the
 ## Why slices and forcedParent are required, not optional
 
 `slices` is what
-<Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" />
+<Citation path="src/lib/wiki/planning/merge-run.ts" symbol="mergeScoutProposals" />
 uses to check that a candidate only cites files inside its own Planning slice.
 That parameter is optional on the merge function itself, so omitting it does
 not fail — it just turns the check off. The speculative lane once did exactly
 that, and merged on weaker evidence than it appeared to.
 
 `forcedParent` carries the Area jurisdiction into
-<Citation path="src/lib/wiki/proposal-backlog.ts" symbol="persistMergedProposals" />,
+<Citation path="src/lib/wiki/planning/proposal-backlog.ts" symbol="persistMergedProposals" />,
 where it is stored on each backlog entry. A later refresh compares the entry's
 stored `forcedParent` against the current per-Area map: a genuine change means
 `stale`, but an entry persisted with `null` from an Area-scoped batch can never
 match, so it is marked stale on the very next refresh and can never satisfy it.
 
-This is why <Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" />
+This is why <Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="runScoutAhead" />
 reads its run scope *before* awaiting generation rather than after. By the time
 speculation resumes, the run it was speculating for may be over and the state
 gone — the jurisdiction has to be captured while it is still observable.
@@ -185,7 +185,7 @@ gone — the jurisdiction has to be captured while it is still observable.
 `runId` is the batch identity minted at preparation. The foreground lane passes
 `preparedRun.frontierRunId` through so preparation and completion stamp one
 observed run rather than two;
-<Citation path="src/lib/wiki/frontier-update.ts" symbol="updateFrontierAfterScouts" />
+<Citation path="src/lib/wiki/planning/frontier-update.ts" symbol="updateFrontierAfterScouts" />
 mints a fresh id when it is absent, which is correct for the speculative lane
 but wrong for a batch already registered under an id.
 
@@ -197,7 +197,7 @@ lane that has no progress surface simply omits them.
 
 ## ScoutPipelineDeps as the test seam
 
-<Citation path="src/lib/wiki/scout-pipeline.ts" symbol="ScoutPipelineDeps" />
+<Citation path="src/lib/wiki/planning/scout-pipeline.ts" symbol="ScoutPipelineDeps" />
 names the three collaborators — `merge`, `foldHandoffs`, `persist` — and
 `defaultDeps` binds them to the real functions. `foldScoutResults` takes it as
 a defaulted second parameter, so production callers never mention it and tests

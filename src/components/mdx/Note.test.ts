@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NOTE_TYPES } from "@/lib/wiki/page/component-vocabulary";
 import { noteStyle } from "./Note";
 
 describe("noteStyle", () => {
@@ -20,10 +21,8 @@ describe("noteStyle", () => {
     expect(noteStyle("constructor")).toBe(noteStyle("info"));
   });
 
-  it("keeps every documented type distinct", () => {
-    const labels = ["info", "warning", "tip", "danger"].map(
-      (t) => noteStyle(t).label,
-    );
-    expect(new Set(labels).size).toBe(4);
+  it("keeps every type the vocabulary allows distinct", () => {
+    const labels = NOTE_TYPES.map((t) => noteStyle(t).label);
+    expect(new Set(labels).size).toBe(NOTE_TYPES.length);
   });
 });

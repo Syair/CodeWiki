@@ -7,7 +7,7 @@
  */
 
 import { ArrowRight } from "lucide-react";
-import type { AreaRefreshResult } from "@/lib/wiki/consolidate-client";
+import type { AreaRefreshResult } from "@/lib/wiki/consolidation/consolidate-wire";
 
 export function RefreshDone({
   result,

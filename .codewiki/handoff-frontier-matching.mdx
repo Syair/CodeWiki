@@ -8,161 +8,161 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/frontier-update.ts
+    path: src/lib/wiki/planning/frontier-update.ts
     symbol: updateFrontierAfterScouts
     body_hash: 9f495dc58e817886
     signature_hash: 69da3a91087a4883
   - kind: symbol
-    path: src/lib/wiki/frontier-update.ts
+    path: src/lib/wiki/planning/frontier-update.ts
     symbol: buildAliasPrompt
     body_hash: 35f77b8794c9468f
     signature_hash: 6396c7e6b61d4342
   - kind: symbol
-    path: src/lib/wiki/frontier-update.ts
+    path: src/lib/wiki/planning/frontier-update.ts
     symbol: resolveFrontierAliases
     body_hash: 3c21add606b61f2c
     signature_hash: 9fbc5f7384602e64
   - kind: lines
-    path: src/lib/wiki/frontier-update.ts
+    path: src/lib/wiki/planning/frontier-update.ts
     lines:
       - 32
       - 39
     body_hash: 9d2c1024a8ad7969
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: normalizeFrontierKey
     body_hash: cf5e41a5300138c7
     signature_hash: 95177c96c21f1a54
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: matchExactFrontier
     body_hash: 2b190bdd31987343
     signature_hash: c2188863193b3547
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: frontierMatchGroup
     body_hash: 9e66877372f3238c
     signature_hash: 5fa4753c931ef779
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: aliasCandidatePairs
     body_hash: dae33fa5dd377327
     signature_hash: 27a330da9d5511bb
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: keyTokens
     body_hash: 43192653e6cdc9c6
     signature_hash: 006eea1f7385c7ea
   - kind: lines
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     lines:
       - 42
       - 43
     body_hash: 7860697224086e3f
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: applyAliasMatches
     body_hash: 63d00ce760c3258f
     signature_hash: 1edb6191a94ec193
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: dissolveMatchGroups
     body_hash: eb0adba9e7285682
     signature_hash: 7d4a7bd241d51f7e
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: markStaleEvidence
     body_hash: 37666c465972133e
     signature_hash: bd4489b30d5a4896
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: reconcileFrontierSlices
     body_hash: 0906f504e60d532c
     signature_hash: ed581a89261cc6f9
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
   - kind: symbol
-    path: src/lib/wiki/extract.ts
+    path: src/lib/wiki/page/extract.ts
     symbol: extractJson
     body_hash: fbf9098194e61b4d
     signature_hash: ecec4a7416b0e6a6
 capabilities:
-  - path: src/lib/wiki/frontier-update.ts
+  - path: src/lib/wiki/planning/frontier-update.ts
     symbol: updateFrontierAfterScouts
     purpose: persist scout handoffs and run exact and semantic frontier matching after a planning batch
     status: exported
     body_hash: 9f495dc58e817886
     signature_hash: 69da3a91087a4883
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: normalizeFrontierKey
     purpose: normalize endpoint keys for exact matching, including HTTP verbs and whitespace
     status: exported
     body_hash: cf5e41a5300138c7
     signature_hash: 95177c96c21f1a54
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: frontierMatchGroup
     purpose: create a stable match-group ID for a frontier kind and key
     status: exported
     body_hash: 9e66877372f3238c
     signature_hash: 5fa4753c931ef779
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: matchExactFrontier
     purpose: group unmatched frontier entries that emit and consume the same endpoint
     status: exported
     body_hash: 2b190bdd31987343
     signature_hash: c2188863193b3547
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: aliasCandidatePairs
     purpose: find bounded evidence-backed endpoint alias pairs across planning slices
     status: exported
     body_hash: dae33fa5dd377327
     signature_hash: 27a330da9d5511bb
-  - path: src/lib/wiki/frontier-update.ts
+  - path: src/lib/wiki/planning/frontier-update.ts
     symbol: buildAliasPrompt
     purpose: render alias candidates and validation errors as a fenced JSON prompt
     status: exported
     body_hash: 35f77b8794c9468f
     signature_hash: 6396c7e6b61d4342
-  - path: src/lib/wiki/frontier-update.ts
+  - path: src/lib/wiki/planning/frontier-update.ts
     symbol: resolveFrontierAliases
     purpose: ask one no-tools agent to confirm endpoint aliases with validated pair indexes
     status: exported
     body_hash: 3c21add606b61f2c
     signature_hash: 9fbc5f7384602e64
-  - path: src/lib/wiki/agent-json.ts
+  - path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     purpose: run an agent JSON extraction, schema validation, domain validation, and retry loop
     status: exported
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
-  - path: src/lib/wiki/extract.ts
+  - path: src/lib/wiki/page/extract.ts
     symbol: extractJson
     purpose: extract a JSON object with a required key from noisy agent output
     status: exported
     body_hash: fbf9098194e61b4d
     signature_hash: ecec4a7416b0e6a6
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: applyAliasMatches
     purpose: apply confirmed endpoint aliases to a stable frontier match group
     status: exported
     body_hash: 63d00ce760c3258f
     signature_hash: 1edb6191a94ec193
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: dissolveMatchGroups
     purpose: dissolve invalid frontier groups and return live peers to unmatched
     status: internal
     body_hash: eb0adba9e7285682
     signature_hash: 7d4a7bd241d51f7e
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: markStaleEvidence
     purpose: mark changed or missing frontier evidence stale and dissolve affected groups
     status: exported
     body_hash: 37666c465972133e
     signature_hash: bd4489b30d5a4896
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: reconcileFrontierSlices
     purpose: reconcile frontier entries after planning slices are refreshed, split, or removed
     status: exported
@@ -174,7 +174,7 @@ purpose: How frontier entries move from unmatched to matched. First exact, mecha
 parent: 01M06QZPTZ3A5XDTPFZQC1PRG5
 ---
 
-The matching half of the Handoff frontier moves evidence-backed entries from `unmatched` to a stable group. The public updater <Citation path="src/lib/wiki/frontier-update.ts" symbol="updateFrontierAfterScouts" /> delegates the ordered completion of a scout batch: exact matching runs first, then a small set of semantic alias candidates is offered to one bounded no-tools comparison.
+The matching half of the Handoff frontier moves evidence-backed entries from `unmatched` to a stable group. The public updater <Citation path="src/lib/wiki/planning/frontier-update.ts" symbol="updateFrontierAfterScouts" /> delegates the ordered completion of a scout batch: exact matching runs first, then a small set of semantic alias candidates is offered to one bounded no-tools comparison.
 
 <AtAGlance
   purpose="Move compatible frontier entries to stable matched groups."
@@ -205,11 +205,11 @@ The matching half of the Handoff frontier moves evidence-backed entries from `un
 
 ## Exact matching
 
-Scout handoff keys are normalized before matching: `normalizeFrontierKey` trims and collapses whitespace and uppercases HTTP verbs, so `post /api/login` and `POST  /api/login` share one key. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="normalizeFrontierKey" />
+Scout handoff keys are normalized before matching: `normalizeFrontierKey` trims and collapses whitespace and uppercases HTTP verbs, so `post /api/login` and `POST  /api/login` share one key. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="normalizeFrontierKey" />
 
-`matchExactFrontier` considers only entries still in `unmatched`. It groups them by `kind|key`, then requires at least one `emit`, one `consume`, and at least two distinct `sourceSliceId` values. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="matchExactFrontier" />
+`matchExactFrontier` considers only entries still in `unmatched`. It groups them by `kind|key`, then requires at least one `emit`, one `consume`, and at least two distinct `sourceSliceId` values. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="matchExactFrontier" />
 
-When a group closes, every member receives `state: "matched"` and the same `frontierMatchGroup(kind, key)`, whose stable form is `frontier:${kind}:${sha(key)}`. No member wins over another, so all source evidence remains attached to the group. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="frontierMatchGroup" />
+When a group closes, every member receives `state: "matched"` and the same `frontierMatchGroup(kind, key)`, whose stable form is `frontier:${kind}:${sha(key)}`. No member wins over another, so all source evidence remains attached to the group. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="frontierMatchGroup" />
 
 <WorkedExample title="Exact and alias decisions" takeaway="Exact keys close mechanically; near-miss keys need semantic confirmation.">
 Input:
@@ -230,32 +230,32 @@ Output: one exact match group plus one bounded semantic pair awaiting a verdict.
 
 ## Alias candidates
 
-After exact matching, `aliasCandidatePairs` scans only open entries in stable ID order. A pair must have the same kind, must not be `import`, must have opposite directions and different source slices, and must use different keys. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="aliasCandidatePairs" />
+After exact matching, `aliasCandidatePairs` scans only open entries in stable ID order. A pair must have the same kind, must not be `import`, must have opposite directions and different source slices, and must use different keys. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="aliasCandidatePairs" />
 
-The private `keyTokens` heuristic lowercases a key, splits on non-alphanumeric characters, and drops tokens of length two or less. The candidate passes when the number of shared tokens divided by the smaller token-set size is at least `0.5`; an empty token set never qualifies. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="keyTokens" />
+The private `keyTokens` heuristic lowercases a key, splits on non-alphanumeric characters, and drops tokens of length two or less. The candidate passes when the number of shared tokens divided by the smaller token-set size is at least `0.5`; an empty token set never qualifies. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="keyTokens" />
 
-The resulting list is capped at eight by `MAX_ALIAS_PAIRS_PER_RUN`, so one run never submits a blind cross-product to the agent. <Citation path="src/lib/wiki/handoff-frontier.ts" lines={[42, 43]} />
+The resulting list is capped at eight by `MAX_ALIAS_PAIRS_PER_RUN`, so one run never submits a blind cross-product to the agent. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" lines={[42, 43]} />
 
 ## Bounded semantic verdict
 
-`buildAliasPrompt` renders each pair as a numbered row. Each side includes its key, kind, direction, source Areas, and cited evidence paths; missing Areas render as `?` and missing evidence as `-`. The prompt tells the agent to judge only the shown keys and evidence and to answer `false` when unsure. <Citation path="src/lib/wiki/frontier-update.ts" symbol="buildAliasPrompt" />
+`buildAliasPrompt` renders each pair as a numbered row. Each side includes its key, kind, direction, source Areas, and cited evidence paths; missing Areas render as `?` and missing evidence as `-`. The prompt tells the agent to judge only the shown keys and evidence and to answer `false` when unsure. <Citation path="src/lib/wiki/planning/frontier-update.ts" symbol="buildAliasPrompt" />
 
 The expected response is one fenced JSON object with one `{ pair, same }` verdict per candidate. On a retry, validation errors are appended to the prompt with instructions to regenerate fenced JSON. The generic retry mechanics belong to <CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />.
 
-`resolveFrontierAliases` supplies that loop with `generateValidatedJson`, `extractJson(stdout, { requiredKey: "matches" })`, and the local `AliasVerdictSchema`. The schema requires a `matches` array whose `pair` is a nonnegative integer and whose `same` field is boolean. <Citation path="src/lib/wiki/frontier-update.ts" symbol="resolveFrontierAliases" /> <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/extract.ts" symbol="extractJson" /> <Citation path="src/lib/wiki/frontier-update.ts" lines={[32, 39]} />
+`resolveFrontierAliases` supplies that loop with `generateValidatedJson`, `extractJson(stdout, { requiredKey: "matches" })`, and the local `AliasVerdictSchema`. The schema requires a `matches` array whose `pair` is a nonnegative integer and whose `same` field is boolean. <Citation path="src/lib/wiki/planning/frontier-update.ts" symbol="resolveFrontierAliases" /> <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/page/extract.ts" symbol="extractJson" /> <Citation path="src/lib/wiki/planning/frontier-update.ts" lines={[32, 39]} />
 
 The domain transform rejects any `pair` index greater than or equal to the candidate count, folding that error into the second attempt. The call uses `maxAttempts: 2` and `repositoryAccess: { mode: "none" }`, so the agent sees only the rendered evidence. Empty input or an already-aborted signal returns `[]` without a call; any extraction, parsing, schema, validation, agent, or abort failure also returns `[]`, leaving candidates unmatched.
 
 ## Confirmed alias groups
 
-Only verdicts with `same: true` become confirmed ID pairs. `applyAliasMatches` resolves those IDs and ignores missing or no-longer-unmatched entries. It keeps both original keys, chooses the lexically smaller key, and passes that key to `frontierMatchGroup`, making the group ID independent of confirmation order. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="applyAliasMatches" /> <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="frontierMatchGroup" />
+Only verdicts with `same: true` become confirmed ID pairs. `applyAliasMatches` resolves those IDs and ignores missing or no-longer-unmatched entries. It keeps both original keys, chooses the lexically smaller key, and passes that key to `frontierMatchGroup`, making the group ID independent of confirmation order. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="applyAliasMatches" /> <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="frontierMatchGroup" />
 
 Both entries become `matched`. Each entry's `counterpartCandidates` is updated with the other confirmed ID, deduplicated, self-filtered, and sorted. This records the semantic relationship without replacing either entry's own key or evidence.
 
 ## Dissolution invariant
 
-A match is a group invariant, not a fact one entry can retain alone. `dissolveMatchGroups` clears `matchGroup` and `counterpartCandidates` for every member of an invalid group; live `matched` or `proposed` peers return to `unmatched`, while the member already marked stale remains `stale`. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="dissolveMatchGroups" />
+A match is a group invariant, not a fact one entry can retain alone. `dissolveMatchGroups` clears `matchGroup` and `counterpartCandidates` for every member of an invalid group; live `matched` or `proposed` peers return to `unmatched`, while the member already marked stale remains `stale`. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="dissolveMatchGroups" />
 
-`markStaleEvidence` recomputes each entry's fingerprint and invalidates the whole group when cited content changes or disappears. `reconcileFrontierSlices` can remap a vanished slice through a current owner of a cited seed path; when no owner exists, it marks the entry stale and dissolves its group. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="markStaleEvidence" /> <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="reconcileFrontierSlices" />
+`markStaleEvidence` recomputes each entry's fingerprint and invalidates the whole group when cited content changes or disappears. `reconcileFrontierSlices` can remap a vanished slice through a current owner of a cited seed path; when no owner exists, it marks the entry stale and dissolves its group. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="markStaleEvidence" /> <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="reconcileFrontierSlices" />
 
 This prevents a singleton matched entry from scheduling downstream work on evidence that no longer exists. The next observation can revive the stale entry and let exact or semantic matching rebuild a truthful group.

@@ -15,11 +15,10 @@ import {
   CrossLinkProvider,
   type CitationRef,
 } from "@/components/mdx";
-import type { PageSummary } from "@/lib/wiki/read";
-import type { Frontmatter } from "@/lib/wiki/schema";
-import { roleOf } from "@/lib/wiki/schema";
-import type { DriftReport } from "@/lib/drift/check";
-import type { RelatedPageView } from "@/lib/wiki/related";
+import type { PageSummary } from "@/lib/wiki/store/read";
+import type { Frontmatter } from "@/lib/wiki/page/schema";
+import { roleOf } from "@/lib/wiki/page/schema";
+import type { RelatedPageView } from "@/lib/wiki/reader/related";
 import { Button } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
 import { OrganizeModal } from "./organize-modal";
@@ -28,16 +27,15 @@ import { CategoryIndex } from "./category-index";
 import { SelectionToolbar } from "./selection-toolbar";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
 import { STATE_BADGE, STATE_DOT } from "./vocab";
-import { pageFileLabel } from "@/lib/wiki/page-location";
+import { pageFileLabel } from "@/lib/wiki/store/page-location";
 import { DriftBanner } from "./drift-banner";
-import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
-import { REPAIR_ACTIONS, sameCommit } from "@/lib/wiki/freshness-summary";
-import { freshnessAnchor } from "@/lib/wiki/lag";
-import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import type { PageFreshnessReading } from "@/lib/wiki/freshness/page-freshness";
+import { sameCommit } from "@/lib/wiki/freshness/freshness-summary";
+import { freshnessAnchor } from "@/lib/wiki/placement/placement-summary";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
-import { pageUrl } from "@/lib/wiki/page-url";
-import { headingSlug } from "@/lib/wiki/heading-anchor";
+import { pageUrl, slugPageUrl } from "@/lib/wiki/page/page-url";
+import { headingSlug } from "@/lib/wiki/page/heading-anchor";
 
 type Props = {
   slug: string;
@@ -48,27 +46,14 @@ type Props = {
    *  basis label is, or null if the target isn't a git repo. Drives the
    *  Version rail and the Page freshness dialog. */
   currentHeadSha: string | null;
-  /** Per-reference drift computed server-side at view time (ADR-0002).
-   *  Null when the check itself failed — rendered as "unknown". */
-  drift: DriftReport | null;
-  /** Drift + Lag + the repair recommendation, one shared verdict (ADR-0041).
-   *  Null only when drift itself could not be computed. */
-  freshness: FreshnessVerdict | null;
-  /** The verdict's Checkout remedy with its one wording (ADR-0059); null
-   *  when it names none, or when there is no verdict. */
-  remedy: CheckoutRemedyNotice | null;
-  /** The Trunk basis Lag was counted on, `<ref>@<sha>`; null without one. */
-  basis: string | null;
   /**
-   * The trunk the Page's evidence was judged against, which a
-   * Missing-evidence confirmation names (ADR-0059); null without a basis.
+   * The Page's freshness as every per-Page surface reads it
+   * (`readPageFreshness`): per-Reference Drift computed at view time
+   * (ADR-0002), Lag, the one verdict (ADR-0041), its Checkout remedy, the
+   * Trunk basis and the clone's `code.root` error (ADR-0059). Null when the
+   * drift check itself failed, which renders as "unknown".
    */
-  trunk: string | null;
-  /**
-   * The clone's one `code.root` configuration error (ADR-0059:27); null in
-   * the code repository this wiki documents.
-   */
-  identityError: string | null;
+  read: PageFreshnessReading | null;
   /** Top related pages by source overlap + cross-link (ADR-0018, COD-18). */
   related: RelatedPageView[];
   wikiLocationBase: string;
@@ -81,16 +66,19 @@ export function ReaderShell({
   tocEntries,
   pages,
   currentHeadSha,
-  drift,
-  freshness,
-  remedy,
-  basis,
-  trunk,
-  identityError,
+  read,
   related,
   wikiLocationBase,
   children,
 }: Props) {
+  const drift = read?.drift ?? null;
+  const freshness = read?.verdict ?? null;
+  const remedy = read?.remedy ?? null;
+  const basis = read?.basis ?? null;
+  // The trunk the verdict's placement judged against, which a
+  // Missing-evidence confirmation names.
+  const trunk = read?.drift.placement.trunk ?? null;
+  const identityError = read?.identityError ?? null;
   const router = useRouter();
   const [openCitation, setOpenCitation] = useState<CitationRef | null>(null);
   const [regenOpen, setRegenOpen] = useState(false);
@@ -124,7 +112,7 @@ export function ReaderShell({
     [pages],
   );
 
-  // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLink,
+  // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLinkFromIndex,
   // so a bound link survives its target being retitled on regen. Null for an
   // unresolvable target, and for a link back to the page you are already on:
   // CrossLink renders those as text rather than as a link that does nothing.
@@ -134,10 +122,10 @@ export function ReaderShell({
     return pageUrl(target);
   };
 
-  // By id now, not by comparing text: the id is derived the same way on both
-  // sides (see heading-anchor.ts), which also fixes headings carrying inline
-  // code or emphasis — their rendered text never equalled the markdown the rail
-  // was built from, so those entries scrolled nowhere.
+  // By id, not by comparing text: the id is derived the same way on both
+  // sides (see heading-anchor.ts), so a heading carrying inline code or
+  // emphasis — whose rendered text never equals the markdown the rail was
+  // built from — still scrolls.
   const scrollToHeading = (text: string) => {
     const id = headingSlug(text);
     const heading = contentRef.current?.ownerDocument.getElementById(id);
@@ -160,7 +148,6 @@ export function ReaderShell({
     return () => window.removeEventListener(SCROLL_HEADING_EVENT, onScrollTo);
   }, [slug]);
 
-  // Track active heading on scroll.
   useEffect(() => {
     if (!contentRef.current || tocEntries.length === 0) return;
     const container = contentRef.current.closest(
@@ -201,10 +188,9 @@ export function ReaderShell({
     return () => observer.disconnect();
   }, [slug, tocEntries]);
 
-  // Escape on the citation modal is `useDialogPanel`'s, inside CitationModal —
-  // along with the focus trap and the focus restore that a bare keydown
-  // listener out here never had. A second listener for the same key only made
-  // it ambiguous which one closed it.
+  // Escape on the citation modal is `useDialogPanel`'s, inside CitationModal,
+  // with the focus trap and restore. A second listener for the same key here
+  // would make it ambiguous which one closed it.
 
   return (
     <CitationProvider value={{ onOpen: setOpenCitation }}>
@@ -219,7 +205,7 @@ export function ReaderShell({
               className="mx-auto max-w-3xl px-8 pb-24 pt-10"
             >
               {/* Rendered whenever the verdict has something to say — which
-                  now includes a Fresh Page with high Lag (ADR-0041): still
+                  includes a Fresh Page with high Lag (ADR-0041): still
                   accurate, possibly incomplete. `tone: "none"` is the silent
                   case. */}
               {bannerShown && (
@@ -302,7 +288,7 @@ export function ReaderShell({
               ) : null}
               {/* The reader's line length is governed by the prose type scale
                   in `globals.css`, not by a width cap here — capping the
-                  paragraphs left them narrower than the banner, CTA and
+                  paragraphs would leave them narrower than the banner, CTA and
                   diagrams they sit between. */}
               <div className="prose-content mt-8">{children}</div>
             </article>
@@ -366,7 +352,7 @@ export function ReaderShell({
                 />
               )}
               <div className="mt-6 border-t border-border pt-4">
-                {/* Type and freshness now live in the masthead; the rail keeps
+                {/* Type and freshness live in the masthead; the rail keeps
                     the git delta (Freshness anchor → HEAD) that only it shows. */}
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Version
@@ -404,7 +390,7 @@ export function ReaderShell({
                 </dl>
                 {/* Why Lag is unknown, where nothing else says it. A Lag no
                     Revalidation can restore (no trunk, git too old, unreadable
-                    history) no longer takes the verdict's recovery branch
+                    history) does not take the verdict's recovery branch
                     (ADR-0041, amended 2026-09-24), so a Fresh Page reads tone
                     "none" and no banner carries the reason. The rail shows
                     no Lag figure otherwise: the banner's Lag row, which names
@@ -476,21 +462,9 @@ export function ReaderShell({
           revalidated={revalidated}
           headSha={currentHeadSha}
           wikiLocationBase={wikiLocationBase}
-          recommended={freshness?.recommended ?? null}
-          // With no verdict nothing was judged, so nothing is withheld.
-          alternates={freshness?.alternates ?? REPAIR_ACTIONS}
-          remedy={remedy}
-          // A human's alone under fetch-then-confirm (ADR-0059); this dialog
-          // is the person's, so it offers them and takes the confirmation.
-          humanOnly={freshness?.humanOnly ?? []}
+          verdict={freshness}
           trunk={trunk}
-          // A clone that failed the code.root check: the one configuration
-          // error when the placement named it, else the verdict's reason.
-          configurationError={
-            freshness?.wrongRepository ? (identityError ?? freshness.reason) : null
-          }
-          // Drift that could not be computed keeps Refresh on offer, as before.
-          hasStaleRefs={drift ? drift.refs.some((ref) => ref.status === "stale") : true}
+          identityError={identityError}
         />
 
         {organizeMode !== null && (
@@ -511,7 +485,7 @@ export function ReaderShell({
             onMerged={(keepSlug) => {
               setOrganizeMode(null);
               const keep = pages.find((page) => page.slug === keepSlug);
-              router.push(keep ? pageUrl(keep) : `/wiki/${keepSlug}`);
+              router.push(keep ? pageUrl(keep) : slugPageUrl(keepSlug));
             }}
           />
         )}

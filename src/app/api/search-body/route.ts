@@ -8,19 +8,20 @@
  * server-side and answers one query at a time. Parsing is cached across
  * requests, so a query costs a scan (single-digit milliseconds), not a reload.
  *
- * Read-only: it resolves the app's current WikiTarget and never materializes a
+ * Read-only: it resolves the request's project and never materializes a
  * missing wiki — a wiki that has not been generated simply has no prose to
  * match, which is an empty result, not an error.
  */
 
-import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { etagJson, handle } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 import {
   bodyQueryTokens,
   pageBodyHits,
   MAX_BODY_QUERY_CHARS,
-} from "@/lib/wiki/body-search";
+  type SearchBodyAnswer,
+} from "@/lib/wiki/search/body-search";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,34 +34,17 @@ export const dynamic = "force-dynamic";
 export const MAX_BODY_RESULTS = 6;
 
 export async function GET(req: Request) {
-  const query = (new URL(req.url).searchParams.get("q") ?? "").slice(
-    0,
-    MAX_BODY_QUERY_CHARS,
-  );
-  if (bodyQueryTokens(query).length === 0) {
-    return NextResponse.json({ hits: [] });
-  }
+  return handle(async () => {
+    const url = new URL(req.url);
+    const query = (url.searchParams.get("q") ?? "").slice(0, MAX_BODY_QUERY_CHARS);
+    if (bodyQueryTokens(query).length === 0) {
+      return NextResponse.json({ hits: [] } satisfies SearchBodyAnswer);
+    }
 
-  const { wikiDir } = await resolveAppWikiTarget();
-  const hits = await pageBodyHits(wikiDir, query, { limit: MAX_BODY_RESULTS });
-  const body = JSON.stringify({ hits });
-
-  // Same contract as /api/search-index: store it, but revalidate every time.
-  // Typing backwards over a query re-issues a request this turns into a 304.
-  const etag = `"${createHash("sha1").update(body).digest("base64url")}"`;
-  const cacheControl = "private, no-cache";
-  if (req.headers.get("if-none-match") === etag) {
-    return new Response(null, {
-      status: 304,
-      headers: { ETag: etag, "Cache-Control": cacheControl },
-    });
-  }
-
-  return new Response(body, {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      ETag: etag,
-      "Cache-Control": cacheControl,
-    },
-  });
+    const { wikiDir } = await requireProjectTarget();
+    const hits = await pageBodyHits(wikiDir, query, { limit: MAX_BODY_RESULTS });
+    // Same contract as /api/search-index: typing backwards over a query
+    // re-issues a request this turns into a 304.
+    return etagJson(req, { hits } satisfies SearchBodyAnswer);
+  }, "api/search-body");
 }

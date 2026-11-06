@@ -1,22 +1,14 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { setCurrentProject } from "@/lib/projects/registry";
-import { handle, jsonError, parseJson } from "@/app/api/http";
+import { handle, parseBody } from "@/app/api/http-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<{ path?: string }>(req);
-    if (!body.path) return jsonError("Missing path", 400);
-    try {
-      const project = await setCurrentProject(body.path);
-      return NextResponse.json(project);
-    } catch (err) {
-      return jsonError(
-        err instanceof Error ? err.message : "Failed to switch project",
-        400,
-      );
-    }
+    const { path } = await parseBody(req, z.object({ path: z.string().min(1) }));
+    return NextResponse.json(await setCurrentProject(path));
   });
 }

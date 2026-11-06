@@ -4,6 +4,7 @@
  * the session closed and the person has to start the comparison again.
  */
 
+import { agentSelectionBody } from "@/lib/agents/agents-client";
 import type {
   ReviewAnswer,
   ReviewDiffWire,
@@ -41,7 +42,8 @@ const post = (body: unknown, signal?: AbortSignal): RequestInit => ({
   ...(signal ? { signal } : {}),
 });
 
-export type AgentChoice = { agentId: string; model: string; effort: string };
+/** The Agent fields of a request body, as `agentSelectionBody` encodes a picker selection. */
+export type AgentChoice = ReturnType<typeof agentSelectionBody>;
 
 export type ReviewRange = { comparison: "branch"; base: string; head: string } | { comparison: "commits"; before: string; head: string };
 

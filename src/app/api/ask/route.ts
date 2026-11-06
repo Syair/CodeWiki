@@ -9,9 +9,13 @@
  */
 
 import { NextResponse } from "next/server";
-import { runAskTurn, type AskTurn } from "@/lib/wiki/ask";
-import { askRoutingEnabled } from "@/lib/wiki/ask-routing";
-import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
+import { z } from "zod";
+import { parseAskTranscript, runAskTurn, type AskResponse } from "@/lib/wiki/ask/ask";
+import { askRoutingEnabled } from "@/lib/wiki/ask/ask-routing";
+import { OperationError } from "@/lib/outcome";
+import { handle, HttpError, parseBody } from "@/app/api/http-errors";
+import { DefaultAgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,61 +28,23 @@ export const dynamic = "force-dynamic";
 const ASK_TIMEOUT_MS = 3 * 60_000;
 
 const MAX_QUESTION_CHARS = 2_000;
-/** Transcript turns accepted from the wire; the window re-bounds anyway. */
-const MAX_TRANSCRIPT_TURNS = 12;
-const MAX_TURN_CHARS = 8_000;
 
-type Body = {
-  question?: unknown;
-  transcript?: unknown;
-  agentId?: unknown;
-  model?: unknown;
-  effort?: unknown;
-  cwd?: unknown;
-};
-
-/** The transcript is client-held state; parse it defensively and re-bound
- * every field — a hostile window must not become prompt bloat. */
-function parseTranscript(value: unknown): AskTurn[] {
-  if (!Array.isArray(value)) return [];
-  const turns: AskTurn[] = [];
-  for (const item of value.slice(-MAX_TRANSCRIPT_TURNS)) {
-    if (!item || typeof item !== "object") continue;
-    const record = item as Record<string, unknown>;
-    if (typeof record.question !== "string" || typeof record.answer !== "string") {
-      continue;
-    }
-    const pageSlugs = Array.isArray(record.pageSlugs)
-      ? record.pageSlugs.filter((s): s is string => typeof s === "string").slice(0, 8)
-      : [];
-    turns.push({
-      question: record.question.slice(0, MAX_TURN_CHARS),
-      answer: record.answer.slice(0, MAX_TURN_CHARS),
-      pageSlugs,
-    });
-  }
-  return turns;
-}
+const BodySchema = z.object({
+  question: z
+    .string()
+    .transform((question) => question.trim().slice(0, MAX_QUESTION_CHARS))
+    .pipe(z.string().min(1, "Missing question")),
+  /** Read leniently by {@link parseAskTranscript}: a malformed turn is dropped, not refused. */
+  transcript: z.unknown().optional(),
+  ...DefaultAgentSelectionFields,
+});
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<Body>(req);
-
-    const question =
-      typeof body.question === "string"
-        ? body.question.trim().slice(0, MAX_QUESTION_CHARS)
-        : "";
-    if (!question) throw new HttpError(400, "Missing question");
-
-    const { cwd, wikiDir } = await requireProjectTarget({
-      cwd: typeof body.cwd === "string" ? body.cwd : undefined,
-    });
-
-    const agent = await requireAgent(
-      typeof body.agentId === "string" ? body.agentId : undefined,
-      typeof body.model === "string" ? body.model : undefined,
-      typeof body.effort === "string" ? body.effort : undefined,
-    );
+    const { question, transcript, ...selection } = await parseBody(req, BodySchema);
+    const target = await requireProjectTarget();
+    const { cwd, wikiDir } = target;
+    const agent = await requireProjectAgent(target, selection);
 
     // Cancel on disconnect or ceiling — an abandoned chat must not leave an
     // agent running (same discipline as /api/generate).
@@ -92,19 +58,27 @@ export async function POST(req: Request) {
       cwd,
       wikiDir,
       question,
-      transcript: parseTranscript(body.transcript),
+      transcript: parseAskTranscript(transcript),
       signal: cancel,
       // COD-208: a locate question asked of the frozen DeepSeek configuration
       // runs first with thinking off and an EvidencePack, and falls back once.
       routing: {
         enabled: askRoutingEnabled(),
         async createAgent(configuration, runtimePolicy) {
-          return requireAgent(
-            configuration.agentId,
-            configuration.model ?? undefined,
-            configuration.effort ?? undefined,
+          // Only a resolution refusal means "no routed Agent, run as
+          // chosen"; anything else is a fault the turn reports.
+          return requireProjectAgent(
+            target,
+            {
+              agentId: configuration.agentId,
+              model: configuration.model ?? undefined,
+              effort: configuration.effort ?? undefined,
+            },
             { runtimePolicy },
-          ).catch(() => null);
+          ).catch((err: unknown) => {
+            if (err instanceof OperationError) return null;
+            throw err;
+          });
         },
       },
     });
@@ -119,8 +93,7 @@ export async function POST(req: Request) {
         id: agent.id,
         model: result.configuration?.model ?? agent.model,
         effort: result.configuration?.effort ?? agent.effort,
-        degradedChannel: result.degraded,
       },
-    });
+    } satisfies AskResponse);
   });
 }

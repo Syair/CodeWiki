@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  LOCAL_TOKEN_HEADER,
-  rejectUnsafeCrossOriginRequest,
-} from "@/lib/http/request-origin";
+import { rejectUnsafeCrossOriginRequest } from "@/lib/http/request-origin";
 
 function request(
   method: string,
@@ -48,7 +45,8 @@ describe("rejectUnsafeCrossOriginRequest", () => {
   it("allows an Origin-less local caller with the per-process token", () => {
     expect(
       rejectUnsafeCrossOriginRequest(
-        request("PATCH", { [LOCAL_TOKEN_HEADER]: "secret" }),
+        // Spelled out: bin/select-target.mjs sends this header by name.
+        request("PATCH", { "x-codewiki-local-token": "secret" }),
         "secret",
       ),
     ).toBeNull();

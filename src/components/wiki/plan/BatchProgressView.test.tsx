@@ -1,9 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { emptyUsage } from "@/lib/wiki/token-usage";
-import type { OutlineStateSnapshot } from "./types";
+import { emptyUsage } from "@/lib/agents/token-usage";
 import { BatchProgressView } from "./BatchProgressView";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
@@ -34,7 +34,7 @@ describe("BatchProgressView Category finalization", () => {
     render(
       <BatchProgressView
         state={categorizingState()}
-        agent={null}
+        canRun={false}
         onCancel={async () => {}}
         onRetry={async () => {}}
       />,
@@ -64,7 +64,6 @@ function unshelvedSummaryState(): OutlineStateSnapshot {
   } as unknown as OutlineStateSnapshot;
 }
 
-const AGENT = { id: "claude", name: "Claude Code", available: true } as never;
 
 describe("BatchProgressView un-shelved notice", () => {
   it("reports the Pages as written, names the reason, and offers the pass again", async () => {
@@ -72,7 +71,7 @@ describe("BatchProgressView un-shelved notice", () => {
     render(
       <BatchProgressView
         state={unshelvedSummaryState()}
-        agent={AGENT}
+        canRun
         onCancel={async () => {}}
         onRetry={async () => {}}
         onRetryCategorize={onRetryCategorize}
@@ -97,7 +96,7 @@ describe("BatchProgressView un-shelved notice", () => {
     render(
       <BatchProgressView
         state={clean as OutlineStateSnapshot}
-        agent={AGENT}
+        canRun
         onCancel={async () => {}}
         onRetry={async () => {}}
         onRetryCategorize={async () => {}}
@@ -113,7 +112,7 @@ describe("BatchProgressView un-shelved notice", () => {
     render(
       <BatchProgressView
         state={unshelvedSummaryState()}
-        agent={null}
+        canRun={false}
         onCancel={async () => {}}
         onRetry={async () => {}}
       />,

@@ -9,7 +9,7 @@ export type ModelCompatibilitySource =
   | "runtime"
   | "cli-default";
 
-export type RuntimeModelCompatibility = {
+type RuntimeModelCompatibility = {
   model: AgentModelConfig | undefined;
   source: ModelCompatibilitySource;
   warning?: string;

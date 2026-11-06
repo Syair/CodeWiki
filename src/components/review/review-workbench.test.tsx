@@ -6,7 +6,7 @@ import type { ReviewExplanation, ReviewPayload, ReviewRefs } from "@/lib/review/
 import { ReviewWorkbench } from "./review-workbench";
 
 vi.mock("@/components/wiki/use-agents", () => ({
-  useAgents: () => ({ agents: [], agentId: "deepseek", model: "flash", effort: "high", setAgentId() {}, setModel() {}, setEffort() {}, loadError: null }),
+  useAgents: () => ({ agents: [], selection: { agentId: "deepseek", model: "flash", effort: "high" }, set: {}, canRun: true, unavailableReason: null }),
 }));
 
 const BEFORE = "a".repeat(40);

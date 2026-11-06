@@ -1,16 +1,14 @@
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { retryOutlineCategorization } from "@/lib/wiki/planning-ops";
-import { handle, HttpError, parseJson } from "@/app/api/http";
+import { retryOutlineCategorization } from "@/lib/wiki/planning/planning-ops";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { AgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  agentId: z.string().min(1),
-  model: z.string().min(1).optional(),
-  effort: z.string().min(1).optional(),
+  ...AgentSelectionFields,
 });
 
 /**
@@ -22,16 +20,13 @@ const Body = z.object({
  *
  * Distinct from `/api/categorize`, which categorizes a wiki with no run in
  * view: this one is run-scoped, so it clears the Summary's notice and re-points
- * the "Back to wiki" landing when the pass mints a new shelf. Like that route,
- * it runs the pass to completion inside the request.
+ * the "Back to wiki" landing when the pass mints a new shelf. Unlike that
+ * route's process-owned run, it runs the pass to completion inside the request.
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const parsed = Body.safeParse(await parseJson<unknown>(req));
-    if (!parsed.success) throw new HttpError(400, "Invalid body");
-    const { agentId, model, effort } = parsed.data;
-
-    const { cwd, wikiDir } = await resolveAppWikiTarget();
+    const { agentId, model, effort } = await parseBody(req, Body);
+    const { cwd, wikiDir } = await requireProjectTarget();
     return opResponse(
       await retryOutlineCategorization({
         cwd,
@@ -40,6 +35,8 @@ export async function POST(req: Request) {
         model,
         effort,
         signal: req.signal,
+        // The Summary retry a person clicked in the web app (ADR-0059).
+        authority: "human",
       }),
     );
   });

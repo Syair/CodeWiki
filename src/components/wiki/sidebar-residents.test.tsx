@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode, type PropsWithChildren } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { PageSummary } from "@/lib/wiki/read";
+import type { PageSummary } from "@/lib/wiki/store/read";
 import {
   useResidentConsolidationDue,
   useResidentDriftSummary,
   useResidentPlanningPhase,
 } from "./sidebar-residents";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
 
 /**
  * COD-203 — the Sidebar's resident reads, without a rail around them. Their
@@ -32,6 +33,8 @@ const json = (body: unknown, init: ResponseInit = {}) =>
   });
 
 beforeEach(() => {
+  // The state feed is a module singleton: start each case with no answer.
+  resetOutlineStateFeed();
   requests = [];
   driftBody = { pages: [{ slug: "alpha", state: "stale" }] };
   phaseBody = { phase: "idle" };

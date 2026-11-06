@@ -16,27 +16,27 @@ references:
     body_hash: c52cac1b71c0371f
     signature_hash: 9151aa99708794de
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: GenProgress
     body_hash: d85edce41b7bdff0
     signature_hash: 69295f9dbd606cd5
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: GEN_PHASE_LABELS
     body_hash: 10b784b260be4d68
     signature_hash: 55b1b933fa588c75
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: reduceGenEvent
     body_hash: c748eca6f33c2387
     signature_hash: 6179441a924d336d
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: GenUiPhase
     body_hash: 214cc27f59c0e76e
     signature_hash: 8357340c64c6db5a
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: INITIAL_GEN_PROGRESS
     body_hash: edc4c4427614beb1
     signature_hash: 609a3eb33824b562
@@ -58,7 +58,7 @@ capabilities:
     status: exported
     body_hash: c52cac1b71c0371f
     signature_hash: 9151aa99708794de
-  - path: src/lib/wiki/gen-events.ts
+  - path: src/lib/wiki/generation/gen-events.ts
     symbol: reduceGenEvent
     purpose: fold one streamed generation event into the progress state used by a progress UI
     status: exported
@@ -90,7 +90,7 @@ Everything it shows is derived from `progress` in render — there is no
 `useState` anywhere in the file.
 
 That is deliberate. The phase machine lives in `reduceGenEvent`
-<Citation path="src/lib/wiki/gen-events.ts" symbol="reduceGenEvent" />, a pure
+<Citation path="src/lib/wiki/generation/gen-events.ts" symbol="reduceGenEvent" />, a pure
 reducer that folds each streamed `GenEvent` into the next `GenProgress`, and
 the callers own the stream itself (the `useGeneration` hook drives the POST and
 feeds the reducer).
@@ -140,7 +140,7 @@ run from a finished one.
 ## Phase text and the attempt suffix
 
 The heading text is looked up in `GEN_PHASE_LABELS`
-<Citation path="src/lib/wiki/gen-events.ts" symbol="GEN_PHASE_LABELS" />, the
+<Citation path="src/lib/wiki/generation/gen-events.ts" symbol="GEN_PHASE_LABELS" />, the
 shared `Record<GenUiPhase, string>` map — "Spawning agent…", "Agent is reading
 the codebase…", "Validating components & frontmatter…", and so on. Because
 every generation surface reads that same map, the whole app speaks one phase

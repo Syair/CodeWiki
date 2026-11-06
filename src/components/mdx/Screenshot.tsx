@@ -5,23 +5,13 @@ import {
   isValidElement,
   useState,
   type ReactElement,
-  type ReactNode,
 } from "react";
+import type { AuthoredProps } from "@/lib/wiki/page/component-vocabulary";
+import type { MdxProps } from "./props";
 
-export type Annotation = {
-  /** Percentage (0-100) of image width */
-  x: number;
-  /** Percentage (0-100) of image height */
-  y: number;
-  /** Optional box width as % */
-  w?: number;
-  /** Optional box height as % */
-  h?: number;
-  /** Numbered marker label (e.g. "1", "2", "A") */
-  marker: string;
-  /** Hover/click explanation */
-  label: string;
-};
+/** Positions and box sizes are percentages (0-100) of the image; `marker` is
+ * the numbered badge ("1", "A") and `label` its hover/click explanation. */
+type Annotation = AuthoredProps<"ScreenshotAnnotation">;
 
 /** Marker child component. Read directly by <Screenshot>, never rendered. */
 export function ScreenshotAnnotation(props: Annotation): null {
@@ -29,30 +19,18 @@ export function ScreenshotAnnotation(props: Annotation): null {
   return null;
 }
 
-type Props = {
-  src: string;
-  alt: string;
-  caption?: string;
-  /**
-   * Intrinsic pixel size of the image. Supply both, and the browser reserves the
-   * right box before a single byte of the image arrives — without them the
-   * `<img>` occupies zero height until it loads, and everything below it jumps
-   * down when it does. On a long page that is the reader losing their place
-   * mid-sentence.
-   */
-  width?: number;
-  height?: number;
-  /**
-   * Fallback when the pixel size isn't known but the shape is (`"16 / 10"`).
-   * Reserves the same space; the image is letterboxed rather than stretched if
-   * the ratio turns out to be wrong, because a distorted screenshot of a UI is
-   * worse than empty margin.
-   */
-  aspectRatio?: string;
-  /** Array form — prefer <ScreenshotAnnotation> children in MDX. */
-  annotations?: Annotation[];
-  children?: ReactNode;
-};
+/**
+ * Pass `width` and `height` (intrinsic pixels) and the browser reserves the
+ * right box before a byte of the image arrives — without them the `<img>`
+ * occupies zero height until it loads, and everything below it jumps down when
+ * it does; on a long page that is the reader losing their place mid-sentence.
+ * `aspectRatio` (`"16 / 10"`) is the fallback when only the shape is known: it
+ * reserves the same space, and the image is letterboxed rather than stretched
+ * if the ratio is wrong, because a distorted screenshot of a UI is worse than
+ * empty margin. `annotations` is the array form — prefer
+ * `<ScreenshotAnnotation>` children in MDX.
+ */
+type Props = MdxProps<"Screenshot">;
 
 export function Screenshot({
   src,

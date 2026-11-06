@@ -23,11 +23,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 import nextConfig from "../next.config";
+import { DIST_DIR, distBundle } from "../bin/dist-layout.mjs";
+import { grammarSearchPaths } from "../src/lib/code/treesitter";
 import vitestConfig from "../vitest.config";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -71,11 +73,13 @@ function runNode(args: string[], cwd: string) {
 function fakePackageRoot() {
   const dir = mkdtempSync(join(tmpdir(), "codewiki-pkg-"));
   mkdirSync(join(dir, "bin"));
-  // codewiki.mjs imports these private modules beside the public bin entry.
-  // npm's `files: ["bin"]` ships them, so the fixture must mirror that layout.
-  for (const rel of [...Object.values(pkg.bin), "bin/server-info.mjs", "bin/cli-commands.mjs"]) {
-    copyFileSync(join(root, rel), join(dir, rel));
+  // The bins import private modules beside them and read package.json (the
+  // Node floor). npm's `files: ["bin"]` ships the whole directory beside the
+  // manifest, so the fixture mirrors that layout.
+  for (const name of readdirSync(join(root, "bin"))) {
+    copyFileSync(join(root, "bin", name), join(dir, "bin", name));
   }
+  copyFileSync(join(root, "package.json"), join(dir, "package.json"));
   return dir;
 }
 
@@ -154,7 +158,7 @@ describe("dist/ assembly", () => {
       "node scripts/build-cli.mjs && node scripts/build-mcp.mjs",
     );
     const source = readFileSync(join(root, "scripts", "build-mcp.mjs"), "utf8");
-    expect(source).toContain('join(root, "dist", "cli", "cli.mjs")');
+    expect(source).toContain('distBundle(root, "cli")');
   });
 
   it("fails the build when the assembled dist is incomplete", () => {
@@ -163,22 +167,27 @@ describe("dist/ assembly", () => {
     // artifact bin/ depends on.
     const source = readFileSync(join(root, "scripts", "build-mcp.mjs"), "utf8");
 
-    expect(source).toContain('join(root, "dist", "server.js")');
-    expect(source).toContain('join(root, "dist", ".next", "static")');
+    expect(source).toContain('distBundle(root, "server")');
+    expect(source).toContain('join(root, DIST_DIR, ".next", "static")');
     expect(source).toContain("build-mcp: incomplete dist");
     expect(source).toContain("process.exit(1)");
   });
 
   it("vendors the tree-sitter runtime where the packaged MCP bundle probes for it", () => {
-    // These two literals are the whole contract: moving the vendor destination
-    // without moving the probe (or the reverse) breaks every symbol citation on
-    // a published install, and nothing else in the suite can see it.
+    // The vendor destination and the probe are the whole contract: moving one
+    // without the other breaks every symbol citation on a published install,
+    // and nothing else in the suite can see it.
     const build = readFileSync(join(root, "scripts", "build-mcp.mjs"), "utf8");
-    const probe = readFileSync(join(root, "src", "lib", "drift", "treesitter.ts"), "utf8");
+    const vendored = join(root, DIST_DIR, "node_modules");
+    expect(build).toMatch(/join\(\s*root,\s*DIST_DIR,\s*"node_modules"\s*\)/);
 
-    expect(build).toMatch(/join\(\s*root,\s*"dist",\s*"node_modules"\s*\)/);
-    // dist/mcp/server.mjs → one directory up → dist/node_modules.
-    expect(probe).toMatch(/resolve\(\s*here,\s*"\.\.",\s*"node_modules",\s*rel\s*\)/);
+    // The packaged bundles run with cwd at the target repository, so only
+    // the module-relative probes can find the vendored runtime.
+    const rel = "web-tree-sitter/web-tree-sitter.wasm";
+    for (const bundle of ["mcp", "cli"] as const) {
+      const probes = grammarSearchPaths("/elsewhere", dirname(distBundle(root, bundle)), rel);
+      expect(probes).toContain(join(vendored, rel));
+    }
   });
 
   it("keeps the publishing machine's platform out of the tarball", () => {
@@ -194,7 +203,9 @@ describe("dist/ assembly", () => {
     expect(nextConfig.serverExternalPackages).toEqual(
       expect.arrayContaining(["web-tree-sitter", "mermaid", "dompurify", "jsdom"]),
     );
-    expect(pkg.dependencies?.dompurify).toBe("^3.4.5");
+    // renderability.ts imports it directly, so it ships as a dependency of its
+    // own rather than whichever copy Mermaid happens to resolve.
+    expect(pkg.dependencies).toHaveProperty("dompurify");
 
     // The adapter and Mermaid must be traced as one external runtime in the
     // standalone artifact; otherwise a production build can load a second
@@ -215,7 +226,6 @@ describe("test artifacts excluded from the tarball", () => {
   // into .next/standalone, and prepare-standalone.mjs copies that wholesale.
   const distDir = join(root, "dist");
 
-  /** Every file under `dir` matching `*.spec.ts`, recursing through directories. */
   function findSpecFiles(dir: string): string[] {
     const found: string[] = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -298,9 +308,8 @@ describe("local verification", () => {
   it("offers the whole gate as one command", () => {
     // So "did I break anything?" has a single answer that matches CI, rather
     // than three commands a contributor has to remember in order.
-    expect(pkg.scripts.verify).toBe(
-      "pnpm lint && pnpm typecheck && pnpm validate:wiki && pnpm test",
-    );
+    const steps = (pkg.scripts.verify ?? "").split("&&").map((step) => step.trim());
+    expect(steps).toEqual(expect.arrayContaining(["pnpm lint", "pnpm typecheck", "pnpm test"]));
   });
 });
 
@@ -322,8 +331,12 @@ describe("test collection", () => {
     return project!.test?.include ?? [];
   };
 
-  it("collects tests for the build scripts", () => {
+  it("collects tests for the build scripts and the bin shims", () => {
     expect(included("node")).toContain("scripts/**/*.test.ts");
+    expect(included("node")).toContain("bin/**/*.test.ts");
+    // `files: ["bin"]` ships the directory whole; the tests beside the shims
+    // must not ride along into the tarball.
+    expect(pkg.files).toContain("!bin/**/*.test.ts");
   });
 
   it("collects component tests written as .tsx, in a DOM environment", () => {

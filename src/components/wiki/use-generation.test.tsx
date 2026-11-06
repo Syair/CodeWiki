@@ -10,33 +10,30 @@ import { useGeneration } from "./use-generation";
  * detail: a consumer that gates an effect on `cancel` would, with a fresh
  * closure per render, send a DELETE per render. The hook is polled and
  * re-rendered constantly while a run works, so an unstable action is a request
- * loop, and a silent one: every DELETE answers 200. (`regenerate-modal` once
- * cancelled from such an effect whenever it sat closed; it no longer cancels
- * on close at all — see regenerate-modal-run.test.tsx.)
+ * loop, and a silent one: every DELETE answers 200. (That the freshness dialog
+ * does not cancel on close at all is pinned in regenerate-modal-run.test.tsx.)
  */
 
 const reads = { count: 0 };
 let deletes: number;
 let startOverride: (() => Promise<unknown>) | null = null;
 
-vi.mock("@/lib/wiki/gen-run-client", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/wiki/gen-run-client")>(
-    "@/lib/wiki/gen-run-client",
+vi.mock("@/lib/wiki/generation/gen-run-client", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/wiki/generation/gen-run-client")>(
+    "@/lib/wiki/generation/gen-run-client",
   );
   return {
     ...actual,
     genRunClient: {
       read: async () => {
         reads.count += 1;
-        return { run: null };
+        return { ok: true, data: { run: null } };
       },
       start: async () =>
-        startOverride
-          ? startOverride()
-          : { status: "transport-error", message: "no agent" },
+        startOverride ? startOverride() : { ok: false, error: "no agent" },
       cancel: async () => {
         deletes += 1;
-        return { run: null };
+        return { ok: true, data: { run: null } };
       },
     },
   };
@@ -71,12 +68,14 @@ describe("useGeneration action identity", () => {
 
     let pending: Promise<unknown> | undefined;
     act(() => {
-      pending = result.current.run({ agentId: "codex" });
+      pending = result.current.run({
+        agent: { agentId: "codex", model: "", effort: "" },
+      });
     });
     expect(result.current.running).toBe(true);
 
     await act(async () => {
-      resolveStart({ status: "transport-error", message: "no agent" });
+      resolveStart({ ok: false, error: "no agent" });
       await pending;
     });
     expect(result.current.running).toBe(false);

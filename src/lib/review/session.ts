@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import type { WikiTarget } from "@/lib/wiki/target";
+import type { WikiTarget } from "@/lib/wiki/store/target";
 import { discoverCandidates } from "./discover";
 import { openReviewSnapshot, type OpenReviewSnapshot } from "./snapshot";
 import type { ReviewDiscovery, ReviewRequest } from "./types";

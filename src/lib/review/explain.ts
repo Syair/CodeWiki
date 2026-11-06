@@ -21,12 +21,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 
-import { agentIdentity, type Agent, type AgentToolset, type AgentUsage } from "@/lib/agents/agent";
-import { createRepositoryToolExecutor, observeRepositoryToolCall, repositoryToolsFor } from "@/lib/agents/repository-tools";
-import { readProjectFile } from "@/lib/drift/read-source";
-import { generateValidatedJson, type AgentJsonOutcome } from "@/lib/wiki/agent-json";
-import { writeAskMcpConfig } from "@/lib/wiki/ask";
-import { extractJson } from "@/lib/wiki/extract";
+import { decorateAgent, type Agent, type AgentToolset, type AgentUsage } from "@/lib/agents/agent";
+import { repositoryToolSet } from "@/lib/agents/repository-tools";
+import { readProjectFile } from "@/lib/code/read-source";
+import { generateValidatedJson, type AgentJsonOutcome } from "@/lib/agents/agent-json";
+import { writeAskMcpConfig } from "@/lib/wiki/ask/ask";
 import { candidateWikiContext, reviewFileDiff, reviewSource, snapshotPages, type ReviewSide } from "./context";
 import { describeEvidence } from "./reasons";
 import { sessionWork, type ReviewSession } from "./session";
@@ -249,14 +248,15 @@ type Channel = { channel: ReviewAgentRun["channel"]; toolset?: AgentToolset; too
 async function openChannel(session: ReviewSession, agent: Agent): Promise<Channel> {
   const { headRoot, wikiDir } = session.open;
   const tools: ReviewToolCall[] = [];
-  const executor = createRepositoryToolExecutor(headRoot, undefined, undefined, "symbols");
+  const toolSet = repositoryToolSet("symbols");
+  const executor = toolSet.createExecutor(headRoot);
   const toolset: AgentToolset = {
-    definitions: repositoryToolsFor("symbols"),
+    definitions: toolSet.definitions,
     systemInstruction: SYSTEM_INSTRUCTION,
     async execute(name, rawArguments) {
       const t = Date.now();
       const content = await executor.execute(name, rawArguments);
-      const seen = observeRepositoryToolCall(name, content);
+      const seen = toolSet.observe(name, content);
       tools.push({
         name,
         args: rawArguments.slice(0, MAX_TRACE_ARGS_CHARS),
@@ -268,7 +268,7 @@ async function openChannel(session: ReviewSession, agent: Agent): Promise<Channe
       });
       return content;
     },
-    observe: (name, _raw, content) => observeRepositoryToolCall(name, content),
+    observe: (name, _raw, content) => toolSet.observe(name, content),
   };
   if (agent.toolChannel === "api") return { channel: "api", toolset, tools, cleanup: async () => {} };
   if (agent.toolChannel === "mcp") {
@@ -344,18 +344,15 @@ async function runAgent<S extends object>(
   let usage: AgentUsage | null = null;
   try {
     const outcome = await generateValidatedJson<S, S>({
-      agent: {
-        ...agentIdentity(input.agent),
-        // Keep the provider's usage for the cost report; the loop only returns the value.
-        invoke: async (p, opts) => {
-          const result = await input.agent.invoke(p, opts);
-          if (result.usage) usage = result.usage;
-          return result;
-        },
-      },
+      // Keep the provider's usage for the cost report; the loop only returns the value.
+      agent: decorateAgent(input.agent, async (p, opts) => {
+        const result = await input.agent.invoke(p, opts);
+        if (result.usage) usage = result.usage;
+        return result;
+      }),
       label,
       buildPrompt: (errors) => prompt(brief, errors),
-      extract: (stdout) => extractJson(stdout, { requiredKey }),
+      requiredKey,
       schema,
       transform: (data) => {
         const errors = check(data);

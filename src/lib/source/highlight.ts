@@ -4,36 +4,7 @@
  * loads Shiki lazily and caches one highlighter per process.
  */
 
-/** Shiki language id per extension; null falls back to unhighlighted text. */
-const SHIKI_LANG: Record<string, string> = {
-  ".ts": "typescript",
-  ".tsx": "tsx",
-  ".js": "javascript",
-  ".jsx": "jsx",
-  ".mjs": "javascript",
-  ".cjs": "javascript",
-  ".py": "python",
-  ".rs": "rust",
-  ".go": "go",
-  ".java": "java",
-  ".kt": "kotlin",
-  ".rb": "ruby",
-  ".php": "php",
-  ".cs": "csharp",
-  ".swift": "swift",
-  ".md": "markdown",
-  ".mdx": "mdx",
-  ".json": "json",
-  ".yaml": "yaml",
-  ".yml": "yaml",
-  ".toml": "toml",
-  ".prisma": "prisma",
-  ".sql": "sql",
-  ".css": "css",
-  ".scss": "scss",
-  ".html": "html",
-  ".sh": "shellscript",
-};
+import { sourceExtension } from "@/lib/code/extensions";
 
 /**
  * Both themes, always. This is a server route and the reader can toggle the
@@ -85,9 +56,9 @@ function styleAttr(htmlStyle: Record<string, string> | undefined): string {
  */
 export async function highlightLines(
   body: string,
-  ext: string,
+  path: string,
 ): Promise<string[] | null> {
-  const lang = SHIKI_LANG[ext];
+  const lang = sourceExtension(path)?.highlight;
   if (!lang) return null;
   try {
     const hl = await getHighlighter();

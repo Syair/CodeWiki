@@ -1,8 +1,8 @@
-import { DECISION_PROVIDERS } from "./catalog";
+import { DECISION_PASS_LIMITS, DECISION_PROVIDERS, type DecisionTask } from "./catalog";
 import type { DecisionProvider, DecisionRequest } from "./provider";
 import type { DecisionReviewReport } from "./report";
 import { resolveDecisionProvider } from "./resolve";
-import type { DecisionSettings, DecisionTask } from "./settings";
+import type { DecisionSettings } from "./settings";
 
 export function decisionPolicy(settings: DecisionSettings, task: DecisionTask) {
   return DECISION_PROVIDERS.find((p) => p.id === settings.provider)?.models
@@ -32,11 +32,11 @@ export async function evaluateDecisionChoices(input: {
   const accepted: Record<string, string> = {};
   const raw: Record<string, string> = {};
   const deadline = new AbortController();
-  const timeout = setTimeout(() => deadline.abort(), 3_000);
+  const timeout = setTimeout(() => deadline.abort(), DECISION_PASS_LIMITS.deadlineMs);
   const signal = input.signal ? AbortSignal.any([input.signal, deadline.signal]) : deadline.signal;
   try {
     if (signal.aborted) { report.reason = "cancelled"; return { accepted, raw, report }; }
-    if (!keys.length || keys.length > 24) { report.reason = "input-limit"; return { accepted, raw, report }; }
+    if (!keys.length || keys.length > DECISION_PASS_LIMITS.maxQuestions) { report.reason = "input-limit"; return { accepted, raw, report }; }
     const provider = input.provider === undefined ? await resolveDecisionProvider(input.settings) : input.provider;
     if (!policy || !provider || provider.id !== input.settings.provider || provider.model !== input.settings.model) {
       report.reason = "unavailable"; return { accepted, raw, report };

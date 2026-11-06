@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Layers, ArrowRight } from "lucide-react";
+import { planUrl } from "@/lib/wiki/page/page-url";
 
 /**
  * Round-2 deepening affordance (ADR-0022, COD-40/COD-71). Shown only on Area
- * overview pages. As of COD-71 this no longer generates immediately: it enters
+ * overview pages. It does not generate immediately (COD-71): it enters
  * the shared Plan review workflow (`/wiki/plan?scope=area`), where the server
  * derives the Area's non-Documented files from live Coverage, proposes detail
  * pages, and the user reviews before any generation runs. Approved pages are
@@ -25,7 +26,7 @@ export function AreaDetailPanel({ slug }: { slug: string }) {
           </div>
         </div>
         <Link
-          href={`/wiki/plan?scope=area&slug=${encodeURIComponent(slug)}`}
+          href={planUrl({ kind: "area", slug })}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500"
         >
           Plan detail pages

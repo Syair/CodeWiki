@@ -10,6 +10,7 @@ import {
   casesByAnchor,
   describeGoldGaps,
   goldPageIds,
+  loadManifest,
   parseManifest,
   precheckGold,
   readPageIds,
@@ -93,18 +94,71 @@ describe("parseManifest", () => {
   });
 
   it("names the offending field in the error", () => {
-    let message = "";
-    try {
-      parseManifest(VALID.replace("version: 1", "version: 2"));
-    } catch (err) {
-      message = (err as Error).message;
-    }
-
-    expect(message).toContain("version");
+    expect(() => parseManifest(VALID.replace("version: 1", "version: 2"))).toThrow(/version/);
   });
 
   it("reports malformed YAML as a manifest error, not a raw parser crash", () => {
     expect(() => parseManifest("version: 1\n  bad: [unclosed")).toThrow(ManifestError);
+  });
+
+  it("keeps a qa case's annotation", () => {
+    const manifest = parseManifest(
+      VALID.replace('    question: "How does', '    kind: behavior\n    difficulty: single-page\n    reason: Only Page.\n    question: "How does'),
+    );
+    expect(manifest.cases[0]).toMatchObject({ kind: "behavior", difficulty: "single-page", reason: "Only Page." });
+  });
+});
+
+describe("loadManifest include", () => {
+  const STUDY = (include: string, anchor = "0d5ad65") => `
+version: 1
+anchor: ${anchor}
+scorerVersion: 1
+include: [${include}]
+cases:
+  - id: qa-held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Where is it?"
+    gold:
+      pages:
+        required: [PAGE_D]
+`;
+
+  async function study(files: Record<string, string>): Promise<string> {
+    const dir = await scratchDir("codewiki-manifest-");
+    await mkdir(join(dir, "study"), { recursive: true });
+    for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text, "utf8");
+    return dir;
+  }
+
+  it("puts the included manifest's cases first, resolving the path against the includer", async () => {
+    const dir = await study({ "base.yaml": VALID, "study/manifest.yaml": STUDY("../base.yaml") });
+    const manifest = await loadManifest(join(dir, "study", "manifest.yaml"));
+    expect(manifest.cases.map((c) => c.id)).toEqual([
+      "qa-agent-capacity",
+      "flow-agent-capacity-pool",
+      "diff-run-ownership",
+      "qa-held-out",
+    ]);
+    expect(manifest).not.toHaveProperty("include");
+  });
+
+  it("refuses an included manifest at another anchor, whose gold names other Pages", async () => {
+    const dir = await study({ "base.yaml": VALID, "study/manifest.yaml": STUDY("../base.yaml", "c9fe37e") });
+    await expect(loadManifest(join(dir, "study", "manifest.yaml"))).rejects.toThrow(/anchor 0d5ad65/);
+  });
+
+  it("refuses a case id the included manifest already has", async () => {
+    const dir = await study({
+      "base.yaml": VALID,
+      "study/manifest.yaml": STUDY("../base.yaml").replace("qa-held-out", "qa-agent-capacity"),
+    });
+    await expect(loadManifest(join(dir, "study", "manifest.yaml"))).rejects.toThrow(/duplicate case id/);
+  });
+
+  it("refuses an include from parseManifest, which has no file to resolve it against", () => {
+    expect(() => parseManifest(STUDY("../base.yaml"))).toThrow(ManifestError);
   });
 });
 

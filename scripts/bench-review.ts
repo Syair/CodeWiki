@@ -31,7 +31,7 @@ import { compareCandidates, discoverCandidates } from "@/lib/review/discover";
 import { explainCandidate, type ReviewExplanation } from "@/lib/review/explain";
 import { AUTO_EXPLAIN_COUNT } from "@/lib/review/reasons";
 import type { ReviewSession } from "@/lib/review/session";
-import type { WikiTarget } from "@/lib/wiki/target";
+import type { WikiTarget } from "@/lib/wiki/store/target";
 import { withReviewSnapshot, type OpenReviewSnapshot } from "@/lib/review/snapshot";
 import { REVIEW_POLICY_VERSION, type ReviewCandidate, type ReviewDiscovery } from "@/lib/review/types";
 

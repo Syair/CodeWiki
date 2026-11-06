@@ -24,18 +24,19 @@
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
+import type { LruMap } from "@/lib/util/memo";
 import { toPosixPath } from "@/lib/util/path";
-import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/evidence-placement";
+import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import {
   summarizePagePlacement,
   UNPLACED,
   type CloneIdentity,
   type PagePlacementSummary,
   type Placement,
-} from "@/lib/wiki/placement-summary";
-import { roleOf, type Frontmatter, type Reference, type Role } from "@/lib/wiki/schema";
-import type { WikiTarget } from "@/lib/wiki/target";
-import type { LoadedPage } from "@/lib/wiki/wiki-pages";
+} from "@/lib/wiki/placement/placement-summary";
+import { roleOf, type Frontmatter, type Reference, type Role } from "@/lib/wiki/page/schema";
+import type { WikiTarget } from "@/lib/wiki/store/target";
+import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import {
   baselineChangedSet,
   changedEntry,
@@ -49,14 +50,14 @@ import {
   type ChangedCache,
 } from "./baseline";
 import { servedFromSweepCache } from "./sweep-cache";
-import { langForPath } from "./treesitter";
+import { langForPath } from "@/lib/code/treesitter";
 import {
   indexSymbols,
   OversizedSourceError,
   selectDeclaration,
   type SymbolResolver,
-} from "./symbol-index";
-import type { ResolvedSymbol } from "./symbol";
+} from "@/lib/code/symbol-index";
+import type { ResolvedSymbol } from "@/lib/code/symbol";
 import {
   classifyReference,
   rollUpPageState,
@@ -67,18 +68,19 @@ import {
   type SymbolResolution,
 } from "./classify";
 import {
+  createFileCache,
   readProjectFile,
   readProjectFileCached,
   sliceLines,
   type ProjectFile,
-} from "./read-source";
+} from "@/lib/code/read-source";
 
-// The drift rule and its roll-up live in classify.ts now (COD-45). The roll-up
+// The drift rule and its roll-up live in classify.ts (COD-45). The roll-up
 // itself is deliberately *not* re-exported: since COD-167 the Page-level state
 // has exactly one entry point, `checkPageDrift`, which derives the coarse policy
 // from the Page's Role. A surface that rolled its own refs up separately could
 // disagree with it again.
-export type { NotCompared, RefDrift, RefStatus };
+export type { RefDrift, RefStatus };
 
 export type DriftReport = {
   state: RefStatus;
@@ -224,7 +226,7 @@ async function probeSymbol(
  * re-read its file from disk. Scoped to one sweep so it never outlives the
  * working-tree snapshot the sweep read.
  */
-export type FileCache = Map<string, Promise<ProjectFile>>;
+export type FileCache = LruMap<string, Promise<ProjectFile>>;
 
 /** Bound per-Reference file/symbol work without changing result order. */
 const REFERENCE_CONCURRENCY = 16;
@@ -406,7 +408,7 @@ async function checkPageDriftWithMetadata(
   // itself is a pure function of (source, lang, symbol), so verdicts are
   // byte-identical to the uncached loop.
   const resolver = opts?.resolver ?? createSweepResolver();
-  const files = opts?.files ?? new Map();
+  const files = opts?.files ?? createFileCache();
   const git = opts?.git ?? systemGit;
   const placementOf = (ref: Reference) => referencePlacement(frontmatter, ref, where.placed);
   // Only a hashless Reference that will be probed asks git anything: a
@@ -507,6 +509,9 @@ export type PageDriftSummary = {
   slug: string;
   state: RefStatus;
 };
+
+/** What the wiki-wide rollup (`/api/drift?all=1`) answers: every Page's state. */
+export type DriftRollupAnswer = { pages: PageDriftSummary[] };
 
 export type PageDriftDetail = {
   id: string | null;
@@ -680,7 +685,7 @@ export async function checkAllPagesDetailed(
 /** Read the wiki corpus lazily, so `drift/` keeps no eager edge into the page
  *  reader (the barrel is imported by the Live endpoint's bundle). */
 async function loadCorpus(wikiDir: string): Promise<LoadedPage[]> {
-  const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
+  const { loadWikiPages } = await import("@/lib/wiki/store/wiki-pages");
   return loadWikiPages(wikiDir);
 }
 
@@ -757,7 +762,7 @@ async function sweepAllPages(
   ]);
 
   // (2) One read and (3) one parse per distinct file, shared across all pages.
-  const files: FileCache = new Map();
+  const files: FileCache = createFileCache();
   const sweepResolver = resolver ?? createSweepResolver();
 
   // (4) Drift pages with bounded concurrency; keep results in input order.

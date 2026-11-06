@@ -20,22 +20,25 @@
  * unreachable" from "windowed, pageable via lines=N-M".
  *
  * The request is deliberately flat and structural: every `Reference` from
- * `@/lib/wiki/schema` is assignable as-is (its extra `kind`/hash props ride
+ * `@/lib/wiki/page/schema` is assignable as-is (its extra `kind`/hash props ride
  * along harmlessly), and wire adapters assemble {path, symbol, lines} from
  * their params without fabricating a discriminant.
  *
- * Static imports are Node built-ins plus `@/lib/drift/treesitter` (itself
+ * Static imports are Node built-ins plus `@/lib/code/treesitter` (itself
  * Next- and React-free, wasm lazily loaded inside) and `@/lib/repository-path`
- * (which owns the shared containment gate), per the expand-service discipline,
- * so the Live endpoint's bundle can consume this module.
+ * (which owns the shared containment gate), so the Live endpoint's bundle can
+ * consume this module.
  */
 
 import { createReadStream } from "node:fs";
 import { open, readFile, realpath, type FileHandle } from "node:fs/promises";
 import { resolve } from "node:path";
 import { resolveContainedPath } from "@/lib/repository-path";
+import { toPosixPath } from "@/lib/util/path";
 import { StringDecoder } from "node:string_decoder";
-import { locateSymbolLine } from "@/lib/drift/fallback-locate";
+import { locateSymbolLine } from "@/lib/code/fallback-locate";
+import { SOURCE_EXTENSIONS } from "@/lib/code/extensions";
+import type { FailureOutcome } from "@/lib/outcome";
 
 /** Byte cap applied to the raw text before line-splitting. Not configurable. */
 export const MAX_BYTES = 200_000;
@@ -44,40 +47,15 @@ export const MAX_LINES = 600;
 /** Total extent of a symbol-anchored window: 5 above, ⌊60/2⌋ = 30 below. */
 export const SYMBOL_WINDOW = 60;
 /** Symbols longer than this are declined (degrade to whole-file), not errors. */
-export const MAX_SYMBOL_LENGTH = 256;
+const MAX_SYMBOL_LENGTH = 256;
 /** Characters {@link scanSourceFile} keeps of each matching line; the rest is never retained. */
 export const SCAN_LINE_CHARS = 500;
 
-/** Extensions a Source window may open. Informational export — not config. */
-export const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".py",
-  ".rs",
-  ".go",
-  ".java",
-  ".kt",
-  ".rb",
-  ".php",
-  ".cs",
-  ".swift",
-  ".md",
-  ".mdx",
-  ".json",
-  ".yaml",
-  ".yml",
-  ".toml",
-  ".prisma",
-  ".sql",
-  ".css",
-  ".scss",
-  ".html",
-  ".sh",
-]);
+/**
+ * Extensions a Source window may open: the keys of the one extension table, so
+ * every file a grammar parses — and a Page can therefore cite — opens.
+ */
+export const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(SOURCE_EXTENSIONS));
 
 /**
  * A request to open a Source window. Flat so a `Reference` is assignable
@@ -92,7 +70,7 @@ export type SourceWindowRequest = {
   lines?: readonly [number, number];
 };
 
-export type SourceWindowOptions = {
+type SourceWindowOptions = {
   /**
    * The WikiTarget's source root — the containment boundary. Required: the
    * module never guesses the root it is guarding.
@@ -141,6 +119,27 @@ export type SourceWindowErrorCode =
   // counting symlinks/junctions, not only the lexical form.
   | "escapes-root";
 
+/**
+ * Each refusal's outcome class (`@/lib/outcome`), which a transport reports
+ * it by. Exhaustive, so a new code fails the build here.
+ */
+export function sourceWindowOutcome(code: SourceWindowErrorCode): FailureOutcome {
+  switch (code) {
+    case "not-found":
+      return "not-found";
+    case "not-readable":
+      return "forbidden";
+    case "is-directory":
+    case "extension-not-allowed":
+    case "escapes-root":
+      return "bad-request";
+    default: {
+      const unhandled: never = code;
+      throw new Error(`Unclassified Source window refusal: ${String(unhandled)}`);
+    }
+  }
+}
+
 export type OpenSourceWindowResult =
   | { ok: true; window: SourceWindow }
   | { ok: false; code: SourceWindowErrorCode; message: string };
@@ -165,7 +164,7 @@ export type ReadCappedSourceFileResult =
   | { ok: true; file: CappedSourceFile }
   | { ok: false; code: SourceWindowErrorCode; message: string };
 
-export type ReadCappedSourceFileOptions = {
+type ReadCappedSourceFileOptions = {
   /** The WikiTarget's source root — the containment boundary. */
   cwd: string;
   /**
@@ -177,9 +176,9 @@ export type ReadCappedSourceFileOptions = {
   realRoot?: string;
 };
 
-export type SourceScanMatch = { line: number; text: string };
+type SourceScanMatch = { line: number; text: string };
 
-export type SourceScanOptions = ReadCappedSourceFileOptions & {
+type SourceScanOptions = ReadCappedSourceFileOptions & {
   /** Literal query. Newline-containing queries never match a line. */
   query: string;
   caseSensitive?: boolean;
@@ -187,7 +186,7 @@ export type SourceScanOptions = ReadCappedSourceFileOptions & {
   maxMatches: number;
 };
 
-export type SourceScanResult =
+type SourceScanResult =
   | { ok: true; matches: SourceScanMatch[]; found: number }
   | { ok: false; code: SourceWindowErrorCode; message: string };
 
@@ -292,7 +291,7 @@ export async function readCappedSourceFile(
   return { ok: true, file: { ext: resolved.ext, raw, lines, byteCapped } };
 }
 
-export type ReadSourceTextResult =
+type ReadSourceTextResult =
   | { ok: true; text: string }
   /** Larger than `maxBytes`, so never loaded: stream it with {@link scanSourceFile}. */
   | { ok: true; text: null; bytes: number }
@@ -433,7 +432,7 @@ export async function openSourceWindow(
   return {
     ok: true,
     window: {
-      path: req.path.replace(/\\/g, "/"),
+      path: toPosixPath(req.path),
       ext,
       symbol: req.symbol ?? null,
       symbolLine,

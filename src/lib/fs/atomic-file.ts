@@ -6,8 +6,15 @@ import {
   writeFile as writeTextFile,
 } from "node:fs/promises";
 
-export type AtomicReplaceOps = {
-  writeFile(path: string, contents: string, encoding: "utf8"): Promise<unknown>;
+/**
+ * How the staging file is created: exclusively (`wx`, so a staging name can
+ * never be an existing file, link included), and with `mode` from the start
+ * when given, so restricted bytes are never staged readable even briefly.
+ */
+type StagingWrite = { encoding: "utf8"; flag: "wx"; mode?: number };
+
+type AtomicReplaceOps = {
+  writeFile(path: string, contents: string, options: StagingWrite): Promise<unknown>;
   /** Flush a staged file's bytes to stable storage. See {@link atomicReplace}. */
   sync(path: string): Promise<unknown>;
   rename(from: string, to: string): Promise<unknown>;
@@ -76,15 +83,24 @@ async function renameWithRetry(
  * We deliberately do not fsync the containing directory afterwards — that only
  * governs whether the rename itself survives, and losing the rename leaves the
  * previous good file in place, which is the safe outcome.
+ *
+ * `mode` is the published file's permission bits: the rename moves the staged
+ * inode into place, so the file keeps the mode it was staged with whatever the
+ * old file had (Windows ignores it).
  */
 export async function atomicReplace(
   path: string,
   contents: string,
-  ops: AtomicReplaceOps = defaultOps,
+  options: { mode?: number; ops?: AtomicReplaceOps } = {},
 ): Promise<void> {
+  const ops = options.ops ?? defaultOps;
   const tmp = `${path}.${ops.randomId()}.tmp`;
   try {
-    await ops.writeFile(tmp, contents, "utf8");
+    await ops.writeFile(tmp, contents, {
+      encoding: "utf8",
+      flag: "wx",
+      ...(options.mode === undefined ? {} : { mode: options.mode }),
+    });
     await ops.sync(tmp);
     await renameWithRetry(tmp, path, ops.rename);
   } finally {

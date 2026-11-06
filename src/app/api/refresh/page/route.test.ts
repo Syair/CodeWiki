@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RefreshPageOptions } from "@/lib/wiki/page-refresh";
+import type { RefreshPageOptions } from "@/lib/wiki/refresh/page-refresh";
 
 const mocks = vi.hoisted(() => ({
   agent: { id: "claude", invoke: () => undefined },
@@ -8,14 +8,17 @@ const mocks = vi.hoisted(() => ({
   refreshPage: vi.fn(),
 }));
 
-// The real handle/parseJson, so a refused body reaches the client as the
+// The real handle/parseBody, so a refused body reaches the client as the
 // route's own status; only the Agent and project lookups are stubbed.
-vi.mock("@/app/api/http", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/app/api/http")>()),
-  requireAgent: mocks.requireAgent,
+vi.mock("@/lib/wiki/operations/project-agent", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/operations/project-agent")>()),
+  requireProjectAgent: mocks.requireAgent,
+}));
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireProjectTarget: mocks.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/page-refresh", () => ({ refreshPage: mocks.refreshPage }));
+vi.mock("@/lib/wiki/refresh/page-refresh", () => ({ refreshPage: mocks.refreshPage }));
 
 const { POST } = await import("./route");
 

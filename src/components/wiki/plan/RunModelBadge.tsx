@@ -1,7 +1,7 @@
 "use client";
 
-import type { OutlineStateSnapshot } from "./types";
 import { AgentModelBadge } from "../agent-model-control";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 /**
  * Names the coding Agent + model driving the current planning/generation run.
@@ -14,12 +14,5 @@ export function RunModelBadge({
   runAgent: OutlineStateSnapshot["runAgent"];
 }) {
   if (!runAgent) return null;
-  return (
-    <AgentModelBadge
-      agentId={runAgent.id}
-      model={runAgent.model}
-      effort={runAgent.effort}
-      prefix="Run"
-    />
-  );
+  return <AgentModelBadge selection={runAgent} prefix="Run" />;
 }

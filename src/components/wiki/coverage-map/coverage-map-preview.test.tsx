@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type {
   CoverageMapNode,
   CoverageMapView,
-} from "@/lib/wiki/coverage-map";
+} from "@/lib/wiki/coverage/coverage-map";
 import { CoverageMapPreview } from "./coverage-map-preview";
 
 function node(over: Partial<CoverageMapNode> & { id: string }): CoverageMapNode {
@@ -127,26 +127,66 @@ describe("CoverageMapPreview node focus", () => {
 describe("CoverageMapPreview snapshot handoff", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("forwards the current token and adopts a replacement returned by the server", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ ...VIEW, snapshotToken: "snapshot-new" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
+  /** Every level request answers the same level under a replacement token. */
+  function stubReplacingServer() {
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () =>
+        new Response(JSON.stringify({ ...VIEW, snapshotToken: "snapshot-new" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
     );
     vi.stubGlobal("fetch", fetchMock);
+    return { fetchMock, url: (call: number) => String(fetchMock.mock.calls[call]?.[0]) };
+  }
+
+  it("forwards the current token and adopts a replacement returned by the server", async () => {
+    const { fetchMock, url } = stubReplacingServer();
     render(<CoverageMapPreview initialView={VIEW} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Wiki domain/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("snapshot=snapshot-old");
+    expect(url(0)).toContain("snapshot=snapshot-old");
 
     // Opening the same node again uses the replacement token returned by the
     // first response, proving expiry recovery can continue the session.
-    await waitFor(() => expect(screen.getByRole("button", { name: /Wiki domain/ })).toBeTruthy());
-    await new Promise((resolve) => setTimeout(resolve, 320));
+    // Wait for the first level to land (it adds a step back) and the busy
+    // overlay to clear, rather than for a guessed duration: a click while a
+    // level is still opening is ignored.
+    await screen.findByRole("button", { name: "Back one map level" });
+    await waitFor(() => expect(screen.queryByText(/calculating the next bounded level/)).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /Wiki domain/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(String(fetchMock.mock.calls[1]?.[0])).toContain("snapshot=snapshot-new");
+    expect(url(1)).toContain("snapshot=snapshot-new");
+  });
+
+  it("never shows a level as ready before it is installed", async () => {
+    // The busy overlay is what tells a reader the map is still opening, and
+    // the click guard reads the same flag. Cleared in a commit of its own,
+    // ahead of the transition that installs the level, it left a frame where
+    // the map looked ready while it still held the previous level and its
+    // expired token: a click there reopened the old level with that token.
+    // Every DOM commit is recorded as it lands, so the frame cannot slip
+    // between two polls.
+    stubReplacingServer();
+    const { container } = render(<CoverageMapPreview initialView={VIEW} />);
+    const frames: { opening: boolean; installed: boolean }[] = [];
+    const observer = new MutationObserver(() =>
+      frames.push({
+        opening: (container.textContent ?? "").includes("calculating the next bounded level"),
+        installed: container.querySelector("[aria-label='Back one map level']") !== null,
+      }),
+    );
+    observer.observe(container, { childList: true, subtree: true, characterData: true });
+
+    fireEvent.click(screen.getByRole("button", { name: /Wiki domain/ }));
+    await screen.findByRole("button", { name: "Back one map level" });
+    await waitFor(() => expect(screen.queryByText(/calculating the next bounded level/)).toBeNull());
+    observer.disconnect();
+
+    const opened = frames.findIndex((frame) => frame.opening);
+    expect(opened).toBeGreaterThanOrEqual(0);
+    const firstReady = frames.slice(opened).find((frame) => !frame.opening);
+    expect(firstReady).toEqual({ opening: false, installed: true });
   });
 });

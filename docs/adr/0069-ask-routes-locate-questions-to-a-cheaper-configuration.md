@@ -73,7 +73,7 @@ The study is in `bench/experiments/cod-208-routing.md`: 15 annotated questions (
 - across all 15 questions, the routed run's success may fall no more than 5 points below always-fallback;
 - on routed turns, unverified quotes may be no more frequent than the fallback's on the same questions.
 
-`scripts/analyze-routing.mjs --compare` checks both and prints PASS or FAIL with the numbers.
+`pnpm bench:analyze-routing --compare` (`scripts/analyze-routing.ts`) checks both and prints PASS or FAIL with the numbers.
 
 **The routed policy against always-fallback, 5 trials each:**
 

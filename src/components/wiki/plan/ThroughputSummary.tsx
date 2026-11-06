@@ -4,7 +4,7 @@ import { Activity, AlertTriangle } from "lucide-react";
 import type {
   PlanningRunSummary,
   PlanningStageCost,
-} from "@/lib/wiki/planning-throughput";
+} from "@/lib/wiki/planning/planning-throughput";
 
 function duration(ms: number): string {
   if (ms < 1_000) return `${ms}ms`;
@@ -130,10 +130,9 @@ function runAgentLabel(agent: PlanningRunSummary["agent"]): string {
 }
 
 /**
- * The project's previous runs (COD-95 history), which until now was written and
- * never shown. Four facts each — how it ended, how many Pages landed, how long
- * it took, what drove it — which is what makes the headline run above legible
- * as fast or slow *for this wiki*.
+ * The project's previous runs (COD-95 history). Four facts each — how it
+ * ended, how many Pages landed, how long it took, what drove it — which is
+ * what makes the headline run above legible as fast or slow *for this wiki*.
  */
 function RecentRuns({ history }: { history: readonly PlanningRunSummary[] }) {
   if (history.length === 0) return null;

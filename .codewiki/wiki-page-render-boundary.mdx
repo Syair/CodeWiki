@@ -23,7 +23,7 @@ references:
     body_hash: 9df086d5bfb92a89
     signature_hash: d837b90f78ffd769
   - kind: symbol
-    path: src/lib/wiki/validate.ts
+    path: src/lib/wiki/page/validate.ts
     symbol: validateComponents
     body_hash: 03072782c8bba41a
     signature_hash: 660a61ed033b6f8b
@@ -61,7 +61,7 @@ parent: 01M35YPN559R939DRW2S1JNKPK
 `WikiPage` runs two pre-render gates: `checkPageFormat` validates the source's component vocabulary and Mermaid grammar, and `compilePageCached` compiles the source. If either fails, it returns `MalformedPageView` instead of attempting to render the page.
 
 <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" />
-<Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" />
+<Citation path="src/lib/wiki/page/validate.ts" symbol="validateComponents" />
 <Citation path="src/components/wiki/malformed-page.tsx" symbol="MalformedPageView" />
 
 Those gates do not validate every runtime component prop. For example, an allowed MDX component can receive an off-vocabulary value that compiles successfully but throws when React draws it. That is the gap this boundary contains.

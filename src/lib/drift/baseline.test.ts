@@ -5,8 +5,8 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
-import { openEvidencePlacement } from "@/lib/wiki/evidence-placement";
-import type { Placement } from "@/lib/wiki/placement-summary";
+import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import type { Placement } from "@/lib/wiki/placement/placement-summary";
 import { checkPageDrift } from "./check";
 import {
   baselineChangedSet,
@@ -15,8 +15,8 @@ import {
   pageEvidenceValues,
   referenceEvidenceValues,
 } from "./baseline";
-import { contentHash } from "./hash";
-import { resolveSymbol } from "./symbol-index";
+import { contentHash } from "@/lib/code/hash";
+import { resolveSymbol } from "@/lib/code/symbol-index";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);

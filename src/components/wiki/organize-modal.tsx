@@ -10,9 +10,9 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { PageSummary } from "@/lib/wiki/read";
-import { applyConsolidationOps } from "@/lib/wiki/consolidate-client";
-import { pageFileLabel } from "@/lib/wiki/page-location";
+import type { PageSummary } from "@/lib/wiki/store/read";
+import { applyConsolidationOps } from "@/lib/wiki/consolidation/consolidate-client";
+import { pageFileLabel } from "@/lib/wiki/store/page-location";
 import { useDialogPanel } from "./modal-shell";
 
 /**

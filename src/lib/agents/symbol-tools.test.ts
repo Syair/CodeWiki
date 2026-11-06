@@ -3,16 +3,15 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MAX_CITED_FILE_BYTES } from "@/lib/drift/read-source";
+import { MAX_CITED_FILE_BYTES } from "@/lib/code/read-source";
 import { createFakeGit } from "@/test/fake-git";
-import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
 import { scratchDir } from "@/test/scratch-dir";
 
 import {
   createRepositoryToolExecutor,
   observeRepositoryToolCall,
-  repositoryToolsFor,
+  repositoryToolSet,
 } from "./repository-tools";
 import {
   findReferences,
@@ -30,8 +29,8 @@ import {
 // load. A sentinel stands in for it, so the test does not hang on the stack
 // size of the machine running it.
 const { UNANALYZABLE } = vi.hoisted(() => ({ UNANALYZABLE: "/* codewiki-test: unanalyzable */" }));
-vi.mock("@/lib/drift/symbol-index", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/drift/symbol-index")>();
+vi.mock("@/lib/code/symbol-index", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/code/symbol-index")>();
   const guard = (source: string) => {
     if (source.includes(UNANALYZABLE)) throw new RangeError("Maximum call stack size exceeded");
   };
@@ -117,7 +116,8 @@ describe("symbol-aware repository tools (COD-211)", () => {
   });
 
   it("declares the symbol tools only in the symbols set", () => {
-    const names = (set: "baseline" | "symbols") => repositoryToolsFor(set).map((t) => t.function.name);
+    const names = (set: "baseline" | "symbols") =>
+      repositoryToolSet(set).definitions.map((t) => t.function.name);
     expect(names("baseline")).toEqual(["list_files", "search_text", "read_file"]);
     expect(names("symbols")).toEqual([
       "list_files",
@@ -464,11 +464,11 @@ describe("symbol tool scan bounds (COD-211)", () => {
     for (let i = 0; i < 450; i++) sources[`.codewiki/page-${pad(i)}.mdx`] = "Mentions DEFAULT_LIMIT.\n";
     const { ctx } = context(sources);
 
-    const found = (await findSymbol(ctx, { symbol: "DEFAULT_LIMIT" }, normalizeRepositoryPath)) as Record<string, unknown>;
+    const found = (await findSymbol(ctx, { symbol: "DEFAULT_LIMIT" })) as Record<string, unknown>;
     expect(found).toMatchObject({ ok: true, total: 1, scanComplete: true, filesScanned: 451 });
     expect(found.symbols).toEqual([expect.objectContaining({ id: "src/lib/limits.ts#DEFAULT_LIMIT" })]);
 
-    const refs = (await findReferences(ctx, { symbol: "DEFAULT_LIMIT", limit: 5 }, normalizeRepositoryPath)) as {
+    const refs = (await findReferences(ctx, { symbol: "DEFAULT_LIMIT", limit: 5 })) as {
       references: { path: string; kind: string }[];
       total: number;
     };
@@ -481,11 +481,11 @@ describe("symbol tool scan bounds (COD-211)", () => {
     for (let i = 0; i <= MAX_SYMBOL_READ_FILES; i++) sources[`src/f${pad(i)}.ts`] = "export const other = 1;\n";
     const { ctx, reads } = context(sources);
 
-    const found = await findSymbol(ctx, { symbol: "login" }, normalizeRepositoryPath);
+    const found = await findSymbol(ctx, { symbol: "login" });
     expect(found).toEqual({ ok: false, error: SYMBOL_ERRORS.incomplete, scanComplete: false });
     expect(reads).toHaveLength(MAX_SYMBOL_READ_FILES);
 
-    const refs = await findReferences(ctx, { symbol: "login" }, normalizeRepositoryPath);
+    const refs = await findReferences(ctx, { symbol: "login" });
     expect(refs).toEqual({ ok: false, error: SYMBOL_ERRORS.incomplete, scanComplete: false });
   });
 
@@ -498,11 +498,11 @@ describe("symbol tool scan bounds (COD-211)", () => {
     const { ctx } = context(sources);
 
     // One mention past the parse budget: find_symbol cannot say it is absent.
-    const found = await findSymbol(ctx, { symbol: "login" }, normalizeRepositoryPath);
+    const found = await findSymbol(ctx, { symbol: "login" });
     expect(found).toEqual({ ok: false, error: SYMBOL_ERRORS.incomplete, scanComplete: false });
 
     // find_references answers that file by line instead, so it stays complete.
-    const refs = await findReferences(ctx, { symbol: "login" }, normalizeRepositoryPath);
+    const refs = await findReferences(ctx, { symbol: "login" });
     expect(refs).toMatchObject({
       ok: true,
       total: 1,
@@ -512,7 +512,7 @@ describe("symbol tool scan bounds (COD-211)", () => {
 
     // Exactly at the budget, every mention is parsed and the absence is established.
     delete sources[`src/b${pad(MAX_SYMBOL_PARSE_FILES)}.ts`];
-    const atBudget = await findSymbol(context(sources).ctx, { symbol: "login" }, normalizeRepositoryPath);
+    const atBudget = await findSymbol(context(sources).ctx, { symbol: "login" });
     expect(atBudget).toEqual({ ok: false, error: SYMBOL_ERRORS.notFound, scanComplete: true });
   });
 
@@ -527,7 +527,7 @@ describe("symbol tool scan bounds (COD-211)", () => {
     };
     const { ctx, reads, streams } = context(sources);
 
-    const found = (await findSymbol(ctx, { symbol: "DEFAULT_LIMIT" }, normalizeRepositoryPath)) as Record<string, unknown>;
+    const found = (await findSymbol(ctx, { symbol: "DEFAULT_LIMIT" })) as Record<string, unknown>;
     expect(found.symbols).toEqual([expect.objectContaining({ id: "src/lib/limits.ts#DEFAULT_LIMIT" })]);
     expect(found.lexicalMatches).toEqual([{ path: "data/huge.json", line: 3, text: '"DEFAULT_LIMIT": 5,' }]);
     // The generated file was never analyzed, so the answer cannot be the whole story.
@@ -539,7 +539,7 @@ describe("symbol tool scan bounds (COD-211)", () => {
     expect(reads.filter((path) => path === "src/lib/limits.ts")).toHaveLength(2);
 
     // find_references answers both large files by line, so it stays complete.
-    const refs = (await findReferences(ctx, { symbol: "DEFAULT_LIMIT" }, normalizeRepositoryPath)) as Record<string, unknown>;
+    const refs = (await findReferences(ctx, { symbol: "DEFAULT_LIMIT" })) as Record<string, unknown>;
     expect(refs).toMatchObject({ ok: true, scanComplete: true, truncated: false, total: 3 });
     expect(refs.references).toEqual([
       expect.objectContaining({ path: "src/generated.ts", line: 1, support: "lexical" }),
@@ -558,7 +558,7 @@ describe("symbol tool scan bounds (COD-211)", () => {
     };
     for (const tool of [findSymbol, findReferences]) {
       reads = 0;
-      expect(await tool(vanishing, { symbol: "login" }, normalizeRepositoryPath)).toEqual({
+      expect(await tool(vanishing, { symbol: "login" })).toEqual({
         ok: false,
         error: SYMBOL_ERRORS.incomplete,
         scanComplete: false,
@@ -571,13 +571,13 @@ describe("symbol tool scan bounds (COD-211)", () => {
     const filler = "0123456789\n".repeat(Math.ceil(MAX_CITED_FILE_BYTES / 11) + 1);
     const { ctx } = context({ "data/min.json": `${long}\n${filler}` });
 
-    const refs = (await findReferences(ctx, { symbol: "DEFAULT_LIMIT" }, normalizeRepositoryPath)) as Record<string, unknown>;
+    const refs = (await findReferences(ctx, { symbol: "DEFAULT_LIMIT" })) as Record<string, unknown>;
     expect(refs).toMatchObject({ ok: true, total: 1, references: [{ path: "data/min.json", line: 1, support: "lexical" }] });
   });
 
   it("says when one file's lines were cut, and never calls an unexamined remainder an absence", async () => {
     const many = Array.from({ length: MAX_REFERENCE_RESULTS + 20 }, () => "login();").join("\n");
-    const refs = (await findReferences(context({ "lib/many.rb": many }).ctx, { symbol: "login", limit: 5 }, normalizeRepositoryPath)) as Record<string, unknown>;
+    const refs = (await findReferences(context({ "lib/many.rb": many }).ctx, { symbol: "login", limit: 5 })) as Record<string, unknown>;
     expect(refs).toMatchObject({ ok: true, total: MAX_REFERENCE_RESULTS + 1, truncated: true });
 
     // Every line a stream kept names only a longer word; the word itself
@@ -585,7 +585,7 @@ describe("symbol tool scan bounds (COD-211)", () => {
     const filler = "0123456789\n".repeat(Math.ceil(MAX_CITED_FILE_BYTES / 11) + 1);
     const longer = Array.from({ length: MAX_REFERENCE_RESULTS + 5 }, () => '"loginHint": 1,').join("\n");
     const { ctx } = context({ "data/big.json": `${longer}\n"login": 1\n${filler}` });
-    const hidden = await findReferences(ctx, { symbol: "login" }, normalizeRepositoryPath);
+    const hidden = await findReferences(ctx, { symbol: "login" });
     expect(hidden).toEqual({ ok: false, error: SYMBOL_ERRORS.incomplete, scanComplete: false });
   });
 });

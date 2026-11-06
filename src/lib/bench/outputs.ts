@@ -15,10 +15,10 @@
  * make it, and that is a legitimate zero rather than a missing sample.
  */
 
-import type { AskResult } from "@/lib/wiki/ask";
-import type { GenerateExecutionResult } from "@/lib/wiki/generate-page";
-import type { RefreshPageResult } from "@/lib/wiki/page-refresh";
-import type { Reference } from "@/lib/wiki/schema";
+import type { AskResult } from "@/lib/wiki/ask/ask";
+import type { GenerateExecutionResult } from "@/lib/wiki/generation/generate-page";
+import type { RefreshPageResult } from "@/lib/wiki/refresh/page-refresh";
+import type { Reference } from "@/lib/wiki/page/schema";
 
 import type { DiffOutput, FlowOutput, GoldSymbolRef, QaOutput } from "./types";
 

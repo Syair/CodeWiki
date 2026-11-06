@@ -29,12 +29,12 @@ import { promisify } from "node:util";
 
 import { createRepositoryToolExecutor } from "@/lib/agents/repository-tools";
 import { acquireAnchor, type Anchor } from "@/lib/bench/anchor";
-import { changedFiles, gatherImpactInput } from "@/lib/drift/impact-io";
-import { indexSymbols } from "@/lib/drift/symbol-index";
-import { langForPath } from "@/lib/drift/treesitter";
-import { deriveReferences } from "@/lib/wiki/citation-references";
-import { roleOf, type Reference } from "@/lib/wiki/schema";
-import { loadWikiPages } from "@/lib/wiki/wiki-pages";
+import { changedFiles, gatherImpactInput } from "@/lib/wiki/freshness/impact-io";
+import { indexSymbols } from "@/lib/code/symbol-index";
+import { langForPath } from "@/lib/code/treesitter";
+import { deriveReferences } from "@/lib/wiki/page/citation-references";
+import { roleOf, type Reference } from "@/lib/wiki/page/schema";
+import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
 
 const execFile = promisify(execFileCb);
 const HERE = join("bench", "experiments", "review-v1");

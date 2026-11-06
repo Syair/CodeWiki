@@ -1,49 +1,12 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { basename, dirname, join, parse, sep } from "node:path";
-import { samePath } from "./registry";
-import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
+import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { dirname, join, parse, sep } from "node:path";
 import { scratchDir } from "@/test/scratch-dir";
-import {
-  acquireExpandLock,
-  releaseExpandLock,
-  withExpandLock,
-} from "../wiki/expand-lock";
 
 /**
- * `samePath` backs the ADR-0023 collision guard and migrate no-op check. These
- * exercise only the pure comparison helper — they never load or write the
- * registry, so the real `~/.codewiki/config.json` is untouched.
- */
-describe("samePath (ADR-0023 wiki-dir comparison)", () => {
-  it("treats an identical path as the same directory", () => {
-    expect(samePath("/home/u/wiki", "/home/u/wiki")).toBe(true);
-  });
-
-  it("treats distinct directories as different", () => {
-    expect(samePath("/home/u/wiki", "/home/u/other")).toBe(false);
-  });
-
-  it("normalizes `.` and `..` before comparing", () => {
-    expect(samePath("/home/u/x/../wiki", "/home/u/wiki")).toBe(true);
-    expect(samePath("/home/u/./wiki", join("/home/u", "wiki"))).toBe(true);
-  });
-
-  it("folds case to match the host filesystem's case sensitivity", () => {
-    // Case-insensitive on Windows + default macOS, case-sensitive on Linux.
-    // Asserting the platform contract catches a regression to a raw
-    // case-sensitive `===` (which would miss a real collision on Win/macOS).
-    const caseInsensitive =
-      process.platform === "win32" || process.platform === "darwin";
-    expect(samePath("/Home/U/Wiki", "/home/u/wiki")).toBe(caseInsensitive);
-  });
-});
-
-/**
- * The stateful half. `CONFIG_DIR` is derived from `homedir()` at module load,
- * so each case points `HOME`/`USERPROFILE` at a throwaway directory and
- * re-imports the module — the user's real `~/.codewiki/config.json` is never
- * read or written. `home` and `workspace` are deliberately *siblings*, so a
+ * The stateful half. The registry resolves `~/.codewiki` per call, so each
+ * case points `HOME`/`USERPROFILE` at a throwaway directory — the user's real
+ * `~/.codewiki/config.json` is never read or written. `home` and `workspace` are deliberately *siblings*, so a
  * guard about the project root can't be satisfied by the home-dir guard.
  */
 describe("registry file handling", () => {
@@ -72,21 +35,10 @@ describe("registry file handling", () => {
     process.env.HOME = home;
     process.env.USERPROFILE = home;
     process.env.CODEWIKI_TARGET = target;
-    vi.resetModules();
     return import("./registry");
   }
 
   const configPath = (): string => join(home, ".codewiki", "config.json");
-
-  /** A minimal, valid personal Planning decision keyed on `key`. */
-  const decision = (key: string): PlanningDecision => ({
-    key,
-    title: key,
-    type: "flow",
-    reason: "defer",
-    evidenceHash: "hash-" + key,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  });
 
   it("recovers from an unparseable registry instead of failing every request", async () => {
     // `loadRegistry` gates every render and every route, so a corrupt file must
@@ -108,20 +60,21 @@ describe("registry file handling", () => {
   });
 
   it("composes concurrent mutations instead of silently dropping one", async () => {
-    // Two Planning decisions land as two overlapping POSTs. Read-modify-write
-    // without a critical section means both read the same snapshot and the
-    // second write discards the first decision.
+    // Two projects added from two tabs land as two overlapping POSTs.
+    // Read-modify-write without a critical section means both read the same
+    // snapshot and the second write discards the first project.
     const registry = await freshRegistry(projectDir);
     await registry.loadRegistry();
+    const a = join(workspace, "a");
+    const b = join(workspace, "b");
+    await mkdir(a, { recursive: true });
+    await mkdir(b, { recursive: true });
 
-    await Promise.all([
-      registry.savePlanningDecision(projectDir, decision("page-a")),
-      registry.savePlanningDecision(projectDir, decision("page-b")),
-    ]);
+    await Promise.all([registry.addProject({ path: a }), registry.addProject({ path: b })]);
 
-    expect(
-      (await registry.getPlanningDecisions(projectDir)).map((d) => d.key).sort(),
-    ).toEqual(["page-a", "page-b"]);
+    expect((await registry.loadRegistry()).projects.map((p) => p.path).sort()).toEqual(
+      [a, b, projectDir].sort(),
+    );
   });
 
   it("refuses an output path CodeWiki could not own outright", async () => {
@@ -146,311 +99,19 @@ describe("registry file handling", () => {
     expect((await registry.setOutputPath(projectDir, ok)).outputPath).toBe(ok);
   });
 
-  it("refuses to migrate a directory that does not hold a wiki", async () => {
-    // `setOutputPath` is a records-only repoint with no ownership check, so a
-    // mis-picked source tree can become the "wiki dir". Migrate moves the whole
-    // directory, so it has to establish ownership from the contents first.
+  it("classifies each refusal as the caller's, so a transport can tell it from a fault", async () => {
     const registry = await freshRegistry(projectDir);
     await registry.loadRegistry();
-    const srcTree = join(workspace, "src-tree");
-    await mkdir(srcTree, { recursive: true });
-    await writeFile(join(srcTree, "package.json"), "{}", "utf8");
-    await writeFile(join(srcTree, "index.ts"), "export {};", "utf8");
-    await registry.setOutputPath(projectDir, srcTree);
 
-    await expect(
-      registry.migrateOutput(projectDir, join(workspace, "moved")),
-    ).rejects.toThrow(/does not hold a CodeWiki wiki/);
-
-    expect((await readdir(srcTree)).sort()).toEqual(["index.ts", "package.json"]);
-    await expect(stat(join(workspace, "moved"))).rejects.toMatchObject({
-      code: "ENOENT",
+    await expect(registry.setOutputPath(projectDir, "relative/wiki")).rejects.toMatchObject({
+      outcome: "bad-request",
     });
-  });
-
-  it("still migrates a directory that does hold a wiki", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    await writeFile(join(wiki, "auth-flow.mdx"), "# Auth flow\n", "utf8");
-
-    const dest = join(workspace, "wikis", "repo");
-    expect((await registry.migrateOutput(projectDir, dest)).outputPath).toBe(dest);
-
-    expect((await readdir(dest)).sort()).toEqual(["auth-flow.mdx", "index.json"]);
-    await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
-  it("allows an existing empty destination without merging into it", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "empty-destination");
-    await mkdir(dest, { recursive: true });
-
-    await expect(registry.migrateOutput(projectDir, dest)).resolves.toMatchObject({
-      outputPath: dest,
+    await expect(registry.setCurrentProject(join(workspace, "elsewhere"))).rejects.toMatchObject({
+      outcome: "not-found",
     });
-    expect(await stat(dest)).toBeTruthy();
-    await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
-  it("rolls a same-filesystem move back when registry persistence fails", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "rollback");
-
-    await expect(
-      registry.migrateOutput(projectDir, dest, {
-        writeRegistry: async () => {
-          throw new Error("registry unavailable");
-        },
-      }),
-    ).rejects.toThrow("registry unavailable");
-
-    expect(await stat(wiki)).toBeTruthy();
-    await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
-    expect((await registry.loadRegistry()).projects[0].outputPath).toBeUndefined();
-  });
-
-  it("keeps source until registry commit on EXDEV and removes it after success", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "exdev");
-    let firstRename = true;
-
-    const result = await registry.migrateOutput(projectDir, dest, {
-      fs: {
-        rename: async (from, to) => {
-          if (firstRename && from === wiki && to === dest) {
-            firstRename = false;
-            const error = new Error("cross device") as NodeJS.ErrnoException;
-            error.code = "EXDEV";
-            throw error;
-          }
-          return rename(from, to);
-        },
-      },
+    await expect(registry.addProject({ path: join(workspace, "missing") })).rejects.toMatchObject({
+      outcome: "bad-request",
     });
-
-    expect(result.outputPath).toBe(dest);
-    await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await stat(dest)).toBeTruthy();
-    expect((await registry.loadRegistry()).projects[0].outputPath).toBe(dest);
-  });
-
-  it("removes an EXDEV destination and restores the registry when commit fails", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "exdev-fail");
-    let firstRename = true;
-
-    await expect(
-      registry.migrateOutput(projectDir, dest, {
-        fs: {
-          rename: async (from, to) => {
-            if (firstRename && from === wiki && to === dest) {
-              firstRename = false;
-              const error = new Error("cross device") as NodeJS.ErrnoException;
-              error.code = "EXDEV";
-              throw error;
-            }
-            return rename(from, to);
-          },
-        },
-        writeRegistry: async () => {
-          throw new Error("registry unavailable");
-        },
-      }),
-    ).rejects.toThrow("registry unavailable");
-
-    expect(await stat(wiki)).toBeTruthy();
-    await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
-    expect((await registry.loadRegistry()).projects[0].outputPath).toBeUndefined();
-  });
-
-  it("keeps the destination authoritative when EXDEV tombstone cleanup fails", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "exdev-cleanup-fail");
-    let firstRename = true;
-
-    await expect(
-      registry.migrateOutput(projectDir, dest, {
-        fs: {
-          rename: async (from, to) => {
-            if (firstRename && from === wiki && to === dest) {
-              firstRename = false;
-              const error = new Error("cross device") as NodeJS.ErrnoException;
-              error.code = "EXDEV";
-              throw error;
-            }
-            return rename(from, to);
-          },
-          rm: async (path, options) => {
-            // `join`, not a literal "/": the tombstone sits beside the wiki dir
-            // and on Windows that path is separated by backslashes, so a
-            // hardcoded slash never matches and this fake silently stops
-            // simulating the failure it exists to simulate.
-            const tombstonePrefix = join(dirname(wiki), `.${basename(wiki)}.migration-`);
-            if (String(path).startsWith(tombstonePrefix)) {
-              throw new Error("tombstone busy");
-            }
-            return rm(path, options);
-          },
-        },
-      }),
-    ).resolves.toMatchObject({ outputPath: dest });
-
-    await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await stat(dest)).toBeTruthy();
-    expect((await registry.loadRegistry()).projects[0].outputPath).toBe(dest);
-    const siblings = await readdir(dirname(wiki));
-    expect(siblings.some((name) => name.startsWith(`.${basename(wiki)}.migration-`))).toBe(
-      true,
-    );
-  });
-
-  it("blocks a normal migration behind an active generation lease", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "generation-barrier");
-
-    const held = await withExpandLock(wiki, async () => {
-      await expect(
-        registry.migrateOutput(projectDir, dest, { lockWaitMs: 40 }),
-      ).rejects.toThrow(/generation is in progress/);
-      await expect(stat(wiki)).resolves.toBeTruthy();
-      await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
-      return true;
-    }, { waitMs: 100 });
-    expect(held).toEqual({ ok: true, value: true });
-  });
-
-  it("blocks an EXDEV migration behind an active generation lease", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "generation-barrier-exdev");
-    let attempted = false;
-
-    const held = await withExpandLock(wiki, async () => {
-      await expect(
-        registry.migrateOutput(projectDir, dest, {
-          lockWaitMs: 40,
-          fs: {
-            rename: async () => {
-              attempted = true;
-              throw Object.assign(new Error("cross device"), { code: "EXDEV" });
-            },
-          },
-        }),
-      ).rejects.toThrow(/generation is in progress/);
-      return true;
-    }, { waitMs: 100 });
-
-    expect(held).toEqual({ ok: true, value: true });
-    expect(attempted).toBe(false);
-    await expect(stat(wiki)).resolves.toBeTruthy();
-    await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
-  it("holds the source lease through a normal rename and registry commit", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "migration-first");
-    let entered!: () => void;
-    const enteredRename = new Promise<void>((resolveEntered) => {
-      entered = resolveEntered;
-    });
-    let release!: () => void;
-    const releaseRename = new Promise<void>((resolveRelease) => {
-      release = resolveRelease;
-    });
-
-    const migration = registry.migrateOutput(projectDir, dest, {
-      fs: {
-        rename: async (from, to) => {
-          if (from === wiki && to === dest) {
-            entered();
-            await releaseRename;
-          }
-          return rename(from, to);
-        },
-      },
-    });
-    await enteredRename;
-    const contender = await acquireExpandLock(wiki);
-    expect(contender).toBeNull();
-    release();
-    await expect(migration).resolves.toMatchObject({ outputPath: dest });
-    expect(await acquireExpandLock(dest)).not.toBeNull();
-    await releaseExpandLock(dest);
-  });
-
-  it("holds the source lease through EXDEV install and registry commit", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wiki = join(projectDir, ".codewiki");
-    await mkdir(wiki, { recursive: true });
-    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
-    const dest = join(workspace, "wikis", "migration-first-exdev");
-    let entered!: () => void;
-    const enteredInstall = new Promise<void>((resolveEntered) => {
-      entered = resolveEntered;
-    });
-    let release!: () => void;
-    const releaseInstall = new Promise<void>((resolveRelease) => {
-      release = resolveRelease;
-    });
-    let first = true;
-
-    const migration = registry.migrateOutput(projectDir, dest, {
-      fs: {
-        rename: async (from, to) => {
-          if (first && from === wiki && to === dest) {
-            first = false;
-            throw Object.assign(new Error("cross device"), { code: "EXDEV" });
-          }
-          if (to === dest && String(from).includes(".migration-")) {
-            entered();
-            await releaseInstall;
-          }
-          return rename(from, to);
-        },
-      },
-    });
-    await enteredInstall;
-    const contender = await acquireExpandLock(wiki);
-    expect(contender).toBeNull();
-    release();
-    await expect(migration).resolves.toMatchObject({ outputPath: dest });
-    expect(await acquireExpandLock(dest)).not.toBeNull();
-    await releaseExpandLock(dest);
   });
 
   /**
@@ -459,7 +120,7 @@ describe("registry file handling", () => {
    * separator from shell completion, a `..` from a script, a different case on
    * Windows/macOS. Under raw `===` each spelling became a *separate project*:
    * two entries for one directory, two wikis writing it, and per-user state
-   * (planning decisions, consolidation markers) split between them.
+   * keyed on the project split between them.
    */
   describe("project path identity", () => {
     /** Spellings of `projectDir` that name the same directory on any platform. */
@@ -510,7 +171,6 @@ describe("registry file handling", () => {
 
       expect(project).toMatchObject({
         path: alias,
-        displayPath: alias,
         canonicalPath: expectedCanonical,
       });
       expect((await registry.addProject({ path: physical })).path).toBe(alias);
@@ -519,7 +179,7 @@ describe("registry file handling", () => {
 
       const persisted = JSON.parse(await readFile(configPath(), "utf8"));
       expect(persisted.projects[0]).toMatchObject({
-        displayPath: alias,
+        path: alias,
         canonicalPath: expectedCanonical,
       });
     });
@@ -552,27 +212,37 @@ describe("registry file handling", () => {
       expect(loaded.currentPath).toBe(projectDir);
       expect(loaded.projects[0]).toMatchObject({
         path: projectDir,
-        displayPath: projectDir,
         canonicalPath: expectedCanonical,
       });
       expect(JSON.parse(await readFile(configPath(), "utf8")).projects[0]).toMatchObject({
-        displayPath: projectDir,
+        path: projectDir,
         canonicalPath: expectedCanonical,
       });
     });
 
-    it("reads back per-user state written under a different spelling", async () => {
+    it("folds an earlier version's displayPath copy into path and drops it", async () => {
+      await mkdir(dirname(configPath()), { recursive: true });
+      await writeFile(
+        configPath(),
+        JSON.stringify({
+          projects: [
+            {
+              path: projectDir,
+              displayPath: projectDir + sep,
+              name: "repo",
+              addedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+          currentPath: projectDir,
+        }),
+        "utf8",
+      );
+
       const registry = await freshRegistry(projectDir);
-      await registry.loadRegistry();
-
-      await registry.savePlanningDecision(projectDir + sep, decision("page-a"));
-      expect(
-        (await registry.getPlanningDecisions(projectDir)).map((d) => d.key),
-      ).toEqual(["page-a"]);
-
-      // …and a mutation under a third spelling still lands on the same entry.
-      await registry.removePlanningDecision(join(projectDir, "sub", ".."), "page-a");
-      expect(await registry.getPlanningDecisions(projectDir)).toEqual([]);
+      expect((await registry.loadRegistry()).projects[0].path).toBe(projectDir);
+      const persisted = JSON.parse(await readFile(configPath(), "utf8")).projects[0];
+      expect(persisted.path).toBe(projectDir);
+      expect(persisted).not.toHaveProperty("displayPath");
     });
 
     it("normalizes currentPath to the stored spelling", async () => {

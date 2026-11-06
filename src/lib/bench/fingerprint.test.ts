@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveEvidenceConfig } from "@/lib/evidence/pack";
+import { STRATEGY_IDENTITY } from "@/lib/evidence/retrieval";
+
 import {
   compareFingerprints,
   digestManifest,
   digestPromptTemplates,
   digestValue,
+  evidenceTreatment,
   repositoryToolsTreatment,
 } from "./fingerprint";
 import type { BenchFingerprint, BenchManifest } from "./types";
@@ -111,6 +115,26 @@ describe("digestManifest", () => {
     };
 
     expect(digestManifest(manifest)).not.toBe(digestManifest(edited));
+  });
+
+  it("leaves out a qa case's annotation, which describes the question without changing it", () => {
+    const qa: BenchManifest = {
+      ...manifest,
+      cases: [
+        {
+          id: "qa-example",
+          workflow: "qa",
+          sets: ["blessed"],
+          question: "Where?",
+          gold: { pages: { required: ["PAGE_A"], acceptable: [] } },
+        },
+      ],
+    };
+    const annotated: BenchManifest = {
+      ...qa,
+      cases: [{ ...qa.cases[0], kind: "locate", difficulty: "single-page", reason: "Only Page." } as BenchManifest["cases"][number]],
+    };
+    expect(digestManifest(annotated)).toBe(digestManifest(qa));
   });
 
   it("is stable for the same manifest", () => {
@@ -251,5 +275,13 @@ describe("repositoryToolsTreatment (COD-211)", () => {
     if (tools.ok) throw new Error("expected a refusal");
     expect(tools.message).toContain('"claude"');
     expect(tools.message).toContain("--tools symbols");
+  });
+});
+
+describe("evidenceTreatment (COD-204)", () => {
+  it("records the whole resolved selection config, with the retrieval that feeds it", () => {
+    const config = resolveEvidenceConfig({ budgetTokens: 4_000 });
+    const treatment = evidenceTreatment({ config: { budgetTokens: 4_000 }, strategy: "lexical" });
+    expect(treatment).toMatchObject({ ...config, workflows: ["qa"], retrieval: STRATEGY_IDENTITY.lexical.name });
   });
 });

@@ -4,15 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Combine, Loader2, AlertCircle, RefreshCw } from "lucide-react";
-import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
+import type { CandidateVerdict } from "@/lib/wiki/consolidation/consolidate-judge";
 import {
   applyConsolidationOps,
   judgeConsolidationProposal,
   markConsolidated,
   readConsolidation,
-  type ConsolidationApplyResult,
-} from "@/lib/wiki/consolidate-client";
+} from "@/lib/wiki/consolidation/consolidate-client";
+import type { ConsolidationApplyResult } from "@/lib/wiki/consolidation/consolidate-wire";
 import { CategorizeWikiControl } from "../categorize-wiki-control";
+import { consolidateUrl } from "@/lib/wiki/page/page-url";
 import { useAgents } from "../use-agents";
 import {
   defaultSelection,
@@ -52,7 +53,8 @@ export function StandardConsolidateView() {
   const router = useRouter();
   const [state, setState] = useState<WorkflowState>({ kind: "loading" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const { agents, agentId, model, effort } = useAgents({ profile: "maintenance" });
+  const choice = useAgents({ profile: "maintenance" });
+  const { selection } = choice;
   const [judge, setJudge] = useState<JudgeState>({ kind: "idle" });
   const judgeController = useRef<AbortController | null>(null);
   const cancelJudge = useCallback(() => {
@@ -63,7 +65,7 @@ export function StandardConsolidateView() {
 
   const load = useCallback(async () => {
     cancelJudge();
-    const result = await readConsolidation();
+    const result = await readConsolidation({ fresh: true });
     if (!result.ok) {
       setState({ kind: "error", message: result.error });
       return;
@@ -79,7 +81,7 @@ export function StandardConsolidateView() {
     const controller = new AbortController();
     judgeController.current = controller;
     setJudge({ kind: "running" });
-    const result = await judgeConsolidationProposal({ agentId, model, effort }, controller.signal);
+    const result = await judgeConsolidationProposal(selection, controller.signal);
     if (controller.signal.aborted) return;
     judgeController.current = null;
     if (!result.ok) {
@@ -93,7 +95,7 @@ export function StandardConsolidateView() {
     // A flag never removes a row — it only keeps the flagged candidate out
     // of the pre-checked set a reviewer bulk-applies.
     setSelected((s) => new Set([...s].filter((k) => verdicts.get(k)?.verdict !== "flag")));
-  }, [agentId, model, effort]);
+  }, [selection]);
 
   useEffect(() => {
     let active = true;
@@ -168,7 +170,7 @@ export function StandardConsolidateView() {
           </p>
         </div>
         <Link
-          href="/wiki/consolidate?refresh=areas"
+          href={consolidateUrl("refresh-areas")}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium shadow-sm hover:bg-muted"
         >
           <RefreshCw className="size-3.5" />
@@ -212,10 +214,7 @@ export function StandardConsolidateView() {
             <JudgeBar
               judge={judge}
               decisionReview={state.data.decisionReview}
-              agents={agents}
-              agentId={agentId}
-              model={model}
-              effort={effort}
+              choice={choice}
               onRun={() => void runJudge()}
               onCancel={cancelJudge}
             />

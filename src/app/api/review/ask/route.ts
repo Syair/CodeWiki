@@ -6,7 +6,10 @@
  */
 
 import { NextResponse } from "next/server";
-import { handle, HttpError, parseJson, requireAgent } from "@/app/api/http";
+import { z } from "zod";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { DefaultAgentSelectionFields } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 import { askAboutCandidate, REVIEW_AGENT_TIMEOUT_MS, type ReviewTurn } from "@/lib/review/explain";
 import { sessionWork } from "@/lib/review/session";
 import { requireCandidate, requireReviewSession } from "../session-http";
@@ -16,8 +19,17 @@ export const dynamic = "force-dynamic";
 
 const MAX_QUESTION_CHARS = 2_000;
 
-type Body = { session?: unknown; candidate?: unknown; question?: unknown; transcript?: unknown; agentId?: unknown; model?: unknown; effort?: unknown };
-const str = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+const BodySchema = z.object({
+  session: z.string(),
+  candidate: z.string(),
+  question: z
+    .string()
+    .transform((question) => question.trim().slice(0, MAX_QUESTION_CHARS))
+    .pipe(z.string().min(1, "Missing question")),
+  /** Read leniently by {@link parseTranscript}: a malformed turn is dropped, not refused. */
+  transcript: z.unknown().optional(),
+  ...DefaultAgentSelectionFields,
+});
 
 function parseTranscript(value: unknown): ReviewTurn[] {
   if (!Array.isArray(value)) return [];
@@ -30,16 +42,14 @@ function parseTranscript(value: unknown): ReviewTurn[] {
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<Body>(req);
-    const question = str(body.question)?.trim().slice(0, MAX_QUESTION_CHARS);
-    if (!question) throw new HttpError(400, "Missing question");
-    const session = await requireReviewSession(str(body.session) ?? null);
-    const candidate = requireCandidate(session, str(body.candidate) ?? null);
-    const agent = await requireAgent(str(body.agentId), str(body.model), str(body.effort));
+    const { session: id, candidate: candidateId, question, transcript, ...selection } = await parseBody(req, BodySchema);
+    const session = await requireReviewSession(id);
+    const candidate = requireCandidate(session, candidateId);
+    const agent = await requireProjectAgent(session.target, selection);
     const work = sessionWork(session, AbortSignal.any([req.signal, AbortSignal.timeout(REVIEW_AGENT_TIMEOUT_MS)]));
     try {
       return NextResponse.json(
-        await askAboutCandidate({ session, agent, candidate, question, transcript: parseTranscript(body.transcript), signal: work.signal }),
+        await askAboutCandidate({ session, agent, candidate, question, transcript: parseTranscript(transcript), signal: work.signal }),
       );
     } finally {
       work.done();

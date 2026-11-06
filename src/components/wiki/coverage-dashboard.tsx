@@ -1,32 +1,17 @@
 import Link from "next/link";
+import { consolidateUrl, planUrl } from "@/lib/wiki/page/page-url";
+import { pct } from "@/lib/format";
+import { TIER_STYLE } from "./vocab";
 import { Gauge, Map, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import type {
   AreaCoverage,
   CoverageGap,
   CoverageReport,
   CoverageTier,
-} from "@/lib/wiki/coverage";
+} from "@/lib/wiki/coverage/coverage";
 
 /** Gap rows shown before the rest collapse behind a <details> fold. */
 const GAPS_ABOVE_FOLD = 30;
-
-const TIER_LABEL: Record<CoverageTier, string> = {
-  documented: "Documented",
-  mapped: "Mapped",
-  unmapped: "Unmapped",
-};
-
-const TIER_CHIP: Record<CoverageTier, string> = {
-  documented:
-    "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
-  mapped: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
-  unmapped: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100",
-};
-
-function pct(part: number, total: number): string {
-  if (total === 0) return "0%";
-  return `${Math.round((part / total) * 100)}%`;
-}
 
 function TierStat({
   tier,
@@ -43,9 +28,9 @@ function TierStat({
     <div className="rounded-lg border border-border p-4" title={hint}>
       <div className="flex items-center gap-2">
         <span
-          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_CHIP[tier]}`}
+          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_STYLE[tier].chip}`}
         >
-          {TIER_LABEL[tier]}
+          {TIER_STYLE[tier].label}
         </span>
       </div>
       <p className="mt-2 text-2xl font-semibold tabular-nums">{count}</p>
@@ -76,7 +61,7 @@ function AreaRow({ area }: { area: AreaCoverage }) {
       </span>
       {area.mapped > 0 ? (
         <Link
-          href={`/wiki/plan?scope=area&slug=${encodeURIComponent(area.overview.slug)}`}
+          href={planUrl({ kind: "area", slug: area.overview.slug })}
           className="w-24 shrink-0 text-right text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300"
           title={`Plan reviewed detail pages for this Area's ${area.mapped} undocumented file${area.mapped === 1 ? "" : "s"}`}
         >
@@ -100,9 +85,9 @@ function GapRow({ gap }: { gap: CoverageGap }) {
       </span>
       <span className="min-w-0 flex-1 truncate font-mono text-xs">{gap.path}</span>
       <span
-        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_CHIP[gap.tier]}`}
+        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_STYLE[gap.tier].chip}`}
       >
-        {TIER_LABEL[gap.tier]}
+        {TIER_STYLE[gap.tier].label}
       </span>
       {gap.area ? (
         <Link
@@ -212,7 +197,7 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
                   has drifted and re-clustering is due.
                 </p>
                 <Link
-                  href="/wiki/consolidate?refresh=areas"
+                  href={consolidateUrl("refresh-areas")}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amber-400 bg-background px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-muted"
                 >
                   <RefreshCw className="size-3.5" />
@@ -241,7 +226,7 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
                 </h2>
                 {gaps.length > 0 && (
                   <Link
-                    href="/wiki/plan?scope=coverage"
+                    href={planUrl({ kind: "coverage" })}
                     className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
                     title="Plan the next batch of coverage pages — the whole gap list is considered, a diverse set of workflow slices is scouted, and you review the proposals before anything is generated"
                   >

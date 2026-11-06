@@ -8,77 +8,77 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
-    path: src/lib/wiki/repository-content.ts
+    path: src/lib/code/repository-content.ts
     symbol: repositoryContentKey
     body_hash: b56f6215a2f27f2e
     signature_hash: 0632a3b4e05d984d
   - kind: symbol
-    path: src/lib/wiki/survey-cache.ts
+    path: src/lib/wiki/planning/survey-cache.ts
     symbol: readCachedSurvey
     body_hash: cce1b010e75704ab
     signature_hash: 2d87628f03f93690
   - kind: symbol
-    path: src/lib/wiki/survey-cache.ts
+    path: src/lib/wiki/planning/survey-cache.ts
     symbol: writeSurveyCache
     body_hash: 6cde8f4d4c131c3f
     signature_hash: 698c44cb7638f3aa
   - kind: symbol
-    path: src/lib/wiki/bootstrap-cache.ts
+    path: src/lib/wiki/planning/bootstrap-cache.ts
     symbol: readCachedBootstrap
     body_hash: 4957f9ae2e450ca6
     signature_hash: 93b295b8baf2ab56
   - kind: symbol
-    path: src/lib/wiki/bootstrap-cache.ts
+    path: src/lib/wiki/planning/bootstrap-cache.ts
     symbol: writeBootstrapCache
     body_hash: 77105c133a959bf7
     signature_hash: 5961fdb2375602bf
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-outline.ts
+    path: src/lib/wiki/planning/area-outline.ts
     symbol: bootstrapCodeGraph
     body_hash: 8d714e0aca11aa58
     signature_hash: 02b03d6aa6aafd82
   - kind: symbol
-    path: src/lib/wiki/discovery-cache.ts
+    path: src/lib/wiki/planning/discovery-cache.ts
     symbol: readCachedDiscovery
     body_hash: 01dad44c1273b546
     signature_hash: da1752ae1700d4ff
   - kind: symbol
-    path: src/lib/wiki/discovery-cache.ts
+    path: src/lib/wiki/planning/discovery-cache.ts
     symbol: writeDiscoveryCache
     body_hash: 83c9bd9921a939d2
     signature_hash: 31f823fae1874270
   - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
+    path: src/lib/wiki/planning/outline-schema.ts
     symbol: ProposedPage
     body_hash: f9b9ac94165aec05
     signature_hash: 941dd2164cfdffc7
   - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
+    path: src/lib/wiki/planning/outline-schema.ts
     symbol: ProposedPageSchema
     body_hash: 614192f7b6345b7c
     signature_hash: 83c13b6430980617
   - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
+    path: src/lib/wiki/planning/outline-schema.ts
     symbol: ProposalSetSchema
     body_hash: e7885027faa36535
     signature_hash: d683b9879fdcd5fb
   - kind: symbol
-    path: src/lib/wiki/planning-brief.ts
+    path: src/lib/wiki/planning/planning-brief.ts
     symbol: buildPlanningBrief
     body_hash: f2f956dc0d996615
     signature_hash: 7ff5924cffffcf2f
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/store/read.ts
     symbol: PageSummary
     body_hash: c56ae7dd5f172ca1
     signature_hash: 009b89bf36dc0a44
@@ -88,72 +88,72 @@ references:
     body_hash: 3cb5316a5d2324b3
     signature_hash: 4efd77d2d3a7bfe0
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: draftFromProposed
     body_hash: c7adf41775c2e6de
     signature_hash: cbab0d73e267361f
 capabilities:
-  - path: src/lib/wiki/planning-ops.ts
+  - path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     purpose: prepare a fresh-wiki bootstrap or established-wiki discovery run and launch the outline pipeline
     status: exported
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
-  - path: src/lib/wiki/outline-run.ts
+  - path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     purpose: reuse Survey and outline proposal caches, run agents on misses, and populate review drafts
     status: exported
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
-  - path: src/lib/wiki/repository-content.ts
+  - path: src/lib/code/repository-content.ts
     symbol: repositoryContentKey
     purpose: compute a repository content identity from Git HEAD and changed file contents
     status: exported
     body_hash: b56f6215a2f27f2e
     signature_hash: 0632a3b4e05d984d
-  - path: src/lib/wiki/survey-cache.ts
+  - path: src/lib/wiki/planning/survey-cache.ts
     symbol: readCachedSurvey
     purpose: read a repository-bound Survey only when its sidecar and markdown hashes match
     status: exported
     body_hash: cce1b010e75704ab
     signature_hash: 2d87628f03f93690
-  - path: src/lib/wiki/survey-cache.ts
+  - path: src/lib/wiki/planning/survey-cache.ts
     symbol: writeSurveyCache
     purpose: persist repository-bound Survey hash metadata atomically
     status: exported
     body_hash: 6cde8f4d4c131c3f
     signature_hash: 698c44cb7638f3aa
-  - path: src/lib/wiki/bootstrap-cache.ts
+  - path: src/lib/wiki/planning/bootstrap-cache.ts
     symbol: readCachedBootstrap
     purpose: read fresh-wiki Area proposals when source, Survey, cluster, and schema identities match
     status: exported
     body_hash: 4957f9ae2e450ca6
     signature_hash: 93b295b8baf2ab56
-  - path: src/lib/wiki/bootstrap-cache.ts
+  - path: src/lib/wiki/planning/bootstrap-cache.ts
     symbol: writeBootstrapCache
     purpose: persist fresh-wiki Area proposals with repository, Survey, and cluster hashes
     status: exported
     body_hash: 77105c133a959bf7
     signature_hash: 5961fdb2375602bf
-  - path: src/lib/wiki/code-graph/area-outline.ts
+  - path: src/lib/wiki/planning/area-outline.ts
     symbol: bootstrapCodeGraph
     purpose: build the import graph, persist Areas, and name Area overview proposals
     status: exported
     body_hash: 8d714e0aca11aa58
     signature_hash: 02b03d6aa6aafd82
-  - path: src/lib/wiki/discovery-cache.ts
+  - path: src/lib/wiki/planning/discovery-cache.ts
     symbol: readCachedDiscovery
     purpose: read Discovery proposals when source and wiki context fingerprints match
     status: exported
     body_hash: 01dad44c1273b546
     signature_hash: da1752ae1700d4ff
-  - path: src/lib/wiki/discovery-cache.ts
+  - path: src/lib/wiki/planning/discovery-cache.ts
     symbol: writeDiscoveryCache
     purpose: persist Discovery proposals with the current wiki context fingerprint
     status: exported
     body_hash: 83c9bd9921a939d2
     signature_hash: 31f823fae1874270
-  - path: src/lib/wiki/planning-brief.ts
+  - path: src/lib/wiki/planning/planning-brief.ts
     symbol: buildPlanningBrief
     purpose: build bounded hierarchy-aware wiki context for planning prompts
     status: exported
@@ -165,7 +165,7 @@ capabilities:
     status: exported
     body_hash: 3cb5316a5d2324b3
     signature_hash: 4efd77d2d3a7bfe0
-  - path: src/lib/wiki/outline-state.ts
+  - path: src/lib/wiki/planning/outline-state.ts
     symbol: draftFromProposed
     purpose: convert a proposed outline page into a reviewable draft page
     status: exported
@@ -177,7 +177,7 @@ purpose: This page explains the persistent reuse boundary for outline proposals,
 parent: 01M0K7WKFG9NGJF5B9FQ4SJX3G
 ---
 
-Outline proposal reuse is the persistent trust boundary around agent-produced outlines. `startPlanning` classifies an empty wiki as bootstrap and an established wiki's Discovery request as discovery; `runOutlinePipeline` then reuses only artifacts whose identities still match, or runs the relevant agent path on a miss. <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> For the broader planning phase machine, see <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />.
+Outline proposal reuse is the persistent trust boundary around agent-produced outlines. `startPlanning` classifies an empty wiki as bootstrap and an established wiki's Discovery request as discovery; `runOutlinePipeline` then reuses only artifacts whose identities still match, or runs the relevant agent path on a miss. <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" /> <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" /> For the broader planning phase machine, see <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />.
 
 <AtAGlance
   purpose="Explain when persisted outline proposals are safe to reuse."
@@ -234,7 +234,7 @@ Outline proposal reuse is the persistent trust boundary around agent-produced ou
 
 ## Run selection
 
-`startPlanning` lists the existing wiki pages before launching anything. When that list is empty, it creates `preparedRun` with `kind: "bootstrap"`; an explicit Discovery request is rejected on a fresh wiki. When pages already exist and the intent is Discovery, it builds the current routing graph and a bounded brief with `buildPlanningBrief`, then passes that brief and the same `PageSummary[]` snapshot into the pipeline. <Citation path="src/lib/wiki/planning-brief.ts" symbol="buildPlanningBrief" /> <Citation path="src/lib/wiki/read.ts" symbol="PageSummary" />
+`startPlanning` lists the existing wiki pages before launching anything. When that list is empty, it creates `preparedRun` with `kind: "bootstrap"`; an explicit Discovery request is rejected on a fresh wiki. When pages already exist and the intent is Discovery, it builds the current routing graph and a bounded brief with `buildPlanningBrief`, then passes that brief and the same `PageSummary[]` snapshot into the pipeline. <Citation path="src/lib/wiki/planning/planning-brief.ts" symbol="buildPlanningBrief" /> <Citation path="src/lib/wiki/store/read.ts" symbol="PageSummary" />
 
 Coverage and Area runs use explicit slices and the scout/merge path instead of these whole-outline caches; their scout proposals can also be reused per slice when the scoped files are byte-identical. The bootstrap and discovery identities therefore describe two different planning situations: constructing the initial Area roots versus proposing new concepts against an existing wiki.
 
@@ -253,9 +253,9 @@ The envelopes live under the derived cache directory, alongside the Survey sidec
 | `pages` | `BootstrapProposedPage[]` | `ProposedPage[]` | Bootstrap uses `z.array(BootstrapProposedPageSchema)`; Discovery uses `z.array(ProposedPageSchema)` |
 </DataShape>
 
-The repository identity is deliberately not itself a SHA-256 digest. `repositoryContentKey` combines the working directory, Git `HEAD`, and SHA-256 stamps for dirty or untracked files. The pipeline excludes the wiki output root from those stamps, so writing `.codewiki` artifacts cannot invalidate the source identity. If Git cannot provide an honest `HEAD`, dirty-file list, or file list, the function returns `null` and the caller bypasses cache reuse. <Citation path="src/lib/wiki/repository-content.ts" symbol="repositoryContentKey" />
+The repository identity is deliberately not itself a SHA-256 digest. `repositoryContentKey` combines the working directory, Git `HEAD`, and SHA-256 stamps for dirty or untracked files. The pipeline excludes the wiki output root from those stamps, so writing `.codewiki` artifacts cannot invalidate the source identity. If Git cannot provide an honest `HEAD`, dirty-file list, or file list, the function returns `null` and the caller bypasses cache reuse. <Citation path="src/lib/code/repository-content.ts" symbol="repositoryContentKey" />
 
-Survey reuse is a prerequisite for both proposal caches. `readCachedSurvey` checks the version and repository key in `.cache/survey.json`, reads `.survey.md`, rejects empty content, and compares its SHA-256 with the stored `surveyHash`. A Survey miss invokes the Survey agent, atomically replaces `.survey.md`, and calls `writeSurveyCache` only after confirming that the repository identity did not change during the call. <Citation path="src/lib/wiki/survey-cache.ts" symbol="readCachedSurvey" /> <Citation path="src/lib/wiki/survey-cache.ts" symbol="writeSurveyCache" />
+Survey reuse is a prerequisite for both proposal caches. `readCachedSurvey` checks the version and repository key in `.cache/survey.json`, reads `.survey.md`, rejects empty content, and compares its SHA-256 with the stored `surveyHash`. A Survey miss invokes the Survey agent, atomically replaces `.survey.md`, and calls `writeSurveyCache` only after confirming that the repository identity did not change during the call. <Citation path="src/lib/wiki/planning/survey-cache.ts" symbol="readCachedSurvey" /> <Citation path="src/lib/wiki/planning/survey-cache.ts" symbol="writeSurveyCache" />
 
 ## Proposal context
 
@@ -267,17 +267,17 @@ The Planning Brief is bounded wiki context, not the whole routing map. `buildPla
 
 ## Validation and atomic persistence
 
-`ProposedPageSchema` requires a non-empty title, valid page type, purpose, and topic; `candidate_references` is bounded and defaults to an empty array. The Discovery cache validates its `pages` array with that schema; the Bootstrap cache validates the extended `BootstrapProposedPageSchema`, which also permits optional `area_files`. <Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposedPageSchema" /> The normal Discovery agent output is separately checked with `ProposalSetSchema` after extraction and JSON parsing. That schema permits an empty `pages` array, allowing a valid “nothing new” result. <Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposalSetSchema" />
+`ProposedPageSchema` requires a non-empty title, valid page type, purpose, and topic; `candidate_references` is bounded and defaults to an empty array. The Discovery cache validates its `pages` array with that schema; the Bootstrap cache validates the extended `BootstrapProposedPageSchema`, which also permits optional `area_files`. <Citation path="src/lib/wiki/planning/outline-schema.ts" symbol="ProposedPageSchema" /> The normal Discovery agent output is separately checked with `ProposalSetSchema` after extraction and JSON parsing. That schema permits an empty `pages` array, allowing a valid “nothing new” result. <Citation path="src/lib/wiki/planning/outline-schema.ts" symbol="ProposalSetSchema" />
 
 The cache version remains a manual invalidation point, while the Discovery prompt hash also invalidates reuse when the built prompt changes. A version mismatch, malformed JSON, invalid `ProposedPage`, missing cluster artifact, or any identity mismatch returns `null`; the caller treats all of them as misses. No stale proposal is returned merely because a cache file exists.
 
-`writeBootstrapCache` and `writeDiscoveryCache` create the cache directory, serialize their envelope, and delegate replacement to `atomicReplace`. The primitive writes a unique sibling temporary file, flushes it with `fsync`, renames it into place with bounded Windows retries, and removes the temporary file in a `finally` block. A failed replacement therefore leaves the previous complete file in place rather than exposing a partially written JSON document. <Citation path="src/lib/wiki/bootstrap-cache.ts" symbol="writeBootstrapCache" /> <Citation path="src/lib/wiki/discovery-cache.ts" symbol="writeDiscoveryCache" /> <Citation path="src/lib/fs/atomic-file.ts" symbol="atomicReplace" />
+`writeBootstrapCache` and `writeDiscoveryCache` create the cache directory, serialize their envelope, and delegate replacement to `atomicReplace`. The primitive writes a unique sibling temporary file, flushes it with `fsync`, renames it into place with bounded Windows retries, and removes the temporary file in a `finally` block. A failed replacement therefore leaves the previous complete file in place rather than exposing a partially written JSON document. <Citation path="src/lib/wiki/planning/bootstrap-cache.ts" symbol="writeBootstrapCache" /> <Citation path="src/lib/wiki/planning/discovery-cache.ts" symbol="writeDiscoveryCache" /> <Citation path="src/lib/fs/atomic-file.ts" symbol="atomicReplace" />
 
 ## Bootstrap hits and misses
 
-After the Survey stage, a bootstrap run asks `readCachedBootstrap` for proposals using the current repository key and Survey. On a hit, `runOutlinePipeline` does not rebuild the import graph or invoke the Area-naming agent. It maps every cached `BootstrapProposedPage` through `draftFromProposed`, preserving optional `area_files` on bootstrap drafts, stores the resulting `draftPages`, transitions directly to `review`, and returns. <Citation path="src/lib/wiki/bootstrap-cache.ts" symbol="readCachedBootstrap" /> <Citation path="src/lib/wiki/outline-state.ts" symbol="draftFromProposed" />
+After the Survey stage, a bootstrap run asks `readCachedBootstrap` for proposals using the current repository key and Survey. On a hit, `runOutlinePipeline` does not rebuild the import graph or invoke the Area-naming agent. It maps every cached `BootstrapProposedPage` through `draftFromProposed`, preserving optional `area_files` on bootstrap drafts, stores the resulting `draftPages`, transitions directly to `review`, and returns. <Citation path="src/lib/wiki/planning/bootstrap-cache.ts" symbol="readCachedBootstrap" /> <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="draftFromProposed" />
 
-On a miss, `bootstrapCodeGraph` builds the import graph and partitions it into Areas; if no resolvable Areas are found, it fails without naming or caching. Otherwise it persists `.clusters.json` and drives the naming pass that returns overview proposals. After success, the pipeline recomputes the repository identity. Only an unchanged identity permits `writeBootstrapCache`; the writer reads the newly persisted cluster artifact and records its hash. The same proposals are then converted to draft pages and sent to review. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" /> <Citation path="src/lib/wiki/bootstrap-cache.ts" symbol="writeBootstrapCache" />
+On a miss, `bootstrapCodeGraph` builds the import graph and partitions it into Areas; if no resolvable Areas are found, it fails without naming or caching. Otherwise it persists `.clusters.json` and drives the naming pass that returns overview proposals. After success, the pipeline recomputes the repository identity. Only an unchanged identity permits `writeBootstrapCache`; the writer reads the newly persisted cluster artifact and records its hash. The same proposals are then converted to draft pages and sent to review. <Citation path="src/lib/wiki/planning/area-outline.ts" symbol="bootstrapCodeGraph" /> <Citation path="src/lib/wiki/planning/bootstrap-cache.ts" symbol="writeBootstrapCache" />
 
 ## Discovery hits and misses
 
@@ -285,7 +285,7 @@ A normal Discovery run creates a cache identity only when it is an established-w
 
 That tail attaches Discovery evidence, removes proposals that duplicate the current routing map, applies remembered planning decisions, and converts the surviving pages into `draftPages`. If every proposal is filtered out, the run reaches a successful summary with no drafts; otherwise it transitions to `review`.
 
-On a Discovery miss, the pipeline invokes the outline agent for at most two attempts. It extracts the JSON block, parses it, validates `ProposalSetSchema`, and applies the title rule before accepting the result. Only an accepted result whose repository identity still matches is written with `writeDiscoveryCache`; a cache-write failure is logged without discarding the in-memory proposals. The same evidence, duplicate, decision, and draft conversion path then leads to review. <Citation path="src/lib/wiki/discovery-cache.ts" symbol="readCachedDiscovery" /> <Citation path="src/lib/wiki/discovery-cache.ts" symbol="writeDiscoveryCache" />
+On a Discovery miss, the pipeline invokes the outline agent for at most two attempts. It extracts the JSON block, parses it, validates `ProposalSetSchema`, and applies the title rule before accepting the result. Only an accepted result whose repository identity still matches is written with `writeDiscoveryCache`; a cache-write failure is logged without discarding the in-memory proposals. The same evidence, duplicate, decision, and draft conversion path then leads to review. <Citation path="src/lib/wiki/planning/discovery-cache.ts" symbol="readCachedDiscovery" /> <Citation path="src/lib/wiki/planning/discovery-cache.ts" symbol="writeDiscoveryCache" />
 
 ## Explicit reuse boundaries
 
