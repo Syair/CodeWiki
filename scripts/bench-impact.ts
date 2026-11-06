@@ -28,7 +28,7 @@ import { z } from "zod";
 import { withDiffAnchor, type DiffAnchor } from "@/lib/bench/anchor";
 import { IMPACT_PRESETS, missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
 import { percentile } from "@/lib/bench/stats";
-import { impactPlanSummary, planImpact, type ImpactMode, type ImpactPlan, type ImpactPolicy } from "@/lib/drift/impact";
+import { impactPlanSummary, planImpact, type ImpactPlan } from "@/lib/drift/impact";
 import { gatherImpactInput } from "@/lib/drift/impact-io";
 import { createSystemGit } from "@/lib/git";
 
