@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { pageHrefs, urlEnding } from "./helpers";
+import { FIRST_RENDER_TIMEOUT_MS, pageHrefs, urlEnding } from "./helpers";
 
 /**
  * Journey 1 — read the wiki. The thing the product is for: arrive, find a page
@@ -45,7 +45,7 @@ test("navigation in the reader is links, not buttons that navigate", async ({ pa
   // satisfied by nav links before the page itself has arrived. Wait for the
   // article, then assert against it.
   const article = page.locator("article");
-  await expect(article).toBeAttached();
+  await expect(article).toBeAttached({ timeout: FIRST_RENDER_TIMEOUT_MS });
 
   // A cross-link inside prose points at a real page URL.
   const crossLink = article.locator("a[href^='/wiki/']").first();

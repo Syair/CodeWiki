@@ -35,6 +35,14 @@ export async function pageHrefs(page: Page): Promise<string[]> {
   );
 }
 
+/**
+ * How long a Page's first visit may take to arrive on the dev server. The first
+ * request for a Page compiles its MDX, validates its Mermaid and reads its
+ * freshness off git, and on CI's runners that alone has run past the default
+ * 15s expect timeout, which is sized for interactions rather than cold renders.
+ */
+export const FIRST_RENDER_TIMEOUT_MS = 45_000;
+
 export const PALETTE = "[role=dialog][aria-label='Search the wiki']";
 
 /**
