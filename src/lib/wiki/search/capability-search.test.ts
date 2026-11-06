@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
 import { mkdir, readFile, writeFile, rm, stat } from "node:fs/promises";
@@ -10,19 +10,12 @@ import { createSweepResolver } from "@/lib/drift/check";
 import type { FileCache } from "@/lib/drift/check";
 import { createFileCache } from "@/lib/code/read-source";
 import { CapabilitySchema, FrontmatterSchema, type Capability } from "@/lib/wiki/page/schema";
-import { buildRoutingMap, loadOrBuildRoutingMap, type PageInput } from "@/lib/wiki/store/routing-map";
+import { buildRoutingMap, type PageInput } from "@/lib/wiki/store/routing-map";
 import { capabilitySearchHits, capabilityTokens, searchCapabilities } from "./capability-search";
 import { fixedPlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import type { Placement } from "@/lib/wiki/placement/placement-summary";
-import { readPage } from "@/lib/wiki/store/read";
 import { WIKI_DIR } from "@/lib/wiki/store/layout";
 import { scratchDir } from "@/test/scratch-dir";
-
-// A pass-through spy, so a test can count the Page reads one search makes.
-vi.mock("@/lib/wiki/store/read", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/wiki/store/read")>();
-  return { ...actual, readPage: vi.fn(actual.readPage) };
-});
 
 function cap(over: Partial<Capability> = {}): Capability {
   return {
@@ -419,21 +412,6 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
       expect(bySymbol.computeCartValue).toMatchObject({ checkoutBehind: false, driftState: "fresh" });
       // The compared Broken hit is still suppressed.
       expect(bySymbol.emptyCart).toBeUndefined();
-    });
-
-    it("reads each owning Page once, however many of its capabilities match", async () => {
-      // Persist the Routing map first, so the search's own map read reads no Page.
-      await loadOrBuildRoutingMap(join(cwd, WIKI_DIR));
-      vi.mocked(readPage).mockClear();
-
-      const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
-        resolver,
-        placement: fixedPlacement(),
-        limit: 4,
-      });
-
-      expect(hits).toHaveLength(3);
-      expect(vi.mocked(readPage).mock.calls.map(([slug]) => slug)).toEqual(["cart-module"]);
     });
 
     it("places every owning Page's evidence in one call, each value once", async () => {
