@@ -54,9 +54,10 @@ type InternalRefreshStore = {
 };
 
 /**
- * Retention and disposal are only observable from inside the store, so these
- * tests reach for it directly. Ownership lives in the shared `run-ownership`
- * registry (COD-201), keyed by operation.
+ * The process-global store itself, which an older module shape may have left
+ * behind across a reload; only the migration test needs to arrange that.
+ * Ownership lives in the shared `run-ownership` registry (COD-201), keyed by
+ * operation.
  */
 function internalStore(): InternalRefreshStore | undefined {
   return (
@@ -307,7 +308,7 @@ describe("server-owned refresh runs", () => {
     await waitForPhase("/cancelling", "cancelled");
   });
 
-  it("bounds retained page/result payloads after grace and disposes evicted runs", async () => {
+  it("bounds retained page/result payloads after grace by evicting whole terminal runs", async () => {
     let now = 0;
     configureRefreshRunRetention({
       now: () => now,
@@ -331,19 +332,14 @@ describe("server-owned refresh runs", () => {
     await done("/payload-1");
     await done("/payload-2");
 
-    const store = internalStore();
-    const evicted = store?.runs.get("/payload-0");
-    expect(evicted?.entry.snapshot.pages).toHaveLength(slugs.length);
-
     now = 100;
-    expect(getRefreshRun("/payload-2")).not.toBeNull();
-    expect(store?.runs.size).toBe(2);
-    expect(evicted?.entry.snapshot.pages).toHaveLength(0);
-    const retainedPages = [...(store?.runs.values() ?? [])].reduce(
-      (count, run) => count + run.entry.snapshot.pages.length,
-      0,
-    );
-    expect(retainedPages).toBeLessThanOrEqual(2 * slugs.length);
+    // Past grace, only two terminal runs fit: the least recently read goes
+    // whole, and the survivors keep every Page row and result.
+    expect(getRefreshRun("/payload-2")?.pages).toHaveLength(slugs.length);
+    expect(getRefreshRun("/payload-0")).toBeNull();
+    const survivor = getRefreshRun("/payload-1");
+    expect(survivor?.pages).toHaveLength(slugs.length);
+    expect(survivor?.pages.every((page) => page.result?.status === "invalid")).toBe(true);
   });
 
   it("never evicts in-flight runs and bounds grace-expired terminal snapshots by LRU", async () => {
