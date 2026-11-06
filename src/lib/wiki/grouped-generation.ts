@@ -1,5 +1,6 @@
 import { agentFailureDetail } from "@/lib/agents/failure";
 import { type Agent } from "@/lib/agents/agent";
+import { AgentCancelledError, isCancellation } from "@/lib/agents/cancellation";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "./caller-authority";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
@@ -203,7 +204,7 @@ export async function generatePageGroup(input: {
       attribution: { stage: "generation" },
       onChunk: input.onChunk,
     }), 1);
-    if (input.signal?.aborted || result.code === 143) throw new Error("Cancelled");
+    if (isCancellation(result, input.signal)) throw new AgentCancelledError();
     if (result.code !== 0) {
       const detail = agentFailureDetail(result);
       throw new Error(

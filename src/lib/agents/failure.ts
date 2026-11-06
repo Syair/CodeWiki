@@ -25,6 +25,7 @@
  */
 
 import type { AgentInvocationTelemetry, AgentTransientCause } from "./agent";
+import { CANCELLED_EXIT_CODE } from "./cancellation";
 
 /** Reported detail is a diagnostic, not a payload — keep it loggable. */
 export const AGENT_FAILURE_DETAIL_CHARS = 400;
@@ -77,9 +78,6 @@ const TRANSIENT_PATTERNS: readonly (readonly [RegExp, AgentTransientCause])[] = 
 /** CLI diagnostic lines (`ERROR: …`) — Codex prints these after a long banner and the echoed prompt. */
 const ERROR_LINE = /^ERROR: .+$/gm;
 
-/** Exit code the CLI adapter reports for our own SIGTERM (128 + 15). */
-const CANCELLED_EXIT_CODE = 143;
-
 function clampHead(text: string, chars: number): string {
   return text.length > chars ? `${text.slice(0, chars)}…` : text;
 }
@@ -116,8 +114,8 @@ export function agentFailureDetail(res: {
  * True when this failure is worth another attempt: the provider was busy or the
  * transport broke, rather than the agent itself failing.
  *
- * A clean exit is never transient, and neither is a cancellation — `code === 143`
- * is our own SIGTERM, and `code === null` means some signal killed the child
+ * A clean exit is never transient, and neither is a cancellation — the cancel
+ * exit code is our own SIGTERM, and `code === null` means some signal killed the child
  * before it could exit, which retrying would only repeat.
  *
  * An API adapter reports its verdict structurally (COD-213): an invocation

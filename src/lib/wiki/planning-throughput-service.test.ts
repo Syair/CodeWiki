@@ -11,9 +11,11 @@ import { emptyPlanningThroughput } from "./planning-throughput";
 import { readPlanningRunHistory } from "./planning-throughput-history";
 import { scratchDir } from "@/test/scratch-dir";
 import {
+  cancelledBatchPage,
   getState,
   patchState,
   resetState,
+  setCancelled,
   setError,
   type BatchPageState,
 } from "./outline-state";
@@ -28,6 +30,11 @@ const failedPage = (slug: string, error: string): BatchPageState => ({
   error,
   attempts: 1,
   stdout: "",
+});
+
+const cancelledPage = (slug: string): BatchPageState => ({
+  ...failedPage(slug, ""),
+  ...cancelledBatchPage(),
 });
 
 let cwd: string;
@@ -108,8 +115,13 @@ describe("throughput events", () => {
 
 describe("terminal status inference", () => {
   it("reads an explicit cancellation as cancelled, not as a failure", () => {
-    setError(cwd, "Cancelled");
+    setCancelled(cwd);
     expect(inferPlanningRunStatus(cwd)).toBe("cancelled");
+  });
+
+  it("does not read an error worded like a cancel as one", () => {
+    setError(cwd, "Cancelled");
+    expect(inferPlanningRunStatus(cwd)).toBe("failed");
   });
 
   it("reads any other error phase as failed", () => {
@@ -120,8 +132,8 @@ describe("terminal status inference", () => {
   it("reads a wholly user-cancelled batch as cancelled", () => {
     patchState(cwd, {
       batch: [
-        failedPage("a", "Cancelled by user"),
-        failedPage("b", "Cancelled by user"),
+        cancelledPage("a"),
+        cancelledPage("b"),
       ],
     });
     expect(inferPlanningRunStatus(cwd)).toBe("cancelled");
@@ -130,7 +142,7 @@ describe("terminal status inference", () => {
   it("keeps a batch with one genuine failure a completed run", () => {
     patchState(cwd, {
       batch: [
-        failedPage("a", "Cancelled by user"),
+        cancelledPage("a"),
         failedPage("b", "Validation failed"),
       ],
     });

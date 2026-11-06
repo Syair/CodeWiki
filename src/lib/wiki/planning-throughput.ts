@@ -1,3 +1,4 @@
+import { terminalReasonOfExit } from "@/lib/agents/cancellation";
 import type { AgentCall } from "@/lib/agents/metered";
 import type { OutlinePhase } from "./outline-phase";
 import type { RunAgentRef } from "./run-store";
@@ -284,9 +285,7 @@ export function invocationRecordFromCall(input: {
     ...(invocation?.toolCalls ? { toolCalls: invocation.toolCalls } : {}),
     ...(invocation?.retries !== undefined ? { retries: invocation.retries } : {}),
     durationMs: call.durationMs,
-    terminalReason:
-      invocation?.terminalReason ??
-      (call.code === 0 ? "completed" : call.code === 143 ? "cancelled" : "error"),
+    terminalReason: invocation?.terminalReason ?? terminalReasonOfExit(call.code),
     ...(invocation?.requestChars !== undefined
       ? { requestChars: invocation.requestChars }
       : {}),

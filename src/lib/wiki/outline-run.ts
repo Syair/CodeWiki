@@ -48,6 +48,7 @@ import {
   startPlanningHeartbeat,
   startPlanningProgress,
   updatePlanningProgress,
+  setCancelled,
   setError,
   transitionPhase,
   getState,
@@ -154,7 +155,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
    * after an await, and cancellation is what makes the gap wide: cancel aborts
    * the signal, the user starts a fresh plan, and only then does the SIGTERMed
    * agent call resolve here. `setError` bypasses `canTransition` entirely, so an
-   * unguarded `setError(projectPath, "Cancelled")` would drop the *new* run into
+   * unguarded `setCancelled(projectPath)` would drop the *new* run into
    * `error`. Comparing the run identity captured at launch makes a superseded
    * pipeline's terminal writes no-ops. `runBatch` uses the same token.
    */
@@ -164,6 +165,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   /** Terminal failure write — dropped once this pipeline has been superseded. */
   const failRun = (message: string): void => {
     if (stillOurs()) setError(projectPath, message);
+  };
+  const cancelRun = (): void => {
+    if (stillOurs()) setCancelled(projectPath);
   };
 
   type ProgressEvent = {
@@ -227,7 +231,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           attribution: { stage: "survey" },
         });
         if (signal.aborted) {
-          failRun("Cancelled");
+          cancelRun();
           return;
         }
         if (surveyResult.code !== 0) {
@@ -348,7 +352,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
       });
       if (signal.aborted) {
-        failRun("Cancelled");
+        cancelRun();
         return;
       }
 
@@ -404,7 +408,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
       });
       if (signal.aborted) {
-        failRun("Cancelled");
+        cancelRun();
         return;
       }
       if (!folded.ok) {
@@ -506,7 +510,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
       });
       if (signal.aborted) {
-        failRun("Cancelled");
+        cancelRun();
         return;
       }
       if (!result.ok) {

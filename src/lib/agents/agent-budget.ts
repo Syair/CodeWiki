@@ -1,4 +1,5 @@
-import { agentIdentity, type Agent, type AgentResult } from "@/lib/agents/agent";
+import { agentIdentity, type Agent, type AgentResult } from "./agent";
+import { cancelledResult } from "./cancellation";
 import { estimateTokens } from "./token-usage";
 
 /** What a budgeted run may spend; an absent field is no limit. */
@@ -16,13 +17,6 @@ export type BudgetedAgent = {
   exhausted(): BudgetExhausted | null;
   spent(): { calls: number; estTokens: number };
 };
-
-/**
- * The exit code a CLI Agent reports when it was cancelled. A refused call
- * answers with it, so the pipeline reads the refusal as the cancellation it
- * is, never as an Agent failure to retry or fall back from.
- */
-const CANCELLED_EXIT_CODE = 143;
 
 /**
  * Bound an Agent by calls and by estimated tokens, for a run a person caps in
@@ -47,7 +41,9 @@ export function budgetedAgent(
   const refuse = (why: BudgetExhausted): AgentResult => {
     exhausted ??= why;
     abort.abort();
-    return { stdout: "", stderr: `codewiki: budget reached (${why})`, code: CANCELLED_EXIT_CODE };
+    // A refusal answers as a cancel, so the pipeline reads it as the
+    // cancellation it is, never as an Agent failure to retry or fall back from.
+    return cancelledResult(`codewiki: budget reached (${why})`);
   };
   const agent: Agent = {
     ...agentIdentity(base),

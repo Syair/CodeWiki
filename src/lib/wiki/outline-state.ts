@@ -29,6 +29,7 @@ import {
   type RunRetentionOptions,
 } from "./run-ownership";
 import type { RunAgentRef } from "./run-store";
+import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import { emptyUsage, type TokenUsage } from "@/lib/agents/token-usage";
 import type { PlanningSlice } from "./planning-slices";
 import type { BatchRunId } from "./handoff-frontier";
@@ -274,6 +275,12 @@ export type BatchPageState = {
   /** Display-ready latest Agent output; globally budgeted across the batch. */
   stdout: string;
   error?: string;
+  /**
+   * Set on a `failed` row the user's cancel stopped, so readers tell it from a
+   * real failure without matching `error` text. Belongs to the status it was
+   * written with: {@link patchBatchPage} drops it whenever the status changes.
+   */
+  cancelled?: true;
   errors?: string[];
   slug?: string;
   path?: string;
@@ -379,6 +386,8 @@ export type OutlineState = {
 
   doneRedirectSlug?: string;
   errorMessage?: string;
+  /** Set with `errorMessage` by {@link setCancelled}: the error is the user's cancel. */
+  cancelled?: true;
   /**
    * The phase the run was in when it failed. {@link setError} overwrites
    * `phase` with `error`, so without this the error view had to infer the phase
@@ -676,7 +685,9 @@ export function patchBatchPage(
   const s = getState(projectPath);
   const idx = s.batch.findIndex((p) => p.id === pageId);
   if (idx === -1) return false;
-  s.batch[idx] = { ...s.batch[idx], ...patch };
+  const next = { ...s.batch[idx], ...patch };
+  if (patch.status !== undefined && patch.cancelled === undefined) delete next.cancelled;
+  s.batch[idx] = next;
   if (patch.stdout !== undefined) normalizeBatchStdout(s.batch);
   s.updatedAt = nowIso();
   return true;
@@ -788,6 +799,23 @@ export function transitionPhase(
   return true;
 }
 
+/** The per-row patch for a batch Page the user's cancel stopped. */
+export function cancelledBatchPage(): Partial<BatchPageState> {
+  return {
+    status: "failed",
+    error: "Cancelled by user",
+    cancelled: true,
+    finishedAt: nowIso(),
+  };
+}
+
+/** {@link setError} for a run the user cancelled, marked so it reads as one. */
+export function setCancelled(projectPath: string): OutlineState {
+  const s = setError(projectPath, CANCELLED_MESSAGE);
+  s.cancelled = true;
+  return s;
+}
+
 export function setError(projectPath: string, message: string): OutlineState {
   const s = getState(projectPath);
   const now = nowIso();
@@ -798,6 +826,7 @@ export function setError(projectPath: string, message: string): OutlineState {
   Object.assign(s, {
     phase: "error",
     errorMessage: message,
+    cancelled: undefined,
     ...(errorPhase ? { errorPhase } : {}),
     updatedAt: now,
   });

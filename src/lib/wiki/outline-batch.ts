@@ -21,6 +21,7 @@ import {
 import {
   appendBatchStdout,
   appendCategoryStdout,
+  cancelledBatchPage,
   currentRunId,
   getAbortController,
   getState,
@@ -36,6 +37,7 @@ import {
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
 import type { Agent } from "@/lib/agents/agent";
+import { isCancellation } from "@/lib/agents/cancellation";
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
@@ -359,13 +361,11 @@ async function runOnePage(
     } else if (result.phase === "cancelled") {
       // Cancellation isn't a failure of this page — the outer cancel
       // handler at the end of runBatch will sweep through and mark this
-      // row with a "Cancelled by user" error. Skip writing a per-page
-      // generic failure here so we don't race ahead with a noisier message.
+      // row cancelled. Skip writing a per-page generic failure here so we
+      // don't race ahead with a noisier message.
       patchBatchPage(projectPath, page.id, {
-        status: "failed",
-        error: "Cancelled by user",
+        ...cancelledBatchPage(),
         attempts: result.attempts,
-        finishedAt: new Date().toISOString(),
       });
     } else {
       patchBatchPage(projectPath, page.id, {
@@ -462,14 +462,8 @@ async function runGroupedPages(input: {
       pages: pages.length,
     });
   } catch (error) {
-    if (signal.aborted || (error instanceof Error && error.message === "Cancelled")) {
-      for (const page of pages) {
-        patchBatchPage(projectPath, page.id, {
-          status: "failed",
-          error: "Cancelled by user",
-          finishedAt: new Date().toISOString(),
-        });
-      }
+    if (isCancellation(error, signal)) {
+      for (const page of pages) patchBatchPage(projectPath, page.id, cancelledBatchPage());
       return deferred;
     }
     // A failed grouped call degrades to the established single-Page lane.
@@ -740,11 +734,7 @@ async function runBatchEngine(
     const s = getState(projectPath);
     for (const p of s.batch) {
       if (p.status === "queued" || p.status === "running") {
-        patchBatchPage(projectPath, p.id, {
-          status: "failed",
-          error: "Cancelled by user",
-          finishedAt: new Date().toISOString(),
-        });
+        patchBatchPage(projectPath, p.id, cancelledBatchPage());
       }
     }
   }
@@ -822,7 +812,7 @@ async function runBatchEngine(
   transitionPhase(projectPath, "summary");
   // An aborted batch names its own terminal status instead of leaving it to
   // inference. `inferPlanningRunStatus` only reads "cancelled" out of a batch
-  // in which *every* page carries the cancellation error, so a cancel that
+  // in which *every* page is marked cancelled, so a cancel that
   // caught a partly-landed batch would close the run out as "completed" — over
   // the `cancelled` the lifecycle already recorded for this same runId.
   await persistPlanningThroughput({

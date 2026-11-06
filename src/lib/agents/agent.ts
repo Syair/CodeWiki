@@ -24,6 +24,7 @@
  */
 
 import { invokeAgent } from "./invoke";
+import { CANCELLED_EXIT_CODE, terminalReasonOfExit } from "./cancellation";
 import { collectAgentOutput, type CollectResult } from "./collect";
 import type { AgentStatus } from "./detect";
 import type { NativeRuntimePolicy } from "./runtime/policy";
@@ -456,8 +457,7 @@ export function createCliAgent(
         ...res,
         invocation: {
           transport: "cli",
-          terminalReason:
-            res.code === 0 ? "completed" : res.code === 143 ? "cancelled" : "error",
+          terminalReason: terminalReasonOfExit(res.code),
           requestChars: effective.length,
           responseChars: res.stdout.length,
         },
@@ -506,7 +506,7 @@ function normalizeResponse(r: FakeResponse): AgentResult {
 /**
  * Test adapter for the Agent port — no process, no PATH. Streams `stdout` to
  * `onChunk` (so progress consumers behave as with the real CLI) and honours an
- * aborted signal by reporting the SIGTERM exit code (143), matching how
+ * aborted signal by reporting {@link CANCELLED_EXIT_CODE}, matching how
  * `collectAgentOutput` resolves a cancelled CLI run.
  */
 export function createFakeAgent(spec: FakeAgentSpec): FakeAgent {
@@ -542,10 +542,10 @@ export function createFakeAgent(spec: FakeAgentSpec): FakeAgent {
 
       const result = normalizeResponse(raw);
       // Stream first so a test that aborts from inside onChunk (the cancel
-      // pattern) is observed before we map the abort to exit code 143.
+      // pattern) is observed before we map the abort to the cancel code.
       if (result.stdout && opts.onChunk) opts.onChunk(result.stdout);
       if (opts.signal?.aborted) {
-        return { stdout: result.stdout, stderr: result.stderr, code: 143 };
+        return { stdout: result.stdout, stderr: result.stderr, code: CANCELLED_EXIT_CODE };
       }
       return result;
     },

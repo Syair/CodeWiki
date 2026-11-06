@@ -833,6 +833,7 @@ export async function reproposePlanning(
     outlineAttempt: 0,
     outlineErrors: [],
     errorMessage: undefined,
+    cancelled: undefined,
     outcome: undefined,
   });
   transitionPhase(input.cwd, "outlining");

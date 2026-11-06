@@ -22,6 +22,7 @@ import { agentFailureDetail, isTransientAgentFailure, sleepUnlessAborted, TRANSI
 import { meteredAgent } from "@/lib/agents/metered";
 import { type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
+import { cancelledResult, isCancellation } from "@/lib/agents/cancellation";
 import { systemGit, type GitPort } from "@/lib/git";
 import { checkPageDrift } from "@/lib/drift/check";
 import type { PageDriftReport } from "@/lib/drift/check";
@@ -283,9 +284,6 @@ export type RefreshPagesOptions = Omit<
 
 const DEFAULT_PREPARE_CONCURRENCY = 8;
 const MAX_PREPARE_CONCURRENCY = 32;
-
-/** Exit code the CLI adapter reports for our own SIGTERM (128 + 15). */
-const CANCELLED_EXIT_CODE = 143;
 
 function prepareConcurrency(value: number | undefined, work: number): number {
   if (work === 0) return 0;
@@ -708,7 +706,7 @@ async function invokeWithTransientRetry(
   options: AgentInvokeOptions,
   retry: { delayMs?: number; clock: RefreshGroupClock },
 ): Promise<AgentResult> {
-  const cancelled: AgentResult = { stdout: "", stderr: "", code: CANCELLED_EXIT_CODE };
+  const cancelled = cancelledResult();
   const invokeOnce = async (): Promise<AgentResult> => {
     try {
       return await agent.invoke(prompt, options);
@@ -752,7 +750,7 @@ async function invokeProposal(
     },
     { delayMs: opts.transientRetryDelayMs, clock },
   );
-  if (opts.abortSignal?.aborted || result.code === CANCELLED_EXIT_CODE) {
+  if (isCancellation(result, opts.abortSignal)) {
     return { status: "cancelled" };
   }
   if (result.code !== 0) {
@@ -1621,7 +1619,7 @@ async function runRefreshBatch(run: {
             },
             { delayMs: opts.transientRetryDelayMs, clock },
           );
-          if (opts.abortSignal?.aborted || response.code === CANCELLED_EXIT_CODE) {
+          if (isCancellation(response, opts.abortSignal)) {
             for (const { slug } of group) settle(slug, { status: "cancelled" });
           } else if (response.code !== 0) {
             const reason = agentExitReason("Grouped refresh Agent", response);
