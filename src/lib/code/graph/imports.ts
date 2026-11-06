@@ -21,6 +21,7 @@
 import { open, readFile } from "node:fs/promises";
 import { dirname, relative, resolve as resolveFs } from "node:path";
 import { withTree, langForPath, type LangId } from "@/lib/code/treesitter";
+import { extensionsParsedBy } from "@/lib/code/extensions";
 import type { Node } from "web-tree-sitter";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
@@ -28,13 +29,19 @@ import { toPosixPath } from "@/lib/util/path";
 /** A directed, weighted import edge between two repo-relative file paths. */
 export type ImportEdge = { from: string; to: string; weight: number };
 
-/** Languages whose imports we resolve today. Others parse but yield no edges. */
-const SUPPORTED: ReadonlySet<LangId> = new Set<LangId>([
-  "typescript",
-  "tsx",
-  "javascript",
-  "python",
-]);
+/**
+ * Languages whose imports we resolve today, each with the resolution family it
+ * follows. Others parse but yield no edges.
+ */
+const IMPORT_KIND: Partial<Record<LangId, ImportKind>> = {
+  typescript: "js",
+  tsx: "js",
+  javascript: "js",
+  python: "py",
+};
+type ImportKind = "js" | "py";
+
+const SUPPORTED: ReadonlySet<LangId> = new Set(Object.keys(IMPORT_KIND) as LangId[]);
 
 /**
  * The same set, for a reader that must say when a file falls outside it:
@@ -168,28 +175,21 @@ function boundedConcurrency(value: number | undefined): number {
   return Math.max(1, Math.min(MAX_IMPORT_CONCURRENCY, Math.floor(value!)));
 }
 
-/** Extension/index candidates tried when resolving an extensionless specifier. */
-const CANDIDATE_SUFFIXES: Record<"js" | "py", readonly string[]> = {
-  js: [
-    "",
-    ".ts",
-    ".mts",
-    ".cts",
-    ".tsx",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".cjs",
-    "/index.ts",
-    "/index.mts",
-    "/index.cts",
-    "/index.tsx",
-    "/index.js",
-    "/index.jsx",
-    "/index.mjs",
-    "/index.cjs",
-  ],
-  py: ["", ".py", "/__init__.py"],
+/** The extensions of the languages resolving as one family, in table order. */
+function familyExtensions(kind: ImportKind): string[] {
+  return extensionsParsedBy(
+    new Set((Object.keys(IMPORT_KIND) as LangId[]).filter((lang) => IMPORT_KIND[lang] === kind)),
+  );
+}
+
+/**
+ * Extension/index candidates tried when resolving an extensionless specifier,
+ * derived from the extension table so a file the graph has as a node is one a
+ * specifier can reach.
+ */
+const CANDIDATE_SUFFIXES: Record<ImportKind, readonly string[]> = {
+  js: ["", ...familyExtensions("js"), ...familyExtensions("js").map((ext) => `/index${ext}`)],
+  py: ["", ...familyExtensions("py"), ...familyExtensions("py").map((ext) => `/__init__${ext}`)],
 };
 
 function unquote(text: string): string {
@@ -610,7 +610,7 @@ export function resolveSpecifier(
   importer: string,
   specifier: string,
   files: ReadonlySet<string>,
-  opts: ModuleResolutionOptions & { kind?: "js" | "py" } = {},
+  opts: ModuleResolutionOptions & { kind?: ImportKind } = {},
 ): string | null {
   const kind = opts.kind ?? "js";
   if (kind === "py") return resolvePySpecifier(importer, specifier, files);
@@ -786,7 +786,7 @@ export type SpecifierExtraction = {
   identity: string;
   /** {@link IMPORT_GRAPH_POLICY_VERSION} at extraction time; reuse requires equality. */
   policy: string;
-  kind: "js" | "py";
+  kind: ImportKind;
   specifiers: string[];
 };
 
@@ -840,14 +840,14 @@ export async function buildImportEdges(
   opts.onFileProgress?.({ completed, total: readableNodes.length });
   type Extracted = {
     file: string;
-    kind: "js" | "py";
+    kind: ImportKind;
     identity: string | undefined;
     specs: string[];
   };
   const extractOne = async (file: string): Promise<Extracted | null> => {
     const lang = langForPath(file);
     if (!lang) return null;
-    const kind: "js" | "py" = lang === "python" ? "py" : "js";
+    const kind: ImportKind = IMPORT_KIND[lang] ?? "js";
     const identity = opts.identities?.get(file);
     const prior = identity !== undefined ? opts.memo?.get(file) : undefined;
     if (

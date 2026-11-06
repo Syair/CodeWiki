@@ -40,6 +40,18 @@ describe("DeepSeek repository tools", () => {
     expect(output.files).toEqual(["a.ts", "late.ts"]);
   });
 
+  it("lists, searches and reads every file the parser reads, module-format TypeScript included", async () => {
+    await writeFile(join(cwd, "esm.mts"), "export const esmNeedle = 1;\n", "utf8");
+    await writeFile(join(cwd, "cjs.cts"), "export const cjsNeedle = 1;\n", "utf8");
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["a.ts", "cjs.cts", "esm.mts"] }),
+    );
+    expect(JSON.parse(await tools.execute("list_files", "{}")).files).toEqual(["a.ts", "cjs.cts", "esm.mts"]);
+    expect(JSON.stringify(JSON.parse(await tools.execute("search_text", '{"query":"Needle"}')))).toContain("esm.mts");
+    expect(JSON.parse(await tools.execute("read_file", '{"path":"cjs.cts"}')).window.body).toContain("cjsNeedle");
+  });
+
   it("says the file universe is unknown when git cannot list it, never that the repository is empty", async () => {
     const tools = createRepositoryToolExecutor(cwd, createFakeGit({}));
     for (const [name, args] of [

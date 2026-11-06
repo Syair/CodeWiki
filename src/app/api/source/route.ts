@@ -12,9 +12,9 @@ import { citingPagesFor } from "@/lib/wiki/store/routing-map";
 import {
   openSourceWindow,
   parseLineRange,
-  SOURCE_EXTENSIONS,
   sourceWindowOutcome,
 } from "@/lib/source/window";
+import { SOURCE_EXTENSIONS } from "@/lib/code/extensions";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { vscodeFileUri } from "@/lib/source/editor-uri";
 import { handle, HTTP_STATUS, jsonError } from "@/app/api/http-errors";
