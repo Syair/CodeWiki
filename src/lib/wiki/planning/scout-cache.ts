@@ -25,6 +25,7 @@
  * read-modify-write over a shared manifest.
  */
 
+import { processGlobal } from "@/lib/util/process-global";
 import { createHash } from "node:crypto";
 import { readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -82,9 +83,13 @@ type ScoutCacheFile = { name: string; path: string; mtimeMs: number };
 
 // A write and its following prune are one directory transaction. Without this
 // queue, concurrent writers can each prune based on a different snapshot and
-// delete the file another writer just published. The queue is process-local;
-// atomicReplace remains the cross-process safety boundary.
-const directoryTails = new Map<string, Promise<void>>();
+// delete the file another writer just published. The queue is process-wide
+// (every route bundle that scouts shares it); atomicReplace remains the
+// cross-process safety boundary.
+const directoryTails = processGlobal(
+  "planning.scoutCacheTails",
+  () => new Map<string, Promise<void>>(),
+);
 let pruneHookForTests: ((dir: string, key: string) => Promise<void>) | null = null;
 
 /** Test-only seam for proving a prune failure cannot fail a successful write. */

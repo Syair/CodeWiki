@@ -1,3 +1,4 @@
+import { processGlobal } from "@/lib/util/process-global";
 import { STDOUT_TRUNCATION_MARKER } from "@/lib/runs/bounded-stdout";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
@@ -415,11 +416,10 @@ describe("outline-state store", () => {
     // Any state access triggers the lazy cleanup. The oldest two terminal
     // projects fall out; the two newest remain available for polling.
     expect(publicSnapshot(paths[3]).errorMessage).toBe("finished-3");
-    const owned = (
-      globalThis as unknown as {
-        __codewikiRunOwnership: Map<string, { runs: Map<string, unknown> }>;
-      }
-    ).__codewikiRunOwnership.get("outline")!.runs;
+    const owned = processGlobal(
+      "runs.ownership",
+      () => new Map<string, { runs: Map<string, unknown> }>(),
+    ).get("outline")!.runs;
     expect(owned.size).toBe(2);
     expect(owned.has(paths[0])).toBe(false);
     expect(owned.has(paths[1])).toBe(false);

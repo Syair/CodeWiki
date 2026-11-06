@@ -1,3 +1,4 @@
+import { processGlobal } from "@/lib/util/process-global";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Agent } from "@/lib/agents/agent";
 import type { RefreshPagesOptions, RefreshPagesResult } from "./page-refresh";
@@ -60,11 +61,10 @@ type InternalRefreshStore = {
  * operation.
  */
 function internalStore(): InternalRefreshStore | undefined {
-  return (
-    globalThis as unknown as {
-      __codewikiRunOwnership?: Map<string, InternalRefreshStore>;
-    }
-  ).__codewikiRunOwnership?.get("refresh");
+  return processGlobal(
+    "runs.ownership",
+    () => new Map<string, InternalRefreshStore>(),
+  ).get("refresh");
 }
 
 afterEach(() => {

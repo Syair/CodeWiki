@@ -5,7 +5,7 @@
  * `run-store` (generation, Categorization, batch refresh) and `outline-state`
  * (Planning). The mechanics are:
  *
- *   - **process-global storage** anchored on `globalThis`, because a
+ *   - **process-global storage** ({@link processGlobal}), because a
  *     module-level Map is not a singleton under route-level bundling — /start
  *     and /state end up with divergent copies, and the UI reports "idle" while
  *     start refuses with a run nothing can see or cancel;
@@ -29,10 +29,12 @@
  * this Module would have made `review` terminal and let retention evict a
  * draft out from under the person reviewing it.
  *
- * Storage is `globalThis` and only `globalThis` — there is one Node process
+ * Storage is process-global and only process-global — there is one Node process
  * per CodeWiki install (ADR-0011), so there is nothing for a pluggable backend
  * to be pluggable *for*.
  */
+
+import { processGlobal } from "@/lib/util/process-global";
 
 export type RunRetentionOptions = {
   /** Minimum time a terminal entry is retained regardless of capacity. */
@@ -110,11 +112,10 @@ type OwnershipState<TEntry> = {
   retention?: Retention;
 };
 
-const globalRegistry = globalThis as unknown as {
-  __codewikiRunOwnership?: Map<string, OwnershipState<unknown>>;
-};
-const registry: Map<string, OwnershipState<unknown>> =
-  (globalRegistry.__codewikiRunOwnership ??= new Map());
+const registry = processGlobal(
+  "runs.ownership",
+  () => new Map<string, OwnershipState<unknown>>(),
+);
 
 export type RunOwnership<TEntry> = {
   /** Current wall clock under the configured retention policy. */
