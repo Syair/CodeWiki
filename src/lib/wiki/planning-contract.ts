@@ -188,14 +188,3 @@ export type PlanningDecision = {
   evidenceHash: string;
   createdAt: string;
 };
-
-/**
- * What a person asked Planning to do, before the run resolves it into a
- * PlanningScope. Low here because the reader's plan URLs (`page-url`) and
- * the planning routes both speak it.
- */
-export type PlanningIntent =
-  | { kind: "default" }
-  | { kind: "coverage" }
-  | { kind: "area"; slug: string }
-  | { kind: "discovery" };

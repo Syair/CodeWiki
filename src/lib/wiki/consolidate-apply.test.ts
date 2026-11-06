@@ -11,7 +11,7 @@ import { WIKI_DIR } from "./layout";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { forestNodes, referencePaths } from "./routing-map";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
-import { validateForest } from "./categories";
+import { validateForest } from "./navigation-forest";
 import { _setAfterLockAcquireForTests } from "./write-lock";
 import { scratchDir } from "@/test/scratch-dir";
 

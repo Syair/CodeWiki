@@ -19,7 +19,8 @@ import {
   type FreshnessVerdict,
   type RepairAction,
 } from "@/lib/wiki/freshness-verdict";
-import { describeLag, formatLag, freshnessAnchor, type PageLag } from "@/lib/wiki/lag";
+import { describeLag, formatLag, type PageLag } from "@/lib/wiki/lag";
+import { freshnessAnchor } from "@/lib/wiki/placement-summary";
 import { Button } from "@/components/ui/button";
 import {
   CHECKOUT_BEHIND_DOT,

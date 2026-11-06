@@ -14,7 +14,7 @@ import { resolveSymbol } from "@/lib/drift/symbol-index";
 import type { GitPort } from "@/lib/git";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
 import { summarizeWikiFreshness } from "@/lib/wiki/freshness-summary";
-import { freshnessAnchor } from "@/lib/wiki/lag";
+import { freshnessAnchor } from "@/lib/wiki/placement-summary";
 import { measureWikiLag, readTrunkBasis } from "@/lib/wiki/lag-trunk";
 import { pageFreshness, readPageFreshness } from "@/lib/wiki/page-freshness";
 import { remedyInstruction } from "@/lib/wiki/placement-summary";

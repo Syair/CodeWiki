@@ -7,8 +7,9 @@ import {
   type TrunkBasisReading,
   type WikiFreshnessSummary,
 } from "./freshness-summary";
-import { freshnessAnchor, type PageLag } from "./lag";
+import type { PageLag } from "./lag";
 import { measureWikiLag, readTrunkBasis } from "./lag-trunk";
+import { freshnessAnchor } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import type { WikiTarget } from "./target";
 import type { LoadedPage } from "./wiki-pages";

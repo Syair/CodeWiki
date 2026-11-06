@@ -2,7 +2,7 @@ import { sha256Hex } from "@/lib/util/hash";
 import type { RepoFileReader } from "@/lib/util/repo-file";
 import { roleOf } from "./schema";
 import { computeScoutEvidenceHash, hashSliceFiles } from "./scout-cache";
-import type { CandidateReference } from "./outline-schema";
+import type { CandidateReference } from "./generation-evidence";
 import type { RoutingMap } from "./routing-map";
 import { findDuplicate } from "./expand";
 import { handoffIdentity } from "./merge-plan";

@@ -31,9 +31,9 @@ import {
   type FreshnessVerdict,
   type RepairAction,
 } from "./freshness-verdict";
-import { describeLag, freshnessAnchor, lagUnknown, type PageLag } from "./lag";
+import { describeLag, lagUnknown, type PageLag } from "./lag";
 import { basisFacts, computeWikiLag } from "./lag-trunk";
-import { remedyNotice, type CheckoutRemedyNotice } from "./placement-summary";
+import { freshnessAnchor, remedyNotice, type CheckoutRemedyNotice } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import { roleOf, type Role } from "./schema";
 

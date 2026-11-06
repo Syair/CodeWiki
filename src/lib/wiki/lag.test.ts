@@ -23,11 +23,11 @@ import {
   anchorPosition,
   describeLag,
   formatLag,
-  freshnessAnchor,
   lagUnknown,
   projectPageLag,
   type TrunkOrder,
 } from "./lag";
+import { freshnessAnchor } from "./placement-summary";
 import {
   _resetTrunkOrderCacheForTests,
   buildTrunkOrder,

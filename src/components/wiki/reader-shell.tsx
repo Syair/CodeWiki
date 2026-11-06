@@ -31,7 +31,7 @@ import { pageFileLabel } from "@/lib/wiki/page-location";
 import { DriftBanner } from "./drift-banner";
 import type { PageFreshnessReading } from "@/lib/wiki/page-freshness";
 import { sameCommit } from "@/lib/wiki/freshness-summary";
-import { freshnessAnchor } from "@/lib/wiki/lag";
+import { freshnessAnchor } from "@/lib/wiki/placement-summary";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl } from "@/lib/wiki/page-url";

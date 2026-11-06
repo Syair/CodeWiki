@@ -17,7 +17,7 @@
  * concurrent one.
  */
 
-import { validateForest } from "@/lib/wiki/categories";
+import { validateForest } from "@/lib/wiki/navigation-forest";
 import { openWikiTransaction, type PreparedPage } from "@/lib/wiki/publication";
 import { withWikiWrite } from "@/lib/wiki/write-lock";
 import { forestNodes, type RoutingMap } from "@/lib/wiki/routing-map";

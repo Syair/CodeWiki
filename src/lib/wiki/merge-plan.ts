@@ -12,7 +12,7 @@
  */
 
 import { typedTitleKey } from "@/lib/util/title-key";
-import type { CandidateReference } from "./outline-schema";
+import type { CandidateReference } from "./generation-evidence";
 import { referenceAnchor, type PageType } from "./schema";
 import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";

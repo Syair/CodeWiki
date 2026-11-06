@@ -55,9 +55,8 @@ import {
   referencePaths,
   type RoutingMap,
 } from "@/lib/wiki/routing-map";
-import { validateForest } from "@/lib/wiki/categories";
-import { ancestorIds, parentIndex } from "@/lib/wiki/navigation-forest";
-import { pickParentByReferences } from "@/lib/wiki/consolidate";
+import { ancestorIds, parentIndex, validateForest } from "@/lib/wiki/navigation-forest";
+import { pickParentByReferences } from "@/lib/wiki/parent-by-references";
 import { ReferenceSchema, type PageType, type Provenance, type Reference, type Role } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
 import { mayFoldUpdateExisting, type CallerAuthority } from "@/lib/wiki/caller-authority";
@@ -70,8 +69,12 @@ import {
 import { mergeFileReferences } from "./file-references";
 import { canonicalizePageReferences } from "./citation-references";
 import { applyCodeOwnedFrontmatter } from "./generated-frontmatter";
-import type { CandidateReference } from "./outline-schema";
-import { buildGenerationEvidence, generationEvidenceIsCurrent, type GenerationEvidence } from "./generation-evidence";
+import {
+  buildGenerationEvidence,
+  generationEvidenceIsCurrent,
+  type CandidateReference,
+  type GenerationEvidence,
+} from "./generation-evidence";
 import { createGenerationTiming } from "./generation-timing";
 
 /**

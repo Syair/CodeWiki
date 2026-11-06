@@ -18,8 +18,7 @@
 import type { GitAnswer, GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
 import type { CloneFacts } from "@/lib/wiki/evidence-placement";
-import { freshnessAnchor } from "@/lib/wiki/lag";
-import { placedSha, type Placement } from "@/lib/wiki/placement-summary";
+import { freshnessAnchor, placedSha, type Placement } from "@/lib/wiki/placement-summary";
 import type { Frontmatter, Reference } from "@/lib/wiki/schema";
 
 /**

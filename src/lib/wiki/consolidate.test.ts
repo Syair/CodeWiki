@@ -4,7 +4,6 @@ import {
   proposeConsolidation,
   consolidationStatus,
   enrichProposal,
-  pickParentByReferences,
 } from "./consolidate";
 import type { PageType } from "./schema";
 
@@ -439,49 +438,5 @@ describe("enrichProposal", () => {
     expect(enriched.merges[0].crossCategory).toBe(true);
     expect(enriched.merges[0].dissolveCategory).toMatchObject({ id: "ID_CAT2" });
     expect(enriched.merges[0].keepCategory).toMatchObject({ id: "ID_CAT1" });
-  });
-});
-
-describe("pickParentByReferences", () => {
-  it("files a new page under the existing page its citations are a subset of", () => {
-    // Refs ⊂ C's references → C is the parent.
-    const hit = pickParentByReferences(map, ["wiki/a.ts", "wiki/b.ts"]);
-    expect(hit).toMatchObject({ parent: "ID_C" });
-    expect(hit!.score).toBe(1);
-  });
-
-  it("returns null when nothing clears the subset threshold (stays a root)", () => {
-    expect(pickParentByReferences(map, ["unrelated/x.ts", "unrelated/y.ts"])).toBeNull();
-  });
-
-  it("returns null for a page that cites no code", () => {
-    expect(pickParentByReferences(map, [])).toBeNull();
-  });
-
-  it("never files a page under itself (excludeId)", () => {
-    // C's own refs are trivially a subset of C; excluding it picks no one else.
-    const refs = ["wiki/a.ts", "wiki/b.ts", "wiki/c.ts", "wiki/d.ts"];
-    expect(pickParentByReferences(map, refs, { excludeId: "ID_C" })).toBeNull();
-  });
-
-  it("honors a custom threshold", () => {
-    // Half of these two refs are in C → score 0.5, below the default 0.6.
-    expect(pickParentByReferences(map, ["wiki/a.ts", "other/z.ts"])).toBeNull();
-    expect(
-      pickParentByReferences(map, ["wiki/a.ts", "other/z.ts"], { threshold: 0.5 }),
-    ).toMatchObject({ parent: "ID_C" });
-  });
-
-  it("auto-filing breaks score ties toward the Area hub too", () => {
-    // Same comparator as the consolidation scan: on a tie, the Area beats a
-    // content page with a smaller id, so a fresh ad-hoc page lands on its hub.
-    const m = buildRoutingMap([
-      page("ID_AA", "twin", "Twin content page", "module", ["a.ts"]),
-      {
-        ...page("ID_ZZ", "hub-area", "Hub area", "overview", ["a.ts", "b.ts"]),
-        role: "area",
-      },
-    ]);
-    expect(pickParentByReferences(m, ["a.ts"])).toMatchObject({ parent: "ID_ZZ", score: 1 });
   });
 });

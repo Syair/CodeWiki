@@ -20,7 +20,7 @@ import type {
   CoverageScope,
   OutlineStateSnapshot,
 } from "@/lib/wiki/outline-state";
-import type { PlanningIntent } from "@/lib/wiki/planning-contract";
+import type { PlanningIntent } from "@/lib/wiki/page-url";
 import type { TokenUsage, TokenBucket } from "@/lib/agents/token-usage";
 
 export type {

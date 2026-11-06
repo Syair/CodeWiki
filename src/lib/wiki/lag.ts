@@ -220,20 +220,6 @@ export function lagUnknown<C extends LagUnknownCause>(
   return { kind: "unknown", cause, reason: LAG_UNKNOWN_WORDING[cause](ctx) };
 }
 
-/**
- * A Page's **Freshness anchor**: its Revalidation stamp when it has one, else
- * its generation sha (CONTEXT.md, ADR-0040). Every Lag caller goes through this
- * one encoding, so a Revalidation catches a Page up on every surface at once.
- * A surface that read `generated_at_sha` alone would keep counting from before
- * the attestation, and its "revalidate" advice could never clear.
- */
-export function freshnessAnchor(frontmatter: {
-  generated_at_sha: string | null;
-  verified_at_sha?: string | null;
-}): string | null {
-  return frontmatter.verified_at_sha ?? frontmatter.generated_at_sha ?? null;
-}
-
 /* ------------------------------------------------------------------------- */
 /* Projection                                                                */
 /* ------------------------------------------------------------------------- */

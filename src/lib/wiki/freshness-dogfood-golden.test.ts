@@ -47,10 +47,10 @@ import {
   type EvidencePlacement,
 } from "./evidence-placement";
 import { WIKI_DIR } from "./layout";
-import { formatLag, freshnessAnchor, type PageLag } from "./lag";
+import { formatLag, type PageLag } from "./lag";
 import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
 import { readPageFreshness } from "./page-freshness";
-import { checkoutRemedy, type Placement } from "./placement-summary";
+import { checkoutRemedy, freshnessAnchor, type Placement } from "./placement-summary";
 import { readPage } from "./read";
 import type { WikiTarget } from "./target";
 import { readWikiFreshness } from "./wiki-freshness";

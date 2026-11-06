@@ -48,7 +48,7 @@ import {
   symbolUnit,
 } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
-import type { ForestNode } from "@/lib/wiki/categories";
+import type { ForestNode } from "@/lib/wiki/navigation-forest";
 import { pageFileName, routingMapKeyPath, routingMapPath } from "@/lib/wiki/layout";
 import {
   createCorpusCache,

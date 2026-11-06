@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { extractJson } from "./extract";
+import type { CandidateReference } from "./generation-evidence";
 import { PAGE_TYPES } from "./schema";
 import {
   MAX_CANDIDATE_REFERENCES,
@@ -39,9 +40,7 @@ export const CandidateReferenceSchema = z.discriminatedUnion("kind", [
     kind: z.literal("file"),
     path: z.string().min(1).max(MAX_REFERENCE_PATH_CHARS),
   }),
-]);
-
-export type CandidateReference = z.infer<typeof CandidateReferenceSchema>;
+]) satisfies z.ZodType<CandidateReference>;
 
 export const ProposedPageSchema = z.object({
   title: z.string().min(1).max(MAX_PROPOSED_TITLE_CHARS),

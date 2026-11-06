@@ -4,7 +4,6 @@ import { langForPath } from "@/lib/drift/treesitter";
 import { readCappedSourceFile, SYMBOL_WINDOW } from "@/lib/source/window";
 import { sha256Hex } from "@/lib/util/hash";
 import { toPosixPath } from "@/lib/util/path";
-import type { CandidateReference } from "./outline-schema";
 
 const MAX_GENERATION_EVIDENCE_FILES = 12;
 export const MAX_GENERATION_EVIDENCE_CHARS = 24_000;
@@ -18,6 +17,17 @@ const MERGE_GAP_LINES = 3;
 const PROMPT_OVERHEAD_CHARS = 1_500;
 
 type Range = [number, number];
+
+/**
+ * A Reference proposed for a Page before it is generated: advisory evidence
+ * the per-page Generate reads, never the authoritative `references:` it writes
+ * (ADR-0011). Generation owns its input type; the Outline agent's schema
+ * (`CandidateReferenceSchema`) is checked against it.
+ */
+export type CandidateReference =
+  | { kind: "symbol"; path: string; symbol: string }
+  | { kind: "lines"; path: string; lines: [number, number] }
+  | { kind: "file"; path: string };
 
 /** Private, in-memory revision check for one supplied block of one file. */
 type EvidenceSnapshot = { path: string; range: Range | null; revision: string };

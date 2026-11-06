@@ -19,7 +19,8 @@
 
 import { appendBoundedStdout } from "./bounded-stdout";
 import type { PageSummary } from "./read";
-import type { ProposedPage, CandidateReference } from "./outline-schema";
+import type { CandidateReference } from "./generation-evidence";
+import type { ProposedPage } from "./outline-schema";
 import type { PageType } from "./schema";
 import { canTransition, isTerminal, type OutlinePhase } from "./outline-phase";
 import {

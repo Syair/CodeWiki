@@ -11,7 +11,7 @@ import * as publication from "./publication";
 import { loadPageDocs } from "./wiki-pages";
 import { pageInputsFromDisk, buildRoutingMap } from "./routing-map";
 import { roleOf } from "./schema";
-import { validateForest, type ForestNode } from "./categories";
+import { validateForest, type ForestNode } from "./navigation-forest";
 import { applyRebalance } from "./category-write";
 import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";

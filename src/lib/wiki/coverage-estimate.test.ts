@@ -4,7 +4,7 @@ import {
   estimatePlanImpact,
   type EstimateProposal,
 } from "./coverage-estimate";
-import type { CandidateReference } from "./outline-schema";
+import type { CandidateReference } from "./generation-evidence";
 
 /**
  * COD-72: the estimate is a planning aid over advisory candidate references

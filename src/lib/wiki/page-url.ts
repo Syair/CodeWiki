@@ -1,5 +1,4 @@
 import { isValidPageId } from "./id-format";
-import type { PlanningIntent } from "./planning-contract";
 import { slugify } from "./slug";
 
 const WIKI_BASE = "/wiki";
@@ -131,6 +130,18 @@ export function withSearchParams(
   const encoded = query.toString();
   return encoded ? `${url}?${encoded}` : url;
 }
+
+/**
+ * What a person asked Planning to do, before the run resolves it into a
+ * PlanningScope. Declared with the plan URLs that serialize it, so the reader
+ * (Coverage's "plan this" links) can build one without depending on Planning;
+ * the planning routes speak the same type.
+ */
+export type PlanningIntent =
+  | { kind: "default" }
+  | { kind: "coverage" }
+  | { kind: "area"; slug: string }
+  | { kind: "discovery" };
 
 /** A Planning run a link can start: every intent but the default bootstrap. */
 export type ScopedPlanIntent = Exclude<PlanningIntent, { kind: "default" }>;

@@ -17,7 +17,7 @@
  * client `ReviewView`.
  */
 
-import type { CandidateReference } from "./outline-schema";
+import type { CandidateReference } from "./generation-evidence";
 import type { ProposalEvidence } from "./planning-contract";
 
 /** A proposal reduced to the fields the estimate needs. */

@@ -61,8 +61,8 @@
 import type { RefStatus } from "@/lib/drift/classify";
 import type { TrackingRefComparison } from "@/lib/git";
 import type { FreshnessVerdict, RepairAction } from "./freshness-verdict";
-import { formatSpan, freshnessAnchor, type LagUnknownCause } from "./lag";
-import type { CheckoutRemedy } from "./placement-summary";
+import { formatSpan, type LagUnknownCause } from "./lag";
+import { freshnessAnchor, type CheckoutRemedy } from "./placement-summary";
 import type { Role } from "./schema";
 
 /** As much of a drift dashboard row as the summary reads. */

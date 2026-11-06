@@ -28,7 +28,7 @@ import { agentSelectionBody } from "./agents-client";
 import type { CoveragePlanResult } from "./coverage-result";
 import type { OutlinePhase } from "./outline-phase";
 import type { OutlineStateSnapshot } from "./outline-state";
-import type { PlanningIntent } from "./planning-contract";
+import type { PlanningIntent } from "./page-url";
 import type { PlanningBatchPreset } from "./planning-contract";
 import type { EditAction } from "./planning-ops";
 
