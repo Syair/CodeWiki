@@ -17,6 +17,7 @@
 
 import type { RoutingMap, RoutingMapEntry } from "@/lib/wiki/routing-map";
 import { roleOf } from "@/lib/wiki/schema";
+import { jaccard } from "@/lib/wiki/text-match";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import {
   forestNavigator,
@@ -31,12 +32,6 @@ function intersectionSize(a: Set<string>, b: Set<string>): number {
   let inter = 0;
   for (const x of a) if (b.has(x)) inter++;
   return inter;
-}
-
-function jaccard(a: Set<string>, b: Set<string>): number {
-  const inter = intersectionSize(a, b);
-  const union = a.size + b.size - inter;
-  return union === 0 ? 0 : inter / union;
 }
 
 /** Fraction of `child`'s refs contained in `parent` — "is child a subset?". */

@@ -16,6 +16,7 @@ import { DEFAULT_MIN_CLUSTER_SIZE, partitionFiles } from "./code-graph/cluster";
 import type { ImportEdge } from "./code-graph/imports";
 import type { CoverageGraph } from "./coverage";
 import { roleOf } from "./schema";
+import { jaccard, matchByOverlap } from "./text-match";
 
 export type AreaRefreshStrategy = "assign" | "recluster";
 
@@ -158,12 +159,6 @@ function setOverlap(a: readonly string[], b: readonly string[]): number {
   return overlap;
 }
 
-function jaccard(a: readonly string[], b: readonly string[]): number {
-  const overlap = setOverlap(a, b);
-  if (overlap === 0) return 0;
-  return overlap / (new Set([...a, ...b]).size || 1);
-}
-
 function difference(a: readonly string[], b: readonly string[]): string[] {
   const right = new Set(b);
   return a.filter((value) => !right.has(value)).sort();
@@ -293,43 +288,20 @@ function reclusterPlan(
 ): AreaRefreshPlan {
   const universe = graph.report.files.map((file) => file.path).sort();
   const communities = partitionFiles(universe, graph.edges, options);
-  const candidates = communities
-    .flatMap((community, communityIndex) =>
-      areas.map((area) => ({
-        communityIndex,
-        area,
-        score: jaccard(community.files, area.files),
-        overlap: setOverlap(community.files, area.files),
-      })),
-    )
-    .filter((candidate) => candidate.overlap > 0)
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        b.overlap - a.overlap ||
-        a.area.id.localeCompare(b.area.id) ||
-        a.communityIndex - b.communityIndex,
-    );
-
-  const matchedCommunities = new Set<number>();
-  const matchedAreas = new Set<string>();
+  const { matches, unclaimed } = matchByOverlap(
+    areas.map((area) => ({ id: area.id, members: area.files })),
+    communities.map((community) => community.files),
+    { tieBreak: "shared" },
+  );
   const areaByCommunity = new Map<number, ExistingArea>();
-  for (const candidate of candidates) {
-    if (
-      matchedCommunities.has(candidate.communityIndex) ||
-      matchedAreas.has(candidate.area.id)
-    ) {
-      continue;
-    }
-    matchedCommunities.add(candidate.communityIndex);
-    matchedAreas.add(candidate.area.id);
-    areaByCommunity.set(candidate.communityIndex, candidate.area);
-  }
+  matches.forEach((ai, communityIndex) => {
+    if (ai !== null) areaByCommunity.set(communityIndex, areas[ai]);
+  });
 
   const newAreas: NewAreaDelta[] = [];
   const newKeyByCommunity = new Map<number, string>();
   for (let i = 0; i < communities.length; i++) {
-    if (matchedCommunities.has(i)) continue;
+    if (areaByCommunity.has(i)) continue;
     const key = `new-${newAreas.length}`;
     newKeyByCommunity.set(i, key);
     newAreas.push({ key, files: communities[i].files.slice().sort() });
@@ -352,8 +324,8 @@ function reclusterPlan(
   }
   reclusteredAreas.sort((a, b) => a.title.localeCompare(b.title));
 
-  const dissolvedAreas: DissolvedAreaDelta[] = areas
-    .filter((area) => !matchedAreas.has(area.id))
+  const dissolvedAreas: DissolvedAreaDelta[] = unclaimed
+    .map((ai) => areas[ai])
     .map((area) => {
       let bestCommunity = -1;
       let bestOverlap = 0;

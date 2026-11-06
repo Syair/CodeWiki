@@ -16,11 +16,8 @@
  */
 
 import type { RoutingMap } from "@/lib/wiki/routing-map";
-import {
-  overlapCoefficient,
-  tokenize,
-  type TitleScore,
-} from "@/lib/wiki/title-match";
+import { overlapCoefficient } from "@/lib/wiki/text-match";
+import { tokenize, type TitleScore } from "@/lib/wiki/title-match";
 
 /**
  * Best existing page duplicating `concept`, or null if nothing clears

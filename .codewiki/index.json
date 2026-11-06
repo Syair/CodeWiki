@@ -4859,7 +4859,7 @@
         "src/lib/wiki/relevance.ts#relatedPages",
         "src/lib/wiki/routing-map.ts#loadOrBuildRoutingMap",
         "src/lib/wiki/target.ts#resolveAppWikiTarget",
-        "src/lib/wiki/title-match.ts#overlapCoefficient",
+        "src/lib/wiki/text-match.ts#overlapCoefficient",
         "src/lib/wiki/title-match.ts#tokenize"
       ],
       "files": [],
@@ -4890,7 +4890,7 @@
           "signature_hash": "b78a804fdbce0478"
         },
         {
-          "path": "src/lib/wiki/title-match.ts",
+          "path": "src/lib/wiki/text-match.ts",
           "symbol": "overlapCoefficient",
           "purpose": "score how much one token set is contained in another (overlap coefficient), favoring \"concept is a subset of the title\"",
           "status": "exported",
@@ -13287,7 +13287,7 @@
           "signature_hash": "b78a804fdbce0478"
         },
         {
-          "path": "src/lib/wiki/title-match.ts",
+          "path": "src/lib/wiki/text-match.ts",
           "symbol": "overlapCoefficient",
           "purpose": "score how much two sets of words overlap, for ranking text matches",
           "status": "exported",
@@ -20872,7 +20872,7 @@
     "src/lib/wiki/text-fold.ts#foldCase": [
       "01M0RW0Y682TDS5V4ZX965STVX"
     ],
-    "src/lib/wiki/title-match.ts#overlapCoefficient": [
+    "src/lib/wiki/text-match.ts#overlapCoefficient": [
       "01KY2SYWS3HW2X7M9QV876EN4N"
     ],
     "src/lib/wiki/title-match.ts#tokenize": [

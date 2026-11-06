@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tokenize, overlapCoefficient } from "./title-match";
+import { tokenize } from "./title-match";
 
 describe("tokenize", () => {
   it("lowercases, splits, and drops stopwords + short noise", () => {
@@ -9,16 +9,8 @@ describe("tokenize", () => {
       "works",
     ]);
   });
-});
 
-describe("overlapCoefficient", () => {
-  it("is |A∩B| / min(|A|,|B|), so a subset scores 1", () => {
-    const a = new Set(["drift", "detection"]);
-    const b = new Set(["drift", "detection", "module"]);
-    expect(overlapCoefficient(a, b)).toBe(1);
-  });
-
-  it("is 0 when either side is empty", () => {
-    expect(overlapCoefficient(new Set(), new Set(["x"]))).toBe(0);
+  it("treats a non-ASCII letter as a separator, as title matching always has", () => {
+    expect([...tokenize("Café routing")].sort()).toEqual(["caf", "routing"]);
   });
 });

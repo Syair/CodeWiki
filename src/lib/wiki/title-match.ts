@@ -11,31 +11,12 @@
  */
 
 import type { RoutingMapEntry } from "@/lib/wiki/routing-map";
+import { TITLE_TERMS, textTerms } from "./text-match";
 
 /** A routing-map page scored by title match, strongest first when ranked. */
 export type TitleScore = { entry: RoutingMapEntry; score: number };
 
-// Tokens too generic to carry meaning for a title match — dropping them stops
-// "...flow" / "...module" suffixes from inflating the overlap score.
-const STOPWORDS = new Set([
-  "the", "a", "an", "of", "to", "and", "or", "for", "in", "on", "is", "how",
-  "what", "with", "by", "page", "flow", "module", "overview", "via",
-]);
-
-/** Lowercase, split on non-alphanumerics, drop stopwords and 1–2 char noise. */
+/** Fold case, split on non-alphanumerics, drop stopwords and 1–2 char noise. */
 export function tokenize(s: string): Set<string> {
-  return new Set(
-    s
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((t) => t.length > 2 && !STOPWORDS.has(t)),
-  );
-}
-
-/** Overlap coefficient: |A ∩ B| / min(|A|, |B|). Favors "concept ⊆ title". */
-export function overlapCoefficient(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  let inter = 0;
-  for (const t of a) if (b.has(t)) inter++;
-  return inter / Math.min(a.size, b.size);
+  return new Set(textTerms(s, TITLE_TERMS));
 }

@@ -58,7 +58,8 @@ import {
   type RoutingMap,
   type RoutingMapEntry,
 } from "./routing-map";
-import { overlapCoefficient, tokenize } from "./title-match";
+import { overlapCoefficient } from "./text-match";
+import { tokenize } from "./title-match";
 
 /** A capability scored against the query, with its owning page. */
 export type ScoredCapability = {
