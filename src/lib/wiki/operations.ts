@@ -14,6 +14,7 @@ import {
   checkDriftForPaths,
   type CheckDriftResult,
 } from "@/lib/drift/affected";
+import { resolveRevision } from "@/lib/drift/impact-io";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { systemGit, type GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
@@ -466,4 +467,69 @@ export async function revalidatePageOp(
     ...(opts.git ? { git: opts.git } : {}),
     ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
   });
+}
+
+/**
+ * The revision range "the commits since `revision`" names, as Impact plans it
+ * (ADR-0068): `before` is where `revision` and HEAD diverge, `after` is HEAD.
+ * `since` records what was asked and whether it was HEAD's own ancestor, since
+ * the range alone does not say.
+ */
+export type SinceRange = {
+  before: string;
+  after: string;
+  since: { revision: string; commit: string; ancestor: boolean };
+};
+
+/**
+ * Resolve "the commits since `revision`" to the range Impact plans over
+ * (read-only), the reading `codewiki sweep --since` scopes its sweep with.
+ *
+ * Those commits are the ones `git log <rev>..HEAD` lists. A tree diff from
+ * `revision` itself would also count, reversed, every change it made after it
+ * diverged from HEAD (`--since origin/main` on a branch main has moved past),
+ * and widen the scope with Pages this branch never touched. So the range runs
+ * from the merge base, as `git diff <rev>...HEAD`.
+ *
+ * Refusals: `bad-request` for a revision that names no commit (or one git
+ * could not resolve), shares no history with HEAD, or has several merge bases;
+ * `conflict` when git could not find the merge base at all.
+ */
+export async function sinceRangeOp(
+  target: WikiTarget,
+  revision: string,
+  git: GitPort = systemGit,
+): Promise<SinceRange> {
+  let commit: string;
+  let head: string;
+  try {
+    [commit, head] = await Promise.all([
+      resolveRevision(target.cwd, revision, git),
+      resolveRevision(target.cwd, "HEAD", git),
+    ]);
+  } catch (err) {
+    throw new OperationError("bad-request", err instanceof Error ? err.message : String(err));
+  }
+  const bases = await git.mergeBases(target.cwd, commit, head);
+  if (!bases.ok) {
+    throw new OperationError(
+      "conflict",
+      `git could not find where ${revision} and HEAD diverge (${bases.cause})`,
+    );
+  }
+  const [base, ...others] = bases.value;
+  if (base === undefined) {
+    throw new OperationError(
+      "bad-request",
+      `${revision} shares no history with HEAD in this clone (a shallow clone may need more history fetched)`,
+    );
+  }
+  if (others.length > 0) {
+    throw new OperationError(
+      "bad-request",
+      `${revision} and HEAD have ${bases.value.length} merge bases ` +
+        `(${bases.value.map((sha) => sha.slice(0, 12)).join(", ")}); name one of them instead`,
+    );
+  }
+  return { before: base, after: head, since: { revision, commit, ancestor: base === commit } };
 }

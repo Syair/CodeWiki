@@ -81,10 +81,11 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
       env: {},
       interactive: opts.interactive ?? false,
     };
-    // As run() does: a refusal raised as a CliError ends with its own status.
+    // As run() does: a refusal raised as a CliError is printed and ends with its own status.
     const code = await sweepCommand(argv, io, d).catch((err: unknown) => {
-      if (err instanceof CliError) return err.exitCode;
-      throw err;
+      if (!(err instanceof CliError)) throw err;
+      stderr += `codewiki sweep: ${err.message}\n`;
+      return err.exitCode;
     });
     return { code, stdout, stderr };
   }

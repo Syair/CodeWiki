@@ -7,6 +7,7 @@ import {
   fileImportsOp,
   getSourceOp,
   savePageOp,
+  sinceRangeOp,
 } from "./operations";
 import { createFakeGit } from "@/test/fake-git";
 import { WIKI_DIR } from "@/lib/wiki/layout";
@@ -161,5 +162,38 @@ describe("import-graph ops (ADR-0053)", () => {
     const summary = await codeGraphOp(target(cwd), {}, git);
     expect(summary.fileCount).toBe(3);
     expect(summary.loadBearing[0].file).toBe("src/b.ts");
+  });
+});
+
+describe("sinceRangeOp", () => {
+  const SINCE = "a".repeat(40);
+  const HEAD = "b".repeat(40);
+  const BASE = "c".repeat(40);
+  type Bases = Awaited<ReturnType<ReturnType<typeof createFakeGit>["mergeBases"]>>;
+  const git = (bases: Bases) => ({
+    ...createFakeGit({ revisions: { main: SINCE, HEAD } }),
+    mergeBases: async () => bases,
+  });
+  const at = target("/repo");
+
+  it("runs from the merge base to HEAD, and records whether the revision was HEAD's ancestor", async () => {
+    await expect(sinceRangeOp(at, "main", git({ ok: true, value: [BASE] }))).resolves.toEqual({
+      before: BASE,
+      after: HEAD,
+      since: { revision: "main", commit: SINCE, ancestor: false },
+    });
+    expect((await sinceRangeOp(at, "main", git({ ok: true, value: [SINCE] }))).since.ancestor).toBe(true);
+  });
+
+  it("refuses a revision it cannot plan from, and tells git failing apart", async () => {
+    const outcome = (promise: Promise<unknown>) =>
+      promise.then(
+        () => null,
+        (err: unknown) => (err instanceof OperationError ? err.outcome : err),
+      );
+    expect(await outcome(sinceRangeOp(at, "nope", git({ ok: true, value: [BASE] })))).toBe("bad-request");
+    expect(await outcome(sinceRangeOp(at, "main", git({ ok: true, value: [] })))).toBe("bad-request");
+    expect(await outcome(sinceRangeOp(at, "main", git({ ok: true, value: [BASE, SINCE] })))).toBe("bad-request");
+    expect(await outcome(sinceRangeOp(at, "main", git({ ok: false, cause: "git-timed-out" })))).toBe("conflict");
   });
 });
