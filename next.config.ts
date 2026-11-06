@@ -83,10 +83,9 @@ const nextConfig: NextConfig = {
   // standalone output for every route that resolves symbols.
   //
   // One `"*"` key rather than a route list: most route entry points reach
-  // src/lib/code/treesitter.ts, mostly transitively — every API route that
-  // resolves a project pulls in src/app/api/preamble.ts, which reaches the
-  // agents barrel and its repository tools; the reader routes arrive via
-  // @/lib/drift, @/lib/wiki/publication (capture), @/lib/source/window, and
+  // src/lib/code/treesitter.ts, mostly transitively — through the shared ops
+  // (@/lib/wiki/operations), @/lib/drift, @/lib/wiki/publication (capture),
+  // @/lib/source/window, the Agents' repository tools, and
   // @/lib/wiki/coverage. An enumerated list went stale the moment a route
   // imported one of those helpers, and over-including is free: the standalone
   // build unions the per-route trace sets and copies each traced file once, so
