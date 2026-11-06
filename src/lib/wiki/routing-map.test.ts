@@ -89,7 +89,8 @@ import { routingMapKeyPath, wikiWriteLockDir } from "./layout";
 import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { _setAfterLockAcquireForTests } from "./write-lock";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { listPageFiles, listSlugs, WIKI_DIR } from "./read";
+import { listPageFiles, listSlugs } from "./read";
+import { WIKI_DIR } from "./layout";
 import { pageCorpusFingerprint } from "./search-index";
 
 describe("page ids", () => {

@@ -28,6 +28,7 @@ const deepseek: AgentStatus = {
   invokeArgs: [],
   api: {
     provider: "deepseek",
+    providerName: "DeepSeek",
     baseUrl: "https://api.deepseek.com",
     credentialEnv: "DEEPSEEK_API_KEY",
     defaultModel: "deepseek-v4-flash",

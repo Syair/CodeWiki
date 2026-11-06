@@ -25,7 +25,7 @@ import { contentHash } from "@/lib/drift/hash";
 import { resolveSymbol } from "@/lib/drift/symbol-index";
 import type { Reference } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "@/lib/wiki/layout";
 import { withWikiWriteOrBusy } from "@/lib/wiki/write-lock";
 import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
 import {

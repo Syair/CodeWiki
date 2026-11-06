@@ -31,7 +31,7 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
 import { userStateDir } from "@/lib/util/user-state-dir";
-import { WIKI_DIR } from "./wiki-dir-name";
+import { WIKI_DIR } from "../../../bin/wiki-dir.mjs";
 
 export type Project = {
   /**

@@ -88,6 +88,15 @@ export const REMOTE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 /** The env override naming which remote holds the trunk's tracking ref. */
 export const TRUNK_REMOTE_ENV = "CODEWIKI_TRUNK_REMOTE";
 
+/**
+ * The remote {@link TRUNK_REMOTE_ENV} names, or undefined when it is unset or
+ * blank. Read only as a port's default: a caller that knows its remote gives
+ * it to the port instead of setting the variable for the whole process.
+ */
+export function trunkRemoteFromEnv(): string | undefined {
+  return process.env[TRUNK_REMOTE_ENV]?.trim() || undefined;
+}
+
 /** One git spawn's outcome, with the three failures told apart. */
 export type GitRun =
   | { ok: true; stdout: string }
@@ -151,10 +160,10 @@ export type TrackingRefResolution =
  * The **Tracking ref** resolution order (ADR-0059), shared by both adapters so
  * the fake cannot model a different policy from the real one:
  *
- *   1. `refs/remotes/$CODEWIKI_TRUNK_REMOTE/<trunk>` when the variable is set.
- *      It is then the only candidate: a value that is not a remote name, or a
- *      ref this clone lacks, is a configuration error naming the variable,
- *      never a fallthrough. The variable is an explicit override, not one side
+ *   1. `refs/remotes/<remote>/<trunk>` when the port names a trunk remote
+ *      (`$CODEWIKI_TRUNK_REMOTE` by default). It is then the only candidate:
+ *      a value that is not a remote name, or a ref this clone lacks, is a
+ *      configuration error naming the variable, never a fallthrough. The variable is an explicit override, not one side
  *      of a precedence chain (ADR-0040:30); an override that silently lost to
  *      another remote would measure against a ref its owner ruled out;
  *   2. the configured upstream of `refs/heads/<trunk>` (`git branch -u`), when
@@ -186,6 +195,8 @@ export async function resolveTrackingRef(
     /** Does `refs/remotes/<ref>` exist? */
     exists(ref: string): Promise<GitAnswer<boolean>>;
   },
+  /** The trunk remote the port is pinned to, if any (step 1). */
+  remote: string | undefined,
 ): Promise<TrackingRefResolution> {
   const none: TrackingRefResolution = { ok: true, ref: null };
   const unknown = (cause: GitCause): TrackingRefResolution => ({
@@ -194,7 +205,6 @@ export async function resolveTrackingRef(
     unanswered: cause,
   });
   if (!isBranchName(trunk)) return none;
-  const remote = process.env[TRUNK_REMOTE_ENV]?.trim();
   if (remote) {
     const ref = `${remote}/${trunk}`;
     if (!REMOTE_PATTERN.test(remote) || !isBranchName(ref)) {

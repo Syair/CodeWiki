@@ -14,7 +14,8 @@ import { buildRoutingMap, loadOrBuildRoutingMap, type PageInput } from "./routin
 import { capabilitySearchHits, capabilityTokens, searchCapabilities } from "./capability-search";
 import { fixedPlacement, type EvidencePlacement } from "./evidence-placement";
 import type { Placement } from "./placement-summary";
-import { readPage, WIKI_DIR } from "./read";
+import { readPage } from "./read";
+import { WIKI_DIR } from "./layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 // A pass-through spy, so a test can count the Page reads one search makes.

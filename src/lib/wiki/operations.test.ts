@@ -9,7 +9,7 @@ import {
   savePageOp,
 } from "./operations";
 import { createFakeGit } from "@/test/fake-git";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "@/lib/wiki/layout";
 import { SavePageError } from "./save-page";
 import { scratchDir } from "@/test/scratch-dir";
 

@@ -32,7 +32,7 @@ capabilities:
     status: exported
     body_hash: dfaf07d4b7612fcd
     signature_hash: 9e1ff559420df727
-  - path: src/lib/agents/credentials.ts
+  - path: src/lib/credentials/store.ts
     symbol: getProviderCredentialStatus
     purpose: check whether a provider credential is configured
     status: exported
@@ -81,7 +81,7 @@ references:
     body_hash: 89558d887094d16d
     signature_hash: 556471a8db88a7d5
   - kind: symbol
-    path: src/lib/agents/credentials.ts
+    path: src/lib/credentials/store.ts
     symbol: getProviderCredentialStatus
     body_hash: eb5c77ba74878971
     signature_hash: b04120503068693d
@@ -184,7 +184,7 @@ parent: 01KY44PY8FWM73B2HB4GT3MG76
 
 `PUT` parses JSON and applies the strict version 2 `DecisionSettingsSchema`: all three tasks must have an `off`, `shadow`, or `active` mode, and the provider/model pair must exist in the catalog. Malformed JSON and schema failures are mapped to HTTP 400 by the shared request wrapper. After a successful save, the route returns `{ settings }`. <Citation path="src/app/api/decisions/route.ts" symbol="PUT" /> <Citation path="src/lib/decisions/settings.ts" lines={[4, 15]} /> <Citation path="src/app/api/http-errors.ts" symbol="parseJson" /> <Citation path="src/app/api/http-errors.ts" symbol="handle" />
 
-`decisionsEnabled` treats either `shadow` or `active` on any task as enabled. If a task is enabled and the selected provider credential is absent, `PUT` normally returns HTTP 409. The exception allows a request whose provider and model match the previous settings and whose every task is either unchanged or set to `off`. Thus a user can turn tasks off after removing a key, including one task at a time, but cannot newly enable a task or switch provider or model without a credential. <Citation path="src/lib/decisions/settings.ts" symbol="decisionsEnabled" /> <Citation path="src/app/api/decisions/route.ts" symbol="PUT" /> <Citation path="src/lib/agents/credentials.ts" symbol="getProviderCredentialStatus" />
+`decisionsEnabled` treats either `shadow` or `active` on any task as enabled. If a task is enabled and the selected provider credential is absent, `PUT` normally returns HTTP 409. The exception allows a request whose provider and model match the previous settings and whose every task is either unchanged or set to `off`. Thus a user can turn tasks off after removing a key, including one task at a time, but cannot newly enable a task or switch provider or model without a credential. <Citation path="src/lib/decisions/settings.ts" symbol="decisionsEnabled" /> <Citation path="src/app/api/decisions/route.ts" symbol="PUT" /> <Citation path="src/lib/credentials/store.ts" symbol="getProviderCredentialStatus" />
 
 ## Shared persistence contracts
 

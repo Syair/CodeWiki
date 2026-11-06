@@ -32,7 +32,7 @@ import {
 import { reviewConsolidation } from "@/lib/wiki/consolidate-decisions";
 import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
 import { readDecisionSettings } from "@/lib/decisions/store";
-import { getProviderCredentialStatus } from "@/lib/agents/credentials";
+import { getProviderCredentialStatus } from "@/lib/credentials/store";
 import { judgeConsolidation } from "@/lib/wiki/consolidate-judge";
 import { handle, HttpError, jsonError, parseJson } from "@/app/api/http-errors";
 import { requireAgent, requireProjectTarget } from "@/app/api/preamble";

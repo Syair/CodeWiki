@@ -12,7 +12,7 @@ import { generatePage, type GenEvent } from "./generate-page";
 import { confirmationMisuseMessage } from "./monotone-capture";
 import { resolveAnchor } from "./publication";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import { roleOf } from "./schema";
 import { loadRoutingMap, writeRoutingMap } from "./routing-map";
 import { extractMdx } from "./extract";

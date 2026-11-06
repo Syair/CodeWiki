@@ -1,4 +1,4 @@
-import { getProviderCredential } from "@/lib/agents/credentials";
+import { getProviderCredential } from "@/lib/credentials/store";
 import type { DecisionProvider } from "./provider";
 import { decisionsEnabled, type DecisionSettings } from "./settings";
 import { createTypeSafeProvider } from "./typesafe";

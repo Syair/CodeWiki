@@ -10,7 +10,7 @@ vi.mock("./catalog", async (importOriginal) => {
   };
 });
 
-vi.mock("./credentials", () => ({ getDeepSeekCredential: credential.get }));
+vi.mock("@/lib/credentials/store", () => ({ getProviderCredential: credential.get }));
 
 const { detect } = await import("./detect");
 

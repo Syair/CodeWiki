@@ -1,28 +1,39 @@
 /**
- * The `.codewiki/` directory layout. Every path CodeWiki mints inside the wiki
- * dir is declared here, so no other module (and no *sibling* module — see
- * `projects/registry.ts`'s lock probe) hard-codes the internal file layout.
+ * The wiki-dir layout. Every path CodeWiki mints inside the wiki dir is
+ * declared here, so no other module (and no *sibling* module, such as the
+ * project registry's wiki migration) hard-codes the internal file layout.
  *
- * Committed artifacts (the `.mdx` pages, the routing map, the survey, the
- * clusters partition, and the `.gitignore`/`.gitattributes` hygiene files)
- * sit at the top level of the wiki dir; most runtime state (budget/cache
- * locks) lives under `.locks/`, while the global expand/write lease is
- * machine-local so a migration cannot move it away from a writer.
+ * {@link WIKI_ARTIFACTS} is the manifest of every top-level name CodeWiki
+ * writes, committed or machine-local. The committed ones are the wiki's
+ * shared truth: `codewiki pr` stages them and nothing else (pr-allowlist.ts).
+ * The machine-local ones are what the hygiene `.gitignore` block ignores
+ * (wiki-dir-hygiene.ts). Most runtime state (budget/cache locks) lives under
+ * `.locks/`, while the global write lease is machine-local outside the wiki
+ * dir so a migration cannot move it away from a writer.
  */
 
 import { createHash } from "node:crypto";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { userStateDir } from "@/lib/util/user-state";
+import { ROUTING_MAP_FILE, WIKI_DIR } from "../../../bin/wiki-dir.mjs";
 
-// The `.codewiki` literal (and the client-safe page-file label) live in
-// page-location.ts, free of node:* imports; re-exported here so every existing
-// `import { WIKI_DIR }` keeps working.
-export { WIKI_DIR, pageFileLabel } from "./page-location";
+export { ROUTING_MAP_FILE, WIKI_DIR };
+
+/** A Page's file extension: Pages are flat `<slug>.mdx` files (ADR-0004). */
+export const PAGE_FILE_EXTENSION = ".mdx";
+export function pagePath(wikiDir: string, slug: string): string {
+  return join(wikiDir, `${slug}${PAGE_FILE_EXTENSION}`);
+}
 
 /** The committed routing map (ADR-0013) — the derived index of the whole wiki. */
-export const ROUTING_MAP_FILE = "index.json";
 export function routingMapPath(wikiDir: string): string {
   return join(wikiDir, ROUTING_MAP_FILE);
+}
+
+/** The Wiki policy (ADR-0040): the settings everyone sharing the wiki agrees on. */
+export const WIKI_POLICY_FILE = "policy.json";
+export function wikiPolicyPath(wikiDir: string): string {
+  return join(wikiDir, WIKI_POLICY_FILE);
 }
 
 /** The committed Survey artifact (ADR-0011), overwritten on each outline run. */
@@ -53,9 +64,79 @@ export function wikiGitattributesPath(wikiDir: string): string {
   return join(wikiDir, WIKI_GITATTRIBUTES_FILE);
 }
 
+const LOCKS_DIR = ".locks";
+const CACHE_DIR = ".cache";
+
+/**
+ * The suffix of an `atomicReplace` staging sibling, which a kill mid-write can
+ * orphan beside the file it was replacing.
+ */
+export const STAGING_FILE_SUFFIX = ".tmp";
+
+/**
+ * One top-level name in a wiki dir that CodeWiki writes.
+ *
+ * - `file`, `dir`: that exact name.
+ * - `suffix`: any longer name ending so (`<slug>.mdx`, `<name>.tmp`). A page
+ *   name matches lexically here; whether its stem is a valid slug is the Page
+ *   reader's question.
+ *
+ * `committed` artifacts are wiki truth, shared by everyone on the wiki; the
+ * rest are machine-local and never committed.
+ */
+export type WikiArtifact =
+  | { kind: "file"; name: string; committed: boolean }
+  | { kind: "dir"; name: string; committed: boolean }
+  | { kind: "suffix"; suffix: string; committed: boolean };
+
+/** Every top-level name CodeWiki writes into a wiki dir: the manifest. */
+export const WIKI_ARTIFACTS: readonly WikiArtifact[] = [
+  { kind: "suffix", suffix: PAGE_FILE_EXTENSION, committed: true },
+  { kind: "file", name: ROUTING_MAP_FILE, committed: true },
+  { kind: "file", name: WIKI_POLICY_FILE, committed: true },
+  { kind: "file", name: WIKI_GITIGNORE_FILE, committed: true },
+  { kind: "file", name: WIKI_GITATTRIBUTES_FILE, committed: true },
+  // Committed audit trails (ADR-0011, ADR-0022), never ignored.
+  { kind: "file", name: SURVEY_FILE, committed: true },
+  { kind: "file", name: CLUSTERS_FILE, committed: true },
+  { kind: "dir", name: CACHE_DIR, committed: false },
+  { kind: "dir", name: LOCKS_DIR, committed: false },
+  { kind: "suffix", suffix: STAGING_FILE_SUFFIX, committed: false },
+];
+
+/**
+ * The manifest entry a top-level wiki-dir entry `name` is, or null when
+ * CodeWiki never writes that name (another tool's file, a stray draft).
+ */
+export function wikiArtifactOf(name: string): WikiArtifact | null {
+  return (
+    WIKI_ARTIFACTS.find((artifact) =>
+      artifact.kind === "suffix"
+        ? name.endsWith(artifact.suffix) && name.length > artifact.suffix.length
+        : name === artifact.name,
+    ) ?? null
+  );
+}
+
+/**
+ * An artifact's pattern in the wiki dir's ignore/attribute files, relative to
+ * the wiki dir: anchored for a name, a glob for a suffix, with a trailing `/`
+ * for a directory.
+ */
+export function wikiArtifactPattern(artifact: WikiArtifact): string {
+  switch (artifact.kind) {
+    case "file":
+      return `/${artifact.name}`;
+    case "dir":
+      return `/${artifact.name}/`;
+    case "suffix":
+      return `*${artifact.suffix}`;
+  }
+}
+
 /** Runtime-state directory: lock + budget live here, never committed. */
 export function locksDir(wikiDir: string): string {
-  return join(wikiDir, ".locks");
+  return join(wikiDir, LOCKS_DIR);
 }
 
 /**
@@ -65,7 +146,7 @@ export function locksDir(wikiDir: string): string {
  * `ensureWikiCacheDir`.
  */
 export function cacheDir(wikiDir: string): string {
-  return join(wikiDir, ".cache");
+  return join(wikiDir, CACHE_DIR);
 }
 
 /**
@@ -144,7 +225,7 @@ export function handoffFrontierPath(wikiDir: string): string {
  * leaves a writer holding the old path while new writers probe the new one.
  */
 function wikiLockRoot(): string {
-  return join(homedir(), ".codewiki", ".locks", "wiki");
+  return join(userStateDir(), ".locks", "wiki");
 }
 
 /** Stable identity used by the external wiki lock (path spelling normalized). */

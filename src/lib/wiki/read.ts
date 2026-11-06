@@ -1,11 +1,11 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join, extname, basename } from "node:path";
+import { extname, basename } from "node:path";
 import type { PageType, Role } from "./schema";
 import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
 import { scannableBodyLines } from "./validate";
+import { pagePath } from "./layout";
 
 // Re-exported for the many existing importers; `layout.ts` owns the constant.
-export { WIKI_DIR } from "./layout";
 
 export type RawPage = {
   slug: string;
@@ -108,7 +108,7 @@ export async function readPage(
 ): Promise<RawPage | null> {
   if (!isValidSlug(slug)) return null;
   const root = wikiDir;
-  const path = join(root, `${slug}.mdx`);
+  const path = pagePath(root, slug);
   try {
     const source = await readFile(path, "utf8");
     return { slug, source, path };

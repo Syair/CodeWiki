@@ -75,11 +75,11 @@ describe("agentIdentity (COD-206)", () => {
   it("lets a wrapper keep the native runtime's policy", async () => {
     const { createNativeAgent } = await import("./runtime/native-agent");
     const { createScriptedModel } = await import("@/test/agents");
+    const { repositoryToolSet } = await import("./repository-tools");
     const native = createNativeAgent({
       id: "native",
       adapter: createScriptedModel([]),
-      repositoryTools: [],
-      createTools: () => ({ execute: async () => "{}" }),
+      repositoryTools: { ...repositoryToolSet(), createExecutor: () => ({ execute: async () => "{}" }) },
       policy: { maxToolRounds: 7 },
     });
 

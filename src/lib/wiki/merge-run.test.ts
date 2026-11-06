@@ -10,6 +10,11 @@ import { DEFAULT_PAGE_BUDGET } from "./planning-contract";
 import { planMerge } from "./merge-plan";
 import type { ScoutResult } from "./scout-schema";
 import { createFakeAgent } from "@/test/agents";
+import { AGENTS } from "@/lib/agents/catalog";
+
+/** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
+const DEEPSEEK_API = AGENTS.find((entry) => entry.id === "deepseek")!.api!;
+const DEEPSEEK = { api: DEEPSEEK_API, model: DEEPSEEK_API.defaultModel };
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
 
@@ -495,7 +500,7 @@ describe("mergeScoutProposals", () => {
       );
     }) as typeof fetch;
     const createTools = vi.fn(() => ({ execute: async () => "" }));
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, createTools });
 
     const r = await mergeScoutProposals({
       scouts: aliasScouts(),

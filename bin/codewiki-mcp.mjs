@@ -18,19 +18,18 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import process from "node:process";
+import { nodeFloorFailure } from "./node-floor.mjs";
 
 function fail(message) {
   console.error(`codewiki-mcp: ${message}`);
   process.exit(1);
 }
 
-// The bundle targets node20 and the Next-side floor is 20.9 (package.json
-// "engines"); npm only warns on a mismatch, and an agent that spawned this
-// over stdio sees nothing but a dead pipe. Say what went wrong.
-const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-if (nodeMajor < 20 || (nodeMajor === 20 && nodeMinor < 9)) {
-  fail(`requires Node 20.9 or newer, found ${process.versions.node}`);
-}
+// An agent that spawned this over stdio sees nothing but a dead pipe when the
+// bundle fails to load on an old Node, so say what went wrong
+// (bin/node-floor.mjs).
+const belowFloor = nodeFloorFailure();
+if (belowFloor) fail(belowFloor);
 
 // Loaded dynamically, not with a static import: a static import is hoisted
 // above the version guard, and a tarball packed with --ignore-scripts (which

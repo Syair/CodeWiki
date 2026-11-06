@@ -1,12 +1,12 @@
 import { stat } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import {
   effectiveWikiDir,
   getCurrentProject,
   type Project,
 } from "@/lib/projects/registry";
 import { OperationError } from "@/lib/outcome";
-import { containsPath, samePath } from "@/lib/util/path";
+import { pairWikiTarget } from "../../../bin/wiki-target-rules.mjs";
 import { WIKI_DIR } from "@/lib/wiki/layout";
 
 /**
@@ -73,11 +73,10 @@ export async function resolveAppWikiTarget(): Promise<WikiTarget> {
  * multi-project registry is intentionally bypassed — it tracks the human's GUI
  * selection, the wrong thing for an agent working inside some repo.
  *
- * By default, `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()` and
- * `wikiDir = join(cwd, WIKI_DIR)`. An out-of-repo wiki is configured by the
- * absolute pair `CODEWIKI_TARGET` + `CODEWIKI_WIKI_DIR`. The pair is
- * process-scoped: once configured, a differing per-call `cwd` is rejected
- * instead of combining one project's source root with another project's wiki.
+ * The pairing rules (`bin/wiki-target-rules.mjs`, shared with the drift
+ * nudge): by default `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()` with
+ * the in-repo wiki dir; an out-of-repo wiki is the absolute, process-scoped
+ * pair `CODEWIKI_TARGET` + `CODEWIKI_WIKI_DIR`.
  *
  * Unlike the app adapter, this validates the wiki directory exists and throws
  * {@link WikiNotGeneratedError} if not. Its sibling tolerates a not-yet-
@@ -98,66 +97,22 @@ export async function resolveAgentWikiTarget(
     names?: { target?: string; wikiDir?: string };
   } = {},
 ): Promise<WikiTarget> {
-  const configuredCwd = configured.target ?? process.env.CODEWIKI_TARGET;
-  const configuredWikiDir = configured.wikiDir ?? process.env.CODEWIKI_WIKI_DIR;
-  const targetName = configured.names?.target ?? "CODEWIKI_TARGET";
-  const wikiName = configured.names?.wikiDir ?? "CODEWIKI_WIKI_DIR";
-
-  let cwd: string;
-  let wikiDir: string;
-  let cwdSource: string;
-  let wikiDirSource: string;
-
-  if (configuredWikiDir !== undefined) {
-    if (!configuredWikiDir.trim()) {
-      throw new WikiNotGeneratedError(
-        `Invalid CodeWiki target configuration: ${wikiName} is empty.`,
-      );
-    }
-    if (!configuredCwd?.trim()) {
-      throw new WikiNotGeneratedError(
-        `Invalid CodeWiki target configuration: ${wikiName} must be paired with ${targetName}.`,
-      );
-    }
-    if (!isAbsolute(configuredCwd) || !isAbsolute(configuredWikiDir)) {
-      throw new WikiNotGeneratedError(
-        `Invalid CodeWiki target configuration: ${targetName} and ${wikiName} must both be absolute paths.`,
-      );
-    }
-    // The rule the registry applies to an outputPath (ADR-0023), for the same
-    // reason and one more: CodeWiki writes and relocates the wiki dir as a
-    // directory it owns, and a wiki dir holding the source root has no
-    // deployment shape to derive, since its Pages would sit among the very
-    // code they cite (ADR-0059).
-    if (containsPath(configuredWikiDir, configuredCwd)) {
-      throw new WikiNotGeneratedError(
-        `Invalid CodeWiki target configuration: ${wikiName} ` +
-          `${configuredWikiDir} is ${targetName} ${configuredCwd} or contains it. ` +
-          "Point it at a directory CodeWiki can own outright.",
-      );
-    }
-    if (callCwd && !samePath(callCwd, configuredCwd)) {
-      throw new WikiNotGeneratedError(
-        `Invalid CodeWiki target configuration: per-call cwd ${callCwd} ` +
-          `does not match CODEWIKI_TARGET ${configuredCwd}. ` +
-          "CODEWIKI_WIKI_DIR is bound to that source root; start a separate " +
-          "CodeWiki MCP server for another project.",
-      );
-    }
-    cwd = configuredCwd;
-    wikiDir = configuredWikiDir;
-    cwdSource = targetName;
-    wikiDirSource = wikiName;
-  } else {
-    cwd = callCwd ?? configuredCwd ?? process.cwd();
-    wikiDir = join(cwd, WIKI_DIR);
-    cwdSource = callCwd
-      ? "call cwd"
-      : configuredCwd !== undefined
-        ? targetName
-        : "process.cwd()";
-    wikiDirSource = "in-repo default";
+  const pairing = pairWikiTarget({
+    callCwd,
+    target: configured.target ?? process.env.CODEWIKI_TARGET,
+    wikiDir: configured.wikiDir ?? process.env.CODEWIKI_WIKI_DIR,
+    processCwd: process.cwd(),
+    names: configured.names,
+  });
+  if (!pairing.ok) {
+    throw new WikiNotGeneratedError(
+      `Invalid CodeWiki target configuration: ${pairing.problem}` +
+        (pairing.rule === "call-mismatch"
+          ? " Start a separate CodeWiki MCP server for another project."
+          : ""),
+    );
   }
+  const { cwd, wikiDir, cwdSource, wikiDirSource } = pairing;
 
   try {
     const info = await stat(wikiDir);

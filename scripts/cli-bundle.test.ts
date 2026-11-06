@@ -15,9 +15,8 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RESERVED_COMMANDS as SOURCE_COMMANDS } from "@/cli/main";
 import { StatusReportSchema } from "@/cli/status-schema";
 import { SweepReportSchema } from "@/cli/sweep-schema";
 
@@ -69,6 +68,8 @@ describe("the packaged codewiki CLI", () => {
     for (const name of await readdir(join(root, "bin"))) {
       if (name.endsWith(".mjs")) await copyFile(join(root, "bin", name), join(pkg, "bin", name));
     }
+    // The bins read the Node floor from the manifest npm ships beside them.
+    await copyFile(join(root, "package.json"), join(pkg, "package.json"));
     execFileSync(
       process.execPath,
       [join(root, "scripts", "build-cli.mjs"), "--dist", join(pkg, "dist")],
@@ -173,12 +174,5 @@ describe("the packaged codewiki CLI", () => {
     expect(status).toBe(0);
     expect(stdout).toContain("codewiki <command>");
     expect(stdout).toContain("status");
-  });
-
-  it("reserves the same names in the launcher as the bundle does", async () => {
-    const launcher = (await import(pathToFileURL(join(root, "bin", "cli-commands.mjs")).href)) as {
-      RESERVED_COMMANDS: string[];
-    };
-    expect(launcher.RESERVED_COMMANDS).toEqual(Object.keys(SOURCE_COMMANDS));
   });
 });

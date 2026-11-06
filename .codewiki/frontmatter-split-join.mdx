@@ -56,7 +56,7 @@ references:
     path: src/lib/wiki/commit.ts
     body_hash: 1108a8a285e0f608
   - kind: file
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     body_hash: a9bafb708e5ef02e
   - kind: file
     path: src/app/api/drift/route.ts
@@ -163,7 +163,7 @@ Because `joinPage` takes the raw `data` object (not `frontmatter`), it never nee
 
 ## Why nearly everything imports this module
 
-Reading a page's citations to compute drift, editing one frontmatter field to persist a repair, or building the routing map's reverse indexes all require the same two things: a validated view of `references`/`type`/`title`, and a safe way to write changes back without clobbering unknown keys. `splitPage`/`joinPage` is imported directly by `save-page.ts`, `routing-map.ts`, `generate-page.ts`, `commit.ts`, `category-write.ts`, `outline-ops.ts`, `planning-ops.ts`, `wiki-pages.ts`, `src/lib/mcp/operations.ts`, and the drift API route (`src/app/api/drift/route.ts`) — effectively every module that touches a page's frontmatter after it's on disk. Centralizing the split/join logic here means the CRLF fix, the requoting hazard fix, and the unknown-key preservation guarantee only had to be solved once.
+Reading a page's citations to compute drift, editing one frontmatter field to persist a repair, or building the routing map's reverse indexes all require the same two things: a validated view of `references`/`type`/`title`, and a safe way to write changes back without clobbering unknown keys. `splitPage`/`joinPage` is imported directly by `save-page.ts`, `routing-map.ts`, `generate-page.ts`, `commit.ts`, `category-write.ts`, `outline-ops.ts`, `planning-ops.ts`, `wiki-pages.ts`, `src/lib/wiki/operations.ts`, and the drift API route (`src/app/api/drift/route.ts`) — effectively every module that touches a page's frontmatter after it's on disk. Centralizing the split/join logic here means the CRLF fix, the requoting hazard fix, and the unknown-key preservation guarantee only had to be solved once.
 
 <Note type="warning" title="Always mutate data, never frontmatter">
 `frontmatter` is a `FrontmatterSchema.safeParse` result — reconstructing YAML from it instead of from `data` would silently drop any key an author added that isn't in the schema. Every caller that rewrites a page must mutate the `data` object and pass that into `joinPage`.

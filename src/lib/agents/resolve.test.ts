@@ -7,9 +7,9 @@ import type { AgentStatus } from "./detect";
 
 const credential = vi.hoisted(() => ({ get: vi.fn() }));
 
-vi.mock("./credentials", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./credentials")>()),
-  getDeepSeekCredential: credential.get,
+vi.mock("@/lib/credentials/store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/credentials/store")>()),
+  getProviderCredential: credential.get,
 }));
 
 const status = (
@@ -61,6 +61,7 @@ const DEEPSEEK: AgentStatus = {
   invokeArgs: [],
   api: {
     provider: "deepseek",
+    providerName: "DeepSeek",
     baseUrl: "https://api.deepseek.com",
     credentialEnv: "DEEPSEEK_API_KEY",
     defaultModel: "deepseek-v4-flash",

@@ -6,7 +6,8 @@ import { applyMerge, applyReparent, applyConsolidation } from "./consolidate-app
 import * as publication from "./publication";
 import * as wikiPages from "./wiki-pages";
 import * as routingMap from "./routing-map";
-import { readPage, WIKI_DIR } from "./read";
+import { readPage } from "./read";
+import { WIKI_DIR } from "./layout";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { forestNodes, loadRoutingMap, referencePaths } from "./routing-map";
 import { validateForest } from "./categories";

@@ -23,7 +23,7 @@ import {
   filterModelConfigForRuntime,
   type ModelCompatibilitySource,
 } from "./model-compat";
-import { getDeepSeekCredential } from "./credentials";
+import { getProviderCredential } from "@/lib/credentials/store";
 
 export type AgentStatus = {
   id: string;
@@ -34,11 +34,7 @@ export type AgentStatus = {
   path: string | null;
   version: string | null;
   invokeArgs: readonly string[];
-  api?: {
-    provider: "deepseek";
-    baseUrl: string;
-    credentialEnv: string;
-    defaultModel: string;
+  api?: NonNullable<AgentCatalogEntry["api"]> & {
     credentialSource: "environment" | "stored" | null;
   };
   /** The agent's `--model` selector, if it offers one (catalog-carried). */
@@ -213,7 +209,7 @@ export function detect(): Promise<AgentStatus[]> {
       const api = agent.api!;
       // Detection is request-facing and must not synchronously read the
       // machine-local secret file.
-      const credential = await getDeepSeekCredential();
+      const credential = await getProviderCredential(api.provider);
       return {
         id: agent.id,
         name: agent.name,

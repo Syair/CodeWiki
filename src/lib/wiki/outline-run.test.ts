@@ -8,7 +8,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
 import { runOutlinePipeline } from "./outline-run";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import { getState, newAbortController, patchState, resetState } from "./outline-state";
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import { buildPlanningBrief } from "./planning-brief";

@@ -12,8 +12,7 @@ import { randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { repointOutput, type Project, type Registry } from "@/lib/projects/registry";
 import { samePath } from "@/lib/util/path";
-import { ROUTING_MAP_FILE } from "./layout";
-import { WIKI_POLICY_FILE } from "./policy";
+import { PAGE_FILE_EXTENSION, ROUTING_MAP_FILE, wikiArtifactOf } from "./layout";
 import { withWikiWritesOrBusy } from "./write-lock";
 
 async function pathIsDirectory(p: string): Promise<boolean> {
@@ -33,23 +32,13 @@ async function dirHasContent(dir: string): Promise<boolean> {
   }
 }
 
-/** Page-file extension of `layout.ts`'s `<slug>.mdx` convention. */
-const PAGE_EXT = ".mdx";
-
 /**
- * Every top-level name CodeWiki mints inside a wiki dir: the routing map, the
- * wiki policy (ADR-0040), the `.mdx` pages, the dot-prefixed artifacts and runtime state (`.survey.md`,
- * `.clusters.json`, `.locks/`, `.cache/` — all declared in `layout.ts`), and
- * `atomicReplace` staging siblings a kill may have orphaned.
+ * Whether `name` may sit in a wiki dir CodeWiki owns: an artifact of the
+ * layout manifest, or a dotfile (the manifest's own dot-artifacts, and the
+ * ones an OS or editor drops beside them).
  */
 function isWikiArtifact(name: string): boolean {
-  return (
-    name === ROUTING_MAP_FILE ||
-    name === WIKI_POLICY_FILE ||
-    name.startsWith(".") ||
-    name.endsWith(PAGE_EXT) ||
-    name.endsWith(".tmp")
-  );
+  return wikiArtifactOf(name) !== null || name.startsWith(".");
 }
 
 /**
@@ -67,7 +56,7 @@ async function looksLikeWiki(dir: string): Promise<boolean> {
     return false;
   }
   if (entries.includes(ROUTING_MAP_FILE)) return true;
-  return entries.some((name) => name.endsWith(PAGE_EXT)) && entries.every(isWikiArtifact);
+  return entries.some((name) => name.endsWith(PAGE_FILE_EXTENSION)) && entries.every(isWikiArtifact);
 }
 
 export type MigrationFs = {
@@ -221,7 +210,7 @@ export async function migrateOutput(
       if (!(await looksLikeWiki(src))) {
         throw new Error(
           `Refusing to migrate ${src}: it does not hold a CodeWiki wiki ` +
-            `(no ${ROUTING_MAP_FILE} and no ${PAGE_EXT} pages, or files CodeWiki ` +
+            `(no ${ROUTING_MAP_FILE} and no ${PAGE_FILE_EXTENSION} pages, or files CodeWiki ` +
             `did not write). Migrate moves the whole directory, so point the ` +
             `output path at the wiki itself, or repoint it without moving.`,
         );

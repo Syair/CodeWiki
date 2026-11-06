@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handle, HttpError, parseJson } from "@/app/api/http-errors";
-import { getProviderCredentialStatus, saveProviderCredential, removeStoredProviderCredential } from "@/lib/agents/credentials";
+import { getProviderCredentialStatus, saveProviderCredential, removeStoredProviderCredential } from "@/lib/credentials/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

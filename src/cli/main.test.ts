@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { commit, hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
 import { EXIT, type CliIo } from "./io";
-import { RESERVED_COMMANDS, run } from "./main";
+import { RESERVED_COMMAND_NAMES } from "../../bin/command-names.mjs";
+import { run } from "./main";
 import { StatusReportSchema } from "./status-schema";
 
 /** Run one command line the way the bundle does, capturing what it printed. */
@@ -174,19 +175,10 @@ describe("codewiki <command>", () => {
     expect(flag.stderr).toContain("unknown flag --jsn");
   });
 
-  it("reserves every name ADR-0059 lists, in its order", () => {
-    expect(Object.keys(RESERVED_COMMANDS)).toEqual([
-      "status",
-      "sweep",
-      "index",
-      "check-writes",
-      "attestations",
-      "pr-body",
-      "pr",
-      "revalidate",
-      "acknowledge",
-      "normalize",
-      "serve",
-    ]);
+  it("knows every name the launcher hands it", async () => {
+    for (const name of RESERVED_COMMAND_NAMES) {
+      const { stderr } = await cli([name, "--help"], ".");
+      expect(stderr, name).not.toContain("unknown command");
+    }
   });
 });

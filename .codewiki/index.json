@@ -281,7 +281,7 @@
         "src/app/api/agents/route.ts",
         "src/lib/agents/agent.ts",
         "src/lib/agents/collect.ts",
-        "src/lib/agents/credentials.ts",
+        "src/lib/credentials/store.ts",
         "src/lib/agents/deepseek.ts",
         "src/lib/agents/detect.ts",
         "src/lib/agents/index.ts",
@@ -322,7 +322,6 @@
         "src/lib/agents/catalog.ts#effortArgsFor",
         "src/lib/agents/catalog.ts#modelArgsFor",
         "src/lib/agents/collect.ts#collectAgentOutput",
-        "src/lib/agents/credentials.ts#getDeepSeekCredential",
         "src/lib/agents/deepseek.ts#createDeepSeekAgent",
         "src/lib/agents/detect-cache.ts#detectAgents",
         "src/lib/agents/detect.ts#AgentStatus",
@@ -335,7 +334,8 @@
         "src/lib/agents/resolve.ts#ResolveAgentResult",
         "src/lib/agents/resolve.ts#bind",
         "src/lib/agents/resolve.ts#bounded",
-        "src/lib/agents/resolve.ts#resolveAgent"
+        "src/lib/agents/resolve.ts#resolveAgent",
+        "src/lib/credentials/store.ts#getDeepSeekCredential"
       ],
       "files": [
         "scripts/bench-drivers.ts",
@@ -350,7 +350,6 @@
         "src/app/api/generate/target.ts",
         "src/lib/agents/agent.ts",
         "src/lib/agents/collect.ts",
-        "src/lib/agents/credentials.ts",
         "src/lib/agents/deepseek.ts",
         "src/lib/agents/detect-cache.ts",
         "src/lib/agents/detect.ts",
@@ -365,6 +364,7 @@
         "src/lib/bench/serialize.ts",
         "src/lib/bench/trial.ts",
         "src/lib/bench/types.ts",
+        "src/lib/credentials/store.ts",
         "src/lib/decisions/resolve.ts",
         "src/lib/decisions/typesafe.ts",
         "src/lib/wiki/gen-run.ts",
@@ -3439,7 +3439,7 @@
         "src/lib/decisions/catalog.ts",
         "src/lib/decisions/settings.ts",
         "src/app/api/http-errors.ts",
-        "src/lib/agents/credentials.ts",
+        "src/lib/credentials/store.ts",
         "src/lib/decisions/store.ts",
         "src/lib/wiki/consolidate-decisions.ts",
         "src/lib/wiki/frontier-update.ts",
@@ -3451,7 +3451,7 @@
         "src/app/api/decisions/route.ts#PUT",
         "src/app/api/http-errors.ts#handle",
         "src/app/api/http-errors.ts#parseJson",
-        "src/lib/agents/credentials.ts#getProviderCredentialStatus",
+        "src/lib/credentials/store.ts#getProviderCredentialStatus",
         "src/lib/decisions/report.ts#DecisionReviewReportSchema",
         "src/lib/decisions/settings.ts#decisionsEnabled",
         "src/lib/decisions/store.ts#readDecisionHistory",
@@ -3511,7 +3511,7 @@
           "signature_hash": "9e1ff559420df727"
         },
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "getProviderCredentialStatus",
           "purpose": "check whether a provider credential is configured",
           "status": "exported",
@@ -3594,7 +3594,7 @@
         "src/components/wiki/model-setup.tsx",
         "src/components/wiki/deepseek-credential-control.tsx",
         "src/app/api/agents/deepseek-credential/route.ts",
-        "src/lib/agents/credentials.ts",
+        "src/lib/credentials/store.ts",
         "src/lib/fs/cross-process-lock.ts",
         "src/app/api/agents/route.ts",
         "src/lib/agents/detect.ts",
@@ -3619,29 +3619,29 @@
         "src/components/wiki/use-agents.ts#Agent",
         "src/components/wiki/use-agents.ts#fetchAgents",
         "src/lib/agents/catalog.ts#AGENTS",
-        "src/lib/agents/credentials.ts#SECRETS_LOCK_DIR",
-        "src/lib/agents/credentials.ts#SECRETS_PATH",
-        "src/lib/agents/credentials.ts#SecretFile",
-        "src/lib/agents/credentials.ts#credentialStorePath",
-        "src/lib/agents/credentials.ts#getDeepSeekCredential",
-        "src/lib/agents/credentials.ts#getDeepSeekCredentialStatus",
-        "src/lib/agents/credentials.ts#normalizeApiKey",
-        "src/lib/agents/credentials.ts#readStored",
-        "src/lib/agents/credentials.ts#removeStoredDeepSeekCredential",
-        "src/lib/agents/credentials.ts#saveDeepSeekCredential",
-        "src/lib/agents/credentials.ts#writeRestricted",
         "src/lib/agents/deepseek.ts#createDeepSeekAgent",
         "src/lib/agents/detect.ts#detect",
         "src/lib/agents/index.ts#invalidateAgentCache",
         "src/lib/agents/index.ts#rescan",
         "src/lib/agents/index.ts#resolveAgent",
+        "src/lib/credentials/store.ts#SECRETS_LOCK_DIR",
+        "src/lib/credentials/store.ts#SECRETS_PATH",
+        "src/lib/credentials/store.ts#SecretFile",
+        "src/lib/credentials/store.ts#credentialStorePath",
+        "src/lib/credentials/store.ts#getDeepSeekCredential",
+        "src/lib/credentials/store.ts#getDeepSeekCredentialStatus",
+        "src/lib/credentials/store.ts#normalizeApiKey",
+        "src/lib/credentials/store.ts#readStored",
+        "src/lib/credentials/store.ts#removeStoredDeepSeekCredential",
+        "src/lib/credentials/store.ts#saveDeepSeekCredential",
+        "src/lib/credentials/store.ts#writeRestricted",
         "src/lib/fs/cross-process-lock.ts#withCrossProcessLock"
       ],
       "files": [],
       "lines": [],
       "capabilities": [
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "saveDeepSeekCredential",
           "purpose": "validate, normalize, and store a DeepSeek API key in the machine-local secrets file",
           "status": "exported",
@@ -3649,7 +3649,7 @@
           "signature_hash": "3912adffc3e05186"
         },
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "getDeepSeekCredential",
           "purpose": "resolve the effective DeepSeek API key with the environment variable taking precedence",
           "status": "exported",
@@ -3657,7 +3657,7 @@
           "signature_hash": "4b9b0b1abd7ee221"
         },
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "getDeepSeekCredentialStatus",
           "purpose": "report whether DeepSeek is configured and whether the source is environment or stored",
           "status": "exported",
@@ -3665,7 +3665,7 @@
           "signature_hash": "c0bfb989f8358211"
         },
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "removeStoredDeepSeekCredential",
           "purpose": "remove the stored DeepSeek key and delete an empty secrets file",
           "status": "exported",
@@ -5085,7 +5085,7 @@
         "src/lib/wiki/routing-map.ts",
         "src/lib/wiki/generate-page.ts",
         "src/lib/wiki/commit.ts",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/app/api/drift/route.ts"
       ],
       "symbols": [
@@ -5098,9 +5098,9 @@
       ],
       "files": [
         "src/app/api/drift/route.ts",
-        "src/lib/mcp/operations.ts",
         "src/lib/wiki/commit.ts",
         "src/lib/wiki/generate-page.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/wiki/routing-map.ts",
         "src/lib/wiki/save-page.ts"
       ],
@@ -6437,7 +6437,7 @@
       "provenance": "outline",
       "references": [
         "src/lib/mcp/main.ts",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/mcp/server.ts",
         "src/lib/mcp/tool-registration.ts",
         "src/lib/mcp/tools/health-tools.ts",
@@ -6447,12 +6447,10 @@
         "src/lib/wiki/authoring-guide.ts",
         "src/lib/wiki/target.ts",
         "src/lib/wiki/save-page.ts",
-        "src/lib/wiki/operations.ts",
         "src/app/api/search-body/route.ts",
         "src/lib/mcp/tool-names.ts"
       ],
       "symbols": [
-        "src/lib/mcp/operations.ts#McpUserError",
         "src/lib/mcp/server.ts#createCodewikiMcpServer",
         "src/lib/mcp/tool-registration.ts#ToolExtra",
         "src/lib/mcp/tool-registration.ts#ToolHandler",
@@ -6467,6 +6465,7 @@
         "src/lib/source/window.ts#SourceWindow",
         "src/lib/source/window.ts#openSourceWindow",
         "src/lib/wiki/authoring-guide.ts#buildAuthoringGuide",
+        "src/lib/wiki/operations.ts#McpUserError",
         "src/lib/wiki/operations.ts#capabilitySearchOp",
         "src/lib/wiki/operations.ts#findRelatedOp",
         "src/lib/wiki/operations.ts#getPageOp",
@@ -6479,7 +6478,6 @@
       "files": [
         "src/app/api/search-body/route.ts",
         "src/lib/mcp/main.ts",
-        "src/lib/mcp/operations.ts",
         "src/lib/mcp/server.ts",
         "src/lib/mcp/tool-names.ts",
         "src/lib/mcp/tool-registration.ts",
@@ -6487,7 +6485,8 @@
         "src/lib/mcp/tools/read-tools.ts",
         "src/lib/mcp/tools/write-tools.ts",
         "src/lib/source/window.ts",
-        "src/lib/wiki/authoring-guide.ts"
+        "src/lib/wiki/authoring-guide.ts",
+        "src/lib/wiki/operations.ts"
       ],
       "lines": [],
       "capabilities": [
@@ -6556,7 +6555,7 @@
           "signature_hash": "b5b23faf5d07bed5"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "McpUserError",
           "purpose": "error class for things the caller did wrong, surfaced as an isError tool result rather than a protocol fault",
           "status": "exported",
@@ -6855,7 +6854,6 @@
       "references": [
         "src/lib/mcp/tools/write-tools.ts",
         "src/lib/wiki/operations.ts",
-        "src/lib/mcp/operations.ts",
         "src/lib/mcp/tool-registration.ts",
         "src/lib/mcp/server.ts",
         "src/lib/wiki/schema.ts",
@@ -6864,10 +6862,10 @@
         "src/lib/wiki/page-refresh.ts"
       ],
       "symbols": [
-        "src/lib/mcp/operations.ts#McpUserError",
         "src/lib/mcp/server.ts#createCodewikiMcpServer",
         "src/lib/mcp/tool-registration.ts#guard",
         "src/lib/mcp/tools/write-tools.ts#registerWriteTools",
+        "src/lib/wiki/operations.ts#McpUserError",
         "src/lib/wiki/operations.ts#revalidatePageOp",
         "src/lib/wiki/operations.ts#savePageOp",
         "src/lib/wiki/page-refresh.ts#revalidatePage",
@@ -6947,7 +6945,7 @@
           "signature_hash": "86ed264191fefea0"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "McpUserError",
           "purpose": "surface a caller-facing MCP failure as an error result",
           "status": "exported",
@@ -13136,7 +13134,6 @@
       "references": [
         "src/lib/mcp/tool-registration.ts",
         "src/lib/wiki/operations.ts",
-        "src/lib/mcp/operations.ts",
         "src/app/api/http-errors.ts",
         "src/lib/http/action-result.ts"
       ],
@@ -13147,10 +13144,10 @@
         "src/app/api/http-errors.ts#parseJson",
         "src/lib/http/action-result.ts#ActionResult",
         "src/lib/http/action-result.ts#readActionResponse",
-        "src/lib/mcp/operations.ts#McpUserError",
         "src/lib/mcp/tool-registration.ts#ToolResult",
         "src/lib/mcp/tool-registration.ts#errorResult",
         "src/lib/mcp/tool-registration.ts#guard",
+        "src/lib/wiki/operations.ts#McpUserError",
         "src/lib/wiki/operations.ts#getSourceOp",
         "src/lib/wiki/operations.ts#savePageOp"
       ],
@@ -15585,11 +15582,6 @@
       "01M0JDESCY6E0K19J5MXSDME20",
       "01M0JN6G4JET70M1GE4XPV197E"
     ],
-    "src/lib/agents/credentials.ts": [
-      "01KYY74C0H768G42C9Z747NKJN",
-      "01M35YK4ERY8M1HS3HAY1F4T1H",
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
     "src/lib/agents/deepseek.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
       "01KYY6E14JQ7JCWDMSCCMVZMZN",
@@ -15696,6 +15688,11 @@
     "src/lib/catchup/review-queue.ts": [
       "01KX7P4V30NTK9VN6P590NX758",
       "01M06QZPTZ4Z76YF8ABYC52NNP"
+    ],
+    "src/lib/credentials/store.ts": [
+      "01KYY74C0H768G42C9Z747NKJN",
+      "01M35YK4ERY8M1HS3HAY1F4T1H",
+      "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/decisions/catalog.ts": [
       "01M35YK4ERY8M1HS3HAY1F4T1H"
@@ -15855,12 +15852,6 @@
       "01KYHBFEDAHEWMPT4QAGKJC1XV",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KX0CSNGJXK8F14YMVJGJ1WHW"
-    ],
-    "src/lib/mcp/operations.ts": [
-      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K71N5H1K8J8XTGBPF077M8",
-      "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/mcp/server.ts": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
@@ -16373,6 +16364,7 @@
       "01KWBCV8R9T8SS16NFYF07AHYN",
       "01KX7P4V30NTK9VN6P590NX758",
       "01KY2SYWS3HW2X7M9QV876EN4N",
+      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
       "01KXG5JWPMK74B78PK47CX4SM2",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01M0K7ZDFV096FVD6FHJY4QCWK",
@@ -18037,43 +18029,6 @@
       "01M0JDESCY6E0K19J5MXSDME20",
       "01M0JN6G4JET70M1GE4XPV197E"
     ],
-    "src/lib/agents/credentials.ts#SECRETS_LOCK_DIR": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#SECRETS_PATH": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#SecretFile": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#credentialStorePath": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#getDeepSeekCredential": [
-      "01KYY74C0H768G42C9Z747NKJN",
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#getDeepSeekCredentialStatus": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#getProviderCredentialStatus": [
-      "01M35YK4ERY8M1HS3HAY1F4T1H"
-    ],
-    "src/lib/agents/credentials.ts#normalizeApiKey": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#readStored": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#removeStoredDeepSeekCredential": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#saveDeepSeekCredential": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#writeRestricted": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
     "src/lib/agents/deepseek.ts#DeepSeekAgentSpec": [
       "01KYY6E14JQ7JCWDMSCCMVZMZN"
     ],
@@ -18277,6 +18232,43 @@
     ],
     "src/lib/catchup/review-queue.ts#buildReviewQueue": [
       "01KX7P4V30NTK9VN6P590NX758"
+    ],
+    "src/lib/credentials/store.ts#SECRETS_LOCK_DIR": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#SECRETS_PATH": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#SecretFile": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#credentialStorePath": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#getDeepSeekCredential": [
+      "01KYY74C0H768G42C9Z747NKJN",
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#getDeepSeekCredentialStatus": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#getProviderCredentialStatus": [
+      "01M35YK4ERY8M1HS3HAY1F4T1H"
+    ],
+    "src/lib/credentials/store.ts#normalizeApiKey": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#readStored": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#removeStoredDeepSeekCredential": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#saveDeepSeekCredential": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/credentials/store.ts#writeRestricted": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/decisions/report.ts#DecisionReviewReportSchema": [
       "01M35YK4ERY8M1HS3HAY1F4T1H"
@@ -18538,11 +18530,6 @@
     "src/lib/mcp/main.ts#main": [
       "01KYHBFEDAHEWMPT4QAGKJC1XV",
       "01KX0CSNGJXK8F14YMVJGJ1WHW"
-    ],
-    "src/lib/mcp/operations.ts#McpUserError": [
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K71N5H1K8J8XTGBPF077M8",
-      "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/mcp/server.ts#createCodewikiMcpServer": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
@@ -19665,6 +19652,11 @@
       "01KY3X0G6T932G2RKGZ71SZCEM",
       "01M0JNFGGQZHE7GRA6XDXR920G",
       "01M0S6NR4HM7B73QN6SFFT1HKT"
+    ],
+    "src/lib/wiki/operations.ts#McpUserError": [
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K71N5H1K8J8XTGBPF077M8",
+      "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/wiki/operations.ts#PaginatedSlimRoutingMap": [
       "01M0K6MN6WTYMWQAKQ4YSVMY3H"
