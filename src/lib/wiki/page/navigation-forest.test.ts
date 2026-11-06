@@ -4,7 +4,6 @@ import {
   forestIndex,
   forestNavigator,
   isAncestorId,
-  isOnParentCycle,
   parentIndex,
   rootId,
   validateForest,
@@ -100,28 +99,6 @@ describe("rootId", () => {
     expect(rootId(parentIndex(SELF_CYCLE), "loop")).toBe("loop");
     expect(rootId(parentIndex(MULTI_CYCLE), "a")).toBe("c");
     expect(rootId(parentIndex([...MULTI_CYCLE].reverse()), "a")).toBe("c");
-  });
-});
-
-describe("isOnParentCycle", () => {
-  it("names only the nodes that close a loop", () => {
-    const parents = parentIndex(BELOW_CYCLE);
-    expect(["a", "b", "c"].map((id) => isOnParentCycle(parents, id))).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    // A descendant of a cycle is hidden by it, but it is not the corruption.
-    expect(isOnParentCycle(parents, "below")).toBe(false);
-  });
-
-  it("treats a self-parent as the length-1 case", () => {
-    expect(isOnParentCycle(parentIndex(SELF_CYCLE), "loop")).toBe(true);
-  });
-
-  it("is false for well-formed and dangling chains alike", () => {
-    expect(isOnParentCycle(parentIndex(NORMAL), "leaf")).toBe(false);
-    expect(isOnParentCycle(parentIndex(MISSING_PARENT), "orphan")).toBe(false);
   });
 });
 
@@ -277,13 +254,16 @@ describe("validateForest (ADR-0032 invariants)", () => {
     expect(cycles.map((v) => v.id).sort()).toEqual(["A", "B", "C"]);
   });
 
-  it("does not flag an ordinary deep chain", () => {
+  it("does not flag an ordinary deep chain, or one that dangles", () => {
     const nodes = [
       node("A", "content", null),
       node("B", "content", "A"),
       node("C", "content", "B"),
     ];
     expect(validateForest(nodes)).toEqual([]);
+    expect(validateForest([node("ORPHAN", "content", "GHOST")]).map((v) => v.rule)).not.toContain(
+      "parent-cycle",
+    );
   });
 
   it("flags root content once a Category tier exists", () => {

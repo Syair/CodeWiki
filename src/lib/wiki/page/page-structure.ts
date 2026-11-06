@@ -38,7 +38,7 @@ export const MAX_UNSECTIONED_CHARS = 1600;
  * sentence) is stripped from the text but the paragraph is kept — a sentence
  * carrying six citations is exactly the case worth measuring.
  */
-export function proseParagraphs(block: string): string[] {
+function proseParagraphs(block: string): string[] {
   return block
     .split(/\n\s*\n/)
     .map((p) => p.trim())

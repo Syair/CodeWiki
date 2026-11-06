@@ -63,7 +63,7 @@ export function pageById<T extends { id?: string | null }>(
 }
 
 /** The readable URL segment is descriptive; the immutable id is authoritative. */
-export function canonicalPageSegment(page: IdentifiedPage): string {
+function canonicalPageSegment(page: IdentifiedPage): string {
   return `${slugify(page.title)}--${page.id}`;
 }
 

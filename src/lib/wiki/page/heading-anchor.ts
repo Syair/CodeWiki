@@ -14,7 +14,7 @@
  * visible words kept. Deliberately narrow — headings are short and this only has
  * to cover the inline markdown the authoring guide permits, not all of CommonMark.
  */
-export function plainHeadingText(markdown: string): string {
+function plainHeadingText(markdown: string): string {
   return (
     markdown
       .replace(/`([^`]*)`/g, "$1")

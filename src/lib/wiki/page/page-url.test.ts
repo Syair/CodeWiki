@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  canonicalPageSegment,
   canonicalPageUrl,
   pageUrl,
   parseCanonicalPageSegment,
@@ -22,7 +21,7 @@ describe("canonicalPageUrl", () => {
   });
 
   it("uses the page fallback for a title with no ASCII slug characters", () => {
-    expect(canonicalPageSegment({ id: ID, title: "???" })).toBe(`page--${ID}`);
+    expect(canonicalPageUrl({ id: ID, title: "???" })).toBe(`/wiki/page--${ID}`);
   });
 
   it("falls back to the storage slug for a pre-id page", () => {
