@@ -61,9 +61,7 @@ export const OUTLINE_STDOUT_BYTES = 64 * 1024;
 /** Survey markdown shares the outline log's bounded-tail semantics. */
 export const SURVEY_MARKDOWN_BYTES = 64 * 1024;
 // The tail rule itself lives in `bounded-stdout` so `gen-run` truncates
-// retained agent output exactly the way Planning does. Re-exported because
-// callers have always reached for the marker through this module.
-export { STDOUT_TRUNCATION_MARKER } from "./bounded-stdout";
+// retained agent output exactly the way Planning does.
 
 /** Deterministically cap a complete Survey value using the shared tail rule. */
 export function capSurveyMarkdown(value: string): string {
@@ -205,12 +203,6 @@ export type PlanningOutcome =
 
 export function coverageFromScope(scope?: PlanningScope): CoverageSnapshot | undefined {
   return isScoutPlan(scope) ? scope.coverage : undefined;
-}
-
-export function areaFromScope(
-  scope?: PlanningScope,
-): Extract<PlanningScope, { kind: "area" }> | undefined {
-  return scope?.kind === "area" ? scope : undefined;
 }
 
 export type BatchPageStatus = "queued" | "running" | "done" | "failed";

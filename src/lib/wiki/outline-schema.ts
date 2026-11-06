@@ -67,12 +67,6 @@ export const BootstrapProposedPageSchema = ProposedPageSchema.extend({
 
 export type BootstrapProposedPage = z.infer<typeof BootstrapProposedPageSchema>;
 
-export const OutlineSchema = z.object({
-  pages: z.array(ProposedPageSchema).min(1).max(MAX_OUTLINE_PAGES),
-});
-
-export type Outline = z.infer<typeof OutlineSchema>;
-
 /** Discovery and merge may validly conclude that no new Page is warranted. */
 export const ProposalSetSchema = z.object({
   pages: z.array(ProposedPageSchema).max(MAX_OUTLINE_PAGES),

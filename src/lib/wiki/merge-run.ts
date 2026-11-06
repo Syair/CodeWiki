@@ -34,21 +34,21 @@ import {
   draftFromGroup,
   handoffIdentity,
   planMerge,
-  typedTitleKey,
   type AmbiguityComponent,
   type MergedDraft,
   type MergePlan,
 } from "./merge-plan";
 import { aggregateProposalEvidence } from "./proposal-evidence";
+import { typedTitleKey } from "@/lib/util/title-key";
 import {
   DEFAULT_PAGE_BUDGET,
+  MAX_OUTLINE_PAGES,
   type PlanningDecision,
   type ProposalEvidence,
 } from "./planning-contract";
 import { activeDecisionFor } from "./planning-decisions";
 import type { ScoutResult } from "./scout-schema";
 
-export { joinableHandoffs } from "./merge-plan";
 
 /** Independent ambiguities judged in one merge invocation. Additional alias
  * components keep their candidates separate; Handoff components stay on the
@@ -63,7 +63,9 @@ const MergedProposalSchema = ProposedPageSchema.extend({
   source_candidate_ids: z.array(z.string()).default([]),
   source_handoff_keys: z.array(z.string()).default([]),
 });
-const MergeAgentOutputSchema = z.object({ pages: z.array(MergedProposalSchema) });
+const MergeAgentOutputSchema = z.object({
+  pages: z.array(MergedProposalSchema).max(MAX_OUTLINE_PAGES),
+});
 type MergeAgentOutput = z.infer<typeof MergeAgentOutputSchema>;
 export type EvidenceProposedPage = ProposedPage & { evidence: ProposalEvidence };
 

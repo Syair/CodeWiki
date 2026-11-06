@@ -227,15 +227,6 @@ describe("invocation cost attribution (COD-106)", () => {
     expect(built.stage).toBe("other"); // unattributed, never guessed
   });
 
-  it("falls back to the sink's stage when the call carries no attribution", () => {
-    const built = invocationRecordFromCall({
-      call: call(),
-      agent: { id: "claude", model: null },
-      fallbackStage: "generation",
-    });
-    expect(built.stage).toBe("generation");
-  });
-
   it("bounds the invocation log and counts what it dropped", () => {
     const throughput = emptyPlanningThroughput("2026-07-21T10:00:00.000Z");
     for (let i = 0; i < MAX_INVOCATION_RECORDS + 7; i++) {

@@ -13,7 +13,7 @@
  * on-disk adapter.
  */
 
-import { readFile, mkdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import type { GitPort } from "@/lib/git";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { clustersPath } from "@/lib/wiki/layout";
@@ -38,7 +38,6 @@ export type ClusterArtifact = {
 
 export { CLUSTERS_FILE } from "@/lib/wiki/layout";
 // The File universe walk moved to the canonical acquisition Module (COD-197).
-export { listTrackedFiles } from "./graph-source";
 
 export type CodeGraphBuildOptions = PartitionOptions &
   ModuleResolutionOptions & {
@@ -158,12 +157,3 @@ export async function writeClustersArtifact(
   await atomicReplace(clustersPath(wikiDir), JSON.stringify(artifact, null, 2) + "\n");
 }
 
-export async function readClustersArtifact(
-  wikiDir: string,
-): Promise<ClusterArtifact | null> {
-  try {
-    return JSON.parse(await readFile(clustersPath(wikiDir), "utf8")) as ClusterArtifact;
-  } catch {
-    return null;
-  }
-}

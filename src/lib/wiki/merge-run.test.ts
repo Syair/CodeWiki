@@ -1,13 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 import { createDeepSeekAgent } from "@/lib/agents/deepseek";
 import {
-  joinableHandoffs,
   buildMergePrompt,
   mergeScoutProposals,
   MAX_SEMANTIC_COMPONENTS,
 } from "./merge-run";
 import { DEFAULT_PAGE_BUDGET } from "./planning-contract";
-import { planMerge } from "./merge-plan";
+import { joinableHandoffs, planMerge } from "./merge-plan";
 import type { ScoutResult } from "./scout-schema";
 import { createFakeAgent } from "@/test/agents";
 import { AGENTS } from "@/lib/agents/catalog";

@@ -241,13 +241,10 @@ export function recordInvocation(
 export function invocationRecordFromCall(input: {
   call: AgentCall;
   agent: { id: string; model: string | null };
-  /** Stage when the call carries no attribution (e.g. per-page generation
-   * invokes that don't label themselves). */
-  fallbackStage?: PlanningStage;
   speculative?: boolean;
 }): PlanningInvocationRecord {
   const { call } = input;
-  const attributedStage = call.attribution?.stage ?? input.fallbackStage;
+  const attributedStage = call.attribution?.stage;
   const stage: PlanningStage =
     attributedStage && (PLANNING_STAGES as readonly string[]).includes(attributedStage)
       ? (attributedStage as PlanningStage)
