@@ -14,7 +14,8 @@ import { parseAskTranscript, runAskTurn, type AskResponse } from "@/lib/wiki/ask
 import { askRoutingEnabled } from "@/lib/wiki/ask/ask-routing";
 import { OperationError } from "@/lib/outcome";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
-import { DefaultAgentSelectionFields, requireAgent, requireProjectTarget } from "@/app/api/preamble";
+import { DefaultAgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
     const { question, transcript, ...selection } = await parseBody(req, BodySchema);
     const target = await requireProjectTarget();
     const { cwd, wikiDir } = target;
-    const agent = await requireAgent(target, selection);
+    const agent = await requireProjectAgent(target, selection);
 
     // Cancel on disconnect or ceiling — an abandoned chat must not leave an
     // agent running (same discipline as /api/generate).
@@ -66,7 +67,7 @@ export async function POST(req: Request) {
         async createAgent(configuration, runtimePolicy) {
           // Only a resolution refusal means "no routed Agent, run as
           // chosen"; anything else is a fault the turn reports.
-          return requireAgent(
+          return requireProjectAgent(
             target,
             {
               agentId: configuration.agentId,

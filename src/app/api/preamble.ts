@@ -1,18 +1,17 @@
 /**
- * The app routes' request preamble: which project a request acts on, the
- * Agent it runs, and the body fields every route names them by. Kept apart from `http-errors.ts` so a route that needs
- * neither imports no project registry or Agent runtime.
+ * The app routes' request preamble: which project a request acts on, and the
+ * body fields every route names it and its Agent by (the Agent itself is
+ * `requireProjectAgent`'s, the one resolver every transport shares). Kept
+ * apart from `http-errors.ts` so a route that needs only errors imports no
+ * project registry.
  */
 
 import { z } from "zod";
-import type { Agent } from "@/lib/agents/agent";
 import {
   effectiveWikiDir,
   getCurrentProject,
   type Project,
 } from "@/lib/projects/registry";
-import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
-import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 import { isValidSlug } from "@/lib/wiki/store/read";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { HttpError } from "./http-errors";
@@ -62,17 +61,3 @@ export const AgentSelectionFields = {
 
 /** The Agent fields for a route that may run the first available Agent (Ask, a consolidation review). */
 export const DefaultAgentSelectionFields = { ...AgentSelectionFields, agentId: AgentChoice };
-
-/**
- * The Agent a request runs on `target` (requested id, else first available,
- * with an optional model and effort), drawing on that project's capacity
- * pool and reporting into its telemetry (COD-172). A refusal is thrown as the
- * resolver's outcome class, which `handle` answers with its status.
- */
-export function requireAgent(
-  target: WikiTarget,
-  selection: { agentId?: string; model?: string; effort?: string },
-  options: { runtimePolicy?: Partial<NativeRuntimePolicy> } = {},
-): Promise<Agent> {
-  return requireProjectAgent(target, selection, options);
-}

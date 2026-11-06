@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { AgentSelectionFields, PageSlugSchema, requireAgent } from "@/app/api/preamble";
+import { AgentSelectionFields, PageSlugSchema } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 import { runRoute } from "@/app/api/run-route";
 import {
   cancelRefreshRun,
@@ -33,7 +34,7 @@ export const { POST, GET, DELETE } = runRoute({
   }),
   input: async (body, target) => ({
     slugs: body.slugs,
-    agent: await requireAgent(target, body),
+    agent: await requireProjectAgent(target, body),
     cwd: target.cwd,
     wikiDir: target.wikiDir,
     // The web app acts for the person using it (ADR-0059).

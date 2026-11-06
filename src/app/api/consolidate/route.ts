@@ -52,9 +52,9 @@ import type {
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
 import {
   DefaultAgentSelectionFields,
-  requireAgent,
   requireProjectTarget,
 } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -154,7 +154,7 @@ export async function POST(req: Request) {
           signal: req.signal,
           fallback: async () => judgeConsolidation({
             proposal,
-            agent: await requireAgent(target, body),
+            agent: await requireProjectAgent(target, body),
             cwd,
             signal: req.signal,
           }),
@@ -173,7 +173,7 @@ export async function POST(req: Request) {
         const preview = await previewAreaRefresh({
           target: { cwd, wikiDir },
           strategy: body.strategy,
-          agent: body.agentId ? await requireAgent(target, body) : undefined,
+          agent: body.agentId ? await requireProjectAgent(target, body) : undefined,
         });
         return NextResponse.json({ ok: true, preview } satisfies AreaRefreshPreviewResult);
       }

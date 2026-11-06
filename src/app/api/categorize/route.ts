@@ -4,7 +4,8 @@ import {
   getCategorizeRun,
   startCategorizeRun,
 } from "@/lib/wiki/categories/categorize-run-store";
-import { AgentSelectionFields, requireAgent } from "@/app/api/preamble";
+import { AgentSelectionFields } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 import { runRoute } from "@/app/api/run-route";
 
 export const runtime = "nodejs";
@@ -31,7 +32,7 @@ export const { POST, GET, DELETE } = runRoute({
   input: async (body, target) => ({
     cwd: target.cwd,
     wikiDir: target.wikiDir,
-    agent: await requireAgent(target, body),
+    agent: await requireProjectAgent(target, body),
     // Started by the person using the web app, for them (ADR-0059).
     authority: "human" as const,
   }),

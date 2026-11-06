@@ -5,9 +5,9 @@ import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
 import {
   AgentSelectionFields,
   PageSlugSchema,
-  requireAgent,
   requireProjectTarget,
 } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 import { refreshPage } from "@/lib/wiki/refresh/page-refresh";
 import { refreshOutcome } from "@/lib/wiki/refresh/refresh-failure";
 
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     const body = await parseBody(req, BodySchema);
     const confirmation = parseConfirmation(body.confirmation);
     const target = await requireProjectTarget();
-    const agent = await requireAgent(target, body);
+    const agent = await requireProjectAgent(target, body);
     const result = await refreshPage({
       slug: body.slug,
       agent,

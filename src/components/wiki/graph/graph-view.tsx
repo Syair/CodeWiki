@@ -23,7 +23,7 @@ import {
 import { TYPE_ORDER } from "./graph-theme";
 import { canonicalPageUrl } from "@/lib/wiki/page/page-url";
 import { graphStateToQuery, type GraphViewState } from "./graph-url-state";
-import { fetchDriftMap } from "./graph-drift";
+import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
 import { GraphLegend } from "./graph-legend";
 import { GraphControls } from "./graph-controls";
 import { GraphPeekCard } from "./graph-peek-card";
@@ -36,6 +36,17 @@ const GraphCanvas = dynamic(() => import("./graph-canvas"), {
     </div>
   ),
 });
+
+/**
+ * The drift overlay's map: the one rollup read the sidebar dots use too, so
+ * the overlay adds no second drift request. A failure is an empty map, not an
+ * error: the layer degrades to "no rings", and an exploration view has
+ * nothing useful to say about why the rollup could not be computed.
+ */
+async function readDriftMap(): Promise<Record<string, RefStatus>> {
+  const result = await readDriftRollup();
+  return result.ok ? result.data : {};
+}
 
 export function GraphView({
   data: payload,
@@ -137,7 +148,7 @@ export function GraphView({
   const ensureDrift = () => {
     if (driftBySlug || driftLoading) return;
     setDriftLoading(true);
-    fetchDriftMap()
+    readDriftMap()
       .then(setDriftBySlug)
       .finally(() => setDriftLoading(false));
   };
@@ -155,7 +166,7 @@ export function GraphView({
   useEffect(() => {
     if (!initial.drift) return;
     let cancelled = false;
-    fetchDriftMap().then((map) => {
+    readDriftMap().then((map) => {
       if (cancelled) return;
       setDriftBySlug(map);
       setDriftLoading(false);

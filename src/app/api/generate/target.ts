@@ -12,9 +12,9 @@ import { HttpError } from "@/app/api/http-errors";
 import {
   AgentSelectionFields,
   PageSlugSchema,
-  requireAgent,
   type ProjectTarget,
 } from "@/app/api/preamble";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 import type { StartGenRunInput } from "@/lib/wiki/generation/gen-run";
 import { readPage } from "@/lib/wiki/store/read";
 import { PAGE_TYPES, PROVENANCE, type PageType } from "@/lib/wiki/page/schema";
@@ -62,7 +62,7 @@ export async function resolveGeneration(
     throw new HttpError(400, "A Missing-evidence confirmation requires overwriteSlug");
   }
 
-  const agent = await requireAgent(project, body);
+  const agent = await requireProjectAgent(project, body);
   const { cwd, wikiDir } = project;
 
   let topic = body.topic?.trim();

@@ -9,9 +9,12 @@ const mocks = vi.hoisted(() => ({
   runAskTurn: vi.fn(),
 }));
 
+vi.mock("@/lib/wiki/operations/project-agent", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/operations/project-agent")>()),
+  requireProjectAgent: mocks.requireAgent,
+}));
 vi.mock("@/app/api/preamble", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/api/preamble")>()),
-  requireAgent: mocks.requireAgent,
   requireProjectTarget: mocks.requireProjectTarget,
 }));
 vi.mock("@/lib/wiki/ask/ask", async (importOriginal) => ({
