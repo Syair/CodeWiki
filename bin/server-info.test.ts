@@ -13,8 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-// The runtime helper is shipped as part of the npm `bin` payload.
-import { clearOwnedServerInfoFile, writeServerInfoFile } from "../bin/server-info.mjs";
+import { clearOwnedServerInfoFile, writeServerInfoFile } from "./server-info.mjs";
 
 const mode = (path: string): Promise<number> => stat(path).then((s) => s.mode & 0o777);
 
