@@ -1,5 +1,5 @@
 /**
- * Bundle the benchmark runner and gold seeder (COD-205).
+ * Bundle the benchmark scripts (COD-205) and `pnpm categorize`.
  *
  * `tsx scripts/bench.ts` cannot work here for the same reason `pnpm mcp:dev`
  * bundles instead of running from source: this repository is CJS, so tsx
@@ -24,7 +24,7 @@
  * Unlike the published MCP bundle (ADR-0020) this artifact never ships, so
  * depending on the repository's own `node_modules` at runtime is free.
  *
- * Run via: pnpm bench / pnpm bench:seed / pnpm bench:trace
+ * Run via: pnpm bench / pnpm bench:seed / pnpm bench:trace / pnpm categorize
  */
 
 import { build } from "esbuild";
@@ -40,6 +40,7 @@ await build({
     join(root, "scripts", "bench-trace.ts"),
     join(root, "scripts", "bench-retrieval.ts"),
     join(root, "scripts", "bench-impact.ts"),
+    join(root, "scripts", "categorize-wiki.ts"),
   ],
   outdir: join(root, ".bench"),
   outExtension: { ".js": ".mjs" },
