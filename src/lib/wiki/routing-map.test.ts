@@ -85,7 +85,8 @@ import {
   slimRoutingMap,
   type PageInput,
 } from "./routing-map";
-import { routingMapKeyPath } from "./layout";
+import { routingMapKeyPath, wikiWriteLockDir } from "./layout";
+import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { _setAfterLockAcquireForTests } from "./write-lock";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { listPageFiles, listSlugs, WIKI_DIR } from "./read";
@@ -407,6 +408,22 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     const map = await loadRoutingMap(join(dir, WIKI_DIR));
     expect(map?.pages.map((entry) => entry.id)).toHaveLength(2);
     expect(new Set(map?.pages.map((entry) => entry.id)).size).toBe(2);
+  });
+
+  it("does not stamp ids while another writer still holds the lock past a plain write's wait", async () => {
+    // A slow disk (CI's Windows runners) can keep one stamper inside the lock
+    // past the short wait a plain write gets before degrading to unlocked. A
+    // stamp decides its content from what it read, so degrading it lets two
+    // stampers mint different immutable ids for the same Page.
+    const wikiDir = join(dir, WIKI_DIR);
+    const token = await acquireCrossProcessLock(wikiWriteLockDir(wikiDir));
+    expect(token).not.toBeNull();
+    const stamping = ensurePageIds(wikiDir);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const whileHeld = splitPage(await readFile(join(wikiDir, "wiki-layer.mdx"), "utf8"))!;
+    expect(whileHeld.data.id).toBeUndefined();
+    await releaseCrossProcessLock(wikiWriteLockDir(wikiDir), token!);
+    expect(await stamping).toHaveLength(2);
   });
 
   it("stamps role:area on overviews only, idempotently (ADR-0032)", async () => {
