@@ -1,7 +1,7 @@
 import { z, type ZodRawShape } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WikiNotGeneratedError } from "@/lib/wiki/target";
-import { McpUserError } from "@/lib/mcp/operations";
+import { classifyError, type ClassifiedError } from "@/lib/outcome";
+import { resolveAgentWikiTarget, type WikiTarget } from "@/lib/wiki/target";
 import type { McpToolName } from "@/lib/mcp/tool-names";
 
 /** Minimal view of the tool-callback extra we rely on (progress + cancel). */
@@ -27,16 +27,31 @@ export function errorResult(message: string): ToolResult {
   return { content: text(message), isError: true };
 }
 
-/** Run a tool body, mapping caller-facing + unexpected errors to `isError`. */
+/**
+ * The WikiTarget one call acts on: the agent adapter (ADR-0020), with the
+ * call's own `cwd` when it names one. A target that cannot be read is a
+ * `not-found` refusal (`WikiNotGeneratedError`), reported like any other.
+ */
+export function callTarget(cwd: string | undefined): Promise<WikiTarget> {
+  return resolveAgentWikiTarget(cwd);
+}
+
+/** A classified refusal as the text an Agent reads. */
+export function refusalText(refusal: ClassifiedError): string {
+  return refusal.issues ? `${refusal.message}: ${refusal.issues.join("; ")}` : refusal.message;
+}
+
+/**
+ * Run a tool body, mapping a thrown refusal to `isError` with its own words
+ * and anything else to `isError` marked unexpected. Every class is the
+ * caller's to act on here; which one only words what HTTP and the CLI say.
+ */
 export async function guard(fn: () => Promise<ToolResult>): Promise<ToolResult> {
   try {
     return await fn();
   } catch (err) {
-    // A wiki-not-generated target is a caller-facing condition, same as an
-    // McpUserError — the agent pointed us at a repo with no wiki.
-    if (err instanceof McpUserError || err instanceof WikiNotGeneratedError) {
-      return errorResult(err.message);
-    }
+    const refusal = classifyError(err);
+    if (refusal) return errorResult(refusalText(refusal));
     const message = err instanceof Error ? err.message : String(err);
     return errorResult(`Unexpected error: ${message}`);
   }

@@ -9,8 +9,8 @@
  * that revalidates instead of re-downloading gets a 304 when nothing changed.
  */
 
-import { createHash } from "node:crypto";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { etagJson, handle } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 import { buildSearchIndex, type SearchEntry } from "@/lib/wiki/search-index";
 import { packSearchIndex } from "@/lib/wiki/search-payload";
 
@@ -79,26 +79,12 @@ function boundedBody(entries: SearchEntry[]): string {
 }
 
 export async function GET(req: Request) {
-  const { wikiDir } = await resolveAppWikiTarget();
-  const body = boundedBody(await buildSearchIndex(wikiDir));
-  const etag = `"${createHash("sha1").update(body).digest("base64url")}"`;
-  // `no-cache` = store it, but revalidate every time. The palette wants a fresh
-  // corpus on every open (pages may have been generated since), which this
-  // preserves — an unchanged corpus just costs a 304 instead of the whole blob.
-  const cacheControl = "private, no-cache";
-
-  if (req.headers.get("if-none-match") === etag) {
-    return new Response(null, {
-      status: 304,
-      headers: { ETag: etag, "Cache-Control": cacheControl },
+  return handle(async () => {
+    const { wikiDir } = await requireProjectTarget({
+      cwd: new URL(req.url).searchParams.get("cwd") ?? undefined,
     });
-  }
-
-  return new Response(body, {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      ETag: etag,
-      "Cache-Control": cacheControl,
-    },
-  });
+    // Revalidated on every open: the palette wants a fresh corpus (pages may
+    // have been generated since), and an unchanged one costs a 304.
+    return etagJson(req, boundedBody(await buildSearchIndex(wikiDir)));
+  }, "api/search-index");
 }

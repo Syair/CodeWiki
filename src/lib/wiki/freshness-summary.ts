@@ -190,12 +190,12 @@ export type TrunkBasisReading = {
 };
 
 /** Every repair action, in the verdict's own order: the summary's display order. */
-export const REPAIR_ACTIONS: readonly RepairAction[] = [
+export const REPAIR_ACTIONS = [
   "refresh",
   "regenerate",
   "revalidate",
   "investigate",
-];
+] as const satisfies readonly RepairAction[];
 
 /**
  * Summarize the wiki's freshness from its dashboard rows.

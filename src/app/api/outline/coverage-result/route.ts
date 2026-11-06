@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server";
 import { coveragePlanResult } from "@/lib/wiki/planning-ops";
-import { handle, jsonError, requireProjectTarget } from "@/app/api/http";
+import { handle, jsonError } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
+import { planningStatus } from "../respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const STATUS = {
-  "bad-request": 400,
-  "not-found": 404,
-  conflict: 409,
-  internal: 500,
-} as const;
 
 /**
  * GET /api/outline/coverage-result
@@ -27,7 +22,7 @@ export async function GET(req: Request) {
     const cwdOverride = url.searchParams.get("cwd") ?? undefined;
     const { cwd, wikiDir } = await requireProjectTarget({ cwd: cwdOverride });
     const r = await coveragePlanResult({ cwd, wikiDir });
-    if (!r.ok) return jsonError(r.error.message, STATUS[r.error.code]);
+    if (!r.ok) return jsonError(r.error.message, planningStatus(r.error.code));
     return NextResponse.json(r.result);
   });
 }

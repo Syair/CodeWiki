@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
+const target = vi.hoisted(() => ({ requireProjectTarget: vi.fn() }));
 const repair = vi.hoisted(() => ({ applyRepair: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", () => ({
-  resolveAppWikiTarget: target.resolveAppWikiTarget,
+vi.mock("@/app/api/preamble", () => ({
+  requireProjectTarget: target.requireProjectTarget,
 }));
 vi.mock("@/lib/wiki/repair-apply", () => ({
   applyRepair: repair.applyRepair,
@@ -28,7 +28,7 @@ function post(extra: Record<string, unknown> = {}): Request {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  target.resolveAppWikiTarget.mockResolvedValue({
+  target.requireProjectTarget.mockResolvedValue({
     cwd: "/repo",
     wikiDir: "/repo/.codewiki",
   });

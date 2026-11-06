@@ -43,12 +43,12 @@ references:
     body_hash: 9d063df0a54d2766
     signature_hash: d3cdd8265c41b809
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: PaginatedSlimRoutingMap
     body_hash: ffe3cbdb96951019
     signature_hash: 3032d4100096268c
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: getRoutingMapOp
     body_hash: fb304a23a914bb72
     signature_hash: e8d73aa5b18c3bb8
@@ -110,7 +110,7 @@ capabilities:
     status: exported
     body_hash: 9d063df0a54d2766
     signature_hash: d3cdd8265c41b809
-  - path: src/lib/mcp/operations.ts
+  - path: src/lib/wiki/operations.ts
     symbol: getRoutingMapOp
     purpose: return a sorted filtered paginated routing map to an MCP caller
     status: exported
@@ -189,9 +189,9 @@ The post-rebuild check reports violations instead of throwing because the writes
 
 `resolveAgentWikiTarget` fixes the request snapshot before any map work: an optional call `cwd` wins over `CODEWIKI_TARGET`, the wiki directory defaults to `.codewiki`, and a missing or invalid directory becomes a caller-facing target error. This keeps a headless MCP request independent from the GUI's multi-project selection. <Citation path="src/lib/wiki/target.ts" symbol="resolveAgentWikiTarget" />
 
-`getRoutingMapOp` then loads the map through the read-only seam, applies `slimRoutingMap`, sorts pages by slug and id, normalizes the optional filter, and returns one bounded slice. Filters search identity, path, title, type, and purpose. The projection keeps navigation and reuse information while dropping reverse indexes, citation-unit scaffolding, and capability drift hashes. <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMapReadOnly" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="slimRoutingMap" />
+`getRoutingMapOp` then loads the map through the read-only seam, applies `slimRoutingMap`, sorts pages by slug and id, normalizes the optional filter, and returns one bounded slice. Filters search identity, path, title, type, and purpose. The projection keeps navigation and reuse information while dropping reverse indexes, citation-unit scaffolding, and capability drift hashes. <Citation path="src/lib/wiki/operations.ts" symbol="getRoutingMapOp" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMapReadOnly" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="slimRoutingMap" />
 
-The operation returns `PaginatedSlimRoutingMap`, so a client can consume a small first page and follow `pagination.nextOffset` without requesting the complete corpus at once. <Citation path="src/lib/mcp/operations.ts" symbol="PaginatedSlimRoutingMap" />
+The operation returns `PaginatedSlimRoutingMap`, so a client can consume a small first page and follow `pagination.nextOffset` without requesting the complete corpus at once. <Citation path="src/lib/wiki/operations.ts" symbol="PaginatedSlimRoutingMap" />
 
 <DataShape name="PaginatedSlimRoutingMap" description="The structured result shared by the routing-map tool and resource.">
 | Field | Type | Meaning | Example |

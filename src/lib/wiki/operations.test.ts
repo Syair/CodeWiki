@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { OperationError } from "@/lib/outcome";
 import {
   codeGraphOp,
   fileImportsOp,
   getSourceOp,
-  McpUserError,
   savePageOp,
 } from "./operations";
 import { createFakeGit } from "@/test/fake-git";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "./read";
+import { SavePageError } from "./save-page";
 import { scratchDir } from "@/test/scratch-dir";
+
+/** The WikiTarget an op runs on: a source root and its in-repo wiki. */
+const target = (cwd: string) => ({ cwd, wikiDir: join(cwd, WIKI_DIR) });
 
 describe("getSourceOp", () => {
   let cwd: string;
@@ -49,7 +53,7 @@ describe("getSourceOp", () => {
   });
 
   it("opens a window and composes citedBy from the reverse index", async () => {
-    const res = await getSourceOp({ path: "src/util.ts" }, cwd);
+    const res = await getSourceOp(target(cwd), { path: "src/util.ts" });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.window.body).toContain("export const a = 1;");
@@ -60,7 +64,7 @@ describe("getSourceOp", () => {
   });
 
   it("honors an explicit lines range", async () => {
-    const res = await getSourceOp({ path: "src/util.ts", lines: [2, 3] }, cwd);
+    const res = await getSourceOp(target(cwd), { path: "src/util.ts", lines: [2, 3] });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.window.startLine).toBe(2);
@@ -69,11 +73,11 @@ describe("getSourceOp", () => {
   });
 
   it("passes the seam's domain failures through untouched", async () => {
-    expect(await getSourceOp({ path: "../evil.ts" }, cwd)).toMatchObject({
+    expect(await getSourceOp(target(cwd), { path: "../evil.ts" })).toMatchObject({
       ok: false,
       code: "escapes-root",
     });
-    expect(await getSourceOp({ path: "src/nope.ts" }, cwd)).toMatchObject({
+    expect(await getSourceOp(target(cwd), { path: "src/nope.ts" })).toMatchObject({
       ok: false,
       code: "not-found",
     });
@@ -101,7 +105,7 @@ describe("savePageOp authority (ADR-0059)", () => {
   it("forwards unattended authority, so an update is forbidden before anything is read", async () => {
     // No such Page exists: were the authority dropped on the way to savePage,
     // the update would go looking for it and fail with "No page with id".
-    expect(await savePageOp(update, cwd, "unattended")).toMatchObject({
+    expect(await savePageOp(target(cwd), update, "unattended")).toMatchObject({
       status: "forbidden",
     });
     // Not even the routing map was built.
@@ -109,7 +113,10 @@ describe("savePageOp authority (ADR-0059)", () => {
   });
 
   it("forwards direct authority, so the same update reaches the Page lookup", async () => {
-    await expect(savePageOp(update, cwd, "direct")).rejects.toThrow(McpUserError);
+    // No such Page: a refusal the caller reads, of the class every transport reports.
+    const refused = savePageOp(target(cwd), update, "direct");
+    await expect(refused).rejects.toBeInstanceOf(SavePageError);
+    await expect(refused).rejects.toMatchObject({ outcome: "conflict" });
   });
 });
 
@@ -137,7 +144,7 @@ describe("import-graph ops (ADR-0053)", () => {
   });
 
   it("fileImportsOp answers from the graph and the reverse index", async () => {
-    const result = await fileImportsOp("src/b.ts", cwd, {}, git);
+    const result = await fileImportsOp(target(cwd), "src/b.ts", {}, git);
     expect(result.importers.map((n) => n.path)).toEqual(["src/a.ts"]);
     expect(result.imports.map((n) => n.path)).toEqual(["src/c.ts"]);
     expect(result.pages.map((p) => p.slug)).toEqual(["b-internals"]);
@@ -145,13 +152,13 @@ describe("import-graph ops (ADR-0053)", () => {
   });
 
   it("fileImportsOp turns a non-node into a caller-facing error", async () => {
-    await expect(fileImportsOp("src/nope.ts", cwd, {}, git)).rejects.toBeInstanceOf(
-      McpUserError,
-    );
+    const refused = fileImportsOp(target(cwd), "src/nope.ts", {}, git);
+    await expect(refused).rejects.toBeInstanceOf(OperationError);
+    await expect(refused).rejects.toMatchObject({ outcome: "not-found" });
   });
 
   it("codeGraphOp summarizes the same snapshot", async () => {
-    const summary = await codeGraphOp(cwd, {}, git);
+    const summary = await codeGraphOp(target(cwd), {}, git);
     expect(summary.fileCount).toBe(3);
     expect(summary.loadBearing[0].file).toBe("src/b.ts");
   });

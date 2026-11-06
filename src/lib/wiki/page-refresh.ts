@@ -34,7 +34,13 @@ import { checkMonotoneCapture } from "./monotone-capture";
 import { readPage } from "./read";
 import { withWikiWriteOrBusy } from "./write-lock";
 import { mapBounded } from "@/lib/util/async";
-import { mayRevalidate, type CallerAuthority } from "./caller-authority";
+import {
+  mayRefresh,
+  mayRevalidate,
+  REFRESH_FORBIDDEN,
+  type CallerAuthority,
+} from "./caller-authority";
+import { OperationError } from "@/lib/outcome";
 import {
   readSourceCleanliness,
   subject,
@@ -1117,6 +1123,7 @@ function runStatus(
 export async function refreshPage(
   opts: RefreshPageOptions,
 ): Promise<RefreshPageResult> {
+  assertMayRefresh(opts.authority);
   const timing = createRefreshTiming({
     wikiDir: opts.wikiDir,
     agent: opts.agent,
@@ -1250,6 +1257,7 @@ function metricsFor(
 export async function refreshPages(
   opts: RefreshPagesOptions,
 ): Promise<RefreshPagesResult> {
+  assertMayRefresh(opts.authority);
   const startedAt = Date.now();
   const bucket = emptyBucket();
   const agent = meteredAgent(opts.agent, (call) => recordCall(bucket, call));
@@ -1311,6 +1319,16 @@ export async function refreshPages(
     metrics: metricsFor(bucket, startedAt, pages, preparedBySlug),
     anchor,
   };
+}
+
+/**
+ * Refuse a caller whose authority may not refresh (ADR-0059), before any
+ * Page is read or Agent paid. Thrown rather than returned per Page: the
+ * refusal is the caller's, not any one Page's, and it fails closed for an
+ * authority {@link mayRefresh} does not name.
+ */
+function assertMayRefresh(authority: CallerAuthority): void {
+  if (!mayRefresh(authority)) throw new OperationError("forbidden", REFRESH_FORBIDDEN);
 }
 
 /** The run's anchor; null when it was refused and no Page was attempted. */

@@ -10,7 +10,8 @@
 
 import { NextResponse } from "next/server";
 import { findRelatedHits } from "@/lib/wiki/find-related";
-import { handle, HttpError, parseJson, requireProjectTarget } from "@/app/api/http";
+import { handle, HttpError, parseJson } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

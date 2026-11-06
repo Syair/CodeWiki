@@ -14,7 +14,9 @@
  */
 
 import type { GitPort } from "@/lib/git";
+import type { Outcome } from "@/lib/outcome";
 import type { CallerAuthority } from "./caller-authority";
+import { pageNotFoundMessage } from "./refresh-failure";
 import { withWikiWrite } from "./write-lock";
 import { isValidSlug, readPage } from "./read";
 import { prepare, publish } from "./publication";
@@ -39,6 +41,43 @@ export type CrossLinkRepairResult =
   | { status: "not-found"; slug: string }
   | { status: "no-such-target"; title: string }
   | { status: "no-such-link"; from: string };
+
+/**
+ * A repair result's outcome class and its one wording, which the HTTP route
+ * and the Live endpoint both report it by. Exhaustive, so a new status fails
+ * the build here instead of reading as another's.
+ */
+export function crossLinkRepairOutcome(
+  result: CrossLinkRepairResult,
+  input: Pick<CrossLinkRepairInput, "slug" | "to">,
+): { outcome: Outcome; message: string } {
+  switch (result.status) {
+    case "repaired":
+      return {
+        outcome: "ok",
+        message:
+          `Repaired ${result.count} CrossLink(s) in "${input.slug}"` +
+          (input.to === null ? " (unwrapped to text)." : ` → "${input.to}".`),
+      };
+    case "not-found":
+      return { outcome: "not-found", message: pageNotFoundMessage(result.slug) };
+    case "no-such-target":
+      return { outcome: "bad-request", message: `No Page is titled "${result.title}".` };
+    case "no-such-link":
+      return {
+        outcome: "conflict",
+        message:
+          `No CrossLink to "${result.from}" in "${input.slug}": ` +
+          "the Page may have changed since it was read.",
+      };
+    case "invalid":
+      return { outcome: "bad-request", message: result.errors.join("; ") };
+    default: {
+      const unhandled: never = result;
+      throw new Error(`Unclassified CrossLink repair result: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
 
 export async function repairCrossLink(
   input: CrossLinkRepairInput,

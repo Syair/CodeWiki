@@ -107,6 +107,33 @@ describe("codewiki revalidate", () => {
     );
   });
 
+  it("reads a confirmation by the rules every surface applies, lowercasing each sha", async () => {
+    // The stored stamps are lowercase hex; an uppercase spelling a person
+    // copied must name the same value, exactly as the web app reads it.
+    const { code, page } = await revalidate(
+      ["alpha", "--confirm-missing", "ABC123DEF456", "--read-at", "1700000000000"],
+      revalidated,
+    );
+    expect(code).toBe(EXIT.ok);
+    expect(page).toHaveBeenCalledWith(
+      expect.objectContaining({
+        confirmation: { shas: ["abc123def456"], readAt: 1_700_000_000_000 },
+      }),
+    );
+  });
+
+  it.each([
+    ["the same sha twice", "abc123def456,ABC123DEF456"],
+    ["more shas than any Page holds", Array.from({ length: 65 }, (_, i) => i.toString(16).padStart(8, "0")).join(",")],
+  ])("rejects a confirmation listing %s, as the web app does", async (_, shas) => {
+    const { code, page } = await revalidate(
+      ["alpha", "--confirm-missing", shas, "--read-at", "1700000000000"],
+      revalidated,
+    );
+    expect(code).toBe(EXIT.usage);
+    expect(page).not.toHaveBeenCalled();
+  });
+
   it.each([
     [["--confirm-missing", "abc123"], "go together"],
     [["--confirm-missing", "not-a-sha", "--read-at", "1"], "expects commit shas"],

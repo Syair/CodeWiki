@@ -33,7 +33,7 @@ references:
     body_hash: 9d55a861b5980aaa
     signature_hash: 8028237cbd703996
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: capabilitySearchOp
     body_hash: 43f0cad5c9f53300
     signature_hash: 11b7c1a3f5c6c31c
@@ -94,7 +94,7 @@ capabilities:
     status: exported
     body_hash: 9d55a861b5980aaa
     signature_hash: 8028237cbd703996
-  - path: src/lib/mcp/operations.ts
+  - path: src/lib/wiki/operations.ts
     symbol: capabilitySearchOp
     purpose: resolve the current project and run a capability search from an MCP call
     status: exported
@@ -187,7 +187,7 @@ See <CrossLink id="01KVX5X2Z2TT17DFQ05YT5M5Z7" page="Digest Computation" /> and 
 
 ## 3 · capability_search matches lexically over authored intent
 
-The calling agent queries through the Live endpoint's `capability_search` tool — a read-only operation registered in <Citation path="src/lib/mcp/operations.ts" symbol="capabilitySearchOp" /> and surfaced in the <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" />. The operation resolves the current agent `WikiTarget` and clamps the requested result limit before calling `capabilitySearchHits`. Its tool description is written imperatively — *"Call this BEFORE writing any new function or helper"* — because the loop is pull-based: CodeWiki serves retrieval, it never enforces the call.
+The calling agent queries through the Live endpoint's `capability_search` tool — a read-only operation registered in <Citation path="src/lib/wiki/operations.ts" symbol="capabilitySearchOp" /> and surfaced in the <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" />. The operation resolves the current agent `WikiTarget` and clamps the requested result limit before calling `capabilitySearchHits`. Its tool description is written imperatively — *"Call this BEFORE writing any new function or helper"* — because the loop is pull-based: CodeWiki serves retrieval, it never enforces the call.
 
 Matching is **lexical over the authored intent-prose** (v1 — embeddings are a deferred recall upgrade, since the synonyms were already authored in). <Citation path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities" /> is the pure ranker, reusing the same `tokenize` / `overlapCoefficient` primitives as the other text finds:
 

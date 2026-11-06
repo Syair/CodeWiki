@@ -165,7 +165,7 @@
       "parent": "01KWBCJE04AQZGX646JX055AN4",
       "provenance": "outline",
       "references": [
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/drift/affected.ts",
         "src/lib/git.ts",
         "src/lib/drift/check.ts",
@@ -177,9 +177,9 @@
         "src/lib/drift/check.ts#checkPageDrift",
         "src/lib/drift/classify.ts#RefStatus",
         "src/lib/git.ts#GitPort",
-        "src/lib/mcp/operations.ts#checkDriftOp",
-        "src/lib/mcp/operations.ts#getPageOp",
-        "src/lib/mcp/operations.ts#savePageOp"
+        "src/lib/wiki/operations.ts#checkDriftOp",
+        "src/lib/wiki/operations.ts#getPageOp",
+        "src/lib/wiki/operations.ts#savePageOp"
       ],
       "files": [
         "bin/codewiki-drift-nudge.mjs"
@@ -195,7 +195,7 @@
           "signature_hash": "b244743a5aa25903"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "checkDriftOp",
           "purpose": "MCP operation that answers \"what did my edits break?\" for the dirty or given source paths",
           "status": "exported",
@@ -291,7 +291,7 @@
         "src/lib/agents/detect-cache.ts",
         "src/lib/agents/resolve.ts",
         "src/lib/agents/capacity.ts",
-        "src/app/api/http.ts",
+        "src/app/api/preamble.ts",
         "src/lib/agents/failure.ts",
         "src/app/api/ask/route.ts",
         "src/app/api/generate/run/route.ts",
@@ -314,7 +314,7 @@
       ],
       "symbols": [
         "src/app/api/agents/route.ts#GET",
-        "src/app/api/http.ts#requireAgent",
+        "src/app/api/preamble.ts#requireAgent",
         "src/lib/agents/agent.ts#Agent",
         "src/lib/agents/agent.ts#createCliAgent",
         "src/lib/agents/capacity.ts#capacityLimitedAgent",
@@ -1222,16 +1222,17 @@
         "src/app/api/ask/route.ts",
         "src/lib/wiki/ask.ts",
         "src/components/wiki/ask-store.ts",
-        "src/app/api/http.ts",
-        "src/lib/agents/agent-json.ts"
+        "src/app/api/preamble.ts",
+        "src/lib/agents/agent-json.ts",
+        "src/app/api/http-errors.ts"
       ],
       "symbols": [
         "src/app/api/ask/route.ts#POST",
         "src/app/api/ask/route.ts#parseTranscript",
-        "src/app/api/http.ts#handle",
-        "src/app/api/http.ts#parseJson",
-        "src/app/api/http.ts#requireAgent",
-        "src/app/api/http.ts#requireProjectTarget",
+        "src/app/api/http-errors.ts#handle",
+        "src/app/api/http-errors.ts#parseJson",
+        "src/app/api/preamble.ts#requireAgent",
+        "src/app/api/preamble.ts#requireProjectTarget",
         "src/components/wiki/ask-store.ts#cancelAskTurn",
         "src/components/wiki/ask-store.ts#submitAskQuestion",
         "src/lib/agents/agent-json.ts#generateValidatedJson",
@@ -1246,7 +1247,7 @@
       "lines": [],
       "capabilities": [
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "parseJson",
           "purpose": "parse a JSON request and return a 400 error for malformed JSON",
           "status": "exported",
@@ -1254,7 +1255,7 @@
           "signature_hash": "69b77aa90e8f6dc2"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/preamble.ts",
           "symbol": "requireProjectTarget",
           "purpose": "resolve a registered project and its effective wiki directory",
           "status": "exported",
@@ -1262,7 +1263,7 @@
           "signature_hash": "fb335ce7f13e3b3f"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/preamble.ts",
           "symbol": "requireAgent",
           "purpose": "resolve an available Agent with a requested model and effort",
           "status": "exported",
@@ -1270,7 +1271,7 @@
           "signature_hash": "f7ab1531fc097a11"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "handle",
           "purpose": "map route errors to HTTP responses",
           "status": "exported",
@@ -1550,12 +1551,11 @@
         "src/lib/wiki/expand-budget.ts",
         "src/app/api/expand/route.ts",
         "src/lib/wiki/save-page.ts",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/wiki/layout.ts"
       ],
       "symbols": [
         "src/app/api/expand/route.ts#POST",
-        "src/lib/mcp/operations.ts#checkDedupOp",
         "src/lib/wiki/expand-budget.ts#chargeGenerationBudget",
         "src/lib/wiki/expand-lock.ts#tryAcquireExpandLock",
         "src/lib/wiki/expand-lock.ts#withExpandLock",
@@ -1564,6 +1564,7 @@
         "src/lib/wiki/expand.ts#findDuplicate",
         "src/lib/wiki/layout.ts#expandBudgetPath",
         "src/lib/wiki/layout.ts#expandLockDir",
+        "src/lib/wiki/operations.ts#checkDedupOp",
         "src/lib/wiki/save-page.ts#savePage"
       ],
       "files": [],
@@ -1988,7 +1989,8 @@
       "provenance": "outline",
       "references": [
         "src/app/api/categorize/route.ts",
-        "src/app/api/http.ts",
+        "src/app/api/http-errors.ts",
+        "src/app/api/preamble.ts",
         "src/lib/git.ts",
         "src/lib/wiki/routing-map.ts",
         "src/lib/wiki/category-service.ts",
@@ -1998,11 +2000,11 @@
       ],
       "symbols": [
         "src/app/api/categorize/route.ts#POST",
-        "src/app/api/http.ts#HttpError",
-        "src/app/api/http.ts#handle",
-        "src/app/api/http.ts#parseJson",
-        "src/app/api/http.ts#requireAgent",
-        "src/app/api/http.ts#requireProjectTarget",
+        "src/app/api/http-errors.ts#HttpError",
+        "src/app/api/http-errors.ts#handle",
+        "src/app/api/http-errors.ts#parseJson",
+        "src/app/api/preamble.ts#requireAgent",
+        "src/app/api/preamble.ts#requireProjectTarget",
         "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/git.ts#systemGit",
         "src/lib/wiki/categories-rebalance.ts#matchCategories",
@@ -2016,7 +2018,7 @@
       "lines": [],
       "capabilities": [
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "parseJson",
           "purpose": "parse a JSON request body and turn malformed JSON into a 400 request error",
           "status": "exported",
@@ -2024,7 +2026,7 @@
           "signature_hash": "69b77aa90e8f6dc2"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "handle",
           "purpose": "wrap a route body so expected and unexpected failures become HTTP responses",
           "status": "exported",
@@ -2032,7 +2034,7 @@
           "signature_hash": "178c7c5934ed1084"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "HttpError",
           "purpose": "throw a caller-facing HTTP error with a chosen status and message",
           "status": "exported",
@@ -2040,7 +2042,7 @@
           "signature_hash": "ec87c32083e035f1"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/preamble.ts",
           "symbol": "requireAgent",
           "purpose": "resolve a requested coding agent, model, and effort selection for an HTTP operation",
           "status": "exported",
@@ -2048,7 +2050,7 @@
           "signature_hash": "f7ab1531fc097a11"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/preamble.ts",
           "symbol": "requireProjectTarget",
           "purpose": "resolve a registered project into the codebase and wiki directory for a mutating request",
           "status": "exported",
@@ -3301,14 +3303,14 @@
         "src/lib/wiki/coverage-map.ts",
         "src/lib/wiki/coverage.ts",
         "src/lib/wiki/target.ts",
-        "src/app/api/http.ts",
+        "src/app/api/http-errors.ts",
         "src/components/wiki/coverage-map/coverage-map-preview.tsx",
         "src/app/(app)/wiki/coverage/map/page.tsx"
       ],
       "symbols": [
         "src/app/(app)/wiki/coverage/map/page.tsx#CoverageMapPage",
         "src/app/api/coverage-map/route.ts#GET",
-        "src/app/api/http.ts#jsonError",
+        "src/app/api/http-errors.ts#jsonError",
         "src/components/wiki/coverage-map/coverage-map-preview.tsx#CoverageMapPreview",
         "src/components/wiki/coverage-map/coverage-map-preview.tsx#FileInspector",
         "src/components/wiki/coverage-map/coverage-map-preview.tsx#MapCanvas",
@@ -3356,7 +3358,7 @@
           "signature_hash": "5bcfef47f6da87a6"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "jsonError",
           "purpose": "return a uniform `{ error }` JSON error response with a status code",
           "status": "exported",
@@ -3436,7 +3438,7 @@
         "src/app/api/decisions/route.ts",
         "src/lib/decisions/catalog.ts",
         "src/lib/decisions/settings.ts",
-        "src/app/api/http.ts",
+        "src/app/api/http-errors.ts",
         "src/lib/agents/credentials.ts",
         "src/lib/decisions/store.ts",
         "src/lib/wiki/consolidate-decisions.ts",
@@ -3447,8 +3449,8 @@
       "symbols": [
         "src/app/api/decisions/route.ts#GET",
         "src/app/api/decisions/route.ts#PUT",
-        "src/app/api/http.ts#handle",
-        "src/app/api/http.ts#parseJson",
+        "src/app/api/http-errors.ts#handle",
+        "src/app/api/http-errors.ts#parseJson",
         "src/lib/agents/credentials.ts#getProviderCredentialStatus",
         "src/lib/decisions/report.ts#DecisionReviewReportSchema",
         "src/lib/decisions/settings.ts#decisionsEnabled",
@@ -3932,7 +3934,7 @@
       "references": [
         "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md",
         "src/lib/wiki/save-page.ts",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/wiki/expand-lock.ts",
         "src/lib/wiki/expand.ts",
         "src/lib/wiki/schema.ts",
@@ -3940,9 +3942,9 @@
       ],
       "symbols": [
         "src/lib/catchup/review-queue.ts#buildReviewQueue",
-        "src/lib/mcp/operations.ts#savePageOp",
         "src/lib/wiki/expand-lock.ts#withExpandLock",
         "src/lib/wiki/expand.ts#findDuplicate",
+        "src/lib/wiki/operations.ts#savePageOp",
         "src/lib/wiki/save-page.ts#SavePageError",
         "src/lib/wiki/save-page.ts#SavePageInput",
         "src/lib/wiki/save-page.ts#SavePageOutcome",
@@ -4843,16 +4845,16 @@
         "src/lib/wiki/target.ts",
         "src/lib/wiki/routing-map.ts",
         "src/components/wiki/selection-toolbar.tsx",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/wiki/relevance.ts"
       ],
       "symbols": [
         "src/app/api/find-related/route.ts#POST",
         "src/components/wiki/selection-toolbar.tsx#SelectionToolbar",
-        "src/lib/mcp/operations.ts#findRelatedOp",
         "src/lib/wiki/find-related.ts#RelatedHit",
         "src/lib/wiki/find-related.ts#findRelated",
         "src/lib/wiki/find-related.ts#findRelatedHits",
+        "src/lib/wiki/operations.ts#findRelatedOp",
         "src/lib/wiki/page-url.ts#canonicalPageUrl",
         "src/lib/wiki/relevance.ts#relatedPages",
         "src/lib/wiki/routing-map.ts#loadOrBuildRoutingMap",
@@ -6309,13 +6311,12 @@
         "src/lib/wiki/code-graph/god-nodes.ts",
         "src/lib/wiki/coverage.ts",
         "src/app/(app)/wiki/coverage/page.tsx",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/mcp/tools/health-tools.ts",
         "src/lib/mcp/tool-registration.ts"
       ],
       "symbols": [
         "src/app/(app)/wiki/coverage/page.tsx#CoveragePage",
-        "src/lib/mcp/operations.ts#coverageOp",
         "src/lib/mcp/tool-registration.ts#addTool",
         "src/lib/mcp/tools/health-tools.ts#registerHealthTools",
         "src/lib/wiki/code-graph/build.ts#listTrackedFiles",
@@ -6324,7 +6325,8 @@
         "src/lib/wiki/code-graph/imports.ts#buildImportEdges",
         "src/lib/wiki/coverage.ts#FileCoverage",
         "src/lib/wiki/coverage.ts#buildCoverageReport",
-        "src/lib/wiki/coverage.ts#computeCoverage"
+        "src/lib/wiki/coverage.ts#computeCoverage",
+        "src/lib/wiki/operations.ts#coverageOp"
       ],
       "files": [],
       "lines": [],
@@ -6445,16 +6447,12 @@
         "src/lib/wiki/authoring-guide.ts",
         "src/lib/wiki/target.ts",
         "src/lib/wiki/save-page.ts",
+        "src/lib/wiki/operations.ts",
         "src/app/api/search-body/route.ts",
         "src/lib/mcp/tool-names.ts"
       ],
       "symbols": [
         "src/lib/mcp/operations.ts#McpUserError",
-        "src/lib/mcp/operations.ts#capabilitySearchOp",
-        "src/lib/mcp/operations.ts#findRelatedOp",
-        "src/lib/mcp/operations.ts#getPageOp",
-        "src/lib/mcp/operations.ts#getRoutingMapOp",
-        "src/lib/mcp/operations.ts#getSourceOp",
         "src/lib/mcp/server.ts#createCodewikiMcpServer",
         "src/lib/mcp/tool-registration.ts#ToolExtra",
         "src/lib/mcp/tool-registration.ts#ToolHandler",
@@ -6469,6 +6467,11 @@
         "src/lib/source/window.ts#SourceWindow",
         "src/lib/source/window.ts#openSourceWindow",
         "src/lib/wiki/authoring-guide.ts#buildAuthoringGuide",
+        "src/lib/wiki/operations.ts#capabilitySearchOp",
+        "src/lib/wiki/operations.ts#findRelatedOp",
+        "src/lib/wiki/operations.ts#getPageOp",
+        "src/lib/wiki/operations.ts#getRoutingMapOp",
+        "src/lib/wiki/operations.ts#getSourceOp",
         "src/lib/wiki/save-page.ts#SavePageOutcome",
         "src/lib/wiki/target.ts#WikiNotGeneratedError",
         "src/lib/wiki/target.ts#resolveAgentWikiTarget"
@@ -6497,7 +6500,7 @@
           "signature_hash": "e98514fe9c786419"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "capabilitySearchOp",
           "purpose": "search reusable code capabilities by intent words for the live endpoint, resolving the target repo",
           "status": "exported",
@@ -6505,7 +6508,7 @@
           "signature_hash": "11b7c1a3f5c6c31c"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "getPageOp",
           "purpose": "fetch one wiki page by slug or immutable id, returning null on a miss",
           "status": "exported",
@@ -6513,7 +6516,7 @@
           "signature_hash": "dd892fcdb9ae4837"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "getSourceOp",
           "purpose": "open a bounded window of current source with the wiki pages that cite the file",
           "status": "exported",
@@ -6521,7 +6524,7 @@
           "signature_hash": "646bdd29b720f4e0"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "getRoutingMapOp",
           "purpose": "load the slimmed routing map (offline navigation contract) for the target repo",
           "status": "exported",
@@ -6529,7 +6532,7 @@
           "signature_hash": "e8d73aa5b18c3bb8"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "savePageOp",
           "purpose": "save an agent-authored wiki page against the resolved target repository",
           "status": "exported",
@@ -6537,7 +6540,7 @@
           "signature_hash": "beac1cba9a71e0eb"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "checkDedupOp",
           "purpose": "check whether a concept is already covered by an existing wiki page before authoring a new one",
           "status": "exported",
@@ -6545,7 +6548,7 @@
           "signature_hash": "4452ee1499fffc8e"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "checkDriftOp",
           "purpose": "find which wiki pages changed source paths made stale or broken, with per-reference verdicts",
           "status": "exported",
@@ -6593,7 +6596,8 @@
         "src/lib/mcp/tools/read-tools.ts",
         "src/lib/mcp/server.ts",
         "src/lib/mcp/tool-registration.ts",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/target.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/wiki/find-related.ts",
         "src/lib/wiki/capability-search.ts",
         "src/lib/wiki/routing-map.ts",
@@ -6601,12 +6605,6 @@
         "src/lib/wiki/authoring-guide.ts"
       ],
       "symbols": [
-        "src/lib/mcp/operations.ts#capabilitySearchOp",
-        "src/lib/mcp/operations.ts#findRelatedOp",
-        "src/lib/mcp/operations.ts#getPageOp",
-        "src/lib/mcp/operations.ts#getRoutingMapOp",
-        "src/lib/mcp/operations.ts#getSourceOp",
-        "src/lib/mcp/operations.ts#resolveAgentWikiTarget",
         "src/lib/mcp/server.ts#createCodewikiMcpServer",
         "src/lib/mcp/tool-registration.ts#addTool",
         "src/lib/mcp/tool-registration.ts#errorResult",
@@ -6619,9 +6617,15 @@
         "src/lib/wiki/capability-search.ts#capabilitySearchHits",
         "src/lib/wiki/capability-search.ts#searchCapabilities",
         "src/lib/wiki/find-related.ts#findRelatedHits",
+        "src/lib/wiki/operations.ts#capabilitySearchOp",
+        "src/lib/wiki/operations.ts#findRelatedOp",
+        "src/lib/wiki/operations.ts#getPageOp",
+        "src/lib/wiki/operations.ts#getRoutingMapOp",
+        "src/lib/wiki/operations.ts#getSourceOp",
         "src/lib/wiki/routing-map.ts#citingPagesFor",
         "src/lib/wiki/routing-map.ts#loadOrBuildRoutingMapReadOnly",
-        "src/lib/wiki/routing-map.ts#slimRoutingMap"
+        "src/lib/wiki/routing-map.ts#slimRoutingMap",
+        "src/lib/wiki/target.ts#resolveAgentWikiTarget"
       ],
       "files": [
         "src/lib/mcp/tools/read-tools.ts"
@@ -6677,13 +6681,13 @@
           "signature_hash": "c52ef1b9c2f6247d"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/target.ts",
           "symbol": "resolveAgentWikiTarget",
           "purpose": "resolve a headless agent cwd and wiki directory",
           "status": "exported"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "findRelatedOp",
           "purpose": "route related-page search through a selected target",
           "status": "exported",
@@ -6699,7 +6703,7 @@
           "signature_hash": "28d27048814c6bf9"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "capabilitySearchOp",
           "purpose": "route capability search through a selected target",
           "status": "exported",
@@ -6723,7 +6727,7 @@
           "signature_hash": "c047a45f50cc58b8"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "getPageOp",
           "purpose": "load a wiki page by slug or immutable id",
           "status": "exported",
@@ -6731,7 +6735,7 @@
           "signature_hash": "dd892fcdb9ae4837"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "getRoutingMapOp",
           "purpose": "return a bounded slimmed wiki navigation map",
           "status": "exported",
@@ -6755,7 +6759,7 @@
           "signature_hash": "44d64d96d11d5e31"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "getSourceOp",
           "purpose": "route source-window reads and attach citing pages",
           "status": "exported",
@@ -6850,6 +6854,7 @@
       "provenance": "outline",
       "references": [
         "src/lib/mcp/tools/write-tools.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/mcp/operations.ts",
         "src/lib/mcp/tool-registration.ts",
         "src/lib/mcp/server.ts",
@@ -6860,11 +6865,11 @@
       ],
       "symbols": [
         "src/lib/mcp/operations.ts#McpUserError",
-        "src/lib/mcp/operations.ts#revalidatePageOp",
-        "src/lib/mcp/operations.ts#savePageOp",
         "src/lib/mcp/server.ts#createCodewikiMcpServer",
         "src/lib/mcp/tool-registration.ts#guard",
         "src/lib/mcp/tools/write-tools.ts#registerWriteTools",
+        "src/lib/wiki/operations.ts#revalidatePageOp",
+        "src/lib/wiki/operations.ts#savePageOp",
         "src/lib/wiki/page-refresh.ts#revalidatePage",
         "src/lib/wiki/save-page.ts#SavePageError",
         "src/lib/wiki/save-page.ts#savePage",
@@ -6886,7 +6891,7 @@
           "signature_hash": "c59b6219fb3a493c"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "savePageOp",
           "purpose": "save a directly authored wiki page through the MCP operation boundary",
           "status": "exported",
@@ -6894,7 +6899,7 @@
           "signature_hash": "beac1cba9a71e0eb"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "revalidatePageOp",
           "purpose": "revalidate an existing wiki page by slug or immutable id",
           "status": "exported",
@@ -7765,7 +7770,8 @@
       "provenance": "outline",
       "references": [
         "src/app/api/outline/retry/route.ts",
-        "src/app/api/http.ts",
+        "src/app/api/http-errors.ts",
+        "src/app/api/preamble.ts",
         "src/lib/wiki/target.ts",
         "src/lib/wiki/planning-lifecycle.ts",
         "src/lib/wiki/outline-state.ts",
@@ -7773,12 +7779,12 @@
         "src/app/api/outline/respond.ts"
       ],
       "symbols": [
-        "src/app/api/http.ts#handle",
-        "src/app/api/http.ts#jsonError",
-        "src/app/api/http.ts#parseJson",
-        "src/app/api/http.ts#requireProjectTarget",
+        "src/app/api/http-errors.ts#handle",
+        "src/app/api/http-errors.ts#jsonError",
+        "src/app/api/http-errors.ts#parseJson",
         "src/app/api/outline/respond.ts#opResponse",
         "src/app/api/outline/retry/route.ts#POST",
+        "src/app/api/preamble.ts#requireProjectTarget",
         "src/lib/wiki/outline-batch.ts#retryOnePage",
         "src/lib/wiki/outline-batch.ts#runOnePage",
         "src/lib/wiki/outline-state.ts#getAbortController",
@@ -8298,7 +8304,7 @@
       "references": [
         "src/app/api/generate/run/route.ts",
         "src/app/api/generate/target.ts",
-        "src/app/api/http.ts",
+        "src/app/api/preamble.ts",
         "src/lib/wiki/gen-run.ts",
         "src/lib/wiki/run-store.ts",
         "src/lib/wiki/gen-events.ts",
@@ -8311,7 +8317,7 @@
         "src/app/api/generate/run/route.ts#GET",
         "src/app/api/generate/run/route.ts#POST",
         "src/app/api/generate/target.ts#resolveGenerationTarget",
-        "src/app/api/http.ts#requireProjectTarget",
+        "src/app/api/preamble.ts#requireProjectTarget",
         "src/components/wiki/use-generation.ts#useGeneration",
         "src/components/wiki/use-process-run.ts#useProcessRun",
         "src/lib/wiki/gen-events.ts#genErrorMessage",
@@ -8362,7 +8368,7 @@
           "signature_hash": "bb35a555708f6c65"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/preamble.ts",
           "symbol": "requireProjectTarget",
           "purpose": "resolve a registered project and its effective wiki directory",
           "status": "exported",
@@ -9065,7 +9071,7 @@
         "src/lib/drift/capture.ts",
         "src/lib/agents/metered.ts",
         "src/lib/agents/token-usage.ts",
-        "src/app/api/http.ts",
+        "src/app/api/preamble.ts",
         "src/lib/wiki/read.ts",
         "src/app/api/refresh/page/route.ts",
         "src/app/api/refresh/pages/route.ts",
@@ -9074,8 +9080,8 @@
         "src/lib/http/action-result.ts"
       ],
       "symbols": [
-        "src/app/api/http.ts#requireAgent",
-        "src/app/api/http.ts#requireProjectTarget",
+        "src/app/api/preamble.ts#requireAgent",
+        "src/app/api/preamble.ts#requireProjectTarget",
         "src/app/api/refresh/page/route.ts#POST",
         "src/app/api/refresh/pages/route.ts#POST",
         "src/app/api/revalidate/page/route.ts#POST",
@@ -10936,11 +10942,11 @@
         "src/app/api/projects/route.ts",
         "src/app/api/projects/current/route.ts",
         "src/lib/projects/registry.ts",
-        "src/app/api/http.ts",
+        "src/app/api/http-errors.ts",
         "src/components/project-switcher.tsx"
       ],
       "symbols": [
-        "src/app/api/http.ts#handle",
+        "src/app/api/http-errors.ts#handle",
         "src/app/api/projects/current/route.ts#POST",
         "src/app/api/projects/route.ts#GET",
         "src/app/api/projects/route.ts#PATCH",
@@ -11895,19 +11901,19 @@
         "src/lib/wiki/categories.ts",
         "src/lib/wiki/commit.ts",
         "src/lib/wiki/target.ts",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/mcp/tools/read-tools.ts",
         "src/lib/mcp/tool-registration.ts",
         "src/lib/mcp/server.ts"
       ],
       "symbols": [
-        "src/lib/mcp/operations.ts#PaginatedSlimRoutingMap",
-        "src/lib/mcp/operations.ts#getRoutingMapOp",
         "src/lib/mcp/server.ts#createCodewikiMcpServer",
         "src/lib/mcp/tool-registration.ts#guard",
         "src/lib/mcp/tools/read-tools.ts#registerReadTools",
         "src/lib/wiki/categories.ts#validateForest",
         "src/lib/wiki/commit.ts#commitStructuralChange",
+        "src/lib/wiki/operations.ts#PaginatedSlimRoutingMap",
+        "src/lib/wiki/operations.ts#getRoutingMapOp",
         "src/lib/wiki/routing-map.ts#buildRoutingMap",
         "src/lib/wiki/routing-map.ts#forestNodes",
         "src/lib/wiki/routing-map.ts#loadOrBuildRoutingMapReadOnly",
@@ -11974,7 +11980,7 @@
           "signature_hash": "d3cdd8265c41b809"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "getRoutingMapOp",
           "purpose": "return a sorted filtered paginated routing map to an MCP caller",
           "status": "exported",
@@ -12806,12 +12812,12 @@
       "references": [
         "src/lib/source/window.ts",
         "src/app/api/source/route.ts",
-        "src/lib/mcp/operations.ts"
+        "src/lib/wiki/operations.ts"
       ],
       "symbols": [
         "src/app/api/source/route.ts#GET",
-        "src/lib/mcp/operations.ts#getSourceOp",
-        "src/lib/source/window.ts#openSourceWindow"
+        "src/lib/source/window.ts#openSourceWindow",
+        "src/lib/wiki/operations.ts#getSourceOp"
       ],
       "files": [],
       "lines": [],
@@ -13129,23 +13135,24 @@
       "provenance": "outline",
       "references": [
         "src/lib/mcp/tool-registration.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/mcp/operations.ts",
-        "src/app/api/http.ts",
+        "src/app/api/http-errors.ts",
         "src/lib/http/action-result.ts"
       ],
       "symbols": [
-        "src/app/api/http.ts#HttpError",
-        "src/app/api/http.ts#handle",
-        "src/app/api/http.ts#jsonError",
-        "src/app/api/http.ts#parseJson",
+        "src/app/api/http-errors.ts#HttpError",
+        "src/app/api/http-errors.ts#handle",
+        "src/app/api/http-errors.ts#jsonError",
+        "src/app/api/http-errors.ts#parseJson",
         "src/lib/http/action-result.ts#ActionResult",
         "src/lib/http/action-result.ts#readActionResponse",
         "src/lib/mcp/operations.ts#McpUserError",
-        "src/lib/mcp/operations.ts#getSourceOp",
-        "src/lib/mcp/operations.ts#savePageOp",
         "src/lib/mcp/tool-registration.ts#ToolResult",
         "src/lib/mcp/tool-registration.ts#errorResult",
-        "src/lib/mcp/tool-registration.ts#guard"
+        "src/lib/mcp/tool-registration.ts#guard",
+        "src/lib/wiki/operations.ts#getSourceOp",
+        "src/lib/wiki/operations.ts#savePageOp"
       ],
       "files": [],
       "lines": [],
@@ -13159,7 +13166,7 @@
           "signature_hash": "375882eeb4d05bd3"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "jsonError",
           "purpose": "return an HTTP JSON error body with a status code in the standard { error } shape",
           "status": "exported",
@@ -13167,7 +13174,7 @@
           "signature_hash": "2c38a42399a31626"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "handle",
           "purpose": "wrap a route handler so thrown errors become the right HTTP response instead of threading response objects through every branch",
           "status": "exported",
@@ -13175,7 +13182,7 @@
           "signature_hash": "178c7c5934ed1084"
         },
         {
-          "path": "src/app/api/http.ts",
+          "path": "src/app/api/http-errors.ts",
           "symbol": "parseJson",
           "purpose": "parse a JSON request body or throw a 400 for invalid JSON",
           "status": "exported",
@@ -13198,14 +13205,14 @@
       "references": [
         "src/lib/wiki/schema.ts",
         "src/lib/wiki/routing-map.ts",
-        "src/lib/mcp/operations.ts",
+        "src/lib/wiki/operations.ts",
         "src/lib/wiki/capability-search.ts"
       ],
       "symbols": [
-        "src/lib/mcp/operations.ts#capabilitySearchOp",
         "src/lib/wiki/capability-search.ts#capabilitySearchHits",
         "src/lib/wiki/capability-search.ts#searchCapabilities",
         "src/lib/wiki/capability-search.ts#symbolWords",
+        "src/lib/wiki/operations.ts#capabilitySearchOp",
         "src/lib/wiki/routing-map.ts#buildRoutingMap",
         "src/lib/wiki/routing-map.ts#symbolUnit",
         "src/lib/wiki/schema.ts#CAPABILITY_STATUS",
@@ -13265,7 +13272,7 @@
           "signature_hash": "8028237cbd703996"
         },
         {
-          "path": "src/lib/mcp/operations.ts",
+          "path": "src/lib/wiki/operations.ts",
           "symbol": "capabilitySearchOp",
           "purpose": "resolve the current project and run a capability search from an MCP call",
           "status": "exported",
@@ -14890,18 +14897,17 @@
       "01KYY74C0H768G42C9Z747NKJN",
       "01M35YMKWN4STDQGS2P9XDZP2G"
     ],
-    "src/app/api/http.ts": [
-      "01KYY74C0H768G42C9Z747NKJN",
+    "src/app/api/http-errors.ts": [
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01KY53WYP1NDT02332VC8SVJDS",
       "01M35YK4ERY8M1HS3HAY1F4T1H",
       "01KY8RQR2F77RVVKAF153RSPEV",
-      "01M35YMKWN4STDQGS2P9XDZP2G",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4",
       "01KX7PFTF5QT3WD73FKF16206N"
+    ],
+    "src/app/api/http.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
     "src/app/api/outline/approve/route.ts": [
       "01KYHBEB75RR2HTGQJY7GY23RB",
@@ -14952,6 +14958,14 @@
     "src/app/api/outline/state/route.ts": [
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/preamble.ts": [
+      "01KYY74C0H768G42C9Z747NKJN",
+      "01M35YN56APBKZPDH29FSPEM7M",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01M35YMKWN4STDQGS2P9XDZP2G",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/app/api/projects/current/route.ts": [
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
@@ -15843,19 +15857,10 @@
       "01KX0CSNGJXK8F14YMVJGJ1WHW"
     ],
     "src/lib/mcp/operations.ts": [
-      "01KX7P6G7Y1PB2GNNT7P5K5CAD",
-      "01KWBCV8R9T8SS16NFYF07AHYN",
-      "01KX7P4V30NTK9VN6P590NX758",
-      "01KY2SYWS3HW2X7M9QV876EN4N",
       "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
-      "01KXG5JWPMK74B78PK47CX4SM2",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K7ZDFV096FVD6FHJY4QCWK",
       "01M0K71N5H1K8J8XTGBPF077M8",
-      "01M0K6MN6WTYMWQAKQ4YSVMY3H",
-      "01KX7P7BH0MM7NP7BXM9SYFNJA",
-      "01KX7PFTF5QT3WD73FKF16206N",
-      "01KX7P5V6ZNAXH4YGWJHY0R1HE"
+      "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/mcp/server.ts": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
@@ -16363,6 +16368,20 @@
     "src/lib/wiki/nearby-page.ts": [
       "01M06QZPTZ3A5XDTPFZQC1PRG5"
     ],
+    "src/lib/wiki/operations.ts": [
+      "01KX7P6G7Y1PB2GNNT7P5K5CAD",
+      "01KWBCV8R9T8SS16NFYF07AHYN",
+      "01KX7P4V30NTK9VN6P590NX758",
+      "01KY2SYWS3HW2X7M9QV876EN4N",
+      "01KXG5JWPMK74B78PK47CX4SM2",
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K7ZDFV096FVD6FHJY4QCWK",
+      "01M0K71N5H1K8J8XTGBPF077M8",
+      "01M0K6MN6WTYMWQAKQ4YSVMY3H",
+      "01KX7P7BH0MM7NP7BXM9SYFNJA",
+      "01KX7PFTF5QT3WD73FKF16206N",
+      "01KX7P5V6ZNAXH4YGWJHY0R1HE"
+    ],
     "src/lib/wiki/outline-batch.ts": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01M0JG50KZGH8KVRHRH00067TW",
@@ -16827,6 +16846,7 @@
       "01KY2SYWS3HW2X7M9QV876EN4N",
       "01KY402BA2KVY86F05JHWSQPFX",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K7ZDFV096FVD6FHJY4QCWK",
       "01M0K71N5H1K8J8XTGBPF077M8",
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01M073JHQ9J6V63TWGYFPBSHSP",
@@ -17117,11 +17137,11 @@
     "src/app/api/generate/target.ts#resolveGenerationTarget": [
       "01M35YMKWN4STDQGS2P9XDZP2G"
     ],
-    "src/app/api/http.ts#HttpError": [
+    "src/app/api/http-errors.ts#HttpError": [
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
-    "src/app/api/http.ts#handle": [
+    "src/app/api/http-errors.ts#handle": [
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01M35YK4ERY8M1HS3HAY1F4T1H",
@@ -17129,30 +17149,17 @@
       "01KXKNXXSR0B2AQ5E1JKSD7QA4",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
-    "src/app/api/http.ts#jsonError": [
+    "src/app/api/http-errors.ts#jsonError": [
       "01KY53WYP1NDT02332VC8SVJDS",
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
-    "src/app/api/http.ts#parseJson": [
+    "src/app/api/http-errors.ts#parseJson": [
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01M35YK4ERY8M1HS3HAY1F4T1H",
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KX7PFTF5QT3WD73FKF16206N"
-    ],
-    "src/app/api/http.ts#requireAgent": [
-      "01KYY74C0H768G42C9Z747NKJN",
-      "01M35YN56APBKZPDH29FSPEM7M",
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01KYHB003TTJ4GDXGDAACGH3GS"
-    ],
-    "src/app/api/http.ts#requireProjectTarget": [
-      "01M35YN56APBKZPDH29FSPEM7M",
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01KY8RQR2F77RVVKAF153RSPEV",
-      "01M35YMKWN4STDQGS2P9XDZP2G",
-      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/app/api/outline/coverage-result/route.ts#GET": [
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
@@ -17179,6 +17186,19 @@
     ],
     "src/app/api/outline/state/route.ts#GET": [
       "01KWBCK9ZFHGV2359MFCC73SAS"
+    ],
+    "src/app/api/preamble.ts#requireAgent": [
+      "01KYY74C0H768G42C9Z747NKJN",
+      "01M35YN56APBKZPDH29FSPEM7M",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/app/api/preamble.ts#requireProjectTarget": [
+      "01M35YN56APBKZPDH29FSPEM7M",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01M35YMKWN4STDQGS2P9XDZP2G",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/app/api/projects/current/route.ts#POST": [
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
@@ -18524,56 +18544,6 @@
       "01M0K71N5H1K8J8XTGBPF077M8",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
-    "src/lib/mcp/operations.ts#PaginatedSlimRoutingMap": [
-      "01M0K6MN6WTYMWQAKQ4YSVMY3H"
-    ],
-    "src/lib/mcp/operations.ts#capabilitySearchOp": [
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K7ZDFV096FVD6FHJY4QCWK",
-      "01KX7P5V6ZNAXH4YGWJHY0R1HE"
-    ],
-    "src/lib/mcp/operations.ts#checkDedupOp": [
-      "01KWBCV8R9T8SS16NFYF07AHYN"
-    ],
-    "src/lib/mcp/operations.ts#checkDriftOp": [
-      "01KX7P6G7Y1PB2GNNT7P5K5CAD"
-    ],
-    "src/lib/mcp/operations.ts#coverageOp": [
-      "01KXG5JWPMK74B78PK47CX4SM2"
-    ],
-    "src/lib/mcp/operations.ts#findRelatedOp": [
-      "01KY2SYWS3HW2X7M9QV876EN4N",
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K7ZDFV096FVD6FHJY4QCWK"
-    ],
-    "src/lib/mcp/operations.ts#getPageOp": [
-      "01KX7P6G7Y1PB2GNNT7P5K5CAD",
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K7ZDFV096FVD6FHJY4QCWK"
-    ],
-    "src/lib/mcp/operations.ts#getRoutingMapOp": [
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K7ZDFV096FVD6FHJY4QCWK",
-      "01M0K6MN6WTYMWQAKQ4YSVMY3H"
-    ],
-    "src/lib/mcp/operations.ts#getSourceOp": [
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K7ZDFV096FVD6FHJY4QCWK",
-      "01KX7P7BH0MM7NP7BXM9SYFNJA",
-      "01KX7PFTF5QT3WD73FKF16206N"
-    ],
-    "src/lib/mcp/operations.ts#resolveAgentWikiTarget": [
-      "01M0K7ZDFV096FVD6FHJY4QCWK"
-    ],
-    "src/lib/mcp/operations.ts#revalidatePageOp": [
-      "01M0K71N5H1K8J8XTGBPF077M8"
-    ],
-    "src/lib/mcp/operations.ts#savePageOp": [
-      "01KX7P6G7Y1PB2GNNT7P5K5CAD",
-      "01KX7P4V30NTK9VN6P590NX758",
-      "01M0K71N5H1K8J8XTGBPF077M8",
-      "01KX7PFTF5QT3WD73FKF16206N"
-    ],
     "src/lib/mcp/server.ts#createCodewikiMcpServer": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01M0K7ZDFV096FVD6FHJY4QCWK",
@@ -19695,6 +19665,53 @@
       "01KY3X0G6T932G2RKGZ71SZCEM",
       "01M0JNFGGQZHE7GRA6XDXR920G",
       "01M0S6NR4HM7B73QN6SFFT1HKT"
+    ],
+    "src/lib/wiki/operations.ts#PaginatedSlimRoutingMap": [
+      "01M0K6MN6WTYMWQAKQ4YSVMY3H"
+    ],
+    "src/lib/wiki/operations.ts#capabilitySearchOp": [
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K7ZDFV096FVD6FHJY4QCWK",
+      "01KX7P5V6ZNAXH4YGWJHY0R1HE"
+    ],
+    "src/lib/wiki/operations.ts#checkDedupOp": [
+      "01KWBCV8R9T8SS16NFYF07AHYN"
+    ],
+    "src/lib/wiki/operations.ts#checkDriftOp": [
+      "01KX7P6G7Y1PB2GNNT7P5K5CAD"
+    ],
+    "src/lib/wiki/operations.ts#coverageOp": [
+      "01KXG5JWPMK74B78PK47CX4SM2"
+    ],
+    "src/lib/wiki/operations.ts#findRelatedOp": [
+      "01KY2SYWS3HW2X7M9QV876EN4N",
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K7ZDFV096FVD6FHJY4QCWK"
+    ],
+    "src/lib/wiki/operations.ts#getPageOp": [
+      "01KX7P6G7Y1PB2GNNT7P5K5CAD",
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K7ZDFV096FVD6FHJY4QCWK"
+    ],
+    "src/lib/wiki/operations.ts#getRoutingMapOp": [
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K7ZDFV096FVD6FHJY4QCWK",
+      "01M0K6MN6WTYMWQAKQ4YSVMY3H"
+    ],
+    "src/lib/wiki/operations.ts#getSourceOp": [
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K7ZDFV096FVD6FHJY4QCWK",
+      "01KX7P7BH0MM7NP7BXM9SYFNJA",
+      "01KX7PFTF5QT3WD73FKF16206N"
+    ],
+    "src/lib/wiki/operations.ts#revalidatePageOp": [
+      "01M0K71N5H1K8J8XTGBPF077M8"
+    ],
+    "src/lib/wiki/operations.ts#savePageOp": [
+      "01KX7P6G7Y1PB2GNNT7P5K5CAD",
+      "01KX7P4V30NTK9VN6P590NX758",
+      "01M0K71N5H1K8J8XTGBPF077M8",
+      "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/wiki/outline-batch.ts#StartBatchOptions": [
       "01KYHBEB75RR2HTGQJY7GY23RB"
@@ -20837,6 +20854,7 @@
     ],
     "src/lib/wiki/target.ts#resolveAgentWikiTarget": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K7ZDFV096FVD6FHJY4QCWK",
       "01M0K71N5H1K8J8XTGBPF077M8",
       "01M0K6MN6WTYMWQAKQ4YSVMY3H",
       "01KWBD2EFZC94VR7PJ69E4ESYG"

@@ -3,12 +3,18 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
+import { PageRevisionConflict } from "@/lib/wiki/publication-errors";
 
-const ops = vi.hoisted(() => ({ revalidatePageOp: vi.fn() }));
+const ops = vi.hoisted(() => ({ revalidatePageOp: vi.fn(), repairCrossLinkOp: vi.fn() }));
 
-vi.mock("@/lib/mcp/operations", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/mcp/operations")>()),
+vi.mock("@/lib/wiki/operations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/operations")>()),
   revalidatePageOp: ops.revalidatePageOp,
+  repairCrossLinkOp: ops.repairCrossLinkOp,
+}));
+vi.mock("@/lib/mcp/tool-registration", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mcp/tool-registration")>()),
+  callTarget: async (cwd: string | undefined) => ({ cwd: cwd ?? "/repo", wikiDir: "/repo/.codewiki" }),
 }));
 
 import { registerWriteTools } from "./write-tools";
@@ -41,6 +47,31 @@ describe("revalidate_page's forbidden result", () => {
 
     expect(result.isError).toBe(true);
     expect(result.content).toEqual([{ type: "text", text: REVALIDATION_FORBIDDEN }]);
-    expect(ops.revalidatePageOp).toHaveBeenCalledWith("auth", undefined);
+    expect(ops.revalidatePageOp).toHaveBeenCalledWith(
+      { cwd: "/repo", wikiDir: "/repo/.codewiki" },
+      "auth",
+      { authority: "direct" },
+    );
+  });
+});
+
+/**
+ * A thrown refusal reads as the caller's on every transport: the Page that
+ * moved under a repair is a 409 with this message over HTTP, and the same
+ * words here, never an "Unexpected error".
+ */
+describe("a refusal thrown by a write", () => {
+  it("reports a Page that moved under the write in its own words", async () => {
+    const moved = new PageRevisionConflict("auth");
+    ops.repairCrossLinkOp.mockRejectedValue(moved);
+    const client = await directClient();
+
+    const result = await client.callTool({
+      name: "repair_crosslink",
+      arguments: { slug: "auth", from: "Old", to: "New" },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([{ type: "text", text: moved.message }]);
   });
 });

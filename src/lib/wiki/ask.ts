@@ -25,10 +25,9 @@ import { z } from "zod";
 import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents/agent";
 import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import { rankedPages, type EvidencePack } from "@/lib/evidence/pack";
+import { classifyError, zodIssueLines } from "@/lib/outcome";
 import { loadPageBodyCorpus, pageBodyHits, proseSections } from "./body-search";
-import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
-import { findRelatedHits } from "./find-related";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import { generateValidatedJson, type AgentJsonOutcome } from "@/lib/agents/agent-json";
 import {
@@ -41,13 +40,12 @@ import {
   type AskRoutingPolicy,
   type AskRoutingRecord,
 } from "./ask-routing";
-import type { PageFreshness } from "./page-freshness";
-import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
 import {
   loadOrBuildRoutingMapReadOnly,
-  slimRoutingMap,
   type RoutingMap,
 } from "./routing-map";
+import type { WikiTarget } from "./target";
+import { WIKI_READ_TOOLS, type WikiReadTool } from "./wiki-read-tools";
 
 /** Turns of history resent per invocation. Tool traces are never resent —
  * only questions, answers, and cited slugs, so the window stays cheap. */
@@ -105,20 +103,22 @@ export type AskResult = AskAnswer | AskFailure;
 
 /** MCP server key in the attachment config; tool names derive from it. */
 const MCP_SERVER_KEY = "codewiki";
-/** The read allowlist — `save_page`/`revalidate_page`/`get_source` are
- * excluded by omission, which is what makes Ask structurally read-only and
- * wiki-only (ADR-0052). */
-export const ASK_TOOL_NAMES = [
-  "search_wiki",
-  "get_page",
-  "find_related",
-  "get_routing_map",
-  "capability_search",
-] as const;
+/** The read allowlist: the shared read tools (`wiki-read-tools.ts`), and only
+ * those — `save_page`/`revalidate_page`/`get_source` are excluded by
+ * omission, which is what makes Ask structurally read-only and wiki-only
+ * (ADR-0052). */
+export const ASK_TOOL_NAMES = WIKI_READ_TOOLS.map((tool) => tool.name);
 
 export const ASK_ALLOWED_MCP_TOOLS = ASK_TOOL_NAMES.map(
   (name) => `mcp__${MCP_SERVER_KEY}__${name}`,
 );
+
+/**
+ * The authority Ask's tool texts are worded for: the one its CLI transport's
+ * spawned endpoint holds (`writeAskMcpConfig`), so both transports tell the
+ * answering model the same thing about every tool.
+ */
+const ASK_AUTHORITY = "unattended" as const;
 
 const ASK_SYSTEM_INSTRUCTION =
   "You are CodeWiki's Ask agent. Answer questions about this codebase using ONLY the wiki pages reachable through the provided tools — never from any other knowledge. Quote page prose verbatim when you quote. Return only the JSON the user prompt specifies.";
@@ -127,32 +127,17 @@ function json(value: unknown): string {
   return JSON.stringify(value);
 }
 
-type ToolArgs = { query?: unknown; ref?: unknown; limit?: unknown };
-
-function parseArgs(raw: string): ToolArgs {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === "object" ? (parsed as ToolArgs) : {};
-  } catch {
-    return {};
-  }
-}
-
-function stringArg(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function limitArg(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(1, Math.min(20, Math.floor(value)))
-    : fallback;
+/** A tool's refusal as the model reads it, with a code the trace reads. */
+function toolError(code: AgentToolObservation["outcome"], error: string): string {
+  return json({ error, code });
 }
 
 /**
  * The bounded trace record of one Ask tool result (COD-209). Ask's tools
- * answer with their payload on success and `{ error }` otherwise, not the
- * repository tools' `{ ok }`, so they say for themselves which is which.
- * Counts only: never a hit, a query, or Page text.
+ * answer with their payload on success and `{ error, code }` otherwise, not
+ * the repository tools' `{ ok }`, so they say for themselves which is which:
+ * the code, never the wording. Counts only: never a hit, a query, or Page
+ * text.
  */
 export function observeAskTool(content: string): AgentToolObservation {
   let parsed: unknown;
@@ -164,12 +149,11 @@ export function observeAskTool(content: string): AgentToolObservation {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { outcome: "error" };
   const record = parsed as Record<string, unknown>;
   if (typeof record.error === "string") {
-    if (record.error.startsWith("Unknown tool")) return { outcome: "unknown-tool" };
-    if (record.error.includes(" requires ")) return { outcome: "invalid-arguments" };
-    if (record.error.startsWith("No page matches") || record.error.includes("no routing map")) {
-      return { outcome: "not-found" };
-    }
-    return { outcome: "error" };
+    return record.code === "unknown-tool" ||
+      record.code === "invalid-arguments" ||
+      record.code === "not-found"
+      ? { outcome: record.code }
+      : { outcome: "error" };
   }
   for (const key of ["hits", "related", "capabilities"]) {
     if (Array.isArray(record[key])) return { outcome: "ok", items: (record[key] as unknown[]).length };
@@ -177,182 +161,60 @@ export function observeAskTool(content: string): AgentToolObservation {
   return { outcome: "ok" };
 }
 
+/** A tool's input schema as the JSON Schema a native tool definition carries. */
+function parametersOf(input: z.ZodRawShape): Record<string, unknown> {
+  const schema = z.toJSONSchema(z.object(input)) as Record<string, unknown>;
+  // The dialect marker is the document's, not the parameters'.
+  delete schema.$schema;
+  return schema;
+}
+
 /**
- * The API-transport binding of the Ask toolset: the same operations the MCP
- * server exposes, executed in-process against an explicitly resolved
- * WikiTarget (the app adapter's resolution, not the agent adapter's — this
- * runs inside the app on the current project).
+ * The API-transport binding of the Ask toolset: the shared read tools
+ * (ADR-0052), declared once in `wiki-read-tools.ts` and run in-process on an
+ * explicitly resolved WikiTarget (the request's project, not the agent
+ * adapter's). Their names, descriptions, schemas and bounds are the Live
+ * endpoint's, so the CLI transport's Agent and this one are told the same
+ * things and held to the same limits.
  */
-export function buildAskToolset(target: { cwd: string; wikiDir: string }): AgentToolset {
-  const { cwd, wikiDir } = target;
-  const definitions: AgentToolset["definitions"] = [
-    {
-      type: "function",
-      function: {
-        name: "search_wiki",
-        description:
-          "Passage-level search over wiki page prose. Returns each matching page's best passage with its heading. A whole question is fine: when no passage contains every word, the best partial matches are returned and each lists the words it is missing.",
-        parameters: {
-          type: "object",
-          properties: {
-            query: { type: "string" },
-            limit: { type: "number" },
-          },
-          required: ["query"],
-        },
-      },
+export function buildAskToolset(target: WikiTarget): AgentToolset {
+  const byName = new Map<string, WikiReadTool>(
+    WIKI_READ_TOOLS.map((tool) => [tool.name, tool as unknown as WikiReadTool]),
+  );
+  const definitions: AgentToolset["definitions"] = WIKI_READ_TOOLS.map((tool) => ({
+    type: "function",
+    function: {
+      name: tool.name,
+      description: tool.description(ASK_AUTHORITY),
+      parameters: parametersOf(tool.input),
     },
-    {
-      type: "function",
-      function: {
-        name: "get_page",
-        description:
-          "Read one wiki page in full by slug or page id: title, purpose, complete body, and freshness — whether its cited code still matches (state, headline, reason, the recommended repair and the alternates the verdict also permits, changed citations, and unchecked ones it could not compare). Qualify anything you take from a Stale or Broken page, or that rests on a changed citation (an Area can read fresh while some of its citations changed). " +
-          "When freshness.remedy is set, this checkout cannot judge the page: recommended is null (investigate for a Broken page) and alternates is empty, so qualify what you take from it and quote remedy.instruction rather than suggesting a repair. " +
-          `Each citation in checkoutBehind was ${CHECKOUT_BEHIND_MEANING}. ` +
-          "references: 0 means nothing on the page is drift-tracked.",
-        parameters: {
-          type: "object",
-          properties: { ref: { type: "string" } },
-          required: ["ref"],
-        },
-      },
-    },
-    {
-      type: "function",
-      function: {
-        name: "find_related",
-        description: "Query→page title search. Returns pages whose titles best match.",
-        parameters: {
-          type: "object",
-          properties: {
-            query: { type: "string" },
-            limit: { type: "number" },
-          },
-          required: ["query"],
-        },
-      },
-    },
-    {
-      type: "function",
-      function: {
-        name: "get_routing_map",
-        description:
-          "The whole wiki catalog: every page's slug, title, type, one-line purpose, and forest position.",
-        parameters: { type: "object", properties: {} },
-      },
-    },
-    {
-      type: "function",
-      function: {
-        name: "capability_search",
-        description:
-          "Does something already do X? Searches authored descriptions of reusable functions by intent words.",
-        parameters: {
-          type: "object",
-          properties: {
-            query: { type: "string" },
-            limit: { type: "number" },
-          },
-          required: ["query"],
-        },
-      },
-    },
-  ];
+  }));
 
   return {
     definitions,
     systemInstruction: ASK_SYSTEM_INSTRUCTION,
     observe: (_name, _rawArguments, content) => observeAskTool(content),
     async execute(name, rawArguments) {
-      const args = parseArgs(rawArguments);
-      switch (name) {
-        case "search_wiki": {
-          const query = stringArg(args.query);
-          if (!query) return json({ error: "search_wiki requires a query" });
-          const hits = await pageBodyHits(wikiDir, query, {
-            limit: limitArg(args.limit, 6),
-            relax: true,
-          });
-          return json({ hits });
-        }
-        case "get_page": {
-          const ref = stringArg(args.ref);
-          if (!ref) return json({ error: "get_page requires a ref" });
-          const page = await readAskPage({ cwd, wikiDir }, ref);
-          return page
-            ? json(page)
-            : json({ error: `No page matches "${ref}"` });
-        }
-        case "find_related": {
-          const query = stringArg(args.query);
-          if (!query) return json({ error: "find_related requires a query" });
-          const related = await findRelatedHits(wikiDir, query, {
-            limit: limitArg(args.limit, 8),
-          });
-          return json({ related });
-        }
-        case "get_routing_map": {
-          const map = await loadOrBuildRoutingMapReadOnly(wikiDir).catch(() => null);
-          return map
-            ? json(slimRoutingMap(map))
-            : json({ error: "The wiki has no routing map yet" });
-        }
-        case "capability_search": {
-          const query = stringArg(args.query);
-          if (!query) return json({ error: "capability_search requires a query" });
-          const capabilities = await capabilitySearchHits(cwd, wikiDir, query, {
-            limit: limitArg(args.limit, 8),
-          });
-          return json({ capabilities });
-        }
-        default:
-          return json({ error: `Unknown tool "${name}"` });
+      const tool = byName.get(name);
+      if (!tool) return toolError("unknown-tool", `Unknown tool "${name}"`);
+      let raw: unknown;
+      try {
+        raw = JSON.parse(rawArguments || "{}");
+      } catch {
+        return toolError("invalid-arguments", `${name}: arguments are not JSON`);
+      }
+      const args = z.object(tool.input).safeParse(raw);
+      if (!args.success) {
+        return toolError("invalid-arguments", `${name}: ${zodIssueLines(args.error).join("; ")}`);
+      }
+      try {
+        return json(await tool.run(target, args.data));
+      } catch (err) {
+        const refusal = classifyError(err);
+        if (!refusal) throw err;
+        return toolError(refusal.outcome === "not-found" ? "not-found" : "error", refusal.message);
       }
     },
-  };
-}
-
-/**
- * `get_page` for Ask's API executor: body + identity, resolved by slug then by
- * id, plus the same freshness the Live endpoint's `get_page` carries, so both
- * Ask transports see one verdict (ADR-0052's shared read operations).
- */
-async function readAskPage(
-  target: { cwd: string; wikiDir: string },
-  ref: string,
-): Promise<
-  | { slug: string; title: string; purpose: string; body: string; freshness: PageFreshness }
-  | null
-> {
-  const { wikiDir } = target;
-  const { readPage } = await import("./read");
-  const { splitPage } = await import("@/lib/drift/frontmatter");
-  const raw = await readPage(ref, wikiDir);
-  let source = raw?.source ?? null;
-  let slug = ref;
-  if (!source) {
-    const map = await import("./routing-map").then((m) =>
-      m.loadRoutingMap(wikiDir),
-    );
-    const byId = map
-      ? (await import("./routing-map")).routingMapPageById(map, ref)
-      : null;
-    if (byId) {
-      slug = byId.slug;
-      source = (await readPage(slug, wikiDir))?.source ?? null;
-    }
-  }
-  if (!source) return null;
-  const split = splitPage(source);
-  if (!split) return null;
-  const { pageFreshness } = await import("./page-freshness");
-  return {
-    slug,
-    title: split.frontmatter.title,
-    purpose: split.frontmatter.purpose ?? "",
-    body: split.body,
-    freshness: await pageFreshness(target, { key: slug, frontmatter: split.frontmatter }),
   };
 }
 

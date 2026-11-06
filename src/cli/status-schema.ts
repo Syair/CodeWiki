@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { CHECKOUT_REMEDIES } from "@/lib/wiki/placement-summary";
+import {
+  CheckoutRemedySchema,
+  RefStatusSchema,
+  RepairActionSchema,
+  ShaSchema,
+} from "@/lib/wiki/wire-schemas";
 
 /**
  * The shape `codewiki status --json` prints: the reading `/wiki/drift` shows
@@ -11,10 +16,10 @@ import { CHECKOUT_REMEDIES } from "@/lib/wiki/placement-summary";
  */
 export const STATUS_SCHEMA_VERSION = 1;
 
-const REPAIR_ACTION = z.enum(["refresh", "regenerate", "revalidate", "investigate"]);
-const DRIFT_STATE = z.enum(["fresh", "stale", "broken", "unknown"]);
-const REMEDY = z.enum(CHECKOUT_REMEDIES);
-const SHA = z.string().regex(/^[0-9a-f]{4,64}$/);
+const REPAIR_ACTION = RepairActionSchema;
+const DRIFT_STATE = RefStatusSchema;
+const REMEDY = CheckoutRemedySchema;
+const SHA = ShaSchema;
 
 const lag = z.discriminatedUnion("kind", [
   z.object({

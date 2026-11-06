@@ -59,6 +59,7 @@ import {
 import { validateTitle } from "./title-rule";
 import { mayFoldUpdateExisting, type CallerAuthority } from "./caller-authority";
 import type { CheckoutRemedyRefusal } from "./checkout-refusal";
+import { OperationError } from "@/lib/outcome";
 import { validateComponents } from "./validate";
 import { codeWrappedCitationErrors, deriveReferences } from "./citation-references";
 import { validatePageCompleteness } from "./page-completeness";
@@ -70,10 +71,14 @@ import {
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
 
-/** Environment failures the MCP layer surfaces as caller-facing errors. */
-export class SavePageError extends Error {
+/**
+ * What keeps a save from being judged at all (no HEAD to stamp, no Page with
+ * the id, unparseable frontmatter): a `conflict` refusal the caller reads,
+ * never a branchable outcome.
+ */
+export class SavePageError extends OperationError {
   constructor(message: string) {
-    super(message);
+    super("conflict", message);
     this.name = "SavePageError";
   }
 }

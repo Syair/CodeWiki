@@ -16,7 +16,7 @@ references:
     body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: savePageOp
     body_hash: ba2b7e3721f88a53
     signature_hash: beac1cba9a71e0eb
@@ -136,7 +136,7 @@ provenance: outline
 parent: 01KWBCV8R9T8SS16NFYF07AHYN
 ---
 
-An external agent — one already sitting in the repo with full context, including *why* it just wrote the code — calls `save_page` with `{title, type, parentId?, body, capabilities[]}` and an optional `id`. CodeWiki validates, stamps, and integrates the page; it never spawns a second agent to write it. This is the write operation introduced by <Citation path="docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md" />, which replaced the old spawn-an-agent `expand` tool on the live endpoint. The whole path lives in <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" />, reached from the MCP layer through <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" />.
+An external agent — one already sitting in the repo with full context, including *why* it just wrote the code — calls `save_page` with `{title, type, parentId?, body, capabilities[]}` and an optional `id`. CodeWiki validates, stamps, and integrates the page; it never spawns a second agent to write it. This is the write operation introduced by <Citation path="docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md" />, which replaced the old spawn-an-agent `expand` tool on the live endpoint. The whole path lives in <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" />, reached from the MCP layer through <Citation path="src/lib/wiki/operations.ts" symbol="savePageOp" />.
 
 The design has one governing rule: **CodeWiki never accepts as input what it must stamp as truth.** The input schema *is* the ownership boundary. What follows is how that rule shapes every stage.
 

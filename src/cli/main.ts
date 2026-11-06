@@ -13,7 +13,8 @@
  */
 
 import { indexCommand, INDEX_USAGE } from "./index-command";
-import { CliError, EXIT, processIo, type CliIo, type ExitCode } from "./io";
+import { classifyError } from "@/lib/outcome";
+import { CliError, EXIT, EXIT_FOR_OUTCOME, processIo, type CliIo, type ExitCode } from "./io";
 import { prCommand, PR_USAGE } from "./pr";
 import { prBodyCommand, PR_BODY_USAGE } from "./pr-body";
 import { revalidateCommand, REVALIDATE_USAGE } from "./revalidate";
@@ -118,6 +119,12 @@ export async function run(argv: readonly string[], io: CliIo = processIo()): Pro
     if (err instanceof CliError) {
       io.stderr(`codewiki ${name}: ${err.message}\n`);
       return err.exitCode;
+    }
+    const refusal = classifyError(err);
+    if (refusal) {
+      const issues = refusal.issues ? `: ${refusal.issues.join("; ")}` : "";
+      io.stderr(`codewiki ${name}: ${refusal.message}${issues}\n`);
+      return EXIT_FOR_OUTCOME[refusal.outcome];
     }
     io.stderr(`codewiki ${name}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
     return EXIT.failure;

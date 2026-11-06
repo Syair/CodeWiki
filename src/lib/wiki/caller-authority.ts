@@ -10,8 +10,10 @@
  *   endpoint it spawned (ADR-0027, ADR-0039).
  * - `unattended`: an Unattended run, meaning a CLI, CI or Live endpoint
  *   invocation with neither human nor direct authority. It may create Pages
- *   and refresh Pages the verdict recommends refreshing, but it never takes a
- *   decision that needs a person or the code's author.
+ *   and select the Pages the verdict recommends refreshing, but it never
+ *   takes a decision that needs a person or the code's author, and until
+ *   located refresh ships it may not run the refresh itself
+ *   ({@link mayRefresh}).
  *
  * Authority fails closed. Each predicate below allows a privilege only for the
  * authorities it names, never for "anything but unattended", so a value this
@@ -23,6 +25,9 @@ export type CallerAuthority = "human" | "direct" | "unattended";
 
 /** The authorities that may take a decision an Unattended run may not. */
 export type AttendedAuthority = Exclude<CallerAuthority, "unattended">;
+
+/** The authorities an Agent caller may hold: never a human's (ADR-0059). */
+export type AgentAuthority = Exclude<CallerAuthority, "human">;
 
 function isAttended(authority: CallerAuthority): authority is AttendedAuthority {
   return authority === "human" || authority === "direct";
@@ -63,6 +68,24 @@ export function mayFoldUpdateExisting(authority: CallerAuthority): boolean {
 export function mayRevalidate(authority: CallerAuthority): authority is AttendedAuthority {
   return isAttended(authority);
 }
+
+/**
+ * Refresh a Page: run the Agent on it and recapture its evidence. A refresh
+ * today recaptures the evidence of every Reference on the Page, not only of
+ * those the Agent was shown changing, so an Unattended run would re-attest
+ * References no one reviewed (ADR-0059:100). Located refresh (design P10)
+ * removes that; until it ships, only an attended caller refreshes, and an
+ * Unattended sweep may select but not refresh.
+ */
+export function mayRefresh(authority: CallerAuthority): authority is AttendedAuthority {
+  return isAttended(authority);
+}
+
+/** Why a refresh was refused for its caller, in the one wording every surface prints. */
+export const REFRESH_FORBIDDEN =
+  "An Unattended run cannot refresh Pages yet: a refresh recaptures the evidence of every " +
+  "Reference on a Page, including those the Agent did not change, and only a person may " +
+  "vouch for that. Nothing was written.";
 
 /**
  * Run repair-anchor, in the in-repo shape and in a wiki repository alike.

@@ -15,10 +15,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
 import { ReferenceSchema } from "@/lib/wiki/schema";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { applyRepair } from "@/lib/wiki/repair-apply";
-import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
-import { HttpError, internalError, jsonError } from "@/app/api/http";
+import { handle, internalError, jsonError, parseBody } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,27 +33,16 @@ const BodySchema = z.object({
    * shared boundary every confirming route uses.
    */
   confirmation: z.unknown().optional(),
+  /** Target codebase. Must name a *registered* project (409 otherwise). */
+  cwd: z.string().optional(),
 });
 
 export async function POST(req: Request) {
-  let body: z.infer<typeof BodySchema>;
-  try {
-    body = BodySchema.parse(await req.json());
-  } catch {
-    return jsonError("Invalid request body", 400);
-  }
-  let confirmation: MissingEvidenceConfirmation | undefined;
-  try {
-    confirmation = parseConfirmation(body.confirmation);
-  } catch (err) {
-    if (err instanceof HttpError) return jsonError(err.message, err.status);
-    throw err;
-  }
-
-  const target = await resolveAppWikiTarget();
-  let result: Awaited<ReturnType<typeof applyRepair>>;
-  try {
-    result = await applyRepair(
+  return handle(async () => {
+    const body = await parseBody(req, BodySchema);
+    const confirmation = parseConfirmation(body.confirmation);
+    const target = await requireProjectTarget({ cwd: body.cwd });
+    const result = await applyRepair(
       body.slug,
       body.refIndex,
       body.original,
@@ -68,12 +56,11 @@ export async function POST(req: Request) {
         ...(confirmation ? { confirmation } : {}),
       },
     );
-  } catch (err) {
-    // Disk full, permissions, .codewiki/ vanished mid-write. The reason is an
-    // absolute path away from the client; it goes to the terminal instead.
-    return internalError(`api/repair/apply "${body.slug}"`, err);
-  }
+    return answer(body.slug, result);
+  }, "api/repair/apply");
+}
 
+function answer(slug: string, result: Awaited<ReturnType<typeof applyRepair>>): Response {
   switch (result.kind) {
     case "ok":
       return NextResponse.json(
@@ -97,7 +84,7 @@ export async function POST(req: Request) {
       // typecheck; one that arrives anyway is refused, never read as success.
       const unhandled: never = result;
       return internalError(
-        `api/repair/apply "${body.slug}"`,
+        `api/repair/apply "${slug}"`,
         new Error(`unhandled repair result ${JSON.stringify(unhandled)}`),
       );
     }
