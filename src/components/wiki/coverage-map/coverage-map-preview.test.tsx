@@ -143,8 +143,11 @@ describe("CoverageMapPreview snapshot handoff", () => {
 
     // Opening the same node again uses the replacement token returned by the
     // first response, proving expiry recovery can continue the session.
-    await waitFor(() => expect(screen.getByRole("button", { name: /Wiki domain/ })).toBeTruthy());
-    await new Promise((resolve) => setTimeout(resolve, 320));
+    // Wait for the first level to land (it adds a step back) and the busy
+    // overlay to clear, rather than for a guessed duration: a click while a
+    // level is still opening is ignored.
+    await screen.findByRole("button", { name: "Back one map level" });
+    await waitFor(() => expect(screen.queryByText(/calculating the next bounded level/)).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /Wiki domain/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain("snapshot=snapshot-new");

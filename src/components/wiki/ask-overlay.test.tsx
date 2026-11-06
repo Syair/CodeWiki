@@ -213,7 +213,7 @@ describe("AskOverlay", () => {
       await waitFor(() => expect(screen.getByLabelText("Question")).toHaveFocus());
     });
 
-    it("opens on the palette's open event", async () => {
+    it("opens on the open-Ask event other chrome may fire", async () => {
       render(<AskOverlay />);
 
       act(() => {
