@@ -31,6 +31,7 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import { OperationError } from "@/lib/outcome";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
+import { processGlobal } from "@/lib/util/process-global";
 import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
 import { WIKI_DIR } from "../../../bin/wiki-dir.mjs";
 
@@ -207,7 +208,7 @@ async function readBootstrapped(): Promise<{ registry: Registry; needsWrite: boo
   };
 }
 
-const writes = new Map<string, Promise<unknown>>();
+const writes = processGlobal("projects.registry-writes", () => new Map<string, Promise<unknown>>());
 
 /**
  * Wraps the mutation callback and registry write, inside the registry lock:

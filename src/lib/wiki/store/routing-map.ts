@@ -65,6 +65,7 @@ import {
 import { derivePagePurpose } from "@/lib/wiki/page/page-purpose";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { LruMap } from "@/lib/util/memo";
+import { processGlobal } from "@/lib/util/process-global";
 import { withWikiCacheWrite, withWikiWrite } from "./write-lock";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
@@ -703,8 +704,12 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
   return out;
 }
 
-/** In-flight rebuild per map path — the tail of the serialization chain. */
-const rebuilds = new Map<string, Promise<RoutingMap>>();
+/**
+ * In-flight rebuild per map path — the tail of the serialization chain. One
+ * per process, not per route bundle: generate, refresh and consolidate each
+ * rebuild from their own.
+ */
+const rebuilds = processGlobal("routing-map.rebuilds", () => new Map<string, Promise<RoutingMap>>());
 const ROUTING_MAP_SNAPSHOT_ATTEMPTS = 3;
 
 /** A built map and the page metadata its snapshot was read under. */
