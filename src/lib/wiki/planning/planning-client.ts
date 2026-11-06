@@ -29,7 +29,7 @@ import type { OutlinePhase } from "./outline-phase";
 import type { OutlineStateSnapshot } from "./outline-state";
 import type { PlanningIntent } from "@/lib/wiki/page/page-url";
 import type { PlanningBatchPreset } from "./planning-contract";
-import type { EditAction } from "./planning-ops";
+import type { EditAction, PlanningDecisionAction } from "./planning-ops";
 
 /* ------------------------------------------------------------------------ */
 /* Mutations — every one answers with the snapshot it produced.               */
@@ -90,15 +90,7 @@ export function editPlan(action: PlanningEditAction): PlanningAnswer {
 }
 
 /** A remembered Planning decision: hide a proposal, restore one, or clear them all. */
-export type PlanningDecisionAction =
-  | {
-      op: "hide";
-      pageId: string;
-      reason: "duplicate" | "defer" | "not-useful";
-      matchedPageId?: string;
-    }
-  | { op: "restore"; key: string }
-  | { op: "clear" };
+export type { PlanningDecisionAction };
 
 export function decidePlan(action: PlanningDecisionAction): PlanningAnswer {
   return postJson("/api/outline/decision", action);

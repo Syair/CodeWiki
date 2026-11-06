@@ -11,14 +11,14 @@ import {
   updateProjectState,
   type ProjectStateSlot,
 } from "@/lib/projects/project-state";
-import type { PlanningDecision } from "./planning-contract";
+import { PLANNING_DECISION_REASONS, type PlanningDecision } from "./planning-contract";
 import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 
 const PlanningDecisionSchema = z.object({
   key: z.string(),
   title: z.string(),
   type: z.enum(PAGE_TYPES),
-  reason: z.enum(["duplicate", "defer", "not-useful"]),
+  reason: z.enum(PLANNING_DECISION_REASONS),
   matchedPageId: z.string().optional(),
   evidenceHash: z.string(),
   createdAt: z.string(),

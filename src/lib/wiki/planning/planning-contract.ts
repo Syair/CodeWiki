@@ -176,7 +176,9 @@ export type ProposalEvidence = {
   noveltyMatches: NoveltyMatch[];
 };
 
-export type PlanningDecisionReason = "duplicate" | "defer" | "not-useful";
+/** Why a reviewer hid a proposal; the store, the wire and the review UI all enumerate this list. */
+export const PLANNING_DECISION_REASONS = ["duplicate", "defer", "not-useful"] as const;
+export type PlanningDecisionReason = (typeof PLANNING_DECISION_REASONS)[number];
 
 /** One explicit personal Planning decision, as the machine-local store keeps it (ADR-0034). */
 export type PlanningDecision = {

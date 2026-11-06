@@ -4,6 +4,7 @@
  * module Planning's adapters import.
  */
 
+import { z } from "zod";
 import {
   clearPlanningDecisions,
   removePlanningDecision,
@@ -12,8 +13,25 @@ import {
 import { getState, patchState, removeDraftPage } from "./outline-state";
 import { fail, ok, type PlanningResult } from "./planning-result";
 import { makePlanningDecision } from "./planning-decisions";
-import { type PlanningDecisionReason } from "./planning-contract";
+import { PLANNING_DECISION_REASONS, type PlanningDecisionReason } from "./planning-contract";
 import { buildRoutingMap, type RoutingMap } from "@/lib/wiki/store/routing-map";
+
+/**
+ * A remembered Planning decision as a transport asks for it: hide a proposal,
+ * restore one, or clear them all. Declared once here, so the route validates
+ * and the browser client sends the same shape.
+ */
+export const PlanningDecisionActionSchema = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("hide"),
+    pageId: z.string().min(1),
+    reason: z.enum(PLANNING_DECISION_REASONS),
+    matchedPageId: z.string().min(1).optional(),
+  }),
+  z.object({ op: z.literal("restore"), key: z.string().min(1) }),
+  z.object({ op: z.literal("clear") }),
+]);
+export type PlanningDecisionAction = z.input<typeof PlanningDecisionActionSchema>;
 
 const reason = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);

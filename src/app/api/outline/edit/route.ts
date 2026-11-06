@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { editOutline } from "@/lib/wiki/planning/planning-ops";
+import { editOutline, type EditAction as EditActionType } from "@/lib/wiki/planning/planning-ops";
+import type { Same } from "@/lib/wiki/operations/wire-schemas";
 import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import { handle, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
@@ -33,6 +34,7 @@ const EditAction = z.discriminatedUnion("op", [
     purpose: z.string().default(""),
   }),
 ]);
+true satisfies Same<z.infer<typeof EditAction>, EditActionType>;
 
 /**
  * POST /api/outline/edit

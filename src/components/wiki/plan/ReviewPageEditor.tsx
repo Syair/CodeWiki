@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { PageType } from "@/lib/wiki/page/schema";
 import type { PlanningEditAction } from "@/lib/wiki/planning/planning-client";
+import type { PlanningDecisionReason } from "@/lib/wiki/planning/planning-contract";
 import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_LABEL, PAGE_TYPE_STYLE } from "../vocab";
 import { SurveyView } from "./SurveyView";
@@ -29,7 +30,7 @@ type ReviewEditorActions = {
   deletePage: (id: string) => Promise<void>;
   rememberDecision: (
     page: DraftPage,
-    reason: "duplicate" | "defer" | "not-useful",
+    reason: PlanningDecisionReason,
     existingPageId?: string,
   ) => Promise<void>;
   commitTitleEdit: () => Promise<void>;

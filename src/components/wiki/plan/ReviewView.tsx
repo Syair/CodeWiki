@@ -2,7 +2,7 @@
 
 import { useMemo, useReducer } from "react";
 import type { PageType } from "@/lib/wiki/page/schema";
-import { isScoutPlan } from "@/lib/wiki/planning/planning-contract";
+import { isScoutPlan, type PlanningDecisionReason } from "@/lib/wiki/planning/planning-contract";
 import {
   estimatePlanImpact,
   proposalTargetHits,
@@ -153,7 +153,7 @@ export function ReviewView({
 
   const rememberDecision = async (
     page: DraftPage,
-    reason: "duplicate" | "defer" | "not-useful",
+    reason: PlanningDecisionReason,
     existingPageId?: string,
   ) => {
     const saved = await decisionApi({

@@ -18,7 +18,8 @@ import type { CoverageGraph } from "@/lib/wiki/coverage/coverage";
 import { roleOf } from "@/lib/wiki/page/schema";
 import { jaccard, matchByOverlap } from "@/lib/util/text-match";
 
-export type AreaRefreshStrategy = "assign" | "recluster";
+export const AREA_REFRESH_STRATEGIES = ["assign", "recluster"] as const;
+export type AreaRefreshStrategy = (typeof AREA_REFRESH_STRATEGIES)[number];
 
 export type AreaAssignment = {
   path: string;

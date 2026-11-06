@@ -27,7 +27,12 @@ import {
 import { reviewConsolidation } from "@/lib/wiki/consolidation/consolidate-decisions";
 import { decisionProviderStatus, readDecisionSettings } from "@/lib/decisions/store";
 import { judgeConsolidation } from "@/lib/wiki/consolidation/consolidate-judge";
-import { previewAreaRefresh } from "@/lib/wiki/consolidation/refresh-areas-service";
+import {
+  previewAreaRefresh,
+  type NamedNewArea,
+} from "@/lib/wiki/consolidation/refresh-areas-service";
+import { AREA_REFRESH_STRATEGIES } from "@/lib/wiki/consolidation/refresh-areas";
+import type { Same } from "@/lib/wiki/operations/wire-schemas";
 import {
   applyConsolidationOp,
   commitAreaRefreshOp,
@@ -74,13 +79,14 @@ export async function GET() {
   });
 }
 
-const RefreshStrategySchema = z.enum(["assign", "recluster"]);
+const RefreshStrategySchema = z.enum(AREA_REFRESH_STRATEGIES);
 const NamedNewAreaSchema = z.object({
   key: z.string().min(1),
   title: z.string().min(1).max(80),
   purpose: z.string().min(1),
   files: z.array(z.string().min(1)),
 });
+true satisfies Same<z.infer<typeof NamedNewAreaSchema>, NamedNewArea>;
 
 const BodySchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("mark-consolidated") }),

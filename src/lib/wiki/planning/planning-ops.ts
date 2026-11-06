@@ -1433,7 +1433,9 @@ export async function coveragePlanResult(
 export {
   clearAllPlanningDecisions,
   hidePlanningProposal,
+  PlanningDecisionActionSchema,
   restorePlanningDecision,
+  type PlanningDecisionAction,
 } from "./planning-decision-ops";
 
 export type {
