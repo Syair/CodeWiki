@@ -33,7 +33,7 @@ import { proposeRepairsForPage } from "@/lib/drift/repair";
 import { sweepDrift } from "@/lib/drift/sweep";
 import { _clearSweepCache } from "@/lib/drift/sweep-cache";
 import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
-import { freshnessNotice } from "@/lib/mcp/tools/read-tools";
+import { freshnessNotice } from "./freshness-notice";
 import {
   bareServer,
   cloneVia,

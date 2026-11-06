@@ -227,7 +227,7 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
     const actual: GoldenEntry[] = [];
     const expected: GoldenEntry[] = [];
     for (const slug of slugs) {
-      // get_page's read (mcp/operations.ts): the Page's own source, split and
+      // get_page's read (wiki/operations.ts): the Page's own source, split and
       // validated, then readPageFreshness, which the reader route reads too.
       const raw = await readPage(slug, target.wikiDir);
       const split = raw ? splitPage(raw.source) : null;

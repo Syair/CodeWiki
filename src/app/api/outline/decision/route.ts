@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import {
   clearAllPlanningDecisions,
   hidePlanningProposal,
   restorePlanningDecision,
 } from "@/lib/wiki/planning-decision-ops";
-import { handle, parseJson } from "@/app/api/http";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
@@ -24,8 +24,10 @@ const Action = z.discriminatedUnion("op", [
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const action = Action.parse(await parseJson<unknown>(req));
-    const { cwd } = await resolveAppWikiTarget();
+    const action = await parseBody(req, Action);
+    const { cwd } = await requireProjectTarget({
+      cwd: new URL(req.url).searchParams.get("cwd") ?? undefined,
+    });
     if (action.op === "hide") return opResponse(await hidePlanningProposal({ cwd, ...action }));
     if (action.op === "restore") return opResponse(await restorePlanningDecision({ cwd, key: action.key }));
     return opResponse(await clearAllPlanningDecisions({ cwd }));

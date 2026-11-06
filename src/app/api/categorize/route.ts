@@ -4,13 +4,8 @@ import {
   getCategorizeRun,
   startCategorizeRun,
 } from "@/lib/wiki/categorize-run-store";
-import {
-  handle,
-  HttpError,
-  parseJson,
-  requireAgent,
-  requireProjectTarget,
-} from "@/app/api/http";
+import { handle, HttpError, parseJson } from "@/app/api/http-errors";
+import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,8 +38,9 @@ export async function POST(req: Request) {
       throw new HttpError(400, "Missing agentId");
     }
 
-    const agent = await requireAgent(body.agentId, body.model, body.effort);
-    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
+    const target = await requireProjectTarget({ cwd: body.cwd });
+    const agent = await requireAgent(target, body);
+    const { cwd, wikiDir } = target;
 
     // Started by the person using the web app, for them (ADR-0059).
     const started = startCategorizeRun({ cwd, wikiDir, agent, authority: "human" });

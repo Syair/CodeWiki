@@ -5,21 +5,24 @@
  */
 
 import { NextResponse } from "next/server";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { proposeRepairsForPage } from "@/lib/drift/repair";
-import { jsonError } from "@/app/api/http";
+import { handle, jsonError } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const slug = url.searchParams.get("slug");
-  if (!slug) return jsonError("Missing slug", 400);
+  return handle(async () => {
+    const url = new URL(req.url);
+    const slug = url.searchParams.get("slug");
+    if (!slug) return jsonError("Missing slug", 400);
 
-  const result = await proposeRepairsForPage(slug, await resolveAppWikiTarget());
-  if (!result) {
-    return jsonError("Page not found or has no parseable frontmatter", 404);
-  }
-  return NextResponse.json(result);
+    const target = await requireProjectTarget({ cwd: url.searchParams.get("cwd") ?? undefined });
+    const result = await proposeRepairsForPage(slug, target);
+    if (!result) {
+      return jsonError("Page not found or has no parseable frontmatter", 404);
+    }
+    return NextResponse.json(result);
+  }, "api/repair/propose");
 }

@@ -3,7 +3,7 @@ import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 const deps = vi.hoisted(() => ({ settings: vi.fn(), resolve: vi.fn(), record: vi.fn(), agent: vi.fn(), judge: vi.fn() }));
 vi.mock("@/lib/decisions/store", () => ({ readDecisionSettings: deps.settings, recordDecisionReview: deps.record }));
 vi.mock("@/lib/decisions/resolve", () => ({ resolveDecisionProvider: deps.resolve }));
-vi.mock("@/app/api/http", async (original) => ({ ...await original<typeof import("@/app/api/http")>(), requireAgent: deps.agent, requireProjectTarget: async () => ({ wikiDir: "/wiki", project: { path: "/project" } }) }));
+vi.mock("@/app/api/preamble", async (original) => ({ ...await original<typeof import("@/app/api/preamble")>(), requireAgent: deps.agent, requireProjectTarget: async () => ({ wikiDir: "/wiki", project: { path: "/project" } }) }));
 vi.mock("@/lib/wiki/routing-map", () => ({ loadOrBuildRoutingMapReadOnly: async () => ({ pages: [] }) }));
 vi.mock("@/lib/wiki/consolidate", () => ({ proposeConsolidation: () => ({}), enrichProposal: () => ({ merges: [{ keep: { id: "keep", title: "Keep", purpose: "Parent" }, dissolve: { id: "old", title: "Old", purpose: "Child" }, crossCategory: false }], reparents: [] }) }));
 vi.mock("@/lib/wiki/consolidate-judge", async (original) => ({ ...await original<typeof import("@/lib/wiki/consolidate-judge")>(), judgeConsolidation: deps.judge }));

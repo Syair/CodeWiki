@@ -1,0 +1,159 @@
+/**
+ * The app routes' failure boundary: the one place a refusal or a thrown error
+ * becomes an HTTP response, so a route handler can be just its business
+ * logic. Pure HTTP: nothing here resolves a project or an Agent (that is
+ * `preamble.ts`), so a route that only needs errors imports no Agent runtime.
+ *
+ *   - one failure shape: JSON `{ error: string }` + a status (`jsonError`),
+ *     plus the `{ error, issues }` variant a schema rejection carries;
+ *   - one place a thrown value becomes a response (`handle`): an `HttpError`
+ *     keeps its status, an operation's refusal (`@/lib/outcome`) takes
+ *     {@link HTTP_STATUS}'s, and anything else is a logged, redacted 500;
+ *   - one body parse (`parseBody`), so a malformed body is a 400 the same way
+ *     on every route.
+ */
+
+import { createHash, randomBytes } from "node:crypto";
+import { NextResponse } from "next/server";
+import type { z } from "zod";
+import { classifyError, type FailureOutcome } from "@/lib/outcome";
+
+/**
+ * A semantic failure the route seam maps to an HTTP status + JSON `{ error }`
+ * body. Throw it from anywhere inside a `handle(...)` body; the wrapper turns it
+ * into the response. Anything else thrown that is not an operation's refusal
+ * becomes a logged, redacted 500.
+ *
+ * That split is also the disclosure rule: an HttpError message, like a
+ * refusal's, is *authored* for the caller and is returned verbatim, so
+ * anything a client should be told has to travel one of those two ways. A
+ * bare `throw` is a bug, and its message stays server-side (see
+ * {@link internalError}).
+ */
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "HttpError";
+  }
+}
+
+/** Each refusal class as an HTTP status: the one table every route answers by. */
+export const HTTP_STATUS: Record<FailureOutcome, number> = {
+  "bad-request": 400,
+  "not-found": 404,
+  conflict: 409,
+  forbidden: 403,
+  busy: 409,
+};
+
+/** The single failure shape: `{ error: string }` with a status. */
+export function jsonError(message: string, status: number): Response {
+  return NextResponse.json({ error: message }, { status });
+}
+
+/**
+ * What a client is told about an unexpected server failure. Deliberately says
+ * nothing about the failure itself: an unknown 500 here is a filesystem error,
+ * an Agent CLI invocation, or a git call, and those messages routinely carry
+ * absolute paths, usernames, and environment detail. CodeWiki binds to
+ * localhost, but "the browser tab that reached this endpoint" is not the same
+ * trust boundary as "the terminal running the server" — any page the user has
+ * open can read a response body, and none of them need the server's filesystem
+ * layout. The detail goes to the terminal instead, where the person running
+ * CodeWiki can actually act on it.
+ */
+const INTERNAL_ERROR = "Internal server error";
+
+/**
+ * Log an unexpected failure in full and answer with {@link INTERNAL_ERROR} plus
+ * a short correlation ref, so a bug report ("it failed with ref 3f9c1a08") maps
+ * to one line in the terminal without the response having carried the detail.
+ * `context` is the log prefix — the failing surface, and whatever identifies
+ * the work (a slug, an id).
+ */
+export function internalError(context: string, err: unknown): Response {
+  const ref = randomBytes(4).toString("hex");
+  console.error(`[${context}] unhandled error (ref ${ref}):`, err);
+  // The ref rides along in `error` too, so the client's existing generic
+  // failure banner shows the user the one string they need to grep the terminal
+  // for — no surface has to learn about a new field to be useful.
+  return NextResponse.json(
+    { error: `${INTERNAL_ERROR} (ref ${ref})`, ref },
+    { status: 500 },
+  );
+}
+
+/**
+ * Map a thrown value to a response: an HttpError keeps its status; an
+ * operation's refusal (a Publication refused after judging it, an Agent that
+ * cannot be resolved, a schema rejection) takes its class's status and its
+ * authored message, since nothing was done and the message says what to do;
+ * anything unexpected is a logged, redacted 500 (a bug, not a caller error).
+ */
+export function toResponse(err: unknown, context = "api"): Response {
+  if (err instanceof HttpError) return jsonError(err.message, err.status);
+  const refusal = classifyError(err);
+  if (refusal?.issues) {
+    return NextResponse.json(
+      { error: "Invalid request body", issues: refusal.issues },
+      { status: HTTP_STATUS[refusal.outcome] },
+    );
+  }
+  if (refusal) return jsonError(refusal.message, HTTP_STATUS[refusal.outcome]);
+  return internalError(context, err);
+}
+
+/** Run a route body, mapping thrown HttpErrors (and stray errors) to responses.
+ *  Lets a handler read as a straight sequence that throws on the bad paths.
+ *  `context` names the surface in the log line of an unexpected failure. */
+export function handle(fn: () => Promise<Response>, context?: string): Promise<Response> {
+  return fn().catch((err: unknown) => toResponse(err, context));
+}
+
+/**
+ * A serialized JSON body behind an ETag: store it, but revalidate every time
+ * (`private, no-cache`), so a caller refetching an unchanged answer costs a
+ * 304, not the bytes. Callers must fetch with `cache: "no-cache"`, not
+ * `no-store`, or the browser never sends If-None-Match.
+ */
+export function etagJson(req: Request, body: string): Response {
+  const etag = `"${createHash("sha1").update(body).digest("base64url")}"`;
+  const cacheControl = "private, no-cache";
+  if (req.headers.get("if-none-match") === etag) {
+    return new Response(null, {
+      status: 304,
+      headers: { ETag: etag, "Cache-Control": cacheControl },
+    });
+  }
+  return new Response(body, {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ETag: etag,
+      "Cache-Control": cacheControl,
+    },
+  });
+}
+
+/**
+ * Parse a JSON request body, or throw a 400. `T` is unchecked: a route that
+ * names one still validates every field it reads, which {@link parseBody}
+ * does in one step.
+ */
+export async function parseJson<T = unknown>(req: Request): Promise<T> {
+  try {
+    return (await req.json()) as T;
+  } catch {
+    throw new HttpError(400, "Invalid JSON body");
+  }
+}
+
+/**
+ * A JSON request body checked against `schema`: a body that is not JSON is a
+ * 400 "Invalid JSON body", one the schema rejects a 400 naming each issue.
+ */
+export async function parseBody<S extends z.ZodType>(req: Request, schema: S): Promise<z.output<S>> {
+  return schema.parse(await parseJson(req));
+}

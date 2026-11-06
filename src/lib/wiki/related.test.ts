@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import { relatedPagesForReader } from "./related";
 import { scratchDir } from "@/test/scratch-dir";
 

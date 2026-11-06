@@ -71,11 +71,13 @@ function runNode(args: string[], cwd: string) {
 function fakePackageRoot() {
   const dir = mkdtempSync(join(tmpdir(), "codewiki-pkg-"));
   mkdirSync(join(dir, "bin"));
-  // codewiki.mjs imports these private modules beside the public bin entry.
-  // npm's `files: ["bin"]` ships them, so the fixture must mirror that layout.
-  for (const rel of [...Object.values(pkg.bin), "bin/server-info.mjs", "bin/cli-commands.mjs"]) {
-    copyFileSync(join(root, rel), join(dir, rel));
+  // The bins import private modules beside them and read package.json (the
+  // Node floor). npm's `files: ["bin"]` ships the whole directory beside the
+  // manifest, so the fixture mirrors that layout.
+  for (const name of readdirSync(join(root, "bin"))) {
+    copyFileSync(join(root, "bin", name), join(dir, "bin", name));
   }
+  copyFileSync(join(root, "package.json"), join(dir, "package.json"));
   return dir;
 }
 

@@ -9,17 +9,7 @@ const mocks = vi.hoisted(() => ({
   requireProjectTarget: vi.fn(),
 }));
 
-vi.mock("@/app/api/http", () => ({
-  handle: (fn: () => Promise<Response>) => fn(),
-  HttpError: class HttpError extends Error {
-    constructor(
-      readonly status: number,
-      message: string,
-    ) {
-      super(message);
-    }
-  },
-  parseJson: async (request: Request) => request.json(),
+vi.mock("@/app/api/preamble", () => ({
   requireAgent: mocks.requireAgent,
   requireProjectTarget: mocks.requireProjectTarget,
 }));
@@ -95,10 +85,10 @@ describe("POST /api/categorize", () => {
       result: null,
     });
 
+    // The Agent is the request's project's (COD-172).
     expect(mocks.requireAgent).toHaveBeenCalledWith(
-      "codex",
-      "gpt-5.6-sol",
-      "medium",
+      expect.objectContaining({ cwd: CWD }),
+      expect.objectContaining({ agentId: "codex", model: "gpt-5.6-sol", effort: "medium" }),
     );
     expect(mocks.rebalanceCategories).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -127,9 +117,9 @@ describe("POST /api/categorize", () => {
     mocks.rebalanceCategories.mockReturnValue(new Promise(() => {}));
 
     await post();
-    await expect(post()).rejects.toThrow(
-      "A categorization run is already in progress",
-    );
+    const second = await post();
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: "A categorization run is already in progress" });
   });
 
   it("records a refused precondition as a terminal error, not a thrown 409", async () => {

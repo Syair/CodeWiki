@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import type { Project } from "@/lib/projects/registry";
 import { scratchDir } from "@/test/scratch-dir";
 
@@ -39,21 +39,28 @@ describe("resolveAppWikiTarget", () => {
     registry.getCurrentProject.mockReset().mockImplementation(async () => reg.current);
   });
 
-  it("honours a project's outputPath override (cwd override)", async () => {
-    reg.byPath.set("/repo", project("/repo", "/wikis/repo"));
-    const t = await resolveAppWikiTarget({ cwd: "/repo" });
+  it("honours the current project's outputPath override", async () => {
+    reg.current = project("/repo", "/wikis/repo");
+    const t = await resolveAppWikiTarget();
     expect(t).toEqual({ cwd: "/repo", wikiDir: "/wikis/repo" });
   });
 
-  it("falls back to in-repo .codewiki for a registered project without outputPath", async () => {
-    reg.byPath.set("/repo", project("/repo"));
-    const t = await resolveAppWikiTarget({ cwd: "/repo" });
+  it("falls back to in-repo .codewiki for a current project without outputPath", async () => {
+    reg.current = project("/repo");
+    const t = await resolveAppWikiTarget();
     expect(t).toEqual({ cwd: "/repo", wikiDir: join("/repo", WIKI_DIR) });
   });
 
-  it("falls back to in-repo .codewiki for an unregistered cwd", async () => {
-    const t = await resolveAppWikiTarget({ cwd: "/unknown" });
-    expect(t).toEqual({ cwd: "/unknown", wikiDir: join("/unknown", WIKI_DIR) });
+  it("falls back to CODEWIKI_TARGET's in-repo .codewiki with no current project", async () => {
+    const previous = process.env.CODEWIKI_TARGET;
+    process.env.CODEWIKI_TARGET = "/unknown";
+    try {
+      const t = await resolveAppWikiTarget();
+      expect(t).toEqual({ cwd: "/unknown", wikiDir: join("/unknown", WIKI_DIR) });
+    } finally {
+      if (previous === undefined) delete process.env.CODEWIKI_TARGET;
+      else process.env.CODEWIKI_TARGET = previous;
+    }
   });
 
   it("uses the registry's current project when no cwd is given", async () => {

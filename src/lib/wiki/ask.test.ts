@@ -29,8 +29,10 @@ import {
   type AskRoutingRecord,
 } from "./ask-routing";
 import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
+import { WIKI_READ_TOOLS } from "./wiki-read-tools";
 import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent, answer, callTools, createScriptedModel } from "@/test/agents";
+import { repositoryToolSet } from "@/lib/agents/repository-tools";
 
 /**
  * A minimal on-disk wiki: two pages with distinct prose, plus the routing map
@@ -228,6 +230,17 @@ describe("buildAskToolset", () => {
     });
   });
 
+  it("get_page reads a page by its immutable id with no routing map on disk", async () => {
+    // index.json is a rebuildable cache, never the source of truth: this
+    // fixture has none, and a by-id read must rebuild it in memory, as the
+    // Live endpoint's get_page does, rather than report no such page.
+    const toolset = buildAskToolset({ cwd, wikiDir });
+    const parsed = JSON.parse(
+      await toolset.execute("get_page", JSON.stringify({ ref: "pg_bbbb2222" })),
+    ) as { slug?: string; title?: string; error?: string };
+    expect(parsed).toMatchObject({ slug: "lag-accounting", title: "Lag accounting" });
+  });
+
   it("get_page drift-checks the cited code under the source root", async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     const auth = "export function login(user: string): boolean {\n  return user.length > 0;\n}\n";
@@ -258,6 +271,16 @@ describe("buildAskToolset", () => {
     expect(parsed.freshness.changed).toEqual([
       expect.objectContaining({ path: "src/auth.ts", symbol: "login", status: "stale" }),
     ]);
+  });
+
+  it("describes each tool as the Live endpoint's Unattended server does (ADR-0052)", () => {
+    // The CLI transport's Agent reads the spawned endpoint's descriptions,
+    // which runs Unattended (writeAskMcpConfig); this one must read the same.
+    const definitions = buildAskToolset({ cwd, wikiDir }).definitions;
+    for (const tool of WIKI_READ_TOOLS) {
+      const definition = definitions.find((d) => d.function.name === tool.name)!;
+      expect(definition.function.description).toBe(tool.description("unattended"));
+    }
   });
 
   it("answers unknown tools and missing args with tool errors, not throws", async () => {
@@ -453,12 +476,15 @@ describe("observeAskTool (COD-209)", () => {
     expect(observeAskTool(JSON.stringify({ id: "p", body: "text" }))).toEqual({ outcome: "ok" });
   });
 
-  it("names each failure", () => {
-    expect(observeAskTool(JSON.stringify({ error: "search_wiki requires a query" })).outcome).toBe(
-      "invalid-arguments",
-    );
-    expect(observeAskTool(JSON.stringify({ error: 'No page matches "x"' })).outcome).toBe("not-found");
-    expect(observeAskTool(JSON.stringify({ error: 'Unknown tool "y"' })).outcome).toBe("unknown-tool");
+  it("names each failure the toolset answers, whatever its wording", async () => {
+    const toolset = buildAskToolset({ cwd, wikiDir });
+    const observe = async (name: string, args: unknown) =>
+      observeAskTool(await toolset.execute(name, JSON.stringify(args))).outcome;
+
+    expect(await observe("search_wiki", {})).toBe("invalid-arguments");
+    expect(await observe("search_wiki", { query: "x", limit: 0 })).toBe("invalid-arguments");
+    expect(await observe("get_page", { ref: "no-such-page" })).toBe("not-found");
+    expect(await observe("get_source", { path: "src/a.ts" })).toBe("unknown-tool");
     expect(observeAskTool("not json").outcome).toBe("error");
   });
 });
@@ -573,9 +599,11 @@ describe("runAskTurn with an EvidencePack (COD-204)", () => {
     const agent = createNativeAgent({
       id: "scripted",
       adapter: model,
-      repositoryTools: [],
-      createTools: () => {
-        throw new Error("Ask injects its own toolset");
+      repositoryTools: {
+        ...repositoryToolSet(),
+        createExecutor: () => {
+          throw new Error("Ask injects its own toolset");
+        },
       },
     });
     const result = await runAskTurn({

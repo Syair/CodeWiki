@@ -14,10 +14,10 @@ import {
   readWikiPolicy,
   resolveFreshnessThresholds,
   resolveTrunk,
-  WIKI_POLICY_FILE,
 } from "./policy";
 import { prepare, publish, type PageIdentity } from "./publication";
 import { PageRevisionConflict } from "./publication-errors";
+import { WIKI_POLICY_FILE } from "./layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("wiki policy", () => {

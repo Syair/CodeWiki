@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import type { Agent } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
 import { resolveAgent } from "@/lib/agents/resolve";
-import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
+import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
 import {
   DEFAULT_RUNTIME_POLICY,
   type NativeRuntimePolicy,
@@ -81,13 +81,13 @@ import {
   traceToolRetrieval,
 } from "@/lib/bench/trace";
 import { DEFAULT_RETAINED_RUNS } from "@/lib/bench/transcript";
+import { allKnownSecrets } from "@/lib/credentials/store";
 import { buildTrial } from "@/lib/bench/trial";
 
 import type { Invocation } from "./bench-drivers";
 import {
   driveCase,
   invocationCounter,
-  knownSecrets,
   pruneRuns,
   recordingAgent,
   routedAgentBuilder,
@@ -117,9 +117,22 @@ const PROMPT_TEMPLATE_SOURCES = [
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");
 
 /** The frozen baseline treatment (COD-205). Overridable for reference configs. */
-const DEFAULT_AGENT = "deepseek";
-const DEFAULT_MODEL = "deepseek-v4-flash";
-const DEFAULT_EFFORT = "high";
+const {
+  agentId: DEFAULT_AGENT,
+  model: DEFAULT_MODEL,
+  effort: DEFAULT_EFFORT,
+} = FROZEN_ASK_CONFIGURATION;
+
+/** How to make `agentId` resolvable, from its catalog entry. */
+function credentialHint(agentId: string): string {
+  const entry = AGENTS.find((candidate) => candidate.id === agentId);
+  if (entry?.api) {
+    return `Set ${entry.api.credentialEnv}, or configure the credential in Model Setup, then re-run.`;
+  }
+  return entry?.binary
+    ? `Install ${entry.binary} on PATH, then re-run.`
+    : "Pick an Agent from the catalog, then re-run.";
+}
 const DEFAULT_TRIALS = 5;
 
 export type Args = {
@@ -134,7 +147,7 @@ export type Args = {
   /** Run only these case ids, from any set. Such a run is never a baseline. */
   cases: string[];
   /** The repository tools a native Agent declares (COD-211). */
-  tools: RepositoryToolSet;
+  tools: RepositoryToolSetId;
   /** The qa EvidencePack budget in tokens, or null for none (COD-204). */
   evidenceBudget: number | null;
   /** The EvidencePack's retrieval strategy (COD-207); null for the default. */
@@ -359,8 +372,7 @@ async function main(): Promise<number> {
         `error: cannot resolve Agent "${args.agentId}": ${resolved.message}`,
         "",
         "A baseline must come from a real Agent. The runner will not substitute",
-        "fabricated results. Set DEEPSEEK_API_KEY, or configure the credential in",
-        "Model Setup, then re-run.",
+        "fabricated results. " + credentialHint(args.agentId),
       ].join("\n"),
     );
     return 1;
@@ -480,7 +492,7 @@ async function main(): Promise<number> {
 
   const runId = newRunId(new Date(), randomBytes(2).toString("hex"));
   const trials: BenchTrial[] = [];
-  const secrets = args.transcripts ? await knownSecrets() : null;
+  const secrets = args.transcripts ? await allKnownSecrets() : null;
 
   for (const benchCase of cases) {
     for (let trialIndex = 0; trialIndex < args.trials; trialIndex += 1) {

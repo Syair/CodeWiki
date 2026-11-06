@@ -48,7 +48,7 @@ references:
     body_hash: 73a329f609a8682e
     signature_hash: 9cdaad6ab1aa3406
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: coverageOp
     body_hash: 4aca1dea28ca69fe
     signature_hash: 60e3b37fdb84fa23
@@ -161,7 +161,7 @@ Both callers go through <Citation path="src/lib/wiki/coverage.ts" symbol="buildC
 <Citation path="src/app/(app)/wiki/coverage/page.tsx" symbol="CoveragePage" /> resolves the app's `WikiTarget`, calls `buildCoverageReport`, and renders the result through `CoverageDashboard` — tier stat tiles, per-Area rollup bars, and a folded Gap-list table. The route is marked `export const dynamic = "force-dynamic"`, so Next.js never statically caches the page: the comment in the source is explicit that the denominator moves with every code commit.
 </Step>
 <Step number={2} title="The MCP get_coverage tool">
-<Citation path="src/lib/mcp/operations.ts" symbol="coverageOp" /> resolves the agent-side `WikiTarget` and calls the identical `buildCoverageReport`. The `get_coverage` tool is registered by <Citation path="src/lib/mcp/tools/health-tools.ts" symbol="registerHealthTools" /> and wired through <Citation path="src/lib/mcp/tool-registration.ts" symbol="addTool" />. Its handler wraps the report with a `limit`-truncated `gaps` array and a text summary, but drops the full per-file `files` inventory from the wire — an agent acts on the ranked gaps, not a raw file list. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> for how tool registration and the `guard`/result-envelope convention work.
+<Citation path="src/lib/wiki/operations.ts" symbol="coverageOp" /> resolves the agent-side `WikiTarget` and calls the identical `buildCoverageReport`. The `get_coverage` tool is registered by <Citation path="src/lib/mcp/tools/health-tools.ts" symbol="registerHealthTools" /> and wired through <Citation path="src/lib/mcp/tool-registration.ts" symbol="addTool" />. Its handler wraps the report with a `limit`-truncated `gaps` array and a text summary, but drops the full per-file `files` inventory from the wire — an agent acts on the ranked gaps, not a raw file list. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> for how tool registration and the `guard`/result-envelope convention work.
 </Step>
 </StepList>
 

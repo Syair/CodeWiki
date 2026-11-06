@@ -7,11 +7,11 @@ const credentials = vi.hoisted(() => ({
   invalidate: vi.fn(),
 }));
 
-vi.mock("@/lib/agents/credentials", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/agents/credentials")>()),
-  getDeepSeekCredentialStatus: credentials.getStatus,
-  saveDeepSeekCredential: credentials.save,
-  removeStoredDeepSeekCredential: credentials.remove,
+vi.mock("@/lib/credentials/store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/credentials/store")>()),
+  getProviderCredentialStatus: credentials.getStatus,
+  saveProviderCredential: credentials.save,
+  removeStoredProviderCredential: credentials.remove,
 }));
 vi.mock("@/lib/agents/detect-cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/agents/detect-cache")>()),
@@ -38,7 +38,7 @@ describe("/api/agents/deepseek-credential", () => {
     const text = await response.text();
 
     expect(response.status).toBe(200);
-    expect(credentials.save).toHaveBeenCalledWith(secret);
+    expect(credentials.save).toHaveBeenCalledWith("deepseek", secret);
     expect(credentials.invalidate).toHaveBeenCalledOnce();
     expect(JSON.parse(text)).toEqual({
       credential: { configured: true, source: "stored" },
@@ -50,7 +50,7 @@ describe("/api/agents/deepseek-credential", () => {
     const response = await DELETE();
 
     expect(response.status).toBe(200);
-    expect(credentials.remove).toHaveBeenCalledOnce();
+    expect(credentials.remove).toHaveBeenCalledExactlyOnceWith("deepseek");
     expect(credentials.invalidate).toHaveBeenCalledOnce();
     expect(await response.json()).toEqual({
       credential: { configured: false, source: null },

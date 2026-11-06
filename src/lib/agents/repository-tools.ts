@@ -81,9 +81,10 @@ const OUTCOME_OF_ERROR = new Map<string, AgentToolOutcome>([
  * frozen COD-205 set; `symbols` adds the symbol-aware tools. A benchmark
  * selects one per treatment, and nothing else about the Agent changes.
  */
-export type RepositoryToolSet = "baseline" | "symbols";
+export type RepositoryToolSetId = "baseline" | "symbols";
 
-export const DEEPSEEK_REPOSITORY_TOOLS = [
+/** The native runtime's baseline tools (ADR-0042/0066), whichever provider drives them. */
+export const BASELINE_REPOSITORY_TOOLS = [
   {
     type: "function",
     function: {
@@ -145,14 +146,10 @@ export const DEEPSEEK_REPOSITORY_TOOLS = [
 
 /** The baseline tools plus the symbol-aware ones (COD-211). */
 export const SYMBOL_REPOSITORY_TOOLS: readonly AgentToolDefinition[] = [
-  ...DEEPSEEK_REPOSITORY_TOOLS,
+  ...BASELINE_REPOSITORY_TOOLS,
   ...SYMBOL_TOOL_DEFINITIONS,
 ];
 
-/** The definitions an invocation declares for a tool set. */
-export function repositoryToolsFor(toolSet: RepositoryToolSet): readonly AgentToolDefinition[] {
-  return toolSet === "symbols" ? SYMBOL_REPOSITORY_TOOLS : DEEPSEEK_REPOSITORY_TOOLS;
-}
 
 type ToolArgs = Record<string, unknown>;
 
@@ -259,7 +256,7 @@ export function createRepositoryToolExecutor(
   git: GitPort = systemGit,
   scope?: readonly string[],
   /** `symbols` also serves the symbol-aware tools; `baseline` answers them as unknown. */
-  toolSet: RepositoryToolSet = "baseline",
+  toolSet: RepositoryToolSetId = "baseline",
 ): RepositoryToolExecutor {
   let toolChars = 0;
   const scopeEntries = scope
@@ -557,4 +554,30 @@ export function observeRepositoryToolCall(name: string, content: string): AgentT
     return { ...base, items: parsed.references.length };
   }
   return base;
+}
+
+/**
+ * One repository tool set as a value: the definitions an invocation declares,
+ * the executor that answers exactly those, and how a result reads in a trace.
+ * Built from one id, so the declared tools and the served ones cannot
+ * disagree (a declared tool answering "Unknown repository tool").
+ */
+export type RepositoryToolSet = {
+  readonly id: RepositoryToolSetId;
+  readonly definitions: readonly AgentToolDefinition[];
+  /** The executor, under a `scoped` allowlist (ADR-0043) when one is given. */
+  createExecutor(cwd: string, scope?: readonly string[]): RepositoryToolExecutor;
+  observe(name: string, content: string): AgentToolObservation;
+};
+
+export function repositoryToolSet(
+  id: RepositoryToolSetId = "baseline",
+  git: GitPort = systemGit,
+): RepositoryToolSet {
+  return {
+    id,
+    definitions: id === "symbols" ? SYMBOL_REPOSITORY_TOOLS : BASELINE_REPOSITORY_TOOLS,
+    createExecutor: (cwd, scope) => createRepositoryToolExecutor(cwd, git, scope, id),
+    observe: observeRepositoryToolCall,
+  };
 }

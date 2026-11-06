@@ -35,6 +35,7 @@ import {
   resolveTrackingRef,
   shallowKeyOf,
   type TrackingRefResolution,
+  trunkRemoteFromEnv,
 } from "@/lib/git-internal";
 import { containsPath, toPosixPath } from "@/lib/util/path";
 
@@ -44,6 +45,11 @@ import { containsPath, toPosixPath } from "@/lib/util/path";
  */
 export type FakeGitFixture = {
   headSha?: string;
+  /**
+   * The trunk remote the port is pinned to, as `createSystemGit` pins one.
+   * Omitted, the fake reads `CODEWIKI_TRUNK_REMOTE` as the real port does.
+   */
+  trunkRemote?: string;
   /**
    * Revision name → the full sha `resolveCommit` answers, null for a name
    * that resolves to no commit. A name not listed resolves to none when the
@@ -397,13 +403,18 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
 
   // The real resolution order over the fixture's refs. Only the trunk carries
   // a modelled upstream; any other branch has none configured.
+  const trunkRemote = () => fixture.trunkRemote ?? trunkRemoteFromEnv();
   const trackingRefOf = async (trunk: string): Promise<TrackingRefResolution> => {
     if (!topology) return { ok: true, ref: null };
     const upstream = graph ? graphFixture?.upstream : topology.upstream;
-    return resolveTrackingRef(trunk, {
-      upstream: async () => answered(trunk === trunkName ? (upstream ?? null) : null),
-      exists: async (ref) => answered(remoteRefExists(ref)),
-    });
+    return resolveTrackingRef(
+      trunk,
+      {
+        upstream: async () => answered(trunk === trunkName ? (upstream ?? null) : null),
+        exists: async (ref) => answered(remoteRefExists(ref)),
+      },
+      trunkRemote(),
+    );
   };
 
   // Without a graph, the Lag fixture's newest commit is the one tip the fake
@@ -602,6 +613,7 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return answered(bound([...fixture.trunkHistory]));
     },
 
+    trunkRemote,
     async trackingRef(_cwd, trunk) {
       return trackingRefOf(trunk);
     },

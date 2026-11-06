@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 const deps = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), history: vi.fn(), credential: vi.fn() }));
 vi.mock("@/lib/decisions/store", () => ({ readDecisionSettings: deps.read, saveDecisionSettings: deps.save, readDecisionHistory: deps.history }));
-vi.mock("@/lib/agents/credentials", async (original) => ({ ...await original<typeof import("@/lib/agents/credentials")>(), getProviderCredentialStatus: deps.credential }));
+vi.mock("@/lib/credentials/store", async (original) => ({ ...await original<typeof import("@/lib/credentials/store")>(), getProviderCredentialStatus: deps.credential }));
 import { GET, PUT } from "./route";
 beforeEach(() => { vi.clearAllMocks(); deps.read.mockResolvedValue(DEFAULT_DECISION_SETTINGS); deps.save.mockResolvedValue(undefined); deps.history.mockResolvedValue([]); deps.credential.mockResolvedValue({ configured: false, source: null }); });
 const put = (body: unknown) => PUT(new Request("http://localhost/api/decisions", { method: "PUT", body: JSON.stringify(body) }));

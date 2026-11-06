@@ -2,6 +2,7 @@ import {
   AGENTS,
   type AgentCatalogEntry,
   type AgentModelConfig,
+  validateSelection,
 } from "./catalog";
 
 export const AGENT_PREFERENCES_STORAGE_KEY = "codewiki-agent-preferences";
@@ -299,18 +300,10 @@ export function resolveAgentSelection(
   if (!selected) return { agentId: "", model: "", effort: "" };
 
   const requested = wantedModel(preferences, profile, selected.id);
-  const model = selected.model?.options.some((option) => option.id === requested)
-    ? requested
-    : "";
-  const modelOption = selected.model?.options.find((option) => option.id === model);
-  const requestedEffort = model
-    ? wantedEffort(preferences, profile, selected.id, model)
-    : "";
-  const effort = modelOption?.efforts?.includes(
-    requestedEffort as NonNullable<typeof modelOption.efforts>[number],
-  )
-    ? requestedEffort
-    : "";
+  const model = requested && validateSelection(selected, requested, undefined).ok ? requested : "";
+  const requestedEffort = model ? wantedEffort(preferences, profile, selected.id, model) : "";
+  const effort =
+    requestedEffort && validateSelection(selected, model, requestedEffort).ok ? requestedEffort : "";
   return { agentId: selected.id, model, effort };
 }
 
@@ -373,9 +366,7 @@ export function preferredModelForAgent(
 ): string {
   const agent = catalog.find((entry) => entry.id === agentId);
   const requested = wantedModel(preferences, profile, agentId);
-  return agent?.model?.options.some((option) => option.id === requested)
-    ? requested
-    : "";
+  return agent && requested && validateSelection(agent, requested, undefined).ok ? requested : "";
 }
 
 /** Validated effort for picker-less paths. */
@@ -387,13 +378,7 @@ export function preferredEffortForAgent(
   profile: AgentFeatureProfile = "generation",
 ): string {
   if (!model) return "";
-  const modelOption = catalog
-    .find((entry) => entry.id === agentId)
-    ?.model?.options.find((option) => option.id === model);
+  const agent = catalog.find((entry) => entry.id === agentId);
   const requested = wantedEffort(preferences, profile, agentId, model);
-  return modelOption?.efforts?.includes(
-    requested as NonNullable<typeof modelOption.efforts>[number],
-  )
-    ? requested
-    : "";
+  return agent && requested && validateSelection(agent, model, requested).ok ? requested : "";
 }

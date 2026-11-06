@@ -1,5 +1,13 @@
 import type { NextConfig } from "next";
 import { securityHeaders } from "./src/lib/http/security-headers";
+import { TREE_SITTER_RUNTIME_PACKAGE, TREE_SITTER_WASM_GLOBS } from "./src/lib/drift/grammars.mjs";
+
+// Mermaid and its DOM adapter must resolve from the same node_modules
+// singletons on the server. renderability.ts binds the external DOMPurify
+// export to a private JSDOM Window before dynamically importing Mermaid;
+// bundling either package separately recreates the `addHook is not a
+// function` failure in a standalone build. Kept external, so shipped whole.
+const MERMAID_RENDER_PACKAGES = ["mermaid", "dompurify", "jsdom"];
 
 const nextConfig: NextConfig = {
   // `X-Powered-By: Next.js` tells a caller the framework and nothing the app
@@ -24,13 +32,10 @@ const nextConfig: NextConfig = {
   // a prebuilt dist/). Turning it off keeps the tarball platform-independent.
   images: { unoptimized: true },
   // web-tree-sitter is an emscripten module that locates its WASM at runtime
-  // via fs — it must stay external to the server bundle (see lib/drift).
-  // Mermaid and its DOM adapter must resolve from the same node_modules
-  // singletons on the server. renderability.ts binds the external DOMPurify
-  // export to a private JSDOM Window before dynamically importing Mermaid;
-  // bundling either package separately recreates the `addHook is not a
-  // function` failure in a standalone build.
-  serverExternalPackages: ["web-tree-sitter", "mermaid", "dompurify", "jsdom"],
+  // via fs — it must stay external to the server bundle (see lib/drift). The
+  // grammar packages hold nothing but WASM and are never imported, so only the
+  // runtime needs naming here.
+  serverExternalPackages: [TREE_SITTER_RUNTIME_PACKAGE, ...MERMAID_RENDER_PACKAGES],
   // The generation pipeline does fs work against dynamic paths, which makes
   // file tracing sweep the whole project root into the standalone output.
   // None of these are needed by the running server — and .codewiki/docs/src
@@ -79,8 +84,9 @@ const nextConfig: NextConfig = {
   //
   // One `"*"` key rather than a route list: 34 of the 41 route entry points
   // reach src/lib/drift/treesitter.ts, most of them transitively — every API
-  // route pulls in src/app/api/http.ts, which reaches the agents barrel and
-  // its repository tools; the reader routes arrive via @/lib/drift,
+  // route that resolves a project pulls in src/app/api/preamble.ts, which
+  // reaches the agents barrel and its repository tools; the reader routes
+  // arrive via @/lib/drift,
   // @/lib/wiki/publication (capture), @/lib/source/window, and
   // @/lib/wiki/coverage. An enumerated list went stale the moment a route
   // imported one of those helpers, and over-including is free: the standalone
@@ -90,16 +96,8 @@ const nextConfig: NextConfig = {
   // treesitter-reaching entry point stops being covered by these keys.
   outputFileTracingIncludes: {
     "*": [
-      "node_modules/web-tree-sitter/*.wasm",
-      "node_modules/dompurify/**",
-      "node_modules/jsdom/**",
-      "node_modules/mermaid/**",
-      "node_modules/tree-sitter-typescript/*.wasm",
-      "node_modules/tree-sitter-javascript/*.wasm",
-      "node_modules/tree-sitter-python/*.wasm",
-      "node_modules/tree-sitter-go/*.wasm",
-      "node_modules/tree-sitter-rust/*.wasm",
-      "node_modules/tree-sitter-java/*.wasm",
+      ...TREE_SITTER_WASM_GLOBS,
+      ...MERMAID_RENDER_PACKAGES.map((pkg) => `node_modules/${pkg}/**`),
     ],
   },
 };

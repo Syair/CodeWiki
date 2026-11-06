@@ -14,17 +14,14 @@
  */
 
 import { mkdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
 import {
   isBranchName,
   systemGit,
-  TRUNK_REMOTE_ENV,
   type GitCause,
   type GitPort,
 } from "@/lib/git";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-
-export const WIKI_POLICY_FILE = "policy.json";
+import { WIKI_POLICY_FILE, wikiPolicyPath as policyPath } from "./layout";
 
 export type WikiPolicy = {
   /** The one branch Freshness anchors may be captured on (ADR-0040). */
@@ -172,10 +169,6 @@ export type PolicyWrites = {
 /** Branches probed, in order, when `policy.json` declares no Trunk. */
 const TRUNK_PROBES = ["main", "master"] as const;
 
-function policyPath(wikiDir: string): string {
-  return join(wikiDir, WIKI_POLICY_FILE);
-}
-
 /**
  * Read `policy.json`. A missing file is "no policy yet" (null); a corrupt one
  * is *not* silently treated as missing — a policy file nobody can parse must
@@ -285,9 +278,10 @@ type ResolveTrunkInput = {
  * - A trunk is accepted when it exists as a local branch *or* as its Tracking
  *   ref, so a clone that never created a local `main` (a CI checkout, a
  *   detached work tree) still has a Trunk basis and may still stamp.
- * - Detection reads `<remote>/HEAD` for the remote `CODEWIKI_TRUNK_REMOTE`
- *   names, else origin's, then probes `main` and `master`. Hardcoding
- *   `"main"` would break every `master` repo and every team on `develop`.
+ * - Detection reads `<remote>/HEAD` for the port's trunk remote
+ *   (`CODEWIKI_TRUNK_REMOTE` by default), else origin's, then probes `main`
+ *   and `master`. Hardcoding `"main"` would break every `master` repo and
+ *   every team on `develop`.
  * - A Tracking-ref configuration error (a stale or malformed
  *   `CODEWIKI_TRUNK_REMOTE`) fails the resolution with that error, naming the
  *   variable, rather than silently measuring against another remote. During
@@ -386,7 +380,7 @@ export async function resolveTrunk(opts: ResolveTrunkInput): Promise<TrunkResolu
   // Tracking-ref resolution does: that candidate might be the trunk, and a
   // later one detected in its place would be stamped against and persisted
   // into policy.json (ADR-0059).
-  const remote = process.env[TRUNK_REMOTE_ENV]?.trim() || "origin";
+  const remote = git.trunkRemote() ?? "origin";
   const remoteDefault = await git.remoteDefaultBranch(opts.cwd, remote);
   if (!remoteDefault.ok) return unanswered(remoteDefault.cause, `read ${remote}/HEAD`);
   const candidates = [

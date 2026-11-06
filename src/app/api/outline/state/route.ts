@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { planningSnapshot } from "@/lib/wiki/planning-ops";
-import { handle, requireProjectTarget } from "@/app/api/http";
+import { handle } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

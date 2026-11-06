@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
+import { handle, HttpError, parseJson } from "@/app/api/http-errors";
+import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 import { isValidSlug } from "@/lib/wiki/read";
 import {
   cancelRefreshRun,
@@ -45,8 +46,9 @@ export async function POST(req: Request) {
     if (!body.agentId || typeof body.agentId !== "string") {
       throw new HttpError(400, "Missing agentId");
     }
-    const agent = await requireAgent(body.agentId, body.model, body.effort);
-    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
+    const target = await requireProjectTarget({ cwd: body.cwd });
+    const agent = await requireAgent(target, body);
+    const { cwd, wikiDir } = target;
     const started = startRefreshRun({
       slugs: body.slugs,
       agent,

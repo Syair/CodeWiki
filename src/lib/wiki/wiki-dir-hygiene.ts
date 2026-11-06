@@ -35,6 +35,10 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import {
   cacheDir,
   cacheGitignorePath,
+  PAGE_FILE_EXTENSION,
+  ROUTING_MAP_FILE,
+  WIKI_ARTIFACTS,
+  wikiArtifactPattern,
   wikiGitattributesPath,
   wikiGitignorePath,
 } from "./layout";
@@ -46,13 +50,16 @@ const BEGIN_LINE =
   `${HYGIENE_BLOCK_BEGIN}: rules CodeWiki re-adds on every write; ` +
   "keep your own rules outside this block";
 
-export const WIKI_GITIGNORE_RULES = ["/.cache/", "/.locks/", "*.tmp"] as const;
+/** The manifest's machine-local artifacts (layout.ts), each never committed. */
+export const WIKI_GITIGNORE_RULES: readonly string[] = WIKI_ARTIFACTS.filter(
+  (artifact) => !artifact.committed,
+).map(wikiArtifactPattern);
 
-export const WIKI_GITATTRIBUTES_RULES = [
-  "*.mdx text eol=lf",
+export const WIKI_GITATTRIBUTES_RULES: readonly string[] = [
+  `*${PAGE_FILE_EXTENSION} text eol=lf`,
   "*.json text eol=lf",
-  "/index.json linguist-generated",
-] as const;
+  `/${ROUTING_MAP_FILE} linguist-generated`,
+];
 
 export type WikiDirHygieneResult = {
   /** Whether `.gitignore` was created or extended by this call. */

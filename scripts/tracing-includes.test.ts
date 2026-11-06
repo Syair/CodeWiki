@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import nextConfig from "../next.config";
+import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM, TREE_SITTER_WASM_GLOBS } from "../src/lib/drift/grammars.mjs";
 
 /**
  * The tree-sitter grammar WASM binaries are read with `fs` at runtime, so
@@ -118,16 +119,6 @@ function routePath(file: string): string {
   return `/${segments.join("/")}`;
 }
 
-const GRAMMAR_INCLUDES = [
-  "node_modules/web-tree-sitter/*.wasm",
-  "node_modules/tree-sitter-typescript/*.wasm",
-  "node_modules/tree-sitter-javascript/*.wasm",
-  "node_modules/tree-sitter-python/*.wasm",
-  "node_modules/tree-sitter-go/*.wasm",
-  "node_modules/tree-sitter-rust/*.wasm",
-  "node_modules/tree-sitter-java/*.wasm",
-];
-
 const includes = (nextConfig.outputFileTracingIncludes ?? {}) as Record<string, string[]>;
 
 const symbolResolvingRoutes = routeEntryPoints(appDir)
@@ -152,12 +143,21 @@ describe("outputFileTracingIncludes", () => {
         const covered = matchers.filter(({ matches }) => matches(route));
         if (covered.length === 0) return true;
         const forRoute = new Set(covered.flatMap(({ key }) => includes[key]));
-        return GRAMMAR_INCLUDES.some((glob) => !forRoute.has(glob));
+        return TREE_SITTER_WASM_GLOBS.some((glob) => !forRoute.has(glob));
       })
       .map(({ route, chain }) => `${route} (via ${chain.slice(0, 3).join(" -> ")})`);
 
     expect(uncovered, "add these routes to outputFileTracingIncludes in next.config.ts").toEqual(
       [],
     );
+  });
+
+  it("ships a file for every binary the tree-sitter loader reads", () => {
+    // The manifest the loader and these globs share names real files: a typo
+    // there would ship a glob matching nothing and a grammar that never loads.
+    const missing = [TREE_SITTER_RUNTIME_WASM, ...Object.values(GRAMMAR_WASM)].filter(
+      (wasm) => !fs.existsSync(path.join(repoRoot, "node_modules", wasm)),
+    );
+    expect(missing).toEqual([]);
   });
 });

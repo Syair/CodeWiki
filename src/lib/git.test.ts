@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
-import { _resetGitVersionMemoForTests, DIFF_MERGES_FLOOR, entryPathspec, fetchHeadUrl, gitAtLeast, GIT_HISTORY_TIMEOUT_ENV, historyTimeoutMs, indexFirstParentLine, isBranchName, LAZY_FETCH_GUARD_FLOOR, mainCheckoutOf, parseGitVersion, runGit, systemGit, TRUNK_REMOTE_ENV, UNRECORDED_PARTIAL_FILTER, type GitAnswer, type GitPort } from "./git";
+import { _resetGitVersionMemoForTests, createSystemGit, DIFF_MERGES_FLOOR, entryPathspec, fetchHeadUrl, gitAtLeast, GIT_HISTORY_TIMEOUT_ENV, historyTimeoutMs, indexFirstParentLine, isBranchName, LAZY_FETCH_GUARD_FLOOR, mainCheckoutOf, parseGitVersion, runGit, systemGit, TRUNK_REMOTE_ENV, UNRECORDED_PARTIAL_FILTER, type GitAnswer, type GitPort } from "./git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import { scratchDir } from "@/test/scratch-dir";
 
@@ -1121,6 +1121,20 @@ describe("systemGit tracking-ref comparison", () => {
       trackingOnly: 0,
       localOnly: 0,
     });
+  });
+
+  it("measures against a remote the port was created with, whatever the variable says", async () => {
+    // A caller pinning its own remote (the bench's private anchor) needs no
+    // process-wide variable, and one left set elsewhere does not reach it.
+    vi.stubEnv(TRUNK_REMOTE_ENV, "nowhere");
+    const pinned = createSystemGit({ trunkRemote: "upstream" });
+    expect(pinned.trunkRemote()).toBe("upstream");
+    expect(await pinned.trackingRef(unconfigured, "main")).toEqual({ ok: true, ref: "upstream/main" });
+    expect(await pinned.compareWithTrackingRef(unconfigured, "main")).toMatchObject({
+      trackingRef: "upstream/main",
+      trackingOnly: 1,
+    });
+    expect(await systemGit.trackingRef(unconfigured, "main")).toMatchObject({ ok: false });
   });
 
   it("refuses an override naming a ref this clone lacks, rather than falling through", async () => {

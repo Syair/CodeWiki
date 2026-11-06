@@ -32,13 +32,15 @@ import type { BenchCase } from "@/lib/bench/types";
 import { loadAllSeeds, loadSeed, merge, renderSeeds, seedFileName, seederKey } from "@/lib/bench/seeds";
 
 import type { Invocation } from "./bench-drivers";
-import { driveCase, knownSecrets, recordingAgent, writeTranscript } from "./bench-drivers";
+import { allKnownSecrets } from "@/lib/credentials/store";
+import { driveCase, recordingAgent, writeTranscript } from "./bench-drivers";
+import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask-routing";
 
 const SEEDS_DIR = join("bench", "seeds");
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");
 
 /** The Agent this benchmark exists to measure — excluded from its own gold. */
-const AGENT_UNDER_TEST = "deepseek";
+const AGENT_UNDER_TEST = FROZEN_ASK_CONFIGURATION.agentId;
 
 type Args = {
   caseId: string;
@@ -171,7 +173,7 @@ async function seedRun(input: {
       `${input.benchCase.id}-${input.index + 1}`,
       invocations,
       // A seed run always keeps its transcript: it is how a surprising candidate is traced back.
-      await knownSecrets(),
+      await allKnownSecrets(),
     );
   }
 }
