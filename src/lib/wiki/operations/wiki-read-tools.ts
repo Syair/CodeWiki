@@ -25,7 +25,7 @@ import {
 } from "./operations";
 import { CHECKOUT_BEHIND_MEANING, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement/placement-summary";
 import type { WikiTarget } from "@/lib/wiki/store/target";
-import { PageFreshnessSchema, PageRefSchema, RefStatusSchema } from "./wire-schemas";
+import { CapabilityHitSchema, PageFreshnessSchema, PageRefSchema } from "./wire-schemas";
 
 /**
  * Why an Unattended endpoint routes an Agent to no Page-rewriting tool, in
@@ -179,20 +179,7 @@ export const capabilitySearchTool = tool({
     limit: limitSchema,
   },
   output: {
-    capabilities: z.array(
-      z.object({
-        path: z.string(),
-        symbol: z.string(),
-        purpose: z.string(),
-        status: z.enum(["exported", "internal"]),
-        page: z.object({ slug: z.string(), title: z.string() }),
-        score: z.number(),
-        stale: z.boolean(),
-        driftState: RefStatusSchema,
-        verifiable: z.boolean(),
-        checkoutBehind: z.boolean(),
-      }),
-    ),
+    capabilities: z.array(CapabilityHitSchema),
   },
   run: async (target, { query, limit }) => ({
     capabilities: await capabilitySearchOp(target, query, { limit }),
