@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import type { DecisionProvider, DecisionRequest, DecisionResult } from "@/lib/decisions/provider";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 import type { AliasPair, FrontierEntry } from "./handoff-frontier";
 import { resolveFrontierAliases } from "./frontier-update";
+import { createFakeAgent } from "@/test/agents";
 
 const endpoint = (id: string, direction: FrontierEntry["direction"]): FrontierEntry => ({
   id, direction, kind: "http", key: direction === "emit" ? "POST /orders" : "POST /orders (submit)",

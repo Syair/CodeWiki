@@ -76,11 +76,6 @@ function addUsage(total: AgentUsage, usage: AgentUsage): void {
   total.reasoningTokens = (total.reasoningTokens ?? 0) + (usage.reasoningTokens ?? 0);
 }
 
-/** The policy an Agent runs under, or null for one the native runtime does not drive (a CLI). */
-export function runtimePolicyOf(agent: Agent): Readonly<NativeRuntimePolicy> | null {
-  return agent.runtimePolicy ?? null;
-}
-
 export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
   const policy = resolveRuntimePolicy(spec.policy);
   const { adapter } = spec;

@@ -322,8 +322,12 @@ describe("test collection", () => {
     return project!.test?.include ?? [];
   };
 
-  it("collects tests for the build scripts", () => {
+  it("collects tests for the build scripts and the bin shims", () => {
     expect(included("node")).toContain("scripts/**/*.test.ts");
+    expect(included("node")).toContain("bin/**/*.test.ts");
+    // `files: ["bin"]` ships the directory whole; the tests beside the shims
+    // must not ride along into the tarball.
+    expect(pkg.files).toContain("!bin/**/*.test.ts");
   });
 
   it("collects component tests written as .tsx, in a DOM environment", () => {

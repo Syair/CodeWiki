@@ -9,6 +9,10 @@
  *
  *   pnpm categorize [wikiDir]      # defaults to ./.codewiki
  *
+ * Bundled by scripts/build-bench.mjs rather than run under tsx: publishing a
+ * Category Page reaches the MDX renderability gate, whose ESM-only
+ * dependencies a tsx (CJS) run cannot load.
+ *
  * Needs a coding agent on PATH (claude / codex) — the grouping is agent-drawn —
  * and the target to be a git repo (for the generated_at_sha stamp).
  */
@@ -18,9 +22,16 @@ import { resolveAgent } from "@/lib/agents/resolve";
 import { runCategorization } from "@/lib/wiki/categorize-run";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 
+const USAGE = "usage: pnpm categorize [wikiDir]   (defaults to ./.codewiki)";
+
 async function main() {
   const cwd = process.cwd();
-  const wikiDir = process.argv[2] ?? join(cwd, ".codewiki");
+  const arg = process.argv[2];
+  if (arg === "--help" || arg === "-h") {
+    console.log(USAGE);
+    return;
+  }
+  const wikiDir = arg ?? join(cwd, ".codewiki");
 
   const resolved = await resolveAgent({ policy: { capacityKey: cwd } });
   if (!resolved.ok) {

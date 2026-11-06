@@ -20,6 +20,7 @@
 import type { AgentTerminalReason } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import type { ImpactPolicy } from "@/lib/drift/impact";
+import type { EvidenceSelectionConfig } from "@/lib/evidence/pack";
 import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask-routing";
 
 /** The three complete workflows the benchmark exercises. */
@@ -60,9 +61,25 @@ type CaseBase = {
   sets: BenchCaseSet[];
 };
 
+/**
+ * What a question asks for (COD-208): where something lives, what a named
+ * symbol does, or how a behaviour plays out. Routing never reads it; it
+ * classifies the question text on its own. Analyses slice by it.
+ */
+export const QA_KINDS = ["locate", "symbol", "behavior"] as const;
+export type QaKind = (typeof QA_KINDS)[number];
+
 export type QaCase = CaseBase & {
   workflow: "qa";
   question: string;
+  /**
+   * The annotation: the question's kind and difficulty, and the
+   * adjudicator's reason for its gold. Not part of the run's identity
+   * (`digestManifest` leaves them out); no run or scorer reads them.
+   */
+  kind?: QaKind;
+  difficulty?: string;
+  reason?: string;
   gold: {
     /**
      * Ask is wiki-scoped (ADR-0052): its five tools read Pages and nothing
@@ -205,8 +222,12 @@ export type BenchImpactTreatment = {
   policy: ImpactPolicy;
 };
 
-/** An EvidencePack configuration, as a treatment records it (COD-204). */
-export type BenchEvidenceTreatment = {
+/**
+ * An EvidencePack configuration, as a treatment records it (COD-204): the
+ * whole selection config, so a field added to it is part of the treatment
+ * without a second edit here.
+ */
+export type BenchEvidenceTreatment = EvidenceSelectionConfig & {
   version: number;
   /** The workflows the pack is built for; the others run as the baseline. */
   workflows: BenchWorkflow[];
@@ -214,13 +235,6 @@ export type BenchEvidenceTreatment = {
   /** The retrieval strategy's own version (COD-207). */
   retrievalVersion?: number;
   candidateCap: number;
-  budgetTokens: number;
-  weights: Record<string, number>;
-  minScore: number;
-  maxItems: number;
-  overflow: string;
-  minPartialTokens: number;
-  charsPerToken: number;
 };
 
 export type BenchFingerprint = {

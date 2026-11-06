@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { createFakeAgent } from "./agent";
 import { meteredAgent, type AgentCall } from "./metered";
+import { createFakeAgent } from "@/test/agents";
 
 describe("meteredAgent", () => {
   it("returns the underlying result untouched", async () => {
@@ -74,7 +74,7 @@ describe("meteredAgent", () => {
 describe("agentIdentity (COD-206)", () => {
   it("lets a wrapper keep the native runtime's policy", async () => {
     const { createNativeAgent } = await import("./runtime/native-agent");
-    const { createScriptedModel } = await import("./runtime/scripted-model");
+    const { createScriptedModel } = await import("@/test/agents");
     const native = createNativeAgent({
       id: "native",
       adapter: createScriptedModel([]),

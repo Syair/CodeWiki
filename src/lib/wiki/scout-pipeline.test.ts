@@ -8,7 +8,6 @@
  * test for that too.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { buildRoutingMap } from "./routing-map";
 import type { EvidenceProposedPage } from "./merge-run";
 import type { PlanningSlice } from "./planning-slices";
@@ -19,6 +18,7 @@ import {
   type ScoutLane,
   type ScoutPipelineDeps,
 } from "./scout-pipeline";
+import { createFakeAgent } from "@/test/agents";
 
 const LANES: ScoutLane[] = ["foreground", "speculative"];
 

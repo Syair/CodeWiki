@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { scratchDir } from "@/test/scratch-dir";
 import { stampingGit } from "@/test/stamping-git";
@@ -14,6 +13,7 @@ import {
   planGenerationGroups,
 } from "./grouped-generation";
 import type { BatchPageState } from "./outline-state";
+import { createFakeAgent } from "@/test/agents";
 
 const page = (
   id: string,

@@ -1,6 +1,6 @@
 /**
  * The decision whether the hybrid 8k EvidencePack becomes Ask's default for
- * the frozen configuration (COD-214, `scripts/analyze-ask-default.mjs`). The
+ * the frozen configuration (COD-214, `scripts/analyze-ask-default.ts`). The
  * gates were declared before any run (`bench/experiments/cod-214-ask-pack-default.md`,
  * "Pre-registration"), so they live here as constants under test, and the
  * script only prints what these functions decide.
@@ -11,6 +11,7 @@
  * pairing the arms on the same questions.
  */
 
+import { costOf, mean, percentile, TOKEN_PRICES } from "./stats";
 import type { BenchTrial } from "./types";
 
 export type QaTrialRecord = Pick<
@@ -19,21 +20,15 @@ export type QaTrialRecord = Pick<
 >;
 
 /**
- * DeepSeek's peak list prices for `deepseek-v4-flash`, USD per million tokens
- * (api-docs.deepseek.com/quick_start/pricing, read 2026-10-07): the prices
- * COD-208 costed its arms with, so the two studies' costs compare.
+ * Every arm is priced as the frozen configuration's model: the study asks
+ * what the frozen configuration costs, and its routed arm runs the same model
+ * with thinking off.
  */
-export const DEEPSEEK_V4_FLASH_PRICE = Object.freeze({ cacheHit: 0.006, cacheMiss: 0.3, output: 1.2 });
+const PRICE = TOKEN_PRICES["deepseek-v4-flash"]!;
 
 /** One trial's provider cost; null when the provider reported no usage. */
 export function trialCost(trial: Pick<QaTrialRecord, "usage">): number | null {
-  if (trial.usage.source === "unavailable") return null;
-  const { inputTokens, outputTokens, cachedInputTokens = 0 } = trial.usage.value;
-  const price = DEEPSEEK_V4_FLASH_PRICE;
-  return (
-    ((inputTokens - cachedInputTokens) * price.cacheMiss + cachedInputTokens * price.cacheHit + outputTokens * price.output) /
-    1e6
-  );
+  return trial.usage.source === "unavailable" ? null : costOf(trial.usage.value, PRICE);
 }
 
 export type ArmSummary = {
@@ -41,6 +36,8 @@ export type ArmSummary = {
   /** Trials that scored a success. */
   successes: number;
   success: number;
+  /** Mean recall over trials; a trial with no scores counts 0. */
+  recall: number;
   /** Trials whose answer cited nothing outside required ∪ acceptable. */
   strictPrecision: number;
   /** Trials with at least one quote that did not verify. */
@@ -57,18 +54,6 @@ export type ArmSummary = {
   totalCost: number;
 };
 
-const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
-
-/**
- * The value at index ⌊n/2⌋ of the sorted sample: the upper of the two middle
- * values for an even n, as COD-208's `quantile(xs, 0.5)` reported it.
- */
-export function median(xs: readonly number[]): number {
-  if (!xs.length) return NaN;
-  const sorted = [...xs].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)]!;
-}
-
 export function summarizeArm(trials: readonly QaTrialRecord[]): ArmSummary {
   const usage = trials.flatMap((t) => (t.usage.source === "unavailable" ? [] : [t.usage.value]));
   const costs = trials.map(trialCost).filter((c): c is number => c !== null);
@@ -77,10 +62,11 @@ export function summarizeArm(trials: readonly QaTrialRecord[]): ArmSummary {
     n: trials.length,
     successes,
     success: trials.length ? successes / trials.length : NaN,
+    recall: mean(trials.map((t) => t.scores?.recall ?? 0)),
     strictPrecision: mean(trials.map((t) => ((t.scores?.precision ?? 0) === 1 ? 1 : 0))),
     unverified: mean(trials.map((t) => ((t.notes.unverifiedQuotes ?? 0) > 0 ? 1 : 0))),
     failed: trials.filter((t) => t.failure !== null).length,
-    p50Ms: median(trials.map((t) => t.durationMs)),
+    p50Ms: percentile(trials.map((t) => t.durationMs), 0.5),
     meanMs: mean(trials.map((t) => t.durationMs)),
     input: mean(usage.map((u) => u.inputTokens)),
     cached: mean(usage.map((u) => u.cachedInputTokens ?? 0)),
@@ -318,16 +304,11 @@ export function sharedPrefixTokens(trials: readonly (readonly TraceRound[])[]): 
  * misses. Later rounds re-send what the first round sent, and stay cached.
  */
 export function coldTrialCost(rounds: readonly TraceRound[], prefixTokens: number): number {
-  const price = DEEPSEEK_V4_FLASH_PRICE;
   let cost = 0;
   for (const { round, usage } of rounds) {
     const cached = usage.cachedInputTokens ?? 0;
     const asMisses = round === 1 ? Math.max(0, cached - prefixTokens) : 0;
-    cost +=
-      ((usage.inputTokens - cached + asMisses) * price.cacheMiss +
-        (cached - asMisses) * price.cacheHit +
-        usage.outputTokens * price.output) /
-      1e6;
+    cost += costOf({ ...usage, cachedInputTokens: cached - asMisses }, PRICE);
   }
   return cost;
 }

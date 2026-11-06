@@ -2,7 +2,6 @@ import { readFile, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import type { GenerateOptions, GenerateResult } from "@/lib/wiki/generate-page";
 import {
   runBatch,
@@ -32,6 +31,7 @@ import { stampingGit } from "@/test/stamping-git";
 import { persistPlanningThroughput } from "./planning-throughput-service";
 import { readPlanningRunHistory } from "./planning-throughput-history";
 import { scratchDir } from "@/test/scratch-dir";
+import { createFakeAgent } from "@/test/agents";
 
 // Called through. A CrossLink reconciliation judges nothing against its prior,
 // so only the prior it hands Publication shows that it names the Page it read

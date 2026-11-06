@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentToolDefinition, AgentTraceEvent } from "../agent";
 import { createNativeAgent, type NativeAgentSpec } from "./native-agent";
 import { DEFAULT_RUNTIME_POLICY, resolveRuntimePolicy } from "./policy";
-import { answer, callTools, createScriptedModel, type ScriptedTurn } from "./scripted-model";
+import { answer, callTools, createScriptedModel, type ScriptedTurn } from "@/test/agents";
 
 const READ_FILE: AgentToolDefinition = {
   type: "function",

@@ -2,7 +2,6 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { buildAliasPrompt, resolveFrontierAliases, updateFrontierAfterScouts } from "./frontier-update";
 import {
   _frontierInternals,
@@ -18,6 +17,7 @@ const { aliasCandidatePairs, emptyHandoffFrontier, planFlowLane, seedImportFront
 import { handoffFrontierPath } from "./layout";
 import type { PlanningSlice } from "./planning-slices";
 import type { ScoutResult } from "./scout-run";
+import { createFakeAgent } from "@/test/agents";
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
 

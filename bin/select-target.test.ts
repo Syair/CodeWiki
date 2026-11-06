@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   selectExplicitTarget,
   TargetSelectionError,
-} from "../bin/select-target.mjs";
+} from "./select-target.mjs";
 
 const input = {
   url: "http://localhost:3000",

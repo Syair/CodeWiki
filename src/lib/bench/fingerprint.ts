@@ -16,7 +16,13 @@
 
 import { createHash } from "node:crypto";
 
+import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
+import { EVIDENCE_PACK_VERSION, resolveEvidenceConfig } from "@/lib/evidence/pack";
+import { DEFAULT_RETRIEVAL_STRATEGY, STRATEGY_IDENTITY } from "@/lib/evidence/retrieval";
+import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
+
 import type {
+  BenchEvidenceTreatment,
   BenchFingerprint,
   BenchManifest,
   BenchTreatment,
@@ -68,12 +74,21 @@ export function digestValue(value: unknown): string {
   return createHash("sha256").update(json).digest("hex").slice(0, DIGEST_CHARS);
 }
 
+/** A qa case's annotation, which describes the question rather than changing it. */
+const ANNOTATION_FIELDS = ["kind", "difficulty", "reason"] as const;
+
 /**
  * The environment-side identity of a manifest: anchor sha, every case's gold,
- * and each diff case's sha pair, in one field.
+ * and each diff case's sha pair, in one field. A case's annotation is left
+ * out, so labelling a question's kind does not sever its result history.
  */
 export function digestManifest(manifest: BenchManifest): string {
-  return digestValue(manifest);
+  const cases = manifest.cases.map((c) => {
+    const copy: Record<string, unknown> = { ...c };
+    for (const field of ANNOTATION_FIELDS) delete copy[field];
+    return copy;
+  });
+  return digestValue({ ...manifest, cases });
 }
 
 /**
@@ -118,6 +133,19 @@ export function repositoryToolsTreatment(
     };
   }
   return { ok: true, treatment: { repositoryTools: tools } };
+}
+
+/** The EvidencePack configuration a qa pack is built under, as a treatment records it (COD-204). */
+export function evidenceTreatment(options: AskEvidenceOptions): BenchEvidenceTreatment {
+  const strategy = STRATEGY_IDENTITY[options.strategy ?? DEFAULT_RETRIEVAL_STRATEGY];
+  return {
+    version: EVIDENCE_PACK_VERSION,
+    workflows: ["qa"],
+    retrieval: strategy.name,
+    retrievalVersion: strategy.version,
+    candidateCap: options.candidateCap ?? DEFAULT_WIKI_CANDIDATE_CAP,
+    ...resolveEvidenceConfig(options.config),
+  };
 }
 
 /**

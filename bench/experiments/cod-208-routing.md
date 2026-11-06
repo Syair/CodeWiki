@@ -39,7 +39,7 @@ The quality floor was declared before the evaluation ran. Across all questions, 
 - the blessed case, `qa-agent-capacity-pool`;
 - 14 questions written for COD-208 against the Pages at the anchor.
 
-Two annotators answered each question from the code independently. An adjudicator chose the required and acceptable Pages. The per-case reasons are in `cod-208/qa-gold.json`.
+Two annotators answered each question from the code independently. An adjudicator chose the required and acceptable Pages. The per-case reasons are each case's `reason` in `cod-208/qa-manifest.yaml`.
 
 Each case's kind is a YAML comment, so the policy never reads it:
 
@@ -135,7 +135,7 @@ The classifier read four symbol questions as behavior + symbol, because they als
 
 The four locate questions retrieved their best Page at 0.755 to 0.959, with leads of 0.140 to 0.318. The thresholds sit just below that, so they were calibrated on the very questions evaluated below.
 
-The runs here predate the review fixes: the 0.72 confidence floor (it was 0.6), the lazy pack, the symbol-asking cue, the split fallback causes, and the routed attempt's one request per round and own deadline. Those runs record routing v1 (a 0.6 floor, no symbol-asking cue, an eagerly built pack); the current decision function is v2. Replaying the current policy over the study's packs (`node --experimental-strip-types scripts/analyze-routing.mjs … --pack-run bench-20261007-1040-18df`) gives every question the same decision, reasons and confidence as before: the four locate questions route, and no other question does. Traces from runs after the fixes carry no retrieval features for a question kept on kind, since no pack is built for it.
+The runs here predate the review fixes: the 0.72 confidence floor (it was 0.6), the lazy pack, the symbol-asking cue, the split fallback causes, and the routed attempt's one request per round and own deadline. Those runs record routing v1 (a 0.6 floor, no symbol-asking cue, an eagerly built pack); the current decision function is v2. Replaying the current policy over the study's packs (`pnpm bench:analyze-routing … --pack-run bench-20261007-1040-18df`) gives every question the same decision, reasons and confidence as before: the four locate questions route, and no other question does. Traces from runs after the fixes carry no retrieval features for a question kept on kind, since no pack is built for it.
 
 ### The bounded fallback
 

@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import {
   proposeSliceScout,
   runScouts,
@@ -22,6 +21,7 @@ import {
   MAX_SLICE_TARGETS,
   type PlanningSlice,
 } from "./planning-slices";
+import { createFakeAgent } from "@/test/agents";
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
 

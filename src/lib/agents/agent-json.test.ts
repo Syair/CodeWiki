@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "./agent-json";
 import { cancelledResult } from "./cancellation";
 import { TRANSIENT_RETRY_DELAY_MS } from "./failure";
+import { createFakeAgent } from "@/test/agents";
 
 /**
  * The shared agent→JSON→validate→retry loop (COD-46), tested in isolation

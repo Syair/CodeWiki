@@ -33,6 +33,7 @@
   },
   "files": [
     "bin",
+    "!bin/**/*.test.ts",
     "dist",
     "skills"
   ],
@@ -49,12 +50,14 @@
     "build:cli": "node scripts/build-cli.mjs",
     "build:dist": "next build && node scripts/prepare-standalone.mjs && node scripts/build-cli.mjs && node scripts/build-mcp.mjs",
     "mcp:dev": "node scripts/mcp-dev.mjs",
-    "categorize": "tsx scripts/categorize-wiki.ts",
+    "categorize": "node scripts/build-bench.mjs && node .bench/categorize-wiki.mjs",
     "bench": "node scripts/build-bench.mjs && node .bench/bench.mjs",
     "bench:seed": "node scripts/build-bench.mjs && node .bench/bench-seed.mjs",
     "bench:trace": "node scripts/build-bench.mjs && node .bench/bench-trace.mjs",
     "bench:retrieval": "node scripts/build-bench.mjs && node .bench/bench-retrieval.mjs",
     "bench:impact": "node scripts/build-bench.mjs && node .bench/bench-impact.mjs",
+    "bench:analyze-routing": "node scripts/build-bench.mjs && node .bench/analyze-routing.mjs",
+    "bench:analyze-ask-default": "node scripts/build-bench.mjs && node .bench/analyze-ask-default.mjs",
     "validate:wiki": "vitest run src/lib/wiki/format-health.test.ts -t \"repo's own committed corpus\"",
     "prepack": "node scripts/check-bin-eol.mjs && pnpm build:dist",
     "check:bin-eol": "node scripts/check-bin-eol.mjs",
