@@ -15,7 +15,7 @@
 // browser bundle for the sake of one lookup table.
 import type { Reference, Role } from "@/lib/wiki/page/schema";
 import { contentHash } from "@/lib/code/hash";
-// From `./symbol`, not `./treesitter`: the classifier is reached from the drift
+// From `code/symbol`, not `code/treesitter`: the classifier is reached from the drift
 // dashboard, a Client Component, and importing the loader here pulls the
 // `web-tree-sitter` WASM runtime — and its `fs/promises` — into the browser
 // bundle, which fails the production build.

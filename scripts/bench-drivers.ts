@@ -6,9 +6,10 @@
  * describe something other than what is scored, and nothing downstream would
  * ever say so.
  *
- * Everything here does IO — Agent invocations, worktrees, disk reads — which is
- * why it sits in `scripts/` rather than `src/lib/bench/`, where the pure and
- * testable half lives.
+ * Everything here drives the product's workflows end to end — Agent
+ * invocations, Page generation and refresh, disk writes — which is why it
+ * sits in `scripts/` rather than `src/lib/bench/`, which holds the harness's
+ * own parts (scoring, fingerprints, traces, and the anchor checkout).
  */
 
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
