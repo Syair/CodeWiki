@@ -22,6 +22,7 @@ import { mkdir, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
+import { OperationError } from "@/lib/outcome";
 import { userStateDir } from "@/lib/util/user-state";
 import {
   dropLegacyProjectFields,
@@ -83,7 +84,7 @@ async function readStateFile(): Promise<ProjectStateFile> {
 
 async function registered(path: string): Promise<Project & { canonicalPath: string }> {
   const project = await getProjectByPath(path);
-  if (!project?.canonicalPath) throw new Error(`Project not registered: ${path}`);
+  if (!project?.canonicalPath) throw new OperationError("not-found", `Project not registered: ${path}`);
   return project as Project & { canonicalPath: string };
 }
 

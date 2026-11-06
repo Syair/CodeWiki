@@ -28,6 +28,7 @@ import { realpathSync } from "node:fs";
 import { join, basename, isAbsolute, parse, resolve } from "node:path";
 import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/fs/atomic-file";
+import { OperationError } from "@/lib/outcome";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
 import { userStateDir } from "@/lib/util/user-state";
@@ -311,9 +312,9 @@ export async function addProject(input: {
   /** Optional wiki output override (ADR-0023). Blank ⇒ in-repo default. */
   outputPath?: string;
 }): Promise<Project> {
-  if (!input.path) throw new Error("path required");
+  if (!input.path) throw new OperationError("bad-request", "path required");
   if (!(await pathIsDirectory(input.path))) {
-    throw new Error(`path is not a directory: ${input.path}`);
+    throw new OperationError("bad-request", `path is not a directory: ${input.path}`);
   }
   // Normalize before anything keys on it, so the entry we write and every later
   // lookup agree on one spelling of this directory.
@@ -370,7 +371,7 @@ function normalizeOutputPath(
   const trimmed = raw.trim();
   if (trimmed === "") return undefined;
   if (!isAbsolute(trimmed)) {
-    throw new Error(`Output path must be absolute: ${trimmed}`);
+    throw new OperationError("bad-request", `Output path must be absolute: ${trimmed}`);
   }
   assertOwnableOutputPath(trimmed, projectPath);
   return trimmed;
@@ -390,15 +391,17 @@ function normalizeOutputPath(
 function assertOwnableOutputPath(outputPath: string, projectPath: string): void {
   const resolved = resolve(outputPath);
   if (parse(resolved).root === resolved) {
-    throw new Error(`Output path must not be a filesystem root: ${outputPath}`);
+    throw new OperationError("bad-request", `Output path must not be a filesystem root: ${outputPath}`);
   }
   if (containsPath(resolved, homedir())) {
-    throw new Error(
+    throw new OperationError(
+      "bad-request",
       `Output path must not be your home directory, or contain it: ${outputPath}`,
     );
   }
   if (containsPath(resolved, projectPath)) {
-    throw new Error(
+    throw new OperationError(
+      "bad-request",
       `Output path must not be the project root, or contain it: ${outputPath}. ` +
         `Pick a directory CodeWiki can own outright, e.g. ${join(projectPath, WIKI_DIR)}.`,
     );
@@ -488,7 +491,7 @@ function canonicalProjectPathSync(
  */
 function requireProject(reg: Registry, path: string): Project {
   const target = findProject(reg, path);
-  if (!target) throw new Error(`Project not registered: ${path}`);
+  if (!target) throw new OperationError("not-found", `Project not registered: ${path}`);
   return target;
 }
 
@@ -501,7 +504,8 @@ function assertOutputPath(reg: Registry, path: string, outputPath: string): void
   for (const p of reg.projects) {
     if (samePath(p.path, path)) continue;
     if (samePath(effectiveWikiDir(p), outputPath)) {
-      throw new Error(
+      throw new OperationError(
+        "conflict",
         `Output path collides with project "${p.name}" (${p.path}). ` +
           `Two projects cannot write the same wiki directory.`,
       );

@@ -101,6 +101,21 @@ describe("registry file handling", () => {
     expect((await registry.setOutputPath(projectDir, ok)).outputPath).toBe(ok);
   });
 
+  it("classifies each refusal as the caller's, so a transport can tell it from a fault", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+
+    await expect(registry.setOutputPath(projectDir, "relative/wiki")).rejects.toMatchObject({
+      outcome: "bad-request",
+    });
+    await expect(registry.setCurrentProject(join(workspace, "elsewhere"))).rejects.toMatchObject({
+      outcome: "not-found",
+    });
+    await expect(registry.addProject({ path: join(workspace, "missing") })).rejects.toMatchObject({
+      outcome: "bad-request",
+    });
+  });
+
   /**
    * A project's identity is a host filesystem path, and the same directory
    * reaches these functions spelled differently all the time — a trailing

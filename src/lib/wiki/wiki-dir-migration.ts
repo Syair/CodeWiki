@@ -11,6 +11,7 @@ import { cp, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { repointOutput, type Project, type Registry } from "@/lib/projects/registry";
+import { OperationError } from "@/lib/outcome";
 import { samePath } from "@/lib/util/path";
 import { PAGE_FILE_EXTENSION, ROUTING_MAP_FILE, wikiArtifactOf } from "./layout";
 import { withWikiWritesOrBusy } from "./write-lock";
@@ -99,10 +100,10 @@ async function moveDir(
     // Re-check here as well: an unrelated writer could populate the directory
     // between validation and this move, and migration must never clobber it.
     if (!(await pathIsDirectory(dest))) {
-      throw new Error(`Destination already exists: ${dest}.`);
+      throw new OperationError("conflict", `Destination already exists: ${dest}.`);
     }
     if (await dirHasContent(dest)) {
-      throw new Error(`Destination is not empty: ${dest}.`);
+      throw new OperationError("conflict", `Destination is not empty: ${dest}.`);
     }
     await fs.rm(dest, { recursive: true, force: true });
   }
@@ -198,17 +199,18 @@ export async function migrateOutput(
     holdDirs: async (dirs, work) => {
       const locked = await withWikiWritesOrBusy(dirs, work, { waitMs: options.lockWaitMs });
       if (!locked.ok) {
-        throw new Error("A wiki generation is in progress; try again when it finishes.");
+        throw new OperationError("busy", "A wiki generation is in progress; try again when it finishes.");
       }
       return locked.value;
     },
     relocate: async ({ from: src, to: dest }) => {
       if (samePath(src, dest)) return;
       if (!(await dirHasContent(src))) {
-        throw new Error(`Nothing to migrate: ${src} is empty.`);
+        throw new OperationError("conflict", `Nothing to migrate: ${src} is empty.`);
       }
       if (!(await looksLikeWiki(src))) {
-        throw new Error(
+        throw new OperationError(
+          "conflict",
           `Refusing to migrate ${src}: it does not hold a CodeWiki wiki ` +
             `(no ${ROUTING_MAP_FILE} and no ${PAGE_FILE_EXTENSION} pages, or files CodeWiki ` +
             `did not write). Migrate moves the whole directory, so point the ` +
@@ -218,10 +220,10 @@ export async function migrateOutput(
       // Preserve the historical allowance for an empty directory while
       // refusing files or directories that could contain user data.
       if ((await pathExists(dest)) && !(await pathIsDirectory(dest))) {
-        throw new Error(`Destination already exists: ${dest}.`);
+        throw new OperationError("conflict", `Destination already exists: ${dest}.`);
       }
       if (await dirHasContent(dest)) {
-        throw new Error(`Destination is not empty: ${dest}.`);
+        throw new OperationError("conflict", `Destination is not empty: ${dest}.`);
       }
       return moveDir(src, dest, fs);
     },
