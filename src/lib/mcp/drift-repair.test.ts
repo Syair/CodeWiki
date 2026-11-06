@@ -270,6 +270,31 @@ describe("codewiki-drift-nudge (nudge-only hook)", () => {
     }
   });
 
+  it("refuses a configured wiki dir that holds the source root, as the agent adapter does", async () => {
+    // The pairing rule the nudge's own copy had lost: a wiki dir that is the
+    // source root (or contains it) is no wiki CodeWiki can own.
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
+    await writeFile(
+      join(cwd, "index.json"),
+      JSON.stringify({
+        version: 3,
+        pages: [{ id: "X", slug: "a", path: "a.mdx", title: "Inside the source", references: ["src/auth.ts"] }],
+      }),
+      "utf8",
+    );
+    execSync("git init -q", { cwd });
+    execSync("git add -A", { cwd });
+    execSync('git -c user.email=t@t -c user.name=t commit -q -m init', { cwd });
+    await writeFile(join(cwd, "src", "auth.ts"), "export const a = 2;\n", "utf8");
+
+    const result = runNudge({ ...process.env, CODEWIKI_TARGET: cwd, CODEWIKI_WIKI_DIR: cwd });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("codewiki: invalid target configuration");
+    expect(result.stderr).toContain(`is CODEWIKI_TARGET ${cwd} or contains it`);
+  });
+
   it("diagnoses a missing configured wiki without blocking the hook", () => {
     const missing = join(cwd, "missing-wiki");
     const result = runNudge({
