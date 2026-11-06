@@ -2,9 +2,9 @@
  * The Page file codec: where a Page's frontmatter block sits in its bytes, and
  * the round-trip between those bytes and a frontmatter object plus body. Every
  * reader and writer of a Page goes through it, the drift engine included, so
- * no module locates the `---` fences by hand. The reader's sidebar salvager
- * (`parseFrontmatterScalars` in read.ts) only reads top-level scalars; this
- * module round-trips the complete block via the `yaml` package.
+ * no module locates the `---` fences by hand. It round-trips the complete
+ * block via the `yaml` package, and holds the one lenient scalar reader
+ * ({@link readFrontmatterScalar}) for bytes that package rejects.
  */
 
 import { parse, stringify } from "yaml";
@@ -44,6 +44,48 @@ export function frontmatterBounds(source: string): FrontmatterBounds | null {
 export function frontmatterBlock(source: string): string | null {
   const bounds = frontmatterBounds(source);
   return bounds ? source.slice(bounds.yamlStart, bounds.yamlEnd) : null;
+}
+
+/**
+ * One scalar as a frontmatter line spells it, read the way YAML reads it, for
+ * the lenient readers that salvage what a block still names when the YAML
+ * parser rejects it. `text` starts where the value would: a quoted string
+ * gives its content; a plain scalar runs to the end of the line, or to a ` #`
+ * that opens a comment, and inside a flow collection (`{…, key: x}`) to the
+ * next `,`, `}` or `]` too. A `#` where the value would start is a comment,
+ * so the line holds no value (""). `end` is where the value stopped in `text`.
+ */
+export function readFrontmatterScalar(
+  text: string,
+  opts: { flow?: boolean } = {},
+): { value: string; end: number } {
+  const lead = /^[ \t]*/.exec(text)![0].length;
+  const rest = text.slice(lead);
+  const quoted = /^"((?:[^"\\]|\\.)*)"|^'((?:[^']|'')*)'/.exec(rest);
+  if (quoted) return { value: quoted[1] ?? quoted[2], end: lead + quoted[0].length };
+  if (rest.startsWith("#")) return { value: "", end: lead };
+  const stop = (opts.flow ? /[ \t]#|[,}\]]|$/ : /[ \t]#|$/).exec(rest)!;
+  return { value: rest.slice(0, stop.index).trimEnd(), end: lead + stop.index };
+}
+
+/**
+ * Pull the top-level scalars out of a frontmatter block as a flat key→string
+ * map, line by line ({@link readFrontmatterScalar}), so the keys a reader
+ * lists by (`title`, `type`, `id`, …) survive YAML that no longer parses.
+ * Not a YAML parser: nested values are skipped and a key with no scalar value
+ * is absent.
+ */
+export function parseFrontmatterScalars(source: string): Record<string, string> {
+  const block = frontmatterBlock(source);
+  if (block === null) return {};
+  const out: Record<string, string> = {};
+  for (const line of block.split(/\r?\n/)) {
+    const m = /^([A-Za-z_][A-Za-z0-9_]*):(.*)$/.exec(line);
+    if (!m) continue;
+    const { value } = readFrontmatterScalar(m[2]);
+    if (value !== "") out[m[1]] = value;
+  }
+  return out;
 }
 
 /**

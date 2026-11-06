@@ -901,8 +901,8 @@ describe("preWriteEvidenceValues", () => {
       "---",
       "",
     ].join("\n");
-    // The first token of the list is kept, a malformed value placement allows.
-    expect(preWriteEvidenceValues(odd)).toEqual(["[a", m3]);
+    // The line's text is kept, a malformed value placement allows.
+    expect(preWriteEvidenceValues(odd)).toEqual(["[a, b]", m3]);
   });
 
   it("salvages a stamp followed by a comment as the stamp, never the whole line", () => {

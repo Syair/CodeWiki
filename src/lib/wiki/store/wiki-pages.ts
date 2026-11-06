@@ -30,7 +30,7 @@
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { splitPage } from "@/lib/wiki/page/frontmatter";
+import { parseFrontmatterScalars, splitPage } from "@/lib/wiki/page/frontmatter";
 import { mapBounded } from "@/lib/util/async";
 import { LruMap, VersionedCache } from "@/lib/util/memo";
 import { pagePath } from "./layout";
@@ -45,7 +45,6 @@ import {
 import type { Frontmatter } from "@/lib/wiki/page/schema";
 import {
   listSlugs,
-  parseFrontmatterScalars,
   readPage,
   type PageSummary,
 } from "./read";

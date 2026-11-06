@@ -35,7 +35,7 @@
 
 import { join } from "node:path";
 import { pageEvidenceValues } from "@/lib/drift/baseline";
-import { frontmatterBlock, splitPageRaw } from "@/lib/wiki/page/frontmatter";
+import { frontmatterBlock, readFrontmatterScalar, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { mainCheckoutOf, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
 import { mayConfirmMissingEvidence, type CallerAuthority } from "./caller-authority";
@@ -113,25 +113,19 @@ function parsedValues(data: Record<string, unknown>): string[] | null {
   });
 }
 
-/**
- * One scalar as a line spells it: a quoted string, or the first token of a
- * plain one. Ending a plain scalar at whitespace leaves a trailing
- * ` # comment` off the value, and a `#` where a value would start opens a
- * comment, not a value. Taking the rest of the line instead would turn
- * `<sha> # stamped by CI` into one value no placement reads as a sha, so the
- * sha it holds would never be judged. A stamp has no spaces: its first token
- * is all of it.
- */
-const SCALAR = String.raw`("[^"]*"|'[^']*'|[^\s#,}\]][^\s,}\]]*)`;
-const TOP_LEVEL_STAMP = new RegExp(
-  String.raw`^(generated_at_sha|verified_at_sha)[ \t]*:[ \t]*${SCALAR}?`,
-);
+/** A top-level stamp key, its value read after the colon. */
+const TOP_LEVEL_STAMP = /^(generated_at_sha|verified_at_sha)[ \t]*:/;
 /** Block (`located_at: x`, `- located_at: x`) and flow (`{…, located_at: x}`) spellings alike. */
-const LOCATED_AT = new RegExp(String.raw`(?:^|[\s{,-])located_at[ \t]*:[ \t]*${SCALAR}`, "g");
+const LOCATED_AT = /(?:^|[\s{,-])located_at[ \t]*:/g;
 
-function unquote(token: string | undefined): string {
-  if (token === undefined) return "";
-  return /^(["']).*\1$/.test(token) ? token.slice(1, -1) : token;
+/** Whether `prefix` leaves a flow collection (`{…` or `[…`) open. */
+function insideFlow(prefix: string): boolean {
+  let depth = 0;
+  for (const char of prefix) {
+    if (char === "{" || char === "[") depth++;
+    else if ((char === "}" || char === "]") && depth > 0) depth--;
+  }
+  return depth > 0;
 }
 
 /**
@@ -139,7 +133,9 @@ function unquote(token: string | undefined): string {
  * fallback for YAML the parser rejects, or read into something other than a
  * string, as in-place regeneration salvages identity from the same bytes.
  * Format repair exists for exactly those Pages, and every value the block
- * still names stays in the set.
+ * still names stays in the set. Each value is read as YAML reads it
+ * ({@link readFrontmatterScalar}): a trailing ` # comment` is no part of a
+ * stamp, so `<sha> # stamped by CI` still yields the sha to judge.
  */
 function salvagedValues(block: string): string[] {
   let generated: string | null = null;
@@ -148,13 +144,14 @@ function salvagedValues(block: string): string[] {
   for (const line of block.split(/\r?\n/)) {
     const top = TOP_LEVEL_STAMP.exec(line);
     if (top) {
-      const value = unquote(top[2]) || null;
+      const value = readFrontmatterScalar(line.slice(top[0].length)).value || null;
       if (top[1] === "generated_at_sha") generated = value;
       else verified = value;
       continue;
     }
     for (const match of line.matchAll(LOCATED_AT)) {
-      const value = unquote(match[1]);
+      const end = match.index + match[0].length;
+      const { value } = readFrontmatterScalar(line.slice(end), { flow: insideFlow(line.slice(0, end)) });
       if (value) references.push({ located_at: value });
     }
   }
