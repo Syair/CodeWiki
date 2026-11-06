@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, FileWarning, Loader2, ShieldCheck, Wrench } from "lucide-react";
-import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
+import { GEN_PHASE_LABEL } from "./vocab";
 import { isRunInFlight } from "@/lib/wiki/run-model";
 import {
   confirmationFor,
@@ -153,7 +153,7 @@ export function MalformedPageView({
                   <Wrench className="size-3" />
                 )}
                 {running
-                  ? GEN_PHASE_LABELS[progress.phase] ?? "Reformatting…"
+                  ? GEN_PHASE_LABEL[progress.phase] ?? "Reformatting…"
                   : "Reformat this page"}
               </button>
             ) : (
@@ -171,7 +171,7 @@ export function MalformedPageView({
                   <ShieldCheck className="size-3" />
                 )}
                 {running
-                  ? GEN_PHASE_LABELS[progress.phase] ?? "Reformatting…"
+                  ? GEN_PHASE_LABEL[progress.phase] ?? "Reformatting…"
                   : confirmMissingEvidenceLabel(trunk, pending.values.length)}
               </button>
             )}

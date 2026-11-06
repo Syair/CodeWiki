@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, RefreshCw } from "lucide-react";
 import { PAGE_TYPES, type PageType } from "@/lib/wiki/schema";
-import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
+import { GEN_PHASE_LABEL, PAGE_TYPE_LABEL } from "./vocab";
 import { useAgents, type Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
@@ -77,7 +77,7 @@ export function GenerateModal({
             (availableAgents.length === 0
               ? "No coding agents detected on PATH."
               : `Will run ${availableAgents.find((a) => a.id === agentId)?.name ?? agentId} in the current project's working directory.`)}
-          {showingProgress && GEN_PHASE_LABELS[progress.phase]}
+          {showingProgress && GEN_PHASE_LABEL[progress.phase]}
           {showingDone &&
             `Generated in ${progress.result?.attempts ?? 1} attempt${(progress.result?.attempts ?? 1) === 1 ? "" : "s"}.`}
           {showingError && "Generation failed."}
@@ -264,7 +264,7 @@ function FormView({
           <option value="">Auto (agent decides)</option>
           {PAGE_TYPES.map((t) => (
             <option key={t} value={t}>
-              {t[0].toUpperCase() + t.slice(1)}
+              {PAGE_TYPE_LABEL[t]}
             </option>
           ))}
         </select>

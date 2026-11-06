@@ -8,11 +8,14 @@
  *
  * Severity *ordering* is domain, not presentation: import
  * `REF_STATUS_SEVERITY` from `@/lib/drift` for sorting. The knowledge graph's
- * WebGL palette (`graph/graph-theme.ts`) stays separate — sigma needs hex
- * colors, not Tailwind classes — but shares PAGE_TYPE_LABEL from here.
+ * WebGL fills take each page type's hue as hex (sigma cannot read Tailwind
+ * classes), so {@link PAGE_TYPE_STYLE} carries that too.
  */
 
-import type { RefStatus } from "@/lib/drift/check";
+import { REF_STATUS_SEVERITY, type RefStatus } from "@/lib/drift/classify";
+import type { CoverageTier } from "@/lib/wiki/coverage";
+import type { RepairAction } from "@/lib/wiki/freshness-verdict";
+import type { GenPhase, GenUiPhase } from "@/lib/wiki/gen-events";
 import type { LagUnknownCause } from "@/lib/wiki/lag";
 import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/placement-summary";
 import type { PageType, Reference } from "@/lib/wiki/schema";
@@ -36,6 +39,11 @@ export const STATE_DOT: Record<RefStatus, string> = {
   broken: "bg-rose-500",
   unknown: "bg-muted-foreground/40",
 };
+
+/** Every drift state, loudest first: the order chips and summaries list them in. */
+export const REF_STATUS_LOUDEST_FIRST: readonly RefStatus[] = (
+  Object.keys(REF_STATUS_SEVERITY) as RefStatus[]
+).sort((a, b) => REF_STATUS_SEVERITY[b] - REF_STATUS_SEVERITY[a]);
 
 /** Freshness badge (pill) per drift state. */
 export const STATE_BADGE: Record<RefStatus, string> = {
@@ -167,16 +175,144 @@ export const PAGE_TYPE_LABEL: Record<PageType, string> = {
   glossary: "Glossary",
 };
 
+/** One page type's hue in every shape a surface draws it. */
+export type PageTypeStyle = {
+  /** The sidebar's 3px left-rail tick. */
+  tick: string;
+  /** A small dot, as Plan review groups its proposals. */
+  dot: string;
+  /** The hue as text, for a group heading. */
+  text: string;
+  /** The type as a badge. */
+  badge: string;
+  /** The same hue as hex, for the knowledge graph's WebGL fills (ADR-0017). */
+  hex: string;
+};
+
 /**
- * Left-rail accent per page type — the sidebar tags each page with a 3px tick
- * in its type's color so the eye can group by kind without reading titles
- * (the forest no longer groups by type — ADR-0013). Deliberately clear of the
- * freshness palette (emerald/amber/rose/fuchsia) so a type tick is never
- * misread as a drift dot.
+ * Each page type's colour, wherever it is drawn: the sidebar tick that lets
+ * the eye group by kind without reading titles (the forest no longer groups
+ * by type, ADR-0013), Plan review's groups and badge, and the knowledge
+ * graph's node fill. Deliberately clear of the freshness palette
+ * (emerald/amber/rose/fuchsia), so a type colour is never misread as a drift
+ * state, and the graph's drift rings stay distinct from its fills.
  */
-export const TYPE_ACCENT: Record<PageType, string> = {
-  overview: "bg-violet-500 dark:bg-violet-400",
-  flow: "bg-sky-500 dark:bg-sky-400",
-  module: "bg-cyan-500 dark:bg-cyan-400",
-  glossary: "bg-slate-400 dark:bg-slate-500",
+export const PAGE_TYPE_STYLE: Record<PageType, PageTypeStyle> = {
+  overview: {
+    tick: "bg-violet-500 dark:bg-violet-400",
+    dot: "bg-violet-500",
+    text: "text-violet-700 dark:text-violet-300",
+    badge:
+      "bg-violet-50 text-violet-900 ring-1 ring-violet-200 dark:bg-violet-950 dark:text-violet-100 dark:ring-violet-800",
+    hex: "#8b5cf6",
+  },
+  flow: {
+    tick: "bg-sky-500 dark:bg-sky-400",
+    dot: "bg-sky-500",
+    text: "text-sky-700 dark:text-sky-300",
+    badge:
+      "bg-sky-50 text-sky-900 ring-1 ring-sky-200 dark:bg-sky-950 dark:text-sky-100 dark:ring-sky-800",
+    hex: "#0ea5e9",
+  },
+  module: {
+    tick: "bg-cyan-500 dark:bg-cyan-400",
+    dot: "bg-cyan-500",
+    text: "text-cyan-700 dark:text-cyan-300",
+    badge:
+      "bg-cyan-50 text-cyan-900 ring-1 ring-cyan-200 dark:bg-cyan-950 dark:text-cyan-100 dark:ring-cyan-800",
+    hex: "#06b6d4",
+  },
+  glossary: {
+    tick: "bg-slate-400 dark:bg-slate-500",
+    dot: "bg-slate-400",
+    text: "text-slate-700 dark:text-slate-300",
+    badge:
+      "bg-slate-100 text-slate-800 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700",
+    hex: "#94a3b8",
+  },
+};
+
+/** One Coverage tier (ADR-0029's Documented / Mapped / Unmapped) in every shape it is drawn. */
+export type TierStyle = {
+  label: string;
+  /** Solid tier colour as a background (legend dots, stat swatches). */
+  dotBg: string;
+  /** The same colour as an SVG fill / stroke. */
+  fill: string;
+  stroke: string;
+  /** Faint tier wash behind an aggregate node, and the bar's empty track. */
+  soft: string;
+  /** Tier colour as text, for a percentage beside a count. */
+  text: string;
+  /** Tier as a pill. */
+  chip: string;
+};
+
+/**
+ * The Coverage tiers as the Coverage dashboard and the Coverage Map draw
+ * them. Tailwind classes, not hex: the map is SVG and DOM, so it can read
+ * the theme, unlike the knowledge graph's WebGL fills.
+ */
+export const TIER_STYLE: Record<CoverageTier, TierStyle> = {
+  documented: {
+    label: "Documented",
+    dotBg: "bg-emerald-500",
+    fill: "fill-emerald-500",
+    stroke: "stroke-emerald-500",
+    soft: "fill-emerald-100 dark:fill-emerald-950",
+    text: "text-emerald-700 dark:text-emerald-300",
+    chip: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
+  },
+  mapped: {
+    label: "Mapped",
+    dotBg: "bg-amber-500",
+    fill: "fill-amber-500",
+    stroke: "stroke-amber-500",
+    soft: "fill-amber-100 dark:fill-amber-950",
+    text: "text-amber-700 dark:text-amber-300",
+    chip: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
+  },
+  unmapped: {
+    label: "Unmapped",
+    dotBg: "bg-rose-500",
+    fill: "fill-rose-500",
+    stroke: "stroke-rose-500",
+    soft: "fill-rose-100 dark:fill-rose-950",
+    text: "text-rose-700 dark:text-rose-300",
+    chip: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100",
+  },
+};
+
+/** Legend, filter, and stat order — worst-covered last, as the totals read. */
+export const TIER_ORDER: readonly CoverageTier[] = ["documented", "mapped", "unmapped"];
+
+/** Each repair action's name as a button or a title verb ("Regenerate “Auth”"). */
+export const REPAIR_ACTION_LABEL: Record<RepairAction, string> = {
+  refresh: "Refresh",
+  regenerate: "Regenerate",
+  revalidate: "Revalidate",
+  investigate: "Investigate",
+};
+
+/** The one phase vocabulary every generation dialog shows. */
+export const GEN_PHASE_LABEL: Record<GenUiPhase, string> = {
+  idle: "Idle",
+  spawning: "Spawning agent…",
+  "agent-running": "Agent is reading the codebase…",
+  "agent-exited": "Agent finished, parsing output…",
+  extracting: "Extracting MDX…",
+  validating: "Validating components & frontmatter…",
+  writing: "Writing page to disk…",
+  done: "Done",
+  error: "Error",
+};
+
+/** The same phases compactly, for a one-line status on a floating surface. */
+export const GEN_PHASE_SHORT_LABEL: Record<GenPhase, string> = {
+  spawning: "Spawning agent…",
+  "agent-running": "Reading the codebase…",
+  "agent-exited": "Parsing output…",
+  extracting: "Extracting MDX…",
+  validating: "Validating…",
+  writing: "Writing page…",
 };

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Terminal } from "lucide-react";
-import { GEN_PHASE_LABELS, type GenProgress } from "@/lib/wiki/gen-events";
+import type { GenProgress } from "@/lib/wiki/gen-events";
+import { GEN_PHASE_LABEL } from "./vocab";
 import { AgentModelBadge } from "./agent-model-control";
 
 /**
@@ -60,7 +61,7 @@ export function GenerationProgress({
                   : "font-medium"
             }
           >
-            {GEN_PHASE_LABELS[progress.phase]}
+            {GEN_PHASE_LABEL[progress.phase]}
             {progress.attempts > 1 && (
               <span className="ml-2 text-xs text-muted-foreground">
                 (attempt {progress.attempts})

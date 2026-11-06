@@ -4,21 +4,7 @@ import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { PageType } from "@/lib/wiki/schema";
 import type { DraftPage } from "./types";
 import { PAGE_TYPE_ORDER } from "./types";
-import { PAGE_TYPE_LABEL } from "../vocab";
-
-const GROUP_DOT: Record<PageType, string> = {
-  flow: "bg-indigo-500",
-  overview: "bg-emerald-500",
-  module: "bg-slate-500",
-  glossary: "bg-amber-500",
-};
-
-const GROUP_ACCENT: Record<PageType, string> = {
-  flow: "text-indigo-700 dark:text-indigo-300",
-  overview: "text-emerald-700 dark:text-emerald-300",
-  module: "text-slate-700 dark:text-slate-300",
-  glossary: "text-amber-700 dark:text-amber-300",
-};
+import { PAGE_TYPE_LABEL, PAGE_TYPE_STYLE } from "../vocab";
 
 type Props = {
   grouped: ReadonlyMap<PageType, DraftPage[]>;
@@ -66,9 +52,9 @@ export function ReviewTree({
               ) : (
                 <ChevronDown className="size-3 text-muted-foreground" />
               )}
-              <span className={`size-1.5 rounded-full ${GROUP_DOT[type]}`} />
+              <span className={`size-1.5 rounded-full ${PAGE_TYPE_STYLE[type].dot}`} />
               <h2
-                className={`text-[10px] font-semibold uppercase tracking-wider ${GROUP_ACCENT[type]}`}
+                className={`text-[10px] font-semibold uppercase tracking-wider ${PAGE_TYPE_STYLE[type].text}`}
               >
                 {PAGE_TYPE_LABEL[type]}
               </h2>

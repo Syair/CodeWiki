@@ -13,7 +13,8 @@ import Link from "next/link";
 import { ExternalLink, FileCode2, RefreshCw, Sparkles, X } from "lucide-react";
 import type { CoverageMapNode, CoverageMapTier } from "@/lib/wiki/coverage-map";
 import { pct } from "@/lib/format";
-import { TIER, tierOf } from "./coverage-map-theme";
+import { tierOf } from "./coverage-map-theme";
+import { TIER_STYLE as TIER } from "../vocab";
 
 export function Stat({
   tier,

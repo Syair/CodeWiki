@@ -9,6 +9,7 @@ import type { RelatedHit } from "@/lib/wiki/find-related";
 import { findRelated as findRelatedPages } from "@/lib/wiki/search-client";
 import { fetchAgents, readAgentSelection } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
+import { GEN_PHASE_SHORT_LABEL } from "./vocab";
 import { useGeneration } from "./use-generation";
 
 /**
@@ -27,17 +28,6 @@ import { useGeneration } from "./use-generation";
 /** What /api/find-related returns — the lib type is the contract. */
 type Related = RelatedHit;
 
-/** Compact labels for the toolbar's one-line status (vs the modals' fuller
- * GEN_PHASE_LABELS — this surface is a floating sliver, not a dialog). */
-const PHASE_LABEL: Record<GenPhase, string> = {
-  spawning: "Spawning agent…",
-  "agent-running": "Reading the codebase…",
-  "agent-exited": "Parsing output…",
-  extracting: "Extracting MDX…",
-  validating: "Validating…",
-  writing: "Writing page…",
-};
-
 /**
  * How long a `selectionchange` storm has to settle before the panel moves.
  * One frame is enough to coalesce a held Shift-Arrow without feeling laggy.
@@ -45,7 +35,10 @@ const PHASE_LABEL: Record<GenPhase, string> = {
 const SELECTION_SETTLE_MS = 120;
 
 function phaseLabel(phase: GenUiPhase): string {
-  return Object.hasOwn(PHASE_LABEL, phase) ? PHASE_LABEL[phase as GenPhase] : "";
+  // Compact: this surface is a floating sliver, not a dialog.
+  return Object.hasOwn(GEN_PHASE_SHORT_LABEL, phase)
+    ? GEN_PHASE_SHORT_LABEL[phase as GenPhase]
+    : "";
 }
 
 type Mode =

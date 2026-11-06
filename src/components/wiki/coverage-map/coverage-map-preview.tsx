@@ -7,7 +7,7 @@
  * (history, back, breadcrumb), the in-level filters, and the zoom transition
  * that makes "open" read as descending rather than as a page swap. Drawing is
  * `coverage-map-canvas`, the flanking panels are `coverage-map-panels`, and the
- * tier palette is `coverage-map-theme`.
+ * tier palette is `TIER_STYLE` in `vocab.ts`.
  */
 
 import Link from "next/link";
@@ -26,7 +26,7 @@ import { readCoverageMapLevel } from "@/lib/wiki/coverage-map-client";
 import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wiki/coverage-map";
 import { MapCanvas } from "./coverage-map-canvas";
 import { FileInspector, Stat } from "./coverage-map-panels";
-import { TIER, TIER_ORDER } from "./coverage-map-theme";
+import { TIER_ORDER, TIER_STYLE as TIER } from "../vocab";
 
 type TierFilter = CoverageMapTier | "all";
 type TransitionPhase = "idle" | "out" | "in";

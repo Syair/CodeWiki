@@ -14,23 +14,13 @@ import type { PageType } from "@/lib/wiki/schema";
 import type { DraftPage, OutlineStateSnapshot } from "./types";
 import type { PlanningEditAction } from "@/lib/wiki/planning-client";
 import { formatReference, PAGE_TYPE_ORDER } from "./types";
-import { PAGE_TYPE_LABEL } from "../vocab";
+import { PAGE_TYPE_LABEL, PAGE_TYPE_STYLE } from "../vocab";
 import { SurveyView } from "./SurveyView";
 import { EditTrigger } from "./edit-trigger";
 import type {
   ReviewAction,
   ReviewEditField,
 } from "./review-state";
-
-const TYPE_BADGE: Record<PageType, string> = {
-  flow: "bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-100 dark:ring-indigo-800",
-  overview:
-    "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-100 dark:ring-emerald-800",
-  module:
-    "bg-slate-100 text-slate-800 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700",
-  glossary:
-    "bg-amber-50 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-100 dark:ring-amber-800",
-};
 
 export type ReviewEditorActions = {
   dispatch: Dispatch<ReviewAction>;
@@ -87,7 +77,7 @@ export function ReviewPageEditor({
               <div className="mx-auto max-w-2xl">
                 <div className="flex items-center gap-3">
                   <span
-                    className={`${TYPE_BADGE[selected.type]} rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider`}
+                    className={`${PAGE_TYPE_STYLE[selected.type]?.badge ?? ""} rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider`}
                   >
                     {PAGE_TYPE_LABEL[selected.type]}
                   </span>

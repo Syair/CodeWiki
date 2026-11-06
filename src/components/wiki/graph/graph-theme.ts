@@ -6,19 +6,16 @@
  */
 
 import type { PageType } from "@/lib/wiki/schema";
+import { PAGE_TYPE_STYLE } from "../vocab";
 import type { RefStatus } from "@/lib/drift/check";
 
 /**
- * Node fill per page type. Chosen to stay legible on both the light and dark
- * reader backgrounds (WebGL fills can't pull from CSS theme tokens, so these
- * are explicit — see ADR-0017's accepted cost).
+ * Node fill per page type: each type's one hue (`PAGE_TYPE_STYLE`), as hex,
+ * since WebGL fills can't pull from CSS theme tokens (ADR-0017's accepted cost).
  */
-export const TYPE_COLOR: Record<PageType, string> = {
-  overview: "#10b981", // emerald
-  flow: "#6366f1", // indigo — the priority page type
-  module: "#f59e0b", // amber
-  glossary: "#ec4899", // pink
-};
+export const TYPE_COLOR = Object.fromEntries(
+  Object.entries(PAGE_TYPE_STYLE).map(([type, style]) => [type, style.hex]),
+) as Record<PageType, string>;
 
 /** Legend/filter order — Overview and Flow first, mirroring the sidebar. */
 export const TYPE_ORDER: PageType[] = ["overview", "flow", "module", "glossary"];

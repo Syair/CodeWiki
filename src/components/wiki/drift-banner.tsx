@@ -27,6 +27,7 @@ import {
   HUMAN_ONLY_AFTER_FETCH,
   REMEDY_NAME,
   REMEDY_STEP,
+  REPAIR_ACTION_LABEL,
   STATE_DOT,
   refLabel,
 } from "./vocab";
@@ -50,9 +51,9 @@ const RECOMMENDED_BUTTON: Record<
   Exclude<RepairAction, "investigate">,
   { label: string; icon: typeof RefreshCw }
 > = {
-  refresh: { label: "Refresh", icon: RefreshCw },
-  regenerate: { label: "Regenerate…", icon: RotateCcw },
-  revalidate: { label: "Revalidate…", icon: FileCheck2 },
+  refresh: { label: REPAIR_ACTION_LABEL.refresh, icon: RefreshCw },
+  regenerate: { label: `${REPAIR_ACTION_LABEL.regenerate}…`, icon: RotateCcw },
+  revalidate: { label: `${REPAIR_ACTION_LABEL.revalidate}…`, icon: FileCheck2 },
 };
 
 /**

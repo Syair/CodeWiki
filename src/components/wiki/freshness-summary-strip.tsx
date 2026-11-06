@@ -1,4 +1,3 @@
-import type { RefStatus } from "@/lib/drift/classify";
 import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-verdict";
 import {
   describeTrackingComparison,
@@ -8,10 +7,10 @@ import {
 } from "@/lib/wiki/freshness-summary";
 import { formatLag, formatSpan, type LagUnknownCause } from "@/lib/wiki/lag";
 import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
-import { LAG_UNKNOWN_CAUSE_NAME, REMEDY_NAME } from "./vocab";
+import { LAG_UNKNOWN_CAUSE_NAME, REF_STATUS_LOUDEST_FIRST, REMEDY_NAME } from "./vocab";
 
 /** Loudest first, matching the dashboard chips beneath the strip. */
-const DRIFT_ORDER: readonly RefStatus[] = ["broken", "stale", "unknown", "fresh"];
+const DRIFT_ORDER = REF_STATUS_LOUDEST_FIRST;
 
 const TERM = "text-[10px] font-semibold uppercase tracking-wider";
 const FIGURE = "font-medium tabular-nums text-foreground";

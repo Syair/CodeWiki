@@ -32,6 +32,7 @@ import {
   CHECKOUT_BEHIND_DOT,
   CHECKOUT_BEHIND_LABEL,
   MALFORMED_BADGE,
+  REF_STATUS_LOUDEST_FIRST,
   REMEDY_STEP,
   STATE_BADGE,
   STATE_DOT,
@@ -218,7 +219,7 @@ export function DriftDashboard({
               {malformed.length} malformed
             </span>
           )}
-          {(["broken", "stale", "unknown", "fresh"] as const).map((s) => (
+          {REF_STATUS_LOUDEST_FIRST.map((s) => (
             <span
               key={s}
               className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATE_BADGE[s]}`}

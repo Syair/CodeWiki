@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { planUrl } from "@/lib/wiki/page-url";
 import { pct } from "@/lib/format";
+import { TIER_STYLE } from "./vocab";
 import { Gauge, Map, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import type {
   AreaCoverage,
@@ -11,19 +12,6 @@ import type {
 
 /** Gap rows shown before the rest collapse behind a <details> fold. */
 const GAPS_ABOVE_FOLD = 30;
-
-const TIER_LABEL: Record<CoverageTier, string> = {
-  documented: "Documented",
-  mapped: "Mapped",
-  unmapped: "Unmapped",
-};
-
-const TIER_CHIP: Record<CoverageTier, string> = {
-  documented:
-    "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
-  mapped: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
-  unmapped: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100",
-};
 
 function TierStat({
   tier,
@@ -40,9 +28,9 @@ function TierStat({
     <div className="rounded-lg border border-border p-4" title={hint}>
       <div className="flex items-center gap-2">
         <span
-          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_CHIP[tier]}`}
+          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_STYLE[tier].chip}`}
         >
-          {TIER_LABEL[tier]}
+          {TIER_STYLE[tier].label}
         </span>
       </div>
       <p className="mt-2 text-2xl font-semibold tabular-nums">{count}</p>
@@ -97,9 +85,9 @@ function GapRow({ gap }: { gap: CoverageGap }) {
       </span>
       <span className="min-w-0 flex-1 truncate font-mono text-xs">{gap.path}</span>
       <span
-        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_CHIP[gap.tier]}`}
+        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_STYLE[gap.tier].chip}`}
       >
-        {TIER_LABEL[gap.tier]}
+        {TIER_STYLE[gap.tier].label}
       </span>
       {gap.area ? (
         <Link

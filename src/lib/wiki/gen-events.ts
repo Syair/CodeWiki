@@ -139,19 +139,6 @@ export type GenOutcome =
 /** The run phases plus the UI's resting states. */
 export type GenUiPhase = "idle" | GenPhase | "done" | "error";
 
-/** The one phase vocabulary every generation surface shows. */
-export const GEN_PHASE_LABELS: Record<GenUiPhase, string> = {
-  idle: "Idle",
-  spawning: "Spawning agent…",
-  "agent-running": "Agent is reading the codebase…",
-  "agent-exited": "Agent finished, parsing output…",
-  extracting: "Extracting MDX…",
-  validating: "Validating components & frontmatter…",
-  writing: "Writing page to disk…",
-  done: "Done",
-  error: "Error",
-};
-
 export type GenResultSummary = {
   slug: string;
   url: string;

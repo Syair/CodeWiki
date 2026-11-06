@@ -11,7 +11,8 @@ import {
   RotateCcw,
   ShieldCheck,
 } from "lucide-react";
-import { GEN_PHASE_LABELS, type GenProgress } from "@/lib/wiki/gen-events";
+import type { GenProgress } from "@/lib/wiki/gen-events";
+import { GEN_PHASE_LABEL } from "./vocab";
 import {
   runPageRefresh,
   runPageRevalidation,
@@ -32,16 +33,10 @@ import {
 } from "@/lib/wiki/checkout-refusal";
 import { refreshFailureMessage, revalidationFailureMessage } from "./refresh-failure";
 import { MissingEvidenceStep } from "./missing-evidence-step";
-import { confirmMissingEvidenceLabel } from "./vocab";
+import { confirmMissingEvidenceLabel, REPAIR_ACTION_LABEL } from "./vocab";
 
 /** The action this dialog puts first. */
 type PrimaryAction = Extract<RepairAction, "refresh" | "regenerate" | "revalidate">;
-
-const TITLE_VERB: Record<PrimaryAction, string> = {
-  refresh: "Refresh",
-  regenerate: "Regenerate",
-  revalidate: "Revalidate",
-};
 
 const PRIMARY_BUTTON =
   "flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50";
@@ -390,7 +385,7 @@ export function RegenerateModal({
       title={
         <>
           <h2 className="truncate text-sm font-semibold">
-            {primary ? TITLE_VERB[primary] : "Freshness of"} &ldquo;{title}&rdquo;
+            {primary ? REPAIR_ACTION_LABEL[primary] : "Freshness of"} &ldquo;{title}&rdquo;
           </h2>
           <p className="font-mono text-[10px] text-muted-foreground">
             {pageFileLabel(slug, wikiLocationBase)}
@@ -733,7 +728,7 @@ function footerStatusFor({
   }
   if (progress.phase === "error") return "Full Page rebuild failed.";
   if (progress.phase === "idle") return null;
-  return GEN_PHASE_LABELS[progress.phase];
+  return GEN_PHASE_LABEL[progress.phase];
 }
 
 /**

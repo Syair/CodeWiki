@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import {
-  GEN_PHASE_LABELS,
   INITIAL_GEN_PROGRESS,
   genErrorMessage,
   genEventRefusal,
@@ -128,13 +127,6 @@ describe("reduceGenEvent", () => {
       { kind: "phase", phase: "bogus" as never },
     ]);
     expect(p.phase).toBe("idle");
-  });
-
-  it("labels every ui phase", () => {
-    // A phase without a label renders as undefined in the modal footer.
-    for (const label of Object.values(GEN_PHASE_LABELS)) {
-      expect(label).toBeTruthy();
-    }
   });
 });
 
