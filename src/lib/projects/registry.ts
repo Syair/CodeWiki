@@ -36,6 +36,7 @@ import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
+import { WIKI_POLICY_FILE } from "@/lib/wiki/policy";
 import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
 import { withWikiWritesOrBusy } from "@/lib/wiki/write-lock";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
@@ -528,13 +529,14 @@ const PAGE_EXT = ".mdx";
 
 /**
  * Every top-level name CodeWiki mints inside a wiki dir: the routing map, the
- * `.mdx` pages, the dot-prefixed artifacts and runtime state (`.survey.md`,
+ * wiki policy (ADR-0040), the `.mdx` pages, the dot-prefixed artifacts and runtime state (`.survey.md`,
  * `.clusters.json`, `.locks/`, `.cache/` — all declared in `layout.ts`), and
  * `atomicReplace` staging siblings a kill may have orphaned.
  */
 function isWikiArtifact(name: string): boolean {
   return (
     name === ROUTING_MAP_FILE ||
+    name === WIKI_POLICY_FILE ||
     name.startsWith(".") ||
     name.endsWith(PAGE_EXT) ||
     name.endsWith(".tmp")

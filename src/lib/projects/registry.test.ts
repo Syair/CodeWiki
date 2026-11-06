@@ -151,6 +151,21 @@ describe("registry file handling", () => {
     await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("migrates a wiki holding its policy.json but no routing map yet", async () => {
+    // `policy.json` is a committed wiki artifact (ADR-0040), so a wiki whose
+    // routing map has not been rebuilt yet is still a wiki CodeWiki owns.
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "auth-flow.mdx"), "# Auth flow\n", "utf8");
+    await writeFile(join(wiki, "policy.json"), '{"trunk":"main"}', "utf8");
+
+    const dest = join(workspace, "wikis", "repo");
+    expect((await registry.migrateOutput(projectDir, dest)).outputPath).toBe(dest);
+    expect((await readdir(dest)).sort()).toEqual(["auth-flow.mdx", "policy.json"]);
+  });
+
   it("allows an existing empty destination without merging into it", async () => {
     const registry = await freshRegistry(projectDir);
     await registry.loadRegistry();
