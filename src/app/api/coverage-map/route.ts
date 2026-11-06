@@ -1,12 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { handle, jsonError } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
-import {
-  buildCoverageGraph,
-  createCoverageGraphSnapshot,
-  getCoverageGraphSnapshot,
-} from "@/lib/wiki/coverage/coverage";
-import { buildCoverageMapView } from "@/lib/wiki/coverage/coverage-map";
+import { coverageMapLevel } from "@/lib/wiki/coverage/coverage-map";
 
 export const dynamic = "force-dynamic";
 
@@ -25,18 +20,8 @@ export async function GET(request: NextRequest) {
     const snapshot = request.nextUrl.searchParams.get("snapshot")?.trim() || null;
     if (!nodeId || nodeId.length > 400) return jsonError("Missing or invalid map node", 400);
 
-    const target = await requireProjectTarget();
-    let graph = getCoverageGraphSnapshot(snapshot, target);
-    let snapshotToken = snapshot;
-    if (!graph) {
-      // Expired/missing handles recover by taking a fresh exact snapshot. The
-      // client receives the replacement token and can continue drilling without
-      // an error loop.
-      graph = await buildCoverageGraph(target);
-      snapshotToken = createCoverageGraphSnapshot(graph, target);
-    }
-    const view = buildCoverageMapView(graph, nodeId);
+    const view = await coverageMapLevel(await requireProjectTarget(), nodeId, snapshot);
     if (!view) return jsonError("Coverage map node not found", 404);
-    return NextResponse.json({ ...view, snapshotToken });
+    return NextResponse.json(view);
   }, "api/coverage-map");
 }

@@ -6,6 +6,9 @@
  * Area claims collect under "Outside Areas". Drilling never sends the whole
  * file graph to the client. An Area with a small file set opens directly to
  * files; a large Area inserts one view-only path community layer first.
+ *
+ * Every level is projected from one snapshotted graph ({@link coverageMapLevel}),
+ * so a drill-down never mixes two readings of the repository.
  */
 
 import type {
@@ -13,7 +16,13 @@ import type {
   CoverageTier,
   FileCoverage,
 } from "./coverage";
-import { loadBearingDegreeFor } from "./coverage";
+import {
+  buildCoverageGraph,
+  createCoverageGraphSnapshot,
+  getCoverageGraphSnapshot,
+  loadBearingDegreeFor,
+} from "./coverage";
+import type { WikiTarget } from "@/lib/wiki/store/target";
 import type { ImportEdge } from "@/lib/code/graph/imports";
 import { roleOf } from "@/lib/wiki/page/schema";
 import { planUrl } from "@/lib/wiki/page/page-url";
@@ -580,6 +589,38 @@ function communityView(ctx: MapContext, nodeId: string): CoverageMapView | null 
     files: community.files,
     nodes,
   });
+}
+
+/**
+ * One map level for `target`, carrying the snapshot token it was projected
+ * from: the overview for a null `node`, else the level that node opens (null
+ * when it names none). A missing or expired `snapshot` recovers by taking a
+ * fresh exact snapshot and answering with its token, so a client keeps
+ * drilling without an error loop.
+ */
+export async function coverageMapLevel(
+  target: WikiTarget,
+  node: null,
+  snapshot: string | null,
+): Promise<CoverageMapView>;
+export async function coverageMapLevel(
+  target: WikiTarget,
+  node: string,
+  snapshot: string | null,
+): Promise<CoverageMapView | null>;
+export async function coverageMapLevel(
+  target: WikiTarget,
+  node: string | null,
+  snapshot: string | null,
+): Promise<CoverageMapView | null> {
+  let graph = getCoverageGraphSnapshot(snapshot, target);
+  let snapshotToken = snapshot;
+  if (!graph || !snapshotToken) {
+    graph = await buildCoverageGraph(target);
+    snapshotToken = createCoverageGraphSnapshot(graph, target);
+  }
+  const view = node === null ? buildCoverageMapOverview(graph) : buildCoverageMapView(graph, node);
+  return view && { ...view, snapshotToken };
 }
 
 /** Build the next bounded map level for a clicked aggregate node. */
