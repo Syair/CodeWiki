@@ -81,3 +81,29 @@ export async function openPalette(page: Page): Promise<Locator> {
 export function urlEnding(href: string): RegExp {
   return new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 }
+
+/**
+ * Open the first Page, in forest order, that `qualifies`, and return its href.
+ *
+ * For a journey that needs a Page with some shape (a cross-link in its prose,
+ * an "On this page" rail) without naming one: the checked-in wiki is
+ * regenerated, so any title a spec hard-codes can be renamed or removed out
+ * from under it. `qualifies` runs once the Page's article has arrived.
+ * `limit` bounds how many cold renders the search may cost.
+ */
+export async function openFirstPageWhere(
+  page: Page,
+  qualifies: (article: Locator) => Promise<boolean>,
+  limit = 12,
+): Promise<string> {
+  await page.goto("/");
+  await expect(page.locator("#wiki-navigation")).toBeVisible();
+  const hrefs = (await pageHrefs(page)).slice(0, limit);
+  for (const href of hrefs) {
+    await page.goto(href);
+    const article = page.locator("article");
+    await expect(article).toBeAttached({ timeout: FIRST_RENDER_TIMEOUT_MS });
+    if (await qualifies(article)) return href;
+  }
+  throw new Error(`none of the first ${hrefs.length} Pages in the forest qualifies`);
+}
