@@ -27,8 +27,9 @@
  * The mechanics behind those bullets — process-global storage, run identity,
  * AbortController lifecycle, heartbeat ownership, and terminal retention —
  * are not implemented here: they are `run-ownership`, shared with Planning
- * (COD-201). This Module is the *operation* layer above them: the snapshot
- * wire model, the start/get/cancel verbs, and the execute loop.
+ * (COD-201). This Module is the *operation* layer above them: the
+ * start/get/cancel verbs and the execute loop. The snapshot wire model they
+ * produce is `run-model`, which the browser reads too.
  *
  * What a consumer supplies: the operation-specific detail carried on the
  * snapshot, and the work itself.
@@ -40,56 +41,12 @@
 
 import type { Agent } from "@/lib/agents/agent";
 import { createRunOwnership, type RunRetentionOptions } from "./run-ownership";
-
-/**
- * The coding Agent + model driving a run, as it is recorded *on* the run.
- *
- * Deliberately not `Agent`: what a snapshot keeps is the identity the run was
- * launched with, frozen, so changing the global selection cannot rewrite run
- * history. Planning's `OutlineState.runAgent` carries the same three fields for
- * the same reason, so the shape is declared once here.
- */
-export type RunAgentRef = {
-  id: string;
-  model: string | null;
-  effort: string | null;
-};
-
-export type RunPhase =
-  | "running"
-  | "cancelling"
-  | "complete"
-  | "cancelled"
-  | "error";
-
-/** Lifecycle fields every run snapshot carries, whatever the operation. */
-export type RunCore = {
-  id: string;
-  projectPath: string;
-  phase: RunPhase;
-  agent: RunAgentRef;
-  startedAt: string;
-  updatedAt: string;
-  lastActivityAt: string;
-  heartbeatAt: string;
-  error?: string;
-};
-
-/**
- * The public snapshot: lifecycle plus the operation's own fields, flattened
- * rather than nested under a `detail` key. Nesting would have been tidier here
- * and worse everywhere else — `snapshot.pages` and `snapshot.progress` are
- * what clients, tests, and the wire format already say.
- */
-export type RunSnapshot<TDetail> = RunCore & TDetail;
-
-export function isRunInFlight(phase: RunPhase): boolean {
-  return phase === "running" || phase === "cancelling";
-}
-
-export function isRunTerminal(phase: RunPhase): boolean {
-  return !isRunInFlight(phase);
-}
+import {
+  isRunInFlight,
+  isRunTerminal,
+  type RunPhase,
+  type RunSnapshot,
+} from "./run-model";
 
 /** The handle an operation uses to report progress back into its snapshot. */
 export type RunContext<TDetail> = {

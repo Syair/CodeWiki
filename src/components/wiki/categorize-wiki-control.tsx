@@ -8,17 +8,14 @@ import type {
   CategorizeRunResult,
   CategorizeRunSnapshot,
 } from "@/lib/wiki/categorize-run-store";
-import { createRunClient } from "@/lib/wiki/run-client";
-import { isRunInFlight } from "@/lib/wiki/run-store";
+import { agentSelectionBody, type AgentSelectionBody } from "@/lib/wiki/agents-client";
+import { categorizeRunClient } from "@/lib/wiki/categorize-client";
+import { isRunInFlight } from "@/lib/wiki/run-model";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgents } from "./use-agents";
 import { useProcessRun } from "./use-process-run";
 
 type CategorizeResult = CategorizeRunResult;
-
-type CategorizeStart = { agentId: string; model?: string; effort?: string };
-
-const client = createRunClient<CategorizeRunSnapshot, CategorizeStart>("/api/categorize");
 
 type State =
   | { kind: "idle" }
@@ -65,8 +62,8 @@ export function CategorizeWikiControl({
   // Lifecycle — reattachment, poll tolerance, eviction, terminal-once — is the
   // shared process-run client (COD-196). What is left here is the mapping:
   // which snapshot means which button, and what an applied pass must refresh.
-  const process = useProcessRun<CategorizeRunSnapshot, CategorizeStart>({
-    client,
+  const process = useProcessRun<CategorizeRunSnapshot, AgentSelectionBody>({
+    client: categorizeRunClient,
     label: "categorization run",
     onTerminal: (snapshot) => {
       const next = stateFromSnapshot(snapshot);
@@ -87,11 +84,7 @@ export function CategorizeWikiControl({
 
   const run = async () => {
     if (!agentId) return;
-    await process.start({
-      agentId,
-      model: model || undefined,
-      effort: effort || undefined,
-    });
+    await process.start(agentSelectionBody({ agentId, model, effort }));
   };
 
   const disabled = agents === null || !agentId || state.kind === "running";

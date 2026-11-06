@@ -14,9 +14,10 @@ import {
   Wrench,
 } from "lucide-react";
 import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/page-graph";
-import { runGeneration } from "@/lib/wiki/gen-events";
-import { readActionResponse } from "@/lib/http/action-result";
+import { repairCrossLink } from "@/lib/wiki/repair-client";
+import { isRunInFlight } from "@/lib/wiki/run-model";
 import type { Agent } from "./use-agents";
+import { useGeneration } from "./use-generation";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 
@@ -34,6 +35,10 @@ type DanglingGroup = {
  * actionable: re-point it to the page it almost certainly meant (most are mere
  * title drift), generate the missing target, or remove the link. Re-pointing a
  * link also connects its target to the Page graph.
+ *
+ * Generating a missing Page is the project's process-owned generation run
+ * (COD-195): it survives leaving the dashboard, and the store runs one at a
+ * time, so every Generate waits while one works.
  */
 export function GraphHealthSection({
   graph,
@@ -76,12 +81,16 @@ export function GraphHealthSection({
   const groups = [...byTarget.values()];
   const confidentGroups = groups.filter((g) => g.suggestion?.confident);
 
-  const post = (slug: string, from: string, to: string | null) =>
-    fetch("/api/repair/crosslink", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug, from, to }),
-    });
+  const generation = useGeneration({
+    // Adopt only a create of one of this section's missing Pages.
+    attach: (snapshot) =>
+      snapshot.target.overwriteSlug === null &&
+      byTarget.has(snapshot.target.topic) &&
+      isRunInFlight(snapshot.phase),
+  });
+  const generatingTarget = generation.running
+    ? (generation.target?.topic ?? null)
+    : null;
 
   /** Apply `to` (re-point) or null (remove) to every source of a target. */
   const applyGroup = async (g: DanglingGroup, to: string | null) => {
@@ -89,19 +98,13 @@ export function GraphHealthSection({
     setErrors((e) => ({ ...e, [g.target]: "" }));
     try {
       for (const s of g.sources) {
-        const result = await readActionResponse(await post(s.fromSlug, g.target, to));
+        const result = await repairCrossLink({ slug: s.fromSlug, from: g.target, to });
         if (!result.ok) {
           setErrors((e) => ({ ...e, [g.target]: result.error }));
           return false;
         }
       }
       return true;
-    } catch (err) {
-      setErrors((e) => ({
-        ...e,
-        [g.target]: err instanceof Error ? err.message : String(err),
-      }));
-      return false;
     } finally {
       setBusy((b) => ({ ...b, [g.target]: false }));
     }
@@ -115,24 +118,17 @@ export function GraphHealthSection({
     if (await applyGroup(g, null)) router.refresh();
   };
 
-  /** Stream a generate of the missing target page to completion. */
+  /** Generate the missing target page and wait for the run to finish. */
   const generate = async (g: DanglingGroup) => {
-    setBusy((b) => ({ ...b, [g.target]: true }));
+    if (generation.running) return;
     setErrors((e) => ({ ...e, [g.target]: "" }));
-    try {
-      const outcome = await runGeneration({
-        agentId,
-        profile: "maintenance",
-        model,
-        effort,
-        topic: g.target,
-      });
-      if (outcome.ok) router.refresh();
-      else if (!outcome.cancelled) {
-        setErrors((e) => ({ ...e, [g.target]: outcome.message }));
-      }
-    } finally {
-      setBusy((b) => ({ ...b, [g.target]: false }));
+    const outcome = await generation.run({
+      agent: { agentId, model, effort },
+      topic: g.target,
+    });
+    if (outcome.ok) router.refresh();
+    else if (!outcome.cancelled) {
+      setErrors((e) => ({ ...e, [g.target]: outcome.message }));
     }
   };
 
@@ -201,7 +197,8 @@ export function GraphHealthSection({
 
               <ul className="mt-2.5 space-y-3">
                 {groups.map((g) => {
-                  const isBusy = busy[g.target] || bulkBusy;
+                  const isBusy =
+                    busy[g.target] || bulkBusy || generatingTarget === g.target;
                   const err = errors[g.target];
                   return (
                     <li key={g.target} className="text-xs">
@@ -251,7 +248,7 @@ export function GraphHealthSection({
                           canGenerate && (
                             <button
                               onClick={() => generate(g)}
-                              disabled={isBusy}
+                              disabled={isBusy || generation.running}
                               className="flex items-center gap-1.5 rounded-md border border-rose-300 bg-background px-2.5 py-1 text-xs font-medium text-rose-900 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-800 dark:text-rose-100 dark:hover:bg-rose-950/40"
                             >
                               {isBusy ? (

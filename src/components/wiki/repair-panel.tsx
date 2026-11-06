@@ -3,14 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, SearchX, ShieldCheck, Wrench } from "lucide-react";
-import type { PageRepairs, RepairCandidate, RefRepair } from "@/lib/drift/repair";
-import { readActionResponse } from "@/lib/http/action-result";
+import type { RepairCandidate, RefRepair } from "@/lib/drift/repair";
 import {
   confirmationFor,
-  readCheckoutRefusal,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
 } from "@/lib/wiki/checkout-refusal";
+import { applyRepair, proposeRepairs } from "@/lib/wiki/repair-client";
 import { confirmMissingEvidenceLabel, refLabel } from "./vocab";
 import { MissingEvidenceStep } from "./missing-evidence-step";
 
@@ -32,70 +31,6 @@ const CONFIDENCE_BADGE: Record<RepairCandidate["confidence"], { label: string; c
     cls: "bg-muted text-muted-foreground",
   },
 };
-
-/**
- * What one accepted repair came back as, read from `/api/repair/apply`.
- *
- * - `applied`: the anchor was re-pointed. In a Wiki repository the repaired
- *   Reference was also stamped with a Location commit (ADR-0059:94), which
- *   `locatedAt` names; null in the in-repo shape, which stamps none.
- * - `confirm`: an `evidence-missing` refusal (409), which a human answers
- *   with a Missing-evidence confirmation.
- * - `refused`: anything else that wrote nothing, in the one message the
- *   server worded: a Checkout refusal that asks the checkout to move (409,
- *   pull or fetch full history), a Location commit that could not be stamped
- *   (409: off-trunk, configuration, or a retry), a forbidden authority
- *   (403), or a plain failure.
- */
-export type RepairApplyOutcome =
-  | { kind: "applied"; locatedAt: string | null }
-  | { kind: "confirm"; refusal: CheckoutRemedyRefusal }
-  | { kind: "refused"; message: string };
-
-function safeJson(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Read a repair's response, structured bodies included. The route answers
- * every refusal with `error`, the one message every surface prints, and puts
- * a Checkout refusal's fields beside it (ADR-0059), so the confirm step can
- * re-send the values and read time without parsing words. A body that holds
- * no refusal of a known shape is read by its `error` alone, as the shared
- * action reader reads any failure, so nothing reads as a success and nothing
- * is left unworded.
- */
-export async function readRepairApply(res: Response): Promise<RepairApplyOutcome> {
-  if (res.ok) {
-    const body = safeJson(await res.text());
-    const locatedAt =
-      typeof body === "object" && body !== null && "locatedAt" in body
-        ? (body as { locatedAt: unknown }).locatedAt
-        : null;
-    return { kind: "applied", locatedAt: typeof locatedAt === "string" ? locatedAt : null };
-  }
-  const body = safeJson(await res.clone().text());
-  if (typeof body === "object" && body !== null) {
-    const { kind, message } = body as { kind?: unknown; message?: unknown };
-    if (kind === "needs-checkout-remedy") {
-      const refusal = readCheckoutRefusal(body);
-      if (refusal && confirmationFor(refusal)) return { kind: "confirm", refusal };
-      if (refusal) return { kind: "refused", message: refusal.message };
-    }
-    if ((kind === "refused" || kind === "forbidden") && typeof message === "string" && message) {
-      return { kind: "refused", message };
-    }
-  }
-  const result = await readActionResponse(res);
-  return {
-    kind: "refused",
-    message: result.ok ? `Repair failed (${res.status})` : result.error,
-  };
-}
 
 /** Where one Reference's repair stands. */
 type RepairStatus =
@@ -130,21 +65,14 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/repair/propose?slug=${encodeURIComponent(slug)}`, {
-      cache: "no-store",
-    })
-      .then((r) => readActionResponse<PageRepairs>(r))
-      .then((result) => {
-        if (cancelled) return;
-        if (!result.ok) {
-          setState({ kind: "error", message: result.error });
-          return;
-        }
-        setState({ kind: "ok", repairs: result.data.repairs });
-      })
-      .catch((err) => {
-        if (!cancelled) setState({ kind: "error", message: String(err) });
-      });
+    void proposeRepairs(slug).then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setState({ kind: "error", message: result.error });
+        return;
+      }
+      setState({ kind: "ok", repairs: result.data.repairs });
+    });
     return () => {
       cancelled = true;
     };
@@ -161,18 +89,13 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
     const key = `${repair.refIndex}:${refLabel(candidate.ref)}`;
     setApplying(key);
     try {
-      const res = await fetch("/api/repair/apply", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          slug,
-          refIndex: repair.refIndex,
-          original: repair.ref,
-          replacement: candidate.ref,
-          ...(confirmation ? { confirmation } : {}),
-        }),
+      const outcome = await applyRepair({
+        slug,
+        refIndex: repair.refIndex,
+        original: repair.ref,
+        replacement: candidate.ref,
+        ...(confirmation ? { confirmation } : {}),
       });
-      const outcome = await readRepairApply(res);
       switch (outcome.kind) {
         case "applied":
           settle(repair.refIndex, outcome);
@@ -187,11 +110,6 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
           settle(repair.refIndex, outcome);
           return;
       }
-    } catch (err) {
-      settle(repair.refIndex, {
-        kind: "refused",
-        message: err instanceof Error ? err.message : String(err),
-      });
     } finally {
       setApplying(null);
     }

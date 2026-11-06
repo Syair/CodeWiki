@@ -21,12 +21,12 @@ vi.mock("@/lib/wiki/gen-run-client", async (importOriginal) => ({
   genRunClient: {
     read: async () => {
       runs.reads += 1;
-      return { run: null };
+      return { ok: true, data: { run: null } };
     },
-    start: async () => ({ status: "transport-error", message: "no agent" }),
+    start: async () => ({ ok: false, error: "no agent" }),
     cancel: async () => {
       runs.cancels += 1;
-      return { run: null };
+      return { ok: true, data: { run: null } };
     },
   },
 }));

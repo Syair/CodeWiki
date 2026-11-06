@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { fetchJson, getJson } from "@/lib/http/action-result";
 import type { DecisionSettings } from "@/lib/decisions/settings";
-import type { DecisionReviewReport } from "@/lib/decisions/report";
+import {
+  decisionCredentialClient,
+  readDecisionSetup,
+  saveDecisionSettings,
+  type DecisionSetupView,
+} from "@/lib/decisions/decisions-client";
 import { ProviderCredentialControl } from "./provider-credential-control";
 
 const tasks = [
@@ -12,25 +16,20 @@ const tasks = [
   { id: "scoutContext", label: "Planning · Scout context", description: "Experiment with omitting unrelated purpose summaries. Keep page identities, target gaps and source scope." },
 ] as const;
 
-type Setup = {
-  settings: DecisionSettings;
-  providers: { id: string; name: string; credentialEnv: string; models: { id: string; name: string }[] }[];
-  credential: { configured: boolean; source: "environment" | "stored" | null };
-  history: DecisionReviewReport[];
-};
+type Setup = DecisionSetupView;
 
 export function DecisionSetup() {
   const [data, setData] = useState<Setup | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refresh = useCallback(async () => {
-    const result = await getJson<Setup>("/api/decisions");
+    const result = await readDecisionSetup();
     if (!result.ok) throw new Error(result.error);
     setData(result.data);
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void getJson<Setup>("/api/decisions", { signal: controller.signal }).then((result) => {
+    void readDecisionSetup(controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       if (result.ok) setData(result.data);
       else setError(result.error);
@@ -42,7 +41,7 @@ export function DecisionSetup() {
     setBusy(true);
     setError(null);
     try {
-      const result = await fetchJson<{ settings: DecisionSettings }>("/api/decisions", { method: "PUT", body: settings });
+      const result = await saveDecisionSettings(settings);
       if (!result.ok) throw new Error(result.error);
       setData((current) => current ? { ...current, settings: result.data.settings } : current);
     } catch (cause) {
@@ -96,7 +95,7 @@ export function DecisionSetup() {
         context reduction, not answer accuracy or proven speedup. Turning off a step restores its original path.
       </p>
       {provider ? <ProviderCredentialControl providerId={provider.id} name={provider.name}
-        endpoint={`/api/decisions/${provider.id}-credential`} environmentVariable={provider.credentialEnv}
+        credential={decisionCredentialClient(provider.id)} environmentVariable={provider.credentialEnv}
         description="Enabled steps send bounded titles, summaries, endpoint names and source path metadata. No source bodies or repository tools are sent."
         source={data.credential.source} onRefresh={refresh} loading={busy} /> : null}
       {history.length ? <div className="mt-5 border-t border-border pt-4">

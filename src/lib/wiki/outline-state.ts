@@ -28,7 +28,7 @@ import {
   DEFAULT_RETENTION_TTL_MS,
   type RunRetentionOptions,
 } from "./run-ownership";
-import type { RunAgentRef } from "./run-store";
+import type { RunAgentRef } from "./run-model";
 import { emptyUsage, type TokenUsage } from "./token-usage";
 import type { PlanningSlice } from "./planning-slices";
 import type { BatchRunId } from "./handoff-frontier";

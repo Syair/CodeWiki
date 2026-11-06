@@ -1,6 +1,6 @@
 import type { AgentCall } from "@/lib/agents/metered";
 import type { OutlinePhase } from "./outline-phase";
-import type { RunAgentRef } from "./run-store";
+import type { RunAgentRef } from "./run-model";
 import { estimateTokens, type TokenUsage } from "./token-usage";
 
 export type PlanningRunStatus = "running" | "completed" | "failed" | "cancelled";

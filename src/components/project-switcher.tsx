@@ -10,27 +10,21 @@ import {
   FolderInput,
   Trash2,
 } from "lucide-react";
-import type { Project, Registry } from "@/lib/projects/registry";
-import { fetchJson, getJson, postJson } from "@/lib/http/action-result";
+import type { Registry } from "@/lib/projects/registry";
+import {
+  addProject,
+  readProjects,
+  removeProject,
+  setProjectOutput,
+  switchProject,
+  type EnrichedProject,
+  type EnrichedRegistry,
+} from "@/lib/projects/projects-client";
 import { useDialogPanel } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/page-location";
 
-/**
- * The GET /api/projects response enriches each project (ADR-0023) with its
- * resolved wiki dir and whether that dir has content (drives the Migrate
- * button's enabled state). The `initial` prop is the bare registry; enriched
- * fields populate on the first refresh.
- */
-type EnrichedProject = Project & {
-  effectiveWikiDir?: string;
-  wikiHasContent?: boolean;
-};
-type EnrichedRegistry = {
-  projects: EnrichedProject[];
-  currentPath: string | null;
-};
-
 type Props = {
+  /** The bare registry; enriched fields populate on the first refresh. */
   initial: Registry;
 };
 
@@ -69,7 +63,7 @@ export function ProjectSwitcher({ initial }: Props) {
     null;
 
   const refresh = async () => {
-    const result = await getJson<EnrichedRegistry>("/api/projects");
+    const result = await readProjects();
     if (result.ok) setRegistry(result.data);
   };
 
@@ -97,7 +91,7 @@ export function ProjectSwitcher({ initial }: Props) {
 
   const switchTo = async (path: string) => {
     setError(null);
-    const result = await postJson("/api/projects/current", { path });
+    const result = await switchProject(path);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -120,7 +114,7 @@ export function ProjectSwitcher({ initial }: Props) {
       setError("Path required");
       return;
     }
-    const result = await postJson<Project>("/api/projects", {
+    const result = await addProject({
       path,
       outputPath: newOutput.trim() || undefined,
     });
@@ -139,10 +133,7 @@ export function ProjectSwitcher({ initial }: Props) {
     setError(null);
     setPendingRemoval(null);
     const wasCurrent = path === registry.currentPath;
-    const result = await fetchJson("/api/projects", {
-      method: "DELETE",
-      body: { path },
-    });
+    const result = await removeProject(path);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -162,12 +153,12 @@ export function ProjectSwitcher({ initial }: Props) {
     setOutputError(null);
   };
 
-  // op:"edit" repoints the registry only; op:"migrate" moves the wiki first.
   const saveOutput = async (path: string, op: "edit" | "migrate") => {
     setOutputError(null);
-    const result = await fetchJson("/api/projects", {
-      method: "PATCH",
-      body: { path, op, outputPath: outputDraft.trim() || null },
+    const result = await setProjectOutput({
+      path,
+      op,
+      outputPath: outputDraft.trim() || null,
     });
     if (!result.ok) {
       setOutputError(result.error);

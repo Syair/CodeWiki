@@ -33,10 +33,11 @@ vi.mock("./use-agents", () => ({
 vi.mock("./graph-health", () => ({ GraphHealthSection: () => null }));
 vi.mock("./malformed-section", () => ({ MalformedSection: () => null }));
 vi.mock("@/lib/wiki/page-refresh-client", () => ({
+  // The run client answers ActionResults; the cases state the route's bodies.
   pageBatchRefreshClient: {
-    read: refreshApi.read,
-    start: refreshApi.start,
-    cancel: refreshApi.cancel,
+    read: async () => ({ ok: true, data: await refreshApi.read() }),
+    start: (body: unknown) => refreshApi.start(body),
+    cancel: async () => ({ ok: true, data: await refreshApi.cancel() }),
   },
 }));
 
@@ -527,7 +528,7 @@ describe("DriftDashboard Refresh eligibility", () => {
   });
 
   it("bulk-refreshes exactly the Stale set minus remedy Pages and another repository's Pages", async () => {
-    refreshApi.start.mockResolvedValue({ status: "transport-error", message: "stop here" });
+    refreshApi.start.mockResolvedValue({ ok: false, error: "stop here" });
     renderMixed();
 
     const bulk = await screen.findByRole("button", { name: /^Refresh 1 stale page/ });

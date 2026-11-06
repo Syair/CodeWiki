@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { KeyRound, Loader2, ShieldCheck, Trash2 } from "lucide-react";
-import { fetchJson, type ActionFailure } from "@/lib/http/action-result";
+import type { ActionFailure } from "@/lib/http/action-result";
+import type { CredentialClient } from "@/lib/wiki/agents-client";
 
 
 /**
@@ -18,11 +19,11 @@ function credentialError(failure: ActionFailure): string {
 }
 
 export function ProviderCredentialControl({
-  providerId, name, endpoint, environmentVariable, source, description, onRefresh, loading = false,
+  providerId, name, credential, environmentVariable, source, description, onRefresh, loading = false,
 }: {
   providerId: string;
   name: string;
-  endpoint: string;
+  credential: CredentialClient;
   environmentVariable: string;
   source: "environment" | "stored" | null;
   description: string;
@@ -48,10 +49,7 @@ export function ProviderCredentialControl({
     setError(null);
     setNotice(null);
     try {
-      const result = await fetchJson(endpoint, {
-        method: "PUT",
-        body: { apiKey },
-      });
+      const result = await credential.save(apiKey);
       if (!result.ok) throw new Error(credentialError(result));
       await refreshAfterMutation();
       setNotice(stored ? `${name} API key replaced.` : `${name} API key saved.`);
@@ -68,9 +66,7 @@ export function ProviderCredentialControl({
     setError(null);
     setNotice(null);
     try {
-      const result = await fetchJson(endpoint, {
-        method: "DELETE",
-      });
+      const result = await credential.remove();
       if (!result.ok) throw new Error(credentialError(result));
       await refreshAfterMutation();
       setNotice(`${name} API key removed.`);

@@ -12,8 +12,10 @@
  */
 
 import { useSyncExternalStore } from "react";
-import type { AskAnswer, AskTurn } from "@/lib/wiki/ask";
-import { readActionResponse } from "@/lib/http/action-result";
+import type { AskTurn } from "@/lib/wiki/ask";
+import { askQuestion, type AskResponse } from "@/lib/wiki/ask-client";
+
+export type { AskResponse };
 
 /**
  * Turns resent as the conversation window. The route re-bounds whatever
@@ -52,11 +54,6 @@ export function isAskShortcut(event: {
     event.key.toLowerCase() === "a"
   );
 }
-
-/** The wire shape of a successful `POST /api/ask`. */
-export type AskResponse = AskAnswer & {
-  agent: { id: string; model: string };
-};
 
 /**
  * One question and whatever came back for it. `answer === null && error ===
@@ -137,26 +134,18 @@ export async function submitAskQuestion(input: {
   });
 
   try {
-    const res = await fetch("/api/ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const result = await askQuestion(
+      {
         question: asked,
         transcript,
-        agentId: input.agentId || undefined,
-        model: input.model || undefined,
-        effort: input.effort || undefined,
-      }),
-      signal: controller.signal,
-    });
-    const result = await readActionResponse<AskResponse>(res);
+        agent: { agentId: input.agentId, model: input.model, effort: input.effort },
+      },
+      controller.signal,
+    );
     if (result.ok) {
       patchExchange(key, { answer: result.data });
       return { ok: true };
     }
-    patchExchange(key, { error: result.error });
-    return { ok: false, question: asked };
-  } catch (error) {
     if (controller.signal.aborted) {
       // Cancelled (panel closed / page left): drop the turn that never
       // happened and hand the question back so it can be re-sent as typed.
@@ -166,7 +155,7 @@ export async function submitAskQuestion(input: {
       });
       return { ok: false, question: asked };
     }
-    patchExchange(key, { error: String(error) });
+    patchExchange(key, { error: result.error });
     return { ok: false, question: asked };
   } finally {
     if (abortController === controller) abortController = null;

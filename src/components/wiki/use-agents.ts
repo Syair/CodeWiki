@@ -7,10 +7,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type {
-  AgentEffortConfig,
-  AgentModelConfig,
-} from "@/lib/agents/catalog";
 import {
   AGENT_FEATURE_PROFILES,
   type AgentFeatureProfile,
@@ -25,43 +21,20 @@ import {
   withPreferredModel,
   writeAgentPreferences,
 } from "@/lib/agents/preferences";
-import { getJson } from "@/lib/http/action-result";
+import { readAgents, type DetectedAgent } from "@/lib/wiki/agents-client";
 
-/** A detected coding-agent CLI, as /api/agents reports it. */
-export type Agent = {
-  id: string;
-  name: string;
-  transport: "cli" | "api";
-  binary: string | null;
-  available: boolean;
-  path?: string | null;
-  version?: string | null;
-  model?: AgentModelConfig;
-  modelCompatibility?: {
-    source: "static" | "runtime" | "cli-default";
-    warning?: string;
-  };
-  effort?: AgentEffortConfig;
-  api?: {
-    provider: "deepseek";
-    baseUrl: string;
-    credentialEnv: string;
-    defaultModel: string;
-    credentialSource: "environment" | "stored" | null;
-  };
-};
-
-let inFlightAgentRequest: Promise<Agent[]> | null = null;
+/** A detected coding Agent, as /api/agents reports it. */
+export type Agent = DetectedAgent;
 
 /**
- * Detection is a read like any other, so it goes through the shared
- * `getJson` — but this is the one client that still *throws*: its two callers
- * (the mount effect and the explicit rescan) both turn a failure into the same
- * `loadError` string, and the rescan's promise rejection is what tells the
- * settings screen its button failed.
+ * Detection is a read like any other, through the shared client — but this is
+ * the one reader that still *throws*: its two callers (the mount effect and the
+ * explicit rescan) both turn a failure into the same `loadError` string, and
+ * the rescan's promise rejection is what tells the settings screen its button
+ * failed. Concurrent mounts share one request (`readAgents`).
  */
-async function readAgents(query: string): Promise<Agent[]> {
-  const result = await getJson<{ agents: Agent[] }>(`/api/agents${query}`);
+export async function fetchAgents(rescan = false): Promise<Agent[]> {
+  const result = await readAgents({ rescan });
   if (!result.ok) {
     throw new Error(
       // The bare status line was the whole message before; keep naming
@@ -72,16 +45,6 @@ async function readAgents(query: string): Promise<Agent[]> {
     );
   }
   return result.data.agents;
-}
-
-export async function fetchAgents(rescan = false): Promise<Agent[]> {
-  if (rescan) return readAgents("?rescan=1");
-  if (!inFlightAgentRequest) {
-    inFlightAgentRequest = readAgents("").finally(() => {
-      inFlightAgentRequest = null;
-    });
-  }
-  return inFlightAgentRequest;
 }
 
 /** Resolve a picker-less action through its feature profile. */

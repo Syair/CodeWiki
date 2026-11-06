@@ -1411,7 +1411,7 @@
       "parent": "01M06TJKST6414H2HC8Y1BR3B1",
       "provenance": "outline",
       "references": [
-        "src/lib/wiki/atomic-file.ts",
+        "src/lib/fs/atomic-file.ts",
         "src/lib/wiki/write.ts",
         "src/lib/wiki/routing-map.ts",
         "src/lib/wiki/proposal-backlog.ts",
@@ -1420,10 +1420,10 @@
         "src/lib/projects/registry.ts"
       ],
       "symbols": [
-        "src/lib/wiki/atomic-file.ts#AtomicReplaceOps",
-        "src/lib/wiki/atomic-file.ts#atomicReplace",
-        "src/lib/wiki/atomic-file.ts#defaultOps",
-        "src/lib/wiki/atomic-file.ts#syncFile"
+        "src/lib/fs/atomic-file.ts#AtomicReplaceOps",
+        "src/lib/fs/atomic-file.ts#atomicReplace",
+        "src/lib/fs/atomic-file.ts#defaultOps",
+        "src/lib/fs/atomic-file.ts#syncFile"
       ],
       "files": [
         "src/lib/projects/registry.ts",
@@ -1436,7 +1436,7 @@
       "lines": [],
       "capabilities": [
         {
-          "path": "src/lib/wiki/atomic-file.ts",
+          "path": "src/lib/fs/atomic-file.ts",
           "symbol": "atomicReplace",
           "purpose": "replace a text file on disk without ever leaving a torn, half-written, or zero-length file behind, even across a crash or power loss",
           "status": "exported",
@@ -1444,7 +1444,7 @@
           "signature_hash": "4efd77d2d3a7bfe0"
         },
         {
-          "path": "src/lib/wiki/atomic-file.ts",
+          "path": "src/lib/fs/atomic-file.ts",
           "symbol": "syncFile",
           "purpose": "fsync an already-written file's bytes to stable storage by reopening its path",
           "status": "internal",
@@ -5882,10 +5882,10 @@
         "src/lib/wiki/coverage.ts",
         "src/lib/wiki/repository-content.ts",
         "src/lib/wiki/code-graph/imports.ts",
-        "src/lib/wiki/atomic-file.ts"
+        "src/lib/fs/atomic-file.ts"
       ],
       "symbols": [
-        "src/lib/wiki/atomic-file.ts#atomicReplace",
+        "src/lib/fs/atomic-file.ts#atomicReplace",
         "src/lib/wiki/code-graph/imports.ts#buildImportEdges",
         "src/lib/wiki/coverage.ts#loadImportGraph",
         "src/lib/wiki/import-graph-cache.ts#ImportGraphArtifact",
@@ -5940,7 +5940,7 @@
           "signature_hash": "aad54e880705515e"
         },
         {
-          "path": "src/lib/wiki/atomic-file.ts",
+          "path": "src/lib/fs/atomic-file.ts",
           "symbol": "atomicReplace",
           "purpose": "atomically replace a text file through a staged sibling file",
           "status": "exported",
@@ -7620,11 +7620,11 @@
         "src/lib/wiki/outline-schema.ts",
         "src/lib/wiki/planning-brief.ts",
         "src/lib/wiki/read.ts",
-        "src/lib/wiki/atomic-file.ts",
+        "src/lib/fs/atomic-file.ts",
         "src/lib/wiki/outline-state.ts"
       ],
       "symbols": [
-        "src/lib/wiki/atomic-file.ts#atomicReplace",
+        "src/lib/fs/atomic-file.ts#atomicReplace",
         "src/lib/wiki/bootstrap-cache.ts#readCachedBootstrap",
         "src/lib/wiki/bootstrap-cache.ts#writeBootstrapCache",
         "src/lib/wiki/code-graph/area-outline.ts#bootstrapCodeGraph",
@@ -7734,7 +7734,7 @@
           "signature_hash": "7ff5924cffffcf2f"
         },
         {
-          "path": "src/lib/wiki/atomic-file.ts",
+          "path": "src/lib/fs/atomic-file.ts",
           "symbol": "atomicReplace",
           "purpose": "replace a text file through a synced temporary file and atomic rename",
           "status": "exported",
@@ -12943,7 +12943,7 @@
       "parent": "01M35YPN55SYZDWD6RBDGF4TAN",
       "provenance": "outline",
       "references": [
-        "src/lib/wiki/atomic-file.ts",
+        "src/lib/fs/atomic-file.ts",
         "src/lib/wiki/bootstrap-cache.ts",
         "src/lib/wiki/discovery-cache.ts",
         "src/lib/wiki/layout.ts",
@@ -12956,7 +12956,7 @@
       ],
       "symbols": [],
       "files": [
-        "src/lib/wiki/atomic-file.ts",
+        "src/lib/fs/atomic-file.ts",
         "src/lib/wiki/bootstrap-cache.ts",
         "src/lib/wiki/discovery-cache.ts",
         "src/lib/wiki/layout.ts",
@@ -15778,6 +15778,12 @@
       "01M06QZPTZVC236DKZ55V4JP2B",
       "01M0JD3BE53C6DT5D74ZCYXRD2"
     ],
+    "src/lib/fs/atomic-file.ts": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5",
+      "01M0JGMSYA3K52VY6XYEH5RV9J",
+      "01KYYE4PYJQQW02RPD495492NA",
+      "01KYY74C0H285XNN6S33D60XH1"
+    ],
     "src/lib/fs/cross-process-lock.ts": [
       "01KYY6ACZ91J19E5S54F8GMYC1",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
@@ -15936,12 +15942,6 @@
     "src/lib/wiki/ask.ts": [
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/atomic-file.ts": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5",
-      "01M0JGMSYA3K52VY6XYEH5RV9J",
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYY74C0H285XNN6S33D60XH1"
     ],
     "src/lib/wiki/authoring-guide.ts": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
@@ -18412,6 +18412,20 @@
     "src/lib/drift/treesitter.ts#selectDeclaration": [
       "01M0JD3BE53C6DT5D74ZCYXRD2"
     ],
+    "src/lib/fs/atomic-file.ts#AtomicReplaceOps": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5"
+    ],
+    "src/lib/fs/atomic-file.ts#atomicReplace": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5",
+      "01M0JGMSYA3K52VY6XYEH5RV9J",
+      "01KYYE4PYJQQW02RPD495492NA"
+    ],
+    "src/lib/fs/atomic-file.ts#defaultOps": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5"
+    ],
+    "src/lib/fs/atomic-file.ts#syncFile": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5"
+    ],
     "src/lib/fs/cross-process-lock.ts#withCrossProcessLock": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
@@ -18669,20 +18683,6 @@
     ],
     "src/lib/wiki/ask.ts#writeAskMcpConfig": [
       "01M35YN56APBKZPDH29FSPEM7M"
-    ],
-    "src/lib/wiki/atomic-file.ts#AtomicReplaceOps": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5"
-    ],
-    "src/lib/wiki/atomic-file.ts#atomicReplace": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5",
-      "01M0JGMSYA3K52VY6XYEH5RV9J",
-      "01KYYE4PYJQQW02RPD495492NA"
-    ],
-    "src/lib/wiki/atomic-file.ts#defaultOps": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5"
-    ],
-    "src/lib/wiki/atomic-file.ts#syncFile": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5"
     ],
     "src/lib/wiki/authoring-guide.ts#CAPABILITY_RULES": [
       "01KY3W41KH92AEXSG11KV8DYRK"

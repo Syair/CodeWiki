@@ -2,17 +2,25 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
-import type { GenOutcome, GenRequest } from "@/lib/wiki/gen-events";
+import type { GenOutcome } from "@/lib/wiki/gen-events";
+import type { GenStart } from "@/lib/wiki/gen-run-client";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const generation = vi.hoisted(() => ({
-  runGeneration: vi.fn<(request: GenRequest, opts?: unknown) => Promise<GenOutcome>>(),
+  runGeneration: vi.fn<(request: GenStart) => Promise<GenOutcome>>(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/lib/wiki/gen-events", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/gen-events")>()),
-  runGeneration: generation.runGeneration,
+vi.mock("./use-generation", () => ({
+  // The reformat is the project's generation run; these cases drive its outcome.
+  useGeneration: () => ({
+    progress: { phase: "idle", runAgent: null },
+    running: false,
+    target: null,
+    run: generation.runGeneration,
+    cancel: () => {},
+    reset: () => {},
+  }),
 }));
 vi.mock("./use-agents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./use-agents")>()),
@@ -104,10 +112,7 @@ describe("MalformedPageView answering an evidence-missing reformat", () => {
     expect(screen.getAllByText(first.message)).toHaveLength(1);
     const [plain] = generation.runGeneration.mock.calls[0];
     expect(plain).toStrictEqual({
-      agentId: "codex",
-      profile: "maintenance",
-      model: "",
-      effort: "",
+      agent: { agentId: "codex", model: "", effort: "" },
       overwriteSlug: "auth",
       reformat: true,
     });

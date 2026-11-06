@@ -22,7 +22,7 @@ import {
   Search,
 } from "lucide-react";
 import { startTransition, useMemo, useRef, useState } from "react";
-import { getJson } from "@/lib/http/action-result";
+import { readCoverageMapLevel } from "@/lib/wiki/coverage-map-client";
 import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wiki/coverage-map";
 import { MapCanvas } from "./coverage-map-canvas";
 import { FileInspector, Stat } from "./coverage-map-panels";
@@ -99,13 +99,11 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
     setError(null);
     setPendingTitle(node.title);
     setPhase("out");
-    // The node id is the whole request: its Parent is the server's to derive.
-    const params = new URLSearchParams({ node: node.id });
-    if (view.snapshotToken) params.set("snapshot", view.snapshotToken);
     const [result] = await Promise.all([
-      getJson<CoverageMapView>(`/api/coverage-map?${params}`, {
-        signal: controller.signal,
-      }),
+      readCoverageMapLevel(
+        { node: node.id, snapshot: view.snapshotToken },
+        controller.signal,
+      ),
       wait(280),
     ]);
     // A superseded request has already been replaced by the next one; it must

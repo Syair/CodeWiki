@@ -7,9 +7,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Start a generation the browser can walk away from (COD-195). Unlike
- * `/api/generate/page`, the run's abort signal belongs to the store rather
- * than to this request, so returning here does not stop the agent.
+ * Start a generation the browser can walk away from (COD-195). The run's abort
+ * signal belongs to the store rather than to this request, so returning here
+ * does not stop the agent; `DELETE` is what does.
  */
 export async function POST(req: Request) {
   return handle(async () => {

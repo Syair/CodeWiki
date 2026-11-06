@@ -37,9 +37,7 @@ export function GenerateModal({
   const submit = () => {
     if (running || !agentId || !topic.trim()) return;
     void run({
-      agentId,
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
+      agent: { agentId, model, effort },
       topic: topic.trim(),
       ...(pageType ? { type: pageType } : {}),
     });

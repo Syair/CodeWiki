@@ -29,11 +29,10 @@ import {
   type GenProgress,
 } from "./gen-events";
 import { generatePage } from "./generate-page";
-import {
-  isGenRunInFlight,
-  type GenRunPhase,
-  type GenRunSnapshot,
-  type GenRunTarget,
+import type {
+  GenRunDetail,
+  GenRunSnapshot,
+  GenRunTarget,
 } from "./gen-run-snapshot";
 import { regeneratePage } from "./regenerate-page";
 import { createRunStore, type RunContext } from "./run-store";
@@ -41,8 +40,7 @@ import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "./caller-authority";
 import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 
-export type { GenRunPhase, GenRunSnapshot, GenRunTarget };
-export { isGenRunInFlight };
+export type { GenRunSnapshot, GenRunTarget };
 
 /**
  * Retained agent output ceiling. Matches `OUTLINE_STDOUT_BYTES`: a generation
@@ -52,12 +50,6 @@ export { isGenRunInFlight };
  * over HTTP needs the bound.
  */
 export const GEN_RUN_STDOUT_BYTES = 64 * 1024;
-
-/** The generation-specific half of the snapshot. */
-type GenRunDetail = {
-  target: GenRunTarget;
-  progress: GenProgress;
-};
 
 /**
  * Fold one event with the shared reducer, then re-apply the byte ceiling to
@@ -120,8 +112,9 @@ const defaultRunner: GenRunner = (input, hooks) => {
     // so a caller that skipped the route's check is refused, never ignored.
     ...(input.confirmation ? { confirmation: input.confirmation } : {}),
   };
-  // Two operations, chosen the same way the SSE route chooses them (COD-174):
-  // naming a slug is a request to replace that Page.
+  // Two operations, chosen here rather than by a flag inside one (COD-174):
+  // naming a slug is a request to replace that Page, and fresh generation
+  // has no way to reach it.
   return input.target.overwriteSlug
     ? regeneratePage({
         ...shared,
