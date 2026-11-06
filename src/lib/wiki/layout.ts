@@ -14,7 +14,7 @@
 
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
-import { homedir } from "node:os";
+import { userStateDir } from "@/lib/util/user-state";
 import { ROUTING_MAP_FILE, WIKI_DIR } from "../../../bin/wiki-dir.mjs";
 
 export { ROUTING_MAP_FILE, WIKI_DIR };
@@ -225,7 +225,7 @@ export function handoffFrontierPath(wikiDir: string): string {
  * leaves a writer holding the old path while new writers probe the new one.
  */
 function wikiLockRoot(): string {
-  return join(homedir(), ".codewiki", ".locks", "wiki");
+  return join(userStateDir(), ".locks", "wiki");
 }
 
 /** Stable identity used by the external wiki lock (path spelling normalized). */

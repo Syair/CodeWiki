@@ -25,7 +25,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
+import { userStateDir } from "./user-state.mjs";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { clearOwnedServerInfoFile, writeServerInfoFile } from "./server-info.mjs";
@@ -237,7 +237,7 @@ function openBrowser() {
 // Advertise the live server so an agent skill can discover the expand
 // endpoint (ADR-0014). One global file; the expand endpoint resolves the
 // project per request, so a single server.json suffices for the common case.
-const serverInfoPath = join(homedir(), ".codewiki", "server.json");
+const serverInfoPath = join(userStateDir(), "server.json");
 async function writeServerInfo() {
   try {
     await writeServerInfoFile(
