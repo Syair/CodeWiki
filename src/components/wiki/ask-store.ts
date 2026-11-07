@@ -73,7 +73,8 @@ type AskConversation = {
 };
 
 let state: AskConversation = { exchanges: [], pending: false };
-let abortController: AbortController | null = null;
+/** The controller is also the identity allowed to settle the current turn. */
+let activeTurn: AbortController | null = null;
 let nextKey = 0;
 const listeners = new Set<() => void>();
 
@@ -108,6 +109,7 @@ function patchExchange(key: number, patch: Partial<AskExchange>): void {
   });
 }
 
+/** Only a still-owned failed turn asks its surface to restore the question. */
 type AskSubmitOutcome = { ok: true } | { ok: false; question: string };
 
 /**
@@ -123,7 +125,7 @@ export async function submitAskQuestion(input: {
   if (!asked || state.pending) return { ok: true };
 
   const controller = new AbortController();
-  abortController = controller;
+  activeTurn = controller;
   const transcript = transcriptWindow(state.exchanges);
   const key = nextKey++;
   setState({
@@ -140,6 +142,9 @@ export async function submitAskQuestion(input: {
       },
       controller.signal,
     );
+    // Clearing revoked this turn. Its response must neither publish into the
+    // replacement conversation nor restore its discarded question in the UI.
+    if (activeTurn !== controller) return { ok: true };
     if (result.ok) {
       patchExchange(key, { answer: result.data });
       return { ok: true };
@@ -156,19 +161,25 @@ export async function submitAskQuestion(input: {
     patchExchange(key, { error: result.error });
     return { ok: false, question: asked };
   } finally {
-    if (abortController === controller) abortController = null;
-    setState({ ...state, pending: false });
+    if (activeTurn === controller) {
+      activeTurn = null;
+      setState({ ...state, pending: false });
+    }
   }
 }
 
 /** Abort the in-flight turn, if any. The route cancels the Agent on
  * disconnect, so dropping the request here is what stops it. */
 export function cancelAskTurn(): void {
-  abortController?.abort();
+  activeTurn?.abort();
 }
 
 export function clearAskConversation(): void {
-  cancelAskTurn();
+  // Clear, unlike Cancel, discards the question and releases the conversation
+  // immediately. Revoke ownership before aborting its still-unsettled request.
+  const previous = activeTurn;
+  activeTurn = null;
+  previous?.abort();
   setState({ exchanges: [], pending: false });
 }
 
@@ -186,7 +197,7 @@ const EMPTY: AskConversation = { exchanges: [], pending: false };
 
 /** Test-only reset so specs don't leak turns into each other. */
 export function _resetAskConversation(): void {
-  abortController = null;
+  activeTurn = null;
   nextKey = 0;
   state = { exchanges: [], pending: false };
   for (const listener of listeners) listener();
