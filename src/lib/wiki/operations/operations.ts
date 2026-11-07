@@ -10,6 +10,7 @@
  * result the caller branches on is returned, never thrown.
  */
 
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import {
   checkDriftForPaths,
   type CheckDriftResult,
@@ -538,7 +539,7 @@ export async function sinceRangeOp(
     throw new OperationError(
       "bad-request",
       `${revision} and HEAD have ${bases.value.length} merge bases ` +
-        `(${bases.value.map((sha) => sha.slice(0, 12)).join(", ")}); name one of them instead`,
+        `(${bases.value.map((sha) => sha.slice(0, LABEL_SHA_LENGTH)).join(", ")}); name one of them instead`,
     );
   }
   return { before: base, after: head, since: { revision, commit, ancestor: base === commit } };

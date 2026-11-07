@@ -93,7 +93,7 @@ describe("buildCategoryRollupPrompt", () => {
 describe("rollUpCategories", () => {
   it("resolves handles to page ids on a clean response", async () => {
     const agent = createFakeAgent({ respond: fence(JSON.stringify(goodPlan)) });
-    const r = await rollUpCategories({ pages, agent, band: { min: 2, max: 9 } });
+    const r = await rollUpCategories({ cwd: process.cwd(), pages, agent, band: { min: 2, max: 9 } });
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect(r.plan.categories).toHaveLength(2);
@@ -105,7 +105,7 @@ describe("rollUpCategories", () => {
 
   it("attributes its cost and failures to the categorize stage", async () => {
     const agent = createFakeAgent({ respond: fence(JSON.stringify(goodPlan)) });
-    await rollUpCategories({ pages, agent });
+    await rollUpCategories({ cwd: process.cwd(), pages, agent });
     // Unlabelled, the one stage that can redden a finished run landed in the
     // telemetry "other" bucket — invisible in the cost breakdown.
     expect(agent.calls[0].opts.attribution).toEqual({ stage: "categorize" });
@@ -128,6 +128,7 @@ describe("rollUpCategories", () => {
     const agent = createFakeAgent({ respond: fence(JSON.stringify(response)) });
 
     const result = await rollUpCategories({
+      cwd: process.cwd(),
       pages: tenPages,
       agent,
       band: { min: 2, max: 9 },
@@ -143,7 +144,7 @@ describe("rollUpCategories", () => {
       categories: [{ title: "Everything", purpose: "x", pages: ["P0", "P1", "P2"] }],
     });
     const agent = createFakeAgent({ respond: [fence(bad), fence(JSON.stringify(goodPlan))] });
-    const r = await rollUpCategories({ pages, agent });
+    const r = await rollUpCategories({ cwd: process.cwd(), pages, agent });
     expect(r.ok).toBe(true);
     expect(agent.calls).toHaveLength(2);
     expect(agent.calls[1].prompt).toContain("previous attempt");

@@ -15,6 +15,8 @@ describe("format", () => {
 
   it("names durations and ages in their largest units", () => {
     expect(formatDuration(65_000)).toBe("1m 5s");
+    expect(formatDuration(119_600)).toBe("1m 59s");
+    expect(formatDuration(420)).toBe("420ms");
     expect(formatDuration(3_725_000)).toBe("1h 2m");
     expect(formatAge(59_000)).toBe("59s");
     expect(formatAge(3_725_000)).toBe("1h 2m");

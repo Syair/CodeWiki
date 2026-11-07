@@ -99,8 +99,8 @@ type GenerateValidatedJsonInput<S, T> = {
   transientRetryDelayMs?: number;
   /** Injected so tests don't sit out the pause. */
   sleep?: TransientRetryOptions["sleep"];
-  /** Working dir for the agent run (the target codebase). */
-  cwd?: string;
+  /** The repository root for the agent run (see AgentInvokeOptions.cwd). */
+  cwd: string;
   /** Repository access for every attempt (COD-105). Omitted ⇒ `full`. */
   repositoryAccess?: RepositoryAccessPolicy;
   /** Replacement toolset for every attempt (ADR-0052) — forwarded like the

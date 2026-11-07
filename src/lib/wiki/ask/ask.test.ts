@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { DIST_DIR, distBundle } from "../../../../bin/dist-layout.mjs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Agent, type AgentResult, type AgentToolset } from "@/lib/agents/agent";
 import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
@@ -394,7 +395,7 @@ describe("runAskTurn", () => {
   });
 
   /** An mcp-channel turn, reading the MCP config while the Agent runs. */
-  async function mcpTurn() {
+  async function mcpTurn(appRoot = cwd) {
     let config: unknown = null;
     const agent = createFakeAgent({
       toolChannel: "mcp",
@@ -403,9 +404,34 @@ describe("runAskTurn", () => {
         return answered;
       },
     });
-    const result = await runAskTurn({ agent, cwd, wikiDir, question: "q", appRoot: cwd });
+    const result = await runAskTurn({ agent, cwd, wikiDir, question: "q", appRoot });
     return { agent, result, config };
   }
+
+  /** The command line of the one Live endpoint an mcp-channel turn attaches. */
+  async function attachedEndpoint(appRoot: string) {
+    const { config } = await mcpTurn(appRoot);
+    const servers = Object.values(
+      (config as { mcpServers: Record<string, { args: string[] }> }).mcpServers,
+    );
+    expect(servers).toHaveLength(1);
+    return servers[0].args;
+  }
+
+  it("spawns the packaged MCP bundle from the published server's cwd, the dist dir (ADR-0008)", async () => {
+    // bin/codewiki.mjs runs the web server with cwd at <pkg>/dist, and the
+    // standalone server.js chdirs there too.
+    const pkgRoot = join(cwd, "pkg");
+    const bundle = distBundle(pkgRoot, "mcp");
+    await mkdir(dirname(bundle), { recursive: true });
+    await writeFile(bundle, "", "utf8");
+    expect(await attachedEndpoint(join(pkgRoot, DIST_DIR))).toEqual([bundle]);
+    expect(await attachedEndpoint(pkgRoot)).toEqual([bundle]);
+  });
+
+  it("falls back to the dev launcher in a source checkout with no built bundle", async () => {
+    expect(await attachedEndpoint(cwd)).toEqual([join(cwd, "scripts", "mcp-dev.mjs")]);
+  });
 
   it("attaches the MCP channel for an mcp-capable agent and cleans up its config", async () => {
     const { agent, result, config } = await mcpTurn();

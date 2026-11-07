@@ -36,7 +36,7 @@ export function createCliAgent(
     model: model ?? null,
     effort: effort ?? null,
     toolChannel: status.mcp ? "mcp" : null,
-    async invoke(prompt, opts = {}) {
+    async invoke(prompt, opts) {
       // Advisory-only: the CLI transport cannot hard-enforce a repository
       // access policy (see RepositoryAccessPolicy). A toolset attachment is
       // the exception — `--allowedTools` is a hard allowlist (ADR-0052) —

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { consolidationReviewStatus, reviewConsolidation } from "./consolidate-decisions";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
-import type { DecisionProvider, DecisionRequest, DecisionResult } from "@/lib/decisions/provider";
+import type { DecisionAnswer, DecisionProvider, DecisionRequest, DecisionResult } from "@/lib/decisions/provider";
 import type { EnrichedProposal, PageRef } from "./consolidate";
 
 const page = (id: string): PageRef => ({ id, title: id, slug: id, url: `/wiki/${id}`, purpose: `Meaning of ${id}` });
@@ -42,6 +42,41 @@ describe("Consolidate decision pilot", () => {
     const fallback = vi.fn(async () => original);
     const result = await reviewConsolidation({ proposal, settings, provider: provider(choice, confidence), fallback, record });
     expect(result).toMatchObject({ ...original, decision: { outcome: "fallback", reason: "uncertain", avoidedAgentCalls: 0 } });
+    expect(fallback).toHaveBeenCalledOnce();
+  });
+  /** A provider whose reply is `reply` for the one-candidate proposal. */
+  function replying(reply: (request: DecisionRequest) => Partial<Extract<DecisionResult, { ok: true }>>): DecisionProvider {
+    const engine = provider();
+    const base = engine.evaluate;
+    engine.evaluate = async (request) => ({ ...(await base(request)), ...reply(request) } as DecisionResult);
+    return engine;
+  }
+  const endorse = (fields: Omit<Extract<DecisionAnswer, { kind: "choice" }>, "kind" | "value">): Record<string, DecisionAnswer> =>
+    ({ C0: { kind: "choice", value: "endorse", ...fields } });
+
+  // The shared decision pass's gate (decisions/choices): a reply from another
+  // model, or with other answer ids, is invalid; a confidence or probability
+  // outside [0, 1] or not finite never clears the gate.
+  it.each([
+    ["a different model", () => ({ model: "jev-0.0.1" })],
+    ["an extra answer id", (request: DecisionRequest) => ({ answers: { ...endorse({ confidence: 0.99, probabilities: { endorse: 0.99 } }),
+      [`X${Object.keys(request.questions).length}`]: { kind: "choice" as const, value: "endorse", confidence: 0.99, probabilities: { endorse: 0.99 } } } })],
+    ["a missing answer id", () => ({ answers: {} })],
+  ] as const)("rejects a reply from %s as invalid and falls back", async (_label, reply) => {
+    const fallback = vi.fn(async () => original);
+    const result = await reviewConsolidation({ proposal, settings, provider: replying(reply), fallback, record });
+    expect(result).toMatchObject({ ...original, decision: { outcome: "fallback", reason: "invalid-response", avoidedAgentCalls: 0 } });
+    expect(fallback).toHaveBeenCalledOnce();
+  });
+  it.each([
+    ["confidence above 1", { confidence: 1.5, probabilities: { endorse: 0.99 } }],
+    ["probability above 1", { confidence: 0.99, probabilities: { endorse: 7 } }],
+    ["infinite confidence", { confidence: Infinity, probabilities: { endorse: 0.99 } }],
+    ["NaN probability", { confidence: 0.99, probabilities: { endorse: NaN } }],
+  ] as const)("does not accept an answer with %s", async (_label, fields) => {
+    const fallback = vi.fn(async () => original);
+    const result = await reviewConsolidation({ proposal, settings, provider: replying(() => ({ answers: endorse(fields) })), fallback, record });
+    expect(result).toMatchObject({ ...original, decision: { outcome: "fallback", reason: "uncertain", accepted: 0 } });
     expect(fallback).toHaveBeenCalledOnce();
   });
   it("missing credentials fall back and report why", async () => {

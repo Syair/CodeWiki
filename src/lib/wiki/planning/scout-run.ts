@@ -227,7 +227,7 @@ export async function proposeSliceScout(input: {
   decisionSettings?: DecisionSettings;
   contextPrepared?: boolean;
   agent: Agent;
-  cwd?: string;
+  cwd: string;
   signal?: AbortSignal;
   maxAttempts?: number;
   onValidationRetry?: () => void;
@@ -376,7 +376,7 @@ export function withScoutCache(
   return async (input) => {
     const started = Date.now();
     const settings = input.decisionSettings ?? DEFAULT_DECISION_SETTINGS;
-    const root = input.cwd ?? process.cwd();
+    const root = input.cwd;
     const boundedEvidence = boundScoutSliceEvidence({
       nearbyPages: input.slice.nearbyPages,
       areaContext: input.slice.areaContext,
@@ -457,7 +457,7 @@ export async function runScouts(input: {
   decisionSettings?: DecisionSettings;
   slices: readonly PlanningSlice[];
   agent: Agent;
-  cwd?: string;
+  cwd: string;
   signal?: AbortSignal;
   concurrency?: number;
   onProgress?: (p: ScoutProgress) => void;

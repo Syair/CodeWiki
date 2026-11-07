@@ -31,7 +31,7 @@ export function capacityLimitedAgent(
   agent: Agent,
   input: { key: string; limit?: number },
 ): Agent {
-  return decorateAgent(agent, async (prompt, opts = {}) => {
+  return decorateAgent(agent, async (prompt, opts) => {
     const queuedAt = performance.now();
     const report = (stage: "queue" | "agent-execution", durationMs: number) => {
       try { opts.onTiming?.({ stage, durationMs }); } catch { /* best-effort telemetry */ }

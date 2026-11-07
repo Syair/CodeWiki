@@ -14,23 +14,23 @@ describe("createFakeAgent", () => {
 
   it("consumes an array of responses FIFO, then throws when exhausted", async () => {
     const agent = createFakeAgent({ respond: ["one", "two"] });
-    expect((await agent.invoke("p1")).stdout).toBe("one");
-    expect((await agent.invoke("p2")).stdout).toBe("two");
-    await expect(agent.invoke("p3")).rejects.toThrow(/no scripted response/);
+    expect((await agent.invoke("p1", { cwd: process.cwd() })).stdout).toBe("one");
+    expect((await agent.invoke("p2", { cwd: process.cwd() })).stdout).toBe("two");
+    await expect(agent.invoke("p3", { cwd: process.cwd() })).rejects.toThrow(/no scripted response/);
   });
 
   it("supports a function responder keyed on prompt and call index", async () => {
     const agent = createFakeAgent({
       respond: (prompt, i) => `${i}:${prompt}`,
     });
-    expect((await agent.invoke("x")).stdout).toBe("0:x");
-    expect((await agent.invoke("y")).stdout).toBe("1:y");
+    expect((await agent.invoke("x", { cwd: process.cwd() })).stdout).toBe("0:x");
+    expect((await agent.invoke("y", { cwd: process.cwd() })).stdout).toBe("1:y");
   });
 
   it("reuses a single object response and fills in defaults", async () => {
     const agent = createFakeAgent({ respond: { code: 2, stderr: "boom" } });
-    const r1 = await agent.invoke("a");
-    const r2 = await agent.invoke("b");
+    const r1 = await agent.invoke("a", { cwd: process.cwd() });
+    const r2 = await agent.invoke("b", { cwd: process.cwd() });
     expect(r1).toEqual({ stdout: "", stderr: "boom", code: 2 });
     expect(r2).toEqual({ stdout: "", stderr: "boom", code: 2 });
   });
@@ -38,7 +38,7 @@ describe("createFakeAgent", () => {
   it("streams stdout to onChunk", async () => {
     const agent = createFakeAgent({ respond: "streamed output" });
     const chunks: string[] = [];
-    await agent.invoke("p", { onChunk: (c) => chunks.push(c) });
+    await agent.invoke("p", { cwd: process.cwd(), onChunk: (c) => chunks.push(c) });
     expect(chunks.join("")).toBe("streamed output");
   });
 
@@ -46,7 +46,7 @@ describe("createFakeAgent", () => {
     const agent = createFakeAgent({ respond: "ignored" });
     const controller = new AbortController();
     controller.abort();
-    const r = await agent.invoke("p", { signal: controller.signal });
+    const r = await agent.invoke("p", { cwd: process.cwd(), signal: controller.signal });
     expect(r.code).toBe(143);
   });
 
@@ -54,6 +54,7 @@ describe("createFakeAgent", () => {
     const agent = createFakeAgent({ respond: "partial" });
     const controller = new AbortController();
     const r = await agent.invoke("p", {
+      cwd: process.cwd(),
       signal: controller.signal,
       onChunk: () => controller.abort(),
     });

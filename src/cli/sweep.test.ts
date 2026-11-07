@@ -222,8 +222,8 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
     scratch.stubForCodeUnderTest();
     const d = deps(async (opts) => {
       // Two calls against a cap of one: the second is refused and aborts the run.
-      await opts.agent.invoke("first");
-      const second = await opts.agent.invoke("second");
+      await opts.agent.invoke("first", { cwd: process.cwd() });
+      const second = await opts.agent.invoke("second", { cwd: process.cwd() });
       expect(second.code).toBe(143);
       expect(opts.abortSignal?.aborted).toBe(true);
       return {

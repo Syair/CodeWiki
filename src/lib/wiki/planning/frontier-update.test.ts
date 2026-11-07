@@ -247,9 +247,11 @@ describe("resolveFrontierAliases prompt", () => {
         fence({ matches: [{ pair: 0, same: false }] }),
       ],
     });
-    const confirmed = await resolveFrontierAliases({ pairs, agent });
+    const confirmed = await resolveFrontierAliases({ cwd: "/repo/under/planning", pairs, agent });
     expect(confirmed).toEqual([]);
     expect(agent.calls).toHaveLength(2);
+    // The no-tools comparison still spawns in the repository, never the server's own cwd.
+    expect(agent.calls.map((call) => call.opts.cwd)).toEqual(["/repo/under/planning", "/repo/under/planning"]);
   });
 });
 

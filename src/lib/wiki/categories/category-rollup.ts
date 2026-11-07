@@ -134,7 +134,7 @@ export async function rollUpCategories(input: {
   agent: Agent;
   band?: { min: number; max: number };
   maxAttempts?: number;
-  cwd?: string;
+  cwd: string;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
 }): Promise<RollUpResult> {

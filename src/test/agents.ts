@@ -70,7 +70,7 @@ export function createFakeAgent(spec: FakeAgentSpec): FakeAgent {
     effort: null,
     toolChannel: spec.toolChannel === undefined ? "api" : spec.toolChannel,
     calls,
-    async invoke(prompt, opts = {}) {
+    async invoke(prompt, opts) {
       const i = index++;
       calls.push({ prompt, opts });
 

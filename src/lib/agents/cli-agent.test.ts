@@ -60,7 +60,7 @@ describe("createCliAgent", () => {
       ],
     };
     const agent = createCliAgent(status);
-    const r = await agent.invoke("hello stdin");
+    const r = await agent.invoke("hello stdin", { cwd: process.cwd() });
     expect(r.code).toBe(0);
     expect(r.stdout).toBe("got:hello stdin");
     // CLI telemetry reports only what is observable — transport, terminal
@@ -92,6 +92,7 @@ describe("createCliAgent", () => {
     };
     const agent = createCliAgent(status);
     const r = await agent.invoke("merge these", {
+      cwd: process.cwd(),
       repositoryAccess: { mode: "none" },
     });
     expect(r.stdout).toMatch(/^got:Repository access policy: none\./);

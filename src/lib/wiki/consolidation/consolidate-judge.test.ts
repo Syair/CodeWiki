@@ -146,7 +146,7 @@ describe("judgeConsolidation (full loop)", () => {
         }),
       ),
     });
-    const outcome = await judgeConsolidation({ proposal, agent });
+    const outcome = await judgeConsolidation({ cwd: process.cwd(), proposal, agent });
     expect(outcome).toEqual({
       ok: true,
       verdicts: [
@@ -173,7 +173,7 @@ describe("judgeConsolidation (full loop)", () => {
         }),
       ),
     });
-    await judgeConsolidation({ proposal, agent });
+    await judgeConsolidation({ cwd: process.cwd(), proposal, agent });
     expect(agent.calls).toHaveLength(1);
     expect(agent.calls[0].opts.repositoryAccess).toEqual({ mode: "none" });
   });
@@ -191,7 +191,7 @@ describe("judgeConsolidation (full loop)", () => {
       }),
     );
     const agent = createFakeAgent({ respond: [incomplete, complete] });
-    const outcome = await judgeConsolidation({ proposal, agent });
+    const outcome = await judgeConsolidation({ cwd: process.cwd(), proposal, agent });
     expect(outcome.ok).toBe(true);
     expect(agent.calls).toHaveLength(2);
     expect(agent.calls[1].prompt).toContain('"C1" was not judged');
@@ -200,6 +200,7 @@ describe("judgeConsolidation (full loop)", () => {
   it("short-circuits an empty proposal without invoking the agent", async () => {
     const agent = createFakeAgent({ respond: [] });
     const outcome = await judgeConsolidation({
+      cwd: process.cwd(),
       proposal: { merges: [], reparents: [] },
       agent,
     });

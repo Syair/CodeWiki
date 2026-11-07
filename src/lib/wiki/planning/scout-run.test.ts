@@ -129,7 +129,7 @@ describe("buildScoutPrompt", () => {
 describe("proposeSliceScout", () => {
   it("returns validated candidates and handoffs", async () => {
     const agent = createFakeAgent({ respond: fence(goodOutput) });
-    const r = await proposeSliceScout({ slice: slice(), agent });
+    const r = await proposeSliceScout({ cwd: process.cwd(), slice: slice(), agent });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.result.sliceId).toBe("area:auth");
@@ -140,7 +140,7 @@ describe("proposeSliceScout", () => {
 
   it("restricts repository access to the slice's seed and context paths", async () => {
     const agent = createFakeAgent({ respond: fence(goodOutput) });
-    const r = await proposeSliceScout({ slice: slice(), agent });
+    const r = await proposeSliceScout({ cwd: process.cwd(), slice: slice(), agent });
     expect(r.ok).toBe(true);
     expect(agent.calls[0].opts.repositoryAccess).toEqual({
       mode: "scoped",
@@ -178,7 +178,7 @@ describe("proposeSliceScout", () => {
       }),
     });
 
-    const result = await proposeSliceScout({ slice: directSlice, agent });
+    const result = await proposeSliceScout({ cwd: process.cwd(), slice: directSlice, agent });
 
     expect(result.ok).toBe(true);
     expect(bounded.seedGaps).toHaveLength(MAX_SLICE_TARGETS);
@@ -212,7 +212,7 @@ describe("proposeSliceScout", () => {
         handoffs: [],
       }),
     });
-    const r = await proposeSliceScout({ slice: slice(), agent });
+    const r = await proposeSliceScout({ cwd: process.cwd(), slice: slice(), agent });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.result.candidates[0].seed_gaps_addressed).toEqual(["src/auth/login.ts"]);
@@ -231,7 +231,7 @@ describe("proposeSliceScout", () => {
       }),
     });
 
-    const result = await proposeSliceScout({ slice: slice(), agent, maxAttempts: 1 });
+    const result = await proposeSliceScout({ cwd: process.cwd(), slice: slice(), agent, maxAttempts: 1 });
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -247,7 +247,7 @@ describe("proposeSliceScout", () => {
         handoffs: [],
       }),
     });
-    const r = await proposeSliceScout({ slice: slice(), agent, maxAttempts: 1 });
+    const r = await proposeSliceScout({ cwd: process.cwd(), slice: slice(), agent, maxAttempts: 1 });
     expect(r.ok).toBe(false);
   });
 
@@ -305,7 +305,7 @@ describe("proposeSliceScout", () => {
     },
   ])("rejects oversized $label output without a second paid attempt", async ({ output, label }) => {
     const agent = createFakeAgent({ respond: fence(output()) });
-    const result = await proposeSliceScout({ slice: slice(), agent, maxAttempts: 1 });
+    const result = await proposeSliceScout({ cwd: process.cwd(), slice: slice(), agent, maxAttempts: 1 });
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -318,7 +318,7 @@ describe("runScouts", () => {
   it("scouts every slice and collects results", async () => {
     const agent = createFakeAgent({ respond: () => fence(goodOutput) });
     const slices = [slice({ id: "area:a" }), slice({ id: "area:b" }), slice({ id: "area:c" })];
-    const { results, failures } = await runScouts({ slices, agent });
+    const { results, failures } = await runScouts({ cwd: process.cwd(), slices, agent });
     expect(results.map((r) => r.sliceId).sort()).toEqual(["area:a", "area:b", "area:c"]);
     expect(failures).toHaveLength(0);
   });
@@ -330,6 +330,7 @@ describe("runScouts", () => {
         ? { ok: false, error: "boom" }
         : { ok: true, result: { sliceId: s.id, kind: "area", areaIds: [], areaTitles: [], nearbyPages: [], evidenceHash: "", candidates: [], handoffs: [] } };
     const { results, failures } = await runScouts({
+      cwd: process.cwd(),
       slices,
       agent: createFakeAgent({ respond: "" }),
       propose,
@@ -349,7 +350,7 @@ describe("runScouts", () => {
       inFlight--;
       return { ok: true, result: { sliceId: s.id, kind: "area", areaIds: [], areaTitles: [], nearbyPages: [], evidenceHash: "", candidates: [], handoffs: [] } };
     };
-    await runScouts({ slices, agent: createFakeAgent({ respond: "" }), propose, concurrency: SCOUT_CONCURRENCY });
+    await runScouts({ cwd: process.cwd(), slices, agent: createFakeAgent({ respond: "" }), propose, concurrency: SCOUT_CONCURRENCY });
     expect(peak).toBeLessThanOrEqual(SCOUT_CONCURRENCY);
     expect(peak).toBeGreaterThan(1); // actually ran in parallel
   });
@@ -363,6 +364,7 @@ describe("runScouts", () => {
       return { ok: true, result: { sliceId: "x", kind: "area", areaIds: [], areaTitles: [], nearbyPages: [], evidenceHash: "", candidates: [], handoffs: [] } };
     };
     const { results } = await runScouts({
+      cwd: process.cwd(),
       slices: [slice(), slice({ id: "area:b" })],
       agent: createFakeAgent({ respond: "" }),
       propose,

@@ -52,6 +52,17 @@ describe("memoAsync", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("evicts a resolved value its caller says is no answer, and keeps the rest", async () => {
+    const cache = new Map<string, Promise<number>>();
+    const evict = (value: number) => value < 0;
+    const load = vi.fn<() => Promise<number>>().mockResolvedValueOnce(-1).mockResolvedValueOnce(4);
+    await expect(memoAsync(cache, "k", load, { evict })).resolves.toBe(-1);
+    expect(cache.has("k")).toBe(false);
+    await expect(memoAsync(cache, "k", load, { evict })).resolves.toBe(4);
+    await expect(memoAsync(cache, "k", load, { evict })).resolves.toBe(4);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("never evicts a newer entry when an older rejected load settles", async () => {
     const cache = new Map<string, Promise<number>>();
     let reject!: (error: Error) => void;

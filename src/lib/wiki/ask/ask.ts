@@ -18,11 +18,10 @@
 
 import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { distBundle } from "../../../../bin/dist-layout.mjs";
+import { locateBundle } from "../../../../bin/dist-layout.mjs";
 import { z } from "zod";
 import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents/agent";
 import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
@@ -244,14 +243,13 @@ function buildAskToolset(target: WikiTarget): AgentToolset {
 async function writeAskMcpConfig(target: {
   cwd: string;
   wikiDir: string;
-  /** The CodeWiki app root (where dist/ and scripts/ live). */
+  /** CodeWiki's own directory: its package root, or the dist dir a published server runs in. */
   appRoot?: string;
 }): Promise<{ configPath: string; cleanup: () => Promise<void> }> {
   const appRoot = target.appRoot ?? process.cwd();
-  const bundled = distBundle(appRoot, "mcp");
   // Dev fallback: the sanctioned launcher builds the ESM bundle then runs it
   // (the server cannot run from source under tsx — see scripts/mcp-dev.mjs).
-  const entry = existsSync(bundled) ? bundled : join(appRoot, "scripts", "mcp-dev.mjs");
+  const entry = locateBundle(appRoot, "mcp") ?? join(appRoot, "scripts", "mcp-dev.mjs");
   const config = {
     mcpServers: {
       [MCP_SERVER_KEY]: {
@@ -516,8 +514,9 @@ export type RunAskTurnInput = {
   question: string;
   transcript?: readonly AskTurn[];
   signal?: AbortSignal;
-  /** The CodeWiki app root for the CLI MCP attachment; defaults to cwd of
-   * the server process. Injectable for tests. */
+  /** CodeWiki's own directory for the CLI MCP attachment (its package root,
+   * or the dist dir a published server runs in); defaults to the server
+   * process's cwd. Injectable for tests. */
   appRoot?: string;
   /**
    * Pre-select an EvidencePack into the prompt (COD-204). Off by default: the
