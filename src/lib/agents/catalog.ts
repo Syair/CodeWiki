@@ -31,7 +31,15 @@
  * ever pass is a fixed string from the catalog" still holds, and the `.cmd`
  * shim's shell:true path stays injection-safe. A free-text model box would
  * break this and is deliberately not offered.
+ *
+ * Three spliced values are not catalog constants, and each is CodeWiki's own
+ * composition, validated in invoke.ts before it reaches argv: an MCP config
+ * path and tool allowlist (ADR-0052), and a JSON answer schema (ADR-0070). An
+ * inline schema is JSON, which cmd.exe would mangle, so it is only ever
+ * passed to a CLI spawned without a shell.
  */
+
+import type { StructuredOutputDialect } from "./structured-output";
 
 /** One offerable `--model` value: the CLI token plus a UI label. */
 export type AgentModelOption = {
@@ -97,6 +105,30 @@ type AgentMcpConfig = {
   allowedToolsFlag: readonly string[];
 };
 
+/**
+ * How a CLI holds a JSON answer to a schema itself (ADR-0070). The flag is a
+ * catalog constant; its one spliced value is a schema CodeWiki derives from
+ * its own Zod schemas, never caller or Agent text, and invoke.ts validates it
+ * before it reaches argv. Detection probes for the flag, so an older CLI
+ * without it keeps the prompt contract alone.
+ */
+export type AgentStructuredOutputConfig = {
+  /** Index in `invokeArgs` to splice `[...flag, value]` at. */
+  spliceAt: number;
+  /** e.g. `["--json-schema"]`; the schema or its file path follows. */
+  flag: readonly string[];
+  /**
+   * What the value is: `inline`, the schema's JSON itself, which never goes
+   * through a shell (an npm `.cmd` shim keeps the prompt contract); `file`,
+   * the absolute path of a private file holding it.
+   */
+  carrier: "inline" | "file";
+  /** The JSON Schema dialect the CLI's validator accepts (structured-output.ts). */
+  dialect: StructuredOutputDialect;
+  /** The flag exists when this argv's output mentions `marker`. */
+  probe: { args: readonly string[]; marker: string };
+};
+
 export type AgentCatalogEntry = {
   id: string;
   name: string;
@@ -109,6 +141,7 @@ export type AgentCatalogEntry = {
   modelDiscovery?: AgentModelDiscovery;
   effort?: AgentEffortConfig;
   mcp?: AgentMcpConfig;
+  structuredOutput?: AgentStructuredOutputConfig;
   api?: {
     /** The adapter that speaks this API, and the id its key is stored under. */
     provider: "deepseek";
@@ -168,6 +201,18 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       strictArgs: ["--strict-mcp-config"],
       allowedToolsFlag: ["--allowedTools"],
     },
+    // ADR-0070: `-p --json-schema <json>` takes the schema inline only (a
+    // path is refused as invalid JSON), checks it with draft-07 Ajv, sends it
+    // to the API as a draft 2020-12 tool input schema, and prints the bare
+    // answer JSON in text mode, a fenced-block request in the prompt
+    // notwithstanding.
+    structuredOutput: {
+      spliceAt: 0,
+      flag: ["--json-schema"],
+      carrier: "inline",
+      dialect: "portable",
+      probe: { args: ["--help"], marker: "--json-schema" },
+    },
   },
   {
     id: "codex",
@@ -211,6 +256,16 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       options: STANDARD_EFFORTS.map((id) =>
         effortOption(id, ["--config", `model_reasoning_effort="${id}"`]),
       ),
+    },
+    // ADR-0070: `exec --output-schema <file>` sends the file verbatim as a
+    // strict Responses `json_schema` format, and stdout carries only the final
+    // message.
+    structuredOutput: {
+      spliceAt: 1,
+      flag: ["--output-schema"],
+      carrier: "file",
+      dialect: "openai-strict",
+      probe: { args: ["exec", "--help"], marker: "--output-schema" },
     },
   },
   {
