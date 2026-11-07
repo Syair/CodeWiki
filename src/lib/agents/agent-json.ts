@@ -16,11 +16,17 @@
  * The flat-outline pass in `outline-run.ts` runs on this loop too: it patches
  * live polling state from `onAttempt`/`onValidationRetry` and reads the
  * exhausted attempt's `errors` off the outcome to keep its own failure wording.
+ *
+ * Every attempt also offers the Agent the schema it is validated against
+ * (ADR-0070), so a CLI with a structured-output flag enforces the shape
+ * itself. That only saves retries: the prompt contract, the extraction, Zod
+ * and the domain transform below run the same either way.
  */
 
 import type { ZodType } from "zod";
 import { CANCELLED_MESSAGE, isCancellation } from "./cancellation";
 import { extractJson } from "./output-contract";
+import { answerSchemaOf } from "./structured-output";
 import { agentExitMessage, invokeWithTransientRetry, transientAgentCause, type TransientRetryOptions } from "./failure";
 import { type Agent, type AgentAttribution, type AgentTerminalReason, type AgentToolset, type AgentTransientCause, type RepositoryAccessPolicy } from "./agent";
 
@@ -139,6 +145,9 @@ export async function generateValidatedJson<S, T>(
 ): Promise<AgentJsonOutcome<T>> {
   const maxAttempts = input.maxAttempts ?? 2;
   let errors: string[] = [];
+  // The same schema the answer is validated against, offered to the Agent so
+  // a CLI that can enforce it does (ADR-0070). Zod stays the authority.
+  const outputSchema = answerSchemaOf(input.schema);
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     if (attempt > 1) input.onValidationRetry?.(errors);
@@ -152,6 +161,7 @@ export async function generateValidatedJson<S, T>(
         ...(input.repositoryAccess ? { repositoryAccess: input.repositoryAccess } : {}),
         ...(input.toolset ? { toolset: input.toolset } : {}),
         ...(input.attribution ? { attribution: input.attribution } : {}),
+        ...(outputSchema ? { outputSchema } : {}),
       });
 
     // The transient retry repeats the *same* prompt and doesn't advance
@@ -180,6 +190,8 @@ export async function generateValidatedJson<S, T>(
     }
 
     input.onValidating?.();
+    // A natively enforced answer is bare JSON, which the extractor's raw
+    // path reads as it stands: one reader serves both contracts.
     const json = extractJson(res.stdout, { requiredKey: input.requiredKey });
     if (!json) {
       errors = ["Could not extract a JSON block from the agent output."];

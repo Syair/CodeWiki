@@ -1,5 +1,7 @@
 # Generation flow — selection, prompting, validation, concurrency
 
+> **Amended by [ADR-0070](0070-cli-agents-enforce-a-json-pass-schema-natively.md).** For JSON answers, output discipline is no longer prompt-level only: a CLI whose help lists a structured-output flag also receives the pass's schema through it. The prompt contract, the post-validation and the one validation retry are unchanged, and Page MDX is unaffected.
+
 > **Amended by [ADR-0039](0039-incremental-page-refresh-and-explicit-revalidation.md).** Stale Page refresh may use a private anchored-edit response instead of complete MDX. CodeWiki still materializes and validates the complete candidate Page and keeps the one localized validation retry.
 
 The wiki generation pipeline (Survey → Outline → per-page) is parameterised by five choices, decided together because they reinforce each other.

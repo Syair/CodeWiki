@@ -183,6 +183,8 @@ CodeWiki separates the repository-aware **Agent** from the model it uses:
 
 CLI Agents run locally against the target repository. API Agents receive only the repository evidence requested through CodeWiki's bounded read-only tools.
 
+When a pass asks for JSON (planning, consolidation, categories, Ask), CodeWiki also hands its answer schema to a CLI that can enforce one: `claude -p --json-schema` or `codex exec --output-schema`, found by probing each CLI's `--help`. CodeWiki still validates every answer itself. An older CLI keeps the prompt contract alone, and so does Claude Code when Windows launches it through an npm `.cmd` shim. Set `CODEWIKI_STRUCTURED_OUTPUT=off` to turn this off. See [ADR-0070](docs/adr/0070-cli-agents-enforce-a-json-pass-schema-natively.md).
+
 ## MCP
 
 CodeWiki ships a stdio MCP server so coding Agents can use the wiki while working in a repository.

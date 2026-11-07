@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { processGlobal } from "@/lib/util/process-global";
 import type { AgentStatus } from "./detect";
-import { spawnSpecFor } from "./detect";
+import { spawnNeedsShell, spawnSpecFor } from "./detect";
 import { effortArgsFor, modelArgsFor } from "./catalog";
 
 export type InvokeOptions = {
@@ -23,7 +23,23 @@ export type InvokeOptions = {
    * constants and the two values are validated below before touching argv.
    */
   mcp?: { configPath: string; allowedTools: readonly string[] };
+  /**
+   * The value for the agent's structured-output flag (ADR-0070): the schema's
+   * JSON for an `inline` carrier, the schema file's absolute path for a
+   * `file` one. Only honoured when the agent's status carries a probed
+   * `structuredOutput` config; validated below before touching argv.
+   */
+  structuredOutput?: string;
 };
+
+/**
+ * Whether a schema file path passes through cmd.exe unchanged (an npm `.cmd`
+ * shim): cmd.exe splits on spaces and interprets `&|<>^%"()`, so only a path
+ * made of these characters is safe there.
+ */
+export function shellSafePath(path: string): boolean {
+  return /^[A-Za-z0-9_.~:\\/-]+$/.test(path);
+}
 
 /**
  * Tool names CodeWiki itself composes (`mcp__codewiki__search_wiki`). The
@@ -44,6 +60,7 @@ function buildInvokeArgs(
   model?: string,
   effort?: string,
   mcp?: InvokeOptions["mcp"],
+  structuredOutput?: string,
 ): string[] {
   const resolvedModel = modelArgsFor(agent, model);
   if (!resolvedModel.ok) throw new Error(resolvedModel.message);
@@ -81,7 +98,41 @@ function buildInvokeArgs(
       mcp.allowedTools.join(","),
     );
   }
+  if (structuredOutput !== undefined) {
+    const config = agent.structuredOutput;
+    if (!config) {
+      throw new Error(`Agent "${agent.id}" has no structured-output flag`);
+    }
+    const throughShell = agent.path !== null && spawnNeedsShell(agent.path);
+    if (config.carrier === "inline") {
+      // Defense in depth: the value is a schema CodeWiki serialized, and
+      // JSON is exactly what cmd.exe would split and reinterpret.
+      if (throughShell) {
+        throw new Error("An inline answer schema cannot pass through a shell");
+      }
+      if (!isJsonObject(structuredOutput)) {
+        throw new Error("The answer schema must be a JSON object");
+      }
+    } else {
+      if (!isAbsolute(structuredOutput)) {
+        throw new Error(`Answer schema path must be absolute: "${structuredOutput}"`);
+      }
+      if (throughShell && !shellSafePath(structuredOutput)) {
+        throw new Error(`Answer schema path cannot pass through a shell: "${structuredOutput}"`);
+      }
+    }
+    args.splice(config.spliceAt, 0, ...config.flag, structuredOutput);
+  }
   return args;
+}
+
+function isJsonObject(text: string): boolean {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
 }
 
 /** Process handle with piped stdio. stdin is already written and closed. */
@@ -190,7 +241,7 @@ export function invokeAgent(
   }
   const spec = spawnSpecFor(
     agent.path,
-    buildInvokeArgs(agent, options.model, options.effort, options.mcp),
+    buildInvokeArgs(agent, options.model, options.effort, options.mcp, options.structuredOutput),
   );
   const child = spawn(spec.file, spec.args, {
     cwd: options.cwd,
