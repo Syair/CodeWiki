@@ -49,6 +49,11 @@ export type ResolvedSymbol = {
   ambiguousContainers?: string[];
 };
 
+/** The final name in a dotted symbol, or the original unqualified name. */
+export function bareSymbolName(symbol: string): string {
+  return symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".") + 1) : symbol;
+}
+
 /**
  * Actionable guidance shared by capture, strict authoring, refresh, and drift
  * when a bare symbol names more than one declaration.
@@ -57,7 +62,7 @@ export function symbolAmbiguityGuidance(
   symbol: string,
   containers: readonly string[] = [],
 ): string {
-  const bare = symbol.slice(symbol.lastIndexOf(".") + 1);
+  const bare = bareSymbolName(symbol);
   const examples = [...new Set(containers)].map((container) => `${container}.${bare}`);
   if (examples.length > 0) {
     return `qualify it as ${examples.join(" or ")}.`;

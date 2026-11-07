@@ -7,7 +7,7 @@
  */
 
 import { execFile as execFileCb } from "node:child_process";
-import { createHash } from "node:crypto";
+import { shortSha } from "@/lib/util/hash";
 import { realpath, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
@@ -89,7 +89,7 @@ async function mergeBase(cwd: string, base: string, head: string): Promise<strin
 }
 
 function snapshotId(fields: Omit<ReviewSnapshot, "id">): string {
-  return createHash("sha256").update(JSON.stringify(fields)).digest("hex").slice(0, 32);
+  return shortSha(JSON.stringify(fields), 32);
 }
 
 /**

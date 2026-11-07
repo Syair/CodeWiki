@@ -9,6 +9,7 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
+import { isRecord } from "@/lib/util/is-record";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
 import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
@@ -44,10 +45,6 @@ type ProviderCredential = {
 
 function emptySecretFile(): SecretFile {
   return { version: 1, providers: {} };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseSecretFile(text: string): SecretFile | null {

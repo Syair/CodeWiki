@@ -13,6 +13,7 @@ import {
 } from "@/lib/source/window";
 import { normalizeRepositoryPath, resolveContainedPath } from "@/lib/repository-path";
 import { mapBounded } from "@/lib/util/async";
+import { boundedInteger } from "@/lib/util/numbers";
 import {
   SYMBOL_ERRORS,
   SYMBOL_TOOL_DEFINITIONS,
@@ -168,12 +169,6 @@ function objectArgs(rawArguments: string): ToolArgs | null {
   }
 }
 
-function integer(value: unknown, fallback: number, max: number): number {
-  return typeof value === "number" && Number.isInteger(value)
-    ? Math.max(1, Math.min(max, value))
-    : fallback;
-}
-
 function result(value: unknown): string {
   const json = JSON.stringify(value);
   if (json.length <= MAX_TOOL_RESULT_CHARS) return json;
@@ -324,7 +319,7 @@ export function createRepositoryToolExecutor(
 
       if (name === "list_files") {
         const query = typeof args.query === "string" ? args.query.toLowerCase() : "";
-        const limit = integer(args.limit, 200, MAX_LIST_RESULTS);
+        const limit = boundedInteger(args.limit, 200, MAX_LIST_RESULTS);
         const matches = query
           ? files.filter((path) => path.toLowerCase().includes(query))
           : files;
@@ -346,8 +341,8 @@ export function createRepositoryToolExecutor(
         if (readPath === null) {
           return bounded({ ok: false, error: TOOL_ERRORS.path });
         }
-        const start = integer(args.start_line, 1, Number.MAX_SAFE_INTEGER);
-        const requestedEnd = integer(args.end_line, start + MAX_LINES - 1, Number.MAX_SAFE_INTEGER);
+        const start = boundedInteger(args.start_line, 1, Number.MAX_SAFE_INTEGER);
+        const requestedEnd = boundedInteger(args.end_line, start + MAX_LINES - 1, Number.MAX_SAFE_INTEGER);
         const end = Math.max(start, Math.min(requestedEnd, start + MAX_LINES - 1));
         const opened = await openSourceWindow(
           {
@@ -373,7 +368,7 @@ export function createRepositoryToolExecutor(
           return bounded({ ok: false, error: TOOL_ERRORS.query });
         }
         const caseSensitive = args.case_sensitive === true;
-        const limit = integer(args.limit, 50, MAX_SEARCH_RESULTS);
+        const limit = boundedInteger(args.limit, 50, MAX_SEARCH_RESULTS);
         const requestedPaths = Array.isArray(args.paths)
           ? args.paths
               .filter((path): path is string => typeof path === "string")

@@ -14,7 +14,7 @@
  * Pure functions only: callers read files and pass contents in.
  */
 
-import { createHash } from "node:crypto";
+import { shortSha } from "@/lib/util/hash";
 
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import { EVIDENCE_PACK_VERSION, resolveEvidenceConfig } from "@/lib/evidence/pack";
@@ -71,7 +71,7 @@ function canonicalize(value: unknown): unknown {
  */
 export function digestValue(value: unknown): string {
   const json = JSON.stringify(canonicalize(value)) ?? UNDEFINED_SENTINEL;
-  return createHash("sha256").update(json).digest("hex").slice(0, DIGEST_CHARS);
+  return shortSha(json, DIGEST_CHARS);
 }
 
 /** A qa case's annotation, which describes the question rather than changing it. */

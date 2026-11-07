@@ -1,4 +1,5 @@
 import type { PageType } from "@/lib/wiki/page/schema";
+import { toggleSet } from "@/lib/util/sets";
 
 export type ReviewEditField = "title" | "purpose" | "topic";
 
@@ -48,15 +49,11 @@ export function reviewReducer(
     case "select":
       return { ...state, pickedId: action.id };
     case "toggle-page": {
-      const deselected = new Set(state.deselected);
-      if (deselected.has(action.id)) deselected.delete(action.id);
-      else deselected.add(action.id);
+      const deselected = toggleSet(state.deselected, action.id);
       return { ...state, deselected };
     }
     case "toggle-group": {
-      const collapsed = new Set(state.collapsed);
-      if (collapsed.has(action.pageType)) collapsed.delete(action.pageType);
-      else collapsed.add(action.pageType);
+      const collapsed = toggleSet(state.collapsed, action.pageType);
       return { ...state, collapsed };
     }
     case "begin-edit":

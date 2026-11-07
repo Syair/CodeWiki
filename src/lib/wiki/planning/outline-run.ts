@@ -20,7 +20,8 @@ import { readDecisionSettings } from "@/lib/decisions/store";
  * drops the write instead of landing it on whatever run holds the store now.
  */
 
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
+import { readTextIfExists } from "@/lib/fs/read-text";
 import { relative } from "node:path";
 import { isCancellation } from "@/lib/agents/cancellation";
 import { agentExitMessage, invokeWithTransientRetry } from "@/lib/agents/failure";
@@ -31,7 +32,7 @@ import {
   buildSurveyPrompt,
   buildOutlinePrompt,
 } from "./outline-prompts";
-import { flagRunbookTitle } from "@/lib/wiki/page/title-rule";
+import { runbookTitleIssues } from "@/lib/wiki/page/title-rule";
 import { bootstrapCodeGraph } from "./area-outline";
 import {
   ProposalSetSchema,
@@ -82,16 +83,6 @@ import { repositoryContentKey } from "@/lib/code/repository-content";
 import { readCachedSurvey, writeSurveyCache } from "./survey-cache";
 import { readCachedBootstrap, writeBootstrapCache } from "./bootstrap-cache";
 import { readCachedDiscovery, writeDiscoveryCache } from "./discovery-cache";
-
-/** The committed Survey a re-Survey extends; absent on a first run. */
-async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
-  try {
-    return await readFile(surveyPath(wikiDir), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
-}
 
 async function writeSurveyFile(wikiDir: string, markdown: string): Promise<void> {
   await mkdir(wikiDir, { recursive: true });
@@ -301,7 +292,7 @@ async function runSurvey(
     run.patch({ surveyMarkdown: cachedSurvey.trim(), surveyDone: true });
     return repositoryKey;
   }
-  const surveyPrompt = buildSurveyPrompt({ previousSurvey: await readPreviousSurvey(wikiDir) });
+  const surveyPrompt = buildSurveyPrompt({ previousSurvey: await readTextIfExists(surveyPath(wikiDir)) });
   const surveyResult = await invokeWithTransientRetry(
     () =>
       agent.invoke(surveyPrompt, {
@@ -596,12 +587,7 @@ async function runDiscovery(
       // Topic-noun title rule (ADR-0022, COD-35): reject runbook titles so the
       // agent retries with topic nouns instead of process/how-to phrasing.
       transform: (proposals) => {
-        const titleIssues = proposals.pages
-          .map((p) => {
-            const reason = flagRunbookTitle(p.title);
-            return reason ? `title "${p.title}": ${reason}` : null;
-          })
-          .filter((x): x is string => x !== null);
+        const titleIssues = runbookTitleIssues(proposals.pages);
         return titleIssues.length > 0 ? { errors: titleIssues } : { value: proposals };
       },
     });

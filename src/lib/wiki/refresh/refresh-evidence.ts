@@ -6,7 +6,7 @@
  * under the wiki write lock and refuses to publish if either moved.
  */
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@/lib/util/hash";
 import { createSweepResolver, type FileCache, type RefDrift } from "@/lib/drift/check";
 import { defaultSymbolResolver, type SymbolResolver } from "@/lib/code/symbol-index";
 import { langForPath } from "@/lib/code/treesitter";
@@ -90,7 +90,7 @@ const MAX_ONE_EVIDENCE_CHARS = 8_000;
 
 /** Content hash used for both the Page and source revisions. */
 export function revision(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+  return sha256Hex(value);
 }
 
 /** Every source path a Page depends on — references and capabilities, deduped. */

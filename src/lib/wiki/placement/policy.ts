@@ -13,7 +13,8 @@
  * precedence order to resolve.
  */
 
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { pathIsDirectory } from "@/lib/fs/path-exists";
 import {
   FULL_SHA_PATTERN,
   gitCauseText,
@@ -217,11 +218,7 @@ async function writePolicy(wikiDir: string, next: Partial<WikiPolicy>): Promise<
  * the next write persists the value instead.
  */
 export async function wikiDirExists(wikiDir: string): Promise<boolean> {
-  try {
-    return (await stat(wikiDir)).isDirectory();
-  } catch {
-    return false;
-  }
+  return pathIsDirectory(wikiDir);
 }
 
 /**
