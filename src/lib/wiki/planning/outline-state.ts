@@ -523,6 +523,48 @@ export function currentRunId(projectPath: string): number {
 }
 
 /**
+ * Capture the run an asynchronous operation acts for. Its state mutations
+ * become no-ops after replacement, including callbacks delivered while an
+ * aborted Agent drains. A retry that merely revives the controller keeps the
+ * same identity, so it does not silence work still belonging to this run.
+ *
+ * The guard is synchronous and private: callers receive named state actions,
+ * never a callback that could keep writing after an unchecked await.
+ */
+export function capturePlanningRun(projectPath: string) {
+  const runId = getState(projectPath).runId;
+  const signal = owner.peek(projectPath)!.controller.signal;
+  // Prune before checking, without get-or-create: a late callback must not
+  // resurrect a retained run after its TTL or after explicit cleanup.
+  const isCurrent = () => owner.get(projectPath)?.runId === runId;
+  const bind = <Args extends unknown[], Result>(
+    action: (path: string, ...args: Args) => Result,
+  ) => (...args: Args): Result | undefined =>
+    isCurrent() ? action(projectPath, ...args) : undefined;
+  return {
+    projectPath,
+    runId,
+    signal,
+    isCurrent,
+    patch: bind(patchState),
+    patchBatchPage: bind(patchBatchPage),
+    patchScout: bind(patchScout),
+    appendBatchStdout: bind(appendBatchStdout),
+    appendCategoryStdout: bind(appendCategoryStdout),
+    appendOutlineStdout: bind(appendOutlineStdout),
+    appendSurveyMarkdown: bind(appendSurveyMarkdown),
+    startProgress: bind(startPlanningProgress),
+    updateProgress: bind(updatePlanningProgress),
+    transition: bind(transitionPhase),
+    fail: bind(setError),
+    cancel: bind(setCancelled),
+    summarize: bind(terminalPlanningThroughput),
+  };
+}
+
+export type PlanningRunOwner = ReturnType<typeof capturePlanningRun>;
+
+/**
  * Replace the project's run wholesale: a fresh state, a fresh identity, and a
  * fresh cancellation token. Whatever was running under the old identity is
  * superseded and its writes are dropped by the identity gate.

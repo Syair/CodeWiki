@@ -23,6 +23,7 @@ import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
 import { checkDriftForPaths } from "./affected";
 import { contentHash } from "@/lib/code/hash";
 import { indexSymbols } from "@/lib/code/symbol-index";
+import { bareSymbolName } from "@/lib/code/symbol";
 import { langForPath } from "@/lib/code/treesitter";
 import {
   planImpact,
@@ -423,7 +424,7 @@ export async function gatherImporters(
       const symbolMentions: Record<string, string[]> = {};
       const symbolReach: Record<string, string[]> = {};
       for (const symbol of cited.get(path) ?? []) {
-        const bare = symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".") + 1) : symbol;
+        const bare = bareSymbolName(symbol);
         const entries = index.get(bare);
         if (!entries) continue;
         symbolMentions[symbol] = mentions(entries.map((e) => e.text).join("\n"), used);

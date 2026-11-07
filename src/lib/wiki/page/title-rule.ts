@@ -51,6 +51,16 @@ export function flagRunbookTitle(title: string): string | null {
   return null;
 }
 
+/** Planning's ordered title errors, shared by Outline, Merge and Scout retries. */
+export function runbookTitleIssues(items: readonly { title: string }[]): string[] {
+  return items
+    .map((item) => {
+      const reason = flagRunbookTitle(item.title);
+      return reason ? `title "${item.title}": ${reason}` : null;
+    })
+    .filter((issue): issue is string => issue !== null);
+}
+
 /** Pipeline-shaped wrapper: a ValidationResult for the post-generation gate. */
 export function validateTitle(title: string): ValidationResult {
   const reason = flagRunbookTitle(title);

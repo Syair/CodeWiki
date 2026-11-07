@@ -6,8 +6,9 @@
  */
 
 import { execFile as execFileCb } from "node:child_process";
-import { createHash } from "node:crypto";
-import { access, readFile } from "node:fs/promises";
+import { shortSha } from "@/lib/util/hash";
+import { readFile } from "node:fs/promises";
+import { pathExists } from "@/lib/fs/path-exists";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -15,6 +16,7 @@ import { createRepositoryToolExecutor } from "@/lib/agents/repository-tools";
 import { changedFiles, gatherImporters } from "@/lib/wiki/freshness/impact-io";
 import type { ChangedFile as ImpactChangedFile } from "@/lib/wiki/freshness/impact";
 import { indexSymbols } from "@/lib/code/symbol-index";
+import { bareSymbolName } from "@/lib/code/symbol";
 import { langForPath } from "@/lib/code/treesitter";
 import { deriveReferences } from "@/lib/wiki/page/citation-references";
 import { roleOf, type Reference } from "@/lib/wiki/page/schema";
@@ -46,10 +48,6 @@ const TEST_PATH = /(^|\/)(__tests__|e2e|tests?)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
 export function unitKey(path: string, symbol: string | null, lines: Range | null): string {
   return symbol ? `${path}#${symbol}` : lines ? `${path}#L${lines[0]}-${lines[1]}` : path;
-}
-
-function bareOf(symbol: string): string {
-  return symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".") + 1) : symbol;
 }
 
 function referenceUnit(ref: Reference): CandidateUnit {
@@ -141,7 +139,7 @@ export async function discoverCandidates(open: OpenReviewSnapshot, opts: Discove
     if (symbol) {
       const names = new Set([...change.symbols.changed, ...change.symbols.added, ...change.symbols.removed]);
       const dot = symbol.indexOf(".");
-      return names.has(symbol) || names.has(bareOf(symbol)) || (dot > 0 && names.has(symbol.slice(0, dot)));
+      return names.has(symbol) || names.has(bareSymbolName(symbol)) || (dot > 0 && names.has(symbol.slice(0, dot)));
     }
     return true;
   };
@@ -187,7 +185,7 @@ export async function discoverCandidates(open: OpenReviewSnapshot, opts: Discove
       if (!triggers.length) continue;
       for (const unit of units) {
         if (touched(unit.path, unit.symbol, unit.lines)) continue;
-        if (!(await access(join(headRoot, unit.path)).then(() => true, () => false))) {
+        if (!(await pathExists(join(headRoot, unit.path)))) {
           absent += 1;
           continue;
         }
@@ -285,7 +283,7 @@ export async function discoverCandidates(open: OpenReviewSnapshot, opts: Discove
     const evidence = draft.evidence.map((e, i) => ({ ...e, fanOut: groupSize.get(draft.groups[i])!.size }) as CandidateEvidence);
     const sources = [...new Set(evidence.map((e) => e.source))].sort();
     return {
-      id: createHash("sha256").update(`${snapshot.id}\0${draft.unit.key}`).digest("hex").slice(0, 16),
+      id: shortSha(`${snapshot.id}\0${draft.unit.key}`, 16),
       unit: draft.unit,
       sources,
       triggers: [...new Set(evidence.flatMap((e) => e.triggers))].sort(),

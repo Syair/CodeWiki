@@ -5,20 +5,10 @@
  * to reach for.
  */
 
-import { access } from "node:fs/promises";
-import { constants } from "node:fs";
+import { pathExists } from "@/lib/fs/path-exists";
 import { isValidSlug } from "./read";
 import { slugify } from "@/lib/wiki/page/slug";
 import { pagePath } from "./layout";
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path, constants.F_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * The one slug rule for a new Page: its title slugified, suffixed `-2`, `-3`,
@@ -45,5 +35,5 @@ export async function mintSlug(
  * atomic; this only proposes.
  */
 export function resolveSlug(candidate: string, wikiDir: string): Promise<string> {
-  return mintSlug(candidate, (slug) => exists(pagePath(wikiDir, slug)));
+  return mintSlug(candidate, (slug) => pathExists(pagePath(wikiDir, slug)));
 }

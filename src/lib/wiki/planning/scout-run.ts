@@ -22,7 +22,7 @@ import { repoFileReader } from "@/lib/util/repo-file";
 import { foldTitleCase } from "@/lib/util/title-key";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
-import { TITLE_RULE_PROMPT, flagRunbookTitle } from "@/lib/wiki/page/title-rule";
+import { TITLE_RULE_PROMPT, runbookTitleIssues } from "@/lib/wiki/page/title-rule";
 import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import {
   boundScoutSliceEvidence,
@@ -255,12 +255,7 @@ export async function proposeSliceScout(input: {
     requiredKey: "candidates",
     schema: ScoutOutputSchema,
     transform: (data) => {
-      const titleIssues = data.candidates
-        .map((c) => {
-          const reason = flagRunbookTitle(c.title);
-          return reason ? `title "${c.title}": ${reason}` : null;
-        })
-        .filter((x): x is string => x !== null);
+      const titleIssues = runbookTitleIssues(data.candidates);
       const referenceIssues = data.candidates.flatMap((candidate, candidateIndex) =>
         candidate.candidate_references
           .filter((reference) => !allowedReferencePaths.has(reference.path))

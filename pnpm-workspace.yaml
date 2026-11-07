@@ -1,8 +1,6 @@
 allowBuilds:
   # Required build tools/runtime. Everything else is explicitly denied.
   esbuild: true
-  sharp: true
-  msw: false
   tree-sitter-go: false
   tree-sitter-java: false
   tree-sitter-javascript: false
@@ -37,3 +35,23 @@ verifyDepsBeforeRun: false
 # Pin the patched release until its lower bound moves past 4.12.24.
 overrides:
   hono: 4.12.28
+  # The optimizer is disabled; the app serves URL-based images (no raster imports).
+  next@16.2.6>sharp: "-"
+  # Tests use Node/JSDOM, not Vitest Browser Mode's MSW interceptor.
+  '@vitest/mocker@4.1.8>msw': "-"
+  # Only prebuilt grammar WASM is loaded. Native bindings/build scripts are unused.
+  # Scope these to audited versions so package updates require a fresh review.
+  tree-sitter-go@0.25.0>node-addon-api: "-"
+  tree-sitter-go@0.25.0>node-gyp-build: "-"
+  tree-sitter-java@0.23.5>node-addon-api: "-"
+  tree-sitter-java@0.23.5>node-gyp-build: "-"
+  tree-sitter-javascript@0.25.0>node-addon-api: "-"
+  tree-sitter-javascript@0.25.0>node-gyp-build: "-"
+  tree-sitter-python@0.25.0>node-addon-api: "-"
+  tree-sitter-python@0.25.0>node-gyp-build: "-"
+  tree-sitter-rust@0.24.0>node-addon-api: "-"
+  tree-sitter-rust@0.24.0>node-gyp-build: "-"
+  tree-sitter-typescript@0.23.2>node-addon-api: "-"
+  tree-sitter-typescript@0.23.2>node-gyp-build: "-"
+  # This older JS copy is needed only to rebuild the TS grammar, not load its WASM.
+  tree-sitter-typescript@0.23.2>tree-sitter-javascript: "-"

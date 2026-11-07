@@ -1,0 +1,20 @@
+/* The tooltip is the app's only enter/exit animation. Keep its motion local. */
+@layer components {
+  .codewiki-tooltip { --tooltip-x: 0px; --tooltip-y: 0px; }
+  .codewiki-tooltip:where([data-side="top"]) { --tooltip-y: calc(var(--spacing) * 2); }
+  .codewiki-tooltip:where([data-side="bottom"]) { --tooltip-y: calc(var(--spacing) * -2); }
+  .codewiki-tooltip:where([data-side="left"], [data-side="inline-start"]) { --tooltip-x: calc(var(--spacing) * 2); }
+  .codewiki-tooltip:where([data-side="right"], [data-side="inline-end"]) { --tooltip-x: calc(var(--spacing) * -2); }
+  .codewiki-tooltip:where([data-state="open"], [data-state="delayed-open"], [data-open]:not([data-open="false"])) {
+    animation: tooltip-enter var(--tw-duration, 150ms) var(--tw-ease, ease);
+  }
+  .codewiki-tooltip:where([data-state="closed"], [data-closed]:not([data-closed="false"])) {
+    animation: tooltip-exit var(--tw-duration, 150ms) var(--tw-ease, ease);
+  }
+  @keyframes tooltip-enter {
+    from { opacity: 0; transform: translate3d(var(--tooltip-x), var(--tooltip-y), 0) scale3d(.95, .95, .95); filter: blur(0); }
+  }
+  @keyframes tooltip-exit {
+    to { opacity: 0; transform: scale3d(.95, .95, .95); filter: blur(0); }
+  }
+}

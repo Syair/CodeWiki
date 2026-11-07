@@ -89,7 +89,8 @@ function asSet(members: Members): ReadonlySet<string> {
   return members instanceof Set ? members : new Set(members);
 }
 
-function sharedCount(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+/** Number of distinct members shared by two sets. */
+export function intersectionSize(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
   let shared = 0;
   for (const x of a) if (b.has(x)) shared++;
   return shared;
@@ -99,7 +100,7 @@ function sharedCount(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
 export function jaccard(a: Members, b: Members): number {
   const left = asSet(a);
   const right = asSet(b);
-  const shared = sharedCount(left, right);
+  const shared = intersectionSize(left, right);
   const union = left.size + right.size - shared;
   return union === 0 ? 0 : shared / union;
 }
@@ -107,9 +108,7 @@ export function jaccard(a: Members, b: Members): number {
 /** Overlap coefficient: |A ∩ B| / min(|A|, |B|). Favors "concept ⊆ title". */
 export function overlapCoefficient(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
-  let inter = 0;
-  for (const t of a) if (b.has(t)) inter++;
-  return inter / Math.min(a.size, b.size);
+  return intersectionSize(a, b) / Math.min(a.size, b.size);
 }
 
 /** A group that already exists, with the members it holds. */
@@ -137,7 +136,7 @@ export function matchByOverlap(
   proposed.forEach((members, pi) => {
     const proposedSet = asSet(members);
     existingSets.forEach((existingSet, ei) => {
-      const shared = sharedCount(proposedSet, existingSet);
+      const shared = intersectionSize(proposedSet, existingSet);
       if (shared > 0) pairs.push({ pi, ei, score: jaccard(proposedSet, existingSet), shared });
     });
   });

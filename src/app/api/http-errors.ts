@@ -99,7 +99,7 @@ const INTERNAL_ERROR = "Internal server error";
  * `context` is the log prefix — the failing surface, and whatever identifies
  * the work (a slug, an id).
  */
-export function internalError(context: string, err: unknown): Response {
+function internalError(context: string, err: unknown): Response {
   const ref = randomBytes(4).toString("hex");
   console.error(`[${context}] unhandled error (ref ${ref}):`, err);
   // The ref rides along in `error` too, so the client's existing generic

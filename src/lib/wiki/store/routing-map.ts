@@ -26,8 +26,9 @@
  * the committed file.
  */
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@/lib/util/hash";
 import { mkdir, readFile } from "node:fs/promises";
+import { readTextIfExists } from "@/lib/fs/read-text";
 import { z } from "zod";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import type {
@@ -655,10 +656,6 @@ function normalizeEol(text: string): string {
   return text.replace(/\r\n/g, "\n");
 }
 
-function routingMapDigest(normalized: string): string {
-  return createHash("sha256").update(normalized).digest("hex");
-}
-
 /**
  * Project the map onto the forest view the structural invariant checker reads
  * (`validateForest`, ADR-0032): identity, resolved role, parent pointer, and how
@@ -776,19 +773,10 @@ async function writeRoutingMapKey(wikiDir: string, key: RoutingMapKey): Promise<
   }
 }
 
-async function readRoutingMapSource(wikiDir: string): Promise<string | null> {
-  try {
-    return await readFile(routingMapPath(wikiDir), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
-}
-
 async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
   const { map, fingerprint } = await buildStableRoutingMap(wikiDir);
   const serialized = serializeRoutingMap(map);
-  const onDisk = await readRoutingMapSource(wikiDir);
+  const onDisk = await readTextIfExists(routingMapPath(wikiDir));
   // Written only when the map changed. A fresh clone, a checkout or a rebuild
   // on another machine then leaves the committed file (and `git status`)
   // untouched, and a CRLF checkout of an identical map is not churned to LF.
@@ -799,7 +787,7 @@ async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
   await writeRoutingMapKey(wikiDir, {
     version: ROUTING_MAP_KEY_VERSION,
     metadataFingerprint: fingerprint,
-    indexSha256: routingMapDigest(serialized),
+    indexSha256: sha256Hex(serialized),
   });
   return map;
 }
@@ -819,7 +807,7 @@ export type RoutingMapCheck = {
 
 export async function checkRoutingMap(wikiDir: string): Promise<RoutingMapCheck> {
   const { map } = await buildStableRoutingMap(wikiDir);
-  const onDisk = await readRoutingMapSource(wikiDir);
+  const onDisk = await readTextIfExists(routingMapPath(wikiDir));
   const pages = map.pages.length;
   if (onDisk === null) return { state: "missing", pages };
   return {
@@ -959,13 +947,13 @@ async function loadTrustedOrBuild(wikiDir: string, persist: boolean): Promise<Ro
   // `index.json`, then the key: reading the map before the metadata and the
   // key last means any interleaving that mixes old and new state fails one of
   // the two comparisons and falls through to a rebuild.
-  const source = await readRoutingMapSource(wikiDir);
+  const source = await readTextIfExists(routingMapPath(wikiDir));
   const fingerprint = await pageCorpusFingerprint(wikiDir);
   if (source !== null) {
     const key = await readRoutingMapKey(wikiDir);
     if (
       key?.metadataFingerprint === fingerprint &&
-      key.indexSha256 === routingMapDigest(normalizeEol(source))
+      key.indexSha256 === sha256Hex(normalizeEol(source))
     ) {
       const trusted = parseRoutingMap(source);
       if (trusted) return trusted;

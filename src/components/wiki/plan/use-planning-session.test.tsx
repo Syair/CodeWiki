@@ -36,6 +36,30 @@ const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe("usePlanningSession polling", () => {
+  it("shows a mutation failure before its delayed recovery read settles", async () => {
+    const { result } = renderHook(() => usePlanningSession());
+    await settle();
+    let release!: (response: Response) => void;
+    const recovery = new Promise<Response>((resolve) => { release = resolve; });
+    vi.stubGlobal("fetch", (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Promise.resolve(Response.json({ error: "Already running" }, { status: 409 }))
+        : recovery,
+    );
+    let finished = false;
+    let mutation!: Promise<boolean>;
+    await act(async () => {
+      mutation = result.current.cancel().then((accepted) => { finished = true; return accepted; });
+    });
+    expect(result.current.error).toBe("Already running");
+    expect(finished).toBe(false);
+    await act(async () => {
+      release(Response.json({ phase: "batching", draftPages: [] }));
+      expect(await mutation).toBe(false);
+    });
+    expect(result.current.state?.phase).toBe("batching");
+  });
+
   it("follows a working run every second", async () => {
     phase = "batching";
     const { result } = renderHook(() => usePlanningSession());

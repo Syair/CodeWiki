@@ -12,6 +12,7 @@
  */
 
 import { join } from "node:path";
+import { exitWithError } from "./exit-with-error";
 import process from "node:process";
 
 import {
@@ -181,8 +182,5 @@ async function main(): Promise<number> {
 
 main().then(
   (code) => process.exit(code),
-  (err) => {
-    console.error(err instanceof Error ? `error: ${err.message}` : err);
-    process.exit(1);
-  },
+  exitWithError,
 );

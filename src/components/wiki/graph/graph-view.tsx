@@ -27,6 +27,7 @@ import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
 import { GraphLegend } from "./graph-legend";
 import { GraphControls } from "./graph-controls";
 import { GraphPeekCard } from "./graph-peek-card";
+import { toggleSet } from "@/lib/util/sets";
 
 const GraphCanvas = dynamic(() => import("./graph-canvas"), {
   ssr: false,
@@ -177,12 +178,7 @@ export function GraphView({
   }, [initial.drift]);
 
   const toggleType = (t: PageType) =>
-    setVisibleTypes((prev) => {
-      const next = new Set(prev);
-      if (next.has(t)) next.delete(t);
-      else next.add(t);
-      return next;
-    });
+    setVisibleTypes((prev) => toggleSet(prev, t));
 
   const selectAndCenter = (id: string) => {
     setSelectedId(id);

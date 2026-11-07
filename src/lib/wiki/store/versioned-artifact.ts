@@ -37,6 +37,7 @@ import { z, type ZodType } from "zod";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { processGlobal } from "@/lib/util/process-global";
+import { isRecord } from "@/lib/util/is-record";
 
 type VersionedArtifactConfig<T> = {
   /** Absolute path of the artifact file. */
@@ -74,10 +75,6 @@ type VersionedArtifact<T> = {
   /** Publish bytes produced by {@link VersionedArtifact.serialize}. */
   writeSerialized(serialized: string): Promise<void>;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Decode raw file text, or `null` for any malformed, foreign, or stale file. */
 function decoder<T>(config: VersionedArtifactConfig<T>): (raw: string) => T | null {

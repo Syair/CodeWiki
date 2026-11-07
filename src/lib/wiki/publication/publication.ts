@@ -33,8 +33,8 @@
  * way, and the lock is re-entrant (ADR-0020).
  */
 
-import { access, link, mkdir, rename, unlink } from "node:fs/promises";
-import { constants } from "node:fs";
+import { link, mkdir, rename, unlink } from "node:fs/promises";
+import { pathExists } from "@/lib/fs/path-exists";
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
@@ -1963,15 +1963,6 @@ class PageExistsError extends Error {
   }
 }
 
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await access(path, constants.F_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The raw Page file write, private to the transaction so there is no bypass
  * to reach for. Atomic: the bytes are staged in a unique sibling and fsynced
@@ -2014,7 +2005,7 @@ async function writePageFile(
     // A filesystem without hardlinks: fall back to the best-effort
     // check-then-rename. Loses the atomic claim but keeps working.
     if (code === "EPERM" || code === "ENOSYS" || code === "EXDEV") {
-      if (await fileExists(path)) throw new PageExistsError(slug, path);
+      if (await pathExists(path)) throw new PageExistsError(slug, path);
       await rename(staged, path);
       return { slug, path };
     }

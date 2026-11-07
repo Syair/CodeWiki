@@ -28,7 +28,7 @@ export type McpAuthority = AgentAuthority;
  * Windows counterparts) plus the server entry's own `env`, so a CI job's
  * endpoint spawned that way sees no `CI` and keeps direct authority. An
  * unattended pipeline therefore sets `CODEWIKI_MCP_AUTHORITY=unattended` in
- * the server entry's `env`, as Ask does (`writeAskMcpConfig`), rather than
+ * the server entry's `env`, as Ask does (`writeReadOnlyMcpConfig`), rather than
  * relying on `CI`.
  */
 export function parseMcpAuthorityEnv(

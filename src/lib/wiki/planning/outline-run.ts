@@ -20,7 +20,8 @@ import { readDecisionSettings } from "@/lib/decisions/store";
  * drops the write instead of landing it on whatever run holds the store now.
  */
 
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
+import { readTextIfExists } from "@/lib/fs/read-text";
 import { relative } from "node:path";
 import { isCancellation } from "@/lib/agents/cancellation";
 import { agentExitMessage, invokeWithTransientRetry } from "@/lib/agents/failure";
@@ -31,26 +32,18 @@ import {
   buildSurveyPrompt,
   buildOutlinePrompt,
 } from "./outline-prompts";
-import { flagRunbookTitle } from "@/lib/wiki/page/title-rule";
+import { runbookTitleIssues } from "@/lib/wiki/page/title-rule";
 import { bootstrapCodeGraph } from "./area-outline";
 import {
   ProposalSetSchema,
   type ProposalSet,
 } from "./outline-schema";
 import {
-  currentRunId,
-  appendOutlineStdout,
-  appendSurveyMarkdown,
+  capturePlanningRun,
+  type PlanningRunOwner,
   draftFromProposed,
   getAbortController,
-  patchState,
-  patchScout,
   startPlanningHeartbeat,
-  startPlanningProgress,
-  updatePlanningProgress,
-  setCancelled,
-  setError,
-  transitionPhase,
   getState,
   type DraftPage,
   type OutlineState,
@@ -82,16 +75,6 @@ import { repositoryContentKey } from "@/lib/code/repository-content";
 import { readCachedSurvey, writeSurveyCache } from "./survey-cache";
 import { readCachedBootstrap, writeBootstrapCache } from "./bootstrap-cache";
 import { readCachedDiscovery, writeDiscoveryCache } from "./discovery-cache";
-
-/** The committed Survey a re-Survey extends; absent on a first run. */
-async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
-  try {
-    return await readFile(surveyPath(wikiDir), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
-}
 
 async function writeSurveyFile(wikiDir: string, markdown: string): Promise<void> {
   await mkdir(wikiDir, { recursive: true });
@@ -136,6 +119,7 @@ type ProgressEvent = { stage: PlanningProgressStage } & PlanningProgressPatch;
  * token.
  */
 type PlanningRun = {
+  owner: PlanningRunOwner;
   readonly projectPath: string;
   readonly signal: AbortSignal;
   stillOurs(): boolean;
@@ -166,51 +150,45 @@ async function withPlanningRun(
   const { projectPath, wikiDir } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
-  const runId = currentRunId(projectPath);
-  const stillOurs = () => currentRunId(projectPath) === runId;
+  const owner = capturePlanningRun(projectPath);
+  const { runId, isCurrent: stillOurs } = owner;
   const run: PlanningRun = {
+    owner,
     projectPath,
     signal: controller.signal,
     stillOurs,
-    patch: (patch) => {
-      if (stillOurs()) patchState(projectPath, patch);
-    },
-    transition: (phase) => {
-      if (stillOurs()) transitionPhase(projectPath, phase);
-    },
-    fail: (message) => {
-      if (stillOurs()) setError(projectPath, message);
-    },
+    patch: owner.patch,
+    transition: owner.transition,
+    fail: owner.fail,
     stopIfCancelled: () => {
       if (!controller.signal.aborted) return false;
-      if (stillOurs()) setCancelled(projectPath);
+      owner.cancel();
       return true;
     },
     report: ({ stage, ...patch }) => {
       if (!stillOurs()) return;
       const current = getState(projectPath).progress;
       if (!current || current.stage !== stage) {
-        startPlanningProgress(projectPath, stage, patch);
+        owner.startProgress(stage, patch);
       } else {
-        updatePlanningProgress(projectPath, patch);
+        owner.updateProgress(patch);
       }
     },
     streamOutline: (chunk) => {
-      if (!stillOurs()) return;
-      appendOutlineStdout(projectPath, chunk);
-      updatePlanningProgress(projectPath, {});
+      owner.appendOutlineStdout(chunk);
+      owner.updateProgress({});
     },
     landDrafts: (drafts, noProposals) => {
       if (!stillOurs()) return;
       if (drafts.length === 0) {
-        patchState(projectPath, {
+        owner.patch({
           draftPages: drafts,
           outcome: { kind: "no-proposals", ...noProposals },
         });
-        transitionPhase(projectPath, "summary");
+        owner.transition("summary");
       } else {
-        patchState(projectPath, { draftPages: drafts, outcome: undefined });
-        transitionPhase(projectPath, "review");
+        owner.patch({ draftPages: drafts, outcome: undefined });
+        owner.transition("review");
       }
     },
   };
@@ -228,13 +206,11 @@ async function withPlanningRun(
     stopHeartbeat();
     // Summarising throughput reads and finalises the *current* run's counters,
     // so a superseded run must not close a run it no longer owns.
-    const terminal = getState(projectPath);
-    if (
-      stillOurs() &&
-      (terminal.phase === "error" ||
-        (terminal.phase === "summary" && terminal.batch.length === 0))
-    ) {
-      await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-run" });
+    if (stillOurs()) {
+      const terminal = getState(projectPath);
+      if (terminal.phase === "error" || (terminal.phase === "summary" && terminal.batch.length === 0)) {
+        await persistPlanningThroughput({ wikiDir, owner, context: "outline-run" });
+      }
     }
   }
 }
@@ -301,16 +277,15 @@ async function runSurvey(
     run.patch({ surveyMarkdown: cachedSurvey.trim(), surveyDone: true });
     return repositoryKey;
   }
-  const surveyPrompt = buildSurveyPrompt({ previousSurvey: await readPreviousSurvey(wikiDir) });
+  const surveyPrompt = buildSurveyPrompt({ previousSurvey: await readTextIfExists(surveyPath(wikiDir)) });
   const surveyResult = await invokeWithTransientRetry(
     () =>
       agent.invoke(surveyPrompt, {
         cwd,
         signal: run.signal,
         onChunk: (chunk) => {
-          if (!run.stillOurs()) return;
-          appendSurveyMarkdown(run.projectPath, chunk);
-          updatePlanningProgress(run.projectPath, {});
+          run.owner.appendSurveyMarkdown(chunk);
+          run.owner.updateProgress({});
         },
         attribution: { stage: "survey" },
       }),
@@ -391,10 +366,10 @@ async function runScoutBatch(
       dir: scoutCacheDir(wikiDir),
       onCache: (result, sliceId) => {
         if (!run.stillOurs()) return;
-        recordPlanningThroughput(projectPath, { kind: "scout-cache", result });
+        recordPlanningThroughput(run.owner, { kind: "scout-cache", result });
         // A hit spends no Agent call; log it as avoided, never as real.
         if (result === "hit") {
-          recordPlanningThroughput(projectPath, {
+          recordPlanningThroughput(run.owner, {
             kind: "invocation",
             record: avoidedInvocationRecord({ stage: "scout", unit: sliceId, agent }),
           });
@@ -403,15 +378,15 @@ async function runScoutBatch(
     }),
     onValidationRetry: () => {
       if (!run.stillOurs()) return;
-      recordPlanningThroughput(projectPath, { kind: "validation-retry" });
+      recordPlanningThroughput(run.owner, { kind: "validation-retry" });
       run.report({ stage: "validating" });
     },
     onProgress: (p) => {
       if (!run.stillOurs()) return;
-      if (p.status === "running") patchScout(projectPath, p.sliceId, { status: "running" });
+      if (p.status === "running") run.owner.patchScout(p.sliceId, { status: "running" });
       else if (p.status === "done")
-        patchScout(projectPath, p.sliceId, { status: "done", candidates: p.candidates });
-      else patchScout(projectPath, p.sliceId, { status: "failed", error: p.error });
+        run.owner.patchScout(p.sliceId, { status: "done", candidates: p.candidates });
+      else run.owner.patchScout(p.sliceId, { status: "failed", error: p.error });
       const scouts = getState(projectPath).scouts ?? [];
       run.report({
         stage: "scouting",
@@ -434,6 +409,7 @@ async function runScoutBatch(
   });
   // Merge, fold Handoffs, persist: the shared spine both scout lanes run
   // (COD-169). The progress reporting around it is this lane's own.
+  if (!run.stillOurs()) return;
   const scope = getState(projectPath).scope;
   const folded = await foldScoutResults({
     decisionSettings,
@@ -454,7 +430,7 @@ async function runScoutBatch(
     signal,
     onValidationRetry: () => {
       if (!run.stillOurs()) return;
-      recordPlanningThroughput(projectPath, { kind: "validation-retry" });
+      recordPlanningThroughput(run.owner, { kind: "validation-retry" });
       run.report({ stage: "validating", activeUnits: ["merge"], candidateCount });
     },
     // The merge is done; the frontier fold and the backlog write are next.
@@ -583,7 +559,7 @@ async function runDiscovery(
       onAttempt: (attempt) => {
         run.patch({ outlineAttempt: attempt });
         if (attempt > 1 && run.stillOurs()) {
-          recordPlanningThroughput(run.projectPath, { kind: "validation-retry" });
+          recordPlanningThroughput(run.owner, { kind: "validation-retry" });
         }
         run.report({ stage: "proposing", completed: 0, total: 1, activeUnits: ["outline"] });
       },
@@ -596,12 +572,7 @@ async function runDiscovery(
       // Topic-noun title rule (ADR-0022, COD-35): reject runbook titles so the
       // agent retries with topic nouns instead of process/how-to phrasing.
       transform: (proposals) => {
-        const titleIssues = proposals.pages
-          .map((p) => {
-            const reason = flagRunbookTitle(p.title);
-            return reason ? `title "${p.title}": ${reason}` : null;
-          })
-          .filter((x): x is string => x !== null);
+        const titleIssues = runbookTitleIssues(proposals.pages);
         return titleIssues.length > 0 ? { errors: titleIssues } : { value: proposals };
       },
     });
@@ -642,6 +613,7 @@ async function runDiscovery(
     })),
   );
   const candidates = withEvidence.filter((page) => !findDuplicate(preparedRun.map, page.title));
+  if (!run.stillOurs()) return;
   const decisions = getState(run.projectPath).planningDecisions;
   const novel = candidates.filter((page) => !activeDecisionFor(decisions, page, preparedRun.map));
   run.report({ stage: "saving", completed: 1, total: 1, activeUnits: [], candidateCount: pages.length });

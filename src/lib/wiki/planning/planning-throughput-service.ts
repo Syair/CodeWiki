@@ -8,7 +8,7 @@
  * what happens when history cannot be written.
  */
 
-import { getState, patchState, terminalPlanningThroughput } from "./outline-state";
+import { capturePlanningRun, getState, type PlanningRunOwner } from "./outline-state";
 import {
   recordApprovedPages,
   recordCoverageRecompute,
@@ -87,9 +87,11 @@ export function applyPlanningThroughputEvent(
  * Touching the run also freshens `updatedAt`, which is what the reader polls.
  */
 export function recordPlanningThroughput(
-  projectPath: string,
+  project: string | PlanningRunOwner,
   event: PlanningThroughputEvent,
 ): void {
+  if (typeof project !== "string" && !project.isCurrent()) return;
+  const projectPath = typeof project === "string" ? project : project.projectPath;
   const state = getState(projectPath);
   applyPlanningThroughputEvent(state.throughput, event);
   state.updatedAt = new Date().toISOString();
@@ -126,23 +128,37 @@ export function inferPlanningRunStatus(
  * not fail the planning operation that reported it — it is logged and the
  * summary still returns. A `context` tag keeps the log saying who reported.
  */
-export async function persistPlanningThroughput(input: {
-  projectPath: string;
+type PersistPlanningThroughputInput = {
   wikiDir: string;
   status?: Exclude<PlanningRunStatus, "running">;
   /** Log tag identifying the reporting operation, e.g. "outline-batch". */
   context: string;
-}): Promise<PlanningRunSummary> {
-  const summary = terminalPlanningThroughput(
-    input.projectPath,
-    input.status ?? inferPlanningRunStatus(input.projectPath),
+};
+
+type CurrentRunInput = PersistPlanningThroughputInput & { projectPath: string; owner?: never };
+type CapturedRunInput = PersistPlanningThroughputInput & { owner: PlanningRunOwner; projectPath?: never };
+
+export function persistPlanningThroughput(
+  input: CapturedRunInput,
+): Promise<PlanningRunSummary | undefined>;
+export function persistPlanningThroughput(
+  input: CurrentRunInput,
+): Promise<PlanningRunSummary>;
+export async function persistPlanningThroughput(
+  input: CurrentRunInput | CapturedRunInput,
+): Promise<PlanningRunSummary | undefined> {
+  const owner = input.owner ?? capturePlanningRun(input.projectPath);
+  if (!owner.isCurrent()) return undefined;
+  const summary = owner.summarize(
+    input.status ?? inferPlanningRunStatus(owner.projectPath),
   );
+  if (!summary) return undefined;
   try {
     const history = await upsertPlanningRunHistory(input.wikiDir, summary);
     // The run that just closed is already the headline summary, so the list
     // beside it is the *previous* runs. Stamped on the state here — the one
     // moment history changes — so the state poll never re-reads the file.
-    patchState(input.projectPath, {
+    owner.patch({
       runHistory: history
         .filter((run) => run.runId !== summary.runId)
         .slice(0, RECENT_PLANNING_RUNS),
