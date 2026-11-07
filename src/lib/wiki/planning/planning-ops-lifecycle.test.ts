@@ -14,7 +14,6 @@ import {
   getState,
   newAbortController,
   patchState,
-  resetState,
   type DraftPage,
 } from "./outline-state";
 import type { StartBatchOptions } from "./outline-batch";
@@ -160,27 +159,6 @@ describe("Planning lifecycle ops", () => {
         model: null,
         effort: null,
       });
-    });
-
-    it("does not fail a replacement run when the old batch rejects", async () => {
-      patchState(cwd, { phase: "review", draftPages: [draft("a")] });
-      let reject!: (error: Error) => void;
-      const generation = new Promise<void>((_resolve, fail) => { reject = fail; });
-      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-      try {
-        await approveOutlineWithBacklog(
-          { authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] },
-          makeDeps({ runBatch: () => generation }).deps,
-        );
-        resetState(cwd);
-        patchState(cwd, { phase: "surveying" });
-        const replacement = structuredClone(getState(cwd));
-        reject(new Error("old batch failed"));
-        await generation.catch(() => {});
-        expect(getState(cwd)).toEqual(replacement);
-      } finally {
-        logged.mockRestore();
-      }
     });
 
     it("launches bounded scout-ahead after foreground generation starts", async () => {

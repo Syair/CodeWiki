@@ -28,8 +28,7 @@
  * and import edges; this module only decides.
  */
 
-import { sha256Hex, shortSha } from "@/lib/util/hash";
-import { bareSymbolName } from "@/lib/code/symbol";
+import { createHash } from "node:crypto";
 
 export const IMPACT_POLICY_VERSION = 1;
 
@@ -299,6 +298,10 @@ function changedNames(file: ChangedFile): string[] {
   return file.symbols ? [...new Set([...file.symbols.changed, ...file.symbols.removed])].sort() : [];
 }
 
+function bareName(symbol: string): string {
+  return symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".") + 1) : symbol;
+}
+
 /**
  * Whether a stale Page is stale only through noise: every stale Reference is
  * a symbol in a changed file whose own code did not change, and the Page's
@@ -311,7 +314,7 @@ export function staleOnlyThroughNoise(page: ImpactPage, changes: readonly Change
     const change = changes.find((c) => c.path === ref.path || c.oldPath === ref.path);
     if (!change?.symbols) return false;
     const touched = new Set([...change.symbols.changed, ...change.symbols.removed, ...change.symbols.added]);
-    return !touched.has(bareSymbolName(ref.symbol)) && !touched.has(ref.symbol);
+    return !touched.has(bareName(ref.symbol)) && !touched.has(ref.symbol);
   });
 }
 
@@ -447,7 +450,7 @@ export function planImpact(input: {
       uncertainty,
     };
     const { version, ...rest } = body;
-    return { version, planId: sha256Hex(JSON.stringify(body)), ...rest };
+    return { version, planId: createHash("sha256").update(JSON.stringify(body)).digest("hex"), ...rest };
   };
 
   if (policy.mode === "file") return finish(fileSelection("direct-file"), [], null);
@@ -621,7 +624,7 @@ export function planImpact(input: {
 
 /** The identity of one selected Page's evidence chain, so a trace can name the change that caused a refresh. */
 export function impactEvidenceId(evidence: readonly ImpactEvidence[]): string {
-  return shortSha(JSON.stringify(evidence), 16);
+  return createHash("sha256").update(JSON.stringify(evidence)).digest("hex").slice(0, 16);
 }
 
 /**

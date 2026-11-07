@@ -10,7 +10,12 @@
 
 import type { RoutingMap, RoutingMapEntry } from "./routing-map";
 import { roleOf } from "@/lib/wiki/page/schema";
-import { intersectionSize } from "@/lib/util/text-match";
+
+function intersectionSize(a: Set<string>, b: Set<string>): number {
+  let inter = 0;
+  for (const x of a) if (b.has(x)) inter++;
+  return inter;
+}
 
 /** Fraction of `child`'s refs contained in `parent` — "is child a subset?". */
 export function subsetScore(child: Set<string>, parent: Set<string>): number {

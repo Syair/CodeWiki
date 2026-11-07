@@ -5,7 +5,6 @@
  */
 
 import { agentSelectionBody } from "@/lib/agents/agents-client";
-import type { AgentSelection } from "@/lib/agents/preferences";
 import type {
   ReviewAnswer,
   ReviewDiffWire,
@@ -17,7 +16,7 @@ import type {
   ReviewWikiWire,
 } from "@/lib/review/wire";
 
-class ReviewHttpError extends Error {
+export class ReviewHttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -43,6 +42,9 @@ const post = (body: unknown, signal?: AbortSignal): RequestInit => ({
   ...(signal ? { signal } : {}),
 });
 
+/** The Agent fields of a request body, as `agentSelectionBody` encodes a picker selection. */
+export type AgentChoice = ReturnType<typeof agentSelectionBody>;
+
 export type ReviewRange = { comparison: "branch"; base: string; head: string } | { comparison: "commits"; before: string; head: string };
 
 export const fetchRefs = () => call<ReviewRefs>("/api/review/refs");
@@ -65,11 +67,11 @@ export const fetchDiff = (session: string, path: string, signal?: AbortSignal) =
 export const fetchWiki = (session: string, candidate: string, signal?: AbortSignal) =>
   call<ReviewWikiWire>(`/api/review/wiki?${new URLSearchParams({ session, candidate })}`, { signal });
 
-export const requestExplanation = (session: string, candidate: string, agent: AgentSelection) =>
-  call<ReviewExplanation>("/api/review/explain", post({ session, candidate, ...agentSelectionBody(agent) }));
+export const requestExplanation = (session: string, candidate: string, agent: AgentChoice) =>
+  call<ReviewExplanation>("/api/review/explain", post({ session, candidate, ...agent }));
 
 export const cancelExplanation = (session: string, candidate: string) =>
   call<{ cancelled: number }>(`/api/review/explain?${new URLSearchParams({ session, candidate })}`, { method: "DELETE" });
 
-export const askFollowUp = (session: string, candidate: string, question: string, transcript: ReviewTurn[], agent: AgentSelection, signal?: AbortSignal) =>
-  call<ReviewAnswer>("/api/review/ask", post({ session, candidate, question, transcript, ...agentSelectionBody(agent) }, signal));
+export const askFollowUp = (session: string, candidate: string, question: string, transcript: ReviewTurn[], agent: AgentChoice, signal?: AbortSignal) =>
+  call<ReviewAnswer>("/api/review/ask", post({ session, candidate, question, transcript, ...agent }, signal));

@@ -17,8 +17,7 @@
  * differs between Agents, and the pack must not.
  */
 
-import { sha256Hex } from "@/lib/util/hash";
-import { wholeOrDefault } from "@/lib/util/numbers";
+import { createHash } from "node:crypto";
 import { CHARS_PER_TOKEN } from "@/lib/agents/token-usage";
 
 /**
@@ -219,27 +218,33 @@ export function resolveEvidenceConfig(
   overrides: Partial<EvidenceSelectionConfig> = {},
 ): EvidenceSelectionConfig {
   const base = DEFAULT_EVIDENCE_CONFIG;
+  const whole = (value: number | undefined, fallback: number, min: number) =>
+    value !== undefined && Number.isFinite(value) ? Math.max(min, Math.floor(value)) : fallback;
   const weights = { ...base.weights } as EvidenceWeights;
   for (const signal of EVIDENCE_SIGNALS) {
     const value = overrides.weights?.[signal];
     if (value !== undefined && Number.isFinite(value)) weights[signal] = value;
   }
   return {
-    budgetTokens: wholeOrDefault(overrides.budgetTokens, base.budgetTokens, 0),
+    budgetTokens: whole(overrides.budgetTokens, base.budgetTokens, 0),
     weights,
     minScore:
       overrides.minScore !== undefined && Number.isFinite(overrides.minScore)
         ? overrides.minScore
         : base.minScore,
-    maxItems: wholeOrDefault(overrides.maxItems, base.maxItems, 0),
+    maxItems: whole(overrides.maxItems, base.maxItems, 0),
     overflow: overrides.overflow ?? base.overflow,
-    minPartialTokens: wholeOrDefault(overrides.minPartialTokens, base.minPartialTokens, 1),
-    charsPerToken: wholeOrDefault(overrides.charsPerToken, base.charsPerToken, 1),
+    minPartialTokens: whole(overrides.minPartialTokens, base.minPartialTokens, 1),
+    charsPerToken: whole(overrides.charsPerToken, base.charsPerToken, 1),
   };
 }
 
 function estimateTokens(text: string, charsPerToken: number): number {
   return Math.ceil(text.length / charsPerToken);
+}
+
+function sha256(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 /** Six decimals, so float noise from summation order cannot reorder a pack. */
@@ -440,7 +445,7 @@ export function selectEvidencePack(input: {
       form,
       tokens,
       fullTokens: candidate.fullTokens,
-      digest: sha256Hex(text),
+      digest: sha256(text),
       reason:
         form === "full"
           ? `score ${candidate.score} (${why}); fits whole`
@@ -469,7 +474,7 @@ export function selectEvidencePack(input: {
     dropped,
   };
   const { version, ...rest } = body;
-  return { version, packId: sha256Hex(JSON.stringify(body)), ...rest };
+  return { version, packId: sha256(JSON.stringify(body)), ...rest };
 }
 
 /** A location's identifiers: everything but the prose labels. */
@@ -491,7 +496,7 @@ export function evidencePackSummary(pack: EvidencePack) {
     version: pack.version,
     packId: pack.packId,
     workflow: pack.task.workflow,
-    queryDigest: sha256Hex(pack.task.query),
+    queryDigest: sha256(pack.task.query),
     revision: pack.revision,
     retrieval: pack.retrieval,
     budgetTokens: pack.budgetTokens,

@@ -10,7 +10,6 @@ import { execFile as execFileCb } from "node:child_process";
 import { readFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { processAlive } from "@/lib/util/process-alive";
 
 const execFile = promisify(execFileCb);
 
@@ -21,6 +20,16 @@ const UNMARKED_GRACE_MS = 60 * 60_000;
 
 export function reviewWorktreeOptions(): { prefix: string; marker: string } {
   return { prefix: REVIEW_WORKTREE_PREFIX, marker: JSON.stringify({ pid: process.pid, at: Date.now() }) };
+}
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM: it exists and belongs to someone else.
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {

@@ -12,7 +12,7 @@
  * dir so a migration cannot move it away from a writer.
  */
 
-import { sha256Hex } from "@/lib/util/hash";
+import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { userStateLockDir } from "@/lib/util/user-state";
 import { ROUTING_MAP_FILE, WIKI_DIR } from "../../../../bin/wiki-dir.mjs";
@@ -270,6 +270,6 @@ function wikiLockIdentity(wikiDir: string): string {
  * versions write one wiki at once.
  */
 export function wikiWriteLockDir(wikiDir: string): string {
-  const key = sha256Hex(wikiLockIdentity(wikiDir));
+  const key = createHash("sha256").update(wikiLockIdentity(wikiDir)).digest("hex");
   return join(wikiLockRoot(), key, "expand");
 }

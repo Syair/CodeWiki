@@ -3,7 +3,6 @@ import { STDOUT_TRUNCATION_MARKER } from "@/lib/runs/bounded-stdout";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   getState,
-  capturePlanningRun,
   resetState,
   clearOutlineStates,
   configureOutlineStateRetention,
@@ -24,7 +23,6 @@ import {
   transitionPhase,
   setError,
   newAbortController,
-  reviveAbortController,
   getAbortController,
   startPlanningProgress,
   updatePlanningProgress,
@@ -57,35 +55,6 @@ describe("outline-state store", () => {
     const s = getState("/tmp/never-seen");
     expect(s.phase).toBe("idle");
     expect(s.batch).toEqual([]);
-  });
-
-  it("drops captured writes after expiry or cleanup without creating another run", () => {
-    let now = 1000;
-    configureOutlineStateRetention({ now: () => now, graceMs: 0, ttlMs: 100 });
-    resetState(P);
-    const expired = capturePlanningRun(P);
-    now += 101;
-    expired.patch({ surveyMarkdown: "late" });
-    expect(getAbortController(P)).toBeUndefined();
-    expect(expired.isCurrent()).toBe(false);
-
-    resetState(P);
-    const cleared = capturePlanningRun(P);
-    clearOutlineStates(P);
-    cleared.fail("late failure");
-    expect(getAbortController(P)).toBeUndefined();
-    expect(cleared.isCurrent()).toBe(false);
-  });
-
-  it("keeps captured ownership through retry re-tokening but drops it on replacement", () => {
-    const run = capturePlanningRun(P);
-    getAbortController(P)!.abort();
-    reviveAbortController(P);
-    run.patch({ surveyMarkdown: "same run" });
-    expect(getState(P).surveyMarkdown).toBe("same run");
-    newAbortController(P);
-    run.patch({ surveyMarkdown: "old run" });
-    expect(getState(P).surveyMarkdown).toBe("same run");
   });
 
   it("is a per-process singleton that outlives a module reload", async () => {

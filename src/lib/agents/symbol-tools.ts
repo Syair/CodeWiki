@@ -34,7 +34,6 @@ import { langForPath, withTree, type LangId } from "@/lib/code/treesitter";
 import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
 import { mapBounded } from "@/lib/util/async";
-import { boundedInteger } from "@/lib/util/numbers";
 import { toPosixPath } from "@/lib/util/path";
 
 import type { AgentToolDefinition } from "./agent";
@@ -176,6 +175,12 @@ export type SymbolToolContext = {
 type Args = Record<string, unknown>;
 
 type LineMatch = { path: string; line: number; text: string };
+
+function limitOf(value: unknown, fallback: number, max: number): number {
+  return typeof value === "number" && Number.isInteger(value)
+    ? Math.max(1, Math.min(max, value))
+    : fallback;
+}
 
 function splitSymbol(symbol: string): { bare: string; container: string | null } {
   const dot = symbol.lastIndexOf(".");
@@ -337,7 +342,7 @@ function symbolId(path: string, container: string | null | undefined, bare: stri
 export async function findSymbol(ctx: SymbolToolContext, args: Args): Promise<unknown> {
   const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
   if (!SYMBOL_PATTERN.test(symbol)) return { ok: false, error: SYMBOL_ERRORS.symbol };
-  const limit = boundedInteger(args.limit, 20, MAX_SYMBOL_RESULTS);
+  const limit = limitOf(args.limit, 20, MAX_SYMBOL_RESULTS);
   const candidates = candidatesOf(ctx, args.path_prefix);
   if (candidates === null) return { ok: false, error: ctx.pathError };
   const { bare, container } = splitSymbol(symbol);
@@ -503,7 +508,7 @@ type FileReferences = {
 export async function findReferences(ctx: SymbolToolContext, args: Args): Promise<unknown> {
   const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
   if (!SYMBOL_PATTERN.test(symbol)) return { ok: false, error: SYMBOL_ERRORS.symbol };
-  const limit = boundedInteger(args.limit, 50, MAX_REFERENCE_RESULTS);
+  const limit = limitOf(args.limit, 50, MAX_REFERENCE_RESULTS);
   const candidates = candidatesOf(ctx, args.path_prefix);
   if (candidates === null) return { ok: false, error: ctx.pathError };
   const { bare } = splitSymbol(symbol);

@@ -1,10 +1,10 @@
-import { GEN_RUN_STDOUT_BYTES } from "./gen-progress";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Agent } from "@/lib/agents/agent";
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
 import type { GenEvent } from "./gen-events";
 import type { GenerateOptions } from "./generate-page";
 import {
+  GEN_RUN_STDOUT_BYTES,
   cancelGenRun,
   clearGenRuns,
   getGenRun,

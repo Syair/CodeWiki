@@ -14,7 +14,7 @@
  * the files.
  */
 
-import { shortSha } from "@/lib/util/hash";
+import { createHash } from "node:crypto";
 
 import type { AgentTerminalReason, AgentTraceEvent, AgentUsage } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
@@ -135,7 +135,7 @@ const FRAME_KINDS = new Set<TraceEvent["kind"]>([
 
 /** A short, stable identity for a prompt. */
 export function digestText(text: string): string {
-  return shortSha(text, 16);
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
 
 export type TraceRecorder = {

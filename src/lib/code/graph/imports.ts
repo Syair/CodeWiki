@@ -25,7 +25,6 @@ import { extensionsParsedBy } from "@/lib/code/extensions";
 import type { Node } from "web-tree-sitter";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
-import { isRecord } from "@/lib/util/is-record";
 
 /** A directed, weighted import edge between two repo-relative file paths. */
 export type ImportEdge = { from: string; to: string; weight: number };
@@ -260,6 +259,10 @@ type ModuleResolutionConfig = {
   baseUrl?: string;
   paths?: Record<string, string[]>;
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 /** Strip JSONC comments while preserving string contents. */
 function stripJsonComments(source: string): string {

@@ -7,8 +7,6 @@
  * that changes one shows up as a different policy rather than as noise.
  */
 
-import { wholeOrDefault } from "@/lib/util/numbers";
-
 export type NativeRuntimePolicy = {
   /** Tool rounds before the final round that forbids tools (ADR-0042). */
   maxToolRounds: number;
@@ -32,14 +30,16 @@ export const DEFAULT_RUNTIME_POLICY: Readonly<NativeRuntimePolicy> = Object.free
 export function resolveRuntimePolicy(
   overrides: Partial<NativeRuntimePolicy> = {},
 ): Readonly<NativeRuntimePolicy> {
+  const whole = (value: number | undefined, fallback: number, min: number) =>
+    value !== undefined && Number.isFinite(value) ? Math.max(min, Math.floor(value)) : fallback;
   const backoff = overrides.retryBackoffMs?.filter((ms) => Number.isFinite(ms) && ms >= 0);
   return Object.freeze({
-    maxToolRounds: wholeOrDefault(overrides.maxToolRounds, DEFAULT_RUNTIME_POLICY.maxToolRounds, 0),
-    roundAttempts: wholeOrDefault(overrides.roundAttempts, DEFAULT_RUNTIME_POLICY.roundAttempts, 1),
+    maxToolRounds: whole(overrides.maxToolRounds, DEFAULT_RUNTIME_POLICY.maxToolRounds, 0),
+    roundAttempts: whole(overrides.roundAttempts, DEFAULT_RUNTIME_POLICY.roundAttempts, 1),
     retryBackoffMs: Object.freeze(
       backoff && backoff.length ? [...backoff] : [...DEFAULT_RUNTIME_POLICY.retryBackoffMs],
     ),
-    maxOutputTokens: wholeOrDefault(overrides.maxOutputTokens, DEFAULT_RUNTIME_POLICY.maxOutputTokens, 1),
+    maxOutputTokens: whole(overrides.maxOutputTokens, DEFAULT_RUNTIME_POLICY.maxOutputTokens, 1),
   });
 }
 

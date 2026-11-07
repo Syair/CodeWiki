@@ -1,4 +1,3 @@
-import { MCP_SERVER_KEY, READONLY_MCP_AUTHORITY, writeReadOnlyMcpConfig } from "@/lib/agents/mcp-attachment";
 /**
  * **Ask** (ADR-0052) — the read-only conversational surface: answer questions
  * no single Page answers, quoting Page bodies verbatim and landing every
@@ -18,6 +17,12 @@ import { MCP_SERVER_KEY, READONLY_MCP_AUTHORITY, writeReadOnlyMcpConfig } from "
  */
 
 import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { distBundle } from "../../../../bin/dist-layout.mjs";
 import { z } from "zod";
 import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents/agent";
 import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
@@ -108,6 +113,8 @@ export type AskResponse = AskAnswer & {
 /* Shared toolset — the five read operations, bound to one WikiTarget  */
 /* ------------------------------------------------------------------ */
 
+/** MCP server key in the attachment config; tool names derive from it. */
+const MCP_SERVER_KEY = "codewiki";
 /** The read allowlist: the shared read tools (`wiki-read-tools.ts`), and only
  * those — `save_page`/`revalidate_page`/`get_source` are excluded by
  * omission, which is what makes Ask structurally read-only and wiki-only
@@ -120,10 +127,10 @@ const ASK_ALLOWED_MCP_TOOLS = ASK_TOOL_NAMES.map(
 
 /**
  * The authority Ask's tool texts are worded for: the one its CLI transport's
- * spawned endpoint holds (`writeReadOnlyMcpConfig`), so both transports tell the
+ * spawned endpoint holds (`writeAskMcpConfig`), so both transports tell the
  * answering model the same thing about every tool.
  */
-const ASK_AUTHORITY = READONLY_MCP_AUTHORITY;
+const ASK_AUTHORITY = "unattended" as const;
 
 const ASK_SYSTEM_INSTRUCTION =
   "You are CodeWiki's Ask agent. Answer questions about this codebase using ONLY the wiki pages reachable through the provided tools — never from any other knowledge. Quote page prose verbatim when you quote. Return only the JSON the user prompt specifies.";
@@ -218,6 +225,64 @@ function buildAskToolset(target: WikiTarget): AgentToolset {
         const refusal = classifyError(err);
         if (!refusal) throw err;
         return toolError(refusal.outcome === "not-found" ? "not-found" : "error", refusal.message);
+      }
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* CLI MCP attachment                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Author the per-invocation MCP config the claude transport attaches with
+ * `--mcp-config` (ADR-0052). The spawned server is the Live endpoint itself,
+ * pointed at this WikiTarget via its own env contract; `--strict-mcp-config`
+ * keeps the user's own MCP servers out of the run. Returns the config path
+ * and a cleanup that best-effort deletes it. Review (ADR-0070) attaches the
+ * same read-only endpoint, pointed at its snapshot.
+ */
+export async function writeAskMcpConfig(target: {
+  cwd: string;
+  wikiDir: string;
+  /** The CodeWiki app root (where dist/ and scripts/ live). */
+  appRoot?: string;
+}): Promise<{ configPath: string; cleanup: () => Promise<void> }> {
+  const appRoot = target.appRoot ?? process.cwd();
+  const bundled = distBundle(appRoot, "mcp");
+  // Dev fallback: the sanctioned launcher builds the ESM bundle then runs it
+  // (the server cannot run from source under tsx — see scripts/mcp-dev.mjs).
+  const entry = existsSync(bundled) ? bundled : join(appRoot, "scripts", "mcp-dev.mjs");
+  const config = {
+    mcpServers: {
+      [MCP_SERVER_KEY]: {
+        command: process.execPath,
+        args: [entry],
+        env: {
+          CODEWIKI_TARGET: target.cwd,
+          CODEWIKI_WIKI_DIR: target.wikiDir,
+          // Ask is read-only (ADR-0052): the endpoint registers no write tool
+          // and persists no cache, rather than relying on the CLI allowlist
+          // alone. Pinning Unattended keeps it from taking direct authority
+          // whenever CI happens to be unset (ADR-0059), and matches the
+          // authority Ask's tool texts are worded for.
+          CODEWIKI_MCP_READONLY: "1",
+          CODEWIKI_MCP_AUTHORITY: ASK_AUTHORITY,
+        },
+      },
+    },
+  };
+  const dir = join(tmpdir(), "codewiki-ask");
+  await mkdir(dir, { recursive: true });
+  const configPath = join(dir, `mcp-${randomBytes(8).toString("hex")}.json`);
+  await writeFile(configPath, JSON.stringify(config, null, 2), "utf8");
+  return {
+    configPath,
+    cleanup: async () => {
+      try {
+        await unlink(configPath);
+      } catch {
+        // Best-effort: a leaked config is inert and tmp-cleaned eventually.
       }
     },
   };
@@ -583,7 +648,7 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
       let degraded = false;
       let passages: NonNullable<Parameters<typeof buildAskPrompt>[0]["passages"]> = [];
       if (attemptAgent.toolChannel === "mcp") {
-        const channel = await writeReadOnlyMcpConfig({ ...target, appRoot: input.appRoot });
+        const channel = await writeAskMcpConfig({ ...target, appRoot: input.appRoot });
         cleanups.push(channel.cleanup);
         toolset.cli = {
           mcpConfigPath: channel.configPath,

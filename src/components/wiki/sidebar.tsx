@@ -37,7 +37,6 @@ import {
 import { ASK_SHORTCUT_LABEL } from "./ask-store";
 import { useMobileSidebar, useSidebarWidth } from "./sidebar-shell";
 import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
-import { toggleSet } from "@/lib/util/sets";
 
 const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   surveying: "Surveying…",
@@ -262,7 +261,12 @@ export function WikiSidebar({
   }, [currentSlug]);
 
   const toggle = (slug: string) => {
-    setCollapsed((s) => toggleSet(s, slug));
+    setCollapsed((s) => {
+      const n = new Set(s);
+      if (n.has(slug)) n.delete(slug);
+      else n.add(slug);
+      return n;
+    });
   };
 
   const {

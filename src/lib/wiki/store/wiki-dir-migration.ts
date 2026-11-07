@@ -13,9 +13,16 @@ import { basename, dirname, join } from "node:path";
 import { repointOutput, type Project, type Registry } from "@/lib/projects/registry";
 import { OperationError } from "@/lib/outcome";
 import { samePath } from "@/lib/util/path";
-import { pathIsDirectory } from "@/lib/fs/path-exists";
 import { PAGE_FILE_EXTENSION, ROUTING_MAP_FILE, wikiArtifactOf } from "./layout";
 import { withWikiWritesOrBusy } from "./write-lock";
+
+async function pathIsDirectory(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 async function dirHasContent(dir: string): Promise<boolean> {
   try {

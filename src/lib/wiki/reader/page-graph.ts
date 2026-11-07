@@ -21,7 +21,7 @@
  * server-rendered human view (ADR-0016).
  */
 
-import { sha256Hex } from "@/lib/util/hash";
+import { createHash } from "node:crypto";
 import { LruMap, memoAsync } from "@/lib/util/memo";
 import type { PageType } from "@/lib/wiki/page/schema";
 import { type RoutingMap } from "@/lib/wiki/store/routing-map";
@@ -139,7 +139,7 @@ function crossLinkScanKey(
       page.body,
     ]),
   });
-  return sha256Hex(material);
+  return createHash("sha256").update(material).digest("hex");
 }
 
 function computeCrossLinkScan(

@@ -15,7 +15,6 @@ import type { ConsolidationApplyResult } from "@/lib/wiki/consolidation/consolid
 import { CategorizeWikiControl } from "../categorize-wiki-control";
 import { consolidateUrl } from "@/lib/wiki/page/page-url";
 import { useAgents } from "../use-agents";
-import { toggleSet } from "@/lib/util/sets";
 import {
   defaultSelection,
   selectedOps,
@@ -116,7 +115,12 @@ export function StandardConsolidateView() {
   }, []);
 
   const toggle = (key: string) =>
-    setSelected((s) => toggleSet(s, key));
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
 
   const apply = async (data: Data) => {
     cancelJudge();

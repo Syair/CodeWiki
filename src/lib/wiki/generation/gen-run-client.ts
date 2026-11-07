@@ -14,9 +14,8 @@ import type { GenRunSnapshot } from "./gen-run-snapshot";
 import { createRunClient } from "@/lib/runs/run-client";
 
 /** The whole client, for the shared lifecycle hook (`useProcessRun`). */
-export const genRunClient = createRunClient<GenRunSnapshot, GenStart>(
+export const genRunClient = createRunClient<GenRunSnapshot, GenRequest>(
   "/api/generate/run",
-  genRequestBody,
 );
 
 /**
@@ -28,6 +27,6 @@ export type GenStart = Omit<GenRequest, "agentId" | "model" | "effort"> & {
   agent: AgentSelection;
 };
 
-function genRequestBody({ agent, ...request }: GenStart): GenRequest {
+export function genRequestBody({ agent, ...request }: GenStart): GenRequest {
   return { ...request, ...agentSelectionBody(agent), agentId: agent.agentId };
 }

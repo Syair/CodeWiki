@@ -33,7 +33,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { processAlive } from "@/lib/util/process-alive";
 
 const META_FILE = "meta.json";
 const DEFAULT_WAIT_MS = 10_000;
@@ -68,6 +67,16 @@ function metaPath(lockDir: string): string {
   return join(lockDir, META_FILE);
 }
 
+/** True if `pid` names a live process on this host. EPERM ⇒ alive but not ours. */
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 async function readMeta(lockDir: string): Promise<LockMeta | null> {
   try {
     const value = JSON.parse(await readFile(metaPath(lockDir), "utf8")) as LockMeta;
@@ -82,7 +91,7 @@ async function readMeta(lockDir: string): Promise<LockMeta | null> {
 /** Whether the holder `meta` describes (or, with no meta, the directory) has aged out. */
 function isStale(meta: LockMeta | null, mtimeMs: number, ttlMs: number, now: number): boolean {
   if (!meta) return now - mtimeMs > ttlMs;
-  if (meta.host === hostname() && !processAlive(meta.pid)) return true;
+  if (meta.host === hostname() && !pidAlive(meta.pid)) return true;
   return now - meta.startedAt > ttlMs;
 }
 

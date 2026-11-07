@@ -10,7 +10,6 @@
  */
 
 import { readdir, stat } from "node:fs/promises";
-import { exitWithError } from "./exit-with-error";
 import { join } from "node:path";
 import process from "node:process";
 
@@ -89,5 +88,8 @@ async function main(): Promise<number> {
 
 main().then(
   (code) => process.exit(code),
-  exitWithError,
+  (err) => {
+    console.error(err instanceof Error ? `error: ${err.message}` : err);
+    process.exit(1);
+  },
 );

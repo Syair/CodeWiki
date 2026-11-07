@@ -25,7 +25,7 @@ import { decorateAgent, type Agent, type AgentToolset, type AgentUsage } from "@
 import { repositoryToolSet } from "@/lib/agents/repository-tools";
 import { readProjectFile } from "@/lib/code/read-source";
 import { generateValidatedJson, type AgentJsonOutcome } from "@/lib/agents/agent-json";
-import { MCP_SERVER_KEY, writeReadOnlyMcpConfig } from "@/lib/agents/mcp-attachment";
+import { writeAskMcpConfig } from "@/lib/wiki/ask/ask";
 import { candidateWikiContext, reviewFileDiff, reviewSource, snapshotPages, type ReviewSide } from "./context";
 import { describeEvidence } from "./reasons";
 import { sessionWork, type ReviewSession } from "./session";
@@ -39,6 +39,7 @@ const MAX_PROMPT_SOURCE_CHARS = 12_000;
 const MAX_PROMPT_PAGE_CHARS = 6_000;
 const MAX_FOLLOW_UPS = 6;
 
+const MCP_SERVER_KEY = "codewiki";
 /** Live endpoint reads a CLI Agent may call for Review. No writes, no drift or coverage runs. */
 const REVIEW_MCP_TOOLS = ["get_source", "get_file_imports", "search_wiki", "get_page", "find_related"] as const;
 
@@ -273,7 +274,7 @@ async function openChannel(session: ReviewSession, agent: Agent): Promise<Channe
   if (agent.toolChannel === "mcp") {
     // No snapshot wiki: point the endpoint at an empty directory rather than at today's wiki.
     const empty = wikiDir ? null : await mkdtemp(join(tmpdir(), "codewiki-review-nowiki-"));
-    const config = await writeReadOnlyMcpConfig({ cwd: headRoot, wikiDir: wikiDir ?? empty! });
+    const config = await writeAskMcpConfig({ cwd: headRoot, wikiDir: wikiDir ?? empty! });
     return {
       channel: "mcp",
       toolset: { ...toolset, cli: { mcpConfigPath: config.configPath, allowedTools: REVIEW_MCP_TOOLS.map((n) => `mcp__${MCP_SERVER_KEY}__${n}`) } },
@@ -302,7 +303,7 @@ function capped<T>(items: readonly T[], what: string, notes: string[]): T[] {
 }
 
 /** Check each cited location against the snapshot; a failed check is shown, never dropped. */
-async function verifyRefs(session: ReviewSession, refs: readonly RawRef[]): Promise<ReviewEvidenceRef[]> {
+export async function verifyRefs(session: ReviewSession, refs: readonly RawRef[]): Promise<ReviewEvidenceRef[]> {
   const slugs = new Set((await snapshotPages(session)).map((p) => p.slug));
   return Promise.all(
     refs.map(async (ref): Promise<ReviewEvidenceRef> => {

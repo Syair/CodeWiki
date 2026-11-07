@@ -25,7 +25,7 @@ import {
   ProposedPageSchema,
   type ProposedPage,
 } from "./outline-schema";
-import { runbookTitleIssues } from "@/lib/wiki/page/title-rule";
+import { flagRunbookTitle } from "@/lib/wiki/page/title-rule";
 import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "@/lib/wiki/store/routing-map";
 import { findDuplicate } from "@/lib/wiki/search/expand";
@@ -417,7 +417,12 @@ export async function mergeScoutProposals(input: {
     requiredKey: "pages",
     schema: MergeAgentOutputSchema,
     transform: (data) => {
-      const titleIssues = runbookTitleIssues(data.pages);
+      const titleIssues = data.pages
+        .map((p) => {
+          const reason = flagRunbookTitle(p.title);
+          return reason ? `title "${p.title}": ${reason}` : null;
+        })
+        .filter((x): x is string => x !== null);
       if (titleIssues.length) return { errors: titleIssues };
       // Evidence-backed output only: sources and references must be copied
       // from the supplied components — nothing invented (COD-108).

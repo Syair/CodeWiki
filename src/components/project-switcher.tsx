@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronsUpDown,
@@ -134,18 +134,6 @@ export function ProjectSwitcher({ initial }: Props) {
     setNewOutput("");
     setAdding(false);
     await switchTo(project.path);
-  };
-
-  const cancelAdd = () => {
-    setAdding(false);
-    setNewPath("");
-    setNewOutput("");
-    setError(null);
-  };
-
-  const handleAddKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") addAndSwitch();
-    if (e.key === "Escape") cancelAdd();
   };
 
   const remove = async (path: string) => {
@@ -378,7 +366,15 @@ export function ProjectSwitcher({ initial }: Props) {
                     aria-invalid={error !== null}
                     aria-describedby={error ? addErrorId : undefined}
                     className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
-                    onKeyDown={handleAddKeyDown}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") addAndSwitch();
+                      if (e.key === "Escape") {
+                        setAdding(false);
+                        setNewPath("");
+                        setNewOutput("");
+                        setError(null);
+                      }
+                    }}
                   />
                 </div>
                 <div className="space-y-1">
@@ -402,7 +398,15 @@ export function ProjectSwitcher({ initial }: Props) {
                     autoCapitalize="none"
                     aria-describedby={error ? addErrorId : undefined}
                     className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
-                    onKeyDown={handleAddKeyDown}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") addAndSwitch();
+                      if (e.key === "Escape") {
+                        setAdding(false);
+                        setNewPath("");
+                        setNewOutput("");
+                        setError(null);
+                      }
+                    }}
                   />
                 </div>
                 {/* `role="alert"` on an element that is always present, so the
@@ -423,7 +427,12 @@ export function ProjectSwitcher({ initial }: Props) {
                     Add &amp; switch
                   </button>
                   <button
-                    onClick={cancelAdd}
+                    onClick={() => {
+                      setAdding(false);
+                      setNewPath("");
+                      setNewOutput("");
+                      setError(null);
+                    }}
                     className="rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
                   >
                     Cancel

@@ -40,17 +40,20 @@ export function packGraphPayload(data: PageGraphData): GraphPayload {
     isOrphan,
   }));
   const indexById = new Map(nodes.map((node, index) => [node.id, index]));
-  const edge = ({ source, target }: { source: string; target: string }): GraphPayloadEdge[] => {
+  const edge = ({ source, target }: { source: string; target: string }) => {
     const sourceIndex = indexById.get(source);
     const targetIndex = indexById.get(target);
     return sourceIndex === undefined || targetIndex === undefined
-      ? []
-      : [[sourceIndex, targetIndex]];
+      ? null
+      : ([sourceIndex, targetIndex] as GraphPayloadEdge);
   };
 
   return {
     nodes,
-    edges: data.edges.flatMap(edge),
+    edges: data.edges.flatMap((item) => {
+      const packed = edge(item);
+      return packed ? [packed] : [];
+    }),
     files: data.files.map((file) => ({
       path: file.path,
       pages: file.pageIds.flatMap((id) => {
@@ -58,7 +61,10 @@ export function packGraphPayload(data: PageGraphData): GraphPayload {
         return index === undefined ? [] : [index];
       }),
     })),
-    overlapEdges: data.overlapEdges.flatMap(edge),
+    overlapEdges: data.overlapEdges.flatMap((item) => {
+      const packed = edge(item);
+      return packed ? [packed] : [];
+    }),
   };
 }
 

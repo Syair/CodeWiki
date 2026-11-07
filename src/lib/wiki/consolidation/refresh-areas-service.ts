@@ -1,4 +1,4 @@
-import { shortSha } from "@/lib/util/hash";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Agent } from "@/lib/agents/agent";
 import { OperationError } from "@/lib/outcome";
@@ -26,7 +26,10 @@ export type AreaRefreshPreview = AreaRefreshPlan & {
 };
 
 export function areaRefreshToken(plan: AreaRefreshPlan): string {
-  return shortSha(JSON.stringify(plan), 20);
+  return createHash("sha256")
+    .update(JSON.stringify(plan))
+    .digest("hex")
+    .slice(0, 20);
 }
 
 async function surveyContext(wikiDir: string): Promise<string> {

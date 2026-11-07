@@ -14,7 +14,6 @@ import {
 } from "@/lib/wiki/consolidation/consolidate-client";
 import type { AreaRefreshResult } from "@/lib/wiki/consolidation/consolidate-wire";
 import { describeAgentSelection } from "@/lib/agents/selection-display";
-import { toggleSet } from "@/lib/util/sets";
 import { useAgents } from "../use-agents";
 import { StrategyCard } from "./refresh-areas-rows";
 import { RefreshPreviewView } from "./refresh-areas-preview-view";
@@ -42,6 +41,13 @@ type RefreshState =
   | { kind: "preview"; preview: AreaRefreshPreview }
   | { kind: "applying" }
   | { kind: "done"; result: AreaRefreshResult };
+
+function toggled(values: Set<string>, key: string): Set<string> {
+  const next = new Set(values);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  return next;
+}
 
 export function RefreshAreasView() {
   const router = useRouter();
@@ -209,10 +215,10 @@ export function RefreshAreasView() {
           selectedNewAreas={selectedNewAreas}
           names={names}
           onToggleAssignment={(path) =>
-            setSelectedAssignments((current) => toggleSet(current, path))
+            setSelectedAssignments((current) => toggled(current, path))
           }
           onToggleNewArea={(key) =>
-            setSelectedNewAreas((current) => toggleSet(current, key))
+            setSelectedNewAreas((current) => toggled(current, key))
           }
           onChangeName={(key, patch) =>
             setNames((current) =>

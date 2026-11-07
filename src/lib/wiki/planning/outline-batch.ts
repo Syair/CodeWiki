@@ -20,11 +20,16 @@ import {
   type GenerateExecutionOptions,
 } from "@/lib/wiki/generation/generate-page";
 import {
+  appendBatchStdout,
+  appendCategoryStdout,
   cancelledBatchPage,
-  capturePlanningRun,
-  type PlanningRunOwner,
+  currentRunId,
   getAbortController,
   getState,
+  patchBatchPage,
+  patchState,
+  setError,
+  transitionPhase,
   type BatchPageState,
 } from "./outline-state";
 import {
@@ -121,7 +126,7 @@ type PublishedPage = Extract<GenerateResult, { ok: true }>;
  * the batch's own transaction, so its one rebuild covers them.
  */
 async function reconcileBatchCrossLinks(
-  run: PlanningRunOwner,
+  projectPath: string,
   cwd: string,
   wikiDir: string,
   authority: CallerAuthority,
@@ -178,7 +183,8 @@ async function reconcileBatchCrossLinks(
           // read — but not for one Page whose unwrapped body failed the gate.
           // That Page keeps its dangling title-only link, which the reader
           // already renders as plain text, and the rest of the batch survives.
-          run.appendBatchStdout(
+          appendBatchStdout(
+            projectPath,
             page.id,
             `[crosslink reconciliation] left ${next.removed} dangling link${next.removed === 1 ? "" : "s"} in place: ${accepted.errors.join("; ")}\n`,
           );
@@ -192,7 +198,7 @@ async function reconcileBatchCrossLinks(
     }
     for (const page of rebinds) transaction.write(page);
     await transaction.flush();
-    for (const { pageId, line } of reports) run.appendBatchStdout(pageId, line);
+    for (const { pageId, line } of reports) appendBatchStdout(projectPath, pageId, line);
   } catch (error) {
     // Outline generation only creates fresh Pages. Remove every successful
     // write in this batch before reporting a hook failure; the batch's
@@ -217,7 +223,7 @@ async function reconcileBatchCrossLinks(
 }
 
 type RunOnePageOptions = {
-  run: PlanningRunOwner;
+  projectPath: string;
   page: BatchPageState;
   agent: Agent;
   cwd: string;
@@ -243,7 +249,7 @@ async function runOnePage(
   opts: RunOnePageOptions,
 ): Promise<DeferredBatchPage[]> {
   const {
-    run,
+    projectPath,
     page,
     agent,
     cwd,
@@ -256,14 +262,11 @@ async function runOnePage(
     deferPublish = false,
     updateBacklogStatus = transitionProposals,
   } = opts;
-  const { projectPath } = run;
-  if (!run.isCurrent()) return [];
-  run.patchBatchPage(page.id, {
+  patchBatchPage(projectPath, page.id, {
     status: "running",
     startedAt: new Date().toISOString(),
   });
   await moveBacklog(wikiDir, page.id, "start", updateBacklogStatus);
-  if (!run.isCurrent()) return [];
 
   try {
     const runState = getState(projectPath);
@@ -301,25 +304,27 @@ async function runOnePage(
       onEvent: (event) => {
         switch (event.kind) {
           case "timing":
-            run.appendBatchStdout(page.id, `\n[timing: ${event.stage}${event.attempt === undefined ? "" : ` attempt=${event.attempt}`} ${event.durationMs}ms]\n`);
+            appendBatchStdout(projectPath, page.id, `\n[timing: ${event.stage}${event.attempt === undefined ? "" : ` attempt=${event.attempt}`} ${event.durationMs}ms]\n`);
             break;
           case "agent-stdout":
           case "agent-stderr":
-            run.appendBatchStdout(page.id, event.data);
+            appendBatchStdout(projectPath, page.id, event.data);
             break;
           case "phase":
-            run.appendBatchStdout(
+            appendBatchStdout(
+              projectPath,
               page.id,
               `\n[phase: ${event.phase}${event.code != null ? ` code=${event.code}` : ""}]\n`,
             );
             break;
           case "validation-error":
-            recordPlanningThroughput(run, { kind: "validation-retry" });
-            run.appendBatchStdout(
+            recordPlanningThroughput(projectPath, { kind: "validation-retry" });
+            appendBatchStdout(
+              projectPath,
               page.id,
               `\n--- validation failed, attempt ${event.attempt} ---\n${event.errors.map((e) => `  ${e}`).join("\n")}\n`,
             );
-            run.patchBatchPage(page.id, {
+            patchBatchPage(projectPath, page.id, {
               attempts: event.attempt + 1,
             });
             break;
@@ -332,7 +337,7 @@ async function runOnePage(
     if (result.ok && "publication" in result) {
       return [{ page, prepared: result }];
     } else if (result.ok) {
-      run.patchBatchPage(page.id, {
+      patchBatchPage(projectPath, page.id, {
         status: "done",
         slug: result.slug,
         path: result.path,
@@ -346,12 +351,12 @@ async function runOnePage(
       // handler at the end of runBatch will sweep through and mark this
       // row cancelled. Skip writing a per-page generic failure here so we
       // don't race ahead with a noisier message.
-      run.patchBatchPage(page.id, {
+      patchBatchPage(projectPath, page.id, {
         ...cancelledBatchPage(),
         attempts: result.attempts,
       });
     } else {
-      run.patchBatchPage(page.id, {
+      patchBatchPage(projectPath, page.id, {
         status: "failed",
         error:
           result.message ??
@@ -364,7 +369,7 @@ async function runOnePage(
       await moveBacklog(wikiDir, page.id, "fail", updateBacklogStatus);
     }
   } catch (err) {
-    run.patchBatchPage(page.id, {
+    patchBatchPage(projectPath, page.id, {
       status: "failed",
       error: err instanceof Error ? err.message : String(err),
       finishedAt: new Date().toISOString(),
@@ -402,7 +407,7 @@ export type StartBatchOptions = {
 };
 
 async function runGroupedPages(input: {
-  run: PlanningRunOwner;
+  projectPath: string;
   pages: BatchPageState[];
   agent: Agent;
   cwd: string;
@@ -415,7 +420,7 @@ async function runGroupedPages(input: {
   updateBacklogStatus: UpdateBacklogStatusFn;
 }): Promise<DeferredBatchPage[]> {
   const {
-    run,
+    projectPath,
     pages,
     agent,
     cwd,
@@ -426,10 +431,9 @@ async function runGroupedPages(input: {
     generateGroup,
     updateBacklogStatus,
   } = input;
-  if (!run.isCurrent()) return [];
   const deferred: DeferredBatchPage[] = [];
   for (const page of pages) {
-    run.patchBatchPage(page.id, {
+    patchBatchPage(projectPath, page.id, {
       status: "running",
       startedAt: new Date().toISOString(),
     });
@@ -446,23 +450,23 @@ async function runGroupedPages(input: {
       authority,
       signal,
       onChunk: (chunk) => {
-        for (const page of pages) run.appendBatchStdout(page.id, chunk);
+        for (const page of pages) appendBatchStdout(projectPath, page.id, chunk);
       },
     });
-    recordPlanningThroughput(run, {
+    recordPlanningThroughput(projectPath, {
       kind: "grouped-generation",
       pages: pages.length,
     });
   } catch (error) {
     if (isCancellation(error, signal)) {
-      for (const page of pages) run.patchBatchPage(page.id, cancelledBatchPage());
+      for (const page of pages) patchBatchPage(projectPath, page.id, cancelledBatchPage());
       return deferred;
     }
     // A failed grouped call degrades to the established single-Page lane.
     for (const page of pages) {
       deferred.push(
         ...(await runOnePage({
-          run,
+          projectPath,
           page,
           agent,
           cwd,
@@ -486,7 +490,7 @@ async function runGroupedPages(input: {
       complete: false,
     };
     deferred.push(...(await runOnePage({
-      run,
+      projectPath,
       page,
       agent,
       cwd,
@@ -511,31 +515,30 @@ async function runGroupedPages(input: {
  * Resolves when the entire batch reaches a terminal phase ("summary").
  */
 export async function runBatch(opts: StartBatchOptions): Promise<void> {
-  const run = capturePlanningRun(opts.projectPath);
-  const { signal } = run;
+  const runId = currentRunId(opts.projectPath);
+  const signal = getAbortController(opts.projectPath)?.signal;
   const timing = createGenerationTiming({
     wikiDir: opts.wikiDir, agent: opts.agent, kind: "batch",
     onTiming: event => {
-      run.appendCategoryStdout(`\n[timing: ${event.stage} ${event.durationMs}ms]\n`);
+      if (currentRunId(opts.projectPath) === runId) {
+        appendCategoryStdout(opts.projectPath, `\n[timing: ${event.stage} ${event.durationMs}ms]\n`);
+      }
     },
   });
   let completed = false;
   try {
-    await runBatchEngine(opts, timing, run);
-    if (run.isCurrent()) {
-      const state = getState(opts.projectPath);
-      completed = state.phase !== "error"
-        && !state.categoryError && !state.batch.some((page) => page.status === "failed");
-    }
+    await runBatchEngine(opts, timing);
+    const state = getState(opts.projectPath);
+    completed = currentRunId(opts.projectPath) === runId && state.phase !== "error"
+      && !state.categoryError && !state.batch.some((page) => page.status === "failed");
   } finally {
-    await timing.finish(signal?.aborted || !run.isCurrent() ? "cancelled" : completed ? "completed" : "failed");
+    await timing.finish(signal?.aborted || currentRunId(opts.projectPath) !== runId ? "cancelled" : completed ? "completed" : "failed");
   }
 }
 
 async function runBatchEngine(
   opts: StartBatchOptions,
   timing: ReturnType<typeof createGenerationTiming>,
-  run: PlanningRunOwner,
 ): Promise<void> {
   const {
     projectPath,
@@ -554,12 +557,29 @@ async function runBatchEngine(
     commitBatch = commitWikiBatch,
     updateBacklogStatus = transitionProposals,
   } = opts;
-  const { signal } = run;
+  const controller = getAbortController(projectPath);
+  if (!controller) throw new Error("No abort controller for batch run");
+  const signal = controller.signal;
+
+  /**
+   * Does this runner still own the project's run? Background runners address
+   * state by `projectPath` alone, so a cancelled batch that is still draining
+   * its SIGTERMed children can land its terminal bookkeeping on a *newer* run's
+   * state — and `surveying → summary` is a legal edge, while `summary →
+   * outlining` is not, so the new run wedges permanently. `runId` is the per-run
+   * token (`outline-state`): both minting a controller and resetting the store
+   * stamp a new one, so a changed id means this runner has been superseded and
+   * must stop writing. Cancelling *this* run only aborts the signal, leaving the
+   * id intact — so the sweep and tail transition below still run for it.
+   * `runOutlinePipeline` gates on the same token.
+   */
+  const runId = currentRunId(projectPath);
+  const stillOurs = () => currentRunId(projectPath) === runId;
 
   // The Agent arrives capacity-limited and metered from resolution (COD-172);
   // per-page invokes label themselves `generation`, so the sink buckets their
   // cost without this pump supplying a fallback stage.
-  opts.telemetry?.ownedBy(run.runId);
+  opts.telemetry?.ownedBy(runId);
 
   const state = getState(projectPath);
   const queuedPages = state.batch.filter((page) => page.status === "queued");
@@ -576,7 +596,7 @@ async function runBatchEngine(
   const deferred: DeferredBatchPage[] = [];
 
   const launchNext = (): boolean => {
-    if (signal.aborted || !run.isCurrent()) return false;
+    if (signal.aborted) return false;
     if (cursor >= work.length) return false;
     const item = work[cursor++];
     const current = getState(projectPath);
@@ -586,7 +606,7 @@ async function runBatchEngine(
     if (pages.length === 0) return launchNext();
     const task = item.kind === "group" && pages.length >= 2
       ? runGroupedPages({
-          run,
+          projectPath,
           pages,
           agent,
           cwd,
@@ -599,7 +619,7 @@ async function runBatchEngine(
           updateBacklogStatus,
         })
       : runOnePage({
-          run,
+          projectPath,
           page: pages[0],
           agent,
           cwd,
@@ -637,7 +657,7 @@ async function runBatchEngine(
     }
   }
 
-  if (deferred.length > 0 && run.isCurrent()) {
+  if (deferred.length > 0 && stillOurs()) {
     // Cancellation stops queued/in-flight Agent work, but candidates that
     // already completed validation still publish — the same preserve-completed
     // policy ADR-0011 had when each Page wrote immediately.
@@ -656,7 +676,7 @@ async function runBatchEngine(
       deferred.map(({ prepared }) => prepared.publication),
       {
         afterMembers: (context) =>
-          reconcileBatchCrossLinks(run, cwd, wikiDir, authority, deferred, context),
+          reconcileBatchCrossLinks(projectPath, cwd, wikiDir, authority, deferred, context),
       },
     ));
     if (!committed.ok) {
@@ -669,7 +689,7 @@ async function runBatchEngine(
                 : String(committed.error)
             }`;
       for (const { page } of deferred) {
-        run.patchBatchPage(page.id, {
+        patchBatchPage(projectPath, page.id, {
           status: "failed",
           error: reason,
           finishedAt: new Date().toISOString(),
@@ -681,7 +701,7 @@ async function runBatchEngine(
         const { page } = deferred[index];
         const result = committed.results[index];
         if (!result.ok) {
-          run.patchBatchPage(page.id, {
+          patchBatchPage(projectPath, page.id, {
             status: "failed",
             error:
               result.error instanceof Error
@@ -693,7 +713,7 @@ async function runBatchEngine(
           continue;
         }
         const generated = result.value;
-        run.patchBatchPage(page.id, {
+        patchBatchPage(projectPath, page.id, {
           status: "done",
           slug: generated.slug,
           path: generated.path,
@@ -708,7 +728,7 @@ async function runBatchEngine(
 
   // A superseded runner stops here: everything below writes run-level state,
   // and the run it describes is no longer the one the store holds.
-  if (!run.isCurrent()) return;
+  if (!stillOurs()) return;
 
   // Cancellation: mark queued/running as failed-cancelled. In-flight agent
   // children are already SIGTERMed by generatePage via the shared signal.
@@ -716,7 +736,7 @@ async function runBatchEngine(
     const s = getState(projectPath);
     for (const p of s.batch) {
       if (p.status === "queued" || p.status === "running") {
-        run.patchBatchPage(p.id, cancelledBatchPage());
+        patchBatchPage(projectPath, p.id, cancelledBatchPage());
       }
     }
   }
@@ -735,21 +755,21 @@ async function runBatchEngine(
   const shouldReconcileCategories =
     afterBatch.scope?.kind === "bootstrap" || createdPotentialRoot;
   if (shouldReconcileCategories && !signal.aborted) {
-    run.transition("categorizing");
+    transitionPhase(projectPath, "categorizing");
     try {
-      const categorization = await timing.measure("categorize", () => categorize({
+      const run = await timing.measure("categorize", () => categorize({
         wikiDir,
         agent,
         cwd,
         authority,
         signal,
         onChunk: (chunk) => {
-          if (run.isCurrent()) run.appendCategoryStdout(chunk);
+          if (stillOurs()) appendCategoryStdout(projectPath, chunk);
         },
       }));
       if (!signal.aborted) {
         // category-service owns the one routing-map rebuild for its writes.
-        const outcome = categorizationOutcome(categorization);
+        const outcome = categorizationOutcome(run);
         if (outcome.ok) categoryLanding = outcome.landing;
         else categoryFailure = outcome.error;
       }
@@ -763,17 +783,17 @@ async function runBatchEngine(
   // Pick a done-landing slug: a freshly-created Category shelf if we made one,
   // else any page that produced an overview, else the alphabetically-first
   // generated page. Used by the Summary "Back to wiki" CTA per ADR-0011.
-  if (!run.isCurrent()) return;
   const final = getState(projectPath);
   const done = final.batch.filter((p) => p.status === "done");
 
   // Nothing published *and* the pass failed ⇒ the run really did fail, and
   // there is no Summary worth showing.
   if (categoryFailure && done.length === 0) {
-    run.fail(
+    setError(
+      projectPath,
       `Page generation completed, but Category reconciliation failed: ${categoryFailure}`,
     );
-    await persistPlanningThroughput({ wikiDir, owner: run, context: "outline-batch" });
+    await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-batch" });
     return;
   }
 
@@ -781,22 +801,22 @@ async function runBatchEngine(
   const fallback = [...done].sort((a, b) => (a.slug ?? "").localeCompare(b.slug ?? ""))[0];
   const landing = categoryLanding ?? overview?.slug ?? fallback?.slug;
 
-  run.patch({
+  patchState(projectPath, {
     doneRedirectSlug: landing,
     // Set when the Pages landed but their shelving didn't; cleared on a run
     // whose pass succeeded or was skipped, so it always describes *this* batch.
     categoryError: categoryFailure ?? undefined,
   });
-  run.transition("summary");
+  transitionPhase(projectPath, "summary");
   // An aborted batch names its own terminal status instead of leaving it to
   // inference. `inferPlanningRunStatus` only reads "cancelled" out of a batch
   // in which *every* page is marked cancelled, so a cancel that
   // caught a partly-landed batch would close the run out as "completed" — over
   // the `cancelled` the lifecycle already recorded for this same runId.
   await persistPlanningThroughput({
+    projectPath,
     wikiDir,
     ...(signal.aborted ? { status: "cancelled" as const } : {}),
-    owner: run,
     context: "outline-batch",
   });
 }
@@ -818,12 +838,11 @@ export async function retryOnePage(opts: {
   const { projectPath, pageId, agent, cwd, wikiDir, authority, generate = generatePage } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for retry");
-  const run = capturePlanningRun(projectPath);
   const state = getState(projectPath);
   const page = state.batch.find((p) => p.id === pageId);
   if (!page) throw new Error(`Batch page "${pageId}" not found`);
 
-  run.patchBatchPage(pageId, {
+  patchBatchPage(projectPath, pageId, {
     status: "running",
     error: undefined,
     errors: undefined,
@@ -834,7 +853,7 @@ export async function retryOnePage(opts: {
   // Phase remains "summary" — the failed-row transitions back to running
   // visually without leaving /wiki/plan per ADR-0011.
   await runOnePage({
-    run,
+    projectPath,
     page: { ...page, status: "running" },
     agent,
     cwd,
@@ -843,5 +862,5 @@ export async function retryOnePage(opts: {
     abortSignal: controller.signal,
     generate,
   });
-  await persistPlanningThroughput({ wikiDir, owner: run, context: "outline-batch" });
+  await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-batch" });
 }

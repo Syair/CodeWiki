@@ -17,11 +17,13 @@
  * snapshot to attach to.
  */
 
-import { reduceGenEvent } from "./gen-progress";
+import { appendBoundedStdout } from "@/lib/runs/bounded-stdout";
 import {
   genErrorMessage,
   INITIAL_GEN_PROGRESS,
+  reduceGenEvent,
   type GenEvent,
+  type GenProgress,
 } from "./gen-events";
 import { generatePage } from "./generate-page";
 import type {
@@ -34,6 +36,38 @@ import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
+
+/**
+ * Retained agent output ceiling. Matches `OUTLINE_STDOUT_BYTES`: a generation
+ * log and a Planning log are read in the same places and should truncate the
+ * same way. `reduceGenEvent` concatenates without a ceiling because its
+ * original consumer was a short-lived component; a retained snapshot polled
+ * over HTTP needs the bound.
+ */
+export const GEN_RUN_STDOUT_BYTES = 64 * 1024;
+
+/**
+ * Fold one event with the shared reducer, then re-apply the byte ceiling to
+ * whatever the reducer appended. Only an append is clamped: `cancelled` resets
+ * progress wholesale, and clamping a reset would resurrect the log it cleared.
+ */
+function foldGenEvent(current: GenProgress, ev: GenEvent): GenProgress {
+  const next = reduceGenEvent(current, ev);
+  if (
+    next.stdout.length <= current.stdout.length ||
+    !next.stdout.startsWith(current.stdout)
+  ) {
+    return next;
+  }
+  return {
+    ...next,
+    stdout: appendBoundedStdout(
+      current.stdout,
+      next.stdout.slice(current.stdout.length),
+      GEN_RUN_STDOUT_BYTES,
+    ),
+  };
+}
 
 export type StartGenRunInput = {
   cwd: string;
@@ -99,7 +133,7 @@ function executeWith(runner: GenRunner) {
       abortSignal: ctx.signal,
       onEvent: (event) => {
         ctx.update((snapshot) => {
-          snapshot.progress = reduceGenEvent(snapshot.progress, event);
+          snapshot.progress = foldGenEvent(snapshot.progress, event);
         });
         // The pipeline reports failure through an event and then returns
         // normally, so the store cannot infer it from a thrown error. A

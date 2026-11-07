@@ -55,7 +55,7 @@ export const SCAN_LINE_CHARS = 500;
  * Extensions a Source window may open: the keys of the one extension table, so
  * every file a grammar parses — and a Page can therefore cite — opens.
  */
-const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(SOURCE_EXTENSIONS));
+export const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(SOURCE_EXTENSIONS));
 
 /**
  * A request to open a Source window. Flat so a `Reference` is assignable

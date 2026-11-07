@@ -25,7 +25,7 @@
  * read-modify-write over a shared manifest.
  */
 
-import { sha256Hex } from "@/lib/util/hash";
+import { createHash } from "node:crypto";
 import { readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -292,7 +292,7 @@ export function computeScoutCacheKey(input: {
     prompt: input.prompt.slice(0, MAX_SCOUT_CACHE_CHARS),
     evidence: input.evidenceHash,
   });
-  return sha256Hex(payload);
+  return createHash("sha256").update(payload, "utf8").digest("hex");
 }
 
 /**
@@ -321,7 +321,7 @@ export function computeScoutEvidenceHash(input: {
     areas: normalized.areaContext,
     nearbyPages: normalized.nearbyPages,
   });
-  return sha256Hex(payload);
+  return createHash("sha256").update(payload, "utf8").digest("hex");
 }
 
 /**

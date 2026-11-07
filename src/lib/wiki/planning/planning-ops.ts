@@ -67,7 +67,6 @@ import { cancelScoutAhead } from "./scout-ahead";
 import {
   addDraftPage,
   cancelledBatchPage,
-  capturePlanningRun,
   coverageFromScope,
   getAbortController,
   getState,
@@ -80,6 +79,7 @@ import {
   resetState,
   reviveAbortController,
   setCancelled,
+  setError,
   transitionPhase,
   type BatchPageState,
   type CoverageSnapshot,
@@ -249,7 +249,6 @@ function spawnPipeline(input: {
       effort: input.agent.effort,
     },
   });
-  const run = capturePlanningRun(input.cwd);
   void input.deps
     .runPipeline({
       projectPath: input.cwd,
@@ -263,7 +262,7 @@ function spawnPipeline(input: {
     })
     .catch((error) => {
       console.error("[planning-ops] pipeline crashed:", error);
-      run.fail(error instanceof Error ? error.message : String(error));
+      setError(input.cwd, error instanceof Error ? error.message : String(error));
     });
 }
 
@@ -980,7 +979,6 @@ async function approveOutline(
   newAbortController(cwd);
   transitionPhase(cwd, "batching");
 
-  const run = capturePlanningRun(cwd);
   const generation = deps.runBatch({
     projectPath: cwd,
     agent: resolved.agent,
@@ -991,7 +989,7 @@ async function approveOutline(
   });
   void generation.catch((err) => {
       console.error("[planning-ops] batch runner crashed:", err);
-      run.fail(err instanceof Error ? err.message : String(err));
+      setError(cwd, err instanceof Error ? err.message : String(err));
     });
   const prepared = state.preparedRun;
   if (
@@ -1034,14 +1032,13 @@ export async function retryOutlinePage(
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
 ): Promise<PlanningResult> {
   const { cwd, wikiDir, agentId, pageId } = input;
-  const telemetry = createProjectAgentTelemetry({ projectPath: cwd });
   const resolved = await deps.resolveAgent({
     agentId,
     model: input.model,
     effort: input.effort,
     policy: {
       capacityKey: cwd,
-      onCall: telemetry.onCall,
+      onCall: createProjectAgentTelemetry({ projectPath: cwd }).onCall,
     },
   });
   if (!resolved.ok) return agentError(resolved);
@@ -1078,8 +1075,6 @@ export async function retryOutlinePage(
   // `reviveAbortController` is the narrow move that covers all three: replace
   // the token only when it is spent, keep the identity, abort nothing.
   reviveAbortController(cwd);
-  const run = capturePlanningRun(cwd);
-  telemetry.ownedBy(run.runId);
   // A retry may run under a different picked model than the original batch.
   patchState(cwd, {
     runAgent: {
@@ -1100,7 +1095,7 @@ export async function retryOutlinePage(
     })
     .catch((err) => {
       console.error(`[planning-ops] retry of "${pageId}" crashed:`, err);
-      run.patchBatchPage(pageId, {
+      patchBatchPage(cwd, pageId, {
         status: "failed",
         error: err instanceof Error ? err.message : String(err),
         finishedAt: new Date().toISOString(),
@@ -1143,9 +1138,7 @@ export async function retryOutlineCategorization(
   if (state.phase !== "summary") {
     return fail("conflict", `Cannot organize Categories in phase "${state.phase}".`);
   }
-  const owner = capturePlanningRun(cwd);
   const telemetry = createProjectAgentTelemetry({ projectPath: cwd });
-  telemetry.ownedBy(owner.runId);
   const resolved = await deps.resolveAgent({
     agentId: input.agentId,
     model: input.model,
@@ -1155,7 +1148,7 @@ export async function retryOutlineCategorization(
   if (!resolved.ok) return agentError(resolved);
 
   const failed = (message: string): PlanningResult => {
-    owner.patch({ categoryError: message });
+    patchState(cwd, { categoryError: message });
     return fail("conflict", message);
   };
 
@@ -1176,11 +1169,11 @@ export async function retryOutlineCategorization(
 
   // Landed. Clear the notice, and point "Back to wiki" at a new shelf when the
   // pass minted one — the same landing rule the first pass applies.
-  owner.patch({
+  patchState(cwd, {
     categoryError: undefined,
     ...(outcome.landing ? { doneRedirectSlug: outcome.landing } : {}),
   });
-  await persistPlanningThroughput({ wikiDir, owner, context: "categorize-retry" });
+  await persistPlanningThroughput({ projectPath: cwd, wikiDir, context: "categorize-retry" });
   return ok(cwd);
 }
 
@@ -1385,7 +1378,6 @@ export async function coveragePlanResult(
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
 ): Promise<CoverageResultOp> {
   const coverageStartedAt = Date.now();
-  const owner = capturePlanningRun(input.cwd);
   const state = getState(input.cwd);
   const coverage = coverageFromScope(state.scope);
   if (!coverage) {
@@ -1402,13 +1394,13 @@ export async function coveragePlanResult(
   try {
     report = await deps.buildCoverage({ cwd: input.cwd, wikiDir: input.wikiDir });
   } catch (err) {
-    recordPlanningThroughput(owner, {
+    recordPlanningThroughput(input.cwd, {
       kind: "coverage-recompute",
       durationMs: Date.now() - coverageStartedAt,
     });
     await persistPlanningThroughput({
+      projectPath: input.cwd,
       wikiDir: input.wikiDir,
-      owner,
       context: "planning-ops",
     });
     return {
@@ -1422,13 +1414,13 @@ export async function coveragePlanResult(
     };
   }
 
-  recordPlanningThroughput(owner, {
+  recordPlanningThroughput(input.cwd, {
     kind: "coverage-recompute",
     durationMs: Date.now() - coverageStartedAt,
   });
   await persistPlanningThroughput({
+    projectPath: input.cwd,
     wikiDir: input.wikiDir,
-    owner,
     context: "planning-ops",
   });
   return { ok: true, result: computeCoveragePlanResult(coverage, report) };

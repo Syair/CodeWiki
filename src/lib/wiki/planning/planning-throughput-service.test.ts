@@ -9,7 +9,6 @@ import {
 } from "./planning-throughput-service";
 import { emptyPlanningThroughput } from "./planning-throughput";
 import { readPlanningRunHistory } from "./planning-throughput-history";
-import * as historyStore from "./planning-throughput-history";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   cancelledBatchPage,
@@ -190,23 +189,6 @@ describe("persistence", () => {
       model: "opus",
       effort: null,
     });
-  });
-
-  it("persists a completed run without projecting its history into a replacement run", async () => {
-    let release!: () => void;
-    const paused = new Promise<void>((resolve) => { release = resolve; });
-    const write = historyStore.upsertPlanningRunHistory;
-    vi.spyOn(historyStore, "upsertPlanningRunHistory").mockImplementation(async (...args) => {
-      await paused;
-      return write(...args);
-    });
-    const pending = persistPlanningThroughput({ projectPath: cwd, wikiDir, context: "test" });
-    resetState(cwd);
-    const replacement = structuredClone(getState(cwd));
-    release();
-    const summary = await pending;
-    expect((await readPlanningRunHistory(wikiDir))[0].runId).toBe(summary.runId);
-    expect(getState(cwd)).toEqual(replacement);
   });
 
   it("honors an explicitly named status over the inferred one", async () => {

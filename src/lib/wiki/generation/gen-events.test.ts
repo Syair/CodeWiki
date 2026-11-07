@@ -1,9 +1,9 @@
-import { reduceGenEvent } from "./gen-progress";
 import { describe, expect, it } from "vitest";
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
 import {
   INITIAL_GEN_PROGRESS,
   genErrorMessage,
+  reduceGenEvent,
   type GenEvent,
 } from "./gen-events";
 

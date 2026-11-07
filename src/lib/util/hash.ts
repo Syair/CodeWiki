@@ -1,13 +1,13 @@
 /**
- * UTF-8 identity digests shared by Planning, Review, evidence and benchmarks.
- * Callers that need source normalization keep it outside this primitive;
- * callers that need a shorter key choose its truncation length explicitly.
+ * The content-addressed identity digest used by Planning's machine-local
+ * stores (Planning decisions, the Proposal queue's backlog, the Handoff
+ * frontier, scout candidate ids).
  *
  * These digests are *persisted keys*: a decision recorded yesterday must still
  * match the same proposal today, and a backlog id must survive a restart. So
  * the algorithm, the encoding, and the truncation length are all part of the
- * data format — not an implementation detail a caller may vary. Each caller
- * owns its payload serialization and normalization; only the digest step
+ * data format — not an implementation detail a caller may vary. Every caller
+ * hashes a `JSON.stringify`d payload it composes itself; only the digest step
  * is shared.
  *
  * Distinct from `code/hash.ts`, which hashes *source* for drift evidence.

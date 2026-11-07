@@ -3,14 +3,15 @@
  * both sides of it.
  *
  * `generatePage`/`regeneratePage` emit typed GenEvents; the process-owned run
- * (`gen-run`, COD-195) folds them with the server-side `gen-progress` reducer into the
+ * (`gen-run`, COD-195) folds them with {@link reduceGenEvent} into the
  * `GenProgress` its snapshot carries, and every generation surface renders
  * that progress with the shared phase vocabulary. This module holds:
  *
  *   - the GenEvent/GenPhase types (generate-page.ts re-exports them, so the
  *     server pipeline and the MCP bundle keep their import surface)
  *   - `GenRequest`, the body `/api/generate/run` validates
- *   - the browser-safe GenProgress shape and initial state
+ *   - `reduceGenEvent` over GenProgress: the pure progress state machine, with
+ *     the shared phase vocabulary
  *
  * Deliberately React-free, framework-free and transport-free: the browser
  * client is `gen-run-client`, so the server pipeline that imports this module
@@ -21,6 +22,7 @@ import type { PageType, Provenance } from "@/lib/wiki/page/schema";
 import type { RunAgentRef } from "@/lib/runs/run-model";
 
 import {
+  checkoutRefusalIn,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
 } from "@/lib/wiki/placement/checkout-refusal";
@@ -160,3 +162,73 @@ export const INITIAL_GEN_PROGRESS: GenProgress = {
   errorMessage: null,
   refusal: null,
 };
+
+const RUN_PHASES: readonly GenPhase[] = [
+  "spawning",
+  "agent-running",
+  "agent-exited",
+  "extracting",
+  "validating",
+  "writing",
+];
+
+/**
+ * Fold one GenEvent into the progress state. Pure; wire data is untrusted
+ * (JSON off a stream), so an unknown phase or kind leaves the state unchanged
+ * rather than corrupting it.
+ */
+export function reduceGenEvent(p: GenProgress, ev: GenEvent): GenProgress {
+  switch (ev.kind) {
+    case "timing":
+      return { ...p, stdout: p.stdout + `\n[timing: ${ev.stage}${ev.attempt === undefined ? "" : ` attempt=${ev.attempt}`} ${ev.durationMs}ms]\n` };
+    case "start":
+      return {
+        ...p,
+        phase: "spawning",
+        runAgent: {
+          id: ev.agentId,
+          model: ev.agentModel ?? null,
+          effort: ev.agentEffort ?? null,
+        },
+      };
+    case "phase":
+      return RUN_PHASES.includes(ev.phase) ? { ...p, phase: ev.phase } : p;
+    case "agent-stdout":
+      return { ...p, stdout: p.stdout + ev.data, phase: "agent-running" };
+    case "agent-stderr":
+      return { ...p, stdout: p.stdout + ev.data };
+    case "validation-error":
+      return {
+        ...p,
+        validationErrors: ev.errors,
+        attempts: ev.attempt + 1,
+        stdout: p.stdout + `\n--- retry ${ev.attempt + 1} ---\n`,
+      };
+    case "cancelled":
+      return INITIAL_GEN_PROGRESS;
+    case "done":
+      return {
+        ...p,
+        phase: "done",
+        attempts: ev.attempts,
+        result: {
+          slug: ev.slug,
+          url: ev.url,
+          attempts: ev.attempts,
+          autoFiledUnder: ev.autoFiledUnder ?? null,
+        },
+      };
+    case "error":
+      return {
+        ...p,
+        phase: "error",
+        errorMessage: genErrorMessage(ev),
+        validationErrors: ev.errors ?? p.validationErrors,
+        // Wire data is untrusted (JSON off a stream), so the refusal is read
+        // by the one decoder every surface reads one off the wire with.
+        refusal: checkoutRefusalIn(ev),
+      };
+    default:
+      return p;
+  }
+}
