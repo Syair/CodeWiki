@@ -62,6 +62,8 @@ ${jsonOutputDiscipline(
 export async function compareFrontierAliases(input: {
   pairs: readonly AliasPair[];
   agent: Agent;
+  /** The repository the run's Agent spawns in, even with no repository access. */
+  cwd: string;
   signal?: AbortSignal;
 }): Promise<{ ok: true; matches: { aId: string; bId: string }[] } | { ok: false }> {
   if (input.pairs.length === 0 || input.signal?.aborted) return { ok: false };
@@ -98,6 +100,7 @@ export async function compareFrontierAliases(input: {
       };
     },
     maxAttempts: 2,
+    cwd: input.cwd,
     repositoryAccess: { mode: "none" },
     attribution: { stage: "frontier" },
     signal: input.signal,
@@ -128,6 +131,7 @@ export function buildFrontierDecisionRequest(pairs: readonly AliasPair[]): Decis
 export async function resolveFrontierAliases(input: {
   pairs: readonly AliasPair[];
   agent: Agent;
+  cwd: string;
   signal?: AbortSignal;
   decisionSettings?: DecisionSettings;
   provider?: DecisionProvider | null;
@@ -212,6 +216,6 @@ export async function updateFrontierAfterScouts(input: {
     slices: input.slices,
     signal: input.signal,
     resolveAliases: (pairs) =>
-      resolveFrontierAliases({ pairs, agent: input.agent, signal: input.signal, decisionSettings: input.decisionSettings }),
+      resolveFrontierAliases({ pairs, agent: input.agent, cwd: input.cwd, signal: input.signal, decisionSettings: input.decisionSettings }),
   });
 }

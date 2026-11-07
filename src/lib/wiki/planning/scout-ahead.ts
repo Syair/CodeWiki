@@ -61,7 +61,7 @@ export function activeScoutAheadSliceIds(projectPath: string): string[] {
  * sink composed at resolution.
  */
 function speculativeLane(agent: Agent, onInvoke: () => void): Agent {
-  return decorateAgent(agent, (prompt, opts = {}) => {
+  return decorateAgent(agent, (prompt, opts) => {
     onInvoke();
     return agent.invoke(prompt, {
       ...opts,

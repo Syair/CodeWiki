@@ -212,6 +212,7 @@ describe("mergeScoutProposals", () => {
     // third proposed something unrelated — all exact, no Agent needed.
     const agent = createFakeAgent({ respond: [] }); // would throw if invoked
     const r = await mergeScoutProposals({
+      cwd: process.cwd(),
       scouts: [
         scout({
           sliceId: "area:a",
@@ -243,6 +244,7 @@ describe("mergeScoutProposals", () => {
   it("produces byte-identical output across repeated exact runs", async () => {
     const run = () =>
       mergeScoutProposals({
+        cwd: process.cwd(),
         scouts: [
           scout({
             sliceId: "area:a",
@@ -261,6 +263,7 @@ describe("mergeScoutProposals", () => {
   it("fails loudly on colliding candidate identity instead of accepting it", async () => {
     const agent = createFakeAgent({ respond: [] });
     const r = await mergeScoutProposals({
+      cwd: process.cwd(),
       scouts: [
         scout({ sliceId: "area:a", candidates: [cand("One", [], "candidate:dup")] }),
         scout({
@@ -302,7 +305,7 @@ describe("mergeScoutProposals", () => {
         ],
       }),
     });
-    const r = await mergeScoutProposals({ scouts, existingTitles: [], agent });
+    const r = await mergeScoutProposals({ cwd: process.cwd(), scouts, existingTitles: [], agent });
     expect(agent.calls).toHaveLength(1);
     expect(agent.calls[0].opts.repositoryAccess).toEqual({ mode: "none" });
     expect(agent.calls[0].opts.attribution).toEqual({ stage: "merge" });
@@ -346,7 +349,7 @@ describe("mergeScoutProposals", () => {
         ],
       }),
     });
-    const r = await mergeScoutProposals({ scouts, existingTitles: [], agent });
+    const r = await mergeScoutProposals({ cwd: process.cwd(), scouts, existingTitles: [], agent });
     expect(agent.calls).toHaveLength(1);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -369,6 +372,7 @@ describe("mergeScoutProposals", () => {
     });
     const agent = createFakeAgent({ respond: () => invented });
     const r = await mergeScoutProposals({
+      cwd: process.cwd(),
       scouts: aliasScouts(),
       existingTitles: [],
       agent,
@@ -412,6 +416,7 @@ describe("mergeScoutProposals", () => {
     });
 
     const result = await mergeScoutProposals({
+      cwd: process.cwd(),
       scouts,
       existingTitles: [],
       agent,
@@ -443,6 +448,7 @@ describe("mergeScoutProposals", () => {
     const agent = createFakeAgent({ respond: fence({ pages: [] }) });
 
     const result = await mergeScoutProposals({
+      cwd: process.cwd(),
       scouts,
       existingTitles: [],
       agent,
@@ -470,6 +476,7 @@ describe("mergeScoutProposals", () => {
     controller.abort();
     const agent = createFakeAgent({ respond: [] });
     const r = await mergeScoutProposals({
+      cwd: process.cwd(),
       scouts: aliasScouts(),
       existingTitles: [],
       agent,
@@ -526,7 +533,7 @@ describe("mergeScoutProposals", () => {
 
   it("spends no agent call and returns empty when there are no candidates", async () => {
     const agent = createFakeAgent({ respond: [] }); // would throw if invoked
-    const r = await mergeScoutProposals({ scouts: [scout()], existingTitles: [], agent });
+    const r = await mergeScoutProposals({ cwd: process.cwd(), scouts: [scout()], existingTitles: [], agent });
     expect(r).toEqual({ ok: true, pages: [], hiddenByDecisions: 0 });
     expect(agent.calls).toHaveLength(0);
   });
@@ -543,6 +550,7 @@ describe("mergeScoutProposals", () => {
     );
     const agent = createFakeAgent({ respond: [] });
     const r = await mergeScoutProposals({
+      cwd: process.cwd(),
       scouts: [scout({ candidates: many })],
       existingTitles: [],
       agent,

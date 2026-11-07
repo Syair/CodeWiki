@@ -24,7 +24,7 @@ it("charges group phases to the run, except preparation the run already timed", 
   first.add("validate", 5);
   later.add("publish", 7);
   const timed = first.timeAgent(createFakeAgent({ respond: "{}" }));
-  await timed.invoke("prompt");
+  await timed.invoke("prompt", { cwd: process.cwd() });
   first.transientRetry();
   later.publishQueue(12);
   later.finish(["updated"]);

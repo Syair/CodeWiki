@@ -333,7 +333,7 @@ export async function mergeScoutProposals(input: {
   activeDecisions?: readonly PlanningDecision[];
   agent: Agent;
   pageBudget?: number;
-  cwd?: string;
+  cwd: string;
   signal?: AbortSignal;
   maxAttempts?: number;
   onValidationRetry?: () => void;

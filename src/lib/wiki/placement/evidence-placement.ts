@@ -30,6 +30,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { mapBounded } from "@/lib/util/async";
+import { LruMap, memoAsync } from "@/lib/util/memo";
 import {
   gitAtLeast,
   indexFirstParentLine,
@@ -289,20 +290,17 @@ export const UNREADABLE_FILTERS = "unreadable";
  * clone can have a line for (tracking and local): a third evicts the least
  * recently used, so memory stays proportional to the clones in use.
  */
-const lineMemo = new Map<string, Map<string, Promise<GitAnswer<FirstParentLine>>>>();
+const lineMemo = new LruMap<string, LruMap<string, Promise<GitAnswer<FirstParentLine>>>>(8);
 const LINE_TIPS_PER_CLONE = 2;
-const LINE_CLONES = 8;
 
 /** `merge-base --is-ancestor` answers, per `commonDir\0X\0value\0shallowKey`. */
-const ancestorMemo = new Map<string, Promise<GitAnswer<boolean>>>();
-const ANCESTOR_MEMO_LIMIT = 20_000;
+const ancestorMemo = new LruMap<string, Promise<GitAnswer<boolean>>>(20_000);
 
 /**
  * `merge-base --all` answers, per `commonDir\0X\0tip\0shallowKey`: one per
  * HEAD and line tip, so a few hundred cover every checkout a process sees.
  */
-const mergeBaseMemo = new Map<string, Promise<GitAnswer<string[]>>>();
-const MERGE_BASE_MEMO_LIMIT = 256;
+const mergeBaseMemo = new LruMap<string, Promise<GitAnswer<string[]>>>(256);
 
 /** Test seam: forget every line, merge base and containment answer. */
 export function _resetPlacementMemoForTests(): void {
@@ -311,52 +309,17 @@ export function _resetPlacementMemoForTests(): void {
   mergeBaseMemo.clear();
 }
 
-/** Re-insert `key` so a Map's insertion order is its recency order. */
-function touch<K, V>(map: Map<K, V>, key: K, value: V): void {
-  map.delete(key);
-  map.set(key, value);
-}
-
-function evictOldest<K, V>(map: Map<K, V>, limit: number): void {
-  while (map.size > limit) {
-    const oldest = map.keys().next();
-    if (oldest.done) return;
-    map.delete(oldest.value);
-  }
-}
-
 /**
  * `key`'s answer from `memo`, or `ask`'s, held as a promise so concurrent
  * callers share one spawn. An unanswered result is dropped once it settles:
  * a timeout says nothing about the history, so the next request asks again.
- * `onMiss` runs only when git is actually asked, for the cost report.
  */
-function memoized<T>(
+function memoizedAnswer<T>(
   memo: Map<string, Promise<GitAnswer<T>>>,
-  limit: number,
   key: string,
   ask: () => Promise<GitAnswer<T>>,
-  onMiss?: () => void,
 ): Promise<GitAnswer<T>> {
-  const hit = memo.get(key);
-  if (hit) {
-    touch(memo, key, hit);
-    return hit;
-  }
-  onMiss?.();
-  const answer: Promise<GitAnswer<T>> = ask().then(
-    (result) => {
-      if (!result.ok && memo.get(key) === answer) memo.delete(key);
-      return result;
-    },
-    (err: unknown) => {
-      if (memo.get(key) === answer) memo.delete(key);
-      throw err;
-    },
-  );
-  memo.set(key, answer);
-  evictOldest(memo, limit);
-  return answer;
+  return memoAsync(memo, key, ask, { evict: (answer) => !answer.ok });
 }
 
 /** The clone a memo entry belongs to, and the shallow boundary it was read under. */
@@ -375,12 +338,13 @@ function isAncestorMemoized(
   descendant: string,
   onMiss?: () => void,
 ): Promise<GitAnswer<boolean>> {
-  return memoized(
+  return memoizedAnswer(
     ancestorMemo,
-    ANCESTOR_MEMO_LIMIT,
     `${scope.commonDir}\u0000${descendant}\u0000${ancestor}\u0000${scope.shallowKey}`,
-    () => git.isAncestor(cwd, ancestor, descendant),
-    onMiss,
+    () => {
+      onMiss?.();
+      return git.isAncestor(cwd, ancestor, descendant);
+    },
   );
 }
 
@@ -667,41 +631,18 @@ export async function openEvidencePlacement(
     derive?: () => FirstParentLine | null,
   ): Promise<GitAnswer<FirstParentLine>> => {
     let perClone = lineMemo.get(commonDir);
-    if (perClone) touch(lineMemo, commonDir, perClone);
-    else {
-      perClone = new Map();
+    if (!perClone) {
+      perClone = new LruMap(LINE_TIPS_PER_CLONE);
       lineMemo.set(commonDir, perClone);
-      evictOldest(lineMemo, LINE_CLONES);
     }
-    const key = `${tip}\u0000${facts.shallowKey}`;
-    const hit = perClone.get(key);
-    if (hit) {
-      touch(perClone, key, hit);
-      return hit;
-    }
-    // A tip on the other line's first-parent line has exactly that line's
-    // suffix as its own: no walk needed.
-    const derived = derive?.() ?? null;
-    let answer: Promise<GitAnswer<FirstParentLine>>;
-    if (derived) {
-      answer = Promise.resolve({ ok: true, value: derived });
-    } else {
+    return memoizedAnswer(perClone, `${tip}\u0000${facts.shallowKey}`, () => {
+      // A tip on the other line's first-parent line has exactly that line's
+      // suffix as its own: no walk needed.
+      const derived = derive?.() ?? null;
+      if (derived) return Promise.resolve({ ok: true, value: derived });
       cost.lineWalks += 1;
-      const memo = perClone;
-      answer = git.firstParentLine(cwd, tip).then(
-        (result) => {
-          if (!result.ok && memo.get(key) === answer) memo.delete(key);
-          return result;
-        },
-        (err: unknown) => {
-          if (memo.get(key) === answer) memo.delete(key);
-          throw err;
-        },
-      );
-    }
-    perClone.set(key, answer);
-    evictOldest(perClone, LINE_TIPS_PER_CLONE);
-    return answer;
+      return git.firstParentLine(cwd, tip);
+    });
   };
 
   /**
@@ -743,13 +684,12 @@ export async function openEvidencePlacement(
 
   /** X's best common ancestors with one line's tip, memoized process-wide. */
   const mergeBasesOf = (commonDir: string, x: string, tip: string): Promise<GitAnswer<string[]>> =>
-    memoized(
+    memoizedAnswer(
       mergeBaseMemo,
-      MERGE_BASE_MEMO_LIMIT,
       `${commonDir}\u0000${x}\u0000${tip}\u0000${facts.shallowKey}`,
-      () => git.mergeBases(cwd, x, tip),
       () => {
         cost.mergeBases += 1;
+        return git.mergeBases(cwd, x, tip);
       },
     );
 

@@ -206,7 +206,7 @@ export async function judgeConsolidation(input: {
   proposal: EnrichedProposal;
   agent: Agent;
   maxAttempts?: number;
-  cwd?: string;
+  cwd: string;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
 }): Promise<JudgeOutcome> {

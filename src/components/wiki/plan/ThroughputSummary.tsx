@@ -1,17 +1,12 @@
 "use client";
 
 import { Activity, AlertTriangle } from "lucide-react";
+import { formatDuration } from "@/lib/format";
 import type {
   PlanningRunSummary,
   PlanningStageCost,
 } from "@/lib/wiki/planning/planning-throughput";
 
-function duration(ms: number): string {
-  if (ms < 1_000) return `${ms}ms`;
-  const seconds = ms / 1_000;
-  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s`;
-  return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
-}
 
 /** Token total with provenance: exact when every call reported provider
  * counts, `~` when all estimated, `≈` when mixed (COD-106). */
@@ -92,7 +87,7 @@ function StageCostTable({ summary }: { summary: PlanningRunSummary }) {
                     </td>
                   )}
                   <td className="py-1 pr-3">{cost.retries}</td>
-                  <td className="py-1 pr-3">{duration(cost.durationMs)}</td>
+                  <td className="py-1 pr-3">{formatDuration(cost.durationMs)}</td>
                   <td className="py-1">{cost.failures}</td>
                 </tr>
               );
@@ -149,7 +144,7 @@ function RecentRuns({ history }: { history: readonly PlanningRunSummary[] }) {
               {run.successfulPages}
               {run.approvedPages > 0 ? `/${run.approvedPages}` : ""} Pages
             </span>
-            <span>{duration(run.elapsedMs)}</span>
+            <span>{formatDuration(run.elapsedMs)}</span>
             <span>{runAgentLabel(run.agent)}</span>
             <time dateTime={run.finishedAt} className="ml-auto tabular-nums">
               {run.finishedAt.slice(0, 16).replace("T", " ")}
@@ -183,14 +178,14 @@ export function ThroughputSummary({
           <Activity className="size-3.5 text-indigo-600" aria-hidden="true" />
           Run throughput
         </span>
-        <span><strong className="text-foreground">{duration(summary.elapsedMs)}</strong> elapsed</span>
+        <span><strong className="text-foreground">{formatDuration(summary.elapsedMs)}</strong> elapsed</span>
         <span><strong className="text-foreground">{calls}</strong> Agent call{calls === 1 ? "" : "s"}</span>
         <span><strong className="text-foreground">~{tokens.toLocaleString()}</strong> tokens</span>
         <span title="Elapsed time by phase">
-          plan <strong className="text-foreground">{duration(planningMs)}</strong>
-          {reviewMs > 0 && <> · review <strong className="text-foreground">{duration(reviewMs)}</strong></>}
-          {generationMs > 0 && <> · generate <strong className="text-foreground">{duration(generationMs)}</strong></>}
-          {coverageMs > 0 && <> · coverage <strong className="text-foreground">{duration(coverageMs)}</strong></>}
+          plan <strong className="text-foreground">{formatDuration(planningMs)}</strong>
+          {reviewMs > 0 && <> · review <strong className="text-foreground">{formatDuration(reviewMs)}</strong></>}
+          {generationMs > 0 && <> · generate <strong className="text-foreground">{formatDuration(generationMs)}</strong></>}
+          {coverageMs > 0 && <> · coverage <strong className="text-foreground">{formatDuration(coverageMs)}</strong></>}
         </span>
         <span>
           cache <strong className="text-foreground">{summary.scoutCacheHits}</strong> hit /{" "}
@@ -217,7 +212,7 @@ export function ThroughputSummary({
           <span>
             scout-ahead <strong className="text-foreground">{summary.speculativeAgentCalls}</strong> calls /{" "}
             <strong className="text-foreground">{summary.speculativeCacheHits}</strong> cache hits ·{" "}
-            <strong className="text-foreground">{duration(summary.hiddenPlanningMs)}</strong> hidden
+            <strong className="text-foreground">{formatDuration(summary.hiddenPlanningMs)}</strong> hidden
             {summary.speculativeDiscarded > 0 ? ` · ${summary.speculativeDiscarded} discarded` : ""}
           </span>
         )}

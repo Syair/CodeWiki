@@ -7,8 +7,8 @@ import { spawnSpecFor } from "./detect";
 import { effortArgsFor, modelArgsFor } from "./catalog";
 
 export type InvokeOptions = {
-  /** Working directory for the spawned process. Defaults to process.cwd(). */
-  cwd?: string;
+  /** The repository root the spawned process runs in (see AgentInvokeOptions.cwd). */
+  cwd: string;
   /**
    * Optional `--model` selection. Must be one of the agent's
    * `model.options[].id` — anything else throws before spawn, so only
@@ -178,7 +178,7 @@ export function trackAgentChild(child: ChildProcess): void {
 export function invokeAgent(
   agent: AgentStatus,
   prompt: string,
-  options: InvokeOptions = {},
+  options: InvokeOptions,
 ): AgentProcess {
   if (agent.transport !== "cli") {
     throw new Error(`Agent "${agent.id}" is not a CLI process`);
@@ -193,7 +193,7 @@ export function invokeAgent(
     buildInvokeArgs(agent, options.model, options.effort, options.mcp),
   );
   const child = spawn(spec.file, spec.args, {
-    cwd: options.cwd ?? process.cwd(),
+    cwd: options.cwd,
     shell: spec.shell,
     stdio: ["pipe", "pipe", "pipe"],
   });

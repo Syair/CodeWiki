@@ -41,7 +41,9 @@ export class LruMap<K, V> extends Map<K, V> {
  * Memoize an async `load` under `key`. Concurrent callers share the one
  * in-flight promise, and a rejected promise is evicted (only while it is still
  * the cached entry) so the next call retries: a failure is a property of the
- * attempt (a missing WASM, a transient read error), never of the key.
+ * attempt (a missing WASM, a transient read error), never of the key. A load
+ * that answers rather than throws can say the same of a resolved value with
+ * `evict` (a git timeout returned as an answer).
  *
  * Bounded and recency-ordered when `cache` is an {@link LruMap}.
  */
@@ -49,14 +51,18 @@ export function memoAsync<K, V>(
   cache: Map<K, Promise<V>>,
   key: K,
   load: () => Promise<V>,
+  options: { evict?: (value: V) => boolean } = {},
 ): Promise<V> {
   const hit = cache.get(key);
   if (hit) return hit;
   const pending = load();
   cache.set(key, pending);
-  pending.catch(() => {
+  const drop = () => {
     if (cache.get(key) === pending) cache.delete(key);
-  });
+  };
+  pending.then((value) => {
+    if (options.evict?.(value)) drop();
+  }, drop);
   return pending;
 }
 

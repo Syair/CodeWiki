@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { formatCount } from "@/lib/format";
+import { formatCount, formatDuration } from "@/lib/format";
 import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
 import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
@@ -111,7 +111,7 @@ export function renderPrBody(report: SweepReport): string {
     lines.push(
       `- ${formatCount(run.metrics.agentCalls, "Agent call")} · ` +
         `${run.metrics.inputTokens} input / ${run.metrics.outputTokens} output tokens · ` +
-        `${Math.round(run.metrics.elapsedMs / 1000)} s`,
+        formatDuration(run.metrics.elapsedMs),
     );
   }
   lines.push("");

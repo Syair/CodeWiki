@@ -31,8 +31,9 @@ export function ageMs(timestamp: string | null | undefined, now: number): number
   return Number.isFinite(parsed) ? Math.max(0, now - parsed) : 0;
 }
 
-/** How long something ran: "42s", "3m 5s", "1h 12m". */
+/** How long something ran: "420ms", "42s", "3m 5s", "1h 12m". */
 export function formatDuration(durationMs: number): string {
+  if (durationMs < 1_000) return `${Math.max(0, Math.round(durationMs))}ms`;
   const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);

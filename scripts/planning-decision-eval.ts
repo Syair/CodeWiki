@@ -44,7 +44,7 @@ async function main() {
   const pairs = fixturePairs(); const slice = fixtureSlice();
   const diagnostics: { code: number | null; header: string[]; tokenSummary: string | null; execMarkers: number; usage?: AgentResult["usage"] }[] = [];
   const agent = decorateAgent(resolved.agent, async (prompt, options) => {
-    const result = await resolved.agent.invoke(prompt, { ...options, cwd });
+    const result = await resolved.agent.invoke(prompt, options);
     const stderr = result.stderr ?? "";
     diagnostics.push({ code: result.code, header: stderr.split(/\r?\n/).filter((line) => /^(model:|provider:|reasoning effort:)/.test(line)),
       tokenSummary: stderr.match(/tokens used\s*[\r\n]+[\d,]+/)?.[0] ?? null,
@@ -65,7 +65,7 @@ async function main() {
     let baselineMs = 0;
     const [jev, sol] = await Promise.all([
       evaluateDecisionChoices({ task: "frontierAlias", settings, request: buildFrontierDecisionRequest(pairs), provider }),
-      (async () => { const start = Date.now(); const answer = await compareFrontierAliases({ pairs, agent, signal: AbortSignal.timeout(180_000) }); baselineMs = Date.now() - start; return answer; })(),
+      (async () => { const start = Date.now(); const answer = await compareFrontierAliases({ pairs, agent, cwd, signal: AbortSignal.timeout(180_000) }); baselineMs = Date.now() - start; return answer; })(),
     ]);
     const rows = frontierCases.map((fixture, i) => ({ expected: fixture.expected, raw: jev.raw[`P${i}`], accepted: jev.accepted[`P${i}`] ?? null,
       solSame: sol.ok ? sol.matches.some((m) => m.aId === pairs[i].a.id && m.bId === pairs[i].b.id) : null }));

@@ -36,6 +36,7 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { LruMap } from "@/lib/util/memo";
+import { processGlobal } from "@/lib/util/process-global";
 import { systemGit, type GitPort } from "@/lib/git";
 import type { ImportEdge } from "@/lib/code/graph/imports";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
@@ -242,18 +243,12 @@ type CoverageGraphSession = {
   wikiDir: string;
   expiresAt: number;
 };
-type CoverageGlobal = typeof globalThis & { [key: symbol]: unknown };
-const COVERAGE_SESSION_KEY = Symbol.for("codewiki.coverage.graph-sessions");
-const coverageGlobal = globalThis as CoverageGlobal;
-const coverageSessions = (() => {
-  // Checked against the built-in Map, never LruMap: separate route bundles can
-  // each hold their own copy of the class, and must still share one store.
-  const existing = coverageGlobal[COVERAGE_SESSION_KEY];
-  if (existing instanceof Map) return existing as LruMap<string, CoverageGraphSession>;
-  const sessions = new LruMap<string, CoverageGraphSession>(COVERAGE_SESSION_MAX);
-  coverageGlobal[COVERAGE_SESSION_KEY] = sessions;
-  return sessions;
-})();
+// An LruMap is safe here although its class is per bundle: every route uses
+// the one instance only through its own methods, never an `instanceof`.
+const coverageSessions = processGlobal(
+  "coverage.graph-sessions",
+  () => new LruMap<string, CoverageGraphSession>(COVERAGE_SESSION_MAX),
+);
 
 export function createCoverageGraphSnapshot(
   graph: CoverageGraph,

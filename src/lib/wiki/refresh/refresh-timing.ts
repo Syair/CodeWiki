@@ -187,7 +187,7 @@ export function createRefreshTiming(input: {
         measure: (phase, work) => measureInto((d) => charge(phase, d), work),
         add: charge,
         timeAgent(agent) {
-          return decorateAgent(agent, async (prompt, opts = {}) => {
+          return decorateAgent(agent, async (prompt, opts) => {
             group.agentCalls += 1;
             report.agentCalls += 1;
             return measureInto(

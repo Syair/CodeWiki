@@ -48,17 +48,19 @@ const { cwd: root, wikiDir } = pairing;
 
 function dirtyFiles() {
   try {
-    // `--relative`: Routing-map references are relative to the source root,
-    // which can sit below the repository top level (a monorepo package); git
-    // would otherwise print top-level paths that never match one.
-    const out = execFileSync("git", ["diff", "--name-only", "--relative", "HEAD"], {
-      cwd: root,
-      timeout: 15_000,
-      encoding: "utf8",
-    });
+    // The same listing as the GitPort's `dirtyFiles` (src/lib/git.ts), whose
+    // flags each matter here: `--relative` because Routing-map references are
+    // relative to the source root, which can sit below the repository top
+    // level; `-z` because plain output C-quotes a non-ASCII path, which then
+    // never matches a reference; `--no-renames` so a rename lists the old path
+    // too, the one a Page still cites.
+    const out = execFileSync(
+      "git",
+      ["diff", "--name-only", "-z", "--no-renames", "--relative", "HEAD"],
+      { cwd: root, timeout: 15_000, encoding: "utf8" },
+    );
     return out
-      .split("\n")
-      .map((l) => l.trim())
+      .split("\0")
       .filter(Boolean)
       .map((p) => p.replace(/\\/g, "/"));
   } catch {

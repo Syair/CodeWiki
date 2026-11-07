@@ -7,6 +7,7 @@
  * Dependency-free, like every module here: the launchers import it first.
  */
 
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 /** The prebuilt dist directory, under the package root. */
@@ -42,6 +43,20 @@ export function bundleIn(distDir, bundle) {
  */
 export function distBundle(pkgRoot, bundle) {
   return bundleIn(join(pkgRoot, DIST_DIR), bundle);
+}
+
+/**
+ * The built bundle a process running from the package itself spawns, found
+ * from its working directory: the published web server runs with cwd at the
+ * dist directory (bin/codewiki.mjs spawns it there, and Next's standalone
+ * server.js chdirs to its own directory), a source checkout's dev server at
+ * the package root. Null when neither holds a built bundle.
+ * @param {string} dir the package root or its dist directory
+ * @param {keyof typeof BUNDLES} bundle
+ * @returns {string | null}
+ */
+export function locateBundle(dir, bundle) {
+  return [bundleIn(dir, bundle), distBundle(dir, bundle)].find((path) => existsSync(path)) ?? null;
 }
 
 /**

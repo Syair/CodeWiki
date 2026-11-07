@@ -56,4 +56,36 @@ describe("codewiki-drift-nudge", () => {
     // References are relative to the source root; git's diff paths must be too.
     expect(await nudge(await stage(join("packages", "app")))).toContain("1 wiki page(s) cite files you changed");
   });
+
+  /** A top-level source root whose only Page cites `cited`, committed clean. */
+  async function stageCiting(cited: string): Promise<string> {
+    await mkdir(join(repo, "src"), { recursive: true });
+    await mkdir(join(repo, ".codewiki"), { recursive: true });
+    await writeFile(join(repo, cited), "export const a = 1;\n", "utf8");
+    await writeFile(
+      join(repo, ".codewiki", "index.json"),
+      JSON.stringify({ pages: [{ title: "Alpha", path: "alpha.mdx", references: [cited] }] }),
+      "utf8",
+    );
+    await hermetic.gitOk(repo, "init", "-q");
+    await hermetic.gitOk(repo, "add", "-A");
+    await hermetic.gitOk(repo, "commit", "-q", "-m", "init");
+    return repo;
+  }
+
+  it("names a Page citing a changed file whose path is not ASCII", async () => {
+    // git C-quotes such a path in plain output ("\344\270\255…"), which never
+    // matches the Routing map's reference; the NUL-separated form is raw.
+    const root = await stageCiting("src/中文.ts");
+    await writeFile(join(root, "src", "中文.ts"), "export const a = 2;\n", "utf8");
+    expect(await nudge(root)).toContain("1 wiki page(s) cite files you changed");
+  });
+
+  it("names a Page citing a file a staged rename moved away", async () => {
+    // With rename detection git lists only the new path, so the Page citing
+    // the old one — the one now pointing at nothing — would go un-nudged.
+    const root = await stageCiting("src/a.ts");
+    await hermetic.gitOk(root, "mv", "src/a.ts", "src/b.ts");
+    expect(await nudge(root)).toContain("1 wiki page(s) cite files you changed");
+  });
 });
