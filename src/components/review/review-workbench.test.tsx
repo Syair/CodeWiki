@@ -5,8 +5,12 @@ import type { ReviewCandidate } from "@/lib/review/types";
 import type { ReviewExplanation, ReviewPayload, ReviewRefs } from "@/lib/review/wire";
 import { ReviewWorkbench } from "./review-workbench";
 
+const agentChoice = vi.hoisted(() => ({
+  selection: { agentId: "deepseek", model: "flash", effort: "high" },
+}));
+
 vi.mock("@/components/wiki/use-agents", () => ({
-  useAgents: () => ({ agents: [], selection: { agentId: "deepseek", model: "flash", effort: "high" }, set: {}, canRun: true, unavailableReason: null }),
+  useAgents: () => ({ agents: [], selection: { ...agentChoice.selection }, set: {}, canRun: true, unavailableReason: null }),
 }));
 
 const BEFORE = "a".repeat(40);
@@ -60,7 +64,7 @@ const explained = (id: string): ReviewExplanation => ({
   usage: null,
 });
 
-function stubApi() {
+function stubApi(options: { explanationError?: string } = {}) {
   const calls: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
   let releaseAsk: (() => void) | null = null;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -71,7 +75,11 @@ function stubApi() {
     if (url.startsWith("/api/review/refs")) return Response.json(REFS);
     if (url === "/api/review" && method === "POST") return Response.json(PAYLOAD);
     if (url.startsWith("/api/review?") && method === "DELETE") return Response.json({ closed: true });
-    if (url.startsWith("/api/review/explain")) return Response.json(explained(String(body?.candidate)));
+    if (url.startsWith("/api/review/explain")) {
+      return options.explanationError
+        ? Response.json({ error: options.explanationError }, { status: 503 })
+        : Response.json(explained(String(body?.candidate)));
+    }
     if (url.startsWith("/api/review/diff")) return Response.json({ path: "src/api.ts", diff: "@@ -1 +1 @@\n-call(a)\n+call(a, b)", truncated: false });
     if (url.startsWith("/api/review/source")) {
       const side = new URL(url, "http://x").searchParams.get("side");
@@ -92,11 +100,33 @@ function stubApi() {
 }
 
 afterEach(() => {
+  agentChoice.selection = { agentId: "deepseek", model: "flash", effort: "high" };
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("ReviewWorkbench", () => {
+  it("keeps provider defaults out of requests and shows a failed explanation without a model label", async () => {
+    agentChoice.selection = { agentId: "deepseek", model: "", effort: "" };
+    const api = stubApi({ explanationError: "Agent unavailable" });
+    const user = userEvent.setup();
+    render(<ReviewWorkbench />);
+    await waitFor(() => expect(screen.getByLabelText("Base")).toHaveValue("main"));
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+
+    expect(await screen.findByText("Agent unavailable")).toBeInTheDocument();
+    const explanation = screen.getByRole("region", { name: "Explanation" });
+    expect(explanation).toHaveTextContent("deepseek · no tools (degraded) · 0.0 s");
+    expect(explanation).not.toHaveTextContent("flash");
+    expect(api.calls.filter((call) => call.url === "/api/review/explain").map((call) => call.body))
+      .toEqual(["c0", "c1", "c2"].map((candidate) => ({ session: "s1", candidate, agentId: "deepseek" })));
+
+    await user.click(within(explanation).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.calls.filter((call) => call.url === "/api/review/explain")).toHaveLength(4));
+    expect(api.calls.filter((call) => call.url === "/api/review/explain").at(-1)?.body)
+      .toEqual({ session: "s1", candidate: "c0", agentId: "deepseek" });
+  });
+
   it("opens a branch comparison, explains the first three candidates, and shows checked evidence", async () => {
     const api = stubApi();
     const user = userEvent.setup();

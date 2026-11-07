@@ -5,10 +5,8 @@ import {
   INITIAL_GEN_PROGRESS,
   type GenOutcome,
   type GenProgress,
-  type GenRequest,
 } from "@/lib/wiki/generation/gen-events";
 import {
-  genRequestBody,
   genRunClient,
   type GenStart,
 } from "@/lib/wiki/generation/gen-run-client";
@@ -84,7 +82,7 @@ export function useGeneration(options?: {
     [settle],
   );
 
-  const process = useProcessRun<GenRunSnapshot, GenRequest>({
+  const process = useProcessRun<GenRunSnapshot, GenStart>({
     client: genRunClient,
     label: "generation run",
     attach: options?.attach,
@@ -107,7 +105,7 @@ export function useGeneration(options?: {
 
   const run = useCallback(
     async (request: GenStart): Promise<GenOutcome> => {
-      const started = await start(genRequestBody(request));
+      const started = await start(request);
       if (!started.ok) {
         setFallback({
           ...INITIAL_GEN_PROGRESS,

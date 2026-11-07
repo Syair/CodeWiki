@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GitCompareArrows, Loader2, X } from "lucide-react";
 import { useAgents } from "@/components/wiki/use-agents";
-import { agentSelectionBody } from "@/lib/agents/agents-client";
+import type { AgentSelection } from "@/lib/agents/preferences";
 import { AUTO_EXPLAIN_COUNT } from "@/lib/review/reasons";
 import type { ReviewPayload, ReviewRefs, ReviewTurn } from "@/lib/review/wire";
 import { CandidateList, ChangeList } from "./candidate-list";
@@ -28,7 +28,6 @@ import {
   isSessionGone,
   openReview,
   requestExplanation,
-  type AgentChoice,
   type ReviewRange,
 } from "./review-client";
 import type { ExplanationState, FollowUp } from "./review-state";
@@ -144,7 +143,7 @@ type Pane = "list" | "code" | "context";
 export function ReviewWorkbench() {
   const { selection } = useAgents({ profile: "maintenance" });
   const { agentId, model, effort } = selection;
-  const agent = useMemo<AgentChoice>(() => agentSelectionBody({ agentId, model, effort }), [agentId, model, effort]);
+  const agent = useMemo<AgentSelection>(() => ({ agentId, model, effort }), [agentId, model, effort]);
   const [refs, setRefs] = useState<ReviewRefs | null>(null);
   const [payload, setPayload] = useState<ReviewPayload | null>(null);
   const [opening, setOpening] = useState(false);
@@ -201,7 +200,7 @@ export function ReviewWorkbench() {
               candidate: candidateId,
               message: err instanceof Error ? err.message : String(err),
               cancelled: false,
-              agent: { id: agent.agentId ?? "", model: agent.model ?? null, effort: agent.effort ?? null },
+              agent: { id: agent.agentId, model: agent.model || null, effort: agent.effort || null },
               channel: "none",
               revision: review.snapshot.head,
               tools: null,
