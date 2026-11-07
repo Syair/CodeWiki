@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -201,6 +202,29 @@ describe("Review explanations", () => {
     },
     SLOW,
   );
+
+  it("attaches Review to its pinned read-only MCP endpoint without Ask's tool policy", async () => {
+    const session = await open();
+    let config: unknown = null;
+    const agent = createFakeAgent({ toolChannel: "mcp", respond: () => {
+      config = JSON.parse(readFileSync(agent.calls[0].opts.toolset!.cli!.mcpConfigPath, "utf8"));
+      return explanation();
+    } });
+    const result = await explainCandidate({ session, agent, candidate: candidate(session, "src/renewal.ts#INTERVAL") });
+    expect(result).toMatchObject({ status: "explained", channel: "mcp", tools: null });
+    expect(config).toMatchObject({ mcpServers: { codewiki: { env: {
+      CODEWIKI_TARGET: session.open.headRoot,
+      CODEWIKI_WIKI_DIR: session.open.wikiDir,
+      CODEWIKI_MCP_READONLY: "1",
+      CODEWIKI_MCP_AUTHORITY: "unattended",
+    } } } });
+    const cli = agent.calls[0].opts.toolset!.cli!;
+    expect(cli.allowedTools).toEqual([
+      "mcp__codewiki__get_source", "mcp__codewiki__get_file_imports",
+      "mcp__codewiki__search_wiki", "mcp__codewiki__get_page", "mcp__codewiki__find_related",
+    ]);
+    expect(() => readFileSync(cli.mcpConfigPath)).toThrow(/ENOENT/);
+  }, SLOW);
 
   it(
     "run degraded with no tools when the Agent has no tool channel, and report a cancel as a cancel",
