@@ -9,9 +9,9 @@
  * One feed polls at the fastest cadence any subscriber asks for, reads the full
  * snapshot only while a subscriber needs it (the phase-only representation
  * otherwise), and hands every answer to every subscriber. The mutations below
- * only answer their snapshot; the caller hands it to the feed
- * ({@link publishOutlineState}), so the Sidebar learns a new phase the moment
- * the session does — today's one caller, `usePlanningSession`, does.
+ * publish their successful snapshots into that feed before answering, so the
+ * Sidebar learns the new phase whichever caller initiated the operation.
+ * Callers retain presentation errors and the ordering of failure recovery.
  */
 
 import type { AgentSelection } from "@/lib/agents/preferences";
@@ -37,63 +37,82 @@ import type { EditAction, PlanningDecisionAction } from "./planning-ops";
 
 type PlanningAnswer = Promise<ActionResult<OutlineStateSnapshot>>;
 
+/** A mutation response body is a snapshot when it carries the phase field. */
+function isSnapshot(value: unknown): value is OutlineStateSnapshot {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as OutlineStateSnapshot).phase === "string"
+  );
+}
+
+/** Successful mutations update every subscriber before answering their caller. */
+async function reconcileMutation(answer: PlanningAnswer): PlanningAnswer {
+  const result = await answer;
+  if (result.ok) {
+    if (isSnapshot(result.data)) publishOutlineState(result.data);
+    else await refreshOutlineState();
+  }
+  return result;
+}
+
 export function startPlanning(input: {
   intent: PlanningIntent;
   agent: AgentSelection;
   pageBudget?: PlanningBatchPreset;
 }): PlanningAnswer {
-  return postJson("/api/outline/start", {
+  return reconcileMutation(postJson("/api/outline/start", {
     ...agentSelectionBody(input.agent),
     intent: input.intent,
     ...(input.pageBudget === undefined ? {} : { pageBudget: input.pageBudget }),
-  });
+  }));
 }
 
 export function approvePlan(input: {
   agent: AgentSelection;
   pageIds: string[];
 }): PlanningAnswer {
-  return postJson("/api/outline/approve", {
+  return reconcileMutation(postJson("/api/outline/approve", {
     ...agentSelectionBody(input.agent),
     pageIds: input.pageIds,
-  });
+  }));
 }
 
 export function reproposePlan(agent: AgentSelection): PlanningAnswer {
-  return postJson("/api/outline/re-propose", agentSelectionBody(agent));
+  return reconcileMutation(postJson("/api/outline/re-propose", agentSelectionBody(agent)));
 }
 
 /** Cancel the run, or reset a finished one — the same op, either way. */
 export function cancelPlanning(): PlanningAnswer {
-  return fetchJson("/api/outline/cancel", { method: "POST" });
+  return reconcileMutation(fetchJson("/api/outline/cancel", { method: "POST" }));
 }
 
 export function retryPlannedPage(input: {
   agent: AgentSelection;
   pageId: string;
 }): PlanningAnswer {
-  return postJson("/api/outline/retry", {
+  return reconcileMutation(postJson("/api/outline/retry", {
     ...agentSelectionBody(input.agent),
     pageId: input.pageId,
-  });
+  }));
 }
 
 export function retryPlanningCategorization(agent: AgentSelection): PlanningAnswer {
-  return postJson("/api/outline/categorize", agentSelectionBody(agent));
+  return reconcileMutation(postJson("/api/outline/categorize", agentSelectionBody(agent)));
 }
 
 /** A reviewer's edit to the draft outline (valid in `review`). */
 export type PlanningEditAction = EditAction;
 
 export function editPlan(action: PlanningEditAction): PlanningAnswer {
-  return postJson("/api/outline/edit", action);
+  return reconcileMutation(postJson("/api/outline/edit", action));
 }
 
 /** A remembered Planning decision: hide a proposal, restore one, or clear them all. */
 export type { PlanningDecisionAction };
 
 export function decidePlan(action: PlanningDecisionAction): PlanningAnswer {
-  return postJson("/api/outline/decision", action);
+  return reconcileMutation(postJson("/api/outline/decision", action));
 }
 
 /** The Coverage a finished scoped run moved, measured live. */
@@ -261,7 +280,7 @@ export function rescheduleOutlineState(): void {
  * it, and the full validator is dropped: the next full read is unconditional,
  * so a 304 can never vouch for a state older than this one.
  */
-export function publishOutlineState(snapshot: OutlineStateSnapshot): void {
+function publishOutlineState(snapshot: OutlineStateSnapshot): void {
   feed.latest.full = { etag: null, snapshot };
   dispatch({ representation: "full", snapshot });
   schedule();

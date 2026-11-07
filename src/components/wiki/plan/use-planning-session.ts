@@ -9,7 +9,6 @@ import {
   cancelPlanning,
   decidePlan,
   editPlan,
-  publishOutlineState,
   refreshOutlineState,
   reproposePlan,
   retryPlannedPage,
@@ -104,15 +103,6 @@ function startRequestName(intent: PlanningIntent): string {
   }
 }
 
-/** A mutation response body is a snapshot when it carries the phase field. */
-function isSnapshot(value: unknown): value is OutlineStateSnapshot {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as OutlineStateSnapshot).phase === "string"
-  );
-}
-
 export function usePlanningSession(): PlanningSession {
   const [state, setState] = useState<OutlineStateSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -170,10 +160,6 @@ export function usePlanningSession(): PlanningSession {
         await refreshOutlineState();
         return false;
       }
-      // The response already *is* the current snapshot; a follow-up GET
-      // would be a slower way to learn the same thing.
-      if (isSnapshot(result.data)) publishOutlineState(result.data);
-      else await refreshOutlineState();
       return true;
     },
     [],
