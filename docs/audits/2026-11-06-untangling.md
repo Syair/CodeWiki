@@ -4,7 +4,7 @@ Base: `9983ecbb94884fff7dc12e1f03fbeb5ca6275d41`. Local branch:
 `codex/untangle-feature-wiring`. No push or merge authorized.
 
 The before diagram was generated and opened in Chromium before application edits.
-It fits a 1600 × 1000 viewport without document scrolling. Selecting a feature
+It fits a 1400 × 900 viewport without document or sidebar scrolling. Selecting a feature
 isolates its edges; selecting a numbered knot highlights its incoming feature
 wiring; hovering a file reveals its full path. The adjacent JSON preserves every
 edge and its source line. The refined diagram, rebuilt from the same pinned base,
@@ -88,7 +88,7 @@ map. Tests are inspected separately; they are not production entry points.
 ### 6. Planning success publication leaks into the hook
 
 - `src/lib/wiki/planning/planning-client.ts:40` exposes eight raw mutations separately
-  from `publishOutlineState`; `use-planning-session.ts:177` recognizes and publishes
+  from `publishOutlineState`; `use-planning-session.ts:175` recognizes and publishes
   their snapshots so the Sidebar receives updates.
 - Plan: successful mutation reconciliation belongs inside the client. Keep failure
   display and reattachment ordering in the hook: errors appear before the re-read
@@ -110,6 +110,20 @@ map. Tests are inspected separately; they are not production entry points.
   A comment saying legacy does not establish dead code.
 - Existing Publication transactions, StructuralPass, Planning contract and initial
   runAttempt consolidation were already in the base, not work from this audit.
+- Authored wiki citations to the moved MCP writer and generation reducer remain
+  historical evidence. They need the normal Drift/refresh workflow; this refactor
+  does not rewrite their evidence stamps or `.codewiki/index.json`.
+
+## Implemented boundaries
+
+| Knot | Result | Local commit |
+|---|---|---|
+| 1 | `capturePlanningRun` owns resumed writes, callbacks, history projection and finalization; replacement/expired-run writes are ignored | `07d21c0` |
+| 2 | Ask clear revokes the active turn; only its owner may publish a response or clear pending | `0d988bc` |
+| 3 | Ask and Review use `agents/mcp-attachment.ts`; their different tool policies remain in their features | `3c02c1b` |
+| 4 | `gen-progress.ts` bounds every log append directly; the suffix-inference wrapper is gone | `c7d45d3` |
+| 5 | Generation and Review clients encode Agent selection; presentation callers no longer construct transport fields | `3b39ec3` |
+| 6 | All eight Planning mutations reconcile successful responses into the shared feed; the hook retains failure display and recovery | `af155d6` |
 
 ## Validation ledger
 
@@ -127,8 +141,47 @@ combined result. A failing batch is restored before a revised attempt.
 | Planning cleanup | 151 focused tests passed; final import cleanup: 53 passed; targeted lint clean | `.bench/untangle/knot1-final-focused.log`, `knot1-import-cleanup-tests.log`, `knot1-final-lint.log` |
 | Ask turn ownership | 23 tests across 4 suites passed; distribution build passed; committed as `0d988bc` | `.bench/untangle/knot2-tests.log`, `knot2-build.log` |
 | Shared MCP attachment | 71 tests across 4 suites passed; distribution build passed | `.bench/untangle/knot3-tests.log`, `knot3-build.log` |
+| Generation reducer | 62 tests across 6 suites passed; distribution build passed | `.bench/untangle/knot4-tests.log`, `knot4-build.log` |
+| Agent encoding | 50 tests across 6 suites passed; distribution build passed | `.bench/untangle/knot5-tests.log`, `knot5-build.log` |
+| Planning mutation feed | 38 tests across 4 suites passed; distribution build passed | `.bench/untangle/knot6-tests.log`, `knot6-build.log` |
+| Final combined suite | 360 files; 4,467 passed, 6 skipped; 342.95 s | `.bench/untangle/final-tests.log` |
+| Final static checks | Lint, native TypeScript and compatibility TypeScript all passed; combined validation command exited 0 | `.bench/untangle/final-lint.log`, `final-types.log`, `final-types-compat.log` |
 
 The six baseline skips exercise POSIX permission/symlink behavior unavailable on
-this Windows host. Batches 1–3 are implemented and validated. Batches 4–6 and final
-combined validation remain pending. The final comparison image will be recorded
-after all six knots pass.
+this Windows host. All six batches are implemented and individually validated.
+The complete combined suite, lint and both TypeScript compilers passed.
+Each distribution build includes the Next application, CLI and MCP bundles.
+
+## Local visual evidence
+
+Artifacts live in
+`C:/Users/Yang.DESKTOP-7M0AM6K/.codex/visualizations/2026/11/06/01a1b340-3376-73e3-be79-24aeb5d75451/untangle/`:
+
+- `before.html` and `before.json`: pinned `9983ecb`, 33 entry groups, 555 files,
+  2,627 direct dependencies. Six red numbered knots identify source locations and fixes.
+- `after.html` and `after.json`: 33 entry groups, 557 files, 2,631 direct dependencies.
+  Six green numbered locations identify the resulting owners.
+- `before-verification.json` and `after-verification.json`: browser measurements,
+  click checks and zero page errors at 1400 × 900; sidebar height equals scroll height.
+- `comparison.png`: one 1800 × 1100 image with the six before paths on the left
+  and their after paths on the right. Rendered and visually inspected.
+
+File/edge counts describe inventory and conservative reachability, not a reduction
+in complexity score. The two new production modules make ownership explicit.
+
+## Completion audit
+
+- The initial one-screen diagram preceded application edits; its refined before
+  data still reads only the pinned base. All six original source anchors were
+  checked against `git show 9983ecb:<path>`.
+- The six application commits follow the numbered priority order on the new
+  `codex/untangle-feature-wiring` branch. Every batch has test and build evidence.
+- The failed first Planning attempt was restored before the revised implementation.
+  No failed application batch remains in the branch.
+- Final source inspection confirms all six resulting boundaries. The independent
+  MCP attachment, direct bounded reducer, client-owned encoding and eight shared
+  Planning mutations are recorded in `boundary-checks.json` beside the diagrams.
+- The comparison image has before on the left and after on the right. Both wiring
+  pages fit one screen, expose full file paths and link their complete edge data.
+- No push or merge was performed. Generated browser diagnostic output was removed;
+  local test logs and artifact-generation scripts remain under ignored `.bench/untangle`.
