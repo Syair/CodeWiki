@@ -1029,6 +1029,47 @@ describe("runBatch", () => {
     );
   });
 
+  it("does not finalize a replacement run after Category reconciliation drains", async () => {
+    seedBatch([queued("root")]);
+    patchState(PROJECT, { scope: { kind: "bootstrap" } });
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const running = runBatch({
+      authority: "human", projectPath: PROJECT, agent, cwd: "/repo", wikiDir: "/repo/.codewiki",
+      generate: okGenerate,
+      categorize: async () => {
+        entered();
+        await paused;
+        return rolledUp({ ok: true, status: "skipped-small", pageCount: 1 });
+      },
+    });
+    await started;
+    resetState(PROJECT);
+    newAbortController(PROJECT);
+    transitionPhase(PROJECT, "surveying");
+    const replacement = structuredClone(getState(PROJECT));
+    release();
+    await running;
+    expect(getState(PROJECT)).toEqual(replacement);
+  });
+
+  it("drops late generation events and results even when the replacement reuses a proposal id", async () => {
+    seedBatch([queued("same-id")]);
+    let replacement: ReturnType<typeof getState> | undefined;
+    await run(async (opts) => {
+      resetState(PROJECT);
+      newAbortController(PROJECT);
+      patchState(PROJECT, { phase: "batching", batch: [queued("same-id")] });
+      replacement = structuredClone(getState(PROJECT));
+      opts.onEvent?.({ kind: "agent-stdout", data: "old output" });
+      opts.onEvent?.({ kind: "validation-error", attempt: 1, errors: ["old failure"] });
+      return okGenerate(opts);
+    });
+    expect(getState(PROJECT)).toEqual(replacement);
+  });
+
   it("never lands its tail transition on a run that superseded it", async () => {
     seedBatch([queued("a")]);
     const generate: GenerateFn = async (opts) => {
