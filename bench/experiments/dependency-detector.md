@@ -1,6 +1,13 @@
 # External-dependency detection from manifests and imports
 
-**Status: not run.** The detector and the scorer exist. The cases, their gold and the pass criteria are not registered yet, so there is no result.
+**Verdict: fail.** Over three repositories and 46 gold dependencies, precision is 0.90 and recall is 0.41. The registered criteria were precision at least 0.9 and recall at least 0.7.
+
+- **What it reports is mostly right.** 19 of 21 reported dependencies are in gold.
+- **It misses more than half.** 27 of 46 are not found. 11 are packages the table does not list, 8 are reached only over bare HTTP, 4 through a generic SDK or a wrapper library, 3 only through configuration, and 1 through a driver that two products share.
+- **A complete table would not have passed either.** With all 11 table gaps closed, recall would be 30 of 46, which is 0.65.
+- **The unidentified list is not reviewable.** Between 90% and 96% of the distinct packages in each repository fall outside the table: 138 to 215 packages, nearly all of them ordinary libraries.
+
+The detector and the table are unchanged since the run. Nothing was tuned on these three repositories.
 
 ## The question
 
@@ -58,16 +65,81 @@ Scores are pooled over cases by counting decisions.
 
 ### Pass criteria
 
-**Not registered.** Write `criteria` in the cases file before the first scored run. The script refuses to score while it is null.
+Precision at least 0.9 and recall at least 0.7, pooled over the cases. They were committed on 2026-11-10 (`e55258a`), before any case repository was cloned. The cases and their gold were committed next (`0bf3f72`), before the detector ran on them. The script refuses to score while `criteria` is null.
 
-`pnpm bench:dependencies --repo PATH` detects in one checkout and prints what it found. It reads no gold and reports no score, so it can be run before the criteria exist. Do not run it on a case repository before that case's gold is written.
+Precision is the stricter of the two because nothing in the plan lets a reader hide a wrong entry. Recall is looser because bare HTTP calls and configuration-only resources are out of reach by construction.
+
+`pnpm bench:dependencies --repo PATH` detects in one checkout and prints what it found. It reads no gold and reports no score. Do not run it on a case repository before that case's gold is written.
+
+## Results
+
+One run, on 2026-11-10. Detection is deterministic, so a second run gives the same output. The full output is in [`dependency-detector/eval.txt`](dependency-detector/eval.txt).
+
+| case | gold | right | wrong | missed | vendor only | time |
+| --- | --- | --- | --- | --- | --- | --- |
+| `documenso` | 21 | 8 | 1 | 13 | `gcp` | 1.4 s |
+| `saleor` | 12 | 7 | 0 | 5 | `aws` | 2.6 s |
+| `paperless-ngx` | 13 | 4 | 1 | 9 | `azure` | 0.9 s |
+| **pooled** | **46** | **19** | **2** | **27** | | |
+
+Pooled precision is 19 of 21, 0.90. Pooled recall is 19 of 46, 0.41.
+
+| kind | right | wrong | missed |
+| --- | --- | --- | --- |
+| service | 6 | 1 | 16 |
+| cloud | 5 | 0 | 7 |
+| database | 7 | 1 | 1 |
+| queue | 1 | 0 | 3 |
+
+Databases are found: 7 of 8. Services are not: 6 of 22.
+
+### Why 27 were missed
+
+Each gold entry records how the code reaches the dependency, so every miss has one cause.
+
+| cause | missed | which |
+| --- | --- | --- |
+| The package is there, and the table does not list it | 11 | `aws-cloudfront`, `gcp-kms`, `gcp-secret-manager`, `gcp-vertex-ai` (through `@ai-sdk/google-vertex`), `inngest`, `cloudflare-turnstile`, `plain`, `apache-tika`, `gotenberg` (paperless-ngx), `azure-ai-document-intelligence`, `ollama` |
+| Called over bare HTTP | 8 | `mailchannels`, `google-sign-in`, `microsoft-entra-id`, `gotenberg` (documenso), `github` (twice), `avalara-avatax`, `saleor-usage-telemetry` |
+| A generic SDK or a wrapper library hides the product | 4 | `aws-sqs` and `aws-s3` in saleor (`boto3`, django-storages), `gmail` and `microsoft-365` (`httpx_oauth.clients.*`) |
+| Named only in configuration | 3 | `browserless`, `sendgrid`, `valkey` |
+| Two products share one driver | 1 | `mariadb`, reported as `mysql` |
+
+- **Gold reached by an import or a declaration: 35 of 46.** That is the ceiling for this detector, 0.76, and only if the table listed every package.
+- **Bare HTTP and configuration together are 11 of 46.** No table change reaches them.
+- **Every one of the 8 bare-HTTP dependencies names its host in a string literal** in the checkout (`api.github.com`, `api.mailchannels.net`, `rest.avatax.com`, `accounts.google.com`, `login.microsoftonline.com`). This study did not test reading hosts, and it says nothing about how precise that would be.
+
+### The two wrong answers
+
+- **`datadog` in documenso.** `@datadog/pprof` is a root devDependency that no file imports. A rule that drops a dev-only declaration with no import would have removed it. The rule was not applied: it would have been chosen after seeing this result.
+- **`mysql` in paperless-ngx.** `mysqlclient` is the driver, and the product the documentation supports is MariaDB. A package name cannot tell the two apart.
+
+Precision sits exactly at the threshold. One more wrong answer in 21 would have failed it too.
+
+### Outside the table
+
+| case | packages in the table | outside it |
+| --- | --- | --- |
+| `documenso` | 13 | 200 (94%) |
+| `saleor` | 15 | 138 (90%) |
+| `paperless-ngx` | 9 | 215 (96%) |
+
+The plan was to show packages outside the table as a list to confirm. At this size the list is the repository's whole dependency tree. The 11 packages that were real table gaps are about 2% of it.
 
 ## If it fails
 
-The dependency list is cut down to a package list: the packages and where each is used, with no claim that a service was recognized. Or it is not built.
+It failed. The registered stop-loss is to cut the dependency list down to a package list, with no claim that a service was recognized, or not to build it.
+
+What the result does not support:
+
+- **Building the page as planned.** It would show under half of what a repository depends on, with nothing to say what is missing.
+- **Fixing the table against these three repositories and scoring again.** The 11 gaps are known now, so a second score on the same cases would measure the fix, not the detector. A second round needs repositories that have not been looked at.
 
 ## What this cannot say
 
+- **Three repositories.** All are well-known open-source products with many optional integrations. An internal service with a handful of dependencies may score differently in either direction.
+- **The gold came from Agent annotators**, one per repository, adjudicated by the detector's author. It was not a person, and no second annotator checked for dependencies the first one overlooked.
+- **Gold is broad.** It counts optional integrations, sign-in providers and servers the operator runs alongside the app. A narrower definition would raise recall.
 - **The table decides the ceiling.** A service the table does not list cannot be detected, whatever the code does.
 - **Imports are read in three languages.** TypeScript, JavaScript and Python. A Rust or Go repository is seen through its manifest only, and Go has no manifest reader yet.
 - **Presence, not use.** A dependency found in code may not run in production, and one configured only at deploy time is not found at all.
