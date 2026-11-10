@@ -107,7 +107,7 @@ Each gold entry records how the code reaches the dependency, so every miss has o
 
 - **Gold reached by an import or a declaration: 35 of 46.** That is the ceiling for this detector, 0.76, and only if the table listed every package.
 - **Bare HTTP and configuration together are 11 of 46.** No table change reaches them.
-- **Every one of the 8 bare-HTTP dependencies names its host in a string literal** in the checkout (`api.github.com`, `api.mailchannels.net`, `rest.avatax.com`, `accounts.google.com`, `login.microsoftonline.com`). This study did not test reading hosts, and it says nothing about how precise that would be.
+- **7 of the 8 bare-HTTP dependencies name their host in a string literal** in the checkout (`api.github.com`, `api.mailchannels.net`, `rest.avatax.com`, `usage-telemetry.saleor.io`, `accounts.google.com`, `login.microsoftonline.com`). The eighth, Gotenberg in documenso, takes its URL from the environment. This study did not test reading hosts, and it says nothing about how precise that would be.
 
 ### The two wrong answers
 
