@@ -21,16 +21,29 @@ A package becomes a dependency only when a table of known packages names it (`sr
 
 ### Cases
 
-`bench/dependency-cases.yaml` holds the cases: public repositories pinned to a full commit sha. The plan is three repositories in at least two languages. A private repository cannot be a committed case.
+`bench/dependency-cases.yaml` holds the cases: public repositories pinned to a full commit sha. A private repository cannot be a committed case.
+
+| case | repository | language | tracked files |
+| --- | --- | --- | --- |
+| `documenso` | documenso/documenso | TypeScript | 3,128 |
+| `saleor` | saleor/saleor | Python | 4,730 |
+| `paperless-ngx` | paperless-ngx/paperless-ngx | Python and TypeScript | 1,568 |
+
+They were picked before anything was detected in them, by one rule: a maintained application rather than a library, between one and five thousand tracked files, expected to talk to outside services, and together covering the two language families the import extractor reads. Each is pinned to the head of its default branch on 2026-11-10. Three repositories are a small sample, and all three are well-known open-source products: none is an internal service of the kind most private repositories are.
 
 Each case is checked out by hand under `bench/local/dependency-repos/<id>`, which is not committed. `pnpm bench:dependencies` names the two git commands when a checkout is missing or at another commit. It never clones.
 
 ### Gold
 
-A person reads each repository and lists its external dependencies **before** looking at what the detector reports for it. The rules are in the header of the cases file:
+Gold asks one question of each repository: what does its own runtime code talk to that it does not own?
 
-- use the table's id where the table lists the dependency, and any stable id where it does not;
-- name the product (`aws-s3`), and name the vendor alone (`aws`) only when no product can be named.
+- **Annotators.** One Agent per repository read it and listed its external dependencies, each with the files that prove runtime use and how the code reaches it: an imported client package, a client package that is only declared, a generic HTTP client, or configuration alone. The annotators were not a person. They could read only their own checkout, and saw neither the detector nor the table of known packages.
+- **Order.** The annotations were finished, adjudicated and committed before the detector first ran on any of the three repositories.
+- **Adjudication.** The detector's author read the cited lines in each checkout, then applied one rule: keep every entry the annotator gave high or medium confidence, and drop every entry of low confidence. That dropped 10 of 56 entries and left 46. The author mapped names to ids and added no dependency the annotator had not listed.
+- **One scorer change came out of the annotations, before any run.** A gold entry can now name the generic `vendor` of a product the table does not list (Azure AI Document Intelligence, Google Cloud KMS). Without it, a detected `azure` would have counted as wrong where the vendor-only rule below says it is neither.
+- **In.** Third-party services, cloud products, databases, caches, search engines and queues, including optional integrations whose code ships in the repository.
+- **Out.** Libraries and frameworks; development, test, CI and deployment tooling; generic protocols with no named vendor (SMTP, IMAP, OAuth, LDAP, webhooks); anything that appears only in tests, fixtures or documentation.
+- **Ids.** The table's id where the table lists the dependency, and any stable id where it does not, so a dependency the table is missing counts as a miss. The product is named (`aws-s3`); the vendor alone (`aws`) only when no product can be named.
 
 ### Scoring
 

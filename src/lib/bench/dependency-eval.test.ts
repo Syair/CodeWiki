@@ -33,6 +33,15 @@ describe("scoreDetection", () => {
     expect(score.falseNegatives).toEqual([cloud("aws-s3")]);
   });
 
+  it("takes the vendor of a product the table does not list from gold", () => {
+    const unlisted = { id: "azure-ai-document-intelligence", kind: "cloud" as const };
+    expect(scoreDetection([cloud("azure")], [unlisted], vendorOf).falsePositives).toEqual([cloud("azure")]);
+    const score = scoreDetection([cloud("azure")], [{ ...unlisted, vendor: "azure" }], vendorOf);
+    expect(score.vendorOnly).toEqual(["azure"]);
+    expect(score.falsePositives).toEqual([]);
+    expect(score.falseNegatives).toEqual([unlisted]);
+  });
+
   it("counts a generic vendor as wrong when gold has nothing of that vendor", () => {
     const score = scoreDetection([cloud("aws")], [service("stripe")], vendorOf);
     expect(score.falsePositives).toEqual([cloud("aws")]);

@@ -18,6 +18,12 @@ const goldEntrySchema = z.object({
   /** A table id where the table lists the dependency; any stable id where it does not. */
   id: z.string().min(1),
   kind: z.enum(DEPENDENCY_KINDS),
+  /**
+   * The generic vendor of a product the table does not list. The table knows
+   * the vendor of its own products; for any other, only gold can say that a
+   * detected `azure` is the vendor of this entry and not a wrong answer.
+   */
+  vendor: z.string().min(1).optional(),
   note: z.string().optional(),
 });
 
@@ -67,16 +73,18 @@ export type DependencyScore = {
 
 export function scoreDetection(
   detected: readonly Labeled[],
-  gold: readonly Labeled[],
+  gold: readonly (Labeled & { vendor?: string })[],
   vendorOf: (id: string) => string | undefined,
 ): DependencyScore {
   const goldIds = new Set(gold.map((entry) => entry.id));
   const detectedIds = new Set(detected.map((entry) => entry.id));
-  const goldVendors = new Set(gold.flatMap((entry) => vendorOf(entry.id) ?? []));
+  const goldVendors = new Set(gold.flatMap((entry) => entry.vendor ?? vendorOf(entry.id) ?? []));
   const score: DependencyScore = {
     truePositives: [],
     falsePositives: [],
-    falseNegatives: gold.filter((entry) => !detectedIds.has(entry.id)),
+    falseNegatives: gold
+      .filter((entry) => !detectedIds.has(entry.id))
+      .map(({ id, kind }) => ({ id, kind })),
     vendorOnly: [],
   };
   for (const entry of detected) {
