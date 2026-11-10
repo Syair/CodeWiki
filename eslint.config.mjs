@@ -48,6 +48,9 @@ const LAYERS = [
       "src/lib/wiki/freshness",
     ],
   },
+  // Reads several members' wikis side by side (ADR-0071); nothing below it
+  // knows a second WikiTarget exists.
+  { dirs: ["src/lib/wiki/workspace"] },
   { dirs: ["src/lib/evidence"] },
   { dirs: ["src/lib/wiki/generation"] },
   { dirs: ["src/lib/wiki/refresh", "src/lib/wiki/categories"] },
