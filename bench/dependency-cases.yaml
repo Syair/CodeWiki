@@ -1,0 +1,38 @@
+# External-dependency detection cases, scored with no Agent call.
+# Study: bench/experiments/dependency-detector.md
+#
+# Each case is one public repository at a pinned commit, with a person's list
+# of the external dependencies it really has: third-party services, cloud
+# products, databases and queues. `pnpm bench:dependencies` detects in the
+# case's checkout under bench/local/dependency-repos/<id> and scores the
+# identities it finds against `gold`.
+#
+# GOLD. Written by a person who reads the repository, before looking at what
+# the detector reports for it. Use the table's id where the table lists the
+# dependency (src/lib/code/dependencies/known-dependencies.ts); use any stable
+# id where it does not, so a dependency the table is missing counts as a miss.
+# Name the product (`aws-s3`); name the vendor alone (`aws`) only when no
+# product can be named.
+#
+# CRITERIA. Register them before the first scored run. A scored run refuses to
+# start while this is null.
+#
+#   criteria:
+#     precision: 0.00
+#     recall: 0.00
+#     registered: "YYYY-MM-DD"
+#
+# A case:
+#
+#   - id: short-name
+#     repository: https://github.com/owner/name
+#     sha: "0123456789abcdef0123456789abcdef01234567"   # full, quoted
+#     languages: [typescript]
+#     annotator: who wrote gold
+#     gold:
+#       - { id: stripe, kind: service }
+#       - { id: postgresql, kind: database, note: "via Prisma, no driver import" }
+
+version: 1
+criteria: null
+cases: []

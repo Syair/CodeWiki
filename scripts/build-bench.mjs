@@ -25,7 +25,8 @@
  * depending on the repository's own `node_modules` at runtime is free.
  *
  * Run via pnpm bench, bench:seed, bench:trace, bench:retrieval, bench:impact,
- * bench:analyze-routing, bench:analyze-ask-default and categorize.
+ * bench:dependencies, bench:analyze-routing, bench:analyze-ask-default and
+ * categorize.
  */
 
 import { build } from "esbuild";
@@ -41,6 +42,7 @@ await build({
     join(root, "scripts", "bench-trace.ts"),
     join(root, "scripts", "bench-retrieval.ts"),
     join(root, "scripts", "bench-impact.ts"),
+    join(root, "scripts", "bench-dependencies.ts"),
     join(root, "scripts", "analyze-routing.ts"),
     join(root, "scripts", "analyze-ask-default.ts"),
     join(root, "scripts", "categorize-wiki.ts"),

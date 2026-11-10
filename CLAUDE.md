@@ -31,6 +31,7 @@ pnpm bench --set blessed # The baseline run — writes committed results under b
 pnpm bench:seed --case ID --agent claude --model opus --effort max --runs 3   # Gold candidates; see bench/ANNOTATING.md
 pnpm bench:trace <runA> [runB]   # Inspect one run's per-trial traces, or compare two case by case (COD-209)
 pnpm bench:impact --repeat 3     # Replay bench/impact-cases.yaml under each impact policy, no Agent call (COD-210)
+pnpm bench:dependencies --repo PATH   # Detect external dependencies in one checkout, no Agent call; without --repo, score bench/dependency-cases.yaml
 pnpm bench:analyze-routing       # Ask-routing analysis over committed runs (ADR-0069)
 pnpm bench:analyze-ask-default   # Ask default-configuration analysis over committed runs
 ```
