@@ -34,5 +34,13 @@
 #       - { id: postgresql, kind: database, note: "via Prisma, no driver import" }
 
 version: 1
-criteria: null
+# Registered before any case repository was cloned or scored. Precision is the
+# stricter of the two: nothing in the plan lets a reader hide a wrong entry, so
+# a list with wrong entries is worse than a short one. Recall is looser because
+# two kinds of dependency are out of reach by construction: an API called over
+# bare HTTP, and a resource named only in configuration.
+criteria:
+  precision: 0.9
+  recall: 0.7
+  registered: "2026-11-10"
 cases: []
