@@ -42,6 +42,21 @@ describe("scoreDetection", () => {
     expect(score.falseNegatives).toEqual([unlisted]);
   });
 
+  it("takes any spelling gold lists as an alias, once, and reports the gold id", () => {
+    const gold = [{ ...service("google-sign-in"), aliases: ["google-oauth", "google-signin"] }];
+    const score = scoreDetection([service("google-signin"), cloud("google-oauth")], gold, vendorOf);
+    expect(score.truePositives).toEqual([service("google-sign-in")]);
+    expect(score.falsePositives).toEqual([]);
+    expect(score.falseNegatives).toEqual([]);
+  });
+
+  it("counts a spelling gold does not list as wrong, and its entry as missed", () => {
+    const gold = [{ ...service("google-sign-in"), aliases: ["google-oauth"] }];
+    const score = scoreDetection([service("google-login")], gold, vendorOf);
+    expect(score.falsePositives).toEqual([service("google-login")]);
+    expect(score.falseNegatives).toEqual([service("google-sign-in")]);
+  });
+
   it("counts a generic vendor as wrong when gold has nothing of that vendor", () => {
     const score = scoreDetection([cloud("aws")], [service("stripe")], vendorOf);
     expect(score.falsePositives).toEqual([cloud("aws")]);

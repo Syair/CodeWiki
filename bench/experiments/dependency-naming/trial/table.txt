@@ -1,0 +1,41 @@
+
+papermark  [typescript]  ed19717ec02a  1311 ms
+  right:  aws-lambda, aws-s3, openai, posthog, resend, stripe
+  wrong:  —
+  missed: postgresql, upstash-redis, upstash-qstash, trigger-dev, tinybird, aws-cloudfront, vercel-blob, vercel-edge-config, vercel-api, unsend, gcp-vertex-ai, google-sign-in, linkedin, hanko, jitsu, axiom, google-tag-manager, slack, notion, documenso, dub, cal-com, microsoft-office-online
+  vendor only: upstash, vercel
+  aws-lambda               cloud     1 declared, 4 importing files
+  aws-s3                   cloud     3 declared, 18 importing files
+  openai                   service   1 declared, 4 importing files
+  posthog                  service   1 declared, 3 importing files
+  resend                   service   1 declared, 1 importing files
+  stripe                   service   2 declared, 8 importing files
+  upstash                  database  3 declared, 4 importing files
+  vercel                   cloud     2 declared, 23 importing files
+  packages: 14 in the table, 160 outside it (92% outside)
+
+healthchecks  [python]  255075ce65ee  219 ms
+  right:  sqlite
+  wrong:  —
+  missed: postgresql, mysql, aws-s3, statsd, signal, twilio, telegram, slack, discord, github, opsgenie, pagerduty, pushover, pushbullet, trello, ntfy, matrix, zulip, gotify, google-chat, mattermost, microsoft-teams, pagertree, rocket-chat, spike-sh, splunk-on-call
+  sqlite                   database  0 declared, 2 importing files
+  packages: 1 in the table, 16 outside it (94% outside)
+
+mealie  [python, typescript]  02af0b8b25e8  502 ms
+  right:  openai, postgresql, sqlite
+  wrong:  mqtt
+  missed: github, flaresolverr
+  mqtt                     queue     1 declared, 0 importing files
+  openai                   service   1 declared, 1 importing files
+  postgresql               database  1 declared, 1 importing files
+  sqlite                   database  0 declared, 1 importing files
+  packages: 6 in the table, 138 outside it (96% outside)
+
+run 1 · arm table · 3 cases · precision 0.91 · recall 0.16 · right 10 · wrong 1 · missed 51
+  service   right 5 · wrong 0 · missed 38
+  cloud     right 2 · wrong 0 · missed 6
+  database  right 3 · wrong 0 · missed 5
+  queue     right 0 · wrong 1 · missed 2
+
+criteria (registered 2026-11-12): precision ≥ 0.9, recall ≥ 0.7 → FAIL
+→ bench\local\dependencies\trial\eval-table.json

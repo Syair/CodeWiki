@@ -1,0 +1,472 @@
+{
+  "repository": "mfts/papermark",
+  "annotator": "a",
+  "dependencies": [
+    {
+      "name": "PostgreSQL",
+      "id": "postgresql",
+      "aliases": ["postgres", "vercel-postgres", "pg", "prisma-postgresql"],
+      "kind": "database",
+      "reach": "import",
+      "evidence": [
+        { "path": "prisma/schema/schema.prisma", "line": 2, "what": "datasource db { provider = \"postgresql\" url = env(\"POSTGRES_PRISMA_URL\") }" },
+        { "path": "lib/prisma.ts", "line": 7, "what": "new PrismaClient() used by all server code" },
+        { "path": "lib/jackson.ts", "line": 66, "what": "SAML Jackson db: engine \"sql\", type \"postgres\", url from POSTGRES_PRISMA_URL" },
+        { "path": ".env.example", "line": 9, "what": "\"These variables are from Vercel Storage Postgres\" POSTGRES_PRISMA_URL" }
+      ],
+      "confidence": "high",
+      "note": "Primary database, reached through the Prisma client; the env example suggests Vercel Postgres as the host but any PostgreSQL works."
+    },
+    {
+      "name": "Upstash Redis",
+      "id": "upstash-redis",
+      "aliases": ["redis", "upstash", "upstash-ratelimit", "upstash-redis-rest"],
+      "kind": "database",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/redis.ts", "line": 4, "what": "new Redis({ url: UPSTASH_REDIS_REST_URL, token: UPSTASH_REDIS_REST_TOKEN }) from @upstash/redis" },
+        { "path": "lib/redis.ts", "line": 9, "what": "lockerRedisClient = new Redis({ url: UPSTASH_REDIS_REST_LOCKER_URL ... }) for tus upload locks" },
+        { "path": "lib/redis.ts", "line": 24, "what": "new Ratelimit({ redis, ... }) from @upstash/ratelimit" },
+        { "path": "app/api/integrations/slack/oauth/callback/route.ts", "line": 42, "what": "await redis.get<string>(stateKey)" }
+      ],
+      "confidence": "high",
+      "note": "Cache, rate limiting, job state and tus upload locking over the Upstash REST Redis client."
+    },
+    {
+      "name": "Upstash QStash",
+      "id": "upstash-qstash",
+      "aliases": ["qstash", "upstash", "upstash-queue"],
+      "kind": "queue",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/cron/index.ts", "line": 17, "what": "qstash = new Client({ token: process.env.QSTASH_TOKEN }) from @upstash/qstash" },
+        { "path": "lib/cron/index.ts", "line": 12, "what": "new Receiver({ currentSigningKey: QSTASH_CURRENT_SIGNING_KEY ... }) verifies cron/job requests" },
+        { "path": "lib/webhook/send-webhooks.ts", "line": 86, "what": "await qstash.publishJSON({ url: webhook.url, ... callback })" },
+        { "path": "lib/auth/auth-options.ts", "line": 249, "what": "await qstash.publishJSON({ ... }) on user creation" }
+      ],
+      "confidence": "high",
+      "note": "Message queue / scheduler used for outgoing webhook delivery, delayed jobs and cron signature verification."
+    },
+    {
+      "name": "Trigger.dev",
+      "id": "trigger-dev",
+      "aliases": ["triggerdotdev", "trigger", "trigger.dev", "triggerdev"],
+      "kind": "queue",
+      "reach": "import",
+      "evidence": [
+        { "path": "trigger.config.ts", "line": 7, "what": "defineConfig({ project: \"proj_...\", dirs: [\"./lib/trigger\", ...] })" },
+        { "path": "lib/trigger/export-visits.ts", "line": 55, "what": "export const exportVisitsTask = task({ ... }) from @trigger.dev/sdk" },
+        { "path": "app/(ee)/api/links/[id]/upload/route.ts", "line": 342, "what": "sendDataroomUploadNotificationTask.trigger(...)" },
+        { "path": ".env.example", "line": 43, "what": "TRIGGER_API_URL=https://api.trigger.dev" }
+      ],
+      "confidence": "high",
+      "note": "Background job service running document conversion, exports, notifications and AI processing tasks."
+    },
+    {
+      "name": "Tinybird",
+      "id": "tinybird",
+      "aliases": ["tinybird-analytics", "zod-bird", "clickhouse"],
+      "kind": "database",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/tinybird/publish.ts", "line": 7, "what": "new Tinybird({ token: process.env.TINYBIRD_TOKEN, baseUrl: TINYBIRD_BASE_URL }) from @chronark/zod-bird" },
+        { "path": "lib/tinybird/publish.ts", "line": 13, "what": "publishPageView = tb.buildIngestEndpoint({ datasource: \"page_views__v3\" })" },
+        { "path": "lib/tinybird/pipes.ts", "line": 19, "what": "getTotalAvgPageDuration = tb.buildPipe({ ... })" },
+        { "path": "pages/api/record_view.ts", "line": 120, "what": "await publishPageView(result.data)" }
+      ],
+      "confidence": "high",
+      "note": "Hosted analytics data store for page-view, video and webhook events (ingest endpoints and query pipes)."
+    },
+    {
+      "name": "Amazon S3",
+      "id": "aws-s3",
+      "aliases": ["s3", "amazon-s3", "aws", "s3-compatible-storage"],
+      "kind": "cloud",
+      "vendor": "aws",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/files/aws-client.ts", "line": 18, "what": "new S3Client({ endpoint, region, credentials }) from @aws-sdk/client-s3" },
+        { "path": "lib/files/put-file-server.ts", "line": 99, "what": "new PutObjectCommand(params)" },
+        { "path": "pages/api/file/s3/get-presigned-post-url.ts", "line": 73, "what": "await getSignedUrl(client, putObjectCommand, ...) from @aws-sdk/s3-request-presigner" },
+        { "path": "ee/features/storage/s3-store.ts", "line": 6, "what": "import { S3Store } from \"@tus/s3-store\" for resumable uploads" }
+      ],
+      "confidence": "high",
+      "note": "Document storage when NEXT_PUBLIC_UPLOAD_TRANSPORT is \"s3\" (a custom S3-compatible endpoint is also allowed)."
+    },
+    {
+      "name": "AWS Lambda",
+      "id": "aws-lambda",
+      "aliases": ["lambda", "amazon-lambda", "aws"],
+      "kind": "cloud",
+      "vendor": "aws",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/files/aws-client.ts", "line": 56, "what": "new LambdaClient({ region, credentials }) from @aws-sdk/client-lambda" },
+        { "path": "lib/trigger/bulk-download.ts", "line": 507, "what": "new InvokeCommand({ ... }) to run the bulk-download zip function" },
+        { "path": "pages/api/jobs/process-download-batch.ts", "line": 73, "what": "new InvokeCommand(params)" },
+        { "path": "ee/features/storage/config.ts", "line": 90, "what": "lambdaFunctionName from NEXT_PRIVATE_LAMBDA_FUNCTION_NAME" }
+      ],
+      "confidence": "high",
+      "note": "Invokes an operator-deployed Lambda function for bulk download and dataroom freeze archives."
+    },
+    {
+      "name": "Amazon CloudFront",
+      "id": "aws-cloudfront",
+      "aliases": ["cloudfront", "amazon-cloudfront", "aws-cdn", "aws"],
+      "kind": "cloud",
+      "vendor": "aws",
+      "reach": "import",
+      "evidence": [
+        { "path": "pages/api/file/s3/get-presigned-get-url.ts", "line": 4, "what": "import { getSignedUrl as getCloudfrontSignedUrl } from \"@aws-sdk/cloudfront-signer\"" },
+        { "path": "pages/api/file/s3/get-presigned-get-url.ts", "line": 74, "what": "const url = getCloudfrontSignedUrl({ ... })" },
+        { "path": ".env.example", "line": 61, "what": "NEXT_PRIVATE_UPLOAD_DISTRIBUTION_DOMAIN – Cloudfront distribution domain" },
+        { "path": "next.config.mjs", "line": 395, "what": "remotePatterns hostname d2kgph70pw5d9n.cloudfront.net" }
+      ],
+      "confidence": "high",
+      "note": "CDN in front of the S3 bucket; the app signs CloudFront URLs for file delivery."
+    },
+    {
+      "name": "Vercel Blob",
+      "id": "vercel-blob",
+      "aliases": ["vercel-blob-storage", "vercel-storage", "vercel"],
+      "kind": "cloud",
+      "vendor": "vercel",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/files/get-file.ts", "line": 2, "what": "import { getDownloadUrl } from \"@vercel/blob\"" },
+        { "path": "pages/api/file/image-upload.ts", "line": 43, "what": "await handleUpload({ ... }) from @vercel/blob/client" },
+        { "path": "lib/trigger/export-visits.ts", "line": 2, "what": "import { put } from \"@vercel/blob\"" },
+        { "path": ".env.example", "line": 13, "what": "BLOB_READ_WRITE_TOKEN= (Vercel Storage Blob)" }
+      ],
+      "confidence": "high",
+      "note": "Default file storage transport (\"vercel\") and store for images and exports."
+    },
+    {
+      "name": "Vercel Edge Config",
+      "id": "vercel-edge-config",
+      "aliases": ["edge-config", "vercel"],
+      "kind": "cloud",
+      "vendor": "vercel",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/edge-config/blacklist.ts", "line": 10, "what": "const result = await get(\"emails\") from @vercel/edge-config" },
+        { "path": "lib/featureFlags/index.ts", "line": 1, "what": "import { get } from \"@vercel/edge-config\" for beta feature flags" },
+        { "path": "ee/features/security/lib/fraud-prevention.ts", "line": 69, "what": "PATCH https://api.vercel.com/v1/edge-config/${EDGE_CONFIG_ID}/items" }
+      ],
+      "confidence": "high",
+      "note": "Key-value config store for feature flags, blocklists, trusted teams and embeddable domains."
+    },
+    {
+      "name": "Vercel REST API (project domains)",
+      "id": "vercel-api",
+      "aliases": ["vercel", "vercel-domains", "vercel-rest-api", "vercel-projects"],
+      "kind": "cloud",
+      "vendor": "vercel",
+      "reach": "http",
+      "evidence": [
+        { "path": "lib/domains.ts", "line": 9, "what": "fetch(`https://api.vercel.com/v10/projects/${PROJECT_ID_VERCEL}/domains?teamId=...`) with Bearer AUTH_BEARER_TOKEN" },
+        { "path": "lib/domains.ts", "line": 84, "what": "fetch(`https://api.vercel.com/v6/domains/${domain}/config?teamId=...`)" },
+        { "path": "lib/domains.ts", "line": 99, "what": "fetch(`https://api.vercel.com/v9/projects/.../domains/${domain}/verify`)" }
+      ],
+      "confidence": "high",
+      "note": "Custom domains are added, verified and removed through Vercel's REST API."
+    },
+    {
+      "name": "Stripe",
+      "id": "stripe",
+      "aliases": ["stripe-billing", "stripe-payments", "stripe-checkout", "stripe-js"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "ee/stripe/index.ts", "line": 17, "what": "const stripeNew = new Stripe(process.env.STRIPE_SECRET_KEY_LIVE ?? STRIPE_SECRET_KEY ...)" },
+        { "path": "ee/stripe/client.ts", "line": 2, "what": "import { loadStripe } from \"@stripe/stripe-js\"" },
+        { "path": "ee/features/billing/cancellation/api/automatic-unpause-route.ts", "line": 118, "what": "await stripe.subscriptions.retrieve(...)" },
+        { "path": "ee/stripe/webhooks/checkout-session-completed.ts", "line": 11, "what": "Stripe webhook handler imports Stripe" }
+      ],
+      "confidence": "high",
+      "note": "Subscription billing, checkout and webhooks."
+    },
+    {
+      "name": "Resend",
+      "id": "resend",
+      "aliases": ["resend-email", "resend-api"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/resend.ts", "line": 10, "what": "new Resend(process.env.RESEND_API_KEY)" },
+        { "path": "lib/resend.ts", "line": 63, "what": "await resend.emails.send({ ... })" },
+        { "path": "lib/resend.ts", "line": 117, "what": "await resend.contacts.create({ email })" },
+        { "path": ".env.example", "line": 20, "what": "RESEND_API_KEY= (\"from Resend to send emails\")" }
+      ],
+      "confidence": "high",
+      "note": "Transactional and marketing email provider used by every sendEmail call."
+    },
+    {
+      "name": "Unsend",
+      "id": "unsend",
+      "aliases": ["usesend", "unsend-email", "use-send"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/unsend.ts", "line": 1, "what": "import { Unsend } from \"unsend\"" },
+        { "path": "lib/unsend.ts", "line": 6, "what": "new Unsend(process.env.UNSEND_API_KEY, process.env.UNSEND_BASE_URL)" },
+        { "path": "lib/unsend.ts", "line": 22, "what": "await unsend.contacts.create(contactBookId, { email })" }
+      ],
+      "confidence": "low",
+      "note": "Contact-book client module ships in lib/unsend.ts but no other file in the checkout imports it."
+    },
+    {
+      "name": "OpenAI API",
+      "id": "openai",
+      "aliases": ["openai-api", "openai-responses", "openai-vector-stores", "chatgpt", "gpt"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "ee/features/ai/lib/models/openai.ts", "line": 3, "what": "new OpenAI({ apiKey: process.env.OPENAI_API_KEY })" },
+        { "path": "ee/features/ai/lib/vector-stores/create-team-vector-store.ts", "line": 14, "what": "await openai.vectorStores.create({ ... })" },
+        { "path": "ee/features/ai/lib/chat/send-message.ts", "line": 388, "what": "model: openai(\"gpt-4o-mini\") via @ai-sdk/openai" },
+        { "path": "pages/api/teams/[teamId]/datarooms/generate-ai-structure.ts", "line": 8, "what": "import { openai } from \"@ai-sdk/openai\"" }
+      ],
+      "confidence": "high",
+      "note": "Model API and hosted vector stores for document chat and AI dataroom generation."
+    },
+    {
+      "name": "Google Vertex AI (Gemini)",
+      "id": "gcp-vertex-ai",
+      "aliases": ["google-vertex-ai", "vertex-ai", "google-vertex", "gemini", "google-gemini", "gcp-gemini", "google-ai"],
+      "kind": "cloud",
+      "vendor": "gcp",
+      "reach": "import",
+      "evidence": [
+        { "path": "ee/features/ai/lib/models/google.ts", "line": 3, "what": "createVertex({ apiKey: process.env.GOOGLE_VERTEX_API_KEY }) from @ai-sdk/google-vertex" },
+        { "path": "ee/features/ai/lib/trigger/process-image-for-ai.ts", "line": 93, "what": "model: vertex(\"gemini-3-flash-preview\")" }
+      ],
+      "confidence": "high",
+      "note": "Gemini model on Vertex AI used to process images for the AI feature."
+    },
+    {
+      "name": "Google Sign-In",
+      "id": "google-sign-in",
+      "aliases": ["google-oauth", "google-identity", "google-login", "google", "google-auth"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/auth/auth-options.ts", "line": 32, "what": "GoogleProvider({ clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET })" },
+        { "path": "lib/auth/auth-options.ts", "line": 7, "what": "import GoogleProvider from \"next-auth/providers/google\"" },
+        { "path": ".env.example", "line": 16, "what": "GOOGLE_CLIENT_ID= (\"Google client id and secret for authentication\")" }
+      ],
+      "confidence": "high",
+      "note": "Sign-in provider configured through NextAuth."
+    },
+    {
+      "name": "LinkedIn Sign-In",
+      "id": "linkedin",
+      "aliases": ["linkedin-oauth", "linkedin-sign-in", "linkedin-login", "linkedin-oidc", "linkedin-auth"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/auth/auth-options.ts", "line": 37, "what": "LinkedInProvider({ clientId: process.env.LINKEDIN_CLIENT_ID, ... })" },
+        { "path": "lib/auth/auth-options.ts", "line": 43, "what": "issuer: \"https://www.linkedin.com/oauth\"" },
+        { "path": "lib/auth/auth-options.ts", "line": 44, "what": "jwks_endpoint: \"https://www.linkedin.com/oauth/openid/jwks\"" }
+      ],
+      "confidence": "high",
+      "note": "Sign-in provider configured through NextAuth."
+    },
+    {
+      "name": "Hanko Passkey API",
+      "id": "hanko",
+      "aliases": ["hanko-passkeys", "hanko-passkey-api", "teamhanko", "passkeys-hanko", "hanko-io"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/hanko.ts", "line": 11, "what": "tenant({ apiKey: HANKO_API_KEY, tenantId: NEXT_PUBLIC_HANKO_TENANT_ID }) from @teamhanko/passkeys-next-auth-provider" },
+        { "path": "lib/auth/auth-options.ts", "line": 87, "what": "PasskeyProvider({ tenant: hanko, ... })" },
+        { "path": "lib/api/auth/passkey.ts", "line": 71, "what": "fetch(`https://passkeys.hanko.io/${tenantId}/credentials?user_id=...`)" },
+        { "path": "lib/api/auth/passkey.ts", "line": 133, "what": "DELETE https://passkeys.hanko.io/${tenantId}/credentials/${credentialId}" }
+      ],
+      "confidence": "high",
+      "note": "Hosted passkey (WebAuthn) service for passkey sign-in and credential management."
+    },
+    {
+      "name": "PostHog",
+      "id": "posthog",
+      "aliases": ["posthog-cloud", "posthog-eu", "posthog-js"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "components/providers/posthog-provider.tsx", "line": 20, "what": "posthog.init(posthogConfig.key, { api_host, ui_host: \"https://eu.posthog.com\" })" },
+        { "path": "lib/middleware/posthog.ts", "line": 6, "what": "/ingest proxy rewrites to eu-assets.i.posthog.com / eu.i.posthog.com" },
+        { "path": "lib/api/usage.ts", "line": 150, "what": "fetch(`${POSTHOG_HOST}/capture/`, ...) with POSTHOG_HOST = https://eu.i.posthog.com" },
+        { "path": "lib/analytics/index.ts", "line": 21, "what": "posthog.capture(event, properties)" }
+      ],
+      "confidence": "high",
+      "note": "Product analytics from the browser (via a first-party /ingest proxy) and server-side API usage events."
+    },
+    {
+      "name": "Jitsu",
+      "id": "jitsu",
+      "aliases": ["jitsu-analytics", "jitsu-cloud", "jitsucom"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/analytics/index.ts", "line": 44, "what": "jitsuAnalytics({ host: process.env.JITSU_HOST, writeKey: process.env.JITSU_WRITE_KEY })" },
+        { "path": "lib/analytics/index.ts", "line": 1, "what": "import { emptyAnalytics, jitsuAnalytics } from \"@jitsu/js\"" },
+        { "path": "pages/api/auth/[...nextauth].ts", "line": 38, "what": "await identifyUser(user.email ?? user.id) / trackAnalytics(...)" }
+      ],
+      "confidence": "high",
+      "note": "Server-side event tracking, active when JITSU_HOST and JITSU_WRITE_KEY are set."
+    },
+    {
+      "name": "Axiom",
+      "id": "axiom",
+      "aliases": ["axiomhq", "axiom-logs", "axiom-co"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/api/usage.ts", "line": 3, "what": "import { Axiom } from \"@axiomhq/js\"" },
+        { "path": "lib/api/usage.ts", "line": 106, "what": "new Axiom({ token: AXIOM_TOKEN, ...edge })" },
+        { "path": "lib/api/usage.ts", "line": 127, "what": "axiom.ingest(AXIOM_DATASET, [{ _time: event.timestamp, ...event }])" }
+      ],
+      "confidence": "high",
+      "note": "Log/event sink for API usage events, active when AXIOM_TOKEN and AXIOM_DATASET are set."
+    },
+    {
+      "name": "Google Tag Manager",
+      "id": "google-tag-manager",
+      "aliases": ["gtm", "google-gtm", "googletagmanager", "google-analytics"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "components/gtm-component.tsx", "line": 10, "what": "<GoogleTagManager gtmId={GTM_ID} /> from @next/third-parties/google" },
+        { "path": "pages/settings/billing.tsx", "line": 35, "what": "sendGTMEvent({ event: \"upgraded\" })" },
+        { "path": "pages/welcome.tsx", "line": 51, "what": "sendGTMEvent({ event: \"signup\" })" }
+      ],
+      "confidence": "medium",
+      "note": "Browser-side tag loader for conversion events, enabled by NEXT_PUBLIC_GTM_ID."
+    },
+    {
+      "name": "Slack",
+      "id": "slack",
+      "aliases": ["slack-api", "slack-web-api", "slack-oauth", "slack-webhooks", "slack-incoming-webhooks"],
+      "kind": "service",
+      "reach": "http",
+      "evidence": [
+        { "path": "app/api/integrations/slack/oauth/callback/route.ts", "line": 76, "what": "fetch(\"https://slack.com/api/oauth.v2.access\", ...)" },
+        { "path": "lib/integrations/slack/client.ts", "line": 256, "what": "requestUrl = `${this.baseUrl}/chat.postMessage` with baseUrl https://slack.com/api" },
+        { "path": "lib/integrations/slack/uninstall.ts", "line": 60, "what": "fetch(\"https://slack.com/api/apps.uninstall\", ...)" },
+        { "path": "lib/utils.ts", "line": 155, "what": "POST to process.env.PPMK_SLACK_WEBHOOK_URL with Slack block payload (internal log channel)" }
+      ],
+      "confidence": "high",
+      "note": "Customer-facing Slack integration (OAuth, channels, messages) plus internal alerting through Slack incoming webhooks."
+    },
+    {
+      "name": "Notion",
+      "id": "notion",
+      "aliases": ["notion-api", "notion-so", "notion-unofficial-api", "notion-site"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/notion/index.ts", "line": 7, "what": "new NotionAPI({ apiBaseUrl: \"https://app.notion.com/api/v3\" }) from notion-client" },
+        { "path": "lib/notion/utils.ts", "line": 415, "what": "fetch(`https://${spaceDomain}.notion.site/api/v3/getPublicPageDataForDomain`)" },
+        { "path": "lib/notion/utils.ts", "line": 363, "what": "await notion.getPage(pageId)" }
+      ],
+      "confidence": "high",
+      "note": "Public Notion pages are fetched through Notion's unofficial API so they can be shared as documents."
+    },
+    {
+      "name": "Documenso",
+      "id": "documenso",
+      "aliases": ["documenso-api", "documenso-signing", "documenso-embed", "e-signature"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/signing/client.ts", "line": 41, "what": "new Documenso({ apiKey, serverURL: getSigningApiUrl() }) from @documenso/sdk-typescript" },
+        { "path": "lib/signing/client.ts", "line": 5, "what": "DEFAULT_SIGNING_HOST = \"https://app.documenso.com\"" },
+        { "path": "components/view/access-form/agreement-section.tsx", "line": 94, "what": "import(\"@documenso/embed-react\").then((mod) => mod.EmbedDirectTemplate)" },
+        { "path": "lib/signing/agreements.ts", "line": 204, "what": "const signingClient = getSigningClient()" }
+      ],
+      "confidence": "high",
+      "note": "E-signature provider for agreements; host is overridable (hosted or self-hosted Documenso)."
+    },
+    {
+      "name": "Dub",
+      "id": "dub",
+      "aliases": ["dub-co", "dub-partners", "dub-api", "dubinc"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "lib/dub.ts", "line": 3, "what": "new Dub({ token: process.env.DUB_API_KEY })" },
+        { "path": "lib/dub.ts", "line": 9, "what": "await dub.customers.list({ externalId, ... })" },
+        { "path": "pages/api/auth/[...nextauth].ts", "line": 195, "what": "await dub.track.lead({ ... })" }
+      ],
+      "confidence": "high",
+      "note": "Referral/affiliate attribution: lead tracking on signup and partner discount lookup at checkout."
+    },
+    {
+      "name": "Cal.com",
+      "id": "cal-com",
+      "aliases": ["calcom", "cal", "cal-com-embed", "cal.com"],
+      "kind": "service",
+      "reach": "import",
+      "evidence": [
+        { "path": "ee/features/billing/cancellation/components/schedule-call-modal.tsx", "line": 5, "what": "import Cal, { getCalApi } from \"@calcom/embed-react\"" },
+        { "path": "ee/features/billing/cancellation/components/schedule-call-modal.tsx", "line": 31, "what": "await getCalApi({ namespace: \"papermark-support\" })" },
+        { "path": "ee/features/billing/cancellation/components/schedule-call-modal.tsx", "line": 83, "what": "calLink={`marcseitz/papermark-support?...`}" }
+      ],
+      "confidence": "medium",
+      "note": "Browser-side scheduling embed shown in the cancellation flow."
+    },
+    {
+      "name": "Microsoft Office Online Viewer",
+      "id": "microsoft-office-online-viewer",
+      "aliases": ["office-online-viewer", "office-web-viewer", "microsoft-office-viewer", "officeapps-live", "microsoft-office-online", "office-online"],
+      "kind": "service",
+      "reach": "http",
+      "evidence": [
+        { "path": "lib/utils/office-viewer.ts", "line": 10, "what": "`https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(fileUrl)}`" },
+        { "path": "components/view/viewer/advanced-excel-viewer.tsx", "line": 183, "what": "iframe src={getOfficeViewerEmbedUrl(file)}" },
+        { "path": "components/documents/preview-viewers/preview-excel-viewer.tsx", "line": 28, "what": "const embedUrl = getOfficeViewerEmbedUrl(file)" }
+      ],
+      "confidence": "medium",
+      "note": "Spreadsheets are rendered by handing a file URL to Microsoft's hosted viewer in an iframe; not called from server code."
+    },
+    {
+      "name": "Gravatar",
+      "id": "gravatar",
+      "aliases": ["gravatar-avatars", "automattic-gravatar"],
+      "kind": "service",
+      "reach": "http",
+      "evidence": [
+        { "path": "components/visitors/visitor-avatar.tsx", "line": 81, "what": "src={`https://gravatar.com/avatar/${generateGravatarHash(...)}`}" },
+        { "path": "pages/settings/people.tsx", "line": 569, "what": "src={`https://gravatar.com/avatar/${generateGravatarHash(...)}`}" },
+        { "path": "components/datarooms/settings/dataroom-team-members.tsx", "line": 360, "what": "src={`https://gravatar.com/avatar/${generateGravatarHash(...)}`}" }
+      ],
+      "confidence": "low",
+      "note": "Avatar images are requested by the browser with a hash the code computes from the email; no server-side call."
+    }
+  ],
+  "excluded": [
+    { "name": "BoxyHQ SAML Jackson (Ory Polis)", "reason": "Embedded as a library (@boxyhq/saml-jackson) inside the app and backed by the same PostgreSQL; the customer SAML/SCIM identity providers it talks to are generic protocols with no named vendor." },
+    { "name": "Vercel hosting platform / @vercel/functions", "reason": "Deployment platform and runtime helpers (waitUntil, ipAddress, geolocation headers, process.env.VERCEL checks); the separately callable Vercel products are listed instead." },
+    { "name": "Vercel Postgres", "reason": "Only an env-example comment naming where the PostgreSQL URL comes from; merged into postgresql as an alias." },
+    { "name": "Sentry", "reason": "SENTRY_* variables appear only in .agents skill reference documentation, not in the application's code or manifest." },
+    { "name": "SMTP / nodemailer", "reason": "nodemailer is declared in package.json but never imported; generic protocol with no named vendor." },
+    { "name": "S3-compatible custom endpoint (NEXT_PRIVATE_UPLOAD_ENDPOINT)", "reason": "Generic S3-protocol alternative with no named vendor; covered by aws-s3." },
+    { "name": "Outgoing customer webhooks", "reason": "Generic webhooks to user-supplied URLs (delivered through QStash, which is listed)." },
+    { "name": "PPMK_STORE_WEBHOOK_URL log sink", "reason": "Generic webhook to an operator-supplied URL with no named vendor." },
+    { "name": "Papermark marketing site (/api/help, www.papermark.com links)", "reason": "Owned by the same project; not a third party." },
+    { "name": "MCP SDK / oidc-provider / openid-client", "reason": "Libraries for the app's own MCP and OAuth server surface; @modelcontextprotocol/sdk and oidc-provider are declared but not imported in this checkout." },
+    { "name": "tus resumable upload (@tus/server, tus-js-client)", "reason": "Protocol and library; the server side is the app itself, storing into S3 with Upstash Redis locks (both listed)." },
+    { "name": "YouTube embeds (youtube.com, youtube-nocookie.com, img.youtube.com)", "reason": "User-supplied video links rendered as iframes/thumbnails in the browser; no API call by the code." },
+    { "name": "cdnjs (Handsontable script)", "reason": "CDN delivery of a front-end library, not a service the code talks to." },
+    { "name": "Static image hosts (avatar.vercel.sh, flag.vercel.app, faisalman.github.io, cdn-icons-png.flaticon.com)", "reason": "Fallback avatar, flag and browser icon images loaded by <img> tags; static assets rather than service calls." },
+    { "name": "Remote image allowlist hosts (pbs.twimg.com, media.licdn.com, lh3.googleusercontent.com)", "reason": "Only next.config image remotePatterns for profile pictures; no client code for these services." },
+    { "name": "Google Fonts (next/font/google)", "reason": "Fonts are fetched at build time by the framework, not at runtime by the app." },
+    { "name": "@dub/embed-react", "reason": "Declared in package.json but never imported; Dub is already listed through the dub SDK." },
+    { "name": "Twitter/X share intent, G2 review links, cal.com booking links in emails", "reason": "Links shown to users that the code never calls (Cal.com is listed only for its embedded widget)." },
+    { "name": "Microsoft Entra ID (login.microsoftonline.com)", "reason": "Appears only as a placeholder string in the SAML metadata URL input." },
+    { "name": "Tinybird CLI (Pipfile), pkgx, Stripe CLI", "reason": "Development and deployment tooling." },
+    { "name": "ffmpeg, MuPDF, LibreOffice, Python docx sanitizer", "reason": "Local binaries and libraries run inside the app or its job workers, not external services." },
+    { "name": "ChatGPT apps domain challenge (/.well-known/openai-apps-challenge)", "reason": "A rewrite to an own route for domain verification; no outbound call." }
+  ]
+}

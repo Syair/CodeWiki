@@ -1,0 +1,946 @@
+{
+  "casesFile": "bench\\dependency-cases.yaml",
+  "arm": "hosts",
+  "criteria": {
+    "precision": 0.9,
+    "recall": 0.7,
+    "registered": "2026-11-10"
+  },
+  "agent": {
+    "id": "deepseek",
+    "model": "deepseek-v4-flash",
+    "effort": "high",
+    "prompt": 1
+  },
+  "pass": false,
+  "runs": [
+    {
+      "run": 1,
+      "pooled": {
+        "tp": 35,
+        "fp": 6,
+        "fn": 11,
+        "precision": 0.8536585365853658,
+        "recall": 0.7608695652173914,
+        "byKind": {
+          "service": {
+            "tp": 17,
+            "fp": 4,
+            "fn": 5
+          },
+          "cloud": {
+            "tp": 9,
+            "fp": 1,
+            "fn": 3
+          },
+          "database": {
+            "tp": 7,
+            "fp": 1,
+            "fn": 1
+          },
+          "queue": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 2
+          }
+        }
+      },
+      "results": [
+        {
+          "id": "documenso",
+          "sha": "fdd0337bdd8f6afac64faf97113c65ed2dd0e2a2",
+          "ms": 1662.1608,
+          "namingMs": 25899.11,
+          "asked": 180,
+          "score": {
+            "truePositives": [
+              {
+                "id": "aws-s3",
+                "kind": "cloud"
+              },
+              {
+                "id": "aws-ses",
+                "kind": "cloud"
+              },
+              {
+                "id": "azure-blob-storage",
+                "kind": "cloud"
+              },
+              {
+                "id": "cloudflare-turnstile",
+                "kind": "cloud"
+              },
+              {
+                "id": "gcp-kms",
+                "kind": "cloud"
+              },
+              {
+                "id": "gcp-secret-manager",
+                "kind": "cloud"
+              },
+              {
+                "id": "gcp-vertex-ai",
+                "kind": "cloud"
+              },
+              {
+                "id": "github",
+                "kind": "service"
+              },
+              {
+                "id": "google-sign-in",
+                "kind": "service"
+              },
+              {
+                "id": "inngest",
+                "kind": "queue"
+              },
+              {
+                "id": "mailchannels",
+                "kind": "service"
+              },
+              {
+                "id": "microsoft-entra-id",
+                "kind": "service"
+              },
+              {
+                "id": "plain",
+                "kind": "service"
+              },
+              {
+                "id": "postgresql",
+                "kind": "database"
+              },
+              {
+                "id": "posthog",
+                "kind": "service"
+              },
+              {
+                "id": "redis",
+                "kind": "database"
+              },
+              {
+                "id": "resend",
+                "kind": "service"
+              },
+              {
+                "id": "stripe",
+                "kind": "service"
+              }
+            ],
+            "falsePositives": [
+              {
+                "id": "plausible",
+                "kind": "service"
+              }
+            ],
+            "falseNegatives": [
+              {
+                "id": "aws-cloudfront",
+                "kind": "cloud"
+              },
+              {
+                "id": "gotenberg",
+                "kind": "service"
+              },
+              {
+                "id": "browserless",
+                "kind": "service"
+              }
+            ],
+            "vendorOnly": [
+              "gcp"
+            ]
+          },
+          "coverage": {
+            "identified": 13,
+            "unidentified": 200
+          },
+          "listed": [
+            {
+              "identity": {
+                "id": "aws-s3",
+                "name": "AWS S3",
+                "kind": "cloud",
+                "vendor": "aws"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "@aws-sdk/client-s3",
+                "@aws-sdk/s3-request-presigner"
+              ]
+            },
+            {
+              "identity": {
+                "id": "aws-ses",
+                "name": "AWS SES",
+                "kind": "cloud",
+                "vendor": "aws"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "@aws-sdk/client-sesv2"
+              ]
+            },
+            {
+              "identity": {
+                "id": "azure-blob-storage",
+                "name": "Azure Blob Storage",
+                "kind": "cloud",
+                "vendor": "azure"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "@azure/storage-blob"
+              ]
+            },
+            {
+              "identity": {
+                "id": "cloudflare-turnstile",
+                "name": "Cloudflare Turnstile",
+                "kind": "cloud",
+                "vendor": "cloudflare"
+              },
+              "via": [
+                "package",
+                "host"
+              ],
+              "names": [
+                "@marsidev/react-turnstile",
+                "challenges.cloudflare.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "gcp",
+                "name": "Google Cloud",
+                "kind": "cloud"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "@google-cloud/kms",
+                "@google-cloud/secret-manager"
+              ]
+            },
+            {
+              "identity": {
+                "id": "gcp-kms",
+                "name": "Google Cloud KMS",
+                "kind": "cloud",
+                "vendor": "gcp"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "@google-cloud/kms"
+              ]
+            },
+            {
+              "identity": {
+                "id": "gcp-secret-manager",
+                "name": "Google Cloud Secret Manager",
+                "kind": "cloud",
+                "vendor": "gcp"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "@google-cloud/secret-manager"
+              ]
+            },
+            {
+              "identity": {
+                "id": "gcp-vertex-ai",
+                "name": "Google Vertex AI",
+                "kind": "cloud",
+                "vendor": "gcp"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "@ai-sdk/google-vertex"
+              ]
+            },
+            {
+              "identity": {
+                "id": "github",
+                "name": "GitHub",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "api.github.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "google-sign-in",
+                "name": "Google Sign-In",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "accounts.google.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "inngest",
+                "name": "Inngest",
+                "kind": "queue"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "inngest"
+              ]
+            },
+            {
+              "identity": {
+                "id": "mailchannels",
+                "name": "MailChannels",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "api.mailchannels.net"
+              ]
+            },
+            {
+              "identity": {
+                "id": "microsoft-entra-id",
+                "name": "Microsoft Entra ID",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "login.microsoftonline.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "plain",
+                "name": "Plain",
+                "kind": "service"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "@team-plain/typescript-sdk"
+              ]
+            },
+            {
+              "identity": {
+                "id": "plausible",
+                "name": "Plausible Analytics",
+                "kind": "service"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "next-plausible"
+              ]
+            },
+            {
+              "identity": {
+                "id": "postgresql",
+                "name": "PostgreSQL",
+                "kind": "database"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "pg"
+              ]
+            },
+            {
+              "identity": {
+                "id": "posthog",
+                "name": "PostHog",
+                "kind": "service"
+              },
+              "via": [
+                "table",
+                "host"
+              ],
+              "names": [
+                "posthog-js",
+                "posthog-node",
+                "eu.i.posthog.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "redis",
+                "name": "Redis",
+                "kind": "database"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "ioredis"
+              ]
+            },
+            {
+              "identity": {
+                "id": "resend",
+                "name": "Resend",
+                "kind": "service"
+              },
+              "via": [
+                "table",
+                "package"
+              ],
+              "names": [
+                "resend",
+                "@documenso/nodemailer-resend"
+              ]
+            },
+            {
+              "identity": {
+                "id": "stripe",
+                "name": "Stripe",
+                "kind": "service"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "stripe"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "saleor",
+          "sha": "1d707dcf6127b098c187a181e5ee344017cdb064",
+          "ms": 2499.7638000000006,
+          "namingMs": 19646.399799999996,
+          "asked": 117,
+          "score": {
+            "truePositives": [
+              {
+                "id": "avalara-avatax",
+                "kind": "service"
+              },
+              {
+                "id": "azure-blob-storage",
+                "kind": "cloud"
+              },
+              {
+                "id": "gcp-pubsub",
+                "kind": "queue"
+              },
+              {
+                "id": "gcp-storage",
+                "kind": "cloud"
+              },
+              {
+                "id": "postgresql",
+                "kind": "database"
+              },
+              {
+                "id": "redis",
+                "kind": "database"
+              },
+              {
+                "id": "sentry",
+                "kind": "service"
+              },
+              {
+                "id": "stripe",
+                "kind": "service"
+              }
+            ],
+            "falsePositives": [
+              {
+                "id": "google-sign-in",
+                "kind": "service"
+              }
+            ],
+            "falseNegatives": [
+              {
+                "id": "aws-sqs",
+                "kind": "queue"
+              },
+              {
+                "id": "aws-s3",
+                "kind": "cloud"
+              },
+              {
+                "id": "saleor-usage-telemetry",
+                "kind": "service"
+              },
+              {
+                "id": "sendgrid",
+                "kind": "service"
+              }
+            ],
+            "vendorOnly": [
+              "aws"
+            ]
+          },
+          "coverage": {
+            "identified": 15,
+            "unidentified": 138
+          },
+          "listed": [
+            {
+              "identity": {
+                "id": "avalara-avatax",
+                "name": "Avalara AvaTax",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "rest.avatax.com",
+                "sandbox-rest.avatax.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "aws",
+                "name": "AWS",
+                "kind": "cloud"
+              },
+              "via": [
+                "table",
+                "package"
+              ],
+              "names": [
+                "boto3",
+                "botocore",
+                "botocore.exceptions"
+              ]
+            },
+            {
+              "identity": {
+                "id": "azure-blob-storage",
+                "name": "Azure Blob Storage",
+                "kind": "cloud",
+                "vendor": "azure"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "azure-storage-blob"
+              ]
+            },
+            {
+              "identity": {
+                "id": "gcp-pubsub",
+                "name": "Google Cloud Pub/Sub",
+                "kind": "queue",
+                "vendor": "gcp"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "google-cloud-pubsub",
+                "google.cloud.pubsub_v1"
+              ]
+            },
+            {
+              "identity": {
+                "id": "gcp-storage",
+                "name": "Google Cloud Storage",
+                "kind": "cloud",
+                "vendor": "gcp"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "google-cloud-storage"
+              ]
+            },
+            {
+              "identity": {
+                "id": "google-sign-in",
+                "name": "Google Sign-In",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "accounts.google.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "postgresql",
+                "name": "PostgreSQL",
+                "kind": "database"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "psycopg"
+              ]
+            },
+            {
+              "identity": {
+                "id": "redis",
+                "name": "Redis",
+                "kind": "database"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "redis"
+              ]
+            },
+            {
+              "identity": {
+                "id": "sentry",
+                "name": "Sentry",
+                "kind": "service"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "sentry-sdk",
+                "sentry_sdk"
+              ]
+            },
+            {
+              "identity": {
+                "id": "stripe",
+                "name": "Stripe",
+                "kind": "service"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "stripe",
+                "stripe.error"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "paperless-ngx",
+          "sha": "936b1b3bfa3b83fd5c1762bdc8e8e2953c5bace2",
+          "ms": 711.5443999999989,
+          "namingMs": 24285.242100000003,
+          "asked": 164,
+          "score": {
+            "truePositives": [
+              {
+                "id": "apache-tika",
+                "kind": "service"
+              },
+              {
+                "id": "github",
+                "kind": "service"
+              },
+              {
+                "id": "gmail",
+                "kind": "service"
+              },
+              {
+                "id": "gotenberg",
+                "kind": "service"
+              },
+              {
+                "id": "ollama",
+                "kind": "service"
+              },
+              {
+                "id": "openai",
+                "kind": "service"
+              },
+              {
+                "id": "postgresql",
+                "kind": "database"
+              },
+              {
+                "id": "redis",
+                "kind": "database"
+              },
+              {
+                "id": "sqlite",
+                "kind": "database"
+              }
+            ],
+            "falsePositives": [
+              {
+                "id": "azure-document-intelligence",
+                "kind": "cloud"
+              },
+              {
+                "id": "hugging-face",
+                "kind": "service"
+              },
+              {
+                "id": "microsoft-exchange-online",
+                "kind": "service"
+              },
+              {
+                "id": "mysql",
+                "kind": "database"
+              }
+            ],
+            "falseNegatives": [
+              {
+                "id": "valkey",
+                "kind": "queue"
+              },
+              {
+                "id": "mariadb",
+                "kind": "database"
+              },
+              {
+                "id": "azure-ai-document-intelligence",
+                "kind": "cloud"
+              },
+              {
+                "id": "microsoft-365",
+                "kind": "service"
+              }
+            ],
+            "vendorOnly": [
+              "azure"
+            ]
+          },
+          "coverage": {
+            "identified": 9,
+            "unidentified": 215
+          },
+          "listed": [
+            {
+              "identity": {
+                "id": "apache-tika",
+                "name": "Apache Tika",
+                "kind": "service"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "tika-client",
+                "tika_client"
+              ]
+            },
+            {
+              "identity": {
+                "id": "azure",
+                "name": "Azure",
+                "kind": "cloud"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "azure-ai-documentintelligence",
+                "azure.core.pipeline"
+              ]
+            },
+            {
+              "identity": {
+                "id": "azure-document-intelligence",
+                "name": "Azure AI Document Intelligence",
+                "kind": "cloud",
+                "vendor": "azure"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "azure-ai-documentintelligence"
+              ]
+            },
+            {
+              "identity": {
+                "id": "github",
+                "name": "GitHub",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "api.github.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "gmail",
+                "name": "Gmail",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "imap.gmail.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "gotenberg",
+                "name": "Gotenberg",
+                "kind": "service"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "gotenberg-client",
+                "gotenberg_client"
+              ]
+            },
+            {
+              "identity": {
+                "id": "hugging-face",
+                "name": "Hugging Face",
+                "kind": "service"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "llama-index-embeddings-huggingface"
+              ]
+            },
+            {
+              "identity": {
+                "id": "microsoft-exchange-online",
+                "name": "Microsoft Exchange Online",
+                "kind": "service"
+              },
+              "via": [
+                "host"
+              ],
+              "names": [
+                "outlook.office365.com"
+              ]
+            },
+            {
+              "identity": {
+                "id": "mysql",
+                "name": "MySQL",
+                "kind": "database"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "mysqlclient"
+              ]
+            },
+            {
+              "identity": {
+                "id": "ollama",
+                "name": "Ollama",
+                "kind": "service"
+              },
+              "via": [
+                "package"
+              ],
+              "names": [
+                "llama-index-embeddings-ollama",
+                "llama-index-llms-ollama",
+                "ollama"
+              ]
+            },
+            {
+              "identity": {
+                "id": "openai",
+                "name": "OpenAI",
+                "kind": "service"
+              },
+              "via": [
+                "table"
+              ],
+              "names": [
+                "openai"
+              ]
+            },
+            {
+              "identity": {
+                "id": "postgresql",
+                "name": "PostgreSQL",
+                "kind": "database"
+              },
+              "via": [
+                "table",
+                "package"
+              ],
+              "names": [
+                "psycopg",
+                "psycopg-c",
+                "psycopg-pool"
+              ]
+            },
+            {
+              "identity": {
+                "id": "redis",
+                "name": "Redis",
+                "kind": "database"
+              },
+              "via": [
+                "table",
+                "package"
+              ],
+              "names": [
+                "redis",
+                "channels-redis",
+                "channels_redis"
+              ]
+            },
+            {
+              "identity": {
+                "id": "sqlite",
+                "name": "SQLite",
+                "kind": "database"
+              },
+              "via": [
+                "table",
+                "package"
+              ],
+              "names": [
+                "sqlite3",
+                "sqlite-vec",
+                "sqlite_vec"
+              ]
+            }
+          ]
+        }
+      ],
+      "failures": []
+    }
+  ]
+}
