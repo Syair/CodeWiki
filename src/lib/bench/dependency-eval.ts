@@ -24,6 +24,12 @@ const goldEntrySchema = z.object({
    * detected `azure` is the vendor of this entry and not a wrong answer.
    */
   vendor: z.string().min(1).optional(),
+  /**
+   * Other ids this entry accepts. An Agent that names a dependency picks its
+   * own spelling, so gold lists the spellings it takes, before any run: an id
+   * that matches none of them is wrong, whatever a reader would say it means.
+   */
+  aliases: z.array(z.string().min(1)).optional(),
   note: z.string().optional(),
 });
 
@@ -73,25 +79,34 @@ export type DependencyScore = {
 
 export function scoreDetection(
   detected: readonly Labeled[],
-  gold: readonly (Labeled & { vendor?: string })[],
+  gold: readonly (Labeled & { vendor?: string; aliases?: readonly string[] })[],
   vendorOf: (id: string) => string | undefined,
 ): DependencyScore {
-  const goldIds = new Set(gold.map((entry) => entry.id));
-  const detectedIds = new Set(detected.map((entry) => entry.id));
+  /** Every spelling gold accepts, to the entry it belongs to. An id wins over another entry's alias. */
+  const accepted = new Map<string, Labeled>();
+  for (const entry of gold) for (const alias of entry.aliases ?? []) accepted.set(alias, entry);
+  for (const entry of gold) accepted.set(entry.id, entry);
   const goldVendors = new Set(gold.flatMap((entry) => entry.vendor ?? vendorOf(entry.id) ?? []));
+  const matched = new Set<string>();
   const score: DependencyScore = {
     truePositives: [],
     falsePositives: [],
-    falseNegatives: gold
-      .filter((entry) => !detectedIds.has(entry.id))
-      .map(({ id, kind }) => ({ id, kind })),
+    falseNegatives: [],
     vendorOnly: [],
   };
   for (const entry of detected) {
-    if (goldIds.has(entry.id)) score.truePositives.push(entry);
-    else if (goldVendors.has(entry.id)) score.vendorOnly.push(entry.id);
+    const hit = accepted.get(entry.id);
+    if (hit) {
+      // Two spellings of one gold entry are one right answer.
+      if (matched.has(hit.id)) continue;
+      matched.add(hit.id);
+      score.truePositives.push({ id: hit.id, kind: hit.kind });
+    } else if (goldVendors.has(entry.id)) score.vendorOnly.push(entry.id);
     else score.falsePositives.push(entry);
   }
+  score.falseNegatives = gold
+    .filter((entry) => !matched.has(entry.id))
+    .map(({ id, kind }) => ({ id, kind }));
   return score;
 }
 

@@ -41,6 +41,7 @@ import {
   type DependencyIdentity,
   type Ecosystem,
 } from "./known-dependencies";
+import { extractHosts } from "./hosts";
 import { manifestKind, parseManifest } from "./manifests";
 import { PYTHON_STDLIB } from "./python-stdlib";
 
@@ -69,9 +70,17 @@ export type UnidentifiedPackage = {
   evidence: DependencyEvidence[];
 };
 
+/** A host a source file names in a URL literal. A candidate name: nothing here says it is a dependency. */
+export type HostCandidate = {
+  host: string;
+  evidence: { path: string; line: number }[];
+};
+
 export type DependencyDetection = {
   dependencies: DetectedDependency[];
   unidentified: UnidentifiedPackage[];
+  /** Present only when hosts were asked for. */
+  hosts?: HostCandidate[];
   scanned: { manifests: number; sources: number };
 };
 
@@ -111,6 +120,11 @@ function ownPythonModules(files: readonly string[]): Set<string> {
     for (const segment of segments) own.add(segment);
   }
   return own;
+}
+
+/** A project name as a host label would spell it: `Paperless-ngx` and `paperless_ngx` are `paperlessngx`. */
+function ownLabel(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 type Finding = { identity: DependencyIdentity | null; evidence: DependencyEvidence };
@@ -156,6 +170,12 @@ export async function detectDependencies(input: {
   /** The repository's own module resolution, so a path alias is not mistaken for a package. */
   resolution?: ModuleResolutionOptions;
   concurrency?: number;
+  /**
+   * Also collect the hosts that URL literals name. `own` lists the names the
+   * project goes by: a host under one of them (`app.<name>.com`) is the
+   * project's own and is left out.
+   */
+  hosts?: { own: readonly string[] };
 }): Promise<DependencyDetection> {
   const { files, read } = input;
   const concurrency = input.concurrency ?? DEFAULT_CONCURRENCY;
@@ -236,11 +256,25 @@ export async function detectDependencies(input: {
       }
     }
     const ecosystem: Ecosystem = python ? "python" : "npm";
-    return [...packages].map(
-      (name): DependencyEvidence => ({ path, source: "reference", ecosystem, package: name }),
-    );
+    return {
+      evidence: [...packages].map(
+        (name): DependencyEvidence => ({ path, source: "reference", ecosystem, package: name }),
+      ),
+      hosts: input.hosts ? await extractHosts(source, lang) : [],
+    };
   });
-  for (const perFile of referenced) findings.push(...fileFindings(perFile));
+  const hosts = new Map<string, HostCandidate>();
+  const own = new Set((input.hosts?.own ?? []).map(ownLabel).filter(Boolean));
+  for (const [index, perFile] of referenced.entries()) {
+    if (Array.isArray(perFile)) continue;
+    findings.push(...fileFindings(perFile.evidence));
+    for (const { host, line } of perFile.hosts) {
+      if (host.split(".").some((label) => own.has(ownLabel(label)))) continue;
+      const entry = hosts.get(host) ?? { host, evidence: [] };
+      entry.evidence.push({ path: sources[index], line });
+      hosts.set(host, entry);
+    }
+  }
 
   /* Fold. Sorted throughout: the output must not depend on read order. */
   const dependencies = new Map<string, DetectedDependency>();
@@ -273,6 +307,9 @@ export async function detectDependencies(input: {
     unidentified: [...unidentified.values()].sort(
       (a, b) => byText(a.ecosystem, b.ecosystem) || byText(a.name, b.name),
     ),
+    ...(input.hosts
+      ? { hosts: [...hosts.values()].sort((a, b) => byText(a.host, b.host)) }
+      : {}),
     scanned: { manifests: manifests.filter(Boolean).length, sources: sources.length },
   };
 }
