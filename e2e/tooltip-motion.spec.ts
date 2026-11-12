@@ -3,9 +3,14 @@ import { expect, test } from "@playwright/test";
 
 const css = readFileSync("src/app/tooltip-motion.css", "utf8");
 
+// Unlayered, so it beats the layered `animation` shorthand: every animation
+// starts held, so a slow runner cannot let the 150ms one finish (and leave
+// getAnimations() empty) before the test reads it.
+const held = ".codewiki-tooltip { animation-play-state: paused; }";
+
 for (const side of ["top", "bottom", "left", "right", "inline-start", "inline-end"]) {
   test(`tooltip enters from the ${side} edge and exits without sliding`, async ({ page }) => {
-    await page.setContent(`<style>:root { --spacing: .25rem; } ${css}</style>
+    await page.setContent(`<style>:root { --spacing: .25rem; } ${css} ${held}</style>
       <div class="codewiki-tooltip" data-open data-side="${side}">Tooltip</div>`);
     const tooltip = page.locator(".codewiki-tooltip");
     const enter = await tooltip.evaluate((element) => {
