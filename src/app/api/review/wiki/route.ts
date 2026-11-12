@@ -1,7 +1,7 @@
 /**
  * GET /api/review/wiki?session&candidate — the Pages that described a
  * candidate at the snapshot's wiki version, with each shown Reference's
- * citation status (ADR-0070).
+ * citation status (ADR-0072).
  */
 
 import { NextResponse } from "next/server";

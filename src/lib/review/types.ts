@@ -1,10 +1,10 @@
 /**
- * Review's data contract (ADR-0070): the pinned snapshot, the changed units,
+ * Review's data contract (ADR-0072): the pinned snapshot, the changed units,
  * and the candidates three deterministic sources list beside a change. A
  * candidate is a place to read, never a finding.
  */
 
-/** Bumped whenever a discovery or ordering rule changes (ADR-0070 "Order"). */
+/** Bumped whenever a discovery or ordering rule changes (ADR-0072 "Order"). */
 export const REVIEW_POLICY_VERSION = "review-1";
 
 export type ReviewComparison = "branch" | "commits";
@@ -87,7 +87,7 @@ export type ReviewCandidate = {
   sources: CandidateSource[];
   triggers: string[];
   evidence: CandidateEvidence[];
-  /** What the order read, in precedence order (ADR-0070). */
+  /** What the order read, in precedence order (ADR-0072). */
   order: { sources: number; fanOut: number; granularity: "symbol" | "lines" | "file"; test: boolean };
 };
 

@@ -1,5 +1,5 @@
 /**
- * Pin a Review's comparison (ADR-0070): resolve the requested refs once, to
+ * Pin a Review's comparison (ADR-0072): resolve the requested refs once, to
  * full shas, and check both commits and the wiki version out into detached
  * worktrees. Nothing the person owns is touched: no switch, stash or reset of
  * their checkout, no write to their Pages or branches. The worktrees are this

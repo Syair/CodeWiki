@@ -1,6 +1,6 @@
 /**
  * POST /api/review/ask — a reviewer's follow-up about one candidate, answered
- * by an Agent reading the session's pinned worktrees (ADR-0070). The
+ * by an Agent reading the session's pinned worktrees (ADR-0072). The
  * conversation lives in the client; the server keeps none of it. Closing the
  * request, the session closing, or the time limit cancels the run.
  */

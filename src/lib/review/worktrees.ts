@@ -1,5 +1,5 @@
 /**
- * Review's temporary worktrees and their recovery (ADR-0070 "Snapshot": the
+ * Review's temporary worktrees and their recovery (ADR-0072 "Snapshot": the
  * worktrees are released on success, failure and cancellation). A process
  * that dies with a review open cannot release anything, and no exit hook runs
  * when a server is killed, so each worktree carries its owner's pid and the

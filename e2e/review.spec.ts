@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 /**
- * The Review workbench (ADR-0070) against this repository's own history. The
+ * The Review workbench (ADR-0072) against this repository's own history. The
  * snapshot, discovery, diff, source and wiki reads are the real server; only
  * the Agent endpoints are intercepted, so the journey never calls a model and
  * the Agent's answers are under the test's control.

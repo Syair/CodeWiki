@@ -45,7 +45,7 @@ type FreshnessTarget = { cwd: string; wikiDir: string };
  * every per-Page surface, so the anchor and file set can never differ between
  * the human and Agent surfaces. It counts from the Freshness anchor, so a
  * Revalidation resets it, on the Trunk basis of the placement the caller's
- * drift check read (ADR-0059). Review (ADR-0070) shows it in expanded detail.
+ * drift check read (ADR-0059). Review (ADR-0072) shows it in expanded detail.
  */
 export async function pageLag(
   placement: EvidencePlacement,

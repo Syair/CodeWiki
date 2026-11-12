@@ -1,6 +1,6 @@
 /**
  * List the code a change did not touch but a reviewer should read beside it
- * (ADR-0070): three deterministic sources over one open snapshot, merged by
+ * (ADR-0072): three deterministic sources over one open snapshot, merged by
  * Citation unit with every source and reason kept, in a fixed, explained
  * order. Reads only the snapshot's worktrees, never the person's checkout.
  */
@@ -314,7 +314,7 @@ export async function discoverCandidates(open: OpenReviewSnapshot, opts: Discove
 }
 
 /**
- * ADR-0070's order: sources, granularity, tests last, key. Fan-out is kept
+ * ADR-0072's order: sources, granularity, tests last, key. Fan-out is kept
  * as evidence and offered by `opts.fanOut` for comparison only: on the
  * stage-0 development cases it ranked six of eight found locations lower.
  */

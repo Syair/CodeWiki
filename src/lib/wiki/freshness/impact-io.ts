@@ -370,7 +370,7 @@ export async function gatherImpactInput(input: {
  * symbols Pages cite per path, whose mentions and reach each importer
  * reports. `importers` is null when the graph could not be built or an
  * importer could not be read.
- * {@link gatherImpactInput} and Review (ADR-0070) both read through here.
+ * {@link gatherImpactInput} and Review (ADR-0072) both read through here.
  */
 export async function gatherImporters(
   root: string,

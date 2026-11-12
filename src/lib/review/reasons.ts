@@ -21,7 +21,7 @@ const list = (items: readonly string[]) => items.map((s) => `\`${s}\``).join(", 
 export function describeEvidence(e: CandidateEvidence): string {
   switch (e.source) {
     case "shared-page":
-      // A Shared Page says the units are described together, never that one calls the other (ADR-0070).
+      // A Shared Page says the units are described together, never that one calls the other (ADR-0072).
       return `Page "${e.page.title}" describes it together with ${list(e.triggers)} (read through its ${e.citations === "body" ? "body Citations" : "stored References"}).`;
     case "import":
       return `\`${e.importer}\` imports \`${e.changedFile}\` and names ${list(e.names)}.`;

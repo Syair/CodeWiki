@@ -331,7 +331,7 @@ _Avoid_: Override, force, missing-evidence flag (a call-site flag that lifts **M
 ### Review
 
 **Review**:
-The read-only surface that, for one **Review snapshot**, lists the code a change did not touch but a person should read beside it (**Review candidate**s), shows the diff, that code and the Pages that described it, and lets an **Agent** explain a candidate and answer follow-up questions about it. It writes nothing to the target: no code, Page, **Routing map** or branch. v1 keeps its state in memory only (ADR-0070). Separate from **Ask**, which reads only the wiki (ADR-0052).
+The read-only surface that, for one **Review snapshot**, lists the code a change did not touch but a person should read beside it (**Review candidate**s), shows the diff, that code and the Pages that described it, and lets an **Agent** explain a candidate and answer follow-up questions about it. It writes nothing to the target: no code, Page, **Routing map** or branch. v1 keeps its state in memory only (ADR-0072). Separate from **Ask**, which reads only the wiki (ADR-0052).
 _Avoid_: PR review (v1 reviews any two revisions, with no pull request), code review bot, Review queue (a retired growth surface)
 
 **Review snapshot**:
@@ -343,7 +343,7 @@ One untouched **Citation unit** a **Review** lists beside a change, with every c
 _Avoid_: Finding, issue, impact, affected code (each claims a verdict a candidate does not make)
 
 **Shared Page**:
-A content Page that cites both a unit a change touched and another, untouched unit. That makes the untouched unit a **Review candidate** (ADR-0070). It says the two are described together, not that one calls the other. Area and Category Pages never count. The code-to-code dual of **Source overlap**, which relates two Pages through the code they share.
+A content Page that cites both a unit a change touched and another, untouched unit. That makes the untouched unit a **Review candidate** (ADR-0072). It says the two are described together, not that one calls the other. Area and Category Pages never count. The code-to-code dual of **Source overlap**, which relates two Pages through the code they share.
 _Avoid_: Co-citation (avoided for **Source overlap** already), dependency
 
 ## Coverage

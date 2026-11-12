@@ -1,5 +1,5 @@
 /**
- * Review sessions (ADR-0070 "State"): one open snapshot, its discovery and
+ * Review sessions (ADR-0072 "State"): one open snapshot, its discovery and
  * the Agent work done on it, held in this process's memory and nowhere else.
  * A session owns its worktrees until it is closed, evicted or idles out;
  * every read a route makes goes through the session, so a request can never

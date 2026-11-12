@@ -1,5 +1,5 @@
 /**
- * Scoring for Review's candidate discovery (ADR-0070, `scripts/bench-review.ts`).
+ * Scoring for Review's candidate discovery (ADR-0072, `scripts/bench-review.ts`).
  * It is its own scorer: the diff-refresh scorer (`impact-eval.ts`) judges which
  * Pages a change affects, and stays as it is.
  *

@@ -4,7 +4,7 @@ Frozen 2026-10-28, before any held-out case exists. Read every later result agai
 
 ## Question
 
-Does adding the **Shared Page** source (ADR-0070) to the import-mention and occurrence sources help a reviewer find the untouched code a change should have adapted? Two limits apply:
+Does adding the **Shared Page** source (ADR-0072) to the import-mention and occurrence sources help a reviewer find the untouched code a change should have adapted? Two limits apply:
 
 - the answer must not come at an unacceptable cost in list length, time or explanation quality;
 - the question is about discovery, not about the wiki as background. The explanation stage reads Pages in both arms.
@@ -23,7 +23,7 @@ Does adding the **Shared Page** source (ADR-0070) to the import-mention and occu
 
 ## Partitions
 
-- **Development: R01–R11.** All were read while building and ordering discovery (stage 0, and the ordering choice in ADR-0070). Their numbers are reported as development numbers and never as evidence of benefit. R06 and R07 share a missed location, and R03 and R08 share an X.
+- **Development: R01–R11.** All were read while building and ordering discovery (stage 0, and the ordering choice in ADR-0072). Their numbers are reported as development numbers and never as evidence of benefit. R06 and R07 share a missed location, and R03 and R08 share an X.
 - **Held-out real: none exists at freeze.** A held-out case qualifies only if all of these hold:
   - it comes from commits after `d503b53`, or from another repository;
   - it is mined with the stage-0 cue and triage definition;

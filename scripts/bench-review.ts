@@ -1,5 +1,5 @@
 /**
- * Replay Review's candidate discovery (ADR-0070) over confirmed missed-change
+ * Replay Review's candidate discovery (ADR-0072) over confirmed missed-change
  * cases, with no Agent call.
  *
  *   pnpm bench:review                      every case, both arms

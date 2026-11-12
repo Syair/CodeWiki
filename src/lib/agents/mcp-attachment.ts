@@ -17,7 +17,7 @@ export const READONLY_MCP_AUTHORITY = "unattended" as const;
  * `--mcp-config` (ADR-0052). The spawned server is the Live endpoint itself,
  * pointed at this WikiTarget via its own env contract; `--strict-mcp-config`
  * keeps the user's own MCP servers out of the run. Returns the config path
- * and a cleanup that best-effort deletes it. Review (ADR-0070) attaches the
+ * and a cleanup that best-effort deletes it. Review (ADR-0072) attaches the
  * same read-only endpoint, pointed at its snapshot.
  */
 export async function writeReadOnlyMcpConfig(target: {

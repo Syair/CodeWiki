@@ -1,5 +1,5 @@
 /**
- * /api/review — open, read and close a **Review** session (ADR-0070).
+ * /api/review — open, read and close a **Review** session (ADR-0072).
  *
  * POST pins a Review snapshot of the current project and discovers its
  * candidates; GET re-reads a session; DELETE closes it and removes its

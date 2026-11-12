@@ -1,6 +1,6 @@
 # Review v1 — delivery report
 
-Date: 2026-10-28. Branch `claude/review-v1`, from `d503b53`. Plan: `docs/plans/review-v1-implementation-plan.md`. Decision: ADR-0070.
+Date: 2026-10-28. Branch `claude/review-v1`, from `d503b53`. Plan: `docs/plans/review-v1-implementation-plan.md`. Decision: ADR-0072.
 
 This report answers the six questions the plan asks of the delivery. Every number here comes from the 11 **development** cases. They are Agent-confirmed, not human-confirmed, and there is no held-out set. No number below is evidence that Review helps a real PR review.
 
@@ -9,7 +9,7 @@ This report answers the six questions the plan asks of the delivery. Every numbe
 | Stage | What exists | Where |
 | --- | --- | --- |
 | 0 | Inventory of all 520 non-merge commits, 11 confirmed missed-change cases, an exploratory replay | `inventory.md`, `cases.json`, `gold.json` |
-| 1 | **Review snapshot**: refs resolved once; detached worktrees for `before` and `head`; wiki at `before` (In-repo shape) or the Wiki repository's pinned HEAD; never fetches; typed errors. **Candidate discovery** from three sources (Shared Page, Import mention, Occurrence), merged per Citation unit with every reason kept, in the frozen order `review-1`. | `src/lib/review/{snapshot,discover,types}.ts`, ADR-0070, CONTEXT "Review" |
+| 1 | **Review snapshot**: refs resolved once; detached worktrees for `before` and `head`; wiki at `before` (In-repo shape) or the Wiki repository's pinned HEAD; never fetches; typed errors. **Candidate discovery** from three sources (Shared Page, Import mention, Occurrence), merged per Citation unit with every reason kept, in the frozen order `review-1`. | `src/lib/review/{snapshot,discover,types}.ts`, ADR-0072, CONTEXT "Review" |
 | 2 | Frozen pre-registration; a separate scorer; `pnpm bench:review` with two arms plus the fan-out comparison; development run | `preregistration.md`, `src/lib/bench/review-eval.ts`, `scripts/bench-review.ts`, `dev-run/` |
 | 3 | In-memory sessions (3 at most, 30 min idle); read routes for source at either side, one file's diff, and Pages with citation status and Page Lag; the `/review` workbench (three columns, full change list, one column at a time on narrow screens, keyboard list navigation); Sidebar link; README entry | `src/lib/review/{session,context,wire}.ts`, `src/app/api/review/*`, `src/components/review/*` |
 | 4 | Agent explanation (top 3 automatically, the rest on click) and follow-up questions, reading only the pinned `head` worktree; every cited location checked against the snapshot; tool trace; cancellation; a session-scoped memo; `pnpm bench:review --explain` | `src/lib/review/explain.ts`, `/api/review/{explain,ask}`, `stage4-config.md`, `explain-run/` |

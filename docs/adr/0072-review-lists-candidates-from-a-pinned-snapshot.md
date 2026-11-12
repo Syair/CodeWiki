@@ -1,4 +1,4 @@
-# ADR-0070: Review lists candidate code from a pinned snapshot
+# ADR-0072: Review lists candidate code from a pinned snapshot
 
 Status: Accepted (2026-10-28)
 

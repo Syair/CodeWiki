@@ -2,7 +2,7 @@
  * What a Review shows beside a candidate, read only from the session's
  * snapshot: source at `before` or `head`, one file's diff, and the Pages that
  * described the code at the pinned wiki version with each Reference's
- * citation status (ADR-0070). A status says the code changed, never that the
+ * citation status (ADR-0072). A status says the code changed, never that the
  * Page's sentence is wrong.
  */
 
@@ -107,7 +107,7 @@ export type WikiPageContext = {
   bodyTruncated: boolean;
   /**
    * The Page's Lag, a Page-level figure counted on the person's own clone,
-   * not on the snapshot, and named with that Trunk basis (ADR-0070). Shown
+   * not on the snapshot, and named with that Trunk basis (ADR-0072). Shown
    * only in expanded detail; it is not any one Reference's status.
    */
   lag: { text: string; basis: string | null };

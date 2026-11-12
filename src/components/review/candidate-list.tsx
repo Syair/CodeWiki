@@ -3,7 +3,7 @@
 /**
  * The left column: the candidates in policy order, and the full change list.
  * A candidate row shows its unit, every source that listed it and where its
- * explanation stands; nothing here is a score or a verdict (ADR-0070).
+ * explanation stands; nothing here is a score or a verdict (ADR-0072).
  */
 
 import { useRef, type KeyboardEvent } from "react";

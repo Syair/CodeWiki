@@ -60,7 +60,7 @@ map. Tests are inspected separately; they are not production entry points.
   keep Ask's wiki-only allowlist and Review's source-reading allowlist separate.
 - Existing Ask integration tests assert endpoint environment, tool restriction and
   cleanup. Preserve dev/bundled entry selection and Unattended authority. ADR-0052
-  and ADR-0070 explicitly require separate feature charters.
+  and ADR-0072 explicitly require separate feature charters.
 
 ### 4. Retained generation logs reverse-engineer an unbounded reducer
 

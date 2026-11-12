@@ -1,5 +1,5 @@
 /**
- * The Agent's part of a Review (ADR-0070): explain why one candidate may need
+ * The Agent's part of a Review (ADR-0072): explain why one candidate may need
  * to change with the diff, and answer a reviewer's follow-up about it.
  *
  * The Agent reads only the session's pinned worktrees, never the person's

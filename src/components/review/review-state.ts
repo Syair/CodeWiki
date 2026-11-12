@@ -1,6 +1,6 @@
 /**
  * Client-side state shapes the workbench's columns share. Nothing here is
- * persisted: a reload starts a new Review (ADR-0070 "State").
+ * persisted: a reload starts a new Review (ADR-0072 "State").
  */
 
 import type { CitationStatus, ReviewAnswer, ReviewExplanation } from "@/lib/review/wire";

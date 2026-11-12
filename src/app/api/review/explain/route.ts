@@ -1,5 +1,5 @@
 /**
- * /api/review/explain — the Agent's explanation of one candidate (ADR-0070).
+ * /api/review/explain — the Agent's explanation of one candidate (ADR-0072).
  *
  * POST runs it, or joins the run already going for the same Agent
  * configuration and candidate; the workbench asks for the first three

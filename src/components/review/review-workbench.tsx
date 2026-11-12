@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Review workbench (ADR-0070): pick two revisions, then read the
+ * The Review workbench (ADR-0072): pick two revisions, then read the
  * untouched code worth checking beside the diff. Three columns: candidates
  * and the full change list; why a candidate is listed, the diff and its
  * source; the Agent's reading, the snapshot's Pages and follow-up questions.

@@ -65,7 +65,7 @@ export async function acquireAnchor(
   /**
    * `prefix` names the temp directory, so an owner can find its own leaks;
    * `marker` is written beside the tree as `owner.json` before checkout, for
-   * an owner that sweeps worktrees a dead process left (Review, ADR-0070).
+   * an owner that sweeps worktrees a dead process left (Review, ADR-0072).
    */
   opts: { prefix?: string; marker?: string } = {},
 ): Promise<Anchor> {
