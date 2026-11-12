@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  FolderGit2,
   Map as MapIcon,
   ArrowRight,
   Gauge,
@@ -221,6 +222,7 @@ export function WikiSidebar({
   const onConsolidateRoute = pathname === "/wiki/consolidate";
   const onGraphRoute = pathname === "/wiki/graph";
   const onModelsRoute = pathname === "/wiki/models";
+  const onWorkspaceRoute = pathname === "/wiki/workspace";
   const onAskRoute = pathname === "/wiki/ask";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [pageFilter, setPageFilter] = useState("");
@@ -449,6 +451,15 @@ export function WikiSidebar({
         >
           <GitCompareArrows className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Review</span>
+        </NavLink>
+
+        <NavLink
+          href="/wiki/workspace"
+          active={onWorkspaceRoute}
+          title="Group registered projects and search their wikis together"
+        >
+          <FolderGit2 className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Workspace</span>
         </NavLink>
 
         <NavLink

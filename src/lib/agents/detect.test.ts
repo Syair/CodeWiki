@@ -12,7 +12,7 @@ vi.mock("./catalog", async (importOriginal) => {
 
 vi.mock("@/lib/credentials/store", () => ({ getProviderCredential: credential.get }));
 
-const { detect } = await import("./detect");
+const { detect, helpMentionsFlag } = await import("./detect");
 
 afterEach(() => {
   credential.get.mockReset();
@@ -43,5 +43,34 @@ describe("API Agent detection", () => {
       }),
     ]);
     expect(JSON.stringify(statuses)).not.toContain(secret);
+  });
+});
+
+describe("helpMentionsFlag (ADR-0070's structured-output probe)", () => {
+  // Excerpts of the help each CLI printed when its catalog entry was written.
+  const claudeHelp = [
+    "  --input-format <format>               Input format (only works with --print):",
+    "  --json-schema <schema>                JSON Schema for structured output",
+    "                                        validation (only works with --print).",
+  ].join("\n");
+  const codexHelp = [
+    "      --output-schema <FILE>",
+    "          Path to a JSON Schema file describing the model's final response shape",
+  ].join("\r\n");
+
+  it("finds a flag the help lists", () => {
+    expect(helpMentionsFlag(claudeHelp, "--json-schema")).toBe(true);
+    expect(helpMentionsFlag(codexHelp, "--output-schema")).toBe(true);
+    expect(helpMentionsFlag("  --json-schema=<schema>", "--json-schema")).toBe(true);
+    expect(helpMentionsFlag("  --json-schema", "--json-schema")).toBe(true);
+  });
+
+  it("does not take a longer flag, or a mention inside a word, for the flag", () => {
+    expect(helpMentionsFlag("  --json-schema-file <path>", "--json-schema")).toBe(false);
+    expect(helpMentionsFlag("  see x--json-schema", "--json-schema")).toBe(false);
+  });
+
+  it("reads a failed probe as no flag", () => {
+    expect(helpMentionsFlag(null, "--json-schema")).toBe(false);
   });
 });

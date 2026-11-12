@@ -67,6 +67,47 @@ describe("generateValidatedJson", () => {
     }
   });
 
+  it("offers every attempt the answer schema it validates against (ADR-0070)", async () => {
+    const agent = createFakeAgent({ respond: ["no json here", '{"n":5}'] });
+    const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      requiredKey: "n",
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+    });
+    expect(r).toEqual({ ok: true, value: 5 });
+    expect(agent.calls).toHaveLength(2);
+    for (const call of agent.calls) {
+      expect(call.opts.outputSchema).toMatchObject({
+        type: "object",
+        properties: { n: { type: "number" } },
+        required: ["n"],
+      });
+    }
+  });
+
+  it("reads a natively enforced answer, which is bare JSON, as it stands", async () => {
+    // What a CLI that enforced the schema prints: the document alone, even
+    // when a string in it quotes a fenced block.
+    const stdout = JSON.stringify({ n: 7, note: "```json\n{\"n\": 1}\n```" });
+    const agent = createFakeAgent({
+      respond: { stdout, invocation: { transport: "cli", terminalReason: "completed", structuredOutput: "native" } },
+    });
+    const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      requiredKey: "n",
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+    });
+    expect(r).toEqual({ ok: true, value: 7 });
+  });
+
   it("leaves repository access unset when the caller does not choose (full default)", async () => {
     const agent = createFakeAgent({ respond: '{"n":1}' });
     await generateValidatedJson<S, number>({

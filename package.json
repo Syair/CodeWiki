@@ -57,6 +57,7 @@
     "bench:retrieval": "node scripts/build-bench.mjs && node .bench/bench-retrieval.mjs",
     "bench:impact": "node scripts/build-bench.mjs && node .bench/bench-impact.mjs",
     "bench:review": "node scripts/build-bench.mjs && node .bench/bench-review.mjs",
+    "bench:dependencies": "node scripts/build-bench.mjs && node .bench/bench-dependencies.mjs",
     "bench:analyze-routing": "node scripts/build-bench.mjs && node .bench/analyze-routing.mjs",
     "bench:analyze-ask-default": "node scripts/build-bench.mjs && node .bench/analyze-ask-default.mjs",
     "validate:wiki": "vitest run src/lib/wiki/store/format-health.test.ts -t \"repo's own committed corpus\"",

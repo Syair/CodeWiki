@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import type { AgentStructuredOutputConfig } from "./catalog";
 import { createCliAgent } from "./cli-agent";
 import type { AgentStatus } from "./detect";
+import { answerSchemaOf } from "./structured-output";
 
 describe("createCliAgent", () => {
   it("throws if the agent is not available", () => {
@@ -98,5 +102,108 @@ describe("createCliAgent", () => {
     expect(r.stdout).toMatch(/^got:Repository access policy: none\./);
     expect(r.stdout).toContain("Do not read repository files");
     expect(r.stdout).toMatch(/merge these$/);
+  });
+});
+
+describe("createCliAgent structured output (ADR-0070)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /**
+   * A stand-in CLI: reports on stderr the value it got for `--answer-schema`
+   * (reading the file when it got a path) and answers like a CLI that
+   * enforced a strict schema, with `null` for an optional field.
+   */
+  const STAND_IN = [
+    "const fs=require('fs');",
+    "const i=process.argv.indexOf('--answer-schema');",
+    "const value=i<0?null:process.argv[i+1];",
+    "const text=value===null?null:value.startsWith('{')?value:fs.readFileSync(value,'utf8');",
+    "process.stderr.write(JSON.stringify({value,schema:text===null?null:JSON.parse(text)}));",
+    "process.stdin.resume();",
+    "process.stdin.on('end',()=>process.stdout.write('{\"pages\":[{\"title\":\"Login\",\"note\":null}]}\\n'));",
+  ].join("");
+
+  function standIn(structuredOutput?: AgentStructuredOutputConfig): AgentStatus {
+    return {
+      id: "node-schema",
+      name: "node",
+      transport: "cli",
+      binary: "node",
+      available: true,
+      path: process.execPath,
+      version: "0.0.0",
+      // `--` ends node's own options, so the spliced flag reaches the script.
+      invokeArgs: ["-e", STAND_IN, "--"],
+      ...(structuredOutput ? { structuredOutput } : {}),
+    };
+  }
+
+  const config = (carrier: "inline" | "file", dialect: "portable" | "openai-strict"): AgentStructuredOutputConfig => ({
+    spliceAt: 3,
+    flag: ["--answer-schema"],
+    carrier,
+    dialect,
+    probe: { args: ["--help"], marker: "--answer-schema" },
+  });
+
+  const outputSchema = answerSchemaOf(
+    z.object({ pages: z.array(z.object({ title: z.string().min(1), note: z.string().optional() })) }),
+  )!;
+
+  function received(stderr: string): { value: string | null; schema: Record<string, unknown> | null } {
+    return JSON.parse(stderr);
+  }
+
+  it("passes an inline portable schema and leaves the answer as the CLI wrote it", async () => {
+    const r = await createCliAgent(standIn(config("inline", "portable"))).invoke("propose", {
+      cwd: process.cwd(),
+      outputSchema,
+    });
+    expect(r.code).toBe(0);
+    const { schema } = received(r.stderr);
+    expect(schema).not.toHaveProperty("$schema");
+    expect(schema).toMatchObject({ type: "object", required: ["pages"] });
+    expect(r.stdout).toBe('{"pages":[{"title":"Login","note":null}]}\n');
+    expect(r.invocation).toMatchObject({ structuredOutput: "native" });
+  });
+
+  it("writes a strict schema to a private file, decodes the answer, and removes the file", async () => {
+    const r = await createCliAgent(standIn(config("file", "openai-strict"))).invoke("propose", {
+      cwd: process.cwd(),
+      outputSchema,
+    });
+    expect(r.code).toBe(0);
+    const { value, schema } = received(r.stderr);
+    const page = ((schema!.properties as Record<string, Record<string, unknown>>).pages.items as Record<string, unknown>);
+    expect(page).toMatchObject({ required: ["title", "note"], additionalProperties: false });
+    // The strict answer's `null` for the optional `note` means "absent".
+    expect(JSON.parse(r.stdout)).toEqual({ pages: [{ title: "Login" }] });
+    expect(existsSync(value!)).toBe(false);
+    expect(r.invocation).toMatchObject({ structuredOutput: "native" });
+  });
+
+  it.each([
+    ["a CLI without the flag", undefined, {}],
+    ["the kill switch", config("inline", "portable"), { CODEWIKI_STRUCTURED_OUTPUT: "off" }],
+  ])("keeps the prompt contract alone for %s", async (_label, structuredOutput, env) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const r = await createCliAgent(standIn(structuredOutput)).invoke("propose", {
+      cwd: process.cwd(),
+      outputSchema,
+    });
+    expect(received(r.stderr).value).toBeNull();
+    expect(r.invocation).toMatchObject({ structuredOutput: "prompt" });
+  });
+
+  it("keeps the prompt contract for a schema the CLI's dialect cannot express", async () => {
+    const record = answerSchemaOf(z.object({ byPath: z.record(z.string(), z.number()) }))!;
+    const r = await createCliAgent(standIn(config("file", "openai-strict"))).invoke("propose", {
+      cwd: process.cwd(),
+      outputSchema: record,
+    });
+    expect(received(r.stderr).value).toBeNull();
+    expect(r.invocation).toMatchObject({ structuredOutput: "prompt" });
   });
 });

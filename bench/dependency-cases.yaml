@@ -1,0 +1,126 @@
+# External-dependency detection cases, scored with no Agent call.
+# Study: bench/experiments/dependency-detector.md
+#
+# Each case is one public repository at a pinned commit, with a person's list
+# of the external dependencies it really has: third-party services, cloud
+# products, databases and queues. `pnpm bench:dependencies` detects in the
+# case's checkout under bench/local/dependency-repos/<id> and scores the
+# identities it finds against `gold`.
+#
+# GOLD. Written before the detector reports anything for the repository. Use
+# the table's id where the table lists the dependency
+# (src/lib/code/dependencies/known-dependencies.ts); use any stable id where it
+# does not, so a dependency the table is missing counts as a miss. Name the
+# product (`aws-s3`); name the vendor alone (`aws`) only when no product can be
+# named. A product the table does not list names its generic `vendor` here,
+# since only gold can say so. `kind` is the table's kind for a listed id.
+#
+# GOLD PROVENANCE (2026-11-10). One Agent annotator per repository read only
+# its own checkout, with no sight of the detector or the table, and listed each
+# dependency with the files that prove runtime use, how the code reaches it,
+# and a confidence. It was not a person. The detector's author then checked the
+# cited lines, kept every entry of high or medium confidence, dropped every
+# entry of low confidence (10 of 56), and mapped names to ids; no entry was
+# added. Each `note` starts with how the code reaches the dependency:
+#   import    application code imports a client package made for it
+#   declared  a client package is in a manifest, never imported directly
+#   http      its API is called with a generic HTTP client
+#   config    named only in configuration, settings or infrastructure files
+# All of this was committed before the detector first ran on these checkouts.
+#
+# CRITERIA. Register them before the first scored run. A scored run refuses to
+# start while this is null.
+#
+#   criteria:
+#     precision: 0.00
+#     recall: 0.00
+#     registered: "YYYY-MM-DD"
+#
+# A case:
+#
+#   - id: short-name
+#     repository: https://github.com/owner/name
+#     sha: "0123456789abcdef0123456789abcdef01234567"   # full, quoted
+#     languages: [typescript]
+#     annotator: who wrote gold
+#     gold:
+#       - { id: stripe, kind: service }
+#       - { id: postgresql, kind: database, note: "via Prisma, no driver import" }
+
+version: 1
+# Registered before any case repository was cloned or scored. Precision is the
+# stricter of the two: nothing in the plan lets a reader hide a wrong entry, so
+# a list with wrong entries is worse than a short one. Recall is looser because
+# two kinds of dependency are out of reach by construction: an API called over
+# bare HTTP, and a resource named only in configuration.
+criteria:
+  precision: 0.9
+  recall: 0.7
+  registered: "2026-11-10"
+cases:
+  - id: documenso
+    repository: https://github.com/documenso/documenso
+    sha: "fdd0337bdd8f6afac64faf97113c65ed2dd0e2a2"
+    languages: [typescript]
+    annotator: Agent annotator, adjudicated by the detector's author
+    gold:
+      - { id: postgresql, kind: database, note: "declared: `pg` is declared; Prisma does the work" }
+      - { id: redis, kind: database, note: "import: ioredis, behind the BullMQ jobs provider" }
+      - { id: aws-s3, kind: cloud, note: "import: @aws-sdk/client-s3" }
+      - { id: aws-cloudfront, kind: cloud, vendor: aws, note: "import: @aws-sdk/cloudfront-signer, URL signing only" }
+      - { id: aws-ses, kind: cloud, note: "import: @aws-sdk/client-sesv2" }
+      - { id: azure-blob-storage, kind: cloud, note: "import: @azure/storage-blob" }
+      - { id: gcp-kms, kind: cloud, vendor: gcp, note: "declared: @google-cloud/kms, reached through @libpdf/core" }
+      - { id: gcp-secret-manager, kind: cloud, vendor: gcp, note: "declared: @google-cloud/secret-manager, reached through @libpdf/core" }
+      - { id: gcp-vertex-ai, kind: cloud, note: "import: @ai-sdk/google-vertex" }
+      - { id: stripe, kind: service, note: "import: stripe" }
+      - { id: resend, kind: service, note: "import: @documenso/nodemailer-resend; `resend` is declared" }
+      - { id: mailchannels, kind: service, note: "http: api.mailchannels.net" }
+      - { id: inngest, kind: queue, note: "import: inngest" }
+      - { id: posthog, kind: service, note: "import: posthog-node, posthog-js" }
+      - { id: cloudflare-turnstile, kind: cloud, vendor: cloudflare, note: "import: @marsidev/react-turnstile; the server check is plain fetch" }
+      - { id: plain, kind: service, note: "import: @team-plain/typescript-sdk" }
+      - { id: google-sign-in, kind: service, note: "http: accounts.google.com discovery URL, through a generic OAuth client" }
+      - { id: microsoft-entra-id, kind: service, note: "http: login.microsoftonline.com discovery URL, through a generic OAuth client" }
+      - { id: gotenberg, kind: service, note: "http: a conversion server the operator runs" }
+      - { id: browserless, kind: service, note: "config: a CDP URL handed to Playwright" }
+      - { id: github, kind: service, note: "http: api.github.com, in apps/openpage-api only" }
+
+  - id: saleor
+    repository: https://github.com/saleor/saleor
+    sha: "1d707dcf6127b098c187a181e5ee344017cdb064"
+    languages: [python]
+    annotator: Agent annotator, adjudicated by the detector's author
+    gold:
+      - { id: postgresql, kind: database, note: "declared: psycopg, through the Django ORM" }
+      - { id: redis, kind: database, note: "import: redis" }
+      - { id: aws-sqs, kind: queue, note: "import: boto3 and kombu's SQS transport" }
+      - { id: gcp-pubsub, kind: queue, note: "import: google.cloud.pubsub_v1" }
+      - { id: aws-s3, kind: cloud, note: "import: django-storages' S3Boto3Storage" }
+      - { id: gcp-storage, kind: cloud, note: "import: django-storages' GoogleCloudStorage" }
+      - { id: azure-blob-storage, kind: cloud, note: "import: django-storages' AzureStorage" }
+      - { id: stripe, kind: service, note: "import: stripe" }
+      - { id: avalara-avatax, kind: service, note: "http: rest.avatax.com" }
+      - { id: sentry, kind: service, note: "import: sentry_sdk" }
+      - { id: saleor-usage-telemetry, kind: service, note: "http: usage-telemetry.saleor.io, run by the project's own vendor" }
+      - { id: sendgrid, kind: service, note: "config: an smtp.sendgrid.net URL built in settings" }
+
+  - id: paperless-ngx
+    repository: https://github.com/paperless-ngx/paperless-ngx
+    sha: "936b1b3bfa3b83fd5c1762bdc8e8e2953c5bace2"
+    languages: [python, typescript]
+    annotator: Agent annotator, adjudicated by the detector's author
+    gold:
+      - { id: redis, kind: database, note: "import: redis; Celery broker, Channels layer and cache" }
+      - { id: valkey, kind: queue, note: "config: the image in every bundled compose file, reached through the Redis client" }
+      - { id: postgresql, kind: database, note: "declared: psycopg, through the Django ORM" }
+      - { id: mariadb, kind: database, note: "declared: mysqlclient, through Django's mysql backend; the docs support MariaDB, not MySQL" }
+      - { id: sqlite, kind: database, note: "import: sqlite3, and Django's sqlite backend" }
+      - { id: apache-tika, kind: service, note: "import: tika_client" }
+      - { id: gotenberg, kind: service, note: "import: gotenberg_client" }
+      - { id: azure-ai-document-intelligence, kind: cloud, vendor: azure, note: "import: azure.ai.documentintelligence" }
+      - { id: openai, kind: service, note: "import: llama-index's openai-like backend; `openai` is declared" }
+      - { id: ollama, kind: service, note: "import: llama-index's ollama backend" }
+      - { id: gmail, kind: service, note: "import: httpx_oauth's GoogleOAuth2, then IMAP against imap.gmail.com" }
+      - { id: microsoft-365, kind: service, note: "import: httpx_oauth's MicrosoftGraphOAuth2, then IMAP against outlook.office365.com" }
+      - { id: github, kind: service, note: "http: api.github.com release check" }

@@ -15,6 +15,7 @@ import {
   AGENTS,
   type AgentCatalogEntry,
   type AgentModelDiscovery,
+  type AgentStructuredOutputConfig,
 } from "./catalog";
 import {
   filterModelConfigForRuntime,
@@ -27,7 +28,10 @@ import { getProviderCredential } from "@/lib/credentials/store";
  * fields are the entry's own (`model` is narrowed to what the runtime accepts,
  * never widened); detection adds only what it probed.
  */
-export type AgentStatus = Pick<AgentCatalogEntry, "id" | "name" | "transport" | "model" | "effort" | "mcp"> & {
+export type AgentStatus = Pick<
+  AgentCatalogEntry,
+  "id" | "name" | "transport" | "model" | "effort" | "mcp" | "structuredOutput"
+> & {
   binary: string | null;
   available: boolean;
   path: string | null;
@@ -105,17 +109,29 @@ async function findOnPath(binary: string): Promise<string | null> {
 }
 
 /**
+ * Whether spawning `binaryPath` must go through cmd.exe, which concatenates
+ * argv verbatim: Node refuses to spawn .cmd/.bat without a shell
+ * (CVE-2024-27980), and npm's Windows shims are exactly those. A caller that
+ * would pass a value cmd.exe can mangle (an inline JSON schema, ADR-0070)
+ * asks this first.
+ */
+export function spawnNeedsShell(binaryPath: string): boolean {
+  return isWindows() && /\.(cmd|bat)$/i.test(binaryPath);
+}
+
+/**
  * Node refuses to spawn .cmd/.bat without a shell (CVE-2024-27980). These
  * are npm's shims, so they're unavoidable on Windows. Routing them through
  * cmd.exe is safe here because every argv element we ever pass is a fixed
- * string from the catalog ("--version", "exec", "-", "-p") — prompts travel
- * over stdin, never through the shell.
+ * string from the catalog ("--version", "exec", "-", "-p") or a value
+ * invoke.ts validated for this path — prompts travel over stdin, never
+ * through the shell.
  */
 export function spawnSpecFor(
   binaryPath: string,
   args: readonly string[],
 ): { file: string; args: string[]; shell: boolean } {
-  const needsShell = isWindows() && /\.(cmd|bat)$/i.test(binaryPath);
+  const needsShell = spawnNeedsShell(binaryPath);
   return {
     // With shell:true Node concatenates file+args verbatim; quote the path
     // so directories with spaces survive cmd.exe parsing.
@@ -229,10 +245,13 @@ export function detect(): Promise<AgentStatus[]> {
     const path = await findOnPath(agent.binary!);
     const available = path !== null;
     // Independent probes of the same binary; overlap them.
-    const [version, runtimeCatalog] = await Promise.all([
+    const [version, runtimeCatalog, structuredOutput] = await Promise.all([
       available ? probeVersion(path!, agent.versionArgs!) : null,
       available && agent.modelDiscovery
         ? probeModelCatalog(path!, agent.modelDiscovery)
+        : null,
+      available && agent.structuredOutput
+        ? probeStructuredOutput(path!, agent.structuredOutput)
         : null,
     ]);
     const compatibility = filterModelConfigForRuntime(agent, runtimeCatalog);
@@ -252,7 +271,33 @@ export function detect(): Promise<AgentStatus[]> {
       },
       effort: agent.effort,
       ...(agent.mcp ? { mcp: agent.mcp } : {}),
+      ...(structuredOutput ? { structuredOutput } : {}),
     };
     }),
   );
+}
+
+/**
+ * The catalog's structured-output config when this installed CLI has the
+ * flag, else null (ADR-0070). A failed or timed-out probe reads as "no flag":
+ * the CLI keeps the prompt contract, which every JSON pass still states, so a
+ * wrong "no" costs only the native check, never a run.
+ */
+async function probeStructuredOutput(
+  binaryPath: string,
+  config: AgentStructuredOutputConfig,
+): Promise<AgentStructuredOutputConfig | null> {
+  const help = await probeText(binaryPath, config.probe.args);
+  return helpMentionsFlag(help, config.probe.marker) ? config : null;
+}
+
+/**
+ * Whether help output lists `marker` as a flag of its own: followed by a space,
+ * `=`, `,` or the line's end, so `--json-schema-file` would not count as
+ * `--json-schema`.
+ */
+export function helpMentionsFlag(help: string | null, marker: string): boolean {
+  if (!help) return false;
+  const escaped = marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|\\s)${escaped}(?=[\\s=,]|$)`, "m").test(help);
 }

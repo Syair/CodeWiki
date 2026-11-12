@@ -165,6 +165,15 @@ export type AgentInvokeOptions = {
   /** Cost-attribution labels for metering sinks (COD-106). */
   attribution?: AgentAttribution;
   /**
+   * The JSON Schema (draft-07) the answer must match, from the caller's own
+   * Zod schema (`answerSchemaOf`, ADR-0070). An adapter that can hold the
+   * model to it natively does so (a CLI with a probed structured-output flag)
+   * and reports `invocation.structuredOutput`. Any other adapter ignores it:
+   * the prompt still states the output contract, and the caller still
+   * validates the answer, so the schema only ever saves a retry.
+   */
+  outputSchema?: Readonly<Record<string, unknown>>;
+  /**
    * Receives the invocation's orchestration as it happens (COD-209): each
    * provider round, retry and tool call. Only adapters that run their own loop
    * emit anything; a CLI cannot see its agent's rounds, and emits nothing
@@ -320,6 +329,13 @@ export type AgentInvocationTelemetry = {
    * still read from their text.
    */
   transientCause?: AgentTransientCause;
+  /**
+   * For an invocation given an `outputSchema` (ADR-0070): `native` when the
+   * CLI enforced it, so stdout is the answer's JSON alone; `prompt` when the
+   * adapter could not pass it on and the prompt contract alone applied.
+   * Absent when no schema was given, and for adapters that never enforce one.
+   */
+  structuredOutput?: "native" | "prompt";
   /** Size evidence only, in characters — never the content itself. */
   requestChars?: number;
   responseChars?: number;

@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
+import { join, parse } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENTS } from "./catalog";
 import {
@@ -71,6 +72,7 @@ function statusFromCatalog(id: "claude" | "codex"): AgentStatus {
     ...(entry.model ? { model: entry.model } : {}),
     ...(entry.effort ? { effort: entry.effort } : {}),
     ...(entry.mcp ? { mcp: entry.mcp } : {}),
+    ...(entry.structuredOutput ? { structuredOutput: entry.structuredOutput } : {}),
   };
 }
 
@@ -138,6 +140,76 @@ describe("invokeAgent argv", () => {
     ).toThrow('Unknown model "gpt-4o" for agent "claude"');
 
     expect(spawnMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("invokeAgent structured output (ADR-0070)", () => {
+  const schema = JSON.stringify({ type: "object", properties: { a: { type: "string" } } });
+  // Native absolute paths: `isAbsolute` follows the real OS, not the stubbed
+  // `process.platform` the shell cases below set.
+  const root = parse(process.cwd()).root;
+  const schemaFile = join(root, "tmp", "answer-schema.json");
+  const originalPlatform = process.platform;
+
+  afterEach(() => {
+    Object.defineProperty(process, "platform", { value: originalPlatform });
+  });
+
+  function spawnedArgs(status: AgentStatus, options: InvokeOptions): string[] | undefined {
+    spawnMock.mockReturnValue(new FakeInvokedChild() as unknown as ChildProcess);
+    invokeAgent(status, "prompt", options);
+    return spawnMock.mock.calls[0]?.[1] as string[] | undefined;
+  }
+
+  it("splices claude's inline schema beside its other flags", () => {
+    const args = spawnedArgs(statusFromCatalog("claude"), {
+      cwd: process.cwd(),
+      model: "sonnet",
+      structuredOutput: schema,
+    });
+    expect(args).toEqual(["--json-schema", schema, "--model", "sonnet", "-p"]);
+  });
+
+  it("splices codex's schema file between `exec` and the stdin positional", () => {
+    const args = spawnedArgs(statusFromCatalog("codex"), {
+      cwd: process.cwd(),
+      model: "gpt-5.6",
+      structuredOutput: schemaFile,
+    });
+    expect(args).toEqual(["exec", "--output-schema", schemaFile, "--model", "gpt-5.6", "-"]);
+  });
+
+  it.each([
+    ["an agent without the flag", { ...statusFromCatalog("claude"), structuredOutput: undefined }, schema, "has no structured-output flag"],
+    ["a value that is not a JSON object", statusFromCatalog("claude"), "[1,2]", "must be a JSON object"],
+    ["a relative schema path", statusFromCatalog("codex"), "answer-schema.json", "must be absolute"],
+  ])("refuses %s before spawning", (_label, status, value, message) => {
+    expect(() => invokeAgent(status, "prompt", { cwd: process.cwd(), structuredOutput: value })).toThrow(message);
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it("never passes an inline schema through cmd.exe", () => {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    const status = { ...statusFromCatalog("claude"), path: "C:\\npm\\claude.cmd" };
+    expect(() => invokeAgent(status, "prompt", { cwd: process.cwd(), structuredOutput: schema })).toThrow(
+      "cannot pass through a shell",
+    );
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it("passes a schema path through cmd.exe only when cmd.exe leaves it whole", () => {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    const status = { ...statusFromCatalog("codex"), path: "C:\\npm\\codex.cmd" };
+    const spaced = join(root, "Ada Lovelace", "answer-schema.json");
+    expect(() => invokeAgent(status, "prompt", { cwd: process.cwd(), structuredOutput: spaced })).toThrow(
+      "cannot pass through a shell",
+    );
+    expect(spawnedArgs(status, { cwd: process.cwd(), structuredOutput: schemaFile })).toEqual([
+      "exec",
+      "--output-schema",
+      schemaFile,
+      "-",
+    ]);
   });
 });
 
