@@ -11,5 +11,6 @@ export const STATIC_WIKI_ROUTE_SLUGS = [
   "graph",
   "models",
   "plan",
+  "workspace",
 ] as const;
 

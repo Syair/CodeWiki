@@ -192,6 +192,16 @@ baseline's.
   by question kind (each case's `kind` in the study manifest) and, with `--compare`, a routed run against always-fallback,
   checking the declared quality floor. See `bench/experiments/cod-208-routing.md`.
 
+### External-dependency detection
+
+`pnpm bench:dependencies` scores `bench/dependency-cases.yaml` with no Agent
+call: each case is a public repository at a pinned commit, with a person's list
+of the services, cloud products, databases and queues it depends on. The
+script detects from manifests and imports and reports precision and recall,
+pooled and by kind. It refuses to score until the cases file registers its pass
+criteria. `--repo PATH` detects in one checkout without gold or a score. See
+`bench/experiments/dependency-detector.md`.
+
 ### Impact replay (COD-210)
 
 `pnpm bench:impact` replays `bench/impact-cases.yaml` with no Agent call. For

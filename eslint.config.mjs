@@ -48,6 +48,9 @@ const LAYERS = [
       "src/lib/wiki/freshness",
     ],
   },
+  // Reads several members' wikis side by side (ADR-0071); nothing below it
+  // knows a second WikiTarget exists.
+  { dirs: ["src/lib/wiki/workspace"] },
   { dirs: ["src/lib/evidence"] },
   { dirs: ["src/lib/wiki/generation"] },
   { dirs: ["src/lib/wiki/refresh", "src/lib/wiki/categories"] },
@@ -121,6 +124,10 @@ const eslintConfig = defineConfig([
     // Claude Code keeps complete nested git worktrees here. Linting them
     // repeats the repository several times and reports stale branch failures.
     ".claude/**",
+    // Local benchmark output, never committed. It also holds the checkouts of
+    // other repositories that `pnpm bench:dependencies` scores, which are not
+    // this repository's code to lint.
+    "bench/local/**",
   ]),
   {
     // A remote font turns `next build` into a network-dependent step, and

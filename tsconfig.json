@@ -38,6 +38,7 @@
     ".next",
     ".claude",
     "test-results",
-    "playwright-report"
+    "playwright-report",
+    "bench/local"
   ]
 }
