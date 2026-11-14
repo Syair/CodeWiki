@@ -6,6 +6,8 @@
 > - **The cost figures below are cache-warm.** Repeated trials and concurrent arms read most of each pack from the provider's cache, so they understate what a question costs the first time it is asked.
 > - **On held-out questions, routing held its floor but showed no lift.**
 
+> **Re-measured by COD-215 (2026-11-14, `cod-215-routing-held-out.md`): routing is off by default.** On 43 held-out questions the policy routes, routed turns scored 38% against 47%, below the floor. Priced cold, they cost the same as the fallback.
+
 **Verdict:**
 
 - **Route code-location questions** ("where is…", "which function…") to `deepseek-v4-flash` with thinking off and a hybrid 8k-token EvidencePack. Every other question, and every routed answer that fails Ask's grounding checks, stays on the frozen configuration (`deepseek-v4-flash`/high). This is ADR-0069, on by default in the app.

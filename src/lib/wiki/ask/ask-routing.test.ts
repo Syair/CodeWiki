@@ -205,8 +205,8 @@ describe("askQualityGate", () => {
 });
 
 describe("askRoutingEnabled", () => {
-  it("is on unless CODEWIKI_ASK_ROUTING=off", () => {
-    expect(askRoutingEnabled({})).toBe(true);
+  it("is off unless CODEWIKI_ASK_ROUTING=on", () => {
+    expect(askRoutingEnabled({})).toBe(false);
     expect(askRoutingEnabled({ CODEWIKI_ASK_ROUTING: "on" })).toBe(true);
     expect(askRoutingEnabled({ CODEWIKI_ASK_ROUTING: "off" })).toBe(false);
   });

@@ -47,7 +47,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("POST /api/ask routing (COD-208, ADR-0069)", () => {
-  it("routes by default, and the response names the configuration that answered", async () => {
+  it("routes with CODEWIKI_ASK_ROUTING=on, and the response names the configuration that answered", async () => {
+    vi.stubEnv("CODEWIKI_ASK_ROUTING", "on");
     mocks.runAskTurn.mockResolvedValue({
       ...answered,
       configuration: { agentId: "deepseek", model: "deepseek-v4-flash", effort: "none" },
@@ -69,8 +70,7 @@ describe("POST /api/ask routing (COD-208, ADR-0069)", () => {
     expect((await response.json()).agent).toMatchObject({ model: "deepseek-v4-flash", effort: null });
   });
 
-  it("turns routing off with CODEWIKI_ASK_ROUTING=off", async () => {
-    vi.stubEnv("CODEWIKI_ASK_ROUTING", "off");
+  it("does not route by default", async () => {
     mocks.runAskTurn.mockResolvedValue(answered);
     await POST(post({ question: "Where is the forest validated?" }));
     expect(routingOf().enabled).toBe(false);

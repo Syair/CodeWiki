@@ -186,6 +186,12 @@ baseline's.
   `pnpm bench:analyze-routing` compares arms
   by question kind (each case's `kind` in the study manifest) and, with `--compare`, a routed run against always-fallback,
   checking the declared quality floor. See `bench/experiments/cod-208-routing.md`.
+  With `--manifest`, `--compare` also prints COD-215's keep gates, priced cold
+  from both runs' traces. COD-215 failed the floor on 43 held-out questions, so
+  the app no longer routes by default (`CODEWIKI_ASK_ROUTING=on` turns it on).
+  `pnpm bench:screen-routing <manifest>` runs the policy on a question set with
+  no Agent call, to pick routed questions before any trial. See
+  `bench/experiments/cod-215-routing-held-out.md`.
 
 ### Impact replay (COD-210)
 

@@ -120,13 +120,14 @@ export const DEFAULT_ASK_ROUTING_POLICY: Readonly<AskRoutingPolicy> = Object.fre
 });
 
 /**
- * Routing is on unless `CODEWIKI_ASK_ROUTING=off` (or any off spelling,
- * `readEnvFlag`), which reproduces the
- * pre-routing Ask exactly. It applies only when the caller asked for the
+ * Routing is off unless `CODEWIKI_ASK_ROUTING=on` (or any on spelling,
+ * `readEnvFlag`). On held-out questions it fell below the quality floor and
+ * cost the same as the frozen configuration priced cold (COD-215), so it is
+ * kept only for further study. It applies only when the caller asked for the
  * frozen configuration in the first place.
  */
 export function askRoutingEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return readEnvFlag("CODEWIKI_ASK_ROUTING", env.CODEWIKI_ASK_ROUTING, true);
+  return readEnvFlag("CODEWIKI_ASK_ROUTING", env.CODEWIKI_ASK_ROUTING, false);
 }
 
 export type AskRoutingInput = {
