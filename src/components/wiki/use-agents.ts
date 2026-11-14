@@ -123,7 +123,16 @@ export type AgentSettings = {
   loadError: string | null;
 };
 
-export function useAgentSettings(enabled = true): AgentSettings {
+/**
+ * `rescan` asks the server to re-probe on mount instead of reading its
+ * process-lifetime memo, for the surface whose job is to show what the
+ * installed CLIs offer right now (Model setup): a CLI upgraded while the
+ * server runs is otherwise invisible until a restart.
+ */
+export function useAgentSettings(
+  enabled = true,
+  { rescan = false }: { rescan?: boolean } = {},
+): AgentSettings {
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const rawPreferences = useSyncExternalStore(
@@ -209,7 +218,7 @@ export function useAgentSettings(enabled = true): AgentSettings {
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    void readAgents().then((result) => {
+    void readAgents({ rescan }).then((result) => {
       if (cancelled) return;
       setAgents(result.ok ? result.data.agents : []);
       setLoadError(result.ok ? null : describeFailure(result, DETECTION));
@@ -217,7 +226,7 @@ export function useAgentSettings(enabled = true): AgentSettings {
     return () => {
       cancelled = true;
     };
-  }, [enabled]);
+  }, [enabled, rescan]);
 
   return {
     agents,

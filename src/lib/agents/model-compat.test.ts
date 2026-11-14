@@ -8,6 +8,7 @@ const codex = AGENTS.find((agent) => agent.id === "codex")!;
 function codexCatalog(
   models: Array<{
     slug: string;
+    display_name?: string;
     visibility?: "list" | "hide";
     efforts?: string[];
   }>,
@@ -15,6 +16,7 @@ function codexCatalog(
   return JSON.stringify({
     models: models.map((model) => ({
       slug: model.slug,
+      ...(model.display_name ? { display_name: model.display_name } : {}),
       visibility: model.visibility ?? "list",
       supported_reasoning_levels: (model.efforts ?? []).map((effort) => ({
         effort,
@@ -60,6 +62,43 @@ describe("filterModelConfigForRuntime", () => {
     );
 
     expect(result.model?.options[0].efforts).toEqual(["low", "medium"]);
+  });
+
+  it("offers a model the runtime adds that the catalog has never heard of", () => {
+    const result = filterModelConfigForRuntime(
+      codex,
+      codexCatalog([
+        { slug: "gpt-7-nova", display_name: "GPT-7 Nova", efforts: ["low", "ultra"] },
+        { slug: "gpt-5.6-sol", efforts: ["high", "ultra"] },
+      ]),
+    );
+
+    expect(result.model?.options).toEqual([
+      { id: "gpt-7-nova", label: "GPT-7 Nova", efforts: ["low", "ultra"] },
+      { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", efforts: ["high", "ultra"] },
+    ]);
+  });
+
+  it("drops runtime efforts that have no argv in the catalog", () => {
+    const result = filterModelConfigForRuntime(
+      codex,
+      codexCatalog([{ slug: "gpt-7-nova", efforts: ["medium", "hyper"] }]),
+    );
+
+    expect(result.model?.options[0].efforts).toEqual(["medium"]);
+  });
+
+  it("never admits a runtime slug that could carry shell syntax into argv", () => {
+    const result = filterModelConfigForRuntime(
+      codex,
+      codexCatalog([
+        { slug: "gpt&calc", efforts: ["low"] },
+        { slug: "-rf", efforts: ["low"] },
+        { slug: "gpt-ok", efforts: ["low"] },
+      ]),
+    );
+
+    expect(result.model?.options.map((option) => option.id)).toEqual(["gpt-ok"]);
   });
 
   it("falls back to CLI defaults when an older runtime cannot list models", () => {
