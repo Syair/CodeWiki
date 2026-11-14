@@ -1,0 +1,43 @@
+cases:
+  - id: qa-expand-generation-cap-r2a
+    ambiguous: false
+    required: [{ id: 01KWBCV8R9T8SS16NFYF07AHYN, slug: bottom-up-expansion-the-shared-expand-path }]
+    acceptable:
+      - { id: 01KVVYBRAN5G7VRZAWZ8GA52H4, slug: page-generation-growth-indexing }
+      - { id: 01M06QZPTZ4Z76YF8ABYC52NNP, slug: wiki-expansion }
+    reason: "Annotators agreed on the answer and the required Page but split on page-generation-growth-indexing (A acceptable, B excluded). The answer is chargeGenerationBudget in src/lib/wiki/expand-budget.ts, called as step 4 of expandConcept in src/lib/wiki/expand-service.ts under the cross-process expand lock. bottom-up-expansion-the-shared-expand-path cites the symbol and states the sliding-window cap, its default of 10 generations per 10 minutes and the CODEWIKI_EXPAND_CAP / CODEWIKI_EXPAND_WINDOW_MS overrides, so it is required. page-generation-growth-indexing is the question writer's Page and cites chargeGenerationBudget by name as the cross-process generation cap in its Growth paragraph and sequence diagram, so citing it gives a correct answer; settled for A as acceptable rather than required because it does not describe the window. wiki-expansion is the area Page that references expand-budget.ts and names budget limits, so both annotators kept it acceptable."
+  - id: qa-tooltip-default-delay-r2a
+    ambiguous: false
+    required: [{ id: 01KYHDC0CTHN6GQHQRZXWA086Q, slug: tooltip-component-family }]
+    acceptable: [{ id: 01KVVYYSC41TEX86QZZ2GVZ17Z, slug: tailwind-v4-styling-pipeline-css-transform }]
+    reason: "Annotators fully agreed. TooltipProvider in src/components/ui/tooltip.tsx destructures delay = 0 and forwards it to base-ui's TooltipPrimitive.Provider. tooltip-component-family states that TooltipProvider defaults delay to 0 ms and contrasts it with the 300 ms per-usage override, so it is required. tailwind-v4-styling-pipeline-css-transform is its parent area and references tooltip.tsx, so it is acceptable. plan-shell-views shows only the 300 ms call site and would mislead about the default, so it is excluded."
+  - id: qa-mcp-target-env-resolution-r2a
+    ambiguous: false
+    required: [{ id: 01KWBD2EFZC94VR7PJ69E4ESYG, slug: wikitarget-cwd-wikidir }]
+    acceptable:
+      - { id: 01KWBCYTBC6TSZMDKT09NVWG6F, slug: mcp-live-endpoint-src-lib-mcp }
+      - { id: 01M0K7ZDFV096FVD6FHJY4QCWK, slug: mcp-read-tools }
+      - { id: 01M0K71N5H1K8J8XTGBPF077M8, slug: mcp-write-tools }
+    reason: "Annotators agreed on the answer, the required Page and mcp-live-endpoint-src-lib-mcp, but split on mcp-read-tools and mcp-write-tools (A acceptable, B excluded). The answer is resolveAgentWikiTarget in src/lib/wiki/target.ts, re-exported and called by every op in src/lib/mcp/operations.ts. wikitarget-cwd-wikidir documents it directly, including the absolute CODEWIKI_TARGET / CODEWIKI_WIKI_DIR pair, so it is required. mcp-live-endpoint-src-lib-mcp cites it as how each operations.ts op resolves its target. Settled for A: mcp-read-tools and mcp-write-tools each carry a paragraph that accurately describes the cwd ?? CODEWIKI_TARGET ?? process.cwd() fallback, the paired CODEWIKI_WIKI_DIR rule and the wiki-dir existence check, with a Citation of resolveAgentWikiTarget, so they genuinely document the same code and are acceptable. routing-map-mcp-read-surface and find-related-retrieval mention it only for one tool and are excluded."
+  - id: qa-base-ui-checkbox-wrapper-r2b
+    ambiguous: false
+    required: [{ id: 01KY8RP3W8NR9ZJVMEHZQPVJ7K, slug: checkbox-component }]
+    acceptable: [{ id: 01KVVYYSC41TEX86QZZ2GVZ17Z, slug: tailwind-v4-styling-pipeline-css-transform }]
+    reason: "Annotators fully agreed. src/components/ui/checkbox.tsx (Checkbox) is the only importer of @base-ui/react/checkbox and wraps its Root and Indicator with Tailwind classes for checked, disabled and aria-invalid states. checkbox-component documents exactly this file as a thin styling wrapper, so it is required. tailwind-v4-styling-pipeline-css-transform is its parent area and references checkbox.tsx, so it is acceptable. mdx-ui-component-library, input-wrapper and dropdown Pages mention checkboxes only in passing and are excluded."
+  - id: qa-crosslink-scan-all-pages-r2b
+    ambiguous: false
+    required: [{ id: 01KWBD0M78DAZ7PTKXF46MTHV4, slug: link-graph-vs-navigation-forest }]
+    acceptable: [{ id: 01KX7PFNH95EF42Y5ZBTCSN8FF, slug: the-knowledge-graph-view }]
+    reason: "Annotators agreed on the answer, the required Page and the-knowledge-graph-view, but split on related-pages-reader-adapter (A acceptable, B excluded). The answer is scanCrossLinks in src/lib/wiki/page-graph.ts, which keys an in-memory crossLinkScanCache by a snapshot of pages and routing map; its doc comment names the graph view, the related rail's linked signal and the drift dashboard's graph health as consumers, which reach it via crossLinkEdges and checkPageGraph. link-graph-vs-navigation-forest cites scanCrossLinks as the one scan, names all three consumers and describes the snapshot-keyed reuse, so it is required. the-knowledge-graph-view cites scanCrossLinks as its edge source, so it is acceptable (the graph route still exists at 0d5ad65). Settled for B: related-pages-reader-adapter cites only crossLinkEdges and calls it the one scan, so a reader citing it would name the projection wrapper rather than the scanning function; it is excluded. the-immutable-page-id and graph-route-entry mention the scan only in passing and are excluded."
+  - id: qa-review-group-dot-colors-r2b
+    ambiguous: false
+    required: [{ id: 01KYHDQD38HCSYJZ6RQSWFJ75Z, slug: reviewtree-component }]
+    acceptable: [{ id: 01KVVYE87WH82JZ5H6F9FZ3025, slug: plan-and-review-screens }]
+    reason: "Annotators fully agreed. GROUP_DOT is a Record<PageType, string> at the top of src/components/wiki/plan/ReviewTree.tsx giving bg-indigo-500, bg-emerald-500, bg-slate-500 and bg-amber-500 for flow, overview, module and glossary, used for each group header's dot. reviewtree-component references GROUP_DOT and lists the colors, so it is required. plan-and-review-screens is the parent area that references ReviewTree.tsx, so it is acceptable. reviewview treats ReviewTree only as its left pane and is excluded."
+  - id: qa-direct-author-guide-builder-r2b
+    ambiguous: false
+    required: [{ id: 01KX7PCYY8QTWB5N5RB4PSKZYM, slug: the-shared-authoring-contract }]
+    acceptable:
+      - { id: 01M0K7ZDFV096FVD6FHJY4QCWK, slug: mcp-read-tools }
+      - { id: 01KX0CSNGJXK8F14YMVJGJ1WHW, slug: mcp-server-request-handling }
+    reason: "Annotators agreed on the answer, the required Page and mcp-read-tools, but split on mcp-server-request-handling (B acceptable, A excluded). The answer is buildAuthoringGuide in src/lib/wiki/authoring-guide.ts, returned by the get_authoring_guide tool and the codewiki://authoring-guide resource. the-shared-authoring-contract cites it, explains how it composes the shared sections and how Direct authors reach it, so it is required. mcp-read-tools has a get_authoring_guide section saying its handler calls buildAuthoringGuide, with a Citation, so it is acceptable. Settled for B: mcp-server-request-handling's registration table maps both the get_authoring_guide tool and the authoring-guide resource to buildAuthoringGuide, which is an accurate direct answer to this question, so when torn it is acceptable. mcp-live-endpoint-src-lib-mcp, page-prompt-template and passive-semantic-frames list it in passing or cover other exports and are excluded."

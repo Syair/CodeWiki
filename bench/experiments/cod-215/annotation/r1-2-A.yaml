@@ -1,0 +1,49 @@
+cases:
+  - id: qa-theme-cross-tab-sync-location
+    answer: "src/components/theme-toggle.tsx: subscribeTheme (adds the window 'storage' listener plus the same-tab 'codewiki-theme-change' event; consumed by ThemeToggle via useSyncExternalStore)"
+    ambiguous: false
+    required: [{ id: 01KXKNZGSAZ43B4X2FCNKG170G, slug: theme-toggle-and-no-flash-boot }]
+    acceptable: [{ id: 01KVX7VWB4F86C0BWZD2EKVRKK, slug: app-shell-and-project-switcher }]
+    reason: "subscribeTheme in theme-toggle.tsx registers the 'storage' listener (other tabs) and the custom codewiki-theme-change event (same tab). The only other 'storage' listener at 0d5ad65 is in src/lib/agents/preferences.ts, which is for Agent/model preferences, not the theme, so the question has one answer. theme-toggle-and-no-flash-boot cites subscribeTheme and explains why storage covers other tabs only, so it is required. app-shell-and-project-switcher documents and cites ThemeToggle and its localStorage persistence but not the storage subscription, so it is acceptable. wiki-header-actions, catch-up-project-registry and project-apis (the Page's parent) only mention or reference the file and are not acceptable."
+  - id: qa-existing-pages-prompt-block-location
+    answer: "src/lib/wiki/prompts.ts: existingPagesSection (capped by MAX_EXISTING_PAGES, called from buildPagePrompt)"
+    ambiguous: false
+    required: [{ id: 01KY3W41KH92AEXSG11KV8DYRK, slug: page-prompt-template }]
+    acceptable: [{ id: 01KWBCFNGSTZC2VHQZ77Z1T5WE, slug: per-page-generation-lifecycle }]
+    reason: "existingPagesSection in prompts.ts renders the '## Existing wiki pages — cross-link, don't duplicate' block that buildPagePrompt includes, listing at most MAX_EXISTING_PAGES (100) titles. Similar 'Existing pages' blocks in outline-prompts.ts, merge-run.ts and scout-run.ts belong to the outline, merge and scout prompts, not to page generation. page-prompt-template is the only Page that cites existingPagesSection and MAX_EXISTING_PAGES and walks through the block, so it is required. per-page-generation-lifecycle covers the caller side: generatePage loads the routing map once so the existing pages can feed the prompt's cross-link context. That makes it acceptable but not needed. page-generation-growth-indexing and the-shared-authoring-contract cite buildPagePrompt but not this block, so they are not acceptable."
+  - id: qa-static-wiki-route-names-location
+    answer: "src/lib/wiki/static-routes.ts: STATIC_WIKI_ROUTE_SLUGS (turned into RESERVED_SLUGS in src/lib/wiki/read.ts)"
+    ambiguous: false
+    required: [{ id: 01M0JCSSK6GXWFN06J1NKCJ1TC, slug: reserved-wiki-route-slugs }]
+    acceptable: []
+    reason: "STATIC_WIKI_ROUTE_SLUGS in static-routes.ts is the readonly tuple of first-level /wiki route names (ask, consolidate, coverage, drift, graph, models, plan). read.ts derives RESERVED_SLUGS from it, but the list itself lives in static-routes.ts. reserved-wiki-route-slugs cites both symbols, tables the reserved names, and explains the read-time and write-time guards, so it is required. page-refresh-2 only lists static-routes.ts in its references, and slugify, in-place-page-regeneration and page-graph-cross-link-repair mention 'reserved' only in passing, so none is acceptable."
+  - id: qa-outline-phase-transition-table-location
+    answer: "src/lib/wiki/outline-phase.ts: ALLOWED (the Record<OutlinePhase, OutlinePhase[]> transition table, read by canTransition)"
+    ambiguous: false
+    required: [{ id: 01KWBCK9ZFHGV2359MFCC73SAS, slug: outline-pipeline-plan-phase }]
+    acceptable: [{ id: 01KVVYE87WH82JZ5H6F9FZ3025, slug: plan-and-review-screens }, { id: 01KYHDJSW86YJ7CR1AC3771EY7, slug: plan-shell-views }, { id: 01KYHBEB75RR2HTGQJY7GY23RB, slug: planning-lifecycle-operations }, { id: 01KXGRDZGE2831C4M2ZA7GYSK4, slug: coverage-driven-planning-batch }]
+    reason: "ALLOWED in outline-phase.ts holds the legal moves (for example review to batching, error to surveying), and canTransition reads it. No Page is dedicated to outline-phase.ts. outline-pipeline-plan-phase cites OutlinePhase and ALLOWED as 'the legal transition table' in its Phase state section, which makes it the best required Page. plan-and-review-screens and plan-shell-views each name ALLOWED or canTransition and the transition table in outline-phase.ts. planning-lifecycle-operations cites ALLOWED as the guard on approve, and coverage-driven-planning-batch cites ALLOWED and its phase path. Each of those four names the right module, so they are acceptable but not required. coverage-dashboard-2, planning-throughput-state and wikilayout only reference the file or a different transition and are not acceptable."
+  - id: qa-jest-dom-matchers-setup-location
+    answer: "src/test/setup-dom.ts: the side-effect import of '@testing-library/jest-dom/vitest' (loaded as setupFiles for the jsdom project in vitest.config.ts)"
+    ambiguous: false
+    required: [{ id: 01KYY8X1YW914K1N2WHTFQ2D5M, slug: dom-matcher-registration }]
+    acceptable: [{ id: 01KYY8D7Q5C8G1TY2QYD8MW8DS, slug: jsdom-scrollintoview-shim }]
+    reason: "src/test/setup-dom.ts imports @testing-library/jest-dom/vitest, which registers toHaveAttribute, toHaveFocus and the other matchers on Vitest's expect. vitest.config.ts loads that file only for the *.test.tsx jsdom project. dom-matcher-registration is the only Page that mentions jest-dom and it explains this exact import and the project boundary, so it is required. jsdom-scrollintoview-shim is its child Page and names setup-dom.ts as the shared DOM setup module, but it covers the scrollIntoView stub, not the matchers, so it is only acceptable. The parent build-packaging-and-test-infrastructure does not mention the setup file and is not acceptable."
+  - id: qa-retry-single-failed-batch-page-location
+    answer: "src/app/api/outline/retry/route.ts: POST (dispatches to retryOutlinePage in src/lib/wiki/planning-lifecycle.ts, re-exported by planning-ops.ts)"
+    ambiguous: false
+    required: [{ id: 01KY8RQR2F77RVVKAF153RSPEV, slug: outline-retry-route }]
+    acceptable: [{ id: 01KYHBEB75RR2HTGQJY7GY23RB, slug: planning-lifecycle-operations }, { id: 01KWBCK9ZFHGV2359MFCC73SAS, slug: outline-pipeline-plan-phase }]
+    reason: "POST /api/outline/retry (src/app/api/outline/retry/route.ts) validates { agentId, model?, effort?, pageId } and calls retryOutlinePage. The plan UI reaches it through use-planning-session.ts. outline-retry-route documents this exact route as the handler behind the Summary view's retry action, so it is required. planning-lifecycle-operations documents retryOutlinePage, which the route dispatches to, so it is acceptable. outline-pipeline-plan-phase is the retry Page's parent and describes the shared /api/outline/* op seam, so it is acceptable as the natural parent. plan-and-review-screens, batchprogressview-2 and project-apis mention the retry button or the route name only in passing and are not acceptable."
+  - id: qa-registry-set-current-project-location
+    answer: "src/lib/projects/registry.ts: setCurrentProject (sets reg.currentPath = target.path inside mutateRegistry; called by POST in src/app/api/projects/current/route.ts)"
+    ambiguous: false
+    required: [{ id: 01KXKNXBJ6VT1H3TEFB8QDYNHS, slug: project-selection }]
+    acceptable: [{ id: 01KXKNXXSR0B2AQ5E1JKSD7QA4, slug: projects-api-route-handlers }, { id: 01KVX7VWB4F86C0BWZD2EKVRKK, slug: app-shell-and-project-switcher }]
+    reason: "setCurrentProject in registry.ts is the only function that writes currentPath on a switch. It stores the registered entry's own path through mutateRegistry, and the switcher's POST /api/projects/current route calls it. project-selection walks the switch flow and states that setCurrentProject writes reg.currentPath, so it is required. projects-api-route-handlers documents the POST /api/projects/current handler calling setCurrentProject, so it is acceptable. app-shell-and-project-switcher shows setCurrentProject in its switch sequence diagram, so it is also acceptable. catch-up-project-registry describes the registry but never names setCurrentProject or currentPath, so it is not acceptable."
+  - id: qa-mermaid-fit-scale-location
+    answer: "src/components/mdx/Mermaid.tsx: fitDiagramToViewport"
+    ambiguous: false
+    required: [{ id: 01KXMX8ZQB3W2RFXW6YRR5Q1EF, slug: mermaid-component }]
+    acceptable: [{ id: 01KVVYB5YCRAYNZ3NWGD795F5R, slug: mdx-ui-component-library }]
+    reason: "fitDiagramToViewport in Mermaid.tsx computes scale = clamp(min(1, width/diagram.width, maxHeight/diagram.height)) plus centering offsets and height. mermaid-component has a dedicated section on fitDiagramToViewport and cites it, so it is required. mdx-ui-component-library is the area parent and mentions the Mermaid component, but not the fit math, so it is only acceptable. page-renderability only lists Mermaid.tsx in its references and is not acceptable."

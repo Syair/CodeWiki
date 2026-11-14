@@ -1,0 +1,117 @@
+anchor: 0d5ad65
+cases:
+- id: qa-at-a-glance-summary-block-r2a
+  question: Which MDX component renders the Purpose/Inputs/Outputs/Guarantees/Boundary summary box near the top of a wiki page?
+  page: callout-section-components
+  answer: src/components/mdx/AtAGlance.tsx AtAGlance
+  slice: r2-1
+- id: qa-dropdown-shortcut-hint-r2a
+  question: "Which dropdown-menu wrapper renders the right-aligned keyboard shortcut hint like \u2318K inside a menu item?"
+  page: dropdownmenu-component-family
+  answer: src/components/ui/dropdown-menu.tsx DropdownMenuShortcut
+  slice: r2-1
+- id: qa-base-ui-input-wrapper-r2a
+  question: Which file defines the app's shared text input component built on base-ui's Input primitive?
+  page: input-wrapper
+  answer: src/components/ui/input.tsx Input
+  slice: r2-1
+- id: qa-page-not-found-screen-r2a
+  question: Which file renders the "Page not found" screen shown when a /wiki/<slug> request calls notFound()?
+  page: not-found-boundary
+  answer: src/app/not-found.tsx NotFound (default export)
+  slice: r2-1
+- id: qa-expand-generation-cap-r2a
+  question: Which function enforces the cross-process cap on how many pages expand may generate within its sliding time window?
+  page: page-generation-growth-indexing
+  answer: src/lib/wiki/expand-budget.ts chargeGenerationBudget
+  slice: r2-1
+- id: qa-coverage-scope-baseline-banner-r2a
+  question: 'Which component shows the "baseline: N of M files documented" banner while a Coverage-scoped plan run is in progress?'
+  page: plan-shell-views
+  answer: src/components/wiki/plan/plan-shell-views.tsx CoverageScopeBanner
+  slice: r2-1
+- id: qa-plan-draft-review-screen-r2a
+  question: Which component renders the plan screen where I prune the outline agent's proposed draft pages before approving generation?
+  page: reviewview
+  answer: src/components/wiki/plan/ReviewView.tsx ReviewView
+  slice: r2-1
+- id: qa-separator-divider-wrapper-r2a
+  question: Which file wraps base-ui's Separator primitive as the app's 1px horizontal or vertical divider?
+  page: separator-wrapper
+  answer: src/components/ui/separator.tsx Separator
+  slice: r2-1
+- id: qa-fetch-response-to-action-result-r2a
+  question: 'Which function turns an /api fetch Response into the client-side { ok, data } or { ok: false, error } result?'
+  page: the-action-result-envelope
+  answer: src/lib/http/action-result.ts readActionResponse
+  slice: r2-1
+- id: qa-tooltip-default-delay-r2a
+  question: Where is the default 0 ms hover delay for the app's tooltips set?
+  page: tooltip-component-family
+  answer: src/components/ui/tooltip.tsx TooltipProvider
+  slice: r2-1
+- id: qa-header-search-new-page-buttons-r2a
+  question: "Which component renders the \"Search wiki\u2026\" and \"New page\" buttons in the top app header?"
+  page: wiki-header-actions
+  answer: src/components/wiki/header-actions.tsx HeaderActions
+  slice: r2-1
+- id: qa-mcp-target-env-resolution-r2a
+  question: Which function resolves the source root and wiki directory for MCP tool calls from CODEWIKI_TARGET and CODEWIKI_WIKI_DIR?
+  page: wikitarget-cwd-wikidir
+  answer: src/lib/wiki/target.ts resolveAgentWikiTarget
+  slice: r2-1
+- id: qa-batch-stdout-preview-line-r2b
+  question: Which function picks the one-line status preview from a running page's streaming stdout in the plan's batch progress list?
+  page: batchprogressview-2
+  answer: src/components/wiki/plan/BatchProgressView.tsx lastLine
+  slice: r2-2
+- id: qa-base-ui-checkbox-wrapper-r2b
+  question: Which file wraps the base-ui checkbox primitive with our Tailwind styles for checked, disabled and invalid states?
+  page: checkbox-component
+  answer: src/components/ui/checkbox.tsx Checkbox
+  slice: r2-2
+- id: qa-consolidate-refresh-query-param-r2b
+  question: Where does the /wiki/consolidate route read the ?refresh=areas query parameter to choose the Refresh Areas mode?
+  page: consolidate-review-screen
+  answer: src/app/(app)/wiki/consolidate/page.tsx ConsolidatePage (default export)
+  slice: r2-2
+- id: qa-crosslink-scan-all-pages-r2b
+  question: Which function does the single cached scan of every Page body's <CrossLink> tags that the graph view, related rail and drift health check all share?
+  page: link-graph-vs-navigation-forest
+  answer: src/lib/wiki/page-graph.ts scanCrossLinks
+  slice: r2-2
+- id: qa-screenshot-annotation-harvest-r2b
+  question: Where does the Screenshot MDX component collect the props of its <ScreenshotAnnotation> children into the overlay list?
+  page: marker-component
+  answer: src/components/mdx/Screenshot.tsx Screenshot (fromChildren harvest)
+  slice: r2-2
+- id: qa-wiki-page-loading-skeleton-r2b
+  question: Which file renders the skeleton placeholder shown while navigating into a single wiki Page under /wiki/[slug]?
+  page: page-navigation-feedback
+  answer: src/app/(app)/wiki/[slug]/loading.tsx PageLoading
+  slice: r2-2
+- id: qa-review-change-page-type-menu-r2b
+  question: Which component shows the dropdown for changing a draft Page's type in the plan review detail pane?
+  page: reviewpageeditor-component
+  answer: src/components/wiki/plan/ReviewPageEditor.tsx TypeMenu
+  slice: r2-2
+- id: qa-review-group-dot-colors-r2b
+  question: Where are the colored dot classes for each page-type group in the plan review proposal list defined?
+  page: reviewtree-component
+  answer: src/components/wiki/plan/ReviewTree.tsx GROUP_DOT
+  slice: r2-2
+- id: qa-prose-content-typography-r2b
+  question: Which file defines the .prose-content rules that restore heading and list styling for rendered MDX after Tailwind preflight?
+  page: tailwind-v4-styling-pipeline-css-transform
+  answer: src/app/globals.css .prose-content rules in the components layer
+  slice: r2-2
+- id: qa-direct-author-guide-builder-r2b
+  question: Which function assembles the authoring guide text that the MCP get_authoring_guide tool returns to Direct authors?
+  page: the-shared-authoring-contract
+  answer: src/lib/wiki/authoring-guide.ts buildAuthoringGuide
+  slice: r2-2
+- id: qa-search-index-wire-pack-r2b
+  question: Which function compacts the search corpus into the { p, i } wire shape before /api/search-index sends it?
+  page: wire-format-compaction-pair
+  answer: src/lib/wiki/search-payload.ts packSearchIndex
+  slice: r2-2

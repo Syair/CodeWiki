@@ -1,0 +1,43 @@
+cases:
+  - id: qa-coverage-scope-baseline-banner-r2a
+    ambiguous: false
+    required: [{ id: 01KYHDJSW86YJ7CR1AC3771EY7, slug: plan-shell-views }]
+    acceptable:
+      - { id: 01KXG6CNV8A4C5QAS6A7W25KF9, slug: coverage-dashboard-2 }
+      - { id: 01KVVYE87WH82JZ5H6F9FZ3025, slug: plan-and-review-screens }
+    reason: "Annotators fully agreed. The banner is CoverageScopeBanner in src/components/wiki/plan/plan-shell-views.tsx (line 132 renders 'baseline: {documented} of {files} files documented'), the only producer of that string at 0d5ad65. plan-shell-views has a dedicated CoverageScopeBanner section with the exact copy, so it is required. coverage-dashboard-2 names the banner as the Coverage-scoped run UI in passing and plan-and-review-screens is the overview that cites the same file without describing the banner; both are acceptable."
+  - id: qa-header-search-new-page-buttons-r2a
+    ambiguous: false
+    required: [{ id: 01KXKNZBMNNMFZ63STM3RQ189V, slug: wiki-header-actions }]
+    acceptable:
+      - { id: 01KVX7VWB4F86C0BWZD2EKVRKK, slug: app-shell-and-project-switcher }
+    reason: "Annotators fully agreed. HeaderActions in src/components/wiki/header-actions.tsx renders the 'Search wiki…' button (dispatching the palette's open event) and the 'New page' button; the (app) layout mounts it in the top header. command-palette.tsx does not render either label. wiki-header-actions is the dedicated Page, so it is required. app-shell-and-project-switcher describes the header composition and cites HeaderActions, so it is acceptable. search-index-and-command-palette only covers the event's listener side and is not tiered."
+  - id: qa-batch-stdout-preview-line-r2b
+    ambiguous: false
+    required: [{ id: 01KY2T8YJHK4F3RFFRHVVV1B7D, slug: batchprogressview-2 }]
+    acceptable:
+      - { id: 01KVVYE87WH82JZ5H6F9FZ3025, slug: plan-and-review-screens }
+    reason: "Annotators fully agreed. lastLine is a file-local helper in src/components/wiki/plan/BatchProgressView.tsx (line 484) that returns the last non-blank trimmed stdout line; running rows show lastLine(p.stdout) ?? 'Starting…' and the category row uses it on categoryStdout. The unrelated local variable lastLine in page-completeness.ts is not a function and does not compete. batchprogressview-2 cites the lastLine symbol and explains the running caption, so it is required. plan-and-review-screens describes BatchProgressView tailing agent stdout at overview level, so it is acceptable."
+  - id: qa-consolidate-refresh-query-param-r2b
+    ambiguous: false
+    required: [{ id: 01KY3ZVYEA97ZTMSGQ36ZS0S32, slug: consolidate-review-screen }]
+    acceptable:
+      - { id: 01KXG64HG00VVK6Z5PQ1HM99AV, slug: refresh-areas }
+    reason: "Annotators agreed on the required Page and split on acceptable (A listed refresh-areas and consolidation-merge-re-parent-discard; B listed none). ConsolidatePage in src/app/(app)/wiki/consolidate/page.tsx awaits searchParams and passes initialMode params.refresh === 'areas' ? 'refresh-areas' : 'standard' to ConsolidateView. consolidate-review-screen cites ConsolidatePage and states this mapping, so it is required. Settled the split this way: refresh-areas has an 'Entry point and review surface' section describing the Coverage banner action that opens Consolidation pre-scoped to Refresh Areas, which is the flow this parameter carries, so citing it to explain what the mode selects is reasonable and it is acceptable. consolidation-merge-re-parent-discard documents only the detection and apply engine in src/lib/wiki/consolidate*.ts and never mentions the route or the parameter, so it is merely related and not tiered; nor are category-tier-controls or reserved-wiki-route-slugs, which list the route without the parameter."
+  - id: qa-screenshot-annotation-harvest-r2b
+    ambiguous: false
+    required: [{ id: 01KXMYB7MPK12R0TYBD2B97TRD, slug: marker-component }]
+    acceptable:
+      - { id: 01KVVYB5YCRAYNZ3NWGD795F5R, slug: mdx-ui-component-library }
+    reason: "Annotators fully agreed. Inside the Screenshot function in src/components/mdx/Screenshot.tsx, fromChildren filters Children.toArray(children) to elements whose type is ScreenshotAnnotation and maps them to their props, with the annotations prop taking precedence. marker-component explains this harvest and that Screenshot builds its overlay list the same way, so it is required. mdx-ui-component-library is the parent overview of the marker components and cites Screenshot.tsx, so it is acceptable. page-renderability only covers prop validation and is not tiered."
+  - id: qa-prose-content-typography-r2b
+    ambiguous: false
+    required: [{ id: 01KVVYYSC41TEX86QZZ2GVZ17Z, slug: tailwind-v4-styling-pipeline-css-transform }]
+    acceptable: []
+    reason: "Annotators fully agreed. src/app/globals.css defines the .prose-content rules (headings, paragraphs, lists, links, code, tables) in a components layer with a comment that preflight strips document styling; reader-shell.tsx and SurveyView.tsx only apply the class. tailwind-v4-styling-pipeline-css-transform is the only Page that discusses .prose-content and the preflight rationale, so it is required. theme-toggle-and-no-flash-boot cites globals.css only for the dark-mode variant, so no Page is acceptable."
+  - id: qa-search-index-wire-pack-r2b
+    ambiguous: false
+    required: [{ id: 01KYHDVCCWH24CX5RNN8QAG2VS, slug: wire-format-compaction-pair }]
+    acceptable:
+      - { id: 01KY3W0MQ3AHT9690ES01CPEYA, slug: search-index-and-command-palette }
+    reason: "Annotators fully agreed. packSearchIndex in src/lib/wiki/search-payload.ts builds the page table p and detail rows i ([h|r, pageIndex, text]); the GET handler in src/app/api/search-index/route.ts serializes its result, and unpackSearchIndex reverses it on the client. wire-format-compaction-pair cites packSearchIndex and documents the { p, i } shape, so it is required. search-index-and-command-palette documents the route and the SearchEntry corpus the packer consumes and cites search-payload.ts but not the packing step, so it is acceptable. app-shell-and-project-switcher and project-apis merely list the route."

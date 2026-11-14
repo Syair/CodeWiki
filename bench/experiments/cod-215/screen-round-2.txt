@@ -1,0 +1,27 @@
+id | route | reasons | confidence | top | margin | kinds | top Page
+--- | --- | --- | --- | --- | --- | --- | ---
+qa-at-a-glance-summary-block-r2a | fallback | no-kind | 0 |  |  |  | —
+qa-dropdown-shortcut-hint-r2a | fallback | no-kind | 0 |  |  |  | —
+qa-base-ui-input-wrapper-r2a | fallback | weak-retrieval | 0.67311 | 0.656631 | 0.089367 | locate | input-wrapper
+qa-page-not-found-screen-r2a | fallback | weak-retrieval | 0.710823 | 0.897433 | 0.080907 | locate | not-found-boundary
+qa-expand-generation-cap-r2a | routed | eligible | 0.882151 | 0.825636 | 0.375545 | locate | bottom-up-expansion-the-shared-expand-path
+qa-coverage-scope-baseline-banner-r2a | routed | eligible | 0.756677 | 0.868324 | 0.16259 | locate | coverage-dashboard-2
+qa-plan-draft-review-screen-r2a | fallback | weak-retrieval | 0.699302 | 0.676955 | 0.125468 | locate | plan-and-review-screens
+qa-separator-divider-wrapper-r2a | fallback | weak-retrieval | 0.747016 | 0.623886 | 0.216972 | locate | separator-wrapper
+qa-fetch-response-to-action-result-r2a | fallback | weak-retrieval | 0.656316 | 0.709229 | 0.047468 | locate | consolidate-review-screen
+qa-tooltip-default-delay-r2a | routed | eligible | 0.889823 | 0.855057 | 0.379414 | locate | tooltip-component-family
+qa-header-search-new-page-buttons-r2a | routed | eligible | 0.816062 | 0.925681 | 0.241219 | locate | wiki-header-actions
+qa-mcp-target-env-resolution-r2a | routed | eligible | 0.828815 | 1.060848 | 0.223004 | locate | mcp-read-tools
+qa-batch-stdout-preview-line-r2b | routed | eligible | 0.771934 | 0.72107 | 0.229074 | locate | batchprogressview-2
+qa-base-ui-checkbox-wrapper-r2b | routed | eligible | 0.817915 | 0.805526 | 0.278514 | locate | checkbox-component
+qa-consolidate-refresh-query-param-r2b | routed | eligible | 0.866286 | 0.780192 | 0.363146 | locate | consolidate-review-screen
+qa-crosslink-scan-all-pages-r2b | routed | eligible | 0.799222 | 0.903887 | 0.220502 | locate | link-graph-vs-navigation-forest
+qa-screenshot-annotation-harvest-r2b | routed | eligible | 0.836717 | 0.941638 | 0.269707 | locate | marker-component
+qa-wiki-page-loading-skeleton-r2b | fallback | weak-retrieval | 0.712352 | 0.614799 | 0.164106 | locate | dashboardskeleton
+qa-review-change-page-type-menu-r2b | fallback | weak-retrieval | 0.687518 | 0.719913 | 0.09434 | locate | reviewpageeditor-component
+qa-review-group-dot-colors-r2b | routed | eligible | 0.792219 | 0.7835 | 0.243694 | locate | reviewtree-component
+qa-prose-content-typography-r2b | routed | eligible | 0.907554 | 0.882302 | 0.496926 | locate | tailwind-v4-styling-pipeline-css-transform
+qa-direct-author-guide-builder-r2b | routed | eligible | 0.80454 | 0.997757 | 0.20219 | locate | the-shared-authoring-contract
+qa-search-index-wire-pack-r2b | routed | eligible | 0.778873 | 0.755276 | 0.230403 | locate | wire-format-compaction-pair
+
+routed 14/23

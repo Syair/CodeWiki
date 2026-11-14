@@ -1,0 +1,642 @@
+# COD-215 evaluation set: Ask routing (ADR-0069) on held-out questions.
+#
+# Every case is a held-out code-location question the routing policy routes
+# (`pnpm bench:screen-routing`, no Agent call). The first four are COD-214's
+# held-out routed questions, copied verbatim. The rest were written for
+# COD-215 over seeded, disjoint slices of the anchor's Pages that no earlier
+# question's gold touches, screened, then annotated: two annotators answered
+# each from the code at the anchor independently, and an adjudicator chose
+# the required and acceptable Pages. Each case's `reason` is the adjudication.
+# Candidates and screens are under bench/experiments/cod-215/.
+#
+# `kind` and `reason` are the annotation: nothing in a run reads them.
+
+version: 1
+anchor: 0d5ad65
+scorerVersion: 1
+
+cases:
+  - id: qa-api-dns-rebinding-guard-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    difficulty: single-page
+    question: "Where does CodeWiki protect its local `/api` routes against DNS rebinding, and does that check also run for GET requests and for ordinary page navigations outside `/api`?"
+    gold:
+      pages:
+        required:
+          - 01KXKQ50QJ0R6FTZTTWCW83P6S # api-request-hardening
+        acceptable:
+          - 01M0JG2QGHZKQJF8FDHPFHWZ22 # explicit-target-selection
+    reason: >-
+      Both annotators found the same answer, and it matches the code at 0d5ad65.
+      src/proxy.ts exports proxy(request), which returns
+      rejectUnsafeCrossOriginRequest(request) ?? NextResponse.next(), with
+      config.matcher "/api/:path*". In src/lib/http/request-origin.ts,
+      rejectUnsafeCrossOriginRequest first reads the raw Host header and returns
+      forbidden() (a 403 JSON response, "Cross-origin request rejected") when it
+      is missing or isLoopbackHost fails. isLoopbackHost parses `http://${host}`
+      and accepts only localhost, 127.0.0.1 or [::1], and returns false if
+      parsing throws. Only after that does the SAFE_METHODS (GET/HEAD/OPTIONS)
+      early return run, so GET is checked too. The matcher limits the proxy to
+      /api, so page navigations are never checked. The Page
+      api-request-hardening (id 01KXKQ50QJ0R6FTZTTWCW83P6S, checked against its
+      frontmatter) is where the whole answer lives. Its intro names src/proxy.ts
+      and the Next.js 16 proxy convention. Its AtAGlance guarantee reads "All
+      methods get a loopback Host check". Its flowchart sends every method
+      through the Host check first. The section "Loopback-only Host check
+      (DNS-rebinding protection)" lists the three accepted hosts and says a DNS
+      name that only resolves to 127.0.0.1 is rejected. "Same-origin checks on
+      state-changing methods" says GET/HEAD/OPTIONS pass immediately after the
+      Host check. "Where this sits in the request path" says the /api/:path*
+      matcher means proxy "does not run for page navigations". That makes it the
+      only required Page. explicit-target-selection (01M0JG2QGHZKQJF8FDHPFHWZ22,
+      checked) has a "Proxy admission boundary" section. It says every /api/*
+      request is matched by src/proxy.ts, which delegates to
+      rejectUnsafeCrossOriginRequest, and that the guard first requires a
+      loopback Host (localhost, 127.0.0.1, [::1]) before the unsafe-method
+      checks. That states the location and part of the policy, but it never
+      names DNS rebinding or page navigations, and it defers to API request
+      hardening, so it is acceptable, not required. Both annotators considered
+      and left out four other Pages. security-header-contract
+      (01KYY8EMACQ13T0KKTRAYN1P85) covers response headers and says
+      request-origin checks are a separate concern. cli-boot-sequence and
+      server-discovery-record cover the token from the CLI side.
+      plan-and-review-screens (01KVVYE87WH82JZ5H6F9FZ3025) only lists the files
+      in its references. None of the four states the answer. One minor
+      inaccuracy: the required Page's AtAGlance lists Sec-Fetch-Site among its
+      inputs, but the code at the anchor never reads it. This does not affect
+      the answer, and the question's premise holds.
+  - id: qa-bin-crlf-pack-guard-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    difficulty: single-page
+    question: "Where is the check that stops `npm pack` from shipping a `bin/` script with Windows CRLF line endings, and at what point in packaging does it run?"
+    gold:
+      pages:
+        required:
+          - 01KYP80Q46RT927JK7TCV3GZCV # binary-script-line-ending-guard
+        acceptable:
+          - 01KVX83HFS3J9AFBHYNANP0YET # standalone-output-file-tracing-config
+    reason: >-
+      Both annotators found the same answer, and it matches the code at 0d5ad65.
+      scripts/check-bin-eol.mjs loops over readdirSync(binDir), checks only
+      names ending in .mjs or .js, records "no shebang" when
+      !text.startsWith("#!") and "CRLF line endings" when text.includes("\r\n")
+      (CRLF anywhere, not only on the shebang line). If anything is recorded it
+      prints the offenders and the `git add --renormalize .` / `git checkout --
+      bin` fix to stderr and calls process.exit(1). Its header comment says it
+      "runs in `prepack`, on the same bytes npm is about to archive".
+      package.json line 53 is `"prepack": "node scripts/check-bin-eol.mjs &&
+      pnpm build:dist"`, so it is the first step of packing and runs before the
+      dist build, and line 54 exposes it as `check:bin-eol`. The question's
+      premise holds. The Page binary-script-line-ending-guard (id
+      01KYP80Q46RT927JK7TCV3GZCV, checked against its frontmatter) is where the
+      answer lives. Its lead names scripts/check-bin-eol.mjs as the guard that
+      refuses to let `npm pack` build a tarball. "Why this is a gate" explains
+      that npm pack archives the working tree, not the index, and covers the
+      `node\r` failure. "Scan and result contract" gives the .mjs/.js scan, the
+      no-shebang and any-CRLF rules, and the exit-1 diagnostic with remediation.
+      "Package wiring" quotes both the check:bin-eol script and the prepack
+      hook, and says the check runs before the distribution build as a hard
+      precondition for what npm pack publishes. That makes it the only required
+      Page. standalone-output-file-tracing-config (01KVX83HFS3J9AFBHYNANP0YET,
+      checked) says in passing that "The `prepack` script runs `check-bin-eol`
+      and then `pnpm build:dist`". That states the "at what point" half but not
+      what the check does, so it is acceptable, not required. Both annotators
+      proposed it in that tier. Both annotators left out the same Pages, and I
+      agree. plan-and-review-screens (01KVVYE87WH82JZ5H6F9FZ3025) lists
+      scripts/check-bin-eol.mjs only in its frontmatter references, and its body
+      never mentions the check. The parent Area
+      build-packaging-and-test-infrastructure is a short overview that does not
+      describe the check. The other CRLF hits are about normalizing line endings
+      for drift hashing, not packaging. I left the question unchanged.
+  - id: qa-frontmatter-sha-sci-notation-guard
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    difficulty: single-page
+    question: "Where does CodeWiki stop an unquoted git short-sha such as `generated_at_sha: 9e55896` from being parsed as a YAML number, which would make the Page fail schema validation and drop out of drift sweeps? Which frontmatter keys does that guard cover?"
+    gold:
+      pages:
+        required:
+          - 01KY2TZ2EWRWPDAZ9CDTW2FFEW # frontmatter-split-join
+    reason: "Both annotators found the same answer, and it matches the code at 0d5ad65. In src/lib/drift/frontmatter.ts, `requoteStringScalars` (lines 54-67) only looks at top-level `key: value` lines. It wraps the value in double quotes when the key is in `STRING_SCALAR_KEYS`, the value is not already quoted, and the value matches `YAML_COERCIBLE` (numbers, sci-notation, true/false/null/yes/no/on/off, ~, .inf, .nan). `splitPageRaw` calls it before `yaml.parse` at line 97 (`parse(requoteStringScalars(rawYaml.replace(/\\r/g, \"\")))`). `splitPage` builds on `splitPageRaw` and returns null when `FrontmatterSchema.safeParse` fails. `STRING_SCALAR_KEYS` (lines 30-40) holds nine keys: id, title, type, parent, provenance, generated_at_sha, generated_at, verified_at_sha and verified_at. Its doc comment states the premise: 9e55896 coerces to Infinity, fails z.string(), and the Page silently drops out of drift, the sidebar and the routing map. So the premise holds at the anchor.\n\nThe Page frontmatter-split-join (id 01KY2TZ2EWRWPDAZ9CDTW2FFEW, checked against its frontmatter) is where the answer lives. Its section \"The sci-notation git-sha hazard\" names requoteStringScalars and lists all nine STRING_SCALAR_KEYS in order. It describes YAML_COERCIBLE and says that only unindented, unquoted top-level lines are touched, so `references:` entries and `lines: [1, 9]` are left alone. The worked example \"A short-sha survives requoting\" traces `generated_at_sha: 9e55896` to `\"9e55896\"` before `parse`, and shows the counterfactual: Infinity, then safeParse fails, then splitPage returns null. It also cites requoteStringScalars as a Reference. That makes it the only required Page.\n\nA grep of every .mdx file for requoteStringScalars, STRING_SCALAR_KEYS, YAML_COERCIBLE, 9e55896, sci-notation and Infinity finds no other Page that discusses the guard. The single other hit, planning-throughput-state, mentions Infinity in an unrelated pagesPerHour context. The annotators also considered in-place-page-regeneration, repository-path-identity, page-generation-growth-indexing and refresh-evidence, which mention splitPage or frontmatter.ts. None of them states the guard or its key set, so they stay out of gold and acceptable is empty.\n\nAnnotator 1 also noted that the write side relies on `joinPage`'s yaml.stringify quoting, which the Page does not spell out. The question asks only about the parse-side guard, so the gold is unaffected and the wording needs no change."
+  - id: qa-security-headers-csp-dev-vs-prod
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    difficulty: single-page
+    question: "Where are the Content-Security-Policy and the other response security headers for CodeWiki's pages, API routes and static assets defined, and what does the dev server allow that a production build does not?"
+    gold:
+      pages:
+        required:
+          - 01KYY8EMACQ13T0KKTRAYN1P85 # security-header-contract
+    reason: >-
+      Both annotators found the same answer, and it matches the code at 0d5ad65.
+      The headers are defined in src/lib/http/security-headers.ts.
+      cspDirectives(dev) builds 11 directives, and the dev flag adds only
+      `...(dev ? ["'unsafe-eval'"] : [])` to script-src and `...(dev ? ["ws:",
+      "wss:"] : [])` to connect-src. The doc comment says the flag widens
+      exactly those two things, for Turbopack's HMR client.
+      contentSecurityPolicy joins the directives. securityHeaders returns six
+      headers: CSP, nosniff, no-referrer, X-Frame-Options DENY,
+      Permissions-Policy and COOP same-origin. next.config.ts applies them with
+      one async headers() rule, `{ source: "/:path*", headers:
+      securityHeaders(process.env.NODE_ENV !== "production") }`, under the
+      comment "One declaration so pages, API routes, and static assets are all
+      covered". It also sets poweredByHeader: false. The Page
+      security-header-contract (id 01KYY8EMACQ13T0KKTRAYN1P85, checked against
+      its frontmatter) states the whole answer. "Exported contract" names the
+      module and its exports. "Content-Security-Policy" has a dev/production
+      table of all eleven directives, both serialized strings, and the line
+      "Development and production are identical except for HMR support".
+      "Non-CSP protections" lists the five other headers and poweredByHeader:
+      false. "Development and production" explains that dev means NODE_ENV !==
+      "production" and has a mode table naming 'unsafe-eval' and ws:/wss:.
+      "Next.js integration" shows the /:path* rule and walks through pages,
+      /api/* routes and static assets. That makes it the only required Page. No
+      acceptable Page is warranted. A grep of every .mdx for CSP, unsafe-eval,
+      nosniff, frame-ancestors and "security header" finds only this Page. The
+      only other Page that mentions security-headers.ts is
+      plan-and-review-screens (01KVVYE87WH82JZ5H6F9FZ3025, checked). It lists
+      the file only as a frontmatter Reference, and its body says nothing about
+      headers. api-request-hardening (01KXKQ50QJ0R6FTZTTWCW83P6S, checked)
+      covers request-side origin and Host checks, not response headers.
+      standalone-output-file-tracing-config only says nextConfig carries
+      security settings. All three stay out of gold. One thing to note: the Page
+      has a CrossLink labelled "HTTP security headers" that points at
+      01KVVYE87WH82JZ5H6F9FZ3025, which is actually Plan and review screens. An
+      Ask run that follows that link and cites the target fails under the
+      scoring rule, but that is a wiki defect, not ambiguity in the question.
+      The phrase "dev server" really means any non-production NODE_ENV. The Page
+      says so explicitly, so it does not change the gold.
+  - id: qa-todo-fixme-comment-scan-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function picks out NOTE/TODO/FIXME/HACK markers from the comments of a single source file?"
+    gold:
+      pages:
+        required:
+          - 01KY4047YVEKM1CJVWGKEC8PQX # intent-marker-scanner
+        acceptable:
+          - 01KWBCVHEZAJFWGD4V9XQKK929 # import-graph-insight-miners-graphify-borrows
+          - 01M06QZPTZVC236DKZ55V4JP2B # source-intelligence
+    reason: "The annotators agreed on the answer and the required Page and split only on source-intelligence (A acceptable, B excluded). The answer is scanIntentMarkers in src/lib/wiki/code-graph/intent-markers.ts. It scans one file's comments for the DEFAULT_MARKERS, and collectIntentMarkers is the multi-file loop over it. intent-marker-scanner is the dedicated Page and cites scanIntentMarkers nine times, so it is required. import-graph-insight-miners-graphify-borrows has an intent-markers section that cites scanIntentMarkers, so it is acceptable. I settled source-intelligence as acceptable under one rule applied across this batch. A parent Area of the required Page whose frontmatter references the answer file is acceptable. A non-parent Area that only lists the file is excluded. source-intelligence is intent-marker-scanner's parent (parent: 01M06QZPTZVC236DKZ55V4JP2B), references intent-markers.ts, and its one-line body names code-graph intent metadata."
+  - id: qa-theme-cross-tab-sync-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where does the theme switcher subscribe to storage events so a theme change in another tab is picked up?"
+    gold:
+      pages:
+        required:
+          - 01KXKNZGSAZ43B4X2FCNKG170G # theme-toggle-and-no-flash-boot
+        acceptable:
+          - 01KVX7VWB4F86C0BWZD2EKVRKK # app-shell-and-project-switcher
+    reason: "Annotators agreed on the required Page and split on the acceptable tier (A listed app-shell-and-project-switcher, B listed none). In the code, subscribeTheme in src/components/theme-toggle.tsx adds window.addEventListener('storage', onChange) for other tabs plus the same-tab codewiki-theme-change event. The only other storage listener, in src/lib/agents/preferences.ts, serves Agent preferences, not the theme, so the question has one answer. theme-toggle-and-no-flash-boot cites subscribeTheme and explains why the native storage event covers other tabs only, so it is required. app-shell-and-project-switcher cites ThemeToggle in the same file and describes its localStorage persistence under the shared theme key. It documents the same component, though not the subscription, so I settled the split for A and listed it as acceptable. wiki-header-actions and catch-up-project-registry mention the toggle only in passing and are excluded."
+  - id: qa-drift-coverage-loading-placeholder-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which component renders the loading placeholder while the Drift or Coverage dashboard is still computing?"
+    gold:
+      pages:
+        required:
+          - 01KY45KS97D8VKT5VXGCWBM476 # dashboardskeleton
+        acceptable:
+          - 01KXG6CNV8A4C5QAS6A7W25KF9 # coverage-dashboard-2
+    reason: "Annotators agreed on the required Page but split on acceptable (A none, B both dashboard Pages). The answer is DashboardSkeleton in src/components/wiki/dashboard-skeleton.tsx (kind coverage | drift), which src/app/(app)/wiki/coverage/loading.tsx and src/app/(app)/wiki/drift/loading.tsx return. dashboardskeleton is the dedicated Page and is required. Settled the split by reading both dashboard Pages: coverage-dashboard-2 states that, because CoveragePage awaits buildCoverageReport in render, a loading.tsx sibling renders a skeleton while it computes, so it documents the same loading path and is acceptable. wiki-wide-drift-dashboard never mentions loading, a skeleton or a placeholder, so it is excluded."
+  - id: qa-scout-merge-persist-tail-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function do both the foreground Coverage batch and scout-ahead call to merge scout results and save the proposals to the backlog?"
+    gold:
+      pages:
+        required:
+          - 01M0S6NR4HM7B73QN6SFFT1HKT # scout-pipeline-contract
+    reason: "The annotators agreed on the answer and the required Page and split on scout-ahead-speculation (A acceptable, B excluded). The answer is foldScoutResults in src/lib/wiki/scout-pipeline.ts. outline-run.ts calls it for the foreground batch, and scout-ahead.ts calls it through deps.fold (fold: foldScoutResults). scout-pipeline-contract is the only Page that names foldScoutResults, so it is required. I sided with B on scout-ahead-speculation. It never names foldScoutResults, and its 'Merge and persist' section and sequence diagram say runScoutAhead calls mergeScoutProposals and persistMergedProposals directly. That is stale at 0d5ad65 and would point a reader at the wrong functions for this question. coverage-driven-planning-batch describes the foreground fold without the function. expansion-planning is a one-line Area that only lists scout-pipeline.ts and is not scout-pipeline-contract's parent, whose parent is the agent-and-generation-controls category. All are excluded."
+  - id: qa-existing-pages-prompt-block-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where is the list of already-existing wiki pages rendered into the page-generation prompt so the agent cross-links instead of duplicating?"
+    gold:
+      pages:
+        required:
+          - 01KY3W41KH92AEXSG11KV8DYRK # page-prompt-template
+        acceptable:
+          - 01KWBCFNGSTZC2VHQZ77Z1T5WE # per-page-generation-lifecycle
+    reason: "Annotators agreed on the required Page and split on acceptable (A listed per-page-generation-lifecycle, B listed none). existingPagesSection in src/lib/wiki/prompts.ts renders the existing-pages block, capped at MAX_EXISTING_PAGES (100), and is interpolated by buildPagePrompt and the reformat prompt. The outline, merge and scout prompts have their own lists, but none of those is the page-generation prompt. page-prompt-template cites existingPagesSection and MAX_EXISTING_PAGES and walks through the block, so it is required. per-page-generation-lifecycle step 3 says that generatePage loads the routing map once to feed 'the existing-pages context in the prompt (so this page cross-links instead of duplicating)'. That is the same mechanism seen from the caller, so I settled the split for A and listed it as acceptable."
+  - id: qa-plan-route-queue-summary-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where does the /wiki/plan route load the page count and planning queue summary it passes to PlanShell?"
+    gold:
+      pages:
+        required:
+          - 01KY309B60DN7PZGCXJF40WC5N # plan-page-entry
+        acceptable:
+          - 01KVVYE87WH82JZ5H6F9FZ3025 # plan-and-review-screens
+    reason: "Annotators fully agreed. PlanPage in src/app/(app)/wiki/plan/page.tsx runs listPagesWithFrontmatter (pageCount) and inspectPlanningQueue (queueSummary) under Promise.all and passes them to PlanShell as initialWikiDescriptor. plan-page-entry documents this exact sequence and is required. plan-and-review-screens is its parent overview and says the route mounts PlanShell, so it is acceptable. area-detail-planning (scope/slug parsing only) and plan-shell-views (consumer side) are excluded."
+  - id: qa-note-callout-variant-styles-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where are the icons and colors for the info, warning, tip and danger variants of the MDX Note callout defined?"
+    gold:
+      pages:
+        required:
+          - 01KY8R7KKPKGBET6VG7W2YCK8G # note-component
+        acceptable:
+          - 01KVVYB5YCRAYNZ3NWGD795F5R # mdx-ui-component-library
+    reason: "The annotators fully agreed. The answer is the STYLES record (Record<Type, NoteStyle>) in src/components/mdx/Note.tsx, read through noteStyle. It maps info/warning/tip/danger to the Info, AlertTriangle, Lightbulb and ShieldAlert icons with sky, amber, emerald and red classes. note-component documents the STYLES map and the variant table, so it is required. mdx-ui-component-library is note-component's parent Area and references Note.tsx. Its body never mentions Note, so it qualifies only under the batch's parent-Area rule, as acceptable. component-vocabulary's NOTE_TYPES only validates type names and has no Page covering the styling."
+  - id: qa-static-wiki-route-names-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which file lists the /wiki route names like plan, coverage and drift that a generated Page slug is not allowed to use?"
+    gold:
+      pages:
+        required:
+          - 01M0JCSSK6GXWFN06J1NKCJ1TC # reserved-wiki-route-slugs
+    reason: "Both annotators agreed fully. STATIC_WIKI_ROUTE_SLUGS in src/lib/wiki/static-routes.ts is the readonly tuple (ask, consolidate, coverage, drift, graph, models, plan), and read.ts derives RESERVED_SLUGS from it. reserved-wiki-route-slugs is the dedicated Page for both symbols and the guards they drive, so it is required. page-refresh-2 only lists static-routes.ts among its references, and other Pages mention reserved slugs only in passing, so the acceptable tier is empty."
+  - id: qa-mint-page-id-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function mints the ULID-style id for a new Page?"
+    gold:
+      pages:
+        required:
+          - 01KX7S58SQ44W5XRXE3C3CPYDS # the-immutable-page-id
+        acceptable:
+          - 01KVVYBRAN5G7VRZAWZ8GA52H4 # page-generation-growth-indexing
+    reason: "Annotators agreed on the required Page; A added page-generation-growth-indexing as acceptable, B did not. The answer is newPageId in src/lib/wiki/id.ts (Crockford-base32 timestamp plus random part). the-immutable-page-id cites and explains newPageId and is required. page-generation-growth-indexing's body says generatePage stamps an immutable id from a Citation of src/lib/wiki/id.ts newPageId, so it correctly names the function that mints the id; settled for A and listed it as acceptable. Pages that only list id.ts in references are excluded."
+  - id: qa-precommit-drift-reminder-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which file is the pre-commit or Stop hook script that prints which wiki Pages cite the files I have dirty against HEAD?"
+    gold:
+      pages:
+        required:
+          - 01KX7P6G7Y1PB2GNNT7P5K5CAD # agent-driven-drift-repair
+    reason: "The annotators fully agreed. The answer is bin/codewiki-drift-nudge.mjs, the codewiki-drift-nudge bin. Its header (ADR-0028) says it prints which wiki Pages cite files dirty against HEAD, always exits 0, and is wired as a git pre-commit hook or a Claude Code Stop hook. agent-driven-drift-repair is the only Page whose body describes it, in 'The optional nudge hook', so it is required. plan-and-review-screens lists the file only in its frontmatter references and is not its parent. That parent is drift-lifecycle-capture-to-view, which does not mention the script. Both are excluded."
+  - id: qa-outline-phase-transition-table-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which module holds the table of legal outline phase moves, like review to batching or error to surveying?"
+    gold:
+      pages:
+        required:
+          - 01KWBCK9ZFHGV2359MFCC73SAS # outline-pipeline-plan-phase
+        acceptable:
+          - 01KYHBEB75RR2HTGQJY7GY23RB # planning-lifecycle-operations
+          - 01KXGRDZGE2831C4M2ZA7GYSK4 # coverage-driven-planning-batch
+          - 01KVVYE87WH82JZ5H6F9FZ3025 # plan-and-review-screens
+          - 01KYHDJSW86YJ7CR1AC3771EY7 # plan-shell-views
+    reason: "Annotators agreed on the required Page and on planning-lifecycle-operations as acceptable. A also listed coverage-driven-planning-batch, plan-and-review-screens and plan-shell-views. The table is ALLOWED, a Record<OutlinePhase, readonly OutlinePhase[]>, in src/lib/wiki/outline-phase.ts, and canTransition reads it. No Page is dedicated to the file. outline-pipeline-plan-phase cites OutlinePhase and ALLOWED as 'the legal transition table', so it is required. Each of the other four names the right module and symbol in its body. planning-lifecycle-operations cites ALLOWED as the approve guard. coverage-driven-planning-batch cites ALLOWED and walks its phase path. plan-and-review-screens says the legal moves are ALLOWED/canTransition in outline-phase.ts. plan-shell-views says OutlinePhase is defined with its legal-transition table in outline-phase.ts. A reader citing any of them gets the correct location, so I settled the split for A and listed all four as acceptable."
+  - id: qa-jsdom-scrollintoview-stub-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where is Element.prototype.scrollIntoView stubbed out so component tests under jsdom stop throwing?"
+    gold:
+      pages:
+        required:
+          - 01KYY8D7Q5C8G1TY2QYD8MW8DS # jsdom-scrollintoview-shim
+        acceptable:
+          - 01KYY8X1YW914K1N2WHTFQ2D5M # dom-matcher-registration
+    reason: "Annotators fully agreed. src/test/setup-dom.ts assigns a no-op Element.prototype.scrollIntoView at module level when jsdom lacks one. jsdom-scrollintoview-shim is the dedicated Page and is required. dom-matcher-registration documents the same setup-dom.ts file (its parent), so it is acceptable. The local spy override in reader-shell.test.tsx is not the stub the question asks about."
+  - id: qa-mdx-component-map-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which module defines the map of MDX components that Page bodies are compiled against?"
+    gold:
+      pages:
+        required:
+          - 01KVVYB5YCRAYNZ3NWGD795F5R # mdx-ui-component-library
+        acceptable:
+          - 01KXKQG9NYZMYFR8BXY97PVZBV # page-compile-pipeline
+          - 01KXMX7E24D5ZV4NWAYBZPF12S # citation-and-crosslink-chips
+          - 01KY8R7KKPKGBET6VG7W2YCK8G # note-component
+          - 01KYY8DGA3R40458NFMCBX41B5 # h2-heading-anchors
+    reason: "The annotators agreed on the answer, on required mdx-ui-component-library and on acceptable page-compile-pipeline. They excluded every component Page, including the question writer's Page, citation-and-crosslink-chips. The answer is MDX_COMPONENTS in src/components/mdx/index.ts, which compilePage in src/lib/wiki/render.tsx passes to compilePageWithComponents. ALLOWED_COMPONENT_NAMES in component-vocabulary.ts is the separate validation allow-list. mdx-ui-component-library says the component map handed to the renderer is MDX_COMPONENTS, so it is required. page-compile-pipeline shows compilePage passing it and is acceptable. I widened acceptable to every Page that both references the symbol in frontmatter and states that this map is what the renderer or compile receives. citation-and-crosslink-chips says the barrel defines the MDX_COMPONENTS map handed to the MDX renderer. note-component says index.ts adds Note to the MDX_COMPONENTS map passed to next-mdx-remote's renderer. h2-heading-anchors says compilePage supplies MDX_COMPONENTS to compilePageWithComponents. Each states the answer correctly, so failing a citation to them would be stingy. marker-component and passive-semantic-frames only say their components are registered in the map, which is not the compile-against claim, so they are excluded."
+  - id: qa-jest-dom-matchers-setup-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which file registers the jest-dom matchers like toHaveAttribute and toHaveFocus for our .test.tsx component tests?"
+    gold:
+      pages:
+        required:
+          - 01KYY8X1YW914K1N2WHTFQ2D5M # dom-matcher-registration
+        acceptable:
+          - 01KYY8D7Q5C8G1TY2QYD8MW8DS # jsdom-scrollintoview-shim
+    reason: "Annotators agreed on the required Page and split on jsdom-scrollintoview-shim (A acceptable, B excluded). src/test/setup-dom.ts does a side-effect import of '@testing-library/jest-dom/vitest', commented as registering toHaveFocus and toHaveAttribute, and vitest.config.ts loads it for the *.test.tsx jsdom project. dom-matcher-registration covers this exact import and project boundary, so it is required. jsdom-scrollintoview-shim documents the same file as the shared DOM setup module that vitest.config.ts loads before component tests, so it points a reader to the right file. It does not cover the matchers themselves, so I settled the split for A and listed it as acceptable only."
+  - id: qa-badge-variant-classes-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where is the cva variant class factory for the Badge pill component defined?"
+    gold:
+      pages:
+        required:
+          - 01KXMYMSMH55YZQBJDS1FN5CNV # button-and-badge-primitives
+        acceptable:
+          - 01KVVYB5YCRAYNZ3NWGD795F5R # mdx-ui-component-library
+    reason: "Annotators fully agreed. badgeVariants is the cva factory in src/components/ui/badge.tsx, exported next to Badge. button-and-badge-primitives names badgeVariants and its variants and is required. mdx-ui-component-library describes the src/components/ui primitives and their cva convention, including Badge, so it is acceptable. tailwind-v4-styling-pipeline-css-transform only lists badge.tsx in references and is excluded."
+  - id: qa-mcp-vendor-grammar-wasm-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function copies only package.json and the root .wasm files of the tree-sitter grammar packages into dist/node_modules for the MCP bundle?"
+    gold:
+      pages:
+        required:
+          - 01KYHBFEDAHEWMPT4QAGKJC1XV # mcp-build-then-run-pair
+    reason: "The annotators fully agreed. The answer is vendorWasmOnly in scripts/build-mcp.mjs, applied to the WASM_ONLY_PACKAGES grammars. It copies package.json and the package-root .wasm files into the dist/node_modules vendor dir, while web-tree-sitter is copied in full. mcp-build-then-run-pair is the only Page that names vendorWasmOnly, so it is required. Its parent, build-packaging-and-test-infrastructure, is a 16-line category with no coverage. standalone-output-file-tracing-config covers the Next.js tracing mechanism, which is different. plan-and-review-screens only lists build-mcp.mjs. All are excluded."
+  - id: qa-retry-single-failed-batch-page-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where is the API route the plan Summary view calls to re-run just one failed page from a batch?"
+    gold:
+      pages:
+        required:
+          - 01KY8RQR2F77RVVKAF153RSPEV # outline-retry-route
+        acceptable:
+          - 01KYHBEB75RR2HTGQJY7GY23RB # planning-lifecycle-operations
+    reason: "Annotators agreed on the required Page and on planning-lifecycle-operations. A also listed outline-pipeline-plan-phase. The route is POST in src/app/api/outline/retry/route.ts, which dispatches to retryOutlinePage in planning-lifecycle.ts (re-exported by planning-ops.ts). outline-retry-route documents this handler as the one behind the Summary view's 'retry just this one' action, so it is required. planning-lifecycle-operations documents retryOutlinePage and references the retry route, so it is acceptable. outline-pipeline-plan-phase is the retry Page's parent, but its body never mentions retry or the retry route, only start, state, approve and respond. Being the parent is only a relation, so I settled the split for B and excluded it."
+  - id: qa-planning-pages-per-hour-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where is pagesPerHour calculated for the throughput summary at the end of a planning run?"
+    gold:
+      pages:
+        required:
+          - 01KY3X4EXD1Z5GGSQEPPZQJQKD # planning-throughput-state
+    reason: "Annotators agreed on the required Page; B added planning-throughput-persistence as acceptable, A did not. pagesPerHour is computed in summarizePlanningThroughput in src/lib/wiki/planning-throughput.ts (successful pages over batching-phase hours, 0 when either is zero), called from terminalPlanningThroughput in outline-state.ts; ThroughputSummary.tsx only formats it. planning-throughput-state documents the formula and is required. Settled for A: planning-throughput-persistence describes terminalPlanningThroughput assembling a PlanningRunSummary and saving it to planning-runs.json, but never mentions pagesPerHour or summarizePlanningThroughput, so it does not document the calculation and is excluded, as are summaryview and plan-shell-views (display only)."
+  - id: qa-e2e-open-search-palette-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function in the e2e helpers retries the Ctrl/Cmd+K shortcut until the search palette dialog is visible?"
+    gold:
+      pages:
+        required:
+          - 01KYP7J8VN0YGJA549A6SE7BSX # playwright-e2e-helpers
+    reason: "The annotators fully agreed. The answer is openPalette in e2e/helpers.ts. It presses ControlOrMeta+k inside expect(...).toPass until the PALETTE dialog is visible. playwright-e2e-helpers documents and cites openPalette, so it is required. search-index-and-command-palette covers the palette feature, not the test helper. The parent category build-packaging-and-test-infrastructure has no body coverage. plan-and-review-screens only lists helpers.ts. All are excluded."
+  - id: qa-registry-set-current-project-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function in the project registry writes the new currentPath when someone switches projects from the top-bar switcher?"
+    gold:
+      pages:
+        required:
+          - 01KXKNXBJ6VT1H3TEFB8QDYNHS # project-selection
+        acceptable:
+          - 01KXKNXXSR0B2AQ5E1JKSD7QA4 # projects-api-route-handlers
+          - 01KVX7VWB4F86C0BWZD2EKVRKK # app-shell-and-project-switcher
+    reason: "Annotators agreed on the required Page and on projects-api-route-handlers. A also listed app-shell-and-project-switcher. setCurrentProject in src/lib/projects/registry.ts sets reg.currentPath = target.path (the registered entry's own spelling) inside mutateRegistry, and POST /api/projects/current calls it. project-selection follows the switch flow to that write, so it is required. projects-api-route-handlers cites setCurrentProject from the route side, so it is acceptable. app-shell-and-project-switcher documents the top-bar ProjectSwitcher the question names, and its switch sequence diagram shows the API calling setCurrentProject(path) on the registry. That is the same flow, so I settled the split for A and listed it as acceptable."
+  - id: qa-area-title-rule-check-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function flags runbook-style titles in the Area names an agent returns during the code-graph bootstrap?"
+    gold:
+      pages:
+        required:
+          - 01KY2T7JP62TFCGTYB7DFK77YF # area-naming-2
+        acceptable:
+          - 01KVVYDKKCYH7BVQH2V7XA6S04 # code-graph-area-bootstrap
+          - 01M0KP6P3WM20TEH6VNBHE8C8J # fresh-wiki-bootstrap-validation
+    reason: "Annotators agreed on the required Page and on code-graph-area-bootstrap; A added fresh-wiki-bootstrap-validation, B did not. The answer is validateAreaNames in src/lib/wiki/code-graph/area-naming.ts, which runs each title through flagRunbookTitle in src/lib/wiki/title-rule.ts (naming either is correct; the question is not ambiguous). area-naming-2 documents validateAreaNames and is required. code-graph-area-bootstrap cites flagRunbookTitle and the Round 1 title-rule retry loop, so it is acceptable. Settled for A: fresh-wiki-bootstrap-validation references validateAreaNames and flagRunbookTitle and its body states that validateAreaNames applies flagRunbookTitle during the naming call, which is the answer, so it is acceptable."
+  - id: qa-codeembed-children-string-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where does CodeEmbed turn its MDX children into the source string when no `code` prop is passed?"
+    gold:
+      pages:
+        required:
+          - 01KXMXK6T7W690WHG0PCECYSZN # codeembed-component
+        acceptable:
+          - 01KVVYB5YCRAYNZ3NWGD795F5R # mdx-ui-component-library
+    reason: "The annotators fully agreed. The answer is childrenToString in src/components/mdx/CodeEmbed.tsx, used as code ?? childrenToString(children). It flattens Children.toArray and keeps strings and numbers. codeembed-component cites childrenToString and explains the code-prop precedence, so it is required. mdx-ui-component-library is codeembed-component's parent Area and says CodeEmbed takes its source from a code prop or from JSX children, so it is acceptable. Other Pages only use <CodeEmbed> in their bodies."
+  - id: qa-mermaid-fit-scale-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function scales a rendered Mermaid diagram down to fit the available width and max height?"
+    gold:
+      pages:
+        required:
+          - 01KXMX8ZQB3W2RFXW6YRR5Q1EF # mermaid-component
+        acceptable:
+          - 01KVVYB5YCRAYNZ3NWGD795F5R # mdx-ui-component-library
+    reason: "Annotators agreed on the required Page and split on mdx-ui-component-library (A acceptable, B excluded). fitDiagramToViewport in src/components/mdx/Mermaid.tsx takes scale as min(1, width/diagram.width, maxHeight/diagram.height), clamps it, and returns the scale, offsets and height. mermaid-component has a dedicated section citing fitDiagramToViewport, so it is required. mdx-ui-component-library is the Area parent. It cites Mermaid.tsx and the Mermaid component and covers its lazy loading and captions, but not the fit math. It documents the same component substantively, so I settled the split for A and listed it as acceptable only. page-renderability only lists the file in its references and is excluded."
+  - id: qa-plan-impact-estimate-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function estimates how many Coverage target files the currently checked proposals would document during Plan review?"
+    gold:
+      pages:
+        required:
+          - 01KZ296XGM4P8WM26MCQVXYNAX # review-action-bar
+        acceptable:
+          - 01KXMSFYC4C47QBTW1PY21YCA0 # reviewview
+    reason: "Annotators agreed on the required Page and on reviewview; B added plan-and-review-screens, A did not. The answer is estimatePlanImpact in src/lib/wiki/coverage-estimate.ts, which unions proposalTargetHits over the kept proposal ids, called from src/components/wiki/plan/ReviewView.tsx. review-action-bar explains the estimate and is required. reviewview is the caller's Page and cites estimatePlanImpact in its body, so it is acceptable. Settled for A: plan-and-review-screens lists coverage-estimate.ts only in its frontmatter references and its body never mentions the estimate, so it is excluded, as are reviewpageeditor-component and proposal-evidence."
+  - id: qa-cached-wiki-pages-read-location
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where is the request-scoped cached version of loadWikiPages that the wiki layout and Page route share?"
+    gold:
+      pages:
+        required:
+          - 01KY3VZ26G019TWVT4033J14W7 # wikilayout
+        acceptable:
+          - 01KY541EPBQXTEFPWR5PKE9QN9 # page-route-identity-resolution
+    reason: "The annotators fully agreed. The answer is loadWikiPagesCached = cache(loadWikiPages) in src/lib/wiki/wiki-index.ts. It is called by src/app/(app)/wiki/layout.tsx, by [slug]/page.tsx and by the drift page. wikilayout's section 'One shared page read (COD-47)' explains that the layout and the Page route share one request-scoped read, so it is required. page-route-identity-resolution cites loadWikiPagesCached as the Page route's default corpus loader, so it is acceptable. wikisidebar and wiki-wide-drift-dashboard mention the call only in passing, without its definition or the request-scoped sharing. wikilayout's parent, search-index-and-command-palette, does not cover it. All are excluded."
+  - id: qa-expand-generation-cap-r2a
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function enforces the cross-process cap on how many pages expand may generate within its sliding time window?"
+    gold:
+      pages:
+        required:
+          - 01KWBCV8R9T8SS16NFYF07AHYN # bottom-up-expansion-the-shared-expand-path
+        acceptable:
+          - 01KVVYBRAN5G7VRZAWZ8GA52H4 # page-generation-growth-indexing
+          - 01M06QZPTZ4Z76YF8ABYC52NNP # wiki-expansion
+    reason: "Annotators agreed on the answer and the required Page but split on page-generation-growth-indexing (A acceptable, B excluded). The answer is chargeGenerationBudget in src/lib/wiki/expand-budget.ts, called as step 4 of expandConcept in src/lib/wiki/expand-service.ts under the cross-process expand lock. bottom-up-expansion-the-shared-expand-path cites the symbol and states the sliding-window cap, its default of 10 generations per 10 minutes and the CODEWIKI_EXPAND_CAP / CODEWIKI_EXPAND_WINDOW_MS overrides, so it is required. page-generation-growth-indexing is the question writer's Page and cites chargeGenerationBudget by name as the cross-process generation cap in its Growth paragraph and sequence diagram, so citing it gives a correct answer; settled for A as acceptable rather than required because it does not describe the window. wiki-expansion is the area Page that references expand-budget.ts and names budget limits, so both annotators kept it acceptable."
+  - id: qa-coverage-scope-baseline-banner-r2a
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which component shows the \"baseline: N of M files documented\" banner while a Coverage-scoped plan run is in progress?"
+    gold:
+      pages:
+        required:
+          - 01KYHDJSW86YJ7CR1AC3771EY7 # plan-shell-views
+        acceptable:
+          - 01KXG6CNV8A4C5QAS6A7W25KF9 # coverage-dashboard-2
+          - 01KVVYE87WH82JZ5H6F9FZ3025 # plan-and-review-screens
+    reason: "Annotators fully agreed. The banner is CoverageScopeBanner in src/components/wiki/plan/plan-shell-views.tsx (line 132 renders 'baseline: {documented} of {files} files documented'), the only producer of that string at 0d5ad65. plan-shell-views has a dedicated CoverageScopeBanner section with the exact copy, so it is required. coverage-dashboard-2 names the banner as the Coverage-scoped run UI in passing and plan-and-review-screens is the overview that cites the same file without describing the banner; both are acceptable."
+  - id: qa-tooltip-default-delay-r2a
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where is the default 0 ms hover delay for the app's tooltips set?"
+    gold:
+      pages:
+        required:
+          - 01KYHDC0CTHN6GQHQRZXWA086Q # tooltip-component-family
+        acceptable:
+          - 01KVVYYSC41TEX86QZZ2GVZ17Z # tailwind-v4-styling-pipeline-css-transform
+    reason: "Annotators fully agreed. TooltipProvider in src/components/ui/tooltip.tsx destructures delay = 0 and forwards it to base-ui's TooltipPrimitive.Provider. tooltip-component-family states that TooltipProvider defaults delay to 0 ms and contrasts it with the 300 ms per-usage override, so it is required. tailwind-v4-styling-pipeline-css-transform is its parent area and references tooltip.tsx, so it is acceptable. plan-shell-views shows only the 300 ms call site and would mislead about the default, so it is excluded."
+  - id: qa-header-search-new-page-buttons-r2a
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which component renders the \"Search wiki…\" and \"New page\" buttons in the top app header?"
+    gold:
+      pages:
+        required:
+          - 01KXKNZBMNNMFZ63STM3RQ189V # wiki-header-actions
+        acceptable:
+          - 01KVX7VWB4F86C0BWZD2EKVRKK # app-shell-and-project-switcher
+    reason: "Annotators fully agreed. HeaderActions in src/components/wiki/header-actions.tsx renders the 'Search wiki…' button (dispatching the palette's open event) and the 'New page' button; the (app) layout mounts it in the top header. command-palette.tsx does not render either label. wiki-header-actions is the dedicated Page, so it is required. app-shell-and-project-switcher describes the header composition and cites HeaderActions, so it is acceptable. search-index-and-command-palette only covers the event's listener side and is not tiered."
+  - id: qa-mcp-target-env-resolution-r2a
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function resolves the source root and wiki directory for MCP tool calls from CODEWIKI_TARGET and CODEWIKI_WIKI_DIR?"
+    gold:
+      pages:
+        required:
+          - 01KWBD2EFZC94VR7PJ69E4ESYG # wikitarget-cwd-wikidir
+        acceptable:
+          - 01KWBCYTBC6TSZMDKT09NVWG6F # mcp-live-endpoint-src-lib-mcp
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01M0K71N5H1K8J8XTGBPF077M8 # mcp-write-tools
+    reason: "Annotators agreed on the answer, the required Page and mcp-live-endpoint-src-lib-mcp, but split on mcp-read-tools and mcp-write-tools (A acceptable, B excluded). The answer is resolveAgentWikiTarget in src/lib/wiki/target.ts, re-exported and called by every op in src/lib/mcp/operations.ts. wikitarget-cwd-wikidir documents it directly, including the absolute CODEWIKI_TARGET / CODEWIKI_WIKI_DIR pair, so it is required. mcp-live-endpoint-src-lib-mcp cites it as how each operations.ts op resolves its target. Settled for A: mcp-read-tools and mcp-write-tools each carry a paragraph that accurately describes the cwd ?? CODEWIKI_TARGET ?? process.cwd() fallback, the paired CODEWIKI_WIKI_DIR rule and the wiki-dir existence check, with a Citation of resolveAgentWikiTarget, so they genuinely document the same code and are acceptable. routing-map-mcp-read-surface and find-related-retrieval mention it only for one tool and are excluded."
+  - id: qa-batch-stdout-preview-line-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function picks the one-line status preview from a running page's streaming stdout in the plan's batch progress list?"
+    gold:
+      pages:
+        required:
+          - 01KY2T8YJHK4F3RFFRHVVV1B7D # batchprogressview-2
+        acceptable:
+          - 01KVVYE87WH82JZ5H6F9FZ3025 # plan-and-review-screens
+    reason: "Annotators fully agreed. lastLine is a file-local helper in src/components/wiki/plan/BatchProgressView.tsx (line 484) that returns the last non-blank trimmed stdout line; running rows show lastLine(p.stdout) ?? 'Starting…' and the category row uses it on categoryStdout. The unrelated local variable lastLine in page-completeness.ts is not a function and does not compete. batchprogressview-2 cites the lastLine symbol and explains the running caption, so it is required. plan-and-review-screens describes BatchProgressView tailing agent stdout at overview level, so it is acceptable."
+  - id: qa-base-ui-checkbox-wrapper-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which file wraps the base-ui checkbox primitive with our Tailwind styles for checked, disabled and invalid states?"
+    gold:
+      pages:
+        required:
+          - 01KY8RP3W8NR9ZJVMEHZQPVJ7K # checkbox-component
+        acceptable:
+          - 01KVVYYSC41TEX86QZZ2GVZ17Z # tailwind-v4-styling-pipeline-css-transform
+    reason: "Annotators fully agreed. src/components/ui/checkbox.tsx (Checkbox) is the only importer of @base-ui/react/checkbox and wraps its Root and Indicator with Tailwind classes for checked, disabled and aria-invalid states. checkbox-component documents exactly this file as a thin styling wrapper, so it is required. tailwind-v4-styling-pipeline-css-transform is its parent area and references checkbox.tsx, so it is acceptable. mdx-ui-component-library, input-wrapper and dropdown Pages mention checkboxes only in passing and are excluded."
+  - id: qa-consolidate-refresh-query-param-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where does the /wiki/consolidate route read the ?refresh=areas query parameter to choose the Refresh Areas mode?"
+    gold:
+      pages:
+        required:
+          - 01KY3ZVYEA97ZTMSGQ36ZS0S32 # consolidate-review-screen
+        acceptable:
+          - 01KXG64HG00VVK6Z5PQ1HM99AV # refresh-areas
+    reason: "Annotators agreed on the required Page and split on acceptable (A listed refresh-areas and consolidation-merge-re-parent-discard; B listed none). ConsolidatePage in src/app/(app)/wiki/consolidate/page.tsx awaits searchParams and passes initialMode params.refresh === 'areas' ? 'refresh-areas' : 'standard' to ConsolidateView. consolidate-review-screen cites ConsolidatePage and states this mapping, so it is required. Settled the split this way: refresh-areas has an 'Entry point and review surface' section describing the Coverage banner action that opens Consolidation pre-scoped to Refresh Areas, which is the flow this parameter carries, so citing it to explain what the mode selects is reasonable and it is acceptable. consolidation-merge-re-parent-discard documents only the detection and apply engine in src/lib/wiki/consolidate*.ts and never mentions the route or the parameter, so it is merely related and not tiered; nor are category-tier-controls or reserved-wiki-route-slugs, which list the route without the parameter."
+  - id: qa-crosslink-scan-all-pages-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function does the single cached scan of every Page body's <CrossLink> tags that the graph view, related rail and drift health check all share?"
+    gold:
+      pages:
+        required:
+          - 01KWBD0M78DAZ7PTKXF46MTHV4 # link-graph-vs-navigation-forest
+        acceptable:
+          - 01KX7PFNH95EF42Y5ZBTCSN8FF # the-knowledge-graph-view
+    reason: "Annotators agreed on the answer, the required Page and the-knowledge-graph-view, but split on related-pages-reader-adapter (A acceptable, B excluded). The answer is scanCrossLinks in src/lib/wiki/page-graph.ts, which keys an in-memory crossLinkScanCache by a snapshot of pages and routing map; its doc comment names the graph view, the related rail's linked signal and the drift dashboard's graph health as consumers, which reach it via crossLinkEdges and checkPageGraph. link-graph-vs-navigation-forest cites scanCrossLinks as the one scan, names all three consumers and describes the snapshot-keyed reuse, so it is required. the-knowledge-graph-view cites scanCrossLinks as its edge source, so it is acceptable (the graph route still exists at 0d5ad65). Settled for B: related-pages-reader-adapter cites only crossLinkEdges and calls it the one scan, so a reader citing it would name the projection wrapper rather than the scanning function; it is excluded. the-immutable-page-id and graph-route-entry mention the scan only in passing and are excluded."
+  - id: qa-screenshot-annotation-harvest-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where does the Screenshot MDX component collect the props of its <ScreenshotAnnotation> children into the overlay list?"
+    gold:
+      pages:
+        required:
+          - 01KXMYB7MPK12R0TYBD2B97TRD # marker-component
+        acceptable:
+          - 01KVVYB5YCRAYNZ3NWGD795F5R # mdx-ui-component-library
+    reason: "Annotators fully agreed. Inside the Screenshot function in src/components/mdx/Screenshot.tsx, fromChildren filters Children.toArray(children) to elements whose type is ScreenshotAnnotation and maps them to their props, with the annotations prop taking precedence. marker-component explains this harvest and that Screenshot builds its overlay list the same way, so it is required. mdx-ui-component-library is the parent overview of the marker components and cites Screenshot.tsx, so it is acceptable. page-renderability only covers prop validation and is not tiered."
+  - id: qa-review-group-dot-colors-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Where are the colored dot classes for each page-type group in the plan review proposal list defined?"
+    gold:
+      pages:
+        required:
+          - 01KYHDQD38HCSYJZ6RQSWFJ75Z # reviewtree-component
+        acceptable:
+          - 01KVVYE87WH82JZ5H6F9FZ3025 # plan-and-review-screens
+    reason: "Annotators fully agreed. GROUP_DOT is a Record<PageType, string> at the top of src/components/wiki/plan/ReviewTree.tsx giving bg-indigo-500, bg-emerald-500, bg-slate-500 and bg-amber-500 for flow, overview, module and glossary, used for each group header's dot. reviewtree-component references GROUP_DOT and lists the colors, so it is required. plan-and-review-screens is the parent area that references ReviewTree.tsx, so it is acceptable. reviewview treats ReviewTree only as its left pane and is excluded."
+  - id: qa-prose-content-typography-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which file defines the .prose-content rules that restore heading and list styling for rendered MDX after Tailwind preflight?"
+    gold:
+      pages:
+        required:
+          - 01KVVYYSC41TEX86QZZ2GVZ17Z # tailwind-v4-styling-pipeline-css-transform
+    reason: "Annotators fully agreed. src/app/globals.css defines the .prose-content rules (headings, paragraphs, lists, links, code, tables) in a components layer with a comment that preflight strips document styling; reader-shell.tsx and SurveyView.tsx only apply the class. tailwind-v4-styling-pipeline-css-transform is the only Page that discusses .prose-content and the preflight rationale, so it is required. theme-toggle-and-no-flash-boot cites globals.css only for the dark-mode variant, so no Page is acceptable."
+  - id: qa-direct-author-guide-builder-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function assembles the authoring guide text that the MCP get_authoring_guide tool returns to Direct authors?"
+    gold:
+      pages:
+        required:
+          - 01KX7PCYY8QTWB5N5RB4PSKZYM # the-shared-authoring-contract
+        acceptable:
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01KX0CSNGJXK8F14YMVJGJ1WHW # mcp-server-request-handling
+    reason: "Annotators agreed on the answer, the required Page and mcp-read-tools, but split on mcp-server-request-handling (B acceptable, A excluded). The answer is buildAuthoringGuide in src/lib/wiki/authoring-guide.ts, returned by the get_authoring_guide tool and the codewiki://authoring-guide resource. the-shared-authoring-contract cites it, explains how it composes the shared sections and how Direct authors reach it, so it is required. mcp-read-tools has a get_authoring_guide section saying its handler calls buildAuthoringGuide, with a Citation, so it is acceptable. Settled for B: mcp-server-request-handling's registration table maps both the get_authoring_guide tool and the authoring-guide resource to buildAuthoringGuide, which is an accurate direct answer to this question, so when torn it is acceptable. mcp-live-endpoint-src-lib-mcp, page-prompt-template and passive-semantic-frames list it in passing or cover other exports and are excluded."
+  - id: qa-search-index-wire-pack-r2b
+    workflow: qa
+    sets: [blessed]
+    kind: locate
+    question: "Which function compacts the search corpus into the { p, i } wire shape before /api/search-index sends it?"
+    gold:
+      pages:
+        required:
+          - 01KYHDVCCWH24CX5RNN8QAG2VS # wire-format-compaction-pair
+        acceptable:
+          - 01KY3W0MQ3AHT9690ES01CPEYA # search-index-and-command-palette
+    reason: "Annotators fully agreed. packSearchIndex in src/lib/wiki/search-payload.ts builds the page table p and detail rows i ([h|r, pageIndex, text]); the GET handler in src/app/api/search-index/route.ts serializes its result, and unpackSearchIndex reverses it on the client. wire-format-compaction-pair cites packSearchIndex and documents the { p, i } shape, so it is required. search-index-and-command-palette documents the route and the SearchEntry corpus the packer consumes and cites search-payload.ts but not the packing step, so it is acceptable. app-shell-and-project-switcher and project-apis merely list the route."

@@ -1,0 +1,49 @@
+cases:
+  - id: qa-drift-coverage-loading-placeholder-location
+    answer: "src/components/wiki/dashboard-skeleton.tsx DashboardSkeleton (kind \"drift\" | \"coverage\"), mounted by the route loading files src/app/(app)/wiki/drift/loading.tsx DriftLoading and src/app/(app)/wiki/coverage/loading.tsx CoverageLoading"
+    ambiguous: false
+    required: [{ id: 01KY45KS97D8VKT5VXGCWBM476, slug: dashboardskeleton }]
+    acceptable: []
+    reason: "Both loading.tsx files only return <DashboardSkeleton kind=...>; DashboardSkeleton renders the eyebrow, title, spinner line and a Coverage- or Drift-shaped placeholder body. The dashboardskeleton Page is dedicated to this component and cites DriftLoading and CoverageLoading in its references. plan-and-review-screens lists dashboard-skeleton.tsx in its references but its body never discusses it, and coverage-dashboard-2 does not mention the loading state, so neither is acceptable."
+  - id: qa-plan-route-queue-summary-location
+    answer: "src/app/(app)/wiki/plan/page.tsx PlanPage: Promise.all over listPagesWithFrontmatter(wikiDir) (pageCount) and inspectPlanningQueue({ cwd, wikiDir }) from src/lib/wiki/planning-ops.ts (queueSummary, null on an empty wiki), passed as initialWikiDescriptor"
+    ambiguous: false
+    required: [{ id: 01KY309B60DN7PZGCXJF40WC5N, slug: plan-page-entry }]
+    acceptable: [{ id: 01KVVYE87WH82JZ5H6F9FZ3025, slug: plan-and-review-screens }]
+    reason: "PlanPage resolves the target, runs listPagesWithFrontmatter and inspectPlanningQueue in parallel, and hands { pageCount, queueSummary } to PlanShell. plan-page-entry documents exactly this sequence, including the Promise.all and the empty-wiki null. plan-and-review-screens is plan-page-entry's parent overview and states the route mounts PlanShell directly, so citing it is reasonable but not needed. plan-shell-views only describes how IdleView consumes PlanningQueueSummary, and area-detail-planning only covers the scope/slug parsing, so they are left out."
+  - id: qa-mint-page-id-location
+    answer: "src/lib/wiki/id.ts newPageId (encodeTime(now) + encodeRandom())"
+    ambiguous: false
+    required: [{ id: 01KX7S58SQ44W5XRXE3C3CPYDS, slug: the-immutable-page-id }]
+    acceptable: [{ id: 01KVVYBRAN5G7VRZAWZ8GA52H4, slug: page-generation-growth-indexing }]
+    reason: "newPageId concatenates a 48-bit Crockford-base32 timestamp with 80 random bits into a 26-character ULID-style id. the-immutable-page-id cites and embeds newPageId and explains the ULID layout and who mints it. page-generation-growth-indexing cites newPageId in its body as the step that stamps the immutable id during generation, so it is acceptable. wiki-expansion only lists id.ts in its references with no body coverage, so it is excluded."
+  - id: qa-jsdom-scrollintoview-stub-location
+    answer: "src/test/setup-dom.ts, the top-level guard that assigns a no-op Element.prototype.scrollIntoView when jsdom lacks one (Vitest setup file for *.test.tsx)"
+    ambiguous: false
+    required: [{ id: 01KYY8D7Q5C8G1TY2QYD8MW8DS, slug: jsdom-scrollintoview-shim }]
+    acceptable: [{ id: 01KYY8X1YW914K1N2WHTFQ2D5M, slug: dom-matcher-registration }]
+    reason: "setup-dom.ts installs the no-op only when typeof Element.prototype.scrollIntoView is not a function. jsdom-scrollintoview-shim is the only Page that mentions scrollIntoView and documents this stub. dom-matcher-registration is its parent and documents the same setup-dom.ts file (the jest-dom matcher import), so citing it is reasonable but it does not answer the question."
+  - id: qa-badge-variant-classes-location
+    answer: "src/components/ui/badge.tsx badgeVariants (cva(...), exported alongside Badge)"
+    ambiguous: false
+    required: [{ id: 01KXMYMSMH55YZQBJDS1FN5CNV, slug: button-and-badge-primitives }]
+    acceptable: [{ id: 01KVVYB5YCRAYNZ3NWGD795F5R, slug: mdx-ui-component-library }]
+    reason: "badgeVariants is the single-axis cva factory in badge.tsx that Badge applies through cn(badgeVariants({ variant }), className). button-and-badge-primitives is the only Page naming badgeVariants and describes its variant matrix and defaultVariants. mdx-ui-component-library cites Badge and describes the shared base-ui + cva convention for src/components/ui, so it is an acceptable broader cite. tailwind-v4-styling-pipeline-css-transform only lists badge.tsx in references and is excluded."
+  - id: qa-planning-pages-per-hour-location
+    answer: "src/lib/wiki/planning-throughput.ts summarizePlanningThroughput (pagesPerHour = successfulPages / (generationMs / 3_600_000), else 0); rendered by src/components/wiki/plan/ThroughputSummary.tsx"
+    ambiguous: false
+    required: [{ id: 01KY3X4EXD1Z5GGSQEPPZQJQKD, slug: planning-throughput-state }]
+    acceptable: []
+    reason: "summarizePlanningThroughput builds the PlanningRunSummary and computes pagesPerHour from successfulPages over the batching phase duration, returning 0 when either is zero; ThroughputSummary.tsx only formats it. planning-throughput-state is the only Page that documents pagesPerHour, both in its DataShape table and in its summarizePlanningThroughput section. planning-throughput-persistence, summaryview and plan-shell-views cover persisting or rendering the summary, not the calculation, so none is acceptable."
+  - id: qa-area-title-rule-check-location
+    answer: "src/lib/wiki/code-graph/area-naming.ts validateAreaNames, which runs each AreaName.title through flagRunbookTitle in src/lib/wiki/title-rule.ts"
+    ambiguous: false
+    required: [{ id: 01KY2T7JP62TFCGTYB7DFK77YF, slug: area-naming-2 }]
+    acceptable: [{ id: 01KVVYDKKCYH7BVQH2V7XA6S04, slug: code-graph-area-bootstrap }, { id: 01M0KP6P3WM20TEH6VNBHE8C8J, slug: fresh-wiki-bootstrap-validation }]
+    reason: "validateAreaNames is the Area-specific check that maps each named Area's title through the shared flagRunbookTitle rule and returns the violation reasons for the retry loop; flagRunbookTitle is the underlying rule, so either name is a correct answer. area-naming-2 documents validateAreaNames calling flagRunbookTitle in detail (its list of leading process words is stale against the code, which has only how/from plus coordinated gerunds). code-graph-area-bootstrap is the overview of the bootstrap and names the Round 1 title-rule retry loop. fresh-wiki-bootstrap-validation states that validateAreaNames applies flagRunbookTitle during the naming call. the-shared-agent-json-loop mentions title-rule violations only generically and is excluded."
+  - id: qa-plan-impact-estimate-location
+    answer: "src/lib/wiki/coverage-estimate.ts estimatePlanImpact (per-proposal hits via proposalTargetHits), called from src/components/wiki/plan/ReviewView.tsx with the kept proposal ids"
+    ambiguous: false
+    required: [{ id: 01KZ296XGM4P8WM26MCQVXYNAX, slug: review-action-bar }]
+    acceptable: [{ id: 01KXMSFYC4C47QBTW1PY21YCA0, slug: reviewview }]
+    reason: "estimatePlanImpact skips unchecked proposals, unions each kept proposal's target hits, and returns estimatedGain, unaddressed files and cross-Area Flows. review-action-bar's 'Estimated Coverage impact' section is the Page that explains this function, its kept-id input and the union semantics. reviewview is the caller's Page, cites estimatePlanImpact and lists it in its references, so it is acceptable. reviewpageeditor-component and proposal-evidence mention the estimate only in passing, so they are left out."
