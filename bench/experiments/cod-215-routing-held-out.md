@@ -80,7 +80,7 @@ No run is repeated, and no question is dropped, because of its score. A question
 
 ## Results
 
-**Verdict:** routing is turned off by default. It failed the pre-registered success floor, and it is no cheaper priced cold. `CODEWIKI_ASK_ROUTING=on` turns it back on.
+**Verdict:** Ask routing is deleted. It failed the pre-registered success floor, and it is no cheaper priced cold.
 
 - **Below the floor.** On the 43 routed questions, routed turns succeeded in 38.1% of trials, against 47.0% for always-fallback. The floor was 42.0%. The difference is −8.8 points, 95% CI [−20.9, +3.7].
 - **No lift.** The interval's upper bound rules out any lift above about 4 points. COD-208's 30-point lift on its four calibration questions does not carry over.
@@ -102,7 +102,7 @@ Both ran all 215 trials. Neither had a failed trial or a trial with no answer, s
 
 The policy routed all 215 `routing` turns (`eligible` every time), as the screen predicted. 33 fell back (15%): 27 on the quality gate and 6 `malformed`. No turn made more than two attempts.
 
-`pnpm bench:analyze-routing --manifest bench/experiments/cod-215/qa-manifest.yaml --compare bench-20261114-1227-ce38 bench-20261114-1227-41f5` prints every number above and the per-question table. The cold cost needs the runs' local traces.
+At codewiki `e8b7223`, `pnpm bench:analyze-routing --manifest bench/experiments/cod-215/qa-manifest.yaml --compare bench-20261114-1227-ce38 bench-20261114-1227-41f5` prints every number above and the per-question table. The cold cost needs the runs' local traces. Like `pnpm bench:screen-routing` and `--routing`, that command was removed with routing; check out that commit to rerun it.
 
 ### The set
 
@@ -164,7 +164,11 @@ Routing did better on 8 questions, worse on 20, and the same on 15. Five questio
 - **The cost saving was the cache.** The −46% that ADR-0069 recorded was measured warm. Priced cold, there is no saving.
 - **What remains is latency and quote hygiene.** Those are real, but ADR-0069 admitted routing on the condition that it holds the floor. It does not.
 
-ADR-0069 is amended, `CODEWIKI_ASK_ROUTING` defaults to off, and `pnpm bench --routing` stays for any later study of a routed configuration.
+The rule registered a consequence of turning routing off by default and keeping it for later study. The outcome goes one step further:
+
+- **Withdrawn, not parked.** ADR-0069 is withdrawn and routing is deleted: the policy, the bounded fallback, the `--routing` bench treatment and its analysis scripts.
+- **Why.** An off-by-default feature with no study planned is code that every reader of Ask pays for and no user runs. COD-215 also shows that a later routed configuration would have to fix over-citation, so it would be a new design rather than this one switched back on.
+- **What stays.** The thinking-off effort stays in the catalog as a user choice.
 
 ### What this cannot say
 

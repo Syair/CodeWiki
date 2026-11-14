@@ -18,10 +18,17 @@
  */
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
-import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import type { ImpactPolicy } from "@/lib/wiki/freshness/impact";
 import type { EvidenceSelectionConfig } from "@/lib/evidence/pack";
-import type { AskConfiguration, AskRoutingPolicy, QuestionKind } from "@/lib/wiki/ask/ask-routing";
+
+/**
+ * What a qa question asks for, read from its own words:
+ * - `locate`: where something lives ("where is", "which function");
+ * - `symbol`: what a named piece of code does or returns;
+ * - `behavior`: how or why the system acts ("what happens", "how does").
+ */
+export const QUESTION_KINDS = ["locate", "symbol", "behavior"] as const;
+export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
 /** The three complete workflows the benchmark exercises. */
 export type BenchWorkflow = "qa" | "flow" | "diff";
@@ -70,11 +77,7 @@ export type QaCase = CaseBase & {
    * adjudicator's reason for its gold. Not part of the run's identity
    * (`digestManifest` leaves them out); no run or scorer reads them.
    */
-  /**
-   * What the question asks for (COD-208), in Ask routing's vocabulary.
-   * Routing never reads it; it classifies the question text on its own.
-   * Analyses slice by it.
-   */
+  /** What the question asks for (COD-208). Analyses slice by it. */
   kind?: QuestionKind;
   difficulty?: string;
   reason?: string;
@@ -185,32 +188,6 @@ export type BenchTreatment = {
    * fingerprint is unchanged.
    */
   impact?: BenchImpactTreatment;
-  /**
-   * The Ask routing policy qa cases run under (COD-208). Absent means every
-   * turn runs on the treatment's Agent, as before routing, so a baseline
-   * treatment's fingerprint is unchanged.
-   */
-  routing?: BenchRoutingTreatment;
-};
-
-/** Ask routing, as a treatment records it (COD-208). */
-type BenchRoutingTreatment = {
-  version: number;
-  policy: AskRoutingPolicy;
-  routed: AskConfiguration;
-  fallback: AskConfiguration;
-  /**
-   * The native-runtime overrides the routed Agent runs under (one request
-   * per provider round). Absent from runs that predate it, whose routed
-   * Agent retried each round in place under the frozen defaults.
-   */
-  routedRuntimePolicy?: Partial<NativeRuntimePolicy>;
-  /**
-   * The EvidencePack configuration the routed prompt is built under: the
-   * `--evidence` treatment when the run names one, else routing's own
-   * default. Absent from runs that predate it.
-   */
-  evidence?: BenchEvidenceTreatment;
 };
 
 /** An impact policy, as a treatment records it (COD-210). */

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentToolObservation } from "@/lib/agents/agent";
 import { impactTraceSummary, planImpact } from "@/lib/wiki/freshness/impact";
-import { decideAskRoute, FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask/ask-routing";
 import { evidencePackSummary, selectEvidencePack } from "@/lib/evidence/pack";
 
 import {
@@ -331,40 +330,6 @@ describe("summarizeTrial", () => {
       items: 1,
     });
     expect(summarizeTrial([start(), end()]).evidence).toBeNull();
-  });
-
-  it("keeps an Ask routing record past the cap, without the question, and reduces it", () => {
-    const question = "Where is the parent-cycle check implemented?";
-    const decision = decideAskRoute({
-      question,
-      transcriptTurns: 0,
-      agent: { ...FROZEN_ASK_CONFIGURATION },
-      retrieval: [{ page: "forest", score: 0.9 }],
-      enabled: true,
-    });
-    const recorder = createTraceRecorder(1);
-    recorder.record(start());
-    recorder.record(read("src/a.ts"));
-    recorder.record({
-      kind: "ask-routing",
-      routing: {
-        decision,
-        packId: "a".repeat(64),
-        attempts: [
-          { configuration: decision.configuration, outcome: "failed", cause: "timeout", durationMs: 5 },
-          { configuration: { ...FROZEN_ASK_CONFIGURATION }, outcome: "failed", cause: "capacity", durationMs: 9 },
-        ],
-        fallback: "timeout",
-      },
-    });
-    recorder.record(end());
-    const jsonl = traceToJsonl(recorder.events());
-    const parsed = parseTrace(jsonl);
-    expect(parsed.problems).toEqual([]);
-    // The cause that started the fallback, not the fallback's own.
-    expect(summarizeTrial(parsed.events).routing).toEqual({ route: decision.route, attempts: 2, fallback: "timeout" });
-    expect(jsonl).not.toContain("parent-cycle");
-    expect(summarizeTrial([start(), end()]).routing).toBeNull();
   });
 
   it("keeps an impact plan past the cap, by Page id, and reduces it to its size", () => {

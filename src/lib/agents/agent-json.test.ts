@@ -135,7 +135,6 @@ describe("generateValidatedJson", () => {
     });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/Naming agent exited with code 1: boom/);
-    if (!r.ok) expect(r.cause).toBe("exit");
     expect(agent.calls).toHaveLength(1);
   });
 
@@ -153,7 +152,7 @@ describe("generateValidatedJson", () => {
       transform: (d) => ({ value: d.n }),
       signal: ac.signal,
     });
-    expect(r).toEqual({ ok: false, error: "Cancelled", cause: "cancelled" });
+    expect(r).toEqual({ ok: false, error: "Cancelled" });
   });
 
   it("retries on an unextractable response, feeding the error into the next prompt", async () => {
@@ -266,7 +265,7 @@ describe("generateValidatedJson", () => {
       requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
-      retryTransient: false,
+      sleep: async () => {},
     });
     expect(r.ok).toBe(false);
     // The bug this fixes: the message was "exited with code 1" and nothing else.
@@ -376,43 +375,6 @@ describe("generateValidatedJson", () => {
     expect(agent.calls).toHaveLength(2);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/exited with code 1: API Error: 529/);
-    // Still busy past the transient retries: a fallback can tell it from a
-    // crash, and an overloaded provider from a broken transport.
-    if (!r.ok) expect(r.cause).toBe("transient");
-    if (!r.ok) expect(r.transientCause).toBe("capacity");
-  });
-
-  it("passes an API invocation's transient cause and terminal reason through", async () => {
-    const respond = {
-      stdout: "",
-      stderr: "DeepSeek failed.",
-      code: 1,
-      invocation: { transport: "api" as const, terminalReason: "network-error" as const, transientCause: "network" as const },
-    };
-    const r = await generateValidatedJson<S, number>({
-      cwd: process.cwd(),
-      agent: createFakeAgent({ respond }),
-      label: "Test",
-      buildPrompt: () => "p",
-      requiredKey: "n",
-      schema: Schema,
-      transform: (d) => ({ value: d.n }),
-      retryTransient: false,
-    });
-    expect(r).toMatchObject({ ok: false, cause: "transient", transientCause: "network", terminalReason: "network-error" });
-    const exit = await generateValidatedJson<S, number>({
-      cwd: process.cwd(),
-      agent: createFakeAgent({
-        respond: { ...respond, invocation: { transport: "api" as const, terminalReason: "malformed-response" as const } },
-      }),
-      label: "Test",
-      buildPrompt: () => "p",
-      requiredKey: "n",
-      schema: Schema,
-      transform: (d) => ({ value: d.n }),
-    });
-    expect(exit).toMatchObject({ ok: false, cause: "exit", terminalReason: "malformed-response" });
-    expect(exit).not.toHaveProperty("transientCause");
   });
 
   it("stops retrying the moment the run is cancelled", async () => {
@@ -431,7 +393,7 @@ describe("generateValidatedJson", () => {
       },
       signal: ac.signal,
     });
-    expect(r).toEqual({ ok: false, error: "Cancelled", cause: "cancelled" });
+    expect(r).toEqual({ ok: false, error: "Cancelled" });
     // One invoke, one aborted backoff — never a second paid call.
     expect(agent.calls).toHaveLength(1);
   });
@@ -446,7 +408,7 @@ describe("generateValidatedJson", () => {
       schema: Schema,
       transform: (d) => ({ value: d.n }),
     });
-    expect(r).toEqual({ ok: false, error: "Cancelled", cause: "cancelled" });
+    expect(r).toEqual({ ok: false, error: "Cancelled" });
   });
 
   it("announces each transient wait with the provider's own words", async () => {

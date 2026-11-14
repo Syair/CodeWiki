@@ -174,24 +174,6 @@ baseline's.
   treatment records the resolved policy. Each trace records the plan as an
   `impact-plan` event, which names Pages by id and carries each Page's reason,
   confidence and evidence-chain digest.
-- `--routing` (COD-208) routes each `qa` trial under the Ask routing policy
-  (ADR-0069): a locate question goes to `deepseek-v4-flash` with thinking off
-  and an 8k EvidencePack, and falls back once to the run's Agent. It needs the
-  frozen Agent (the default; `--effort high` or unset), and refuses any other,
-  on which nothing would route. The routed Agent is built with the run's own
-  options. The treatment records the policy and the routed
-  Agent's runtime overrides. Each trace records an `ask-routing` event with the
-  decision, its features, the pack id (null when no pack was built) and every
-  attempt, but no question text. Both attempts' usage counts toward the trial.
-  `pnpm bench:analyze-routing` compares arms
-  by question kind (each case's `kind` in the study manifest) and, with `--compare`, a routed run against always-fallback,
-  checking the declared quality floor. See `bench/experiments/cod-208-routing.md`.
-  With `--manifest`, `--compare` also prints COD-215's keep gates, priced cold
-  from both runs' traces. COD-215 failed the floor on 43 held-out questions, so
-  the app no longer routes by default (`CODEWIKI_ASK_ROUTING=on` turns it on).
-  `pnpm bench:screen-routing <manifest>` runs the policy on a question set with
-  no Agent call, to pick routed questions before any trial. See
-  `bench/experiments/cod-215-routing-held-out.md`.
 
 ### Impact replay (COD-210)
 

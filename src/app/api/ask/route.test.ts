@@ -1,6 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OperationError } from "@/lib/outcome";
-import type { RunAskTurnInput } from "@/lib/wiki/ask/ask";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   agent: { id: "deepseek", model: "deepseek-v4-flash", effort: null },
@@ -35,69 +33,16 @@ const answered = {
   degraded: false,
 };
 
-/** The routing options the route handed Ask on its one call. */
-const routingOf = () => (mocks.runAskTurn.mock.calls[0][0] as RunAskTurnInput).routing!;
-
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireProjectTarget.mockResolvedValue({ cwd: "C:/repo", wikiDir: "C:/repo/.codewiki" });
   mocks.requireAgent.mockResolvedValue(mocks.agent);
 });
 
-afterEach(() => vi.unstubAllEnvs());
-
-describe("POST /api/ask routing (COD-208, ADR-0069)", () => {
-  it("routes with CODEWIKI_ASK_ROUTING=on, and the response names the configuration that answered", async () => {
-    vi.stubEnv("CODEWIKI_ASK_ROUTING", "on");
-    mocks.runAskTurn.mockResolvedValue({
-      ...answered,
-      configuration: { agentId: "deepseek", model: "deepseek-v4-flash", effort: "none" },
-    });
-
-    const response = await POST(post({ question: "Where is the forest validated?" }));
-
-    expect(routingOf().enabled).toBe(true);
-    expect((await response.json()).agent).toEqual({
-      id: "deepseek",
-      model: "deepseek-v4-flash",
-      effort: "none",
-    });
-  });
-
-  it("names the caller's Agent when no configuration came back", async () => {
+describe("POST /api/ask", () => {
+  it("names the caller's Agent beside the answer", async () => {
     mocks.runAskTurn.mockResolvedValue(answered);
     const response = await POST(post({ question: "Where is the forest validated?" }));
-    expect((await response.json()).agent).toMatchObject({ model: "deepseek-v4-flash", effort: null });
-  });
-
-  it("does not route by default", async () => {
-    mocks.runAskTurn.mockResolvedValue(answered);
-    await POST(post({ question: "Where is the forest validated?" }));
-    expect(routingOf().enabled).toBe(false);
-  });
-
-  it("builds the routed Agent with routing's runtime overrides, and null when it cannot", async () => {
-    mocks.runAskTurn.mockResolvedValue(answered);
-    await POST(post({ question: "Where is the forest validated?" }));
-    const configuration = { agentId: "deepseek", model: "deepseek-v4-flash", effort: "none" };
-    const runtimePolicy = { roundAttempts: 1 };
-
-    const routedAgent = { id: "deepseek", model: "deepseek-v4-flash", effort: "none" };
-    mocks.requireAgent.mockResolvedValueOnce(routedAgent);
-    expect(await routingOf().createAgent(configuration, runtimePolicy)).toBe(routedAgent);
-    // The request's project, as the chosen Agent was resolved on.
-    expect(mocks.requireAgent).toHaveBeenLastCalledWith(
-      { cwd: "C:/repo", wikiDir: "C:/repo/.codewiki" },
-      { agentId: "deepseek", model: "deepseek-v4-flash", effort: "none" },
-      { runtimePolicy },
-    );
-
-    // Only a resolution refusal means "run as chosen"; a fault is not hidden.
-    mocks.requireAgent.mockRejectedValueOnce(new OperationError("conflict", "no credential"));
-    expect(await routingOf().createAgent(configuration, runtimePolicy)).toBeNull();
-    mocks.requireAgent.mockRejectedValueOnce(new Error("registry unreadable"));
-    await expect(routingOf().createAgent(configuration, runtimePolicy)).rejects.toThrow(
-      "registry unreadable",
-    );
+    expect((await response.json()).agent).toEqual({ id: "deepseek", model: "deepseek-v4-flash", effort: null });
   });
 });

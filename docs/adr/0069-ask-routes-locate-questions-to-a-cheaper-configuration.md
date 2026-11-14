@@ -1,14 +1,14 @@
 # ADR-0069: Ask routes locate questions to a cheaper configuration, with one bounded fallback
 
-Status: Accepted (2026-10-07). Amended (2026-11-14): routing is off by default.
+Status: Withdrawn (2026-11-14). Accepted 2026-10-07.
 
-> **Amended (2026-11-14) by COD-215 (`bench/experiments/cod-215-routing-held-out.md`): routing is off by default.** `CODEWIKI_ASK_ROUTING=on` turns it on. A pre-registered re-measure on 43 held-out questions that the policy routes, with cost priced as a first ask, failed this ADR's quality floor:
+> **Withdrawn (2026-11-14) by COD-215 (`bench/experiments/cod-215-routing-held-out.md`): Ask routing is deleted.** A pre-registered re-measure on 43 held-out questions that the policy routes, with cost priced as a first ask, failed this ADR's quality floor:
 >
 > - **Below the floor.** Routed turns succeeded in 38.1% of trials against 47.0% for always-fallback, with a floor of 42.0%. The difference is −8.8 points, 95% CI [−20.9, +3.7].
 > - **No saving, priced cold.** Cold, a routed question costs the same as the fallback (1.00×). The −46% below was measured with the provider's cache warm.
-> - **Still faster, with fewer unverified quotes.** p50 4.3 s against 9.4 s, and 2.3% of trials with an unverified quote against 16.3%. Routed answers nearly always cite the right Page, but they also cite Pages the gold does not accept.
+> - **Faster, with fewer unverified quotes,** but that does not stand in for the floor. p50 was 4.3 s against 9.4 s, and 2.3% of trials had an unverified quote against 16.3%. Routed answers nearly always cite the right Page, but they also cite Pages the gold does not accept.
 >
-> The policy, the fallback and `pnpm bench --routing` are unchanged, so a later routed configuration can be measured the same way. Turning routing back on by default takes a new study that passes COD-215's gates (`ROUTING_KEEP_GATES`).
+> Ask again runs every turn on the configuration the caller chose. The routing policy, the bounded fallback, the `--routing` bench treatment and their analysis scripts are removed. The thinking-off effort (`none`) stays in the catalog as a user choice. A future routed configuration would need its own ADR and a study that passes COD-215's gates. The text below is the decision as it stood, kept as the record.
 
 > **Amends** [ADR-0052](0052-ask-is-a-grounded-synthesis-surface.md): the user still picks Ask's Agent and model, but a routed turn may be answered by a configuration other than the one chosen, and the response names the configuration that answered. **Builds on** ADR-0052 (Ask's grounding checks are the quality gate), [ADR-0066](0066-a-provider-neutral-native-agent-runtime.md) (the DeepSeek adapter's effort parameter and the runtime's per-round retries) and [ADR-0067](0067-evidence-packs-are-deterministic-explainable-selections.md) (the EvidencePack whose retrieval the policy reads). **Changes no default Agent:** routing only ever replaces the frozen configuration a caller already asked for.
 
@@ -55,7 +55,7 @@ A cancellation by the caller never falls back, including one that lands between 
 
 ### Surfaces
 
-- **The app.** `/api/ask` routes only with `CODEWIKI_ASK_ROUTING=on` (COD-215 turned the default off). Without it, Ask runs exactly as before routing. The response names the configuration that answered.
+- **The app.** `/api/ask` routes by default. `CODEWIKI_ASK_ROUTING=off` reproduces the pre-routing Ask exactly. The response names the configuration that answered.
 - **The benchmark.** `pnpm bench --routing` routes each qa trial. It refuses any Agent but the frozen one (effort `high` or unset), on which nothing would route while the treatment still claimed a routed policy. The routed Agent is built with the run's own options, `--tools` included, changing only model, effort and the runtime overrides. The treatment records the policy and the overrides. Each trace gains an `ask-routing` event with:
   - the decision;
   - the id of the EvidencePack it read, or null when none was built;
@@ -110,6 +110,6 @@ The lift is not established: p = 0.08 on routed turns, and 0.35 overall. What th
   - **The floor held:** overall success was 63% against 64%, and routed turns had fewer unverified quotes, on the held-out questions too.
   - **The lift did not carry over.** On the 4 held-out questions routing took, routed success matched always-fallback (11/20 against 11/20) and cost 24% more as measured. The lift and the saving came from the 4 questions the thresholds were calibrated on.
   - **The cost claim is in doubt too.** Its −46% was measured the way COD-214 found overstates a pack's cache hits, so it needs a cold-cache re-measure before it stands.
-- COD-215 made that re-measure, on 43 held-out routed questions priced cold. Routing failed the floor and saved nothing, so it is off by default (see the amendment at the top).
+- COD-215 made that re-measure, on 43 held-out routed questions priced cold. Routing failed the floor and saved nothing, so this ADR is withdrawn (see the note at the top).
 - The thresholds are calibrated on 15 questions from one repository, and the study says so. Widening the routed class, or moving a threshold, takes a new study.
 - Traces of turns routing keeps for a retrieval-free reason carry no retrieval features, since no pack is built for them. Calibrating a threshold on such questions needs a pack run (`--evidence`), as the study did.

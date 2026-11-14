@@ -65,7 +65,7 @@ COD-208's study found the frozen configuration with the hybrid 8k pack to be its
   - **Priced as a first ask,** with first-round cache hits beyond the shared prompt prefix counted as misses, it costs 1.49× no pack, and 1.19× on each question's first trial.
   - **Where COD-208's figure came from.** Its "cheaper" was the same artifact.
 - **This departs from the letter of the pre-registered rule.** Every gate passed as measured. But the cost gate's measurement did not bound what it was declared to bound. With no quality gain to weigh against the cost, the default is declined, and Ask stays as it was.
-- **ADR-0069 still reads the pack for its routed attempt.** COD-214's re-check found its floor holds on held-out questions, but its lift and saving come from the 4 questions its thresholds were calibrated on. COD-215 re-measured it on 43 held-out questions priced cold: it failed the floor and saved nothing, so routing is off by default.
+- **ADR-0069 still reads the pack for its routed attempt.** COD-214's re-check found its floor holds on held-out questions, but its lift and saving come from the 4 questions its thresholds were calibrated on. COD-215 re-measured it on 43 held-out questions priced cold: it failed the floor and saved nothing, so ADR-0069 is withdrawn and routing is deleted.
 - **Benchmarks that claim cost need cold trials.** A cost figure from repeated trials of one prompt, or from concurrent arms that share a prompt, overstates cache hits. `coldTrialCost` (`src/lib/bench/ask-default-eval.ts`) estimates what a question costs the first time it is asked.
 
 ## Consequences

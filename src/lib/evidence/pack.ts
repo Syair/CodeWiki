@@ -528,19 +528,3 @@ export function evidencePackSummary(pack: EvidencePack) {
   };
 }
 export type EvidencePackSummary = ReturnType<typeof evidencePackSummary>;
-
-/**
- * A pack's Pages, best first, each at its best item's score: the retrieval
- * features Ask routing decides on (ADR-0069). Takes a pack or its trace
- * summary, which keep the same items.
- */
-export function rankedPages(pack: {
-  items: readonly { id: string; score: number; location: { slug?: string } }[];
-}): { page: string; score: number }[] {
-  const best = new Map<string, number>();
-  for (const item of pack.items) {
-    const page = item.location.slug ?? item.id;
-    if (!best.has(page)) best.set(page, item.score);
-  }
-  return [...best].map(([page, score]) => ({ page, score })).sort((a, b) => b.score - a.score);
-}

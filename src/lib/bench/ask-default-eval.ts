@@ -174,7 +174,7 @@ export function fisherTwoSided(a: number, n: number, b: number, m: number): numb
 /**
  * The pre-declared gates (COD-214's pre-registration). The pack ships as the
  * frozen configuration's default only if every primary gate holds; the
- * composite gates hold the routed production Ask (ADR-0069) to the same floor.
+ * composite gates hold the study's routing arms to the same floor.
  * Points are percentage points of trials; ratios are against the base arm.
  */
 export const ASK_DEFAULT_GATES = Object.freeze({
@@ -257,9 +257,9 @@ export function evaluatePrimaryGates(input: {
 }
 
 /**
- * The composite: the routed production Ask with the pack as default, against
- * the routed production Ask today. Routing already reads the pack, so this
- * guards the one place the two decisions meet.
+ * The composite: COD-214's `--routing` run with the pack as default, against
+ * its `--routing` run without. Those runs routed with a pack already, so this
+ * guarded the one place the two decisions met.
  */
 export function evaluateCompositeGates(input: {
   routing: readonly QaTrialRecord[];

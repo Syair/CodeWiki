@@ -6,7 +6,7 @@
 > - **The cost figures below are cache-warm.** Repeated trials and concurrent arms read most of each pack from the provider's cache, so they understate what a question costs the first time it is asked.
 > - **On held-out questions, routing held its floor but showed no lift.**
 
-> **Re-measured by COD-215 (2026-11-14, `cod-215-routing-held-out.md`): routing is off by default.** On 43 held-out questions the policy routes, routed turns scored 38% against 47%, below the floor. Priced cold, they cost the same as the fallback.
+> **Re-measured by COD-215 (2026-11-14, `cod-215-routing-held-out.md`): ADR-0069 is withdrawn and Ask routing is deleted.** On 43 held-out questions the policy routes, routed turns scored 38% against 47%, below the floor. Priced cold, they cost the same as the fallback.
 
 **Verdict:**
 
