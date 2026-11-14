@@ -25,12 +25,13 @@
  * allowlisted array, nothing user- or agent-controlled ever reaches a shell.
  *
  * The `--model` selector preserves that invariant. A model choice DOES reach
- * argv, but only ever as one of the fixed `model.options[].id` strings from
- * this catalog — the server validates the requested id against the allowlist
- * before it can be spliced in (see `modelArgsFor`). So "every argv element we
- * ever pass is a fixed string from the catalog" still holds, and the `.cmd`
- * shim's shell:true path stays injection-safe. A free-text model box would
- * break this and is deliberately not offered.
+ * argv, but only ever as one of the detected `model.options[].id` strings:
+ * this catalog's constants, or a slug the installed CLI itself reported that
+ * passed `isArgvSafeModelId` (model-compat.ts). The server validates the
+ * requested id against that allowlist before it can be spliced in (see
+ * `modelArgsFor`), so the `.cmd` shim's shell:true path stays
+ * injection-safe. A free-text model box would break this and is deliberately
+ * not offered.
  *
  * Three spliced values are not catalog constants, and each is CodeWiki's own
  * composition, validated in invoke.ts before it reaches argv: an MCP config
@@ -52,7 +53,14 @@ export type AgentModelOption = {
 };
 
 /** `none` turns reasoning off where a provider can (DeepSeek V4 thinking mode). */
-export type AgentEffortId = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+export type AgentEffortId =
+  | "none"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "max"
+  | "ultra";
 
 export type AgentEffortOption = {
   id: AgentEffortId;
@@ -182,6 +190,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       flag: ["--model"],
       spliceAt: 0,
       options: [
+        { id: "fable", label: "Fable", efforts: STANDARD_EFFORTS },
         { id: "opus", label: "Opus", efforts: STANDARD_EFFORTS },
         { id: "sonnet", label: "Sonnet", efforts: STANDARD_EFFORTS },
         { id: "haiku", label: "Haiku" },
@@ -226,8 +235,9 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
     model: {
       flag: ["--model"],
       spliceAt: 1,
-      // Current documented Codex choices. Entitlement checks remain the CLI's
-      // responsibility; this allowlist keeps shell argv catalog-controlled.
+      // Labels and effort shapes for known Codex models. Detection replaces
+      // this list with what `codex debug models` reports (model-compat.ts),
+      // so a model the CLI adds appears without a catalog edit.
       options: [
         { id: "gpt-6-sol", label: "GPT-6 Sol", efforts: STANDARD_EFFORTS },
         { id: "gpt-6-luna", label: "GPT-6 Luna", efforts: STANDARD_EFFORTS },
@@ -253,7 +263,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
     },
     effort: {
       spliceAt: 1,
-      options: STANDARD_EFFORTS.map((id) =>
+      options: [...STANDARD_EFFORTS, "ultra" as const].map((id) =>
         effortOption(id, ["--config", `model_reasoning_effort="${id}"`]),
       ),
     },

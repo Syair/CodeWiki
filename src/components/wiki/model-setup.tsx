@@ -35,7 +35,7 @@ export function ModelSetup() {
     setEffort,
     refreshAgents,
     loadError,
-  } = useAgentSettings();
+  } = useAgentSettings(true, { rescan: true });
   const deepseek = agents?.find((agent) => agent.id === DEEPSEEK_AGENT?.id) ?? null;
 
   return (

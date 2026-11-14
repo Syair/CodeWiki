@@ -2,6 +2,7 @@ import type {
   AgentCatalogEntry,
   AgentEffortId,
   AgentModelConfig,
+  AgentModelOption,
 } from "./catalog";
 
 export type ModelCompatibilitySource =
@@ -17,9 +18,21 @@ type RuntimeModelCompatibility = {
 
 type CodexRuntimeModel = {
   slug?: unknown;
+  display_name?: unknown;
   visibility?: unknown;
   supported_reasoning_levels?: unknown;
 };
+
+/**
+ * A runtime-reported slug reaches argv, and on Windows that argv passes
+ * through cmd.exe (detect.ts `spawnSpecFor`). Only plain model tokens are
+ * admitted, so a slug can never carry shell syntax.
+ */
+const ARGV_SAFE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+export function isArgvSafeModelId(id: string): boolean {
+  return ARGV_SAFE_MODEL_ID.test(id);
+}
 
 function runtimeEfforts(model: CodexRuntimeModel): Set<string> {
   if (!Array.isArray(model.supported_reasoning_levels)) return new Set();
@@ -44,12 +57,15 @@ function cliDefaultOnly(
 }
 
 /**
- * Intersect CodeWiki's fixed, argv-safe model allowlist with the model catalog
- * reported by the installed CLI. A runtime that cannot report its catalog gets
- * no pinned choices: omitting --model lets the CLI choose a compatible default.
+ * The models the installed CLI reports, in its own order. The CLI is the
+ * authority on which models exist and which efforts each takes, so a model it
+ * adds shows up without a catalog edit; the catalog contributes only labels
+ * and the effort argv, and an effort with no argv here is not offered. A
+ * runtime that cannot report its catalog gets no pinned choices: omitting
+ * --model lets the CLI choose a compatible default.
  */
 export function filterModelConfigForRuntime(
-  entry: Pick<AgentCatalogEntry, "model" | "modelDiscovery">,
+  entry: Pick<AgentCatalogEntry, "model" | "modelDiscovery" | "effort">,
   rawCatalog: string | null,
 ): RuntimeModelCompatibility {
   if (!entry.modelDiscovery) {
@@ -64,24 +80,30 @@ export function filterModelConfigForRuntime(
     const parsed = JSON.parse(rawCatalog) as Record<string, unknown>;
     if (!Array.isArray(parsed.models)) return cliDefaultOnly(entry.model);
 
-    const runtime = new Map<string, CodexRuntimeModel>();
+    const known = new Map(entry.model.options.map((option) => [option.id, option]));
+    const offerable = new Set(entry.effort?.options.map((option) => option.id));
+    const seen = new Set<string>();
+    const options: AgentModelOption[] = [];
     for (const value of parsed.models) {
       if (!value || typeof value !== "object") continue;
       const model = value as CodexRuntimeModel;
       if (typeof model.slug !== "string" || model.visibility === "hide") continue;
-      runtime.set(model.slug, model);
+      if (!isArgvSafeModelId(model.slug) || seen.has(model.slug)) continue;
+      seen.add(model.slug);
+      const efforts = [...runtimeEfforts(model)].filter((effort) =>
+        offerable.has(effort as AgentEffortId),
+      ) as AgentEffortId[];
+      const label =
+        known.get(model.slug)?.label ??
+        (typeof model.display_name === "string" && model.display_name.trim()
+          ? model.display_name.trim()
+          : model.slug);
+      options.push({
+        id: model.slug,
+        label,
+        ...(efforts.length > 0 ? { efforts } : {}),
+      });
     }
-
-    const options = entry.model.options.flatMap((option) => {
-      const runtimeModel = runtime.get(option.id);
-      if (!runtimeModel) return [];
-      if (!option.efforts) return [option];
-      const supported = runtimeEfforts(runtimeModel);
-      const efforts = option.efforts.filter((effort) =>
-        supported.has(effort),
-      ) as readonly AgentEffortId[];
-      return [{ ...option, efforts }];
-    });
 
     return {
       model: { ...entry.model, options },
