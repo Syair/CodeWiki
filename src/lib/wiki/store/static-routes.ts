@@ -8,7 +8,6 @@ export const STATIC_WIKI_ROUTE_SLUGS = [
   "consolidate",
   "coverage",
   "drift",
-  "graph",
   "models",
   "plan",
   "workspace",

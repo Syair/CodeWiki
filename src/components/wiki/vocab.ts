@@ -7,8 +7,6 @@
  * Severity *ordering* is domain, not presentation: import
  * `REF_STATUS_SEVERITY` from `@/lib/drift/classify` for sorting. Page-type
  * *display* order is presentation, so it lives here ({@link PAGE_TYPE_ORDER}).
- * The knowledge graph's WebGL fills take each page type's hue as hex (sigma
- * cannot read Tailwind classes), so {@link PAGE_TYPE_STYLE} carries that too.
  */
 
 import { REF_STATUS_SEVERITY, type RefStatus } from "@/lib/drift/classify";
@@ -192,17 +190,14 @@ type PageTypeStyle = {
   text: string;
   /** The type as a badge. */
   badge: string;
-  /** The same hue as hex, for the knowledge graph's WebGL fills (ADR-0017). */
-  hex: string;
 };
 
 /**
  * Each page type's colour, wherever it is drawn: the sidebar tick that lets
  * the eye group by kind without reading titles (the forest does not group
- * by type, ADR-0013), Plan review's groups and badge, and the knowledge
- * graph's node fill. Deliberately clear of the freshness palette
- * (emerald/amber/rose/fuchsia), so a type colour is never misread as a drift
- * state, and the graph's drift rings stay distinct from its fills.
+ * by type, ADR-0013), and Plan review's groups and badge. Deliberately
+ * clear of the freshness palette (emerald/amber/rose/fuchsia), so a type
+ * colour is never misread as a drift state.
  */
 export const PAGE_TYPE_STYLE: Record<PageType, PageTypeStyle> = {
   overview: {
@@ -211,7 +206,6 @@ export const PAGE_TYPE_STYLE: Record<PageType, PageTypeStyle> = {
     text: "text-violet-700 dark:text-violet-300",
     badge:
       "bg-violet-50 text-violet-900 ring-1 ring-violet-200 dark:bg-violet-950 dark:text-violet-100 dark:ring-violet-800",
-    hex: "#8b5cf6",
   },
   flow: {
     tick: "bg-sky-500 dark:bg-sky-400",
@@ -219,7 +213,6 @@ export const PAGE_TYPE_STYLE: Record<PageType, PageTypeStyle> = {
     text: "text-sky-700 dark:text-sky-300",
     badge:
       "bg-sky-50 text-sky-900 ring-1 ring-sky-200 dark:bg-sky-950 dark:text-sky-100 dark:ring-sky-800",
-    hex: "#0ea5e9",
   },
   module: {
     tick: "bg-cyan-500 dark:bg-cyan-400",
@@ -227,7 +220,6 @@ export const PAGE_TYPE_STYLE: Record<PageType, PageTypeStyle> = {
     text: "text-cyan-700 dark:text-cyan-300",
     badge:
       "bg-cyan-50 text-cyan-900 ring-1 ring-cyan-200 dark:bg-cyan-950 dark:text-cyan-100 dark:ring-cyan-800",
-    hex: "#06b6d4",
   },
   glossary: {
     tick: "bg-slate-400 dark:bg-slate-500",
@@ -235,7 +227,6 @@ export const PAGE_TYPE_STYLE: Record<PageType, PageTypeStyle> = {
     text: "text-slate-700 dark:text-slate-300",
     badge:
       "bg-slate-100 text-slate-800 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700",
-    hex: "#94a3b8",
   },
 };
 
@@ -257,8 +248,7 @@ type TierStyle = {
 
 /**
  * The Coverage tiers as the Coverage dashboard and the Coverage Map draw
- * them. Tailwind classes, not hex: the map is SVG and DOM, so it can read
- * the theme, unlike the knowledge graph's WebGL fills.
+ * them. Tailwind classes: the map is SVG and DOM, so it reads the theme.
  */
 export const TIER_STYLE: Record<CoverageTier, TierStyle> = {
   documented: {

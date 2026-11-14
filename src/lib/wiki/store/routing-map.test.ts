@@ -813,15 +813,15 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
 
   it("omits an unreadable .mdx from the sweep and reports it as skipped", async () => {
     // A file an external agent could write: an underscore fails the slug
-    // charset, `graph` shadows a /wiki route. Both are unreadable — they used
+    // charset, `drift` shadows a /wiki route. Both are unreadable — they used
     // to be listed and then dropped in silence.
     await writeFile(
       join(dir, ".codewiki", "auth_flow.mdx"),
       page("Auth flow", "flow", "references: []\n"),
     );
     await writeFile(
-      join(dir, ".codewiki", "graph.mdx"),
-      page("Graph", "module", "references: []\n"),
+      join(dir, ".codewiki", "drift.mdx"),
+      page("Drift", "module", "references: []\n"),
     );
     await ensurePageIds(join(dir, WIKI_DIR));
 
@@ -829,7 +829,7 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(slugs).toEqual(["drift-module", "wiki-layer"]);
     expect(skipped).toEqual([
       { name: "auth_flow.mdx", reason: "invalid-characters" },
-      { name: "graph.mdx", reason: "reserved-slug" },
+      { name: "drift.mdx", reason: "reserved-slug" },
     ]);
     expect(await listSlugs(join(dir, WIKI_DIR))).toEqual(slugs);
 

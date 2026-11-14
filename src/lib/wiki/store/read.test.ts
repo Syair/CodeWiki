@@ -95,16 +95,16 @@ describe("listPageFiles", () => {
   it("reports an unreadable .mdx instead of dropping it silently", async () => {
     // The whole point of the skipped list: these files are committed, visible
     // in the directory, and invisible to every sweep — so something has to name
-    // them. `graph` is a reserved route word; `auth_flow` has an underscore.
+    // them. `drift` is a reserved route word; `auth_flow` has an underscore.
     await write("ok.mdx");
-    await write("graph.mdx");
+    await write("drift.mdx");
     await write("auth_flow.mdx");
 
     const { slugs, skipped } = await listPageFiles(wikiDir);
     expect(slugs).toEqual(["ok"]);
     expect(skipped).toEqual([
       { name: "auth_flow.mdx", reason: "invalid-characters" },
-      { name: "graph.mdx", reason: "reserved-slug" },
+      { name: "drift.mdx", reason: "reserved-slug" },
     ]);
   });
 
@@ -119,7 +119,7 @@ describe("listPageFiles", () => {
 
   it("listSlugs returns only the readable half", async () => {
     await write("ok.mdx");
-    await write("graph.mdx");
+    await write("drift.mdx");
     expect(await listSlugs(wikiDir)).toEqual(["ok"]);
   });
 });

@@ -16,7 +16,6 @@ import {
   Loader2,
   Combine,
   MessageCircleQuestion,
-  Network,
   Search,
   SlidersHorizontal,
   Boxes,
@@ -218,7 +217,6 @@ export function WikiSidebar({
   const onDriftRoute = pathname === "/wiki/drift";
   const onCoverageRoute = pathname?.startsWith("/wiki/coverage") ?? false;
   const onConsolidateRoute = pathname === "/wiki/consolidate";
-  const onGraphRoute = pathname === "/wiki/graph";
   const onModelsRoute = pathname === "/wiki/models";
   const onWorkspaceRoute = pathname === "/wiki/workspace";
   const onAskRoute = pathname === "/wiki/ask";
@@ -377,15 +375,6 @@ export function WikiSidebar({
           </span>
           {planActive && <ArrowRight className="size-3 shrink-0" />}
         </Link>
-
-        <NavLink
-          href="/wiki/graph"
-          active={onGraphRoute}
-          title="See the wiki's shape as a force-directed graph — clusters, unlinked pages, and how pages link"
-        >
-          <Network className="size-3.5 shrink-0" />
-          <span className="flex-1 truncate">Graph</span>
-        </NavLink>
 
         <NavLink
           href="/wiki/drift"

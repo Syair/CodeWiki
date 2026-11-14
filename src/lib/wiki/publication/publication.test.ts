@@ -1605,7 +1605,7 @@ describe("Publication", () => {
 
       const transaction = openWikiTransaction(wikiDir, { context: "test" });
       expect(() => transaction.delete("../outside")).toThrow(/Invalid slug/);
-      expect(() => transaction.delete("graph")).toThrow(/Invalid slug/);
+      expect(() => transaction.delete("drift")).toThrow(/Invalid slug/);
       transaction.delete("alpha");
       transaction.delete("never-existed");
       const { removed, map } = await transaction.commit();

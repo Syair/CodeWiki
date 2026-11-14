@@ -82,7 +82,7 @@ describe("POST /api/refresh/pages", () => {
   it("rejects a slug that could escape the wiki directory", async () => {
     // isValidSlug is the containment guard; the route must run it before the
     // slug reaches a path join downstream.
-    for (const slug of ["../evil", "a/b", "", ".hidden", "graph"]) {
+    for (const slug of ["../evil", "a/b", "", ".hidden", "drift"]) {
       const res = await POST(post(ok([slug])));
       expect(res.status, `expected ${JSON.stringify(slug)} to be refused`).toBe(400);
     }

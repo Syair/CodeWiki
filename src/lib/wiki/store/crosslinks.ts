@@ -175,7 +175,7 @@ export function unwrapUnresolvedTitleOnlyCrossLinks(
 /**
  * Pull the `{ id, page }` props off every `<CrossLink>` tag in a body, in
  * document order — the one link extraction every graph consumer shares
- * (knowledge graph, page-graph health, discard's inbound check). Feeding
+ * (the related rail, page-graph health, discard's inbound check). Feeding
  * `resolveCrossLinkFromIndex` yields id-keyed edges (ADR-0016) with the title fallback
  * for not-yet-bound links. Code (fences, inline spans, template literals) is
  * skipped (`scannableBody`) so example markup doesn't count as an edge.

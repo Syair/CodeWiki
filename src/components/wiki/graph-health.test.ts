@@ -30,7 +30,7 @@ describe("GraphHealthSection", () => {
 
     expect(html).toContain("1 unlinked page");
     expect(html).toContain("already filed in the sidebar");
-    expect(html).toContain('href="/wiki/graph"');
+    expect(html).not.toContain('href="/wiki/graph"');
     expect(html).not.toContain("File in Consolidate");
     expect(html).not.toContain('href="/wiki/consolidate"');
   });

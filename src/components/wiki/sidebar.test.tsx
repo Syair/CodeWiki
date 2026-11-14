@@ -174,7 +174,7 @@ describe("WikiSidebar small-screen drawer", () => {
     expect(panel).toContainElement(
       screen.getByRole("link", { name: /plan pages/i }),
     );
-    expect(panel).toContainElement(screen.getByRole("link", { name: /graph/i }));
+    expect(panel).toContainElement(screen.getByRole("link", { name: /drift/i }));
   });
 });
 

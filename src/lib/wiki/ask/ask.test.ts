@@ -309,6 +309,19 @@ describe("grounding an answer", () => {
     expect(quotes[2].verified).toBe(true);
   });
 
+  it("keeps the first eight quotes in order instead of rejecting a longer list", async () => {
+    const verbatim = { slug: "drift-detection", quote: "A stale page is refreshed in place" };
+    const paraphrase = { slug: "drift-detection", quote: "A stale page is rebuilt in place" };
+    const { quotes } = await grounded({
+      answer: "a",
+      pages: [{ slug: "drift-detection" }],
+      // A paraphrase eighth, then two more verbatim quotes: the cap keeps the
+      // Agent's order and never trades the paraphrase for a later verbatim one.
+      quotes: [...Array.from({ length: 7 }, () => verbatim), paraphrase, verbatim, verbatim],
+    });
+    expect(quotes.map((q) => q.verified)).toEqual([true, true, true, true, true, true, true, false]);
+  });
+
   it("verifies a stripped quote across two paragraphs of a section, never across sections", async () => {
     await writePoolPage();
     const { quotes } = await grounded({
