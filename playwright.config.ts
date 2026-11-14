@@ -26,14 +26,13 @@ const BASE_URL = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  // The wiki is read off disk on every request and the graph route computes a
-  // layout, so first paint of a cold route is not instant.
+  // The wiki is read off disk on every request, so first paint of a cold
+  // route is not instant.
   timeout: 60_000,
   expect: { timeout: 15_000 },
   // Serial, everywhere. There is one dev server behind all of this and the
   // routes these journeys hit are the expensive ones — /wiki/plan inspects the
-  // planning queue, /wiki/graph computes a layout, the reader reads every page
-  // off disk. Run them concurrently and the failures are queueing, not defects.
+  // planning queue, the reader reads every page off disk. Run them concurrently and the failures are queueing, not defects.
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

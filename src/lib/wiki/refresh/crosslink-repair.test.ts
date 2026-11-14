@@ -151,7 +151,7 @@ describe("repairCrossLink", () => {
   });
 
   it("refuses a slug that could escape the wiki directory", async () => {
-    for (const slug of ["../evil", "a/b", ".hidden", "graph"]) {
+    for (const slug of ["../evil", "a/b", ".hidden", "drift"]) {
       const result = await repair({ from: "Old Target", to: null, slug });
       expect(result.status, `expected ${JSON.stringify(slug)} to be refused`).toBe(
         "invalid",

@@ -1,5 +1,7 @@
 # The knowledge graph view renders with sigma.js + graphology behind a renderer boundary
 
+> **Superseded by [ADR-0072](0072-the-knowledge-graph-view-is-removed.md):** the Knowledge graph view was removed on 2026-11-14.
+
 The **Knowledge graph view** (ADR-0016) needs a force-directed renderer. The view's nodes are Pages, so at first glance the scale is small — dozens of nodes — which would point at a hand-rolled SVG/`d3-force` view. We instead choose **WebGL via `sigma.js` + `graphology`**, accessed through `@react-sigma/core`, and we isolate it behind a **renderer boundary** so the choice stays reversible.
 
 **Why WebGL for a "small" graph.** CodeWiki is a *tool* pointed at unknown repos; a large monorepo with heavy **Expansion** can grow into hundreds — plausibly low thousands — of Pages. SVG/`d3-force` degrades past ~500–1,000 DOM nodes (force-tick reflows), exactly where a big wiki lands, so it is the wrong floor for an unbounded tool. `sigma.js` renders on WebGL and is purpose-built for large graphs, giving headroom we cannot bound in advance. We accept that for a 30-node wiki this is more machinery than strictly needed; the cost is paid once and the alternative is a forced migration later.

@@ -2,9 +2,8 @@
  * Browser transport for the wiki-wide Drift rollup (`/api/drift?all=1`, "Check
  * all", ADR-0002): every Page's freshness keyed by slug.
  *
- * The one client reader of the rollup. Its readers — the Sidebar's freshness
- * dots and the Graph's drift rings — mount together on `/wiki/graph`, so
- * concurrent reads share one request; `no-cache` lets the route's ETag answer
+ * The one client reader of the rollup, behind the Sidebar's freshness dots.
+ * Concurrent reads share one request; `no-cache` lets the route's ETag answer
  * a later, unchanged read with a 304.
  */
 

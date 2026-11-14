@@ -38,7 +38,7 @@ test("320px: header does not overflow", async ({ page }) => {
 });
 
 test("desktop: reader with the skip link focused", async ({ page }) => {
-  await page.goto("/wiki/graph");
+  await page.goto("/wiki/plan");
   const skip = page.getByRole("link", { name: "Skip to main content" });
   // Retry the Tab until it lands: pressing it the instant a route paints races
   // hydration, and this spec only needs the focused state on screen.
@@ -62,14 +62,6 @@ test("desktop: reader, cross-links and the On this page rail", async ({ page }) 
   );
   await expect(page.locator("main h1").first()).toBeVisible();
   await page.screenshot({ path: shot("desktop-02-reader") });
-});
-
-test("desktop: graph with filters in the URL", async ({ page }) => {
-  await page.goto("/wiki/graph?overlap=1&hulls=1");
-  await expect(page.locator("main canvas").first()).toBeVisible();
-  // Let the force layout settle so the shot is not a starburst.
-  await page.waitForTimeout(4_000);
-  await page.screenshot({ path: shot("desktop-03-graph") });
 });
 
 test("desktop: project switcher add-project form", async ({ page }) => {

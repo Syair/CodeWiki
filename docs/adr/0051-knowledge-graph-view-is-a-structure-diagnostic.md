@@ -1,5 +1,7 @@
 # The Knowledge graph view is a structure diagnostic
 
+> **Superseded by [ADR-0072](0072-the-knowledge-graph-view-is-removed.md):** the Knowledge graph view was removed on 2026-11-14.
+
 > **Amended by [ADR-0053](0053-system-map-is-a-bounded-drill-down-of-the-forest.md):** the "no future feature is justified by 'helps explore'" clause is narrowed to this surface. The comprehension job returns on a separate surface — the **System map**, a bounded deterministic drill-down of the navigation forest — leaving this view's diagnostic charter, its canvas, and its findings ownership unchanged.
 
 > **Relates to [ADR-0016](0016-knowledge-graph-view-is-page-centric.md) (amends its charter; its page-centric node decision is unchanged), [ADR-0015](0015-accumulation-triggered-consolidation.md)/[ADR-0030](0030-refresh-areas-partition-drift.md)/[ADR-0050](0050-reparent-descends-within-the-category-shelf.md) (whose one-gated-structural-surface rule this view projects, never rivals), [ADR-0032](0032-category-tier-and-the-role-axis.md) (the role axis the view finally honors), [ADR-0018](0018-page-relatedness-adamic-adar-source-overlap.md) (overlap edges become evidence), [ADR-0017](0017-knowledge-graph-view-renders-with-sigma.md) (renderer boundary unchanged).**

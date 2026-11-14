@@ -5,8 +5,7 @@
  * `crosslinks.ts` — id-first with a title fallback (ADR-0013) — and everything
  * else is a projection of it:
  *
- *   - the knowledge graph view's `{ nodes, edges }` (ADR-0016, ADR-0017),
- *     renderer-independent so the sigma `GraphCanvas` stays swappable
+ *   - the reader's related-pages rail (`crossLinkEdges`)
  *   - the drift dashboard's graph health: dangling links (neither the bound id
  *     nor the title resolves — the reader's click goes nowhere) and orphans
  *     (no inbound link; the Overview is exempt as the root)
@@ -18,7 +17,7 @@
  *
  * Computed at view time from the pages on disk — the offline-artifact rationale
  * for materialising into the routing map (ADR-0013) doesn't apply to a
- * server-rendered human view (ADR-0016).
+ * server-rendered human view.
  */
 
 import { createHash } from "node:crypto";
@@ -34,56 +33,12 @@ import {
 } from "@/lib/wiki/store/crosslinks";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { loadWikiPagesCached, ensureRoutingMap } from "@/lib/wiki/store/wiki-index";
-import {
-  overlapEdges,
-  linkedPairsFromEdges,
-  type OverlapEdge,
-} from "./relevance";
-
-type GraphNode = {
-  /** Immutable page id (ADR-0013) — the node key edges resolve against. */
-  id: string;
-  slug: string;
-  title: string;
-  type: PageType;
-  /** Forest parent id, or null for a root. */
-  parent: string | null;
-  /**
-   * No inbound cross-link and not the Overview — unreachable by graph
-   * navigation (CONTEXT.md "orphan"). Highlighted in the view.
-   */
-  isOrphan: boolean;
-};
 
 type GraphEdge = {
   /** Page id of the linking page. */
   source: string;
   /** Page id of the linked page. */
   target: string;
-};
-
-/**
- * A code file cited by ≥1 page, with the ids of the pages that cite it — the
- * reverse index (routing map `byFile`). Powers the on-demand **code
- * neighborhood** (COD-14): focusing a file reveals it as a transient node
- * linked to its citing pages. Code is never part of the global graph
- * (ADR-0016); it surfaces only when a file is focused.
- */
-export type CitedFile = {
-  path: string;
-  pageIds: string[];
-};
-
-export type PageGraphData = {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  files: CitedFile[];
-  /**
-   * Shared-citation edges (ADR-0018, COD-12): page pairs that cite the same
-   * code but are *not* cross-linked. A separate, toggleable layer — surfaces
-   * "related but unlinked" kinship that complements the authored `edges`.
-   */
-  overlapEdges: OverlapEdge[];
 };
 
 /** A cross-link neither its bound id nor its title could resolve. */
@@ -125,7 +80,7 @@ function crossLinkScanKey(
     wikiDir,
     // `computeCrossLinkScan` only reads these ordered page fields. Keeping the
     // key to them avoids hashing large, irrelevant citation/reverse-index
-    // payloads on every reader/graph/drift call while preserving duplicate
+    // payloads on every reader/drift call while preserving duplicate
     // first-match semantics and invalidating on any routing identity change.
     routingMap: map.pages.map((page) => [page.id, page.slug, page.title]),
     pages: pages.map((page) => [
@@ -186,8 +141,8 @@ function computeCrossLinkScan(
  * The one `<CrossLink>` scan (ADR-0013): resolve every tag in every page body
  * id-first with a title fallback, splitting the results into edges between
  * real map pages and unresolved (dangling) links. Every Page-graph consumer —
- * the knowledge graph view, the related rail's `linked` signal (COD-18), and
- * the drift dashboard's graph health — projects from this scan, so they agree
+ * the related rail's `linked` signal (COD-18) and the drift dashboard's graph
+ * health — projects from this scan, so they agree
  * on what "cross-linked" and "dangling" mean.
  *
  * Edges need both endpoints in `map`; dangling detection covers every
@@ -222,8 +177,8 @@ export async function scanCrossLinks(
 }
 
 /**
- * Just the resolved edges — the shape the graph data layer and the reader's
- * related-pages rail consume.
+ * Just the resolved edges — the shape the reader's related-pages rail
+ * consumes.
  */
 export async function crossLinkEdges(
   wikiDir: string,
@@ -231,75 +186,6 @@ export async function crossLinkEdges(
   pages?: LoadedPage[],
 ): Promise<GraphEdge[]> {
   return (await scanCrossLinks(wikiDir, map, pages)).edges;
-}
-
-/**
- * Build the page-centric graph for the view. Reads nodes from the routing map
- * (rebuilding it once if it hasn't been generated yet) and resolves every
- * `<CrossLink>` to a target page id. Self-links and duplicate edges are
- * dropped; unresolvable (dangling) links are skipped — they can't be drawn
- * since the target isn't a node. Orphans are pages with no inbound edge,
- * excluding the Overview.
- */
-export async function buildPageGraphData(wikiDir: string): Promise<PageGraphData> {
-  // One page read + one map materialization, shared across this render (COD-47).
-  // The map is fully rebuildable from the pages (ADR-0013); ensureRoutingMap
-  // builds it once if it was never generated.
-  const [pages, map] = await Promise.all([
-    loadWikiPagesCached(wikiDir),
-    ensureRoutingMap(wikiDir),
-  ]);
-
-  const nodes: GraphNode[] = map.pages.map((p) => ({
-    id: p.id,
-    slug: p.slug,
-    title: p.title,
-    type: p.type,
-    parent: p.parent,
-    isOrphan: false,
-  }));
-  const nodeIds = new Set(nodes.map((n) => n.id));
-  const slugById = new Map(nodes.map((n) => [n.id, n.slug]));
-
-  const edges = await crossLinkEdges(wikiDir, map, pages);
-  const inbound = new Map<string, number>(nodes.map((n) => [n.id, 0]));
-  for (const e of edges) {
-    inbound.set(e.target, (inbound.get(e.target) ?? 0) + 1);
-  }
-
-  for (const node of nodes) {
-    node.isOrphan = node.type !== "overview" && (inbound.get(node.id) ?? 0) === 0;
-  }
-
-  // Reverse index → cited files (COD-14). Only files cited by a real node, with
-  // citing page ids restricted to nodes present in the graph. Sorted for
-  // determinism (path, then citing ids by slug).
-  const files: CitedFile[] = Object.entries(map.byFile)
-    .map(([path, ids]) => ({
-      path,
-      pageIds: ids
-        .filter((id) => nodeIds.has(id))
-        .sort((a, b) =>
-          (slugById.get(a) ?? "").localeCompare(slugById.get(b) ?? ""),
-        ),
-    }))
-    .filter((f) => f.pageIds.length > 0)
-    .sort((a, b) => a.path.localeCompare(b.path));
-
-  // Shared-citation layer (ADR-0018): exclude pairs already cross-linked, so it
-  // only adds "related but unlinked" kinship on top of the authored edges.
-  const linkedPairs = linkedPairsFromEdges(edges);
-  const overlap = overlapEdges(map, { linkedPairs });
-
-  // Stable order so the rendered graph (and any snapshot) is deterministic.
-  nodes.sort((a, b) => a.slug.localeCompare(b.slug));
-  edges.sort((a, b) =>
-    a.source === b.source
-      ? (slugById.get(a.target) ?? "").localeCompare(slugById.get(b.target) ?? "")
-      : (slugById.get(a.source) ?? "").localeCompare(slugById.get(b.source) ?? ""),
-  );
-
-  return { nodes, edges, files, overlapEdges: overlap };
 }
 
 /**
@@ -390,7 +276,7 @@ export function suggestRepoint(
 /**
  * Page-graph integrity for the drift dashboard. Like drift, computed from the
  * pages on disk at view time; nothing is stored. Resolution is the same
- * id-first rule as the knowledge graph and the reader (`resolveCrossLinkFromIndex`), so
+ * id-first rule as the reader (`resolveCrossLinkFromIndex`), so
  * "dangling" means the reader's click actually goes nowhere — a bound link
  * whose target was merely retitled resolves by id and is healthy.
  */

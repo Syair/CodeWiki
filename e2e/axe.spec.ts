@@ -38,7 +38,6 @@ async function blockingViolations(page: Page): Promise<string[]> {
 }
 
 const ROUTES = [
-  "/wiki/graph",
   "/wiki/plan",
   "/wiki/consolidate",
   "/wiki/drift",

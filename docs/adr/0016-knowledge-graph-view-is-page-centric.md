@@ -1,5 +1,7 @@
 # The knowledge graph view is page-centric, not a code index
 
+> **Superseded by [ADR-0072](0072-the-knowledge-graph-view-is-removed.md):** the Knowledge graph view was removed on 2026-11-14.
+
 > **Amended by [ADR-0051](0051-knowledge-graph-view-is-a-structure-diagnostic.md):** the "co-equal comprehension+navigation" charter below is retired — the view's job is now diagnostic (surfacing Graph findings), with exploration surviving only as incidental chrome. The page-centric node decision this ADR makes is unchanged.
 
 The "Knowledge graph view" renders the **Page graph** as a force-directed picture so a human can see the codebase's shape — clusters, dominant Flows, orphans — at a glance (CONTEXT.md "Page graph"). The open question was what a **node** is: only Pages, or Pages *plus* every code file (gortex-style, so an agent could traverse code→page→code to avoid missing files or duplicating methods). We choose **page-centric**: nodes are Pages; code appears only as **reference targets** and **reverse-index keys**, never as a first-class universe of file nodes.

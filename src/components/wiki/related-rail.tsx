@@ -14,8 +14,8 @@ import type { RelatedPageView } from "@/lib/wiki/reader/related";
  * ranking bonus, never the sole reason a page appears here (a purely-linked
  * page with no shared code won't show).
  *
- * The **Page relatedness** reader adapter (CONTEXT.md) — one of the two surfaces
- * that consume `relatedPagesForReader`; the knowledge graph view is the other.
+ * The **Page relatedness** reader adapter (CONTEXT.md), the one surface that
+ * consumes `relatedPagesForReader`.
  */
 export function RelatedRail({
   related,

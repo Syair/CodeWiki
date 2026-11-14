@@ -58,10 +58,10 @@ describe("resolveSlug", () => {
   });
 
   it("suffixes a title that slugifies onto a reserved route instead of throwing", async () => {
-    // "Graph"/"Drift"/… are /wiki/* routes, so the bare slug is refused. The
+    // "Ask"/"Drift"/… are /wiki/* routes, so the bare slug is refused. The
     // caller has already paid for the page by this point — suffix, never throw.
     for (const [title, slug] of [
-      ["Graph", "graph-2"],
+      ["Ask", "ask-2"],
       ["Drift", "drift-2"],
       ["Plan", "plan-2"],
       ["Coverage", "coverage-2"],
@@ -72,8 +72,8 @@ describe("resolveSlug", () => {
   });
 
   it("keeps suffixing past a taken reserved-word slug", async () => {
-    await writePage("graph-2", "taken", { wikiDir: join(cwd, WIKI_DIR) });
-    expect(await resolveSlug("Graph", join(cwd, WIKI_DIR))).toBe("graph-3");
+    await writePage("consolidate-2", "taken", { wikiDir: join(cwd, WIKI_DIR) });
+    expect(await resolveSlug("Consolidate", join(cwd, WIKI_DIR))).toBe("consolidate-3");
   });
 
   it("returns a valid slug for a title that slugifies onto a reserved route", async () => {

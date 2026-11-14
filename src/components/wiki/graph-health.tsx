@@ -271,20 +271,10 @@ export function GraphHealthSection({
 
           {orphans.length > 0 && (
             <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-medium">
-                  {orphans.length} unlinked page{orphans.length === 1 ? "" : "s"} —
-                  no other page links here
-                </p>
-                <span className="flex-1" />
-                <Link
-                  href="/wiki/graph"
-                  className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted"
-                >
-                  <Waypoints className="size-3" />
-                  View in Graph
-                </Link>
-              </div>
+              <p className="text-xs font-medium">
+                {orphans.length} unlinked page{orphans.length === 1 ? "" : "s"} —
+                no other page links here
+              </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {orphans.length === 1 ? "This page is" : "These pages are"} already
                 filed in the sidebar. Link from a related page to connect{" "}

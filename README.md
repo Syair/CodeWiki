@@ -41,7 +41,7 @@ The goal is simple: **let AI agents write more of the code without the human los
 | **Coverage-driven planning** | Coverage classifies files as Unmapped, Mapped, or Documented and ranks the next gaps to explain. |
 | **Human-gated generation** | Survey and Planning propose Pages first; you review the proposal queue before generation runs. |
 | **Local-first Agent support** | Use installed Claude Code or Codex CLIs, or configure the optional DeepSeek API Agent. |
-| **Reader and graph views** | Navigate a docs-style reader, cross-links, search, a knowledge graph, and a file-centric Coverage map. |
+| **Reader and Coverage map** | Navigate a docs-style reader, cross-links, search, and a file-centric Coverage map. |
 | **MCP and portable skills** | Let coding Agents read the wiki, find reusable capabilities, check Drift, and author validated Pages directly. |
 
 ## How it works
@@ -52,7 +52,7 @@ flowchart LR
   structure --> planning["Survey / Planning"]
   planning --> review["Human review"]
   review --> pages["MDX Pages + routing map"]
-  pages --> reader["Reader + graph"]
+  pages --> reader["Reader + Coverage map"]
   pages --> agents["MCP + Agent skills"]
   repo --> drift["Drift detection"]
   pages --> drift
@@ -168,7 +168,6 @@ pnpm dev
 | `/wiki/drift` | Find Pages whose References are Stale or Broken and choose a repair path. |
 | `/wiki/consolidate` | Review proposed merges, re-parenting, Category rebalancing, and Refresh Areas before anything is written. |
 | `/wiki/ask` | Ask a question the wiki answers across several Pages, with quotes and links back to them. |
-| `/wiki/graph` | Explore the page-centric knowledge graph. |
 | `/wiki/models` | Inspect local Agents and configure the optional DeepSeek credential. |
 
 ## Agents and models
@@ -333,7 +332,7 @@ CI runs the unit checks on Ubuntu and Windows, browser checks on Linux, and a pu
 - Next.js App Router and React
 - TypeScript and Tailwind CSS
 - MDX, Shiki, and tree-sitter for cited, readable source documentation
-- Sigma and graphology for graph views
+- graphology for import-graph clustering
 - Model Context Protocol SDK for Agent access
 - Vitest, Playwright, and axe for validation
 
@@ -346,7 +345,7 @@ scripts/              Build and validation scripts
 skills/               Portable CodeWiki Agent skills
 src/app/              Next.js routes and API endpoints
 src/cli/              Headless commands (codewiki status, sweep, index, pr, revalidate)
-src/components/       Reader, planning, graph, and UI components
+src/components/       Reader, planning, and UI components
 src/lib/agents/       Local Agent detection and invocation
 src/lib/code/         Tree-sitter grammars, symbol index, hashing, import graph
 src/lib/drift/        Reference resolution and Drift detection
