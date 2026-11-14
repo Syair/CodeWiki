@@ -294,9 +294,12 @@ const askResponseSchema = z.object({
   pages: z
     .array(z.object({ slug: z.string().min(1) }))
     .max(MAX_ANSWER_PAGES),
+  // No `.max(MAX_ANSWER_QUOTES)`: a cap in the schema rejects the whole answer
+  // over a ninth quote, which costs the frozen configuration a retry and a
+  // routed attempt its turn (COD-216). `validateAskResponse` keeps the first
+  // MAX_ANSWER_QUOTES in the order given instead.
   quotes: z
     .array(z.object({ slug: z.string().min(1), quote: z.string().min(1) }))
-    .max(MAX_ANSWER_QUOTES)
     .optional(),
 });
 
@@ -366,6 +369,7 @@ const RESPONSE_CONTRACT = [
   "Rules:",
   "- Every slug must be one you saw in a tool result or the catalog — never invent one.",
   "- Quotes must be copied character-for-character from page prose; they are checked verbatim and a changed word marks them unverified.",
+  `- Give at most ${MAX_ANSWER_QUOTES} quotes, the most telling first; any after the ${MAX_ANSWER_QUOTES}th are dropped.`,
   "- If the wiki does not answer the question, say so in `answer`, return the closest pages, and do not guess.",
 ].join("\n");
 
@@ -482,7 +486,10 @@ async function validateAskResponse(
       ]),
     );
     const { loadWikiPage } = await import("@/lib/wiki/store/wiki-pages");
-    for (const q of response.quotes) {
+    // The first MAX_ANSWER_QUOTES in the Agent's order, not the first that
+    // verify: choosing the verbatim ones would let a routed answer pass the
+    // quality gate by hiding its paraphrases (askQualityGate).
+    for (const q of response.quotes.slice(0, MAX_ANSWER_QUOTES)) {
       const ref = bySlug.get(q.slug);
       if (!ref) continue; // A quote on an invalid page is dropped with it.
       const folded = foldWhitespace(q.quote);
