@@ -1,5 +1,7 @@
 # External-dependency detection from manifests and imports
 
+> **Removed (2026-11-14).** The detector and `pnpm bench:dependencies` were deleted after this and the dependency-naming trial both failed. This report stays as the record.
+
 **Verdict: fail.** Over three repositories and 46 gold dependencies, precision is 0.90 and recall is 0.41. The registered criteria were precision at least 0.9 and recall at least 0.7.
 
 - **What it reports is mostly right.** 19 of 21 reported dependencies are in gold.

@@ -8,7 +8,6 @@ import { createCliAgent } from "./cli-agent";
 import { effectiveModel, effortArgsFor, missingCredentialMessage, modelArgsFor, validateSelection } from "./catalog";
 import { getProviderCredential } from "@/lib/credentials/store";
 import { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
-import { repositoryToolSet, type RepositoryToolSetId } from "./repository-tools";
 import type { NativeRuntimePolicy } from "./runtime/policy";
 import { detectAgents } from "./detect-cache";
 import type { AgentStatus } from "./detect";
@@ -91,11 +90,6 @@ export type ResolveAgentInput = {
   effort?: string;
   policy: AgentPolicy;
   /**
-   * The repository tools a native API Agent declares (COD-211). Omitted, the
-   * frozen baseline set. Ignored by CLI Agents, whose tools are their own.
-   */
-  repositoryTools?: RepositoryToolSetId;
-  /**
    * Overrides of the native runtime's limits for this Agent, such as Ask
    * routing's one request per round (ADR-0069). Omitted, the frozen
    * defaults. Ignored by CLI Agents, which run their own loop.
@@ -121,7 +115,7 @@ export async function resolveAgent(
         message: "No configured Agent is available",
       };
     }
-    return wrap(await bind(first, model, effort, input.repositoryTools, input.runtimePolicy));
+    return wrap(await bind(first, model, effort, input.runtimePolicy));
   }
   const status = agents.find((a) => a.id === agentId);
   if (!status) {
@@ -137,7 +131,7 @@ export async function resolveAgent(
           : `Agent "${status.id}" not on PATH`,
     };
   }
-  return wrap(await bind(status, model, effort, input.repositoryTools, input.runtimePolicy));
+  return wrap(await bind(status, model, effort, input.runtimePolicy));
 }
 
 /** The native-runtime Agent each API provider's model adapter drives (ADR-0066). */
@@ -153,7 +147,6 @@ async function bind(
   status: AgentStatus,
   model?: string,
   effort?: string,
-  repositoryTools?: RepositoryToolSetId,
   runtimePolicy?: Partial<NativeRuntimePolicy>,
 ): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
@@ -185,7 +178,6 @@ async function bind(
         api: status.api,
         model: selectedModel,
         effort,
-        ...(repositoryTools ? { repositoryTools: repositoryToolSet(repositoryTools) } : {}),
         ...(runtimePolicy ? { policy: runtimePolicy } : {}),
       }),
     };

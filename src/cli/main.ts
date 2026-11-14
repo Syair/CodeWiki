@@ -47,8 +47,6 @@ const RESERVED_COMMANDS = {
     summary: "rebuild or check the Routing map (index.json)",
     usage: INDEX_USAGE,
   },
-  "check-writes": null,
-  attestations: null,
   "pr-body": {
     run: prBodyCommand,
     summary: "print a PR description for a sweep's --json record",
@@ -64,8 +62,6 @@ const RESERVED_COMMANDS = {
     summary: "attest that a Page is still accurate (a person, at a terminal)",
     usage: REVALIDATE_USAGE,
   },
-  acknowledge: null,
-  normalize: null,
   serve: null,
 } satisfies Record<ReservedCommand, Command | null>;
 
@@ -104,11 +100,7 @@ export async function run(argv: readonly string[], io: CliIo = processIo()): Pro
   }
   const command: Command | null = RESERVED_COMMANDS[name];
   if (command === null) {
-    io.stderr(
-      name === "serve"
-        ? "codewiki: serve is the web launcher; run it as `codewiki serve [path]`.\n"
-        : `codewiki: ${name} is reserved for a command this version of CodeWiki does not ship yet.\n`,
-    );
+    io.stderr("codewiki: serve is the web launcher; run it as `codewiki serve [path]`.\n");
     return EXIT.usage;
   }
   try {

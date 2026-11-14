@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentTraceEvent } from "./agent";
 import { createDeepSeekAgent } from "./deepseek";
 import { AGENTS } from "@/lib/agents/catalog";
-import { repositoryToolSet } from "./repository-tools";
 
 /** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
 const DEEPSEEK_API = AGENTS.find((entry) => entry.id === "deepseek")!.api!;
@@ -527,37 +526,16 @@ describe("createDeepSeekAgent", () => {
   });
 });
 
-describe("createDeepSeekAgent repository tool sets (COD-211)", () => {
-  const toolNames = async (repositoryTools?: "baseline" | "symbols") => {
+describe("createDeepSeekAgent repository tools", () => {
+  it("declares the frozen baseline set", async () => {
     let body: Record<string, unknown> = {};
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       return completion("ok");
     }) as typeof fetch;
-    await createDeepSeekAgent({
-      ...DEEPSEEK,
-      apiKey: "k",
-      fetchImpl,
-      ...(repositoryTools ? { repositoryTools: repositoryToolSet(repositoryTools) } : {}),
-    }).invoke("p", {
-      cwd: "/repo",
-    });
-    return (body.tools as { function: { name: string } }[]).map((tool) => tool.function.name);
-  };
-
-  it("declares the frozen baseline set by default", async () => {
-    expect(await toolNames()).toEqual(["list_files", "search_text", "read_file"]);
-  });
-
-  it("adds the symbol tools when asked, and nothing else changes", async () => {
-    expect(await toolNames("symbols")).toEqual([
-      "list_files",
-      "search_text",
-      "read_file",
-      "find_symbol",
-      "read_symbol",
-      "find_references",
-    ]);
+    await createDeepSeekAgent({ ...DEEPSEEK, apiKey: "k", fetchImpl }).invoke("p", { cwd: "/repo" });
+    const names = (body.tools as { function: { name: string } }[]).map((tool) => tool.function.name);
+    expect(names).toEqual(["list_files", "search_text", "read_file"]);
   });
 });
 

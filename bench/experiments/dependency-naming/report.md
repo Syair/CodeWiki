@@ -1,5 +1,7 @@
 # Naming packages and hosts with an Agent
 
+> **Removed (2026-11-14).** The detector, the naming Agent and their bench were deleted after this trial failed. This report stays as the record.
+
 **Verdict: fail.** On three repositories nobody had looked at, with 61 gold dependencies, the arm under test scored precision 0.83 to 0.87 and recall 0.54 to 0.59 over three runs. The registered criteria were precision at least 0.9 and recall at least 0.7, in every run. No run met either.
 
 - **It finds three times what the table finds.** Recall rises from 0.16 (table) to 0.33 (Agent names packages) to 0.54–0.59 (Agent also names hosts).

@@ -22,7 +22,6 @@ import { fileURLToPath } from "node:url";
 import type { Agent } from "@/lib/agents/agent";
 import { AGENTS, missingCredentialMessage } from "@/lib/agents/catalog";
 import { resolveAgent } from "@/lib/agents/resolve";
-import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
 import {
   DEFAULT_RUNTIME_POLICY,
   type NativeRuntimePolicy,
@@ -58,7 +57,6 @@ import {
   digestManifest,
   digestPromptTemplates,
   evidenceTreatment,
-  repositoryToolsTreatment,
 } from "@/lib/bench/fingerprint";
 import type { GoldGap } from "@/lib/bench/manifest";
 import {
@@ -143,8 +141,6 @@ type Args = {
   transcripts: boolean;
   /** Run only these case ids, from any set. Such a run is never a baseline. */
   cases: string[];
-  /** The repository tools a native Agent declares (COD-211). */
-  tools: RepositoryToolSetId;
   /** The qa EvidencePack budget in tokens, or null for none (COD-204). */
   evidenceBudget: number | null;
   /** The EvidencePack's retrieval strategy (COD-207); null for the default. */
@@ -167,7 +163,6 @@ export function parseArgs(argv: readonly string[]): Args {
     manifest: DEFAULT_MANIFEST,
     transcripts: false,
     cases: [],
-    tools: "baseline",
     evidenceBudget: null,
     retrieval: null,
     impact: null,
@@ -220,14 +215,6 @@ export function parseArgs(argv: readonly string[]): Args {
       case "--case":
         args.cases.push(need());
         break;
-      case "--tools": {
-        const v = need();
-        if (v !== "baseline" && v !== "symbols") {
-          throw new UsageError(`--tools must be "baseline" or "symbols", got "${v}"`);
-        }
-        args.tools = v;
-        break;
-      }
       case "--evidence": {
         const n = Number(need());
         if (!Number.isInteger(n) || n < 1) {
@@ -282,7 +269,7 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
 
   pnpm bench [--set smoke|blessed] [--trials N] [--agent ID]
              [--model M] [--effort E] [--manifest PATH] [--transcripts]
-             [--case ID]... [--tools baseline|symbols] [--evidence TOKENS]
+             [--case ID]... [--evidence TOKENS]
              [--retrieval lexical|expanded|hybrid|reranked]
              [--impact ${Object.keys(IMPACT_PRESETS).join("|")}]
              [--routing]
@@ -293,9 +280,7 @@ Defaults reproduce the COD-205 baseline treatment:
 A smoke run is one case per workflow: it measures variance, not coverage,
 and is never a baseline. Only a blessed run writes into bench/results/.
 --case runs just the named cases, from any set; the result is local and
-is not comparable with a full run. --tools symbols gives a native API Agent
-the symbol-aware tools (COD-211); the treatment records it. A CLI Agent
-declares its own tools, so --tools symbols is refused for one. --evidence
+is not comparable with a full run. --evidence
 pre-selects an EvidencePack of at most TOKENS into each qa prompt (COD-204);
 the treatment records its configuration and each trace its selection.
 --retrieval picks the strategy that proposes the pack's candidates
@@ -361,7 +346,6 @@ async function main(): Promise<number> {
     model: args.model,
     effort: args.effort,
     policy: { capacityKey: repoRoot },
-    repositoryTools: args.tools,
   });
   if (!resolved.ok) {
     console.error(
@@ -376,14 +360,6 @@ async function main(): Promise<number> {
   }
   const agent = resolved.agent;
   const runtimePolicy = agent.runtimePolicy ?? null;
-  const tools = repositoryToolsTreatment(args.tools, {
-    id: agent.id,
-    nativeRuntime: runtimePolicy !== null,
-  });
-  if (!tools.ok) {
-    console.error(`error: ${tools.message}`);
-    return 2;
-  }
 
   // 3. Treatment — what this run is experimenting with.
   const repositoryAccess: Record<BenchWorkflow, "none" | "scoped" | "full"> = {
@@ -423,7 +399,6 @@ async function main(): Promise<number> {
     // The CodeWiki doing the documenting, distinct from the anchor, which
     // pins what is documented. COD-211 moves this and leaves the anchor alone.
     codewikiSha: await systemGit.headSha(repoRoot).then((head) => (head.ok ? head.value : null)),
-    ...tools.treatment,
     ...(evidence ? { evidence: evidenceTreatment(evidence) } : {}),
     ...(args.routing
       ? {
@@ -578,7 +553,7 @@ async function runTrial(input: {
     runtimePolicy: input.runtimePolicy,
     // Only an Agent the native runtime drives declares CodeWiki's repository
     // tools; a CLI Agent's are its own, so it records no set at all.
-    ...(input.runtimePolicy ? { repositoryTools: treatment.repositoryTools ?? "baseline" } : {}),
+    ...(input.runtimePolicy ? { repositoryTools: "baseline" as const } : {}),
     ...(treatment.evidence ? { evidence: treatment.evidence } : {}),
     ...(treatment.impact ? { impact: treatment.impact } : {}),
     ...(treatment.routing ? { routing: treatment.routing } : {}),
@@ -594,7 +569,6 @@ async function runTrial(input: {
         policy: treatment.routing.policy,
         createAgent: routedAgentBuilder({
           capacityKey: repoRoot,
-          repositoryTools: treatment.repositoryTools ?? "baseline",
           record,
           trace,
           nextInvocation,

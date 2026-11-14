@@ -114,26 +114,6 @@ export function digestPromptTemplates(
   return digestValue(ordered);
 }
 
-/**
- * The `repositoryTools` half of a treatment (COD-211), or why a run cannot
- * have it. Only an Agent the native runtime drives declares CodeWiki's
- * repository tools; a CLI Agent brings its own. Recording `symbols` for one
- * would label a run of the baseline configuration as the experiment, and
- * {@link compareFingerprints} would name a difference nothing applied.
- */
-export function repositoryToolsTreatment(
-  tools: "baseline" | "symbols",
-  agent: { id: string; nativeRuntime: boolean },
-): { ok: true; treatment: Pick<BenchTreatment, "repositoryTools"> } | { ok: false; message: string } {
-  if (tools === "baseline") return { ok: true, treatment: {} };
-  if (!agent.nativeRuntime) {
-    return {
-      ok: false,
-      message: `--tools ${tools} needs an Agent on the native runtime; "${agent.id}" is a CLI Agent and declares its own tools`,
-    };
-  }
-  return { ok: true, treatment: { repositoryTools: tools } };
-}
 
 /** The EvidencePack configuration a qa pack is built under, as a treatment records it (COD-204). */
 export function evidenceTreatment(options: AskEvidenceOptions): BenchEvidenceTreatment {

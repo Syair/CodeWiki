@@ -16,7 +16,6 @@ import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { decorateAgent, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
-import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
 import { resolveAgent } from "@/lib/agents/resolve";
 import type { AgentCall } from "@/lib/agents/metered";
 import type { Anchor, DiffAnchor } from "@/lib/bench/anchor";
@@ -169,14 +168,13 @@ export function routingRefusal(requested: {
 
 /**
  * The routed Agent builder a `--routing` trial hands Ask (COD-208). It
- * resolves with the run's own Agent options, tools included, changing only
+ * resolves with the run's own Agent options, changing only
  * the configuration's model and effort and routing's runtime overrides, and
  * records into the same sink and invocation sequence as the run's Agent, so
  * a trial counts and traces a routed attempt and its fallback as one.
  */
 export function routedAgentBuilder(input: {
   capacityKey: string;
-  repositoryTools: RepositoryToolSetId;
   record: (invocation: Invocation) => void;
   trace: TraceRecorder;
   nextInvocation: () => number;
@@ -190,7 +188,6 @@ export function routedAgentBuilder(input: {
       ...(configuration.model ? { model: configuration.model } : {}),
       ...(configuration.effort ? { effort: configuration.effort } : {}),
       policy: { capacityKey: input.capacityKey },
-      repositoryTools: input.repositoryTools,
       runtimePolicy,
     });
     return routed.ok
