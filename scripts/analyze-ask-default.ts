@@ -15,15 +15,13 @@ import { join } from "node:path";
 import process from "node:process";
 
 import {
-  coldTrialCost,
   evaluateCompositeGates,
   evaluatePrimaryGates,
   fisherTwoSided,
   pairedSuccessDifference,
-  sharedPrefixTokens,
   summarizeArm,
+  traceTrialCosts,
   type Gate,
-  type TraceRound,
 } from "@/lib/bench/ask-default-eval";
 import { loadManifest } from "@/lib/bench/manifest";
 import { EXPERIMENTS_DIR, loadTraces, loadTrials } from "@/lib/bench/runs";
@@ -143,19 +141,12 @@ async function main(): Promise<number> {
   for (const [name, run] of Object.entries(runs)) {
     const traces = run ? await loadTraces(repoRoot, run) : null;
     if (!traces) continue;
-    const trialsOf = traces.trials.map((events) => ({
-      trialIndex: events.find((e) => e.kind === "trial-start")?.trialIndex,
-      rounds: events.flatMap((e): TraceRound[] =>
-        e.kind === "round" && e.usage ? [{ invocation: e.invocation, round: e.round, usage: e.usage }] : [],
-      ),
-    }));
-    const prefix = sharedPrefixTokens(trialsOf.map((t) => t.rounds));
-    const measured = (t: { rounds: TraceRound[] }) => coldTrialCost(t.rounds, Infinity);
+    const { prefix, trials } = traceTrialCosts(traces.trials);
     costs.set(name, {
       prefix,
-      measured: mean(trialsOf.map(measured)),
-      first: mean(trialsOf.filter((t) => t.trialIndex === 0).map(measured)),
-      cold: mean(trialsOf.map((t) => coldTrialCost(t.rounds, prefix))),
+      measured: mean(trials.map((t) => t.measured)),
+      first: mean(trials.filter((t) => t.trialIndex === 0).map((t) => t.measured)),
+      cold: mean(trials.map((t) => t.cold)),
     });
   }
   if (costs.size) {

@@ -9,8 +9,10 @@ import {
   sharedPrefixTokens,
   summarizeArm,
   trialCost,
+  traceTrialCosts,
   type QaTrialRecord,
 } from "./ask-default-eval";
+import type { TraceEvent } from "./trace";
 
 function trial(caseId: string, trialIndex: number, success: boolean, over: Partial<QaTrialRecord> = {}): QaTrialRecord {
   return {
@@ -225,5 +227,31 @@ describe("coldTrialCost", () => {
     expect(coldTrialCost(rounds, 3_600)).toBeCloseTo((warm + extra) / 1e6, 12);
     // With no prefix to keep, a cold trial reads every first-round token as a miss.
     expect(coldTrialCost([round(1, 1, 1_000, 1_000)], 0)).toBeCloseTo((1_000 * 0.3) / 1e6, 12);
+  });
+});
+
+describe("traceTrialCosts", () => {
+  const start = (caseId: string, trialIndex: number) => ({ kind: "trial-start", caseId, trialIndex }) as unknown as TraceEvent;
+  const round = (invocation: number, r: number, inputTokens: number, cachedInputTokens: number) =>
+    ({ kind: "round", invocation, round: r, usage: { inputTokens, outputTokens: 0, cachedInputTokens } }) as unknown as TraceEvent;
+
+  it("takes the prefix over the whole run and prices each trial measured and cold", () => {
+    const run = [
+      [start("a", 0), round(1, 1, 5_000, 3_600)],
+      [start("a", 1), round(1, 1, 11_000, 10_000), round(2, 1, 11_000, 9_000)],
+      [round(1, 1, 1_000, 1_000)],
+    ];
+    const { prefix, trials } = traceTrialCosts(run);
+    expect(prefix).toBe(3_600);
+    // A trace with no start event cannot be attributed to a question.
+    expect(trials.map((t) => `${t.caseId}#${t.trialIndex}`)).toEqual(["a#0", "a#1"]);
+    const rounds = [
+      { invocation: 1, round: 1, usage: { inputTokens: 11_000, outputTokens: 0, cachedInputTokens: 10_000 } },
+      { invocation: 2, round: 1, usage: { inputTokens: 11_000, outputTokens: 0, cachedInputTokens: 9_000 } },
+    ];
+    expect(trials[1]!.measured).toBeCloseTo(coldTrialCost(rounds, Infinity), 12);
+    // The fallback's first round is a first round too, so both invocations are repriced.
+    expect(trials[1]!.cold).toBeCloseTo(coldTrialCost(rounds, 3_600), 12);
+    expect(trials[1]!.cold).toBeGreaterThan(trials[1]!.measured);
   });
 });

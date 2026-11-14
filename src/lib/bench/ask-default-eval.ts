@@ -12,6 +12,7 @@
  */
 
 import { costOf, mean, percentile, TOKEN_PRICES } from "./stats";
+import type { TraceEvent } from "./trace";
 import type { BenchTrial } from "./types";
 
 export type QaTrialRecord = Pick<
@@ -201,7 +202,7 @@ const EPSILON = 1e-9;
 
 const pts = (x: number) => `${(100 * x).toFixed(1)}%`;
 
-function floorGate(name: string, base: ArmSummary, treatment: ArmSummary, floorPts: number): Gate {
+export function floorGate(name: string, base: ArmSummary, treatment: ArmSummary, floorPts: number): Gate {
   const floor = base.success - floorPts / 100;
   return {
     name,
@@ -311,4 +312,31 @@ export function coldTrialCost(rounds: readonly TraceRound[], prefixTokens: numbe
     cost += costOf({ ...usage, cachedInputTokens: cached - asMisses }, PRICE);
   }
   return cost;
+}
+
+export type TrialCosts = { caseId: string; trialIndex: number; measured: number; cold: number };
+
+/**
+ * Each traced trial's cost as measured and cold, the shared prefix taken over
+ * the whole run. A trial whose trace has no start event is left out.
+ */
+export function traceTrialCosts(trials: readonly (readonly TraceEvent[])[]): { prefix: number; trials: TrialCosts[] } {
+  const parsed = trials.flatMap((events) => {
+    const start = events.find((e) => e.kind === "trial-start");
+    if (!start) return [];
+    const rounds = events.flatMap((e): TraceRound[] =>
+      e.kind === "round" && e.usage ? [{ invocation: e.invocation, round: e.round, usage: e.usage }] : [],
+    );
+    return [{ caseId: start.caseId, trialIndex: start.trialIndex, rounds }];
+  });
+  const prefix = sharedPrefixTokens(parsed.map((t) => t.rounds));
+  return {
+    prefix,
+    trials: parsed.map(({ caseId, trialIndex, rounds }) => ({
+      caseId,
+      trialIndex,
+      measured: coldTrialCost(rounds, Infinity),
+      cold: coldTrialCost(rounds, prefix),
+    })),
+  };
 }

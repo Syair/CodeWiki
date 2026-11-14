@@ -5,17 +5,28 @@
  *
  *   pnpm bench:analyze-routing --arm high=<runId> --arm none=<runId> ...
  *        [--routed none-pack] [--fallback high] [--pack-run <runId>]
- *        [--compare <always-fallback runId> <routed runId>]
+ *        [--compare <always-fallback runId> <routed runId>] [--manifest <path>]
  *
- * Kinds and questions come from the COD-208 manifest.
+ * Kinds and questions come from the COD-208 manifest unless `--manifest`
+ * names another. `--compare` also prints COD-215's gates: the paired success
+ * difference on the questions routing took, their cold cost from both runs'
+ * traces, and whether routing stays on.
  */
 
 import { join } from "node:path";
 import process from "node:process";
 
-import { summarizeArm, type ArmSummary } from "@/lib/bench/ask-default-eval";
+import {
+  fisherTwoSided,
+  pairedSuccessDifference,
+  summarizeArm,
+  traceTrialCosts,
+  type ArmSummary,
+} from "@/lib/bench/ask-default-eval";
 import { loadManifest } from "@/lib/bench/manifest";
+import { evaluateRoutingGates } from "@/lib/bench/routing-eval";
 import { EXPERIMENTS_DIR, loadTraces, loadTrials } from "@/lib/bench/runs";
+import { mean } from "@/lib/bench/stats";
 import type { BenchTrial, QaCase } from "@/lib/bench/types";
 import { rankedPages } from "@/lib/evidence/pack";
 import {
@@ -26,7 +37,7 @@ import {
   type AskRoutingRecord,
 } from "@/lib/wiki/ask/ask-routing";
 
-const MANIFEST = join(EXPERIMENTS_DIR, "cod-208", "qa-manifest.yaml");
+const DEFAULT_MANIFEST = join(EXPERIMENTS_DIR, "cod-208", "qa-manifest.yaml");
 
 const pct = (x: number) => (Number.isFinite(x) ? `${(100 * x).toFixed(0)}%` : "—");
 
@@ -37,6 +48,7 @@ async function main(): Promise<number> {
   let routedArm: string | null = null;
   let fallbackArm: string | null = null;
   let packRun: string | null = null;
+  let manifest = DEFAULT_MANIFEST;
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--arm") {
       const [name, run] = (args[++i] ?? "").split("=");
@@ -44,9 +56,10 @@ async function main(): Promise<number> {
     } else if (args[i] === "--routed") routedArm = args[++i];
     else if (args[i] === "--fallback") fallbackArm = args[++i];
     else if (args[i] === "--pack-run") packRun = args[++i];
+    else if (args[i] === "--manifest") manifest = args[++i];
   }
 
-  const qa = (await loadManifest(join(repoRoot, MANIFEST))).cases.filter((c): c is QaCase => c.workflow === "qa");
+  const qa = (await loadManifest(join(repoRoot, manifest))).cases.filter((c): c is QaCase => c.workflow === "qa");
   const kindOf = new Map(qa.map((c) => [c.id, c.kind]));
   const questionOf = new Map(qa.map((c) => [c.id, c.question]));
 
@@ -167,6 +180,54 @@ async function main(): Promise<number> {
       const fbk = t.filter((r) => routingOf(r)?.fallback).length;
       console.log(`${id} | ${f.filter((r) => r.success).length}/${f.length} | ${t.filter((r) => r.success).length}/${t.length} | fell back ${fbk}`);
     }
+
+    // COD-215: the paired difference, the cold cost and the keep gates, all
+    // on the questions routing took.
+    const fbSame = fb.filter((r) => routedKeys.has(r.caseId));
+    const d = pairedSuccessDifference(fbSame, routedRows, { seed: 215 });
+    const signed = (x: number) => `${x >= 0 ? "+" : ""}${(100 * x).toFixed(1)}`;
+    const rs = summarizeArm(routedRows);
+    const fs = summarizeArm(fbSame);
+    console.log(
+      `\nrouted − always-fallback on ${d.questions} routed questions: ${signed(d.diff)} points, ` +
+        `95% CI [${signed(d.lo)}, ${signed(d.hi)}] (paired cluster bootstrap, seed 215); ` +
+        `Fisher on pooled trials p = ${fisherTwoSided(rs.successes, rs.n, fs.successes, fs.n).toFixed(3)}`,
+    );
+    const fbTraces = await loadTraces(repoRoot, fallbackRun);
+    if (!fbTraces) {
+      console.error(`error: the cold cost reads ${fallbackRun}'s local traces, and it has none`);
+      return 1;
+    }
+    const costsOn = (run: ReturnType<typeof traceTrialCosts>, keep: (c: { caseId: string; trialIndex: number }) => boolean) => {
+      const own = run.trials.filter(keep);
+      return {
+        prefix: run.prefix,
+        measured: mean(own.map((t) => t.measured)),
+        first: mean(own.filter((t) => t.trialIndex === 0).map((t) => t.measured)),
+        cold: mean(own.map((t) => t.cold)),
+      };
+    };
+    const routedTrial = new Set(routedRows.map((r) => `${r.caseId}#${r.trialIndex}`));
+    const fbCost = costsOn(traceTrialCosts(fbTraces.trials), (t) => routedKeys.has(t.caseId));
+    const rtCost = costsOn(traceTrialCosts(traces.trials), (t) => routedTrial.has(`${t.caseId}#${t.trialIndex}`));
+    const usd = (x: number) => "$" + x.toFixed(5);
+    console.log("\ncost per routed question from the traces: as measured, trial 0 only, and cold (first-round cache hits beyond the shared prefix priced as misses)");
+    console.log("run | shared prefix | measured | trial 0 | cold");
+    console.log("--- | --- | --- | --- | ---");
+    for (const [label, c] of [["always-fallback", fbCost], ["routed policy", rtCost]] as const) {
+      console.log([label, c.prefix, usd(c.measured), usd(c.first), usd(c.cold)].join(" | "));
+    }
+    const ratio = (key: "measured" | "first" | "cold") => (rtCost[key] / fbCost[key]).toFixed(2) + "x";
+    console.log(`routed against always-fallback: measured ${ratio("measured")}, trial 0 ${ratio("first")}, cold ${ratio("cold")}`);
+
+    const keep = evaluateRoutingGates({
+      fallback: fbSame,
+      routed: routedRows,
+      coldCost: { fallback: fbCost.cold, routed: rtCost.cold },
+    });
+    console.log("\npre-declared gates (COD-215): routed turns against always-fallback on the same questions");
+    for (const gate of keep.gates) console.log(`${gate.pass ? "PASS" : "FAIL"} ${gate.name}: ${gate.detail}`);
+    console.log(`\npre-registered decision: ${keep.keep ? "KEEP routing on by default" : "TURN routing off by default"}`);
   }
   return 0;
 }

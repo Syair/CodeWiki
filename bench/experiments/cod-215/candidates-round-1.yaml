@@ -1,0 +1,282 @@
+anchor: 0d5ad65
+cases:
+- id: qa-todo-fixme-comment-scan-location
+  question: Which function picks out NOTE/TODO/FIXME/HACK markers from the comments of a single source file?
+  page: intent-marker-scanner
+  answer: src/lib/wiki/code-graph/intent-markers.ts scanIntentMarkers
+  slice: 1
+- id: qa-mdx-file-path-label-location
+  question: Which function builds the `.codewiki/<slug>.mdx` string that UI components show for a page's file on disk?
+  page: page-location-formatting
+  answer: src/lib/wiki/page-location.ts pageFileLabel
+  slice: 1
+- id: qa-theme-cross-tab-sync-location
+  question: Where does the theme switcher subscribe to storage events so a theme change in another tab is picked up?
+  page: theme-toggle-and-no-flash-boot
+  answer: src/components/theme-toggle.tsx subscribeTheme
+  slice: 1
+- id: qa-root-layout-crash-fallback-location
+  question: Which file renders the fallback screen when the root layout itself throws and nothing else can render?
+  page: root-layout-failure-recovery
+  answer: src/app/global-error.tsx GlobalError
+  slice: 1
+- id: qa-drift-coverage-loading-placeholder-location
+  question: Which component renders the loading placeholder while the Drift or Coverage dashboard is still computing?
+  page: dashboardskeleton
+  answer: src/components/wiki/dashboard-skeleton.tsx DashboardSkeleton
+  slice: 1
+- id: qa-plan-run-stalled-heartbeat-location
+  question: Which function decides whether an outline planning run on the Plan page is shown as stalled based on how old its heartbeat is?
+  page: outline-progress-card
+  answer: src/components/wiki/plan/OutlineProgressCard.tsx describeLiveness
+  slice: 1
+- id: qa-scout-merge-persist-tail-location
+  question: Which function do both the foreground Coverage batch and scout-ahead call to merge scout results and save the proposals to the backlog?
+  page: scout-pipeline-contract
+  answer: src/lib/wiki/scout-pipeline.ts foldScoutResults
+  slice: 1
+- id: qa-reader-related-rail-data-location
+  question: Where does the page reader get the ranked list of related pages it shows beside the page you're reading?
+  page: related-pages-reader-adapter
+  answer: src/lib/wiki/related.ts relatedPagesForReader
+  slice: 1
+- id: qa-switch-active-project-endpoint-location
+  question: Which API route handler does the project switcher call to change the active project?
+  page: projects-api-route-handlers
+  answer: src/app/api/projects/current/route.ts POST
+  slice: 1
+- id: qa-existing-pages-prompt-block-location
+  question: Where is the list of already-existing wiki pages rendered into the page-generation prompt so the agent cross-links instead of duplicating?
+  page: page-prompt-template
+  answer: src/lib/wiki/prompts.ts existingPagesSection
+  slice: 1
+- id: qa-plan-route-queue-summary-location
+  question: Where does the /wiki/plan route load the page count and planning queue summary it passes to PlanShell?
+  page: plan-page-entry
+  answer: src/app/(app)/wiki/plan/page.tsx PlanPage
+  slice: 1
+- id: qa-category-child-page-list-location
+  question: Which component lists the pages filed under a Category when you open that Category in the reader?
+  page: categoryindex-component
+  answer: src/components/wiki/category-index.tsx CategoryIndex
+  slice: 1
+- id: qa-note-callout-variant-styles-location
+  question: Where are the icons and colors for the info, warning, tip and danger variants of the MDX Note callout defined?
+  page: note-component
+  answer: src/components/mdx/Note.tsx STYLES
+  slice: 1
+- id: qa-survey-reuse-check-location
+  question: Which function checks whether the saved .survey.md can be reused for the current repository snapshot instead of running the Survey agent again?
+  page: outline-proposal-reuse
+  answer: src/lib/wiki/survey-cache.ts readCachedSurvey
+  slice: 1
+- id: qa-static-wiki-route-names-location
+  question: Which file lists the /wiki route names like plan, coverage and drift that a generated Page slug is not allowed to use?
+  page: reserved-wiki-route-slugs
+  answer: src/lib/wiki/static-routes.ts STATIC_WIKI_ROUTE_SLUGS
+  slice: 2
+- id: qa-mint-page-id-location
+  question: Which function mints the ULID-style id for a new Page?
+  page: the-immutable-page-id
+  answer: src/lib/wiki/id.ts newPageId
+  slice: 2
+- id: qa-capability-ranker-location
+  question: Which function ranks the Routing map's capabilities against a free-text query when an agent looks for something to reuse?
+  page: the-capability-reuse-loop
+  answer: src/lib/wiki/capability-search.ts searchCapabilities
+  slice: 2
+- id: qa-gen-event-reducer-location
+  question: Where is the reducer that folds streamed generation events into the progress state shown in the generate and regenerate modals?
+  page: generationprogress
+  answer: src/lib/wiki/gen-events.ts reduceGenEvent
+  slice: 2
+- id: qa-planning-decision-key-location
+  question: Which function computes the hash key that matches a hidden planning proposal to the same proposal in a later planning run?
+  page: planning-decision-lifecycle
+  answer: src/lib/wiki/planning-decisions.ts planningDecisionKey
+  slice: 2
+- id: qa-background-next-batch-scouting-location
+  question: Where does the next batch's slices get scouted and merged in the background while the current batch is still generating Pages?
+  page: scout-ahead-speculation
+  answer: src/lib/wiki/scout-ahead.ts runScoutAhead
+  slice: 2
+- id: qa-stale-reference-code-for-refresh-location
+  question: Which function pulls the current code behind each stale Reference, cut down to the cited symbol or line range, for the refresh prompt?
+  page: refresh-evidence
+  answer: src/lib/wiki/refresh-evidence.ts evidenceFor
+  slice: 2
+- id: qa-recover-id-from-corrupt-frontmatter-location
+  question: Which function recovers a Page's id from frontmatter the YAML parser rejects, so regenerating it does not mint a new id?
+  page: in-place-page-regeneration
+  answer: src/lib/wiki/format-health.ts salvageIdentity
+  slice: 2
+- id: qa-precommit-drift-reminder-location
+  question: Which file is the pre-commit or Stop hook script that prints which wiki Pages cite the files I have dirty against HEAD?
+  page: agent-driven-drift-repair
+  answer: bin/codewiki-drift-nudge.mjs
+  slice: 2
+- id: qa-model-feature-profiles-location
+  question: Where is the list of feature profiles (planning, page writing, maintenance, ask) that each get their own model selection defined?
+  page: model-setup
+  answer: src/lib/agents/preferences.ts AGENT_FEATURE_PROFILES
+  slice: 2
+- id: qa-outline-phase-transition-table-location
+  question: Which module holds the table of legal outline phase moves, like review to batching or error to surveying?
+  page: outline-pipeline-plan-phase
+  answer: src/lib/wiki/outline-phase.ts ALLOWED
+  slice: 2
+- id: qa-jsdom-scrollintoview-stub-location
+  question: Where is Element.prototype.scrollIntoView stubbed out so component tests under jsdom stop throwing?
+  page: jsdom-scrollintoview-shim
+  answer: src/test/setup-dom.ts (module-level Element.prototype.scrollIntoView no-op)
+  slice: 2
+- id: qa-area-bootstrap-live-check-location
+  question: Which script runs the code-graph Area bootstrap with a real agent against a throwaway snapshot of a repo to check the naming results?
+  page: fresh-wiki-bootstrap-validation
+  answer: scripts/validate-area-bootstrap.ts
+  slice: 2
+- id: qa-mdx-component-map-location
+  question: Which module defines the map of MDX components that Page bodies are compiled against?
+  page: citation-and-crosslink-chips
+  answer: src/components/mdx/index.ts MDX_COMPONENTS
+  slice: 2
+- id: qa-deepseek-key-env-precedence-location
+  question: Which function decides whether the DeepSeek key comes from the DEEPSEEK_API_KEY env var or from the copy saved in ~/.codewiki/secrets.json?
+  page: deepseek-credential-lifecycle
+  answer: src/lib/agents/credentials.ts getDeepSeekCredential
+  slice: 3
+- id: qa-jest-dom-matchers-setup-location
+  question: Which file registers the jest-dom matchers like toHaveAttribute and toHaveFocus for our .test.tsx component tests?
+  page: dom-matcher-registration
+  answer: src/test/setup-dom.ts (side-effect import of @testing-library/jest-dom/vitest)
+  slice: 3
+- id: qa-drift-dashboard-strip-fresh-refs-location
+  question: Where is the code that strips fresh references and their captured hashes out of the drift rows before they reach the DriftDashboard component?
+  page: drift-dashboard-payload-rows
+  answer: src/lib/wiki/drift-payload.ts driftDashboardPages
+  slice: 3
+- id: qa-drift-check-narrow-refs-to-paths-location
+  question: Which function drops the References that don't cite the requested files when I run a drift check for specific paths?
+  page: drift-sweep-page-selection
+  answer: src/lib/drift/sweep.ts narrowToPaths
+  slice: 3
+- id: qa-badge-variant-classes-location
+  question: Where is the cva variant class factory for the Badge pill component defined?
+  page: button-and-badge-primitives
+  answer: src/components/ui/badge.tsx badgeVariants
+  slice: 3
+- id: qa-external-wiki-label-location
+  question: Which function turns a wiki directory that lives outside the repo into the "[external wiki]" label the reader shows instead of an absolute path?
+  page: effective-wiki-location-label
+  answer: src/lib/wiki/page-location-server.ts effectiveWikiLabelBase
+  slice: 3
+- id: qa-frontier-alias-candidate-pairs-location
+  question: Where does the planner pick which still-unmatched handoff frontier entries are near-miss pairs to send to the agent for alias matching?
+  page: handoff-frontier-matching
+  answer: src/lib/wiki/handoff-frontier.ts aliasCandidatePairs
+  slice: 3
+- id: qa-mcp-vendor-grammar-wasm-location
+  question: Which function copies only package.json and the root .wasm files of the tree-sitter grammar packages into dist/node_modules for the MCP bundle?
+  page: mcp-build-then-run-pair
+  answer: scripts/build-mcp.mjs vendorWasmOnly
+  slice: 3
+- id: qa-retry-single-failed-batch-page-location
+  question: Where is the API route the plan Summary view calls to re-run just one failed page from a batch?
+  page: outline-retry-route
+  answer: src/app/api/outline/retry/route.ts POST
+  slice: 3
+- id: qa-wiki-slug-segment-to-page-location
+  question: Which function maps a /wiki/[slug] URL segment to the MDX file on disk and works out whether the browser should be redirected to the canonical URL?
+  page: page-route-identity-resolution
+  answer: src/lib/wiki/page-route.ts resolvePageRequest
+  slice: 3
+- id: qa-datashape-mdx-component-location
+  question: Which file implements the MDX component that frames a typed field table under a monospace name and a "Data shape" kicker?
+  page: passive-semantic-frames
+  answer: src/components/mdx/DataShape.tsx DataShape
+  slice: 3
+- id: qa-planning-pages-per-hour-location
+  question: Where is pagesPerHour calculated for the throughput summary at the end of a planning run?
+  page: planning-throughput-state
+  answer: src/lib/wiki/planning-throughput.ts summarizePlanningThroughput
+  slice: 3
+- id: qa-e2e-open-search-palette-location
+  question: Which function in the e2e helpers retries the Ctrl/Cmd+K shortcut until the search palette dialog is visible?
+  page: playwright-e2e-helpers
+  answer: e2e/helpers.ts openPalette
+  slice: 3
+- id: qa-registry-set-current-project-location
+  question: Which function in the project registry writes the new currentPath when someone switches projects from the top-bar switcher?
+  page: project-selection
+  answer: src/lib/projects/registry.ts setCurrentProject
+  slice: 3
+- id: qa-area-title-rule-check-location
+  question: Which function flags runbook-style titles in the Area names an agent returns during the code-graph bootstrap?
+  page: area-naming-2
+  answer: src/lib/wiki/code-graph/area-naming.ts validateAreaNames
+  slice: 4
+- id: qa-shared-citation-weight-location
+  question: Which function gives a shared citation its 1/ln(degree) weight when scoring how related two Pages are?
+  page: citation-overlap-scoring
+  answer: src/lib/wiki/relevance.ts fileWeight
+  slice: 4
+- id: qa-codeembed-children-string-location
+  question: Where does CodeEmbed turn its MDX children into the source string when no `code` prop is passed?
+  page: codeembed-component
+  answer: src/components/mdx/CodeEmbed.tsx childrenToString
+  slice: 4
+- id: qa-mermaid-fit-scale-location
+  question: Which function scales a rendered Mermaid diagram down to fit the available width and max height?
+  page: mermaid-component
+  answer: src/components/mdx/Mermaid.tsx fitDiagramToViewport
+  slice: 4
+- id: qa-slug-collision-suffix-location
+  question: Where does a new Page get a `-2`, `-3` suffix when its slug collides with an existing file or a reserved route?
+  page: slugify
+  answer: src/lib/wiki/write.ts resolveSlug
+  slice: 4
+- id: qa-planning-brief-budget-location
+  question: Which function trims the Routing map into a character-budgeted list of existing Pages for the planning prompt?
+  page: planning-brief
+  answer: src/lib/wiki/planning-brief.ts buildPlanningBrief
+  slice: 4
+- id: qa-retry-failed-batch-page-location
+  question: Which function re-runs a single failed Page from a Plan batch without restarting the whole run?
+  page: planning-lifecycle-operations
+  answer: src/lib/wiki/planning-lifecycle.ts retryOutlinePage
+  slice: 4
+- id: qa-planning-runs-history-path-location
+  question: Where is the path to the planning-runs.json history file defined?
+  page: planning-throughput-persistence
+  answer: src/lib/wiki/layout.ts planningRunHistoryPath
+  slice: 4
+- id: qa-proposal-source-overlap-location
+  question: Which function matches a proposed Page against existing Pages that already cite at least half of its candidate files?
+  page: proposal-evidence
+  answer: src/lib/wiki/proposal-evidence.ts sourceOverlapMatches
+  slice: 4
+- id: qa-import-graph-cache-identity-location
+  question: Which function builds the cache identity for the import graph so wiki-only or docs-only commits don't invalidate it?
+  page: repository-content-identity
+  answer: src/lib/wiki/repository-content.ts importGraphContentIdentity
+  slice: 4
+- id: qa-plan-impact-estimate-location
+  question: Which function estimates how many Coverage target files the currently checked proposals would document during Plan review?
+  page: review-action-bar
+  answer: src/lib/wiki/coverage-estimate.ts estimatePlanImpact
+  slice: 4
+- id: qa-coverage-caught-up-screen-location
+  question: Which component renders the "Coverage is caught up" screen when a Plan run ends with nothing to generate?
+  page: summaryview
+  answer: src/components/wiki/plan/SummaryView.tsx NoWorkSummary
+  slice: 4
+- id: qa-reference-display-label-location
+  question: 'Which function formats a Reference as `path # symbol` or `path:start-end` for display in the UI?'
+  page: vocab-presentation-module
+  answer: src/components/wiki/vocab.ts refLabel
+  slice: 4
+- id: qa-cached-wiki-pages-read-location
+  question: Where is the request-scoped cached version of loadWikiPages that the wiki layout and Page route share?
+  page: wikilayout
+  answer: src/lib/wiki/wiki-index.ts loadWikiPagesCached
+  slice: 4
