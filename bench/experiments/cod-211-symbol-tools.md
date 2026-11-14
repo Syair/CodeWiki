@@ -1,5 +1,7 @@
 # COD-211: symbol-aware repository tools
 
+> **Removed (2026-11-14).** The symbol tools and `--tools symbols` were deleted. They never became the default, and no product path declared them. This report stays as the record.
+
 **Verdict: keep the tools behind `--tools symbols`, and do not make them the default.**
 
 - None of the three cases improved on its success criterion. `flow` failed all 5 trials in both arms and `diff` passed all 5 in both. `qa`, the A/A control, went from 2/5 to 0/5 with nothing changed.

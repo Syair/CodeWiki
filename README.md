@@ -123,7 +123,7 @@ Every command takes `--source <dir>` and `--wiki <dir>`, which are `CODEWIKI_TAR
 
 `revalidate <slug|id>` attests that a Page is still accurate without rewriting it, and needs a person: it is refused in a pipe, with `--unattended` and under `CODEWIKI_AUTHORITY=unattended`. When a wiki repository's Page cites a commit the code clone lacks, it prints the fetch to run and the `--confirm-missing … --read-at …` line that confirms the commits are still missing afterwards.
 
-Exit statuses are shared across commands: `0` success, `1` a check that found a difference or a git step that failed, `2` a run refused before it changed anything, `3` a sweep that left Pages unrefreshed or hit a cap, `64` a usage error, `78` a target that is not a CodeWiki project. The names `check-writes`, `attestations`, `acknowledge` and `normalize` are reserved for commands still to come. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
+Exit statuses are shared across commands: `0` success, `1` a check that found a difference or a git step that failed, `2` a run refused before it changed anything, `3` a sweep that left Pages unrefreshed or hit a cap, `64` a usage error, `78` a target that is not a CodeWiki project. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
 
 ### Generate a wiki
 

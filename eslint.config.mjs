@@ -124,9 +124,7 @@ const eslintConfig = defineConfig([
     // Claude Code keeps complete nested git worktrees here. Linting them
     // repeats the repository several times and reports stale branch failures.
     ".claude/**",
-    // Local benchmark output, never committed. It also holds the checkouts of
-    // other repositories that `pnpm bench:dependencies` scores, which are not
-    // this repository's code to lint.
+    // Local benchmark output, never committed.
     "bench/local/**",
   ]),
   {

@@ -170,7 +170,8 @@ export type BenchTreatment = {
   codewikiSha: string | null;
   /**
    * The repository tools a native Agent declared (COD-211). Absent means the
-   * frozen baseline set, so a baseline treatment's fingerprint is unchanged.
+   * frozen baseline set. Only runs recorded before the symbol tools were
+   * removed carry `symbols`; it stays so their fingerprints still compare.
    */
   repositoryTools?: "symbols";
   /**

@@ -323,7 +323,7 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
  * requires.
  */
 export function createDeepSeekAgent(spec: DeepSeekAgentSpec): NativeAgent {
-  const toolSet = spec.repositoryTools ?? repositoryToolSet("baseline");
+  const toolSet = spec.repositoryTools ?? repositoryToolSet();
   return createNativeAgent({
     id: "deepseek",
     adapter: createDeepSeekModel(spec),

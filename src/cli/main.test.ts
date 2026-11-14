@@ -159,13 +159,6 @@ describe("codewiki <command>", () => {
     expect(code).toBe(EXIT.ok);
     expect(stdout).toContain("status");
     expect(stdout).toContain("index");
-    expect(stdout).not.toContain("check-writes");
-  });
-
-  it("refuses a reserved command that has not shipped, rather than running anything", async () => {
-    const { code, stderr } = await cli(["check-writes", "--json"], ".");
-    expect(code).toBe(EXIT.usage);
-    expect(stderr).toContain("check-writes is reserved");
   });
 
   it("refuses an unknown command and an unknown flag as usage errors", async () => {

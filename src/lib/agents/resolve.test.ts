@@ -181,41 +181,6 @@ describe("resolveAgent", () => {
     });
     expect(routed.ok && routed.agent.runtimePolicy?.roundAttempts).toBe(1);
   });
-
-  // The only path `pnpm bench --tools` reaches an Agent through (COD-211):
-  // dropped here, a symbols arm would run the baseline tools while its
-  // treatment still said symbols, an unlabelled A/A.
-  it("passes the repository tool set through to the tools an API Agent declares", async () => {
-    credential.get.mockReturnValue({ apiKey: "test-key", source: "stored" });
-    const declared = async (repositoryTools?: "baseline" | "symbols") => {
-      let body: { tools?: { function: { name: string } }[] } = {};
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-          body = JSON.parse(String(init?.body)) as typeof body;
-          return new Response(
-            JSON.stringify({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: "ok" } }] }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          );
-        }),
-      );
-      const resolved = await resolveAgent({
-        agentId: "deepseek",
-        detected: [DEEPSEEK],
-        policy: POLICY,
-        ...(repositoryTools ? { repositoryTools } : {}),
-      });
-      if (!resolved.ok) throw new Error(resolved.message);
-      await resolved.agent.invoke("p", { cwd: "/repo" });
-      return (body.tools ?? []).map((tool) => tool.function.name);
-    };
-
-    const symbolTools = ["find_symbol", "read_symbol", "find_references"];
-    expect(await declared("symbols")).toEqual(expect.arrayContaining(symbolTools));
-    for (const omitted of [await declared(), await declared("baseline")]) {
-      expect(omitted).toEqual(["list_files", "search_text", "read_file"]);
-    }
-  });
 });
 
 describe("agentResolutionOutcome", () => {

@@ -9,7 +9,6 @@ import {
   digestPromptTemplates,
   digestValue,
   evidenceTreatment,
-  repositoryToolsTreatment,
 } from "./fingerprint";
 import type { BenchFingerprint, BenchManifest } from "./types";
 
@@ -249,32 +248,10 @@ describe("compareFingerprints", () => {
   });
 });
 
-describe("repositoryToolsTreatment (COD-211)", () => {
-  const deepseek = { id: "deepseek", nativeRuntime: true };
-  const claude = { id: "claude", nativeRuntime: false };
-
-  it("records nothing for the baseline set, so a baseline fingerprint is unchanged", () => {
-    expect(repositoryToolsTreatment("baseline", deepseek)).toEqual({ ok: true, treatment: {} });
-    expect(repositoryToolsTreatment("baseline", claude)).toEqual({ ok: true, treatment: {} });
-  });
-
-  it("records the symbol set for an Agent the native runtime drives", () => {
-    const tools = repositoryToolsTreatment("symbols", deepseek);
-    expect(tools).toEqual({ ok: true, treatment: { repositoryTools: "symbols" } });
-
-    if (!tools.ok) throw new Error("expected ok");
-    const v = compareFingerprints(fingerprint(), fingerprint({ treat: tools.treatment }));
+describe("a recorded repositoryTools treatment (COD-211)", () => {
+  it("still differs from the baseline, so a run recorded with the symbol tools never passes as one", () => {
+    const v = compareFingerprints(fingerprint(), fingerprint({ treat: { repositoryTools: "symbols" } }));
     expect(v).toEqual({ comparable: true, differingTreatment: ["repositoryTools"] });
-  });
-
-  it("refuses the symbol set for a CLI Agent, which never declares it", () => {
-    // Recorded, it would present a run of the baseline configuration as the
-    // experiment: the fingerprint would differ in a tool set nothing applied.
-    const tools = repositoryToolsTreatment("symbols", claude);
-    expect(tools.ok).toBe(false);
-    if (tools.ok) throw new Error("expected a refusal");
-    expect(tools.message).toContain('"claude"');
-    expect(tools.message).toContain("--tools symbols");
   });
 });
 

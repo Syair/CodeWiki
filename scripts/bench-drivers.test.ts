@@ -199,7 +199,6 @@ A stale page is refreshed in place; a broken one asks for investigation.
     const asked: ResolveAgentInput[] = [];
     const build = routedAgentBuilder({
       capacityKey: "/repo",
-      repositoryTools: "symbols",
       record: () => {},
       trace: createTraceRecorder(),
       nextInvocation: invocationCounter(),
@@ -215,13 +214,11 @@ A stale page is refreshed in place; a broken one asks for investigation.
         model: "deepseek-v4-flash",
         effort: "none",
         policy: { capacityKey: "/repo" },
-        repositoryTools: "symbols",
         runtimePolicy: { roundAttempts: 1 },
       },
     ]);
     const unbuilt = routedAgentBuilder({
       capacityKey: "/repo",
-      repositoryTools: "baseline",
       record: () => {},
       trace: createTraceRecorder(),
       nextInvocation: invocationCounter(),
@@ -254,7 +251,6 @@ A stale page is refreshed in place; a broken one asks for investigation.
         policy: { routedKinds: ["locate"], maxQuestionChars: 400, maxTranscriptTurns: 0, minTopScore: 0, minMargin: 0, minConfidence: 0 },
         createAgent: routedAgentBuilder({
           capacityKey: cwd,
-          repositoryTools: "baseline",
           record,
           trace,
           nextInvocation,

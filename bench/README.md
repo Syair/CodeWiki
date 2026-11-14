@@ -148,11 +148,6 @@ An experiment changes one treatment variable, and the fingerprint records it.
 A run without the flag carries no field, so its fingerprint matches the
 baseline's.
 
-- `--tools symbols` (COD-211) declares `find_symbol`, `read_symbol` and
-  `find_references` next to the baseline repository tools. It reaches only
-  workflows that use repository tools: Ask injects its own wiki toolset
-  (ADR-0052), so a `qa` case under `--tools symbols` runs exactly as the
-  baseline and works as an A/A control.
 - `--evidence TOKENS` (COD-204) pre-selects an EvidencePack of at most `TOKENS`
   into each `qa` prompt (`src/lib/evidence/`). The Ask tools stay available. The
   treatment records the pack's configuration: version, retriever, weights,
@@ -184,23 +179,13 @@ baseline's.
   and an 8k EvidencePack, and falls back once to the run's Agent. It needs the
   frozen Agent (the default; `--effort high` or unset), and refuses any other,
   on which nothing would route. The routed Agent is built with the run's own
-  options, `--tools` included. The treatment records the policy and the routed
+  options. The treatment records the policy and the routed
   Agent's runtime overrides. Each trace records an `ask-routing` event with the
   decision, its features, the pack id (null when no pack was built) and every
   attempt, but no question text. Both attempts' usage counts toward the trial.
   `pnpm bench:analyze-routing` compares arms
   by question kind (each case's `kind` in the study manifest) and, with `--compare`, a routed run against always-fallback,
   checking the declared quality floor. See `bench/experiments/cod-208-routing.md`.
-
-### External-dependency detection
-
-`pnpm bench:dependencies` scores `bench/dependency-cases.yaml` with no Agent
-call: each case is a public repository at a pinned commit, with a person's list
-of the services, cloud products, databases and queues it depends on. The
-script detects from manifests and imports and reports precision and recall,
-pooled and by kind. It refuses to score until the cases file registers its pass
-criteria. `--repo PATH` detects in one checkout without gold or a score. See
-`bench/experiments/dependency-detector.md`.
 
 ### Impact replay (COD-210)
 
@@ -241,7 +226,7 @@ a record that is only safe because "we measure ourselves" is not safe.
 Every trial writes one JSONL trace (`src/lib/bench/trace.ts`, schema version 1):
 the case and treatment, then per Agent invocation its provider rounds (latency,
 finish, usage), transient retries (cause only), and tool calls (tool, bounded
-outcome, result size, latency, and for `read_file` and `read_symbol` the file
+outcome, result size, latency, and for `read_file` the file
 and line window the tool resolved), then validation attempts and the trial's
 result. A prompt appears only as a digest and a length. No prompt, tool
 argument, search query, tool result, source text, reasoning, or provider prose
