@@ -210,7 +210,7 @@ export function DriftBanner({
         </Button>
       </div>
       {expanded && (
-        <div id={detailsId} className="mt-3 space-y-4 border-t border-current/15 pt-3">
+        <div id={detailsId} className="mt-3 space-y-4 border-t border-current/15 pt-3 animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-out">
           {/* The freshness tooltip, decomposed: this badge carries
               several indicators at once, so the parts have to be readable. */}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">

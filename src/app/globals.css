@@ -164,6 +164,22 @@
   }
 }
 
+/* One reduced-motion floor for the whole app, so a spinner, pulse or
+   entrance that forgot `motion-reduce:` still stops moving. Durations collapse
+   to near zero rather than `none` so end states (opacity, rotation, a
+   progress bar's width) still land, and anything awaiting an end event still
+   gets one. Unlayered and !important so no utility can outrank it. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Typography for rendered wiki page bodies (and the Survey panel). MDX
    compiles prose to intrinsic elements which Tailwind preflight unstyles —
    everything inside .prose-content gets its document look back here. */

@@ -18,6 +18,15 @@ import { X } from "lucide-react";
  * primitive every reader overlay shares — see its own docstring.
  */
 
+/**
+ * Entrance motion for every reader overlay, so they all arrive the same way.
+ * Enter-only: overlays unmount on close, and an exit would mean holding them
+ * mounted past `onClose`, which the focus-return in {@link useDialogPanel}
+ * assumes has already happened. Reduced motion is handled globally.
+ */
+export const BACKDROP_ENTER = "animate-in fade-in-0 duration-150";
+export const PANEL_ENTER = "animate-in fade-in-0 zoom-in-95 duration-150 ease-out";
+
 /** What counts as a stop on the Tab cycle inside a dialog. */
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -157,7 +166,7 @@ export function ModalShell({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/50"
+        className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
         onClick={() => {
           if (!closeDisabled) onClose();
         }}
@@ -167,7 +176,7 @@ export function ModalShell({
           ref={panelRef}
           {...dialogProps}
           aria-labelledby={titleId}
-          className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none"
+          className={`flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none ${PANEL_ENTER}`}
         >
           <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-3">
             {icon}

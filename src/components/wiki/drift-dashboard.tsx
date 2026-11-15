@@ -683,7 +683,7 @@ function PageRow({
       )}
 
       {expanded && expandable && (
-        <div className="mt-3 space-y-3 rounded-md border border-border bg-muted/40 p-3">
+        <div className="mt-3 space-y-3 rounded-md border border-border bg-muted/40 p-3 animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-out">
           {instruction && <p className="text-xs text-foreground">{instruction}</p>}
           {compared.length > 0 && (
             <RefList

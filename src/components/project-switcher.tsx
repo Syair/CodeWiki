@@ -18,7 +18,11 @@ import {
   setProjectOutput,
   switchProject,
 } from "@/lib/projects/projects-client";
-import { useDialogPanel } from "@/components/wiki/modal-shell";
+import {
+  BACKDROP_ENTER,
+  PANEL_ENTER,
+  useDialogPanel,
+} from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
 
 type Props = {
@@ -486,13 +490,13 @@ function RemoveProjectDialog({
 
   return (
     <>
-      <div className="fixed inset-0 z-[60] bg-black/50" onClick={onCancel} />
+      <div className={`fixed inset-0 z-[60] bg-black/50 ${BACKDROP_ENTER}`} onClick={onCancel} />
       <div className="fixed inset-0 z-[70] flex items-center justify-center p-6">
         <div
           ref={panelRef}
           {...dialogProps}
           aria-labelledby={titleId}
-          className="w-full max-w-sm rounded-xl border border-border bg-background p-5 shadow-2xl outline-none"
+          className={`w-full max-w-sm rounded-xl border border-border bg-background p-5 shadow-2xl outline-none ${PANEL_ENTER}`}
         >
           <h2 id={titleId} className="text-sm font-semibold">
             Remove {path} from the project list?

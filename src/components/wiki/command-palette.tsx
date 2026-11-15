@@ -16,7 +16,7 @@ import type { BodyHit } from "@/lib/wiki/search/body-search";
 import { readSearchIndex, searchBodies } from "@/lib/wiki/search/search-client";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { highlightParts } from "./highlight";
-import { useDialogPanel } from "./modal-shell";
+import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";
 
 /** Event other chrome (the sidebar's search button) fires to open us. */
@@ -365,7 +365,7 @@ export function CommandPalette() {
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/50"
+        className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
         onClick={() => setOpen(false)}
       />
       <div className="fixed inset-x-0 top-[15vh] z-50 mx-auto w-full max-w-xl px-4">
@@ -373,7 +373,7 @@ export function CommandPalette() {
           ref={panelRef}
           {...dialogProps}
           aria-label="Search the wiki"
-          className="overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none"
+          className={`overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none ${PANEL_ENTER}`}
         >
           <div className="flex items-center gap-2 border-b border-border px-4">
             <Search className="size-4 shrink-0 text-muted-foreground" />

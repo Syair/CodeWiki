@@ -12,6 +12,7 @@ import { readAgentChoice } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
 import { GEN_PHASE_SHORT_LABEL } from "./vocab";
 import { useGeneration } from "./use-generation";
+import { PANEL_ENTER } from "./modal-shell";
 
 /**
  * Feature 1 selection toolbar. Selecting text in a page floats two
@@ -196,7 +197,7 @@ export function SelectionToolbar({
     <div
       ref={panelRef}
       style={{ position: "fixed", top, left, zIndex: 60 }}
-      className="w-72 overflow-hidden rounded-lg border border-border bg-background shadow-2xl"
+      className={`w-72 overflow-hidden rounded-lg border border-border bg-background shadow-2xl ${PANEL_ENTER}`}
     >
       {mode.kind === "toolbar" && (
         <div

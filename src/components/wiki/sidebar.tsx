@@ -35,6 +35,7 @@ import {
 } from "./sidebar-residents";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";
 import { useMobileSidebar, useSidebarWidth } from "./sidebar-shell";
+import { BACKDROP_ENTER } from "./modal-shell";
 import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 
 const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
@@ -315,7 +316,7 @@ export function WikiSidebar({
           aria-hidden="true"
           tabIndex={-1}
           onClick={closeMobile}
-          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          className={`fixed inset-0 z-40 bg-black/50 md:hidden ${BACKDROP_ENTER}`}
         />
       ) : null}
       <aside
@@ -337,7 +338,7 @@ export function WikiSidebar({
         }}
         className={`shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:static md:z-auto md:block md:w-[var(--wiki-sidebar-width)] ${
           mobileOpen
-            ? "fixed inset-y-0 left-0 z-50 block w-[min(20rem,calc(100vw-3rem))] shadow-2xl"
+            ? "fixed inset-y-0 left-0 z-50 block w-[min(20rem,calc(100vw-3rem))] shadow-2xl max-md:animate-in max-md:slide-in-from-left max-md:duration-200 max-md:ease-out"
             : "hidden"
         }`}
       >
