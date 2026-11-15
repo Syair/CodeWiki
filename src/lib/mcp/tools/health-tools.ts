@@ -7,6 +7,7 @@ import {
   type OpsPolicy,
 } from "@/lib/wiki/operations/operations";
 import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
+import { bridgeGaps } from "@/lib/wiki/coverage/coverage";
 import { addTool, guard, text } from "@/lib/mcp/tool-registration";
 import { limitSchema } from "@/lib/wiki/operations/wiki-read-tools";
 import { PageRefSchema, RefStatusSchema } from "@/lib/wiki/operations/wire-schemas";
@@ -86,7 +87,10 @@ export function registerHealthTools(
         "unmapped (nothing cites it; the file postdates the last bootstrap). " +
         "gaps is the worklist: non-documented files ranked by import-graph " +
         "degree, most load-bearing first — pick your next page from the top " +
-        "of it rather than guessing. Distinct from check_dedup, which asks " +
+        "of it rather than guessing. bridgeGaps lists the gaps that are " +
+        "bridges (high betweenness: seams joining otherwise separate parts " +
+        "of the code), strongest first and never truncated — cross-cutting " +
+        "page candidates the degree order can bury. Distinct from check_dedup, which asks " +
         "whether one specific concept already has a page. Computed fresh on " +
         "every call; nothing is cached.",
       inputSchema: {
@@ -119,10 +123,22 @@ export function registerHealthTools(
             path: z.string(),
             tier: z.enum(["unmapped", "mapped"]),
             degree: z.number(),
+            betweenness: z.number(),
+            bridge: z.boolean(),
             area: PageRefSchema.nullable(),
           }),
         ),
         gapsTruncated: z.boolean(),
+        bridgeGaps: z.array(
+          z.object({
+            path: z.string(),
+            tier: z.enum(["unmapped", "mapped"]),
+            degree: z.number(),
+            betweenness: z.number(),
+            bridge: z.boolean(),
+            area: PageRefSchema.nullable(),
+          }),
+        ),
       },
     },
     async ({ limit, cwd: callCwd }) =>
@@ -133,12 +149,22 @@ export function registerHealthTools(
         const { totals } = report;
         const top = gaps
           .slice(0, 10)
-          .map((g) => `${g.path} (degree ${g.degree}, ${g.tier})`)
+          .map((g) => `${g.path} (degree ${g.degree}, ${g.tier}${g.bridge ? ", bridge" : ""})`)
+          .join("\n");
+        const bridges = bridgeGaps(report);
+        // The text names the strongest few; structuredContent carries them all.
+        const bridgeLines = bridges
+          .slice(0, 10)
+          .map((g) => `${g.path} (betweenness ${g.betweenness.toFixed(3)}, degree ${g.degree}, ${g.tier})`)
           .join("\n");
         const summary =
           `${totals.documented}/${totals.files} files documented, ` +
           `${totals.mapped} mapped, ${totals.unmapped} unmapped.` +
-          (gaps.length ? `\nTop gaps:\n${top}` : "\nNo gaps — fully documented.");
+          (gaps.length ? `\nTop gaps:\n${top}` : "\nNo gaps — fully documented.") +
+          (bridges.length
+            ? `\nBridge gaps (cross-cutting seams):\n${bridgeLines}` +
+              (bridges.length > 10 ? `\n… ${bridges.length - 10} more in bridgeGaps` : "")
+            : "");
         return {
           content: text(summary),
           // The per-file classification list is dropped from the wire (like
@@ -148,6 +174,7 @@ export function registerHealthTools(
             areas: report.areas,
             gaps,
             gapsTruncated: report.gaps.length > gaps.length,
+            bridgeGaps: bridges,
           },
         };
       }),

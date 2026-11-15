@@ -32,6 +32,8 @@ const gap = (path = "src/a.ts"): CoverageGap => ({
   path,
   tier: "mapped",
   degree: 5,
+  betweenness: 0,
+  bridge: false,
   area,
 });
 

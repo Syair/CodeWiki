@@ -23,6 +23,7 @@
 
 import { isGraphNodePath, type ImportEdge } from "@/lib/code/graph/imports";
 import { rankLoadBearing, type GodNode } from "@/lib/code/graph/god-nodes";
+import { rankBridges, type BridgeNode } from "@/lib/code/graph/bridges";
 import { findImportCycles, type ImportCycle } from "@/lib/code/graph/cycles";
 import { citingPages, type RoutingMap } from "@/lib/wiki/store/routing-map";
 import { toPosixPath } from "@/lib/util/path";
@@ -67,6 +68,15 @@ export type CodeGraphSummary = {
   edgeCount: number;
   /** Degree-ranked files, barrels excluded — see {@link rankLoadBearing}. */
   loadBearing: GodNode[];
+  /**
+   * Betweenness-ranked files that `loadBearing` does not already list — see
+   * {@link rankBridges}. On a real repository the top of both rankings is
+   * mostly the same hubs, so only what degree misses is worth the payload:
+   * low-degree seams that still join separate parts of the code.
+   */
+  bridges: BridgeNode[];
+  /** True when betweenness was estimated from sampled sources (very large graphs). */
+  bridgesApproximate: boolean;
   cycles: ImportCycle[];
   cyclesTruncated: boolean;
 };
@@ -116,10 +126,17 @@ export function codeGraphSummary(
   const limit = opts.limit ?? DEFAULT_SUMMARY_LIMIT;
   // One past the limit, so truncation is observed rather than guessed.
   const cycles = findImportCycles(snapshot.edges, { limit: limit + 1 });
+  const loadBearing = rankLoadBearing(snapshot.nodes, snapshot.edges, { limit });
+  const listed = new Set(loadBearing.map((n) => n.file));
+  // Rank past the limit by the files already listed, so dropping them still
+  // leaves `limit` bridges when the graph has that many.
+  const ranking = rankBridges(snapshot.nodes, snapshot.edges, { limit: limit + listed.size });
   return {
     fileCount: snapshot.nodes.length,
     edgeCount: snapshot.edges.length,
-    loadBearing: rankLoadBearing(snapshot.nodes, snapshot.edges, { limit }),
+    loadBearing,
+    bridges: ranking.bridges.filter((b) => !listed.has(b.file)).slice(0, limit),
+    bridgesApproximate: ranking.approximate,
     cycles: cycles.slice(0, limit),
     cyclesTruncated: cycles.length > limit,
   };

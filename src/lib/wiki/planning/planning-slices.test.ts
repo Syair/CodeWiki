@@ -34,7 +34,7 @@ const gap = (
   degree: number,
   areaId: string | null,
   tier: "unmapped" | "mapped" = "mapped",
-): CoverageGap => ({ path, tier, degree, area: areaId ? stub(areaId) : null });
+): CoverageGap => ({ path, tier, degree, betweenness: 0, bridge: false, area: areaId ? stub(areaId) : null });
 
 const edge = (from: string, to: string, weight = 1): ImportEdge => ({ from, to, weight });
 

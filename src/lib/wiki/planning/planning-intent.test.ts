@@ -34,7 +34,7 @@ const existing = {
 };
 
 const area = { id: "AREA", slug: "area", title: "Area", url: "/area" };
-const gap = (path = "src/a.ts"): CoverageGap => ({ path, tier: "mapped", degree: 5, area });
+const gap = (path = "src/a.ts"): CoverageGap => ({ path, tier: "mapped", degree: 5, betweenness: 0, bridge: false, area });
 
 function graph(gaps: CoverageGap[]): CoverageGraph {
   const report: CoverageReport = {

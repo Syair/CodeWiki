@@ -62,8 +62,8 @@ function graph(): CoverageGraph {
         { path: "src/b.ts", tier: "unmapped", documentedBy: [], area: null },
       ],
       gaps: [
-        { path: "src/a.ts", tier: "mapped", degree: 1, area: null },
-        { path: "src/b.ts", tier: "unmapped", degree: 1, area: null },
+        { path: "src/a.ts", tier: "mapped", degree: 1, betweenness: 0, bridge: false, area: null },
+        { path: "src/b.ts", tier: "unmapped", degree: 1, betweenness: 0, bridge: false, area: null },
       ],
     },
     edges: [{ from: "src/b.ts", to: "src/a.ts", weight: 1 }],

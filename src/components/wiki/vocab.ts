@@ -280,6 +280,18 @@ export const TIER_STYLE: Record<CoverageTier, TierStyle> = {
   },
 };
 
+/**
+ * The Gap list's bridge marker (CoverageGap.bridge): a seam joining otherwise
+ * separate parts of the code. Violet so it never reads as a tier colour.
+ */
+export const BRIDGE_STYLE = {
+  label: "Bridge",
+  title:
+    "Bridge: joins otherwise separate parts of the code (high import-graph " +
+    "betweenness) — often a cross-cutting decision worth its own page",
+  chip: "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-100",
+} as const;
+
 /** Legend, filter, and stat order — worst-covered last, as the totals read. */
 export const TIER_ORDER: readonly CoverageTier[] = ["documented", "mapped", "unmapped"];
 

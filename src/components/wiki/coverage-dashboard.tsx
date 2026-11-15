@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { consolidateUrl, planUrl } from "@/lib/wiki/page/page-url";
 import { pct } from "@/lib/format";
-import { TIER_STYLE } from "./vocab";
+import { BRIDGE_STYLE, TIER_STYLE } from "./vocab";
 import { Gauge, Map, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import type {
   AreaCoverage,
@@ -84,6 +84,14 @@ function GapRow({ gap }: { gap: CoverageGap }) {
         {gap.degree}
       </span>
       <span className="min-w-0 flex-1 truncate font-mono text-xs">{gap.path}</span>
+      {gap.bridge && (
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${BRIDGE_STYLE.chip}`}
+          title={BRIDGE_STYLE.title}
+        >
+          {BRIDGE_STYLE.label}
+        </span>
+      )}
       <span
         className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_STYLE[gap.tier].chip}`}
       >

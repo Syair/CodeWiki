@@ -20,7 +20,12 @@
  *
  * The metric is flat counts; only the **Gap list** worklist is weighted, by
  * import-graph degree (`rankLoadBearing`, COD-51), so "document next" starts
- * where the repo leans hardest. `computeCoverage` is the pure, IO-injected
+ * where the repo leans hardest. Each row also carries its betweenness
+ * (`rankBridges`), and the top slice of the graph by betweenness is flagged
+ * `bridge`: a seam that joins otherwise separate parts of the code is a
+ * cross-cutting page candidate that degree order can bury, so it is marked
+ * rather than re-ranked — the order stays the documented degree contract.
+ * `computeCoverage` is the pure, IO-injected
  * unit-test seam; `buildCoverageGraph` is its one on-disk adapter, shared by
  * every surface.
  *
@@ -41,6 +46,7 @@ import { systemGit, type GitPort } from "@/lib/git";
 import type { ImportEdge } from "@/lib/code/graph/imports";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
 import { rankLoadBearing } from "@/lib/code/graph/god-nodes";
+import { rankBridges } from "@/lib/code/graph/bridges";
 import {
   loadOrBuildRoutingMap,
   loadOrBuildRoutingMapReadOnly,
@@ -75,8 +81,34 @@ export type CoverageGap = {
   tier: Exclude<CoverageTier, "documented">;
   /** Distinct-edge degree (barrels and isolated files rank 0). */
   degree: number;
+  /** Normalized betweenness in [0, 1] (barrels and isolated files score 0). */
+  betweenness: number;
+  /**
+   * Among the top {@link bridgeCount} files of the universe by betweenness.
+   * A marker only: it never changes the row's place in the degree order.
+   * On a graph past `rankBridges`' source cap the ranking is sampled, so the
+   * set is indicative there rather than exact.
+   */
+  bridge: boolean;
   area: CoveragePageStub | null;
 };
+
+/**
+ * How many files of a universe count as bridges: the top 5% by betweenness,
+ * at least 10. A share rather than a score cutoff, because normalized
+ * betweenness shrinks as a graph grows, so no fixed threshold means the same
+ * thing on a small repository and a large one.
+ */
+export function bridgeCount(universeSize: number): number {
+  return Math.max(10, Math.ceil(universeSize * 0.05));
+}
+
+/** The report's bridge gaps, strongest seam first — what degree order may bury. */
+export function bridgeGaps(report: CoverageReport): CoverageGap[] {
+  return report.gaps
+    .filter((g) => g.bridge)
+    .sort((a, b) => b.betweenness - a.betweenness || a.path.localeCompare(b.path));
+}
 
 /** Per-Area rollup: how much of one overview's claimed territory is written. */
 export type AreaCoverage = {
@@ -195,6 +227,11 @@ export function computeCoverage(input: {
       g.degree,
     ]),
   );
+  const bridgeRanking = rankBridges(universe, edges, { limit: universe.length }).bridges;
+  const betweennessByFile = new Map(bridgeRanking.map((b) => [b.file, b.betweenness]));
+  const bridgeFiles = new Set(
+    bridgeRanking.slice(0, bridgeCount(universe.length)).map((b) => b.file),
+  );
   const gaps: CoverageGap[] = files
     .filter((f): f is FileCoverage & { tier: "unmapped" | "mapped" } =>
       f.tier !== "documented",
@@ -203,6 +240,8 @@ export function computeCoverage(input: {
       path: f.path,
       tier: f.tier,
       degree: degreeByFile.get(f.path) ?? 0,
+      betweenness: betweennessByFile.get(f.path) ?? 0,
+      bridge: bridgeFiles.has(f.path),
       area: f.area,
     }))
     .sort((a, b) => b.degree - a.degree || a.path.localeCompare(b.path));
