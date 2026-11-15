@@ -6,6 +6,8 @@ import { createFakeGit } from "@/test/fake-git";
 import { buildRoutingMap, type PageInput } from "@/lib/wiki/store/routing-map";
 import {
   _clearCoverageGraphSnapshots,
+  bridgeCount,
+  bridgeGaps,
   buildCoverageGraph,
   createCoverageGraphSnapshot,
   computeCoverage,
@@ -120,8 +122,8 @@ describe("computeCoverage tiers", () => {
       map,
     });
     expect(report.gaps).toEqual([
-      { path: "src/index.ts", tier: "unmapped", degree: 0, area: null },
-      { path: "src/real.ts", tier: "unmapped", degree: 0, area: null },
+      { path: "src/index.ts", tier: "unmapped", degree: 0, betweenness: 0, bridge: false, area: null },
+      { path: "src/real.ts", tier: "unmapped", degree: 0, betweenness: 0, bridge: false, area: null },
     ]);
   });
 });
@@ -296,6 +298,44 @@ describe("computeCoverage gap list", () => {
       area: expect.objectContaining({ slug: "core" }),
     });
     expect(report.gaps[2]).toMatchObject({ tier: "unmapped", area: null });
+  });
+
+  it("marks bridge gaps without moving them out of degree order", () => {
+    // Two dense regions joined only through a low-degree seam; l1 is documented.
+    const left = ["src/l1.ts", "src/l2.ts", "src/l3.ts", "src/l4.ts", "src/l5.ts"];
+    const right = ["src/r1.ts", "src/r2.ts", "src/r3.ts", "src/r4.ts", "src/r5.ts"];
+    const clique = (files: string[]) =>
+      files.flatMap((a, i) => files.slice(i + 1).map((b) => edge(a, b)));
+    const map = buildRoutingMap([page("f1", "flow", "Flow", "flow", ["src/l1.ts"])]);
+    const report = computeCoverage({
+      universe: [...left, ...right, "src/seam.ts"],
+      edges: [
+        ...clique(left),
+        ...clique(right),
+        edge("src/l1.ts", "src/seam.ts"),
+        edge("src/r1.ts", "src/seam.ts"),
+      ],
+      map,
+    });
+
+    const seam = report.gaps.find((g) => g.path === "src/seam.ts");
+    expect(seam).toMatchObject({ degree: 2, bridge: true });
+    expect(seam!.betweenness).toBeGreaterThan(0);
+    // Degree order is untouched: the degree-2 seam is the last row.
+    expect(report.gaps.at(-1)?.path).toBe("src/seam.ts");
+    // Interior clique members lie on no shortest path between others.
+    expect(report.gaps.find((g) => g.path === "src/l2.ts")).toMatchObject({
+      betweenness: 0,
+      bridge: false,
+    });
+    // bridgeGaps surfaces the seam first; the documented attachment point is not a gap.
+    expect(bridgeGaps(report).map((g) => g.path)).toEqual(["src/seam.ts", "src/r1.ts"]);
+  });
+
+  it("flags the top 5% of the universe as bridges, never fewer than 10", () => {
+    expect(bridgeCount(3)).toBe(10);
+    expect(bridgeCount(200)).toBe(10);
+    expect(bridgeCount(502)).toBe(26);
   });
 
   it("gives barrel files degree 0 instead of letting them top the list", () => {

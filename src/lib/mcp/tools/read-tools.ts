@@ -131,17 +131,20 @@ export function registerReadTools(
 
   addTool(server, "get_code_graph",
     {
-      title: "Import graph overview (load-bearing files + cycles)",
+      title: "Import graph overview (load-bearing files, bridges, cycles)",
       description:
         "The repository's file-level import graph at a glance: how many " +
         "source files and import edges, the most load-bearing files (ranked " +
         "by distinct import relationships, barrels excluded — the same " +
-        "ranking get_coverage's gaps use), and the shortest import cycles. " +
+        "ranking get_coverage's gaps use), bridge files that degree misses " +
+        "(high betweenness: seams joining otherwise separate parts of the " +
+        "code, often cross-cutting decisions worth a page), and the shortest " +
+        "import cycles. " +
         "Orient here before a cross-cutting change or when deciding what " +
         "deserves a page; then get_file_imports for one file's neighborhood. " +
         "Tests, configs, generated and vendored code are not graph nodes.",
       inputSchema: {
-        limit: limitSchema.describe("Max load-bearing files and cycles to return (default 10)"),
+        limit: limitSchema.describe("Max load-bearing files, bridges and cycles to return (default 10)"),
         cwd: z.string().optional(),
       },
       outputSchema: {
@@ -155,6 +158,14 @@ export function registerReadTools(
             degree: z.number(),
           }),
         ),
+        bridges: z.array(
+          z.object({
+            file: z.string(),
+            betweenness: z.number(),
+            degree: z.number(),
+          }),
+        ),
+        bridgesApproximate: z.boolean(),
         cycles: z.array(cycleShape),
         cyclesTruncated: z.boolean(),
       },
@@ -165,10 +176,16 @@ export function registerReadTools(
         const top = summary.loadBearing
           .map((n) => `${n.file} (in ${n.inDegree}, out ${n.outDegree})`)
           .join("\n");
+        const bridges = summary.bridges
+          .map((b) => `${b.file} (betweenness ${b.betweenness.toFixed(3)}, degree ${b.degree})`)
+          .join("\n");
         const cycles = summary.cycles.map((c) => c.join(" → ")).join("\n");
         const text_ =
           `${summary.fileCount} source files, ${summary.edgeCount} import edges.` +
           (top ? `\nLoad-bearing:\n${top}` : "") +
+          (bridges
+            ? `\nBridges${summary.bridgesApproximate ? " (approximate)" : ""}:\n${bridges}`
+            : "") +
           (cycles
             ? `\nImport cycles${summary.cyclesTruncated ? " (truncated)" : ""}:\n${cycles}`
             : "\nNo import cycles.");

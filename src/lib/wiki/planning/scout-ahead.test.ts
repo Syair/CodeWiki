@@ -59,7 +59,7 @@ const graph = (withDuplicate = false): CoverageGraph => ({
     totals: { files: 1, documented: 0, mapped: 0, unmapped: 1 },
     areas: [],
     files: [],
-    gaps: [{ path: "src/next.ts", tier: "unmapped", degree: 1, area: null }],
+    gaps: [{ path: "src/next.ts", tier: "unmapped", degree: 1, betweenness: 0, bridge: false, area: null }],
   },
   edges: [],
   map: buildRoutingMap(

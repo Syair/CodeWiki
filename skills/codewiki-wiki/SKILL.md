@@ -103,8 +103,9 @@ Before changing a file's exports, moving it, or adding a dependency, call
 `get_file_imports` on it: importers and imports with weights, the import
 cycles it sits in, and the pages citing the file *and each neighbor* — read
 those pages, they carry the constraints an import edge cannot. `get_code_graph`
-is the repository at a glance (load-bearing files, cycles) for orienting
-before a cross-cutting change. Both are read tools over the same import-graph
+is the repository at a glance (load-bearing files, bridge files that join
+otherwise separate parts of the code, cycles) for orienting before a
+cross-cutting change. Both are read tools over the same import-graph
 snapshot the Gap list uses, so what they tell you about a file's degree never
 disagrees with `get_coverage`.
 

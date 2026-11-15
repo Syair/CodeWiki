@@ -63,7 +63,7 @@ const gap = (
   path: string,
   degree: number,
   tier: "unmapped" | "mapped" = "unmapped",
-): CoverageGap => ({ path, tier, degree, area: null });
+): CoverageGap => ({ path, tier, degree, betweenness: 0, bridge: false, area: null });
 
 /**
  * The ops own the phase guards, state seeding, and the fire-and-forget spawn

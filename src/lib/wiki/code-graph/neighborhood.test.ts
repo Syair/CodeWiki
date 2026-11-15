@@ -148,4 +148,24 @@ describe("codeGraphSummary", () => {
     expect(summary.cyclesTruncated).toBe(true);
     expect(summary.loadBearing).toHaveLength(1);
   });
+
+  it("lists only the bridges the load-bearing ranking does not already name", () => {
+    // Two triangles joined through a low-degree seam. With limit 2 the
+    // load-bearing list is the two degree-3 attachment points, which are also
+    // the top bridges; the seam is what degree misses.
+    const barbell = {
+      nodes: ["l1", "l2", "l3", "r1", "r2", "r3", "seam"],
+      edges: [
+        edge("l1", "l2"), edge("l2", "l3"), edge("l1", "l3"),
+        edge("r1", "r2"), edge("r2", "r3"), edge("r1", "r3"),
+        edge("l1", "seam"), edge("r1", "seam"),
+      ],
+    };
+    const summary = codeGraphSummary(barbell, { limit: 2 });
+    expect(summary.loadBearing.map((n) => n.file)).toEqual(["l1", "r1"]);
+    expect(summary.bridges).toEqual([
+      { file: "seam", betweenness: expect.any(Number), degree: 2 },
+    ]);
+    expect(summary.bridgesApproximate).toBe(false);
+  });
 });

@@ -861,8 +861,9 @@ describe("createCodewikiMcpServer", () => {
     const report = res.structuredContent as {
       totals: { files: number; documented: number; mapped: number; unmapped: number };
       areas: { overview: { slug: string }; documented: number; mapped: number }[];
-      gaps: { path: string; tier: string; area: { slug: string } | null }[];
+      gaps: { path: string; tier: string; bridge: boolean; area: { slug: string } | null }[];
       gapsTruncated: boolean;
+      bridgeGaps: unknown[];
     };
     expect(report.totals).toEqual({ files: 2, documented: 1, mapped: 1, unmapped: 0 });
     expect(report.areas).toHaveLength(1);
@@ -874,6 +875,9 @@ describe("createCodewikiMcpServer", () => {
       area: expect.objectContaining({ slug: "auth-area" }),
     });
     expect(report.gapsTruncated).toBe(false);
+    // Two files have no shortest path through a third: nothing bridges.
+    expect(report.gaps[0].bridge).toBe(false);
+    expect(report.bridgeGaps).toEqual([]);
 
     // Read-only means the wiki dir is untouched, not merely that the write
     // tools are absent: the import-graph snapshot behind Coverage is computed
