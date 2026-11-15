@@ -10,7 +10,7 @@
 # the wiki for prose-only Pages no policy proposes. An adjudicator then read
 # every disagreement and every affected verdict against the diff and the Page.
 # The panel was an Agent panel, not a person; the per-Page reasons are in
-# bench/experiments/cod-210/gold.json. A second round, run the same way, labeled
+# bench/experiments/cod-210/gold.json (in git at f13988f). A second round, run the same way, labeled
 # the Pages that only closure propagation reaches (each case's
 # `dependencyRound` in gold.json). A third round labeled the 91 Pages the
 # review list reaches in dirty-files-relative once the expansion ceiling

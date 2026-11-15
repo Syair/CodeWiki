@@ -2,7 +2,7 @@
 
 Status: Withdrawn (2026-11-14). Accepted 2026-10-07.
 
-> **Withdrawn (2026-11-14) by COD-215 (`bench/experiments/cod-215-routing-held-out.md`): Ask routing is deleted.** A pre-registered re-measure on 43 held-out questions that the policy routes, with cost priced as a first ask, failed this ADR's quality floor:
+> **Withdrawn (2026-11-14) by COD-215: Ask routing is deleted.** The study is summarized in `bench/DECISIONS.md`; its full report is in git at `f13988f`. A pre-registered re-measure on 43 held-out questions that the policy routes, with cost priced as a first ask, failed this ADR's quality floor:
 >
 > - **Below the floor.** Routed turns succeeded in 38.1% of trials against 47.0% for always-fallback, with a floor of 42.0%. The difference is −8.8 points, 95% CI [−20.9, +3.7].
 > - **No saving, priced cold.** Cold, a routed question costs the same as the fallback (1.00×). The −46% below was measured with the provider's cache warm.
@@ -65,7 +65,7 @@ A cancellation by the caller never falls back, including one that lands between 
 
 ## Evidence
 
-The study is in `bench/experiments/cod-208-routing.md`: 15 annotated questions (`bench/experiments/cod-208/qa-manifest.yaml`).
+The study is summarized under COD-208 in `bench/DECISIONS.md`; its full report and its 15 annotated questions are in git at `f13988f`.
 
 **Four configurations, 3 trials each:**
 
@@ -106,7 +106,7 @@ The lift is not established: p = 0.08 on routed turns, and 0.35 overall. What th
 ## Consequences
 
 - The Model Setup picker offers DeepSeek's thinking-off effort as "Off (no thinking)".
-- COD-214 re-ran this ADR's floor check with 30 held-out questions (`bench/experiments/cod-214-ask-pack-default.md`).
+- COD-214 re-ran this ADR's floor check with 30 held-out questions (COD-214 in `bench/DECISIONS.md`; full report in git at `f13988f`).
   - **The floor held:** overall success was 63% against 64%, and routed turns had fewer unverified quotes, on the held-out questions too.
   - **The lift did not carry over.** On the 4 held-out questions routing took, routed success matched always-fallback (11/20 against 11/20) and cost 24% more as measured. The lift and the saving came from the 4 questions the thresholds were calibrated on.
   - **The cost claim is in doubt too.** Its −46% was measured the way COD-214 found overstates a pack's cache hits, so it needs a cold-cache re-measure before it stands.
