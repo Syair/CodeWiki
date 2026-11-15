@@ -1,9 +1,9 @@
 /**
- * The Live endpoint's authority (ADR-0059, "Unattended runs and the CLI").
+ * The Live endpoint's authority ("Unattended runs and the CLI").
  *
  * The Live endpoint never holds human authority: it keeps direct authority
- * for the Agent that spawns it, the change-author writing about its own edit
- * (ADR-0027, ADR-0039), and runs Unattended otherwise. Unattended, it drops
+ * for the Agent that spawns it, the change-author writing about its own edit,
+ * and runs Unattended otherwise. Unattended, it drops
  * `revalidate_page` and refuses `save_page` updates; creates remain.
  */
 
@@ -15,7 +15,7 @@ export type McpAuthority = AgentAuthority;
 /**
  * Parse `CODEWIKI_MCP_AUTHORITY`, with `CI` deciding the default.
  *
- * Authority fails closed (ADR-0059, `readFailClosedEnv`). With no authority
+ * Authority fails closed (`readFailClosedEnv`). With no authority
  * variable the endpoint is direct, unless `CI` says nobody spawned it
  * interactively; any non-blank `CI` counts, since `CI=false` is as ambiguous
  * as any other spelling. A value it cannot read, `human` included (the

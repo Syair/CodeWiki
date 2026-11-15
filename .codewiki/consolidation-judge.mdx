@@ -131,7 +131,7 @@ The detector in `consolidate.ts` is deliberately dumb — pure reference-overlap
 arithmetic. That makes it auditable, and blind to meaning: it will happily file
 a page under an unrelated sibling that happens to share its files, or park a
 broad concept under one of its narrow helpers. `consolidate-judge.ts` is
-ADR-0015's "an agent judges the proposal", finally wired, sitting between that
+the long-planned "an agent judges the proposal" step, finally wired, sitting between that
 heuristic and the human reviewer.
 
 <AtAGlance
@@ -154,7 +154,7 @@ paths, never file contents. Nothing in `buildJudgePrompt` can reach the
 repository.
 
 The docstring states the rationale plainly: this is the same firewall that
-licenses the Category rollup under ADR-0032. A pass that cannot read files
+licenses the Category rollup. A pass that cannot read files
 cannot smuggle anything into the coverage denominator, and the overlap numbers
 are already settled by the detector — so there is nothing the judge would gain
 from source anyway.
@@ -329,4 +329,4 @@ rows the client is showing that no longer match simply stay unjudged.
 The review screen keys verdicts by `kind:id`, un-checks flagged rows, and
 renders the judge's objection beside them — the flagged candidate is still
 there, still applicable, just no longer pre-selected. The human stays the only
-actor who commits structural change (ADR-0003/0015).
+actor who commits structural change.

@@ -1,5 +1,5 @@
 /**
- * Apply a Category plan to disk (ADR-0032): mint the reference-less Category
+ * Apply a Category plan to disk: mint the reference-less Category
  * grouping pages and re-parent each top-level Page under its Category. This is
  * the structural write behind Consolidation's ownership of the Category tier.
  *
@@ -7,7 +7,7 @@
  * `provenance: structural` (so it never enters the Review queue), **no
  * references** (so Coverage never sees it), and a short authored intro as its
  * body. The mechanical child-Page index is rendered from the forest at read
- * time — never authored here, so it cannot rot (ADR-0032).
+ * time — never authored here, so it cannot rot.
  */
 
 import { docParent, setParent, type PageDoc } from "@/lib/wiki/store/wiki-pages";
@@ -44,7 +44,7 @@ type RebalanceOutcome = {
 };
 
 /**
- * Apply a rebalanced plan (ADR-0032, slice 2c), reconciling against the
+ * Apply a rebalanced plan (slice 2c), reconciling against the
  * existing tier — a matched Category keeps its id and slug (title + intro
  * refreshed in place), an unmatched proposal is created, and an existing
  * Category nothing claimed is dissolved. With no existing tier every proposal
@@ -66,8 +66,7 @@ export async function applyRebalance(input: {
   cwd: string;
   /**
    * Who the pass acts for: the web app acts for a person, and `pnpm
-   * categorize` only on an interactive terminal (ADR-0059, "Unattended runs
-   * and the CLI").
+   * categorize` only on an interactive terminal.
    */
   authority: CallerAuthority;
   git?: GitPort;
@@ -122,7 +121,7 @@ async function planRebalance(
       // Reuse in place: same id + slug, refreshed title + membership-driven
       // intro. Created by intent, but over a Category on disk, so it is judged
       // against the Page that stands there: its anchor is restamped (I6), and
-      // an Unattended pass may not rewrite it at all (ADR-0059).
+      // an Unattended pass may not rewrite it at all.
       categoryId = existingDoc.id as string;
       existingDoc.data.title = cat.title;
       existingDoc.data.references = [];

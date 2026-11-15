@@ -1,7 +1,8 @@
 /**
  * A Page accepted by Publication for a test to land: a fresh generated create
  * of `title`, anchored on a fake clone whose HEAD sits on origin/main, so no
- * test has to hand-assemble a PreparedPage (it cannot: ADR-0047).
+ * test has to hand-assemble a PreparedPage (it cannot: only Publication
+ * mints one).
  */
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { prepare, type PreparedPage } from "@/lib/wiki/publication/publication";

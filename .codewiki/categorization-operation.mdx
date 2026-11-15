@@ -74,7 +74,7 @@ capabilities:
     signature_hash: 8d3711601b870049
 id: 01M0S32ZMWDJ6YB226G3ZBHBK4
 provenance: outline
-purpose: "`src/lib/wiki/categories/categorize-run.ts` is the shared Categorization operation (COD-173, ADR-0032) that both the HTTP route and the `pnpm categorize` script are thin adapters over. It is small but load-bearing: before the Agent is allowed to draw a Category tier, it enforces…"
+purpose: "`src/lib/wiki/categories/categorize-run.ts` is the shared Categorization operation (COD-173) that both the HTTP route and the `pnpm categorize` script are thin adapters over. It is small but load-bearing: before the Agent is allowed to draw a Category tier, it enforces…"
 parent: 01KWBCZBANEXPN4CHEKSN0NXC0
 ---
 
@@ -141,7 +141,7 @@ This is an expected, user-caused, fully-recoverable state ("you haven't committe
 
 Next comes <Citation path="src/lib/wiki/store/routing-map.ts" symbol="ensureRoles" />, which walks every page doc in the wiki dir, and for any page with no `role` field whose `type` is `overview`, stamps `role: "area"`, rewrites the file, and — if anything was stamped — republishes the Routing map. It returns the audit trail of what it touched: `{ slug, role }[]`.
 
-Ordering is the whole point. Under the ADR-0032 <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" />, `role` is what identifies a top-level Area; `type` is only how the page reads. A legacy wiki predates the field. If the Agent ran first, it would group over whatever the migration had not yet reached — drawing Categories across an incomplete top-level candidate set and producing a tier that looks plausible and is wrong.
+Ordering is the whole point. Under the <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the Category-tier split" />, `role` is what identifies a top-level Area; `type` is only how the page reads. A legacy wiki predates the field. If the Agent ran first, it would group over whatever the migration had not yet reached — drawing Categories across an incomplete top-level candidate set and producing a tier that looks plausible and is wrong.
 
 So the migration is a *gate*, not a cleanup step: stamp, publish the map, then let the Agent see a complete candidate set. The operation's own test names this directly — "stamps explicit Areas before the Agent sees the candidate set".
 

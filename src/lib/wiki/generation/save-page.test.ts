@@ -34,8 +34,8 @@ export const legacy = {
 `;
 
 /**
- * An ordinary clone whose HEAD is on origin/main, so the stamp check (ADR-0059,
- * I2) accepts it: set per test, because its work tree is the test's cwd.
+ * An ordinary clone whose HEAD is on origin/main, so the stamp check (I2)
+ * accepts it: set per test, because its work tree is the test's cwd.
  */
 let git: GitPort;
 /** What a Page saved against {@link git} is stamped with. */
@@ -73,7 +73,7 @@ describe("savePage (create)", () => {
 
   /**
    * The same clone with the cited source committed and clean: an Unattended
-   * write stamps only over cited paths git vouches for (ADR-0059).
+   * write stamps only over cited paths git vouches for.
    */
   const committedGit = () => stampingGit({ cwd, dirtyFiles: [], files: ["src/auth.ts"] }).git;
 
@@ -405,7 +405,7 @@ describe("savePage (create)", () => {
     expect(splitPage(source)!.frontmatter.parent).toBe(root.page.id);
   });
 
-  it("records the detected trunk after a direct write, never after an unattended one (ADR-0059)", async () => {
+  it("records the detected trunk after a direct write, never after an unattended one", async () => {
     const policy = join(wikiDir, "policy.json");
 
     const unattended = await savePage(input(), {
@@ -425,7 +425,7 @@ describe("savePage (create)", () => {
     expect(JSON.parse(await readFile(policy, "utf8"))).toEqual({ trunk: "main" });
   });
 
-  it("creates under unattended authority: an Unattended run may create Pages (ADR-0059)", async () => {
+  it("creates under unattended authority: an Unattended run may create Pages", async () => {
     const outcome = await savePage(input(), {
       cwd,
       wikiDir,
@@ -437,7 +437,7 @@ describe("savePage (create)", () => {
     expect(splitPage(source)!.frontmatter.generated_at_sha).toBe(stamp);
   });
 
-  it("refuses an unattended create citing uncommitted source, naming the path, and writes nothing (ADR-0059)", async () => {
+  it("refuses an unattended create citing uncommitted source, naming the path, and writes nothing", async () => {
     const cases: Array<{ git: GitPort; why: string }> = [
       {
         git: stampingGit({ cwd, dirtyFiles: ["src/auth.ts"], files: ["src/auth.ts"] }).git,
@@ -530,7 +530,7 @@ describe("savePage (create)", () => {
     expect(second.warnings![0]).toContain("2 of 2");
   });
 
-  it("steers an unattended create at a cross-link, never at the update it may not make (ADR-0059)", async () => {
+  it("steers an unattended create at a cross-link, never at the update it may not make", async () => {
     const first = await savePage(
       input({
         title: "Auth module",
@@ -646,7 +646,7 @@ describe("savePage (create)", () => {
   });
 
   describe("update path (COD-62)", () => {
-    it("forbids an update under unattended authority and writes nothing (ADR-0059)", async () => {
+    it("forbids an update under unattended authority and writes nothing", async () => {
       const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
       expect(created.status).toBe("created");
       if (created.status !== "created") return;
@@ -942,7 +942,7 @@ describe("savePage (create)", () => {
       expect(after).toBe(before);
     });
 
-    it("refuses an update over evidence newer than this checkout, with its Checkout remedy, writing nothing (ADR-0059)", async () => {
+    it("refuses an update over evidence newer than this checkout, with its Checkout remedy, writing nothing", async () => {
       // Saved from a clone at the trunk's tip...
       const tip = stampingGit({ cwd, extraCommits: 1 });
       const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git: tip.git });

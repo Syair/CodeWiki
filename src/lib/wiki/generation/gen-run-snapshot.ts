@@ -27,7 +27,7 @@ export type GenRunTarget = {
   provenance: Provenance | null;
   /**
    * Optional on purpose: absent and explicit `null` mean different things.
-   * Absent is "no parent named", which is what enables auto-filing (ADR-0015);
+   * Absent is "no parent named", which is what enables auto-filing;
    * `null` is the selection/expand path opting out of it.
    */
   parent?: string | null;
@@ -77,7 +77,7 @@ export function genOutcomeFromSnapshot(
       // A `complete` run with no result means the pipeline returned without
       // emitting `done`; report it rather than inventing a success.
       "Run ended without a result",
-    // The outcome a streaming consumer folds from the same event (ADR-0059):
+    // The outcome a streaming consumer folds from the same event:
     // a regeneration Monotone capture refused names its Checkout remedy on
     // either path.
     ...(refusal ? { refusal } : {}),

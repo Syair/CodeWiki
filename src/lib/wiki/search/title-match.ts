@@ -5,7 +5,7 @@
  * and score by token overlap; only their thresholds and shapes differ.
  *
  * This is deliberately *not* the citation-overlap **Page relatedness** notion
- * (`relevance.ts`, ADR-0018) — that scores page↔page over shared code, needs a
+ * (`relevance.ts`) — that scores page↔page over shared code, needs a
  * source page, and shares none of this. Two different questions ("does a title
  * match this text?" vs "do two pages cite the same code?"), two different homes.
  */

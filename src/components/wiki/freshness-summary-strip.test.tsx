@@ -53,7 +53,7 @@ const TIP = "786f4bb".padEnd(40, "0");
 
 /**
  * A clone whose local main is three first-parent commits older than
- * upstream/main: the Trunk basis is the Tracking ref (ADR-0059), so Lag is
+ * upstream/main: the Trunk basis is the Tracking ref, so Lag is
  * counted on upstream/main's tip, which local main never held.
  */
 const trunk: TrunkBasisReading = {
@@ -214,7 +214,7 @@ describe("FreshnessSummaryStrip", () => {
     expect(rows()["Lag counted at"]).toBe("origin/main@786f4bb00000 · no local main");
   });
 
-  describe("a wiki repository's code identity (ADR-0059:27)", () => {
+  describe("a wiki repository's code identity", () => {
     const tracked = { ...trunk, facts: [] as string[] };
     const IDENTITY_ERROR =
       "CODEWIKI_TARGET (/work/other) is not the code repository this wiki documents: " +

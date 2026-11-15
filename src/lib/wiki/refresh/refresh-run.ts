@@ -59,7 +59,7 @@ export type StartRefreshRunInput = {
   wikiDir: string;
   slugs: readonly string[];
   agent: Agent;
-  /** Who the run acts for (ADR-0059); every Page it publishes carries it. */
+  /** Who the run acts for; every Page it publishes carries it. */
   authority: CallerAuthority;
 };
 

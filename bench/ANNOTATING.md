@@ -162,7 +162,7 @@ this required?" is answerable only if someone recorded the reasoning.
 
 ### `qa` — gold is Pages, not symbols
 
-Ask is wiki-scoped (ADR-0052): its tools read Pages and never source. Annotate
+Ask is wiki-scoped: its tools read Pages and never source. Annotate
 by the immutable frontmatter `id`, never the slug — Pages get renamed and a slug
 that stops resolving scores a silent zero that reads as "the Agent got worse".
 

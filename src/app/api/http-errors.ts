@@ -58,7 +58,7 @@ export const HTTP_STATUS: Record<FailureOutcome, number> = {
  * table of which result means which status. `ok` answers 200 with `okBody`
  * (the result itself unless named); a refusal answers {@link HTTP_STATUS}'s
  * status with the operation's wording as `error` and the result's own fields
- * beside it. A Checkout refusal (ADR-0059) also travels under `refusal`, the
+ * beside it. A Checkout refusal also travels under `refusal`, the
  * one key every answer carries one by (`RefusalCarrier`), so whichever write
  * the checkout refused, one client decoder reads it without parsing words.
  */

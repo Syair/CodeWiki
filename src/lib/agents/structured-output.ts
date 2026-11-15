@@ -1,5 +1,5 @@
 /**
- * Native structured output for CLI Agents (ADR-0070).
+ * Native structured output for CLI Agents.
  *
  * A JSON pass (`agent-json.ts`) states its answer's shape twice: in the prompt,
  * as the fenced-JSON contract every Agent reads (`output-contract.ts`), and as
@@ -29,7 +29,7 @@
  * one of them when the answer comes back. A dropped keyword can cost a
  * validation retry; it can never reject a valid answer. A schema a dialect
  * cannot express loosely enough is not sent at all, and the pass runs on the
- * prompt contract alone, as it did before ADR-0070.
+ * prompt contract alone.
  */
 
 import { z, type ZodType } from "zod";
@@ -52,7 +52,7 @@ export type WireSchema =
 
 /**
  * Native structured output is on unless `CODEWIKI_STRUCTURED_OUTPUT=off` (or
- * any off spelling, `readEnvFlag`), which reproduces the pre-ADR-0070
+ * any off spelling, `readEnvFlag`), which reproduces the prompt-contract-only
  * invocations exactly: the escape hatch if a CLI release changes its flag's
  * behavior before its catalog entry catches up.
  */

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * How a headless caller pairs a source root with a wiki dir (COD-44/COD-104,
- * ADR-0020/0023): the rules of the **WikiTarget** agent adapter
+ * How a headless caller pairs a source root with a wiki dir (COD-44/COD-104):
+ * the rules of the **WikiTarget** agent adapter
  * (`resolveAgentWikiTarget`, src/lib/wiki/store/target.ts) and of the drift nudge
- * (bin/codewiki-drift-nudge.mjs), which must stay dependency-free (ADR-0028)
+ * (bin/codewiki-drift-nudge.mjs), which must stay dependency-free
  * and so cannot load the adapter. One copy, because the nudge's own copy had
  * already lost a rule.
  *
@@ -62,11 +62,11 @@ export function pairWikiTarget(input) {
   if (!isAbsolute(target) || !isAbsolute(wikiDir)) {
     return refuse("relative", `${targetName} and ${wikiName} must both be absolute paths.`);
   }
-  // The rule the registry applies to an outputPath (ADR-0023), for the same
+  // The rule the registry applies to an outputPath, for the same
   // reason and one more: CodeWiki writes and relocates the wiki dir as a
   // directory it owns, and a wiki dir holding the source root has no
   // deployment shape to derive, since its Pages would sit among the very
-  // code they cite (ADR-0059).
+  // code they cite.
   if (containsPath(wikiDir, target)) {
     return refuse(
       "contains-source",

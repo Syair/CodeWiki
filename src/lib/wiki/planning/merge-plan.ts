@@ -6,8 +6,8 @@
  * the merge mechanically (zero Agent calls) or sends ONLY the ambiguous
  * components to one bounded, no-repository semantic pass.
  *
- * This module is pure and Agent-free — the same determinism boundary ADR-0031
- * draws for `planning-slices.ts`. Same inputs → identical plan, identical
+ * This module is pure and Agent-free — the same determinism boundary
+ * `planning-slices.ts` sits behind. Same inputs → identical plan, identical
  * ordering.
  */
 

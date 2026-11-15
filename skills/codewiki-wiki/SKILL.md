@@ -118,7 +118,7 @@ read directly from disk — committed MDX with prose, a small set of components
 (`<Citation>`, `<CrossLink>`, `<CodeEmbed>`, …), and frontmatter `references`
 pointing at exact code.
 
-## 2. Author — when the wiki has a gap (Direct authoring, ADR-0027)
+## 2. Author — when the wiki has a gap (Direct authoring)
 
 If you need a concept the wiki does not cover (no matching page, no relevant
 `references`), write the page yourself through the **CodeWiki MCP live
@@ -149,7 +149,7 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
    if the target genuinely no longer exists. Don't hand-edit the link.
 
 The Live endpoint (`codewiki-mcp`) is the only agent write surface — there is
-deliberately no HTTP fallback (ADR-0027). If `codewiki-mcp` is not configured
+deliberately no HTTP fallback. If `codewiki-mcp` is not configured
 in this session, work from what the files already give you and tell the user.
 
 ## Rules

@@ -67,7 +67,7 @@ export async function basisBlock(
   const trunk = reading.trunk;
   // The comparison already carries the fetch time when the clone has both
   // trunks; with only a Tracking ref, ask git for it directly. Read, never
-  // fetched (ADR-0040).
+  // fetched.
   const fetchedAt =
     trunk?.tracking?.fetchedAt ??
     (facts?.tracking ? await git.lastFetchAt(facts.cwd, facts.tracking.ref) : null);

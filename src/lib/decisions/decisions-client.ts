@@ -1,5 +1,5 @@
 /**
- * Browser transport for decision acceleration settings (ADR-0054):
+ * Browser transport for decision acceleration settings:
  * `/api/decisions` and each decision provider's credential route.
  */
 

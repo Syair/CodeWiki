@@ -1,8 +1,8 @@
 /**
  * Batch runner for the outline-pass approve step. Drives many per-page
- * `generatePage` calls with bounded concurrency (the Agent capacity bound, per ADR-0007), pipes
+ * `generatePage` calls with bounded concurrency (the Agent capacity bound), pipes
  * per-page events into the OutlineState batch slot, and applies the
- * partial-failure-continue policy from ADR-0011.
+ * partial-failure-continue policy.
  *
  * The runner is fire-and-forget — callers spawn it from the /approve route
  * and immediately return; the PlanShell polls /state to see updates. The
@@ -78,7 +78,7 @@ export type GenerateFn = (
   opts: GenerateExecutionOptions,
 ) => Promise<GenerateExecutionResult>;
 
-/** The Categorization operation (ADR-0032, COD-173), injectable for the same
+/** The Categorization operation (COD-173), injectable for the same
  *  reason — the batch-completion hook is testable without a real Agent or
  *  filesystem. The whole operation, not the bare rollup: its HEAD precondition
  *  and role stamping hold for the first pass exactly as for the retry. */
@@ -87,7 +87,7 @@ export type GenerateGroupFn = typeof generatePageGroup;
 export type UpdateBacklogStatusFn = typeof transitionProposals;
 
 /**
- * Move one proposal through the ADR-0038 machine (COD-171).
+ * Move one proposal through the proposal status machine (COD-171).
  *
  * The runner reports what it did — claimed, finished, failed — and the machine
  * decides whether that is legal from where the entry is. A refusal is logged,
@@ -164,7 +164,7 @@ async function reconcileBatchCrossLinks(
       const next = unwrapUnresolvedTitleOnlyCrossLinks(doc.body, map);
       if (next.removed > 0) {
         // Unwrapping a dangling link is a body edit like any other, so it is
-        // accepted rather than written straight to disk (ADR-0047).
+        // accepted rather than written straight to disk.
         const accepted = await prepare({
           intent: { kind: "link-rebind" },
           source: joinPage(doc.data, next.body),
@@ -385,7 +385,7 @@ export type StartBatchOptions = {
   cwd: string;
   wikiDir: string;
   /**
-   * Who every write of the batch acts for (ADR-0059), named by the transport
+   * Who every write of the batch acts for, named by the transport
    * that approved it: the web app's Planning flow runs a batch only after a
    * person approved its Pages, so it passes `human`.
    */
@@ -660,7 +660,7 @@ async function runBatchEngine(
   if (deferred.length > 0 && stillOurs()) {
     // Cancellation stops queued/in-flight Agent work, but candidates that
     // already completed validation still publish — the same preserve-completed
-    // policy ADR-0011 had when each Page wrote immediately.
+    // policy the batch had when each Page wrote immediately.
     // Agent calls finish out of order; disk publication follows approved batch
     // order so slug suffixes and routing-map diffs stay deterministic.
     const pageOrder = new Map(
@@ -741,9 +741,9 @@ async function runBatchEngine(
     }
   }
 
-  // Category tier (ADR-0032): reconcile after bootstrap and after any batch
+  // Category tier: reconcile after bootstrap and after any batch
   // that can introduce a root Page. A failed pass leaves the new Pages
-  // *un-shelved*, which ADR-0032 settles is "never a broken state" — so it is
+  // *un-shelved*, which is "never a broken state" — so it is
   // reported on the Summary next to the Pages that did land, not turned into a
   // run failure that hides them (see the categoryError branch below).
   let categoryLanding: string | undefined;
@@ -782,7 +782,7 @@ async function runBatchEngine(
 
   // Pick a done-landing slug: a freshly-created Category shelf if we made one,
   // else any page that produced an overview, else the alphabetically-first
-  // generated page. Used by the Summary "Back to wiki" CTA per ADR-0011.
+  // generated page. Used by the Summary "Back to wiki" CTA.
   const final = getState(projectPath);
   const done = final.batch.filter((p) => p.status === "done");
 
@@ -831,7 +831,7 @@ export async function retryOnePage(opts: {
   agent: Agent;
   cwd: string;
   wikiDir: string;
-  /** Who the retried Page's writes act for (ADR-0059), as for the batch. */
+  /** Who the retried Page's writes act for, as for the batch. */
   authority: CallerAuthority;
   generate?: GenerateFn;
 }): Promise<void> {
@@ -851,7 +851,7 @@ export async function retryOnePage(opts: {
     finishedAt: undefined,
   });
   // Phase remains "summary" — the failed-row transitions back to running
-  // visually without leaving /wiki/plan per ADR-0011.
+  // visually without leaving /wiki/plan.
   await runOnePage({
     projectPath,
     page: { ...page, status: "running" },

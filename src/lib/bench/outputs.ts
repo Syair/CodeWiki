@@ -54,7 +54,7 @@ export function symbolRefsOf(references: readonly Reference[]): GoldSymbolRef[] 
   );
 }
 
-/** Only one validation retry exists (ADR-0007), so anything above 1 reads as 2. */
+/** Only one validation retry exists, so anything above 1 reads as 2. */
 function validationAttempt(attempts: number): 1 | 2 {
   return attempts > 1 ? 2 : 1;
 }
@@ -93,7 +93,7 @@ export function qaOutputOf(result: AskResult): QaOutput | null {
  *
  * Generation has no "flagged" reading to miscount, and a flow case only
  * creates Pages: phase `checkout`, Monotone capture refusing a regeneration's
- * stamp against the Page on disk (ADR-0059), cannot reach this reduction.
+ * stamp against the Page on disk, cannot reach this reduction.
  */
 export function flowOutputOf(
   result: GenerateExecutionResult,

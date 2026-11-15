@@ -146,7 +146,7 @@ Every frame in this family is inert. **AtAGlance**, **DataShape**, and **WorkedE
 `Step.tsx` is marked `"use client"`, but nothing in it uses a client API — no hooks, no handlers, no context. Behaviorally it belongs squarely in the passive family; the directive is an inconsistency, not a signal.
 </Note>
 
-The color families exist for scanability: a reader who has seen a few pages identifies indigo as orientation, cyan as data contract, and emerald as example without reading a label. And the family is **locked** — these components are registered in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> against the validation-side name list <Citation path="src/lib/wiki/page/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />, and adding an authorable vocabulary member is an ADR-level decision (ADR-0004), because every already-generated page must keep rendering.
+The color families exist for scanability: a reader who has seen a few pages identifies indigo as orientation, cyan as data contract, and emerald as example without reading a label. And the family is **locked** — these components are registered in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> against the validation-side name list <Citation path="src/lib/wiki/page/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />, and adding an authorable vocabulary member is an architecture-level decision, because every already-generated page must keep rendering.
 
 ## Where the generator learns to use them
 

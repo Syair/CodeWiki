@@ -1,5 +1,5 @@
 /**
- * Wiki dir hygiene (ADR-0023 amendment, 2026-09-23): the git rules that keep a
+ * Wiki dir hygiene (2026-09-23): the git rules that keep a
  * wiki dir portable and its PRs mergeable, written into the wiki dir itself.
  *
  * A team keeps its wiki either in the code repository (`.codewiki/`) or as a
@@ -17,7 +17,7 @@
  *     review tools fold its diff.
  *
  * It never ignores `.survey.md` or `.clusters.json`: they are committed audit
- * trails (ADR-0011, ADR-0022).
+ * trails.
  *
  * Only Publication writes add the block, so a wiki whose last write predates it
  * has none, and reads write under `.cache/` too. `ensureWikiCacheDir` therefore
@@ -137,7 +137,7 @@ async function ensureBlock(
  * Make sure the wiki dir's `.gitignore` and `.gitattributes` carry CodeWiki's
  * rules. Idempotent: a wiki dir that already has them is not written at all.
  *
- * Called by the Publication integrators inside the wiki write lock (ADR-0047),
+ * Called by the Publication integrators inside the wiki write lock,
  * so it cannot race another CodeWiki writer's read-modify-write of the same
  * file. It runs before the routing-map rebuild on purpose: that rebuild writes
  * the trust key under `.cache/`, which should already be ignored.
@@ -186,7 +186,7 @@ export async function ensureWikiDirHygieneBestEffort(
 
 /** `<wiki>/.cache/.gitignore`: everything in the directory, this file included. */
 export const CACHE_DIR_GITIGNORE =
-  "# Created by CodeWiki: machine-local caches, never committed (ADR-0023)\n*\n";
+  "# Created by CodeWiki: machine-local caches, never committed\n*\n";
 
 /**
  * Create `<wiki>/.cache/` so that it ignores itself, and return its path. The
@@ -194,7 +194,7 @@ export const CACHE_DIR_GITIGNORE =
  *
  * The wiki dir's own block ignores `/.cache/` as well, but only a Publication
  * write adds that block, and reads write here too: a persisting Routing-map
- * load records its trust key (ADR-0013 amendment), and the import-graph read
+ * load records its trust key, and the import-graph read
  * caches its snapshot. On a wiki committed before the block existed, a fresh
  * clone's first read would otherwise leave `.cache/` untracked in `git status`.
  * A self-ignoring directory needs nothing outside itself, so a read still adds

@@ -107,7 +107,7 @@ describe("buildReformatPrompt", () => {
   it("carries the same frontmatter shape and component rules as generation", () => {
     const p = buildReformatPrompt(rbase);
     expect(p).toContain("## Frontmatter shape (required)");
-    // Code-owned fields are not asked for (ADR-0057).
+    // Code-owned fields are not asked for.
     expect(p).not.toContain("generated_at_sha:");
     expect(p).toContain("Do NOT write `references`");
     expect(p).toContain("## Body — components you may use");

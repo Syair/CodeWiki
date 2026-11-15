@@ -1,5 +1,5 @@
 /**
- * Where explicit personal Planning decisions persist (ADR-0034): the
+ * Where explicit personal Planning decisions persist: the
  * machine-local per-project state beside the registry, never the wiki.
  * Whatever is stored is validated on read, so a decision written by another
  * version, or edited by hand, is dropped rather than trusted.

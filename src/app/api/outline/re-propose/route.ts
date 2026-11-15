@@ -16,7 +16,7 @@ const Body = z.object({
  *
  * Re-runs only the Outline agent (not the Survey) using the existing survey
  * markdown. Cheap re-roll for "the proposed pages aren't right" without
- * burning another full Survey pass. ADR-0011 §"Two-agent pipeline".
+ * burning another full Survey pass.
  */
 export async function POST(req: Request) {
   return handle(async () => {

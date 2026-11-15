@@ -1,5 +1,5 @@
 /**
- * Applying consolidation proposals (ADR-0015).
+ * Applying consolidation proposals.
  *
  * The detector (`consolidate.ts`) produces candidates; this module applies the
  * ones the user approved. Both ops keep the routing map and every inbound
@@ -15,7 +15,7 @@
  * A consolidation request is one structural change (`withStructuralChange`):
  * it loads the corpus once, applies all approved operations to that
  * in-memory snapshot, then commits the accumulated writes/deletes and routing
- * map once under the wiki write lock (ADR-0020).
+ * map once under the wiki write lock.
  */
 
 import {
@@ -30,7 +30,7 @@ import { withStructuralChange, type StructuralPass } from "@/lib/wiki/publicatio
 import { StructuralRefusal } from "@/lib/wiki/publication/publication-errors";
 import { isAncestorId, parentIndex } from "@/lib/wiki/page/navigation-forest";
 
-/** Consolidation only operates on pages that carry an id (ADR-0013). */
+/** Consolidation only operates on pages that carry an id. */
 function identified(docs: readonly PageDoc[]): PageDoc[] {
   return docs.filter((d) => d.id !== null);
 }
@@ -66,7 +66,7 @@ export type ApplyResults = {
 };
 
 /**
- * How an apply runs. `authority` is who the writes act for (ADR-0059), named
+ * How an apply runs. `authority` is who the writes act for, named
  * by the transport that took the decision: the web app applies ops a person
  * chose, so it passes `human`; a lane that applied them unattended would say
  * so here, and Publication would judge it as one.
@@ -76,14 +76,14 @@ type ApplyOptions = { cwd?: string; authority: CallerAuthority };
 /**
  * Consolidation merges **content** Pages only.
  *
- * An Area's `references:` are the partition record itself (ADR-0030: "editing
- * an Area's jurisdiction is rewriting its overview's file citations"), so
- * dissolving one destroys Area identity and folding a Page into one re-draws
- * jurisdiction without the code graph ever being consulted. ADR-0030 *does*
- * dissolve Areas "via a Consolidation merge" — but it decides that from a live
+ * An Area's `references:` are the partition record itself (editing an Area's
+ * jurisdiction is rewriting its overview's file citations), so dissolving one
+ * destroys Area identity and folding a Page into one re-draws jurisdiction
+ * without the code graph ever being consulted. Refresh Areas *does* dissolve
+ * Areas via a Consolidation merge — but it decides that from a live
  * Louvain partition matched by overlap, and it carries out its own dissolve
  * (`refresh-areas-apply`), so nothing legitimate reaches here. A Category is
- * likewise minted and dissolved by the rollup pass (ADR-0032).
+ * likewise minted and dissolved by the rollup pass.
  *
  * Refused at the op rather than only in the detector, per the rule the cycle
  * guards follow: the manual organize modal lets a user name any target by hand,

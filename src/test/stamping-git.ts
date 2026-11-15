@@ -1,6 +1,6 @@
 /**
  * A fake GitPort a stamping write accepts, for tests of the flows that write
- * Pages (ADR-0059, I2).
+ * Pages (I2).
  *
  * A flat `createFakeGit({ headSha })` cannot stamp: the stamp check
  * places HEAD's full sha on the Tracking ref's first-parent line, and a flat
@@ -46,7 +46,7 @@ export type StampingGitOptions = Omit<FakeGitFixture, "headSha" | "graph" | "tru
   /**
    * Paths under the source root that `check-ignore` reports, a directory with
    * its trailing slash. Ignoring the wiki dir (`[".codewiki/"]`) models the
-   * wiki-repository shape (ADR-0059), where an absent value may simply be
+   * wiki-repository shape, where an absent value may simply be
    * newer than the code clone's last fetch.
    */
   ignored?: string[];

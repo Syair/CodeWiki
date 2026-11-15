@@ -10,8 +10,8 @@
  * Idea borrowed from graphify (`analyze.py::god_nodes`, MIT — Copyright (c) 2026
  * Safi Shamsi): rank by degree, with noise filters. Pure computation over the
  * `ImportEdge` set we already build — no new extraction. Reader-graph display is
- * out of scope (ADR-0016 keeps code out of the page-centric graph); this is an
- * authoring/selection signal.
+ * out of scope (the knowledge graph is page-centric and keeps code out); this
+ * is an authoring/selection signal.
  */
 
 import type { ImportEdge } from "./imports";

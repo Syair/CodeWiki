@@ -45,7 +45,7 @@ export type BenchCaseSet = "smoke" | "blessed";
 /* Gold evidence                                                       */
 /* ------------------------------------------------------------------ */
 
-/** A Page's immutable frontmatter id (ADR-0013) — stable across renames. */
+/** A Page's immutable frontmatter id — stable across renames. */
 export type GoldPageId = string;
 
 /** One symbol Reference, matched on (path, symbol). */
@@ -83,7 +83,7 @@ export type QaCase = CaseBase & {
   reason?: string;
   gold: {
     /**
-     * Ask is wiki-scoped (ADR-0052): its five tools read Pages and nothing
+     * Ask is wiki-scoped: its five tools read Pages and nothing
      * else, so a QA run never touches source. Gold is Pages, and there is no
      * source-file retrieval to score here — that signal belongs to `flow` and
      * `diff`, which do use the repository tools.
@@ -265,7 +265,7 @@ type BenchTrialNotes = {
   degraded?: boolean;
   /** qa: cited quotes the verifier could not find verbatim in the Page. */
   unverifiedQuotes?: number;
-  /** flow: 1 = first try, 2 = passed the single ADR-0007 validation retry. */
+  /** flow: 1 = first try, 2 = passed the single validation retry. */
   validationAttempt?: 1 | 2;
   /** diff: Pages flagged beyond gold. Soft — over-refreshing beats staleness. */
   falsePositivePages?: number;

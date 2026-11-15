@@ -12,11 +12,11 @@ export const REVALIDATE_USAGE = `Usage: codewiki revalidate <slug|id> [--source 
        codewiki revalidate <slug|id> --confirm-missing <sha,…> --read-at <ms>
 
 Attest that a Page is still accurate and re-stamp its evidence at this
-checkout, without rewriting its prose (ADR-0039). Only a person may: it
+checkout, without rewriting its prose. Only a person may: it
 needs an interactive terminal and is refused with --unattended, in a pipe,
 or under CODEWIKI_AUTHORITY=unattended.
 
-  --confirm-missing <sha,…>  answer an evidence-missing refusal (ADR-0059):
+  --confirm-missing <sha,…>  answer an evidence-missing refusal:
                              after the fetch it names, confirm these
                              commits were never on the trunk
   --read-at <ms>             the read time that refusal printed
@@ -56,7 +56,7 @@ export async function revalidateCommand(
   // keeps a script from taking the Page's lock only to be told no.
   if (authority === "unattended") {
     io.stderr(
-      "codewiki revalidate: only a person may Revalidate a Page (ADR-0039, ADR-0059). " +
+      "codewiki revalidate: only a person may Revalidate a Page. " +
         "Run it from an interactive terminal without --unattended.\n",
     );
     return EXIT.refused;

@@ -76,7 +76,7 @@ Model Setup includes independent, disabled-by-default TypeSafe/Jev switches for 
 
 **Compare with Agent** keeps the original reviewer results. **Observe selection** keeps the original Scout input and measures potential context reduction. Both add evaluation cost. **Use judgments (experimental)** opts that step into accepted decisions, with conservative fallback. Scout selection preserves page identities, target gaps and source scope. Recent reviews identify the step and baseline model; confidence thresholds are experimental, not accuracy guarantees.
 
-Drift, Survey, proposal authorship and page writing continue to use their existing paths. Decision provider/model selection is independent of Agent profiles. See [the provider contract](docs/adr/0054-pluggable-decision-providers-and-consolidation-pilot.md) and [Planning decision boundaries](docs/adr/0055-task-scoped-planning-decisions.md) for caching, limits, evaluation and adding providers.
+Drift, Survey, proposal authorship and page writing continue to use their existing paths. Decision provider/model selection is independent of Agent profiles.
 
 ### Run the packaged app
 
@@ -182,7 +182,7 @@ CodeWiki separates the repository-aware **Agent** from the model it uses:
 
 CLI Agents run locally against the target repository. API Agents receive only the repository evidence requested through CodeWiki's bounded read-only tools.
 
-When a pass asks for JSON (planning, consolidation, categories, Ask), CodeWiki also hands its answer schema to a CLI that can enforce one: `claude -p --json-schema` or `codex exec --output-schema`, found by probing each CLI's `--help`. CodeWiki still validates every answer itself. An older CLI keeps the prompt contract alone, and so does Claude Code when Windows launches it through an npm `.cmd` shim. Set `CODEWIKI_STRUCTURED_OUTPUT=off` to turn this off. See [ADR-0070](docs/adr/0070-cli-agents-enforce-a-json-pass-schema-natively.md).
+When a pass asks for JSON (planning, consolidation, categories, Ask), CodeWiki also hands its answer schema to a CLI that can enforce one: `claude -p --json-schema` or `codex exec --output-schema`, found by probing each CLI's `--help`. CodeWiki still validates every answer itself. An older CLI keeps the prompt contract alone, and so does Claude Code when Windows launches it through an npm `.cmd` shim. Set `CODEWIKI_STRUCTURED_OUTPUT=off` to turn this off.
 
 ## MCP
 
@@ -226,7 +226,7 @@ An endpoint that no person is driving, such as one in a CI job, should also set 
 
 ## Team setup
 
-A single developer can keep the wiki in the code repository (`<repo>/.codewiki`, the in-repo default). A team keeps it in a **wiki repository** of its own, whose updates arrive by pull request like any other change, and whose protected trunk never touches the code (ADR-0059). CodeWiki tells the two layouts apart from git on every operation; there is nothing to declare, and nothing CodeWiki-specific goes into the code repository.
+A single developer can keep the wiki in the code repository (`<repo>/.codewiki`, the in-repo default). A team keeps it in a **wiki repository** of its own, whose updates arrive by pull request like any other change, and whose protected trunk never touches the code. CodeWiki tells the two layouts apart from git on every operation; there is nothing to declare, and nothing CodeWiki-specific goes into the code repository.
 
 ### Clone the code and the wiki side by side
 
@@ -277,13 +277,13 @@ skills/codewiki-wiki/SKILL.md          # Read the wiki and author genuine gaps
 skills/codewiki-drift-repair/SKILL.md  # Repair Pages made stale by code changes
 ```
 
-Install them into your coding Agent's skills directory. The drift-repair skill is designed to run at the end of a work session, with the authoritative catch-up happening in the post-merge sweep on trunk, since freshness anchors can only be captured from a pushed commit on the trunk's first-parent line (ADR-0040, ADR-0059).
+Install them into your coding Agent's skills directory. The drift-repair skill is designed to run at the end of a work session, with the authoritative catch-up happening in the post-merge sweep on trunk, since freshness anchors can only be captured from a pushed commit on the trunk's first-parent line.
 
 ### `codewiki-drift-nudge`
 
 The package also ships a dependency-free reminder hook. `codewiki-drift-nudge [repo-root]` reads the wiki's `index.json` and `git diff --name-only HEAD`, then prints the Pages that cite files you have changed (up to eight, plus a count of the rest) and points at the drift-repair skill. It needs only git and the routing map — no tree-sitter, no bundle — so it is cheap enough to wire into a git `pre-commit` hook or a Claude Code `Stop` hook.
 
-It **always exits 0**, including on configuration errors: a hard freshness gate on commits would get uninstalled within a week, so this nudges and never blocks (ADR-0028). Treat it as a compatibility reminder rather than the recommended trigger — it predates ADR-0040 and cannot tell you whether a freshness anchor can actually be captured, which only holds on the trunk.
+It **always exits 0**, including on configuration errors: a hard freshness gate on commits would get uninstalled within a week, so this nudges and never blocks. Treat it as a compatibility reminder rather than the recommended trigger — it predates the trunk-only anchor rule and cannot tell you whether a freshness anchor can actually be captured, which only holds on the trunk.
 
 ## Generated data
 
@@ -301,9 +301,9 @@ CodeWiki writes wiki artifacts into the configured wiki directory. This reposito
 └── .cache/          # Machine-local caches: planning state, scout cache, routing-map trust key
 ```
 
-Commit the first three: Pages are the source of truth, `index.json` is the derived routing map every Agent reads, and `policy.json` is the one file a team sharing a wiki should agree on — the Trunk, the repair-recommendation thresholds and, in a wiki repository only, `code.root`, the code repository the wiki documents (ADR-0040/0041/0059). Commit `.survey.md` and `.clusters.json` too. Both are derived — `.survey.md` is the Survey audit artifact (ADR-0011) and `.clusters.json` records the Louvain file-to-Area partition that bootstraps Areas (ADR-0022) — but they are committed audit trails, so the wiki dir's hygiene block leaves them tracked. `.cache/` holds rebuildable machine-local state: the handoff frontier, the proposal backlog, run history, the scout, survey, bootstrap, discovery, and import-graph caches, and the Routing map's trust key (`routing-map.key`). It carries its own `.gitignore`, and the hygiene block ignores it as well. This repository's dogfood wiki follows the same rules: its root `.gitignore` repeats only the block's `.cache/`, `.locks/` and `*.tmp` rules, and the hygiene files and survey are committed (ADR-0023 amendment).
+Commit the first three: Pages are the source of truth, `index.json` is the derived routing map every Agent reads, and `policy.json` is the one file a team sharing a wiki should agree on — the Trunk, the repair-recommendation thresholds and, in a wiki repository only, `code.root`, the code repository the wiki documents. Commit `.survey.md` and `.clusters.json` too. Both are derived — `.survey.md` is the Survey audit artifact and `.clusters.json` records the Louvain file-to-Area partition that bootstraps Areas — but they are committed audit trails, so the wiki dir's hygiene block leaves them tracked. `.cache/` holds rebuildable machine-local state: the handoff frontier, the proposal backlog, run history, the scout, survey, bootstrap, discovery, and import-graph caches, and the Routing map's trust key (`routing-map.key`). It carries its own `.gitignore`, and the hygiene block ignores it as well. This repository's dogfood wiki follows the same rules: its root `.gitignore` repeats only the block's `.cache/`, `.locks/` and `*.tmp` rules, and the hygiene files and survey are committed.
 
-Every write keeps a marked block in the wiki dir's own `.gitignore` and `.gitattributes`, so these rules travel with the wiki whether it lives in the code repository or in a repository of its own; commit both where your repository does not ignore them (ADR-0023). Your own lines in those files are never removed. `index.json` is a deterministic function of the Pages in sorted order, so a wiki PR's diff stays in the neighborhood of the entries it changed. Two PRs still conflict in it when they change the same Page's entry or the reverse-index entry of the same file or symbol, or when their new entries sort into the same place: two new Pages whose slugs fall between the same neighbors or both after the last one, or newly cited files and symbols that land between the same two keys. The conflict stays in `index.json`. Never hand-merge it: resolve the `.mdx` files, and the next CodeWiki write rebuilds the map from them (ADR-0013).
+Every write keeps a marked block in the wiki dir's own `.gitignore` and `.gitattributes`, so these rules travel with the wiki whether it lives in the code repository or in a repository of its own; commit both where your repository does not ignore them. Your own lines in those files are never removed. `index.json` is a deterministic function of the Pages in sorted order, so a wiki PR's diff stays in the neighborhood of the entries it changed. Two PRs still conflict in it when they change the same Page's entry or the reverse-index entry of the same file or symbol, or when their new entries sort into the same place: two new Pages whose slugs fall between the same neighbors or both after the last one, or newly cited files and symbols that land between the same two keys. The conflict stays in `index.json`. Never hand-merge it: resolve the `.mdx` files, and the next CodeWiki write rebuilds the map from them.
 
 Machine-local state lives under `~/.codewiki/` and is not part of any project wiki: the project registry (`config.json`, holding each project's path and `outputPath` override plus its personal Planning decisions) and the CLI's `server.json` discovery record.
 
@@ -340,7 +340,6 @@ CI runs the unit checks on Ubuntu and Windows, browser checks on Linux, and a pu
 
 ```text
 bin/                  CLI, MCP, and drift-nudge shims
-docs/adr/             Architectural decision records
 scripts/              Build and validation scripts
 skills/               Portable CodeWiki Agent skills
 src/app/              Next.js routes and API endpoints
@@ -359,12 +358,12 @@ src/lib/wiki/         Wiki generation, reading, indexing, and validation, one fo
 
 Contributions are welcome. Before opening a pull request:
 
-1. Read [`AGENTS.md`](AGENTS.md) and the relevant architectural decisions in [`docs/adr/`](docs/adr/).
+1. Read [`AGENTS.md`](AGENTS.md), [`CONTEXT.md`](CONTEXT.md), and the wiki Pages in [`.codewiki/`](.codewiki/) covering the area you are changing.
 2. Keep changes focused and include tests or documentation for user-visible behavior.
 3. Run `pnpm verify`; run `pnpm test:e2e` for UI or route changes.
 4. Explain the behavior change and validation performed in the pull request description.
 
-Project conventions and issue-tracker details are documented in [`docs/agents/`](docs/agents/).
+Project conventions and issue-tracker details are documented in [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md).
 
 ## License
 

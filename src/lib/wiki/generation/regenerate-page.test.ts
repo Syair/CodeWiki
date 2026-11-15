@@ -170,7 +170,7 @@ describe("what regeneration preserves", () => {
     // between the parent check and the identity re-stamp, so one revision
     // could approve the call and another supply the id. The claim is taken
     // once, up front, and publication writes only while the Page on disk is
-    // still the claimed revision (ADR-0059): everything this run decided,
+    // still the claimed revision: everything this run decided,
     // Monotone capture included, was decided from that one read. A rewrite
     // arriving while the Agent works is kept, not overwritten, and the run
     // ends as a conflict to regenerate again, never as a thrown exception.

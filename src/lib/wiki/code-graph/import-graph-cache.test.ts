@@ -106,7 +106,7 @@ describe("import graph cache", () => {
 
   it("writes into a .cache/ that ignores itself", async () => {
     // A graph read persists this snapshot, and the wiki dir may have no
-    // hygiene block yet (ADR-0023 amendment).
+    // hygiene block yet.
     await writeImportGraphArtifact(wikiDir, {
       repositoryKey: "repo-a",
       nodes: [],

@@ -1,5 +1,5 @@
 /**
- * Evidence placement against real clones (ADR-0059): full, blobless, treeless,
+ * Evidence placement against real clones: full, blobless, treeless,
  * shallow and local-path, served over file:// by a server that hands out any
  * object it is asked for. A placement that fetched anything would therefore
  * succeed at it, and `packCount` would show the new pack.

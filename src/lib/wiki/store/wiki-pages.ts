@@ -82,7 +82,7 @@ export type PageDoc = {
    * The exact bytes {@link loadPageDocs} read for this Page, or null for a
    * Page built in memory that is not on disk yet. Editing `data` or `body`
    * never changes it: it is the on-disk prior a stamping write is judged
-   * against (ADR-0059, Monotone capture), and the bytes `publish` checks the
+   * against (Monotone capture), and the bytes `publish` checks the
    * Page still holds before it writes. A transaction that edits one Page
    * twice folds both edits into one write under the stronger intent, so a
    * Page is always judged against the bytes it held when the transaction
@@ -294,7 +294,7 @@ export function docParent(doc: Pick<PageDoc, "data">): string | null {
   return typeof doc.data.parent === "string" ? doc.data.parent : null;
 }
 
-/** A doc's structural role (ADR-0032), read off the raw frontmatter it carries. */
+/** A doc's structural role, read off the raw frontmatter it carries. */
 export function docRole(doc: Pick<PageDoc, "data">): Role {
   return roleOf({ type: doc.data.type as PageType, role: doc.data.role as Role | undefined });
 }
@@ -305,7 +305,7 @@ export function setParent(doc: PageDoc, parentId: string | null): void {
   else doc.data.parent = parentId;
 }
 
-/** Stamp identity frontmatter (ADR-0013) onto a doc. */
+/** Stamp identity frontmatter onto a doc. */
 export function setIdentity(
   doc: PageDoc,
   opts: { id?: string; provenance?: string },
@@ -332,7 +332,7 @@ function referenceIdentity(ref: unknown): string {
 
 /**
  * Fold `dissolve`'s references into `keep`'s, deduplicating by citation unit —
- * the merge half of Consolidation (ADR-0015).
+ * the merge half of Consolidation.
  *
  * Deduplication keys on {@link referenceUnitKey}, never on the whole object.
  * `body_hash`/`signature_hash` are drift evidence that moves with every

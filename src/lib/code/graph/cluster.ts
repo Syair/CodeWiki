@@ -1,13 +1,13 @@
 /**
- * Code-graph partition for the bootstrap (ADR-0022, COD-37).
+ * Code-graph partition for the bootstrap (COD-37).
  *
  * Build an undirected weighted graph from import edges and run **Louvain** to
  * partition files into communities — one community becomes one **Area** (a
  * forest root). The partition is *authoritative*; the naming agent (COD-38) only
  * names communities and may propose merges, it never repartitions.
  *
- * Three guardrails run before anyone sees the result (ADR-0022 "Cluster quality
- * is guarded"): a community that dominates the graph is recursively re-partitioned
+ * Three guardrails run before anyone sees the result, because cluster quality
+ * is guarded: a community that dominates the graph is recursively re-partitioned
  * (split); tiny communities (`< minClusterSize` files) are merged into their
  * strongest neighbour; and if more than `maxAreas` remain the smallest are merged
  * down. Order is split → merge-tiny → cap, so the merge guardrails still bound the
@@ -29,7 +29,7 @@ import type { ImportEdge } from "./imports";
 export type Area = { id: number; files: string[] };
 
 /**
- * The Area size floor (ADR-0022): communities smaller than this are never
+ * The Area size floor: communities smaller than this are never
  * Areas. Shared with Refresh Areas' assign mode, which holds sub-floor
  * components back as Unmapped instead of merging them into a neighbour.
  */
@@ -42,7 +42,7 @@ export const DEFAULT_MIN_CLUSTER_SIZE = 3;
  * it builds exactly the agglomerate Areas the split guardrail exists to
  * prevent. Clamped to [12, 64]: repos under ~150 files keep the historical
  * cap, and the ceiling stays a fragmentation backstop now that sidebar
- * readability is the Category tier's job (ADR-0032), not the cap's.
+ * readability is the Category tier's job, not the cap's.
  */
 export function defaultMaxAreas(fileCount: number): number {
   return Math.min(64, Math.max(12, Math.round(fileCount / 12)));

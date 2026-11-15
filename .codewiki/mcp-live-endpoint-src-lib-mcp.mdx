@@ -233,7 +233,7 @@ role: area
 parent: 01M0K7WKFGKXVP0H3AM8PYT05D
 ---
 
-The **MCP live endpoint** exposes a generated CodeWiki to a coding agent over the Model Context Protocol (ADR-0020, ADR-0027): a headless stdio server the agent spawns as `codewiki-mcp`, letting it read the wiki's pages, search reusable capabilities, open current source, and author new pages — all against whatever repo the agent is working in.
+The **MCP live endpoint** exposes a generated CodeWiki to a coding agent over the Model Context Protocol: a headless stdio server the agent spawns as `codewiki-mcp`, letting it read the wiki's pages, search reusable capabilities, open current source, and author new pages — all against whatever repo the agent is working in.
 
 Everything lives in **`src/lib/mcp/`**, split into three files with a deliberate seam: transport, protocol adapter, and domain logic.
 
@@ -262,7 +262,7 @@ The **Tools** are `find_related`, `capability_search`, `get_page`, `get_routing_
 
 ### `save_page` — the one mutating tool
 
-Writing is **Direct authoring** (ADR-0027): the caller is itself an agent, so CodeWiki never spawns a nested generation agent — there is no `expand` tool and no `CODEWIKI_AGENT` to resolve. Instead the agent authors the MDX body and submits it through `save_page`, backed by <Citation path="src/lib/wiki/operations/operations.ts" symbol="savePageOp" />, which delegates to <Citation path="src/lib/wiki/generation/save-page.ts" symbol="savePage" /> to validate, stamp identity, and integrate the page. Before authoring, an agent runs <Citation path="src/lib/wiki/operations/operations.ts" symbol="checkDedupOp" /> (a dedup precheck) and, after editing code, <Citation path="src/lib/wiki/operations/operations.ts" symbol="checkDriftOp" /> to find the pages its changes made stale or broken. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> for the authoring path itself.
+Writing is **Direct authoring**: the caller is itself an agent, so CodeWiki never spawns a nested generation agent — there is no `expand` tool and no `CODEWIKI_AGENT` to resolve. Instead the agent authors the MDX body and submits it through `save_page`, backed by <Citation path="src/lib/wiki/operations/operations.ts" symbol="savePageOp" />, which delegates to <Citation path="src/lib/wiki/generation/save-page.ts" symbol="savePage" /> to validate, stamp identity, and integrate the page. Before authoring, an agent runs <Citation path="src/lib/wiki/operations/operations.ts" symbol="checkDedupOp" /> (a dedup precheck) and, after editing code, <Citation path="src/lib/wiki/operations/operations.ts" symbol="checkDriftOp" /> to find the pages its changes made stale or broken. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> for the authoring path itself.
 
 <Note type="warning" title="Read-only mode omits it entirely">
 When `CODEWIKI_MCP_READONLY` is set (or `opts.readOnly` is passed), `save_page` is never registered — so it never appears in `tools/list`, not merely rejected at call time.

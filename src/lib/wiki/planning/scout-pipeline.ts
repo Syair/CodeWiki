@@ -1,6 +1,6 @@
 import type { DecisionSettings } from "@/lib/decisions/settings";
 /**
- * The one scout pipeline spine (COD-169, ADR-0036).
+ * The one scout pipeline spine (COD-169).
  *
  * Two lanes scout: the foreground Coverage batch, and the speculative
  * scout-ahead lane that runs beside generation. What happens *before* the merge
@@ -26,7 +26,7 @@ import type { DecisionSettings } from "@/lib/decisions/settings";
  *
  * ### Speculative Handoffs: the policy
  *
- * ADR-0036 makes scout output *provisional evidence*, and discards results that
+ * Scout output is *provisional evidence*, and Planning discards results that
  * are "missing, changed, overlapping, or failed". A revalidated result is none
  * of those: its slice still exists and its evidence hash still matches live
  * source, which is a stronger claim than a foreground result makes, since the

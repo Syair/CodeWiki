@@ -49,12 +49,12 @@ type Props = {
   /**
    * The Page's freshness as every per-Page surface reads it
    * (`readPageFreshness`): per-Reference Drift computed at view time
-   * (ADR-0002), Lag, the one verdict (ADR-0041), its Checkout remedy, the
-   * Trunk basis and the clone's `code.root` error (ADR-0059). Null when the
+   * from per-symbol hashes, Lag, the one verdict, its Checkout remedy, the
+   * Trunk basis and the clone's `code.root` error. Null when the
    * drift check itself failed, which renders as "unknown".
    */
   read: PageFreshnessReading | null;
-  /** Top related pages by source overlap + cross-link (ADR-0018, COD-18). */
+  /** Top related pages by source overlap + cross-link (COD-18). */
   related: RelatedPageView[];
   wikiLocationBase: string;
   children: React.ReactNode;
@@ -87,7 +87,7 @@ export function ReaderShell({
     tocEntries[0] ?? "",
   );
   const contentRef = useRef<HTMLDivElement>(null);
-  // The commit Lag counts from (ADR-0041, 2026-09-22): a Revalidation moves it
+  // The commit Lag counts from (2026-09-22): a Revalidation moves it
   // while `generated_at_sha` stands still, so "has the code moved since?" is
   // asked of the anchor, never of the generation stamp alone.
   const anchorSha = freshnessAnchor(frontmatter) ?? frontmatter.generated_at_sha;
@@ -96,7 +96,7 @@ export function ReaderShell({
   // label's 12 characters, an anchor at whatever length it was stamped.
   const headMoved = currentHeadSha !== null && !sameCommit(currentHeadSha, anchorSha);
   const bannerShown = drift !== null && freshness !== null && freshness.tone !== "none";
-  // A Category cites nothing by design (ADR-0032), so no Lag is shown for it.
+  // A Category cites nothing by design, so no Lag is shown for it.
   const showsLag = freshness !== null && roleOf(frontmatter) !== "category";
 
   // Two lookups over every Page in the project, rebuilt on nothing but a new
@@ -112,7 +112,7 @@ export function ReaderShell({
     [pages],
   );
 
-  // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLinkFromIndex,
+  // Id-first with a title fallback — same rule as resolveCrossLinkFromIndex,
   // so a bound link survives its target being retitled on regen. Null for an
   // unresolvable target, and for a link back to the page you are already on:
   // CrossLink renders those as text rather than as a link that does nothing.
@@ -205,7 +205,7 @@ export function ReaderShell({
               className="mx-auto max-w-3xl px-8 pb-24 pt-10"
             >
               {/* Rendered whenever the verdict has something to say — which
-                  includes a Fresh Page with high Lag (ADR-0041): still
+                  includes a Fresh Page with high Lag: still
                   accurate, possibly incomplete. `tone: "none"` is the silent
                   case. */}
               {bannerShown && (
@@ -222,7 +222,7 @@ export function ReaderShell({
                 />
               )}
               <div className="mb-2 flex items-center gap-2">
-                {/* ADR-0032: a Category is a grouping shelf, not an ordinary
+                {/* A Category is a grouping shelf, not an ordinary
                     overview — label and colour it so the two never read alike. */}
                 {roleOf(frontmatter) === "category" ? (
                   <span className="inline-flex items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
@@ -242,7 +242,7 @@ export function ReaderShell({
                 {frontmatter.title}
               </h1>
               <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
-                {/* A Category is reference-less (ADR-0032), so reference
+                {/* A Category is reference-less, so reference
                     freshness and the citation count don't apply — a Category
                     goes stale on membership change, not on code drift. */}
                 {roleOf(frontmatter) !== "category" && (
@@ -391,7 +391,7 @@ export function ReaderShell({
                 {/* Why Lag is unknown, where nothing else says it. A Lag no
                     Revalidation can restore (no trunk, git too old, unreadable
                     history) does not take the verdict's recovery branch
-                    (ADR-0041, amended 2026-09-24), so a Fresh Page reads tone
+                    (amended 2026-09-24), so a Fresh Page reads tone
                     "none" and no banner carries the reason. The rail shows
                     no Lag figure otherwise: the banner's Lag row, which names
                     the Trunk basis, is where Lag is read. */}
@@ -414,7 +414,7 @@ export function ReaderShell({
                   Refresh
                 </Button>
 
-                {/* Manual consolidation (ADR-0015): re-file or merge this page
+                {/* Manual consolidation: re-file or merge this page
                     by hand, for cases the auto-detector won't surface (e.g. an
                     orphan from a regen). Applies via /api/consolidate. */}
                 <p className="mt-5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">

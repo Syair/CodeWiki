@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   return handle(async () => {
     const input = await parseBody(req, BodySchema);
     const target = await requireProjectTarget();
-    // The web app acts for the person using it (ADR-0059).
+    // The web app acts for the person using it.
     const result = await repairCrossLinkOp(target, input, "human");
     return outcomeResponse(
       result,

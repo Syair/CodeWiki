@@ -29,7 +29,7 @@ import type { McpToolName } from "@/lib/mcp/tool-names";
  * caller must do before reusing it. A Checkout-behind hit is flagged apart
  * from an Unknown one, since checking it against this working tree's source,
  * which is older than the Page, proves nothing; the flag names no remedy,
- * because the remedy is the verdict's to word, once (ADR-0059).
+ * because the remedy is the verdict's to word, once.
  */
 export function capabilitySummary(capabilities: readonly CapabilityHit[]): string {
   if (capabilities.length === 0) {
@@ -71,9 +71,8 @@ const cycleShape = z.array(z.string());
 
 /**
  * Register one shared read tool (`wiki-read-tools.ts`) on this endpoint: its
- * contract as declared there, plus the per-call `cwd` this transport takes
- * (ADR-0020) and the text summary MCP content carries beside the structured
- * result.
+ * contract as declared there, plus the per-call `cwd` this transport takes and
+ * the text summary MCP content carries beside the structured result.
  */
 function addSharedReadTool<N extends McpToolName, I extends z.ZodRawShape, R extends object>(
   server: McpServer,
@@ -105,7 +104,7 @@ function addSharedReadTool<N extends McpToolName, I extends z.ZodRawShape, R ext
 
 /**
  * Register the read tools. `authority` only words the texts that would
- * otherwise send an Agent to a write tool (ADR-0059); it gates no read.
+ * otherwise send an Agent to a write tool; it gates no read.
  */
 export function registerReadTools(
   server: McpServer,

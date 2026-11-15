@@ -174,7 +174,7 @@ describe("DriftDashboard refresh progress", () => {
   it("shows a needs-clean-source refusal on its row, in the refusal's own words", async () => {
     const message =
       "src/a.ts has uncommitted changes under a stale citation, so a refresh would " +
-      "describe code the anchor commit does not contain (ADR-0039).";
+      "describe code the anchor commit does not contain.";
     refreshApi.read.mockResolvedValue({
       run: {
         ...activeRun(),
@@ -208,7 +208,7 @@ describe("DriftDashboard refresh progress", () => {
   });
 
   it("shows each Checkout refusal of the batch preflight on its row, per code", async () => {
-    // The batch refuses a Page before its Agent is paid (ADR-0059); a batch
+    // The batch refuses a Page before its Agent is paid; a batch
     // takes no Missing-evidence confirmation, so an evidence-missing row says
     // where one is taken: from the Page.
     const refusal = (slug: string, code: string, remedy: string, readAt: number | null) => ({
@@ -293,7 +293,7 @@ describe("DriftDashboard refresh progress", () => {
 
 /**
  * Drift reads the working tree at HEAD; Lag counts the Trunk basis up to its
- * tip (ADR-0059). The header must never claim Lag was measured at HEAD when
+ * tip. The header must never claim Lag was measured at HEAD when
  * those are different commits, as they are on any feature branch, and it
  * names the basis by its label, as every figure counted on it does.
  */
@@ -355,7 +355,7 @@ describe("DriftDashboard measured-at header", () => {
   });
 
   it("names a clone of another repository's one configuration error in place of the basis label", async () => {
-    // code.root, ADR-0059:27: every figure counted here is another repository's.
+    // code.root: every figure counted here is another repository's.
     const identityError =
       "CODEWIKI_TARGET (/work/other) is not the code repository this wiki documents.";
     render(
@@ -419,8 +419,8 @@ describe("DriftDashboard measured-at header", () => {
 
 /**
  * Refresh from here is offered exactly to Stale Pages under no Checkout
- * remedy (ADR-0059): today's Stale set minus remedy Pages, and minus Pages
- * read in a clone that failed the wiki's code.root check (ADR-0059:27), whose
+ * remedy: today's Stale set minus remedy Pages, and minus Pages
+ * read in a clone that failed the wiki's code.root check, whose
  * every stamp Publication refuses. Not to every Page whose verdict permits
  * refresh, which a Fresh or drift-unknown verdict does.
  */
@@ -562,7 +562,7 @@ describe("DriftDashboard Refresh eligibility", () => {
 });
 
 /**
- * A row under a Checkout remedy (ADR-0059) says what to do in words any reader
+ * A row under a Checkout remedy says what to do in words any reader
  * can reach, not only in a hover tooltip, and never files a Reference it did
  * not compare under "Changed references".
  */
@@ -640,8 +640,8 @@ describe("DriftDashboard remedy rows", () => {
   });
 
   it("words fetch then confirm as a fetch in the main checkout and a confirmation from the Page", async () => {
-    // A human confirms missing evidence from the Page's freshness dialog
-    // (ADR-0059); this list sends no confirmation and offers no Refresh.
+    // A human confirms missing evidence from the Page's freshness dialog;
+    // this list sends no confirmation and offers no Refresh.
     const missing: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: ["f00dfeed0000"], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };
     renderRows([row("missing", "stale", [staleRef], missing)]);
     const item = rowOf("missing");

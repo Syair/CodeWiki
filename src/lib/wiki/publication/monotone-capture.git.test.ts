@@ -1,6 +1,6 @@
 /**
  * Monotone capture (I6) and the Missing-evidence confirmation against real
- * clones (ADR-0059): git, not a fake, writes the FETCH_HEAD a confirmation
+ * clones: git, not a fake, writes the FETCH_HEAD a confirmation
  * rests on, and says where a linked worktree's fetch lands.
  *
  *   server main:  c1 ─ c2 ─ c3       feature: c3 ─ f1
@@ -18,7 +18,7 @@
  * time, so no case depends on the clock or the filesystem's granularity; the
  * read time itself comes from an injected clock.
  *
- * A wiki repository also records C's identity, `code.root` (ADR-0059:27): c1,
+ * A wiki repository also records C's identity, `code.root`: c1,
  * the first-parent root of the trunk. The code.root describe writes from a
  * clone of an unrelated repository, whose own root is x1. The last describe
  * has a history of its own, for a repair's Location commit.
@@ -268,7 +268,7 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
     expect(page?.frontmatter.generated_at_sha).toBe(stamp(c3));
     // The confirmation is never persisted: the Page holds no trace of it,
     // and the policy gains only C's identity, which the first accepted human
-    // stamp in a wiki repository records (ADR-0059:27).
+    // stamp in a wiki repository records.
     expect(await readFile(written.path, "utf8")).not.toContain(stamp(pr));
     const policy = await readFile(join(wikiDir, "policy.json"), "utf8");
     expect(JSON.parse(policy)).toEqual({ trunk: "main", code: { root: c1 } });
@@ -295,8 +295,8 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
     const wikiDir = await wikiWith(stamp(pr));
     const confirmation = { shas: [stamp(pr)], readAt: READ_AT };
 
-    // The write runs in the linked worktree (ADR-0059: W is bound to C's
-    // clone, not one checkout), and so does the fetch.
+    // The write runs in the linked worktree (W is bound to C's clone, not one
+    // checkout), and so does the fetch.
     await scratchGit(linked, "fetch", "--quiet", "origin");
     await pin((await scratchGit(linked, "rev-parse", "--absolute-git-dir")).trim());
     const refused = await write(linked, wikiDir, { confirmation, at: READ_AT + 90_500 });
@@ -563,7 +563,7 @@ describe("the in-repo shape never needs a confirmation", { timeout: 60_000 }, ()
 /**
  * A wiki repository records C's identity, `code.root`, on its first accepted
  * interactive stamp, and checks it on every read and write after the shallow
- * test (ADR-0059:27), so a mis-pointed CODEWIKI_TARGET is one configuration
+ * test, so a mis-pointed CODEWIKI_TARGET is one configuration
  * error. An in-repo wiki never reads or gains the key.
  */
 describe("code.root", { timeout: 60_000 }, () => {
@@ -718,7 +718,7 @@ describe("code.root", { timeout: 60_000 }, () => {
 });
 
 /**
- * A repair's Location commit (ADR-0059:94), stamped by CodeWiki itself and
+ * A repair's Location commit, stamped by CodeWiki itself and
  * then judged by every later reader and writer, on a history of its own:
  *
  *   server main:  e1 ─ m ─ r      e1: src/auth.ts (login), src/session.ts (refresh)

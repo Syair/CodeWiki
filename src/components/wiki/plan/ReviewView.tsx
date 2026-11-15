@@ -239,7 +239,7 @@ export function ReviewView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Regen banner per ADR-0011 */}
+      {/* Regen banner */}
       {isRegen && (
         <div className="border-b border-border bg-indigo-50/50 px-6 py-2 text-xs text-indigo-900 dark:bg-indigo-950/30 dark:text-indigo-100">
           Reviewing <strong>{state.draftPages.length} new pages</strong>. Your{" "}

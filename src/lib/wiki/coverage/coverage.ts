@@ -1,8 +1,8 @@
 /**
- * Coverage (ADR-0029, COD-68): the live tri-state accounting of what the wiki
+ * Coverage (COD-68): the live tri-state accounting of what the wiki
  * does and doesn't cover. Every file in the **File universe** — the same
- * tracked-file walk and fixed exclude set the bootstrap code-graph uses
- * (ADR-0022) — is classified at read time by joining current source against
+ * tracked-file walk and fixed exclude set the bootstrap code-graph uses —
+ * is classified at read time by joining current source against
  * the routing map:
  *
  *   - **documented** — at least one *authored* reference: a non-overview page
@@ -295,7 +295,7 @@ export function _clearCoverageGraphSnapshots(): void {
 /**
  * How a Coverage read reaches disk. `persist: false` builds a Routing map that
  * cannot be trusted in memory instead of rewriting `index.json` — a pure
- * reader's mode, which the Live endpoint always reads in (ADR-0052).
+ * reader's mode, which the Live endpoint always reads in.
  * `graphCacheDir` is where the import graph may keep its on-disk cache (the
  * wiki dir by default; null for none, as the endpoint's read-only mode asks).
  */

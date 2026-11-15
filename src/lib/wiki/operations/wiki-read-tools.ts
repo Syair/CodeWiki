@@ -1,6 +1,6 @@
 /**
- * The read tools every Agent-facing binding serves, declared once (ADR-0052:
- * "one shared operation set, bound per transport"): the Live endpoint
+ * The read tools every Agent-facing binding serves, declared once (one shared
+ * operation set, bound per transport): the Live endpoint
  * registers them as MCP tools, and Ask's API executor binds the same entries
  * as native tool definitions. Each entry is the tool's whole contract — its
  * name, the description an Agent reads, its input and output schemas with
@@ -29,16 +29,16 @@ import { CapabilityHitSchema, PageFreshnessSchema, PageRefSchema } from "./wire-
 
 /**
  * Why an Unattended endpoint routes an Agent to no Page-rewriting tool, in
- * one wording for every tool text that would otherwise name one (ADR-0059,
- * amending ADR-0041's tool mapping for unattended mode). It claims no create
+ * one wording for every tool text that would otherwise name one (unattended
+ * mode amends the repair-to-tool mapping). It claims no create
  * either way, so it also holds on a read-only server, which lists no write
  * tool at all. It names the one write an Unattended run may still make to an
- * existing Page, `repair_crosslink`'s link fix (a carry, ADR-0059), so no
+ * existing Page, `repair_crosslink`'s link fix (a carry), so no
  * two tool texts contradict each other.
  */
 export const UNATTENDED_NO_REWRITE =
   "this endpoint runs Unattended, so it cannot update or Revalidate an existing Page, save " +
-  "for repair_crosslink's link fixes (ADR-0059)";
+  "for repair_crosslink's link fixes";
 
 /** A result-count argument, bounded where every binding bounds it. */
 export const limitSchema = z.number().int().min(1).max(QUERY_BOUNDS.limit).optional();
@@ -47,8 +47,8 @@ const relatedHitSchema = PageRefSchema.extend({ score: z.number() });
 
 /**
  * get_page's description for a binding holding `authority`. It maps the
- * verdict's repair names onto the endpoint's tools (ADR-0041), and ADR-0059
- * amends that mapping for unattended mode: an Unattended endpoint lists no
+ * verdict's repair names onto the endpoint's tools, and unattended mode
+ * amends that mapping: an Unattended endpoint lists no
  * `revalidate_page` and refuses every `save_page` update, so there the
  * rewriting repairs map to no tool and the Agent reports them instead.
  */
@@ -69,7 +69,7 @@ function getPageDescription(authority: AgentAuthority): string {
     "(changed), any it could not compare (unchecked, not evidence of change), the Page's citation count and its Role. A Stale or Broken Page may describe code that has moved — " +
     "check its changed citations against the current source (get_source, where this endpoint exposes it) or qualify " +
     "what rests on them before relying on it. references: 0 means nothing on the Page is " +
-    "drift-tracked; a Category cites nothing by design (ADR-0032), and an Area's roll-up is coarse (ADR-0048), so it " +
+    "drift-tracked; a Category cites nothing by design, and an Area's roll-up is coarse, so it " +
     "can read fresh while changed is non-empty. " +
     repairs +
     "When freshness.remedy is set, this checkout cannot judge the Page: " +

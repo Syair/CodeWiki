@@ -15,7 +15,7 @@ import { invokeAgent, shellSafePath } from "./invoke";
 import { decodeStructuredStdout, structuredOutputEnabled, toWireSchema } from "./structured-output";
 
 /**
- * Bound on an inline answer schema (ADR-0070). Windows caps a whole command
+ * Bound on an inline answer schema. Windows caps a whole command
  * line at 32,767 characters and Linux one argument at 128 KiB; CodeWiki's
  * largest answer schema serializes to about 2 KB, so a schema past this bound
  * is a mistake, and it keeps the prompt contract rather than failing a spawn.
@@ -53,7 +53,7 @@ export function createCliAgent(
     async invoke(prompt, opts) {
       // Advisory-only: the CLI transport cannot hard-enforce a repository
       // access policy (see RepositoryAccessPolicy). A toolset attachment is
-      // the exception — `--allowedTools` is a hard allowlist (ADR-0052) —
+      // the exception — `--allowedTools` is a hard allowlist —
       // and it supersedes the policy preamble: the toolset is the access
       // decision for that invocation.
       const attachment =
@@ -117,10 +117,11 @@ type PreparedAnswerSchema = {
 
 /**
  * The caller's answer schema, ready for this CLI's flag, or null when the
- * invocation keeps the prompt contract alone (ADR-0070): the CLI lacks the
+ * invocation keeps the prompt contract alone: the CLI lacks the
  * flag, the kill switch is off, the schema has no form in the CLI's dialect,
  * it is too large, or it would have to pass through cmd.exe in a form cmd.exe
- * changes. Every "no" is the pre-ADR-0070 invocation, never a failed one.
+ * changes. Every "no" is the plain prompt-contract invocation, never a
+ * failed one.
  */
 async function prepareAnswerSchema(
   status: AgentStatus,

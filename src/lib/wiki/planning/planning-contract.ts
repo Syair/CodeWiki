@@ -4,7 +4,7 @@
  * `scout-schema`), the prompts, the Frontier and the machine-local stores
  * must all agree on. It sits below every one of them and imports nothing from
  * Planning, so each participant imports *down* into the contract instead of
- * reaching into another participant (ADR-0031, ADR-0044, ADR-0046).
+ * reaching into another participant.
  */
 
 import { CHARS_PER_TOKEN } from "@/lib/agents/token-usage";
@@ -32,7 +32,7 @@ export const MAX_SLICE_CONTEXT_FILES = 24;
 export const MAX_SLICE_EDGES = 80;
 /** Max Areas a slice may cross. Mechanical slices carry at most two (one per
  * `area` slice, an Area pair per `boundary` slice), but a frontier Flow group
- * (ADR-0046) unions the source Areas of every entry it joins — bounded
+ * unions the source Areas of every entry it joins — bounded
  * here so slice evidence and the ScoutResult schema stay small. */
 export const MAX_SLICE_AREAS = 8;
 /** Max retained frontier edges (workflow continuations leaving the slice). */
@@ -74,7 +74,7 @@ export function withinScoutBudget(value: string, maxChars: number, maxTokens: nu
 /** The review-batch sizes the planning queue offers. */
 export const PLANNING_BATCH_PRESETS = [8, 16, 24] as const;
 export type PlanningBatchPreset = (typeof PLANNING_BATCH_PRESETS)[number];
-/** Default reviewable proposed-page budget for a batch (ADR-0031: 6–10). */
+/** Default reviewable proposed-page budget for a batch (6–10). */
 export const DEFAULT_PAGE_BUDGET: PlanningBatchPreset = PLANNING_BATCH_PRESETS[0];
 /** The largest review batch, and so the most proposals any one response may carry. */
 export const MAX_PAGE_BUDGET: PlanningBatchPreset =
@@ -116,7 +116,7 @@ export const MAX_SCOUT_FILES = MAX_SLICE_TARGETS;
 
 /**
  * The plans Scout batches serve: a repository-wide Coverage batch and one
- * Area's batch (ADR-0031, ADR-0034). They share slices, scouts, the merge and
+ * Area's batch. They share slices, scouts, the merge and
  * the backlog, and differ only in the Area's jurisdiction — so a Planning
  * scope or prepared run of either kind is asked about through
  * {@link isScoutPlan}, never by naming both kinds.
@@ -131,7 +131,7 @@ export function isScoutPlan<T extends { kind: string }>(
 }
 
 /* ------------------------------------------------------------------------ */
-/* Handoff vocabulary (ADR-0031, ADR-0046)                                   */
+/* Handoff vocabulary                                   */
 /* ------------------------------------------------------------------------ */
 
 /** The non-import channels a Handoff crosses. The Agent schema, the Frontier's
@@ -180,7 +180,7 @@ export type ProposalEvidence = {
 export const PLANNING_DECISION_REASONS = ["duplicate", "defer", "not-useful"] as const;
 export type PlanningDecisionReason = (typeof PLANNING_DECISION_REASONS)[number];
 
-/** One explicit personal Planning decision, as the machine-local store keeps it (ADR-0034). */
+/** One explicit personal Planning decision, as the machine-local store keeps it. */
 export type PlanningDecision = {
   key: string;
   title: string;

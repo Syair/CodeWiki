@@ -1,7 +1,7 @@
 /**
  * Cross-project registry stored at `~/.codewiki/config.json`. Lets one
  * running CodeWiki process serve multiple target codebases via the top-bar
- * project switcher (ADR-0009).
+ * project switcher.
  *
  * The registry is small JSON; we read it on every server-side access rather
  * than caching, so a switch performed by one tab is visible to the next
@@ -52,7 +52,7 @@ export type Project = {
   /** ISO-8601 timestamp when this project was added. */
   addedAt: string;
   /**
-   * Where the wiki for this project is written (ADR-0023). Absent ⇒ the
+   * Where the wiki for this project is written. Absent ⇒ the
    * in-repo default `join(path, ".codewiki")`. When present it is the *literal*
    * wiki directory (no nested `.codewiki/`), letting an external repo be
    * documented without writing into it. Machine-local and per-user — it lives
@@ -64,8 +64,8 @@ export type Project = {
 
 /**
  * Per-project feature state older registries stored on the record itself:
- * the consolidation marker (ADR-0015) and personal Planning decisions
- * (ADR-0034). It now lives in `project-state.ts`; a record keeps these fields
+ * the consolidation marker and personal Planning decisions.
+ * It now lives in `project-state.ts`; a record keeps these fields
  * verbatim, untyped, only until that store has migrated them out.
  */
 export type LegacyProjectFields = {
@@ -82,7 +82,7 @@ export type Registry = {
 
 /**
  * What a project's wiki dir holds, as `GET /api/projects` adds it to each
- * record (ADR-0023): the dir it resolves to ({@link effectiveWikiDir}) and
+ * record: the dir it resolves to ({@link effectiveWikiDir}) and
  * whether a migration would move it (it holds a wiki CodeWiki wrote).
  */
 export type ProjectWikiState = { effectiveWikiDir: string; wikiMigratable: boolean };
@@ -325,7 +325,7 @@ export async function getCurrentProject(): Promise<Project | null> {
 export async function addProject(input: {
   path: string;
   name?: string;
-  /** Optional wiki output override (ADR-0023). Blank ⇒ in-repo default. */
+  /** Optional wiki output override. Blank ⇒ in-repo default. */
   outputPath?: string;
 }): Promise<Project> {
   if (!input.path) throw new OperationError("bad-request", "path required");
@@ -361,7 +361,7 @@ export async function addProject(input: {
 }
 
 /**
- * The directory this project's wiki is written to and read from (ADR-0023):
+ * The directory this project's wiki is written to and read from:
  * the `outputPath` override when set, else the in-repo `.codewiki/` default.
  */
 export function effectiveWikiDir(project: Project): string {
@@ -377,7 +377,7 @@ export async function getProjectByPath(path: string): Promise<Project | null> {
 /**
  * Normalize a user-supplied output path: trim, treat blank as "unset"
  * (`undefined`), reject a relative path (it would resolve against the server's
- * cwd unpredictably — ADR-0023), and reject one CodeWiki must never own.
+ * cwd unpredictably), and reject one CodeWiki must never own.
  */
 function normalizeOutputPath(
   raw: string | null | undefined,
@@ -400,7 +400,7 @@ function normalizeOutputPath(
  * mistyped override that names the project root, the user's home dir, a filesystem root — or any ancestor of
  * those — would therefore make the next migrate move that entire tree
  * somewhere else. Recoverable, but never what anyone meant, so it is rejected
- * at the boundary rather than confirmed later. (ADR-0023 also asks for a UI
+ * at the boundary rather than confirmed later. (A UI
  * soft-warning when the path sits inside the source repo; that is a separate
  * surface and is not what this guard does.)
  */
@@ -429,7 +429,7 @@ function assertOwnableOutputPath(outputPath: string, projectPath: string): void 
  * normalizes separators, and drops a trailing one, so `C:\repo\` and
  * `C:/repo/sub/..` land on the same string. Case is deliberately preserved:
  * this is the path shown in the switcher and handed to the coding Agent, and
- * only {@link pathIdentity} — comparison — folds it (ADR-0023).
+ * only {@link pathIdentity} — comparison — folds it.
  */
 function storedPath(p: string): string {
   return resolve(p);
@@ -513,7 +513,7 @@ function requireProject(reg: Registry, path: string): Project {
 
 /**
  * Hard-refuse an output path that would collide with another project's
- * effective wiki dir (ADR-0023): two projects writing the same directory
+ * effective wiki dir: two projects writing the same directory
  * interleave `index.json`/`.mdx` and silently corrupt both.
  */
 function assertOutputPath(reg: Registry, path: string, outputPath: string): void {
@@ -530,7 +530,7 @@ function assertOutputPath(reg: Registry, path: string, outputPath: string): void
 }
 
 /**
- * Records-only repoint (ADR-0023): change a project's `outputPath` *without*
+ * Records-only repoint: change a project's `outputPath` *without*
  * moving any files. For "I already moved the wiki myself, or I'll regenerate."
  * Blank `outputPath` clears the override (back to the in-repo default). The new
  * dir may be empty — the reader then shows a "not generated here yet" state.

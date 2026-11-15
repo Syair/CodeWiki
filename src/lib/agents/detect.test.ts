@@ -46,7 +46,7 @@ describe("API Agent detection", () => {
   });
 });
 
-describe("helpMentionsFlag (ADR-0070's structured-output probe)", () => {
+describe("helpMentionsFlag (the structured-output probe)", () => {
   // Excerpts of the help each CLI printed when its catalog entry was written.
   const claudeHelp = [
     "  --input-format <format>               Input format (only works with --print):",

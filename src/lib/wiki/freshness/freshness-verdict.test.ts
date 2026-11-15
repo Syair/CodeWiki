@@ -1,8 +1,8 @@
 /**
- * The ADR-0041 truth table, executable (COD-177), with ADR-0059's Checkout
+ * The Freshness verdict's truth table, executable (COD-177), with the Checkout
  * remedy axis.
  *
- * The five states the ADR names, each at low and high Lag, plus the Unknown
+ * The five Freshness states, each at low and high Lag, plus the Unknown
  * anchor; the seven-branch order; the remedies pull, fetch full history and
  * fetch then confirm; and the invariants that hold across every cell: without
  * a remedy the recommendation is advisory and the only action withheld is
@@ -53,7 +53,7 @@ const SHALLOW: PagePlacementSummary = { ...PLACED, shallow: ["abc1234"] };
 /** The anchor is absent from a wiki repository's code clone: fetch, then confirm. */
 const MISSING: PagePlacementSummary = { ...PLACED, missing: ["abc1234"] };
 /**
- * The clone failed the Wiki repository's code.root check (ADR-0059:27): every
+ * The clone failed the Wiki repository's code.root check: every
  * value placed unknown('wrong-repository'), so none is listed.
  */
 const WRONG: PagePlacementSummary = { ...PLACED, incomplete: true, wrongRepository: true };
@@ -124,11 +124,11 @@ const FALL_THROUGH: LagUnknownCause[] = [
   "fetch-full-history",
   "fetch-first",
   // A clone of another repository: its stamps would be refused, so no
-  // Revalidation or regeneration is offered as the recovery (ADR-0059:27).
+  // Revalidation or regeneration is offered as the recovery.
   "wrong-repository",
 ];
 
-describe("the five states ADR-0041 names", () => {
+describe("the five Freshness states", () => {
   it("Fresh at lag 0 asks for nothing at all", () => {
     const result = verdict({ drift: "fresh", lag: noLag, refs: refs(4, 0) });
 
@@ -148,8 +148,7 @@ describe("the five states ADR-0041 names", () => {
     const result = verdict({ drift: "fresh", lag: highLag, refs: refs(4, 0) });
 
     // A Refresh Agent is shown only the citations whose code changed, and none
-    // did, so it could not add what the churn introduced (ADR-0041, amended
-    // 2026-09-23).
+    // did, so it could not add what the churn introduced (amended 2026-09-23).
     expect(result.recommended).toBe("regenerate");
     expect(result.reason).toContain("A Refresh cannot add it");
     expect(result.reason).toContain("elsewhere in the cited files");
@@ -159,14 +158,14 @@ describe("the five states ADR-0041 names", () => {
   });
 
   it("a Fresh Area with changed citations never claims that every citation matches", () => {
-    // ADR-0048: an Area reads a changed citation as Fresh, so the roll-up is
+    // An Area reads a changed citation as Fresh, so the roll-up is
     // Fresh while three of these four citations changed.
     for (const lag of [noLag, lowLag]) {
       const result = verdict({ drift: "fresh", lag, refs: refs(4, 3) });
 
       expect(result).toMatchObject({ tone: "none", recommended: null });
       expect(result.reason).toContain("3 of 4 citations changed under this Area");
-      expect(result.reason).toContain("ADR-0048");
+      expect(result.reason).toContain("which an Area Page reads as Fresh");
       expect(result.reason).not.toContain("Every citation matches");
     }
   });
@@ -234,7 +233,7 @@ describe("the five states ADR-0041 names", () => {
     expect(stale.reason).toContain("not on main's first-parent history");
     expect(stale.recommended).toBe("regenerate");
     expect(stale.alternates).toContain("revalidate");
-    // Both explicit recovery actions are offered, per ADR-0040.
+    // Both explicit recovery actions are offered.
     expect(fresh.recommended).toBe("revalidate");
     expect(fresh.alternates).toContain("regenerate");
     expect(fresh.tone).toBe("note");
@@ -287,8 +286,8 @@ describe("the five states ADR-0041 names", () => {
 });
 
 /**
- * Refresh is offered exactly where Page refresh would run it (ADR-0041,
- * amended 2026-11-06). Before, the verdict offered it on every Fresh and
+ * Refresh is offered exactly where Page refresh would run it (amended
+ * 2026-11-06). Before, the verdict offered it on every Fresh and
  * drift-unknown Page and recommended it beside an unchecked citation, and
  * each surface re-checked on its own, so the drift dashboard's bulk Refresh
  * and `codewiki sweep` chose different Pages.
@@ -350,7 +349,7 @@ describe("Refresh eligibility", () => {
   });
 });
 
-describe("the seven-branch order (ADR-0059)", () => {
+describe("the seven-branch order", () => {
   it("0. a clone that failed the code.root check recommends and offers nothing, Broken included, and names the fix", () => {
     const lag = LAG_BY_CAUSE["wrong-repository"];
     const cases: Array<[RefStatus, ReturnType<typeof refs>, "alert" | "warning", string]> = [
@@ -613,7 +612,7 @@ describe("the seven-branch order (ADR-0059)", () => {
 
       const area = verdict({ drift: "fresh", lag, refs: refs(4, 3) });
       expect(area.reason, cause).toBe(
-        `3 of 4 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048). ${lagReason}`,
+        `3 of 4 citations changed under this Area, which an Area Page reads as Fresh. ${lagReason}`,
       );
 
       const unknown = verdict({ drift: "unknown", lag, refs: refs(3, 0, "unknown") });
@@ -659,7 +658,7 @@ describe("the recommendation truth table", () => {
   > = [
     ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate", null, null, null, null]],
     [
-      // An Area's coarse roll-up (ADR-0048): Fresh, with changed citations.
+      // An Area's coarse roll-up: Fresh, with changed citations.
       "Fresh Area, changed citations",
       { drift: "fresh", refs: refs(4, 3) },
       [null, null, "regenerate", "revalidate", null, null, null, null],

@@ -2,7 +2,7 @@
  * Hold the wiki write lock the way another process would, for tests that pin
  * when an operation may touch the wiki. A writer that decides what to write
  * from what it read must wait such a holder out rather than degrade to an
- * unlocked write after a plain write's short wait (ADR-0020).
+ * unlocked write after a plain write's short wait.
  */
 import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { wikiWriteLockDir } from "@/lib/wiki/store/layout";

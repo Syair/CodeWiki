@@ -9,7 +9,7 @@ const ALLOWED = new Set<string>(ALLOWED_COMPONENT_NAMES);
 
 /**
  * Walk the MDX body for PascalCase JSX tag names and verify each is in the
- * locked component allowlist. This is the post-validation gate from ADR-0007.
+ * locked component allowlist. This is the post-generation validation gate.
  *
  * Implementation note: this is regex-based scanning, not AST parsing. False
  * positives could happen inside JSX expressions containing string literals

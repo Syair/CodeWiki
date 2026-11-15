@@ -36,7 +36,7 @@ describe("acquireCapacity", () => {
 
   it("shares one pool across separately-evaluated copies of the module", async () => {
     // Next bundles each route on its own and a dev hot reload re-evaluates the
-    // module: every copy must draw on the same per-key bound (ADR-0007).
+    // module: every copy must draw on the same per-key bound.
     const release = await acquireCapacity({ key: "project-shared", limit: 1 });
     vi.resetModules();
     const other = await import("./keyed-capacity");

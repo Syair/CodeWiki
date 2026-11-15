@@ -30,7 +30,7 @@ export type WikiBatchDecision<T> = WikiBatchWrite<T> | { page: null; value: T };
  * One member of a batch. It runs under the batch's lock and may re-read what
  * it decides from (a revision, the source it cites) and prepare there, but it
  * writes nothing itself: the Page it hands back lands through the batch's
- * transaction (ADR-0047).
+ * transaction.
  */
 type WikiBatchMember<T> = () => Promise<WikiBatchDecision<T>>;
 

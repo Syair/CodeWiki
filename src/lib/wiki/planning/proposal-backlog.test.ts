@@ -144,7 +144,7 @@ describe("proposal backlog persistence", () => {
   });
 
   it("drops one damaged entry and still refreshes its siblings", async () => {
-    // ADR-0035: corruption loses cached work, never fails the pass. A
+    // Corruption loses cached work, never fails the pass. A
     // `sourceHashes: null` entry used to pass the validator (typeof null is
     // "object"), then `Object.keys(null)` threw inside refreshProposalBacklog
     // and took every healthy entry's re-validation down with it.
@@ -438,7 +438,7 @@ describe("selective freshness", () => {
   });
 
   it("covers an entry once a Page fills its gap and leaves unrelated Areas ready", async () => {
-    // ADR-0035 invalidation is a pull: the refresh compares each entry against
+    // Backlog invalidation is a pull: the refresh compares each entry against
     // the live Gap list and the complete Routing map. A Page that documents
     // src/a.ts removes it from the gaps, so "A flow" is covered while "B flow",
     // whose evidence nothing touched, stays ready.
@@ -483,7 +483,7 @@ describe("selective freshness", () => {
   });
 });
 
-describe("the backlog as a state machine (COD-171, ADR-0038)", () => {
+describe("the backlog as a state machine (COD-171)", () => {
   const seed = async () => {
     const a = slice("area:a", "src/a.ts", "src/a-context.ts");
     const [draft] = await persistMergedProposals({
@@ -555,8 +555,8 @@ describe("the backlog as a state machine (COD-171, ADR-0038)", () => {
   });
 
   it("sweeps a claim stranded by a stopped process back to approved", async () => {
-    // `start` ran and the `complete`/`fail` that answers it never will. ADR-0038
-    // gives that "fail": the approval survives so the work can be retried
+    // `start` ran and the `complete`/`fail` that answers it never will.
+    // That is a "fail": the approval survives so the work can be retried
     // inside it, and the phantom `mayInvokeAgent` claim is released.
     const { id } = await seed();
     await transitionProposals(wikiDir, [id], "approve");

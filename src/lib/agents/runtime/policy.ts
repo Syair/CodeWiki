@@ -8,7 +8,7 @@
  */
 
 export type NativeRuntimePolicy = {
-  /** Tool rounds before the final round that forbids tools (ADR-0042). */
+  /** Tool rounds before the final round that forbids tools. */
   maxToolRounds: number;
   /** Requests one round may make: the first plus transient retries (COD-213). */
   roundAttempts: number;

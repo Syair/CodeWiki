@@ -105,7 +105,7 @@ describe("createCliAgent", () => {
   });
 });
 
-describe("createCliAgent structured output (ADR-0070)", () => {
+describe("createCliAgent structured output", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });

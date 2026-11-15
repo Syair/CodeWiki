@@ -1,7 +1,7 @@
 /**
- * **Lag** (ADR-0041): how much has happened to a Page's cited files since its
+ * **Lag**: how much has happened to a Page's cited files since its
  * **Freshness anchor**, counted along the **Trunk basis**'s first-parent
- * history (ADR-0059).
+ * history.
  *
  * Drift answers *whether* cited code changed; Lag answers *how much churn
  * surrounds it*. Neither is the other, and Lag is deliberately never a verdict
@@ -52,7 +52,7 @@ import { NO_MAIN_CHECKOUT_FETCH, type Placement } from "@/lib/wiki/placement/pla
 export type TrunkOrder = {
   trunk: string;
   /**
-   * The **Trunk basis** the order was walked on (ADR-0059): its ref, its
+   * The **Trunk basis** the order was walked on: its ref, its
    * pinned tip and its label, which every figure counted here names.
    */
   basis: TrunkBasis;
@@ -65,7 +65,7 @@ export type TrunkOrder = {
   /** True when the walk was cut off, so an unfound anchor may still exist. */
   truncated: boolean;
   /**
-   * The clone's `code.root` configuration error (ADR-0059:27), which a Lag
+   * The clone's `code.root` configuration error, which a Lag
    * of `wrong-repository` quotes; null in a clone of the right repository.
    */
   identityError: string | null;
@@ -80,13 +80,13 @@ export type LagUnknownCause =
   | "no-anchor"
   /**
    * The anchor is not on the basis line: off-trunk, or absent from an in-repo
-   * clone, which proves it off-trunk (ADR-0040:19), or absent in a deployment
+   * clone, which proves it off-trunk, or absent in a deployment
    * shape CodeWiki could not decide, which has no fetch-first path.
    */
   | "off-line"
   /**
    * The anchor is absent from a wiki repository's code clone, where it may
-   * simply be newer than the last fetch (ADR-0059).
+   * simply be newer than the last fetch.
    */
   | "fetch-first"
   /** The anchor is newer than HEAD on a line the basis does not hold. */
@@ -95,7 +95,7 @@ export type LagUnknownCause =
   | "fetch-full-history"
   /**
    * The clone is not the code repository this Wiki repository records
-   * (`code.root`, ADR-0059:27), so no trunk commit it holds counts. Not a
+   * (`code.root`), so no trunk commit it holds counts. Not a
    * recovery cause: a Revalidation or regeneration there would be refused.
    */
   | "wrong-repository"
@@ -153,7 +153,7 @@ type LagUnknownContext = {
 };
 
 /**
- * How the `off-line` wording's last sentence begins: ADR-0040:19's recovery,
+ * How the `off-line` wording's last sentence begins: the off-trunk recovery,
  * which asks for a Revalidation or regeneration, both stamping actions.
  * Named once so {@link describeLag} can leave that sentence out where no
  * stamping action is offered, without a second wording of the fact before it.
@@ -282,11 +282,11 @@ export function isWrongRepository(placement: Placement | undefined): boolean {
  * (anchor, files) and same placement in ⇒ same result out, with no I/O.
  *
  * An anchor the order cannot place yields Unknown rather than a guess. That is
- * the whole point of ADR-0040's trunk-only rule: a Page generated on a feature
+ * the whole point of the trunk-only anchor rule: a Page generated on a feature
  * branch holds no position in this total order, and any number invented for it
  * would be a confident lie.
  *
- * With `placement`, the anchor's **Evidence placement** (ADR-0059) decides:
+ * With `placement`, the anchor's **Evidence placement** decides:
  * a value placed on a line is looked up by the full sha git printed, exactly,
  * and every other class names its own cause. A newer value on the basis line
  * still has a position and so a number: Lag counts trunk commits, which do not
@@ -302,7 +302,7 @@ export function projectPageLag(
   if (!page.anchor) return lagUnknown("no-anchor", {});
   const anchor = page.anchor;
   // Before the prefix fallback every other `unknown` gets: a mis-pointed
-  // CODEWIKI_TARGET must never be matched by prefix (ADR-0059:27).
+  // CODEWIKI_TARGET must never be matched by prefix.
   if (isWrongRepository(placement)) {
     return lagUnknown("wrong-repository", { identityError: order.identityError });
   }
@@ -316,12 +316,12 @@ export function projectPageLag(
   }
   if (at === null && placement?.class === "absent" && placement.proof === "wiki-repository") {
     // Absent from a wiki repository's code clone: possibly newer than its
-    // last fetch, so not yet ADR-0040:19's recovery (ADR-0059).
+    // last fetch, so not yet the off-trunk recovery.
     return lagUnknown("fetch-first", { anchor, trunk: order.trunk });
   }
   if (at === null) {
     // Off-line, and absent from an in-repo clone, which proves it off-trunk:
-    // ADR-0040:19's recovery. Absent in a shape CodeWiki could not decide
+    // the off-trunk recovery. Absent in a shape CodeWiki could not decide
     // (`undecided`) reads here too, as every absence did before
     // fetch-first: no fetch or confirmation is taken there, and the stamping
     // write this recovery asks for names the layout error when refused.
@@ -375,7 +375,7 @@ export function formatSpan(ms: number): string {
  * A Page's Lag in words beside its verdict: a known one formatted with its
  * span, an unknown one in its cause's wording.
  *
- * Under a **Checkout remedy** (ADR-0059) the verdict offers no stamping
+ * Under a **Checkout remedy** the verdict offers no stamping
  * action, because this checkout cannot judge the Page. An `off-line` reason
  * ends by asking for a Revalidation or regeneration, which would then sit
  * beside a verdict that withholds both, so that sentence is left out and the

@@ -1,9 +1,9 @@
 /**
- * Planning slices (COD-94, ADR-0031): the deterministic core that turns the live
+ * Planning slices (COD-94): the deterministic core that turns the live
  * Gap list into the *planning unit* — a mechanically-built candidate scope a
  * scouting Agent turns into page proposals. This module is pure and Agent-free:
- * everything here is fixture-testable, and it is exactly the determinism boundary
- * ADR-0031 draws — scouts and merge (the Agent layer) live elsewhere.
+ * everything here is fixture-testable, and it is exactly the determinism
+ * boundary of Planning — scouts and merge (the Agent layer) live elsewhere.
  *
  * Two builders, two responsibilities:
  *
@@ -12,7 +12,7 @@
  *     Area each (or an Unmapped gap community with no overview); mechanical
  *     Boundary slices seed the gap endpoints of cross-Area import edges, one per
  *     Area pair. Semantic Handoffs (the non-import crossings) are *not* here —
- *     they are Agent-reported and joined in merge (ADR-0031).
+ *     they are Agent-reported and joined in merge.
  *
  *     An oversized Area or Unmapped scope is deterministically subdivided into
  *     graph-first **micro-slices** (COD-107): import-connected units stay whole
@@ -767,7 +767,7 @@ export function progressByArea(areas: readonly AreaCoverage[]): Map<string, numb
   return m;
 }
 
-/** Jaccard overlap of two file sets — the novelty distance (ADR-0018 lineage). */
+/** Jaccard overlap of two file sets — the novelty distance. */
 function jaccard(a: Set<string>, b: readonly string[]): number {
   if (a.size === 0 && b.length === 0) return 0;
   let inter = 0;
@@ -780,7 +780,7 @@ function jaccard(a: Set<string>, b: readonly string[]): number {
 const NOVELTY_WEIGHT = 2;
 
 /**
- * Bound the candidate slices to the scout budget with ADR-0031's selection.
+ * Bound the candidate slices to the scout budget.
  *
  * Round 1 (hard floor): seat one representative slice per gap-bearing Area —
  * the highest-degree micro-slice when an Area was subdivided — ordered by

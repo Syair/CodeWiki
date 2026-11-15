@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const ProjectPath = z.string().min(1);
 
 /**
- * The registry, with each project enriched (ADR-0023) by its resolved wiki
+ * The registry, with each project enriched by its resolved wiki
  * directory and whether the migration would move it — the switcher uses
  * `wikiMigratable` to disable "Migrate now" when the move would be refused.
  */
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
 }
 
 /**
- * Change a project's wiki output location (ADR-0023).
+ * Change a project's wiki output location.
  *   - op:"edit"    → setOutputPath: repoint registry only, no file movement.
  *   - op:"migrate" → migrateOutput: move the existing wiki, then repoint.
  * `outputPath: null`/"" clears the override (back to the in-repo default);

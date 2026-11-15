@@ -65,7 +65,7 @@ Sessions issued before this change are invalidated on next request.
 `Note` is exported from `src/components/mdx/Note.tsx` and re-exported by name from `src/components/mdx/index.ts`, which also adds it to the `MDX_COMPONENTS` map passed to next-mdx-remote's renderer. That map is the actual gate on what a generated `.codewiki/*.mdx` page is allowed to render — a page-authoring agent can write `<Note>` because, and only because, it appears in this map alongside the rest of the locked vocabulary.
 
 <Note type="warning" title="Locked vocabulary">
-`src/components/mdx/index.ts` documents `MDX_COMPONENTS` as ADR-governed: adding a component beyond the current set is a deliberate decision, not something a page-generating agent should do on its own.
+`src/components/mdx/index.ts` documents `MDX_COMPONENTS` as a locked vocabulary: adding a component beyond the current set is a deliberate decision, not something a page-generating agent should do on its own.
 </Note>
 
 ## Where Note fits in the vocabulary

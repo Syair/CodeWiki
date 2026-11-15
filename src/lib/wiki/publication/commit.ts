@@ -7,19 +7,18 @@
  * decides only *what* changes: which intent wins when one Page is touched
  * twice, the slug and code-owned identity of a Page it mints, how a dissolved
  * Page's inbound CrossLinks and children follow its successor, and the
- * judgement of every Page against the bytes it read (ADR-0059, Monotone
- * capture).
+ * judgement of every Page against the bytes it read (Monotone capture).
  *
  * The transaction keeps the structural path's load-bearing order: every
  * prior re-read before the first write, all writes *before* any delete, so a
  * crash mid-commit never leaves an inbound link pointing at a page already
- * gone (ADR-0013 — the map is a derived cache, but the pages must stay
- * internally consistent), and one Routing map rebuild, awaited: a structural
+ * gone (the map is a derived cache, but the pages must stay internally
+ * consistent), and one Routing map rebuild, awaited: a structural
  * change lands only intents and removals whose rows await it, since a
  * structural op that silently returned success while leaving a stale map
  * would mislead the caller.
  *
- * The whole section runs under the wiki write lock (ADR-0020), so the rebuilt
+ * The whole section runs under the wiki write lock, so the rebuilt
  * map is guaranteed to see this change's writes and deletes and no half of a
  * concurrent one.
  */
@@ -58,7 +57,7 @@ type StructuralTarget = {
   cwd: string;
   wikiDir: string;
   /**
-   * Who the change acts for (ADR-0059), named by the transport that took the
+   * Who the change acts for, named by the transport that took the
    * decision. Required: a structural write is judged like any other.
    */
   authority: CallerAuthority;
@@ -249,7 +248,7 @@ export async function withStructuralChange<T>(
           intent,
           // The bytes read under this lock, never the edited doc: a rebuilt
           // References list drops every `located_at` Monotone capture must
-          // judge, and a carry still names the Page it read (ADR-0059).
+          // judge, and a carry still names the Page it read.
           prior: doc.source,
         })),
       {
@@ -285,7 +284,7 @@ async function loadCorpus(target: StructuralTarget): Promise<PageDoc[]> {
  * {@link withStructuralChange}'s lock: one transaction holding the change's
  * writes and removals, whose commit returns the rebuilt map.
  *
- * The rebuilt map is checked against the forest invariants (ADR-0032) and any
+ * The rebuilt map is checked against the forest invariants and any
  * violation is **reported, not thrown**. Throwing here would refuse nothing —
  * the pages are already on disk by the time the map is rebuilt — and a
  * pre-existing violation (say a Category left empty by an older run) would then

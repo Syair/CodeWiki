@@ -198,7 +198,7 @@ When the caller supplied a pre-read corpus (COD-47's shared-read pattern), it is
 Otherwise the Routing map is loaded read-only and its `byFile` reverse index maps each target path to page ids, which `routingMapPageById` turns back into slugs. A one-file check therefore costs one map read plus a handful of Page reads, instead of parsing the whole wiki to throw most of it away.
 
 <Note type="info" title="Why read-only">
-The Routing map is a derivable cache (ADR-0013). This read never persists it, so a missing or stale map is simply rebuilt in memory for the duration of the sweep. See <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> for how citation evidence gets into those pages in the first place.
+The Routing map is a derivable cache. This read never persists it, so a missing or stale map is simply rebuilt in memory for the duration of the sweep. See <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> for how citation evidence gets into those pages in the first place.
 </Note>
 
 ## Reading the selected Pages

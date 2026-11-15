@@ -66,7 +66,7 @@ A **`WikiTarget`** is the answer to the one question every CodeWiki request must
 
 ## Why it exists as a type
 
-CodeWiki runs as **one process serving many projects** (ADR-0009): the top-bar switcher changes which repo the GUI is looking at. If each leaf function re-derived "current codebase" on its own, a mid-request switch — or an agent call carrying its own `cwd` — could leave two functions in the same operation disagreeing about which repo they're in.
+CodeWiki runs as **one process serving many projects**: the top-bar switcher changes which repo the GUI is looking at. If each leaf function re-derived "current codebase" on its own, a mid-request switch — or an agent call carrying its own `cwd` — could leave two functions in the same operation disagreeing about which repo they're in.
 
 Collapsing the decision into one resolved-once value removes that class of bug. The app adapter also keeps the registry project read at that boundary on the target, so a leaf reader does not consult the mutable global selection again. The resolution happens at the edge (an HTTP route, a render boundary, an MCP tool handler); everything downstream receives the target — including that snapshot when present — as data.
 
@@ -80,7 +80,7 @@ The pair is produced by two sibling functions co-located in `target.ts`. They di
 **`resolveAppWikiTarget`** — the registry-aware GUI / HTTP path.
 
 - Resolves the registry project once: an `opts.cwd` override is looked up with **`getProjectByPath`**; otherwise it reads **`getCurrentProject`**. `cwd` is `opts.cwd` when supplied, otherwise the resolved project's path, `CODEWIKI_TARGET`, or `process.cwd()`; the resolved project is retained on the returned target.
-- `wikiDir` comes from the registry: a registered project's **`effectiveWikiDir`** (which honours an `outputPath` override, ADR-0023), else the in-repo `.codewiki/`.
+- `wikiDir` comes from the registry: a registered project's **`effectiveWikiDir`** (which honours an `outputPath` override), else the in-repo `.codewiki/`.
 - **No existence check.** The GUI tolerates a not-yet-generated wiki.
 
 <Citation path="src/lib/wiki/store/target.ts" symbol="resolveAppWikiTarget" />
@@ -90,7 +90,7 @@ The pair is produced by two sibling functions co-located in `target.ts`. They di
 
 **`resolveAgentWikiTarget`** — the env-aware Live-endpoint path.
 
-- When `CODEWIKI_WIKI_DIR` is unset, `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()` and `wikiDir` is the in-repo `<cwd>/.codewiki` (ADR-0020/0023).
+- When `CODEWIKI_WIKI_DIR` is unset, `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()` and `wikiDir` is the in-repo `<cwd>/.codewiki`.
 - When `CODEWIKI_WIKI_DIR` is set, it must be non-empty and paired with `CODEWIKI_TARGET`; both must be absolute paths, `cwd` uses `CODEWIKI_TARGET`, `wikiDir` uses the configured directory, and any `callCwd` must match `CODEWIKI_TARGET`.
 - The **multi-project registry is bypassed entirely** — it tracks the human's GUI selection, the wrong thing for an agent working inside some repo.
 - **Validates** the wiki directory and throws **`WikiNotGeneratedError`** if it is missing or not a directory.

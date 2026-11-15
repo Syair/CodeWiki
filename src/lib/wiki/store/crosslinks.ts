@@ -1,5 +1,5 @@
 /**
- * Id-based cross-link resolution (ADR-0013).
+ * Id-based cross-link resolution.
  *
  * Cross-links are authored by the agent as `<CrossLink page="Title" />`, which
  * is human-friendly but fragile: a rename or merge of the target breaks every
@@ -61,7 +61,7 @@ export function bindCrossLinkIds(body: string, map: RoutingMap): string {
 /**
  * Rewrite every cross-link bound to `fromId` to point at `toId` — the inbound
  * link rewrite a consolidation merge performs before deleting the dissolved
- * page (ADR-0015). Returns the new body and how many links moved.
+ * page. Returns the new body and how many links moved.
  */
 export function rewriteCrossLinkId(
   body: string,
@@ -176,7 +176,7 @@ export function unwrapUnresolvedTitleOnlyCrossLinks(
  * Pull the `{ id, page }` props off every `<CrossLink>` tag in a body, in
  * document order — the one link extraction every graph consumer shares
  * (the related rail, page-graph health, discard's inbound check). Feeding
- * `resolveCrossLinkFromIndex` yields id-keyed edges (ADR-0016) with the title fallback
+ * `resolveCrossLinkFromIndex` yields id-keyed edges with the title fallback
  * for not-yet-bound links. Code (fences, inline spans, template literals) is
  * skipped (`scannableBody`) so example markup doesn't count as an edge.
  */

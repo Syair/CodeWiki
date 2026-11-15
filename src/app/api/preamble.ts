@@ -24,7 +24,7 @@ export type ProjectTarget = WikiTarget & { project: Project };
  * current selection and its {@link WikiTarget}, throwing 409 if none.
  * Returns `{ cwd, wikiDir, project }` from a single registry read, with
  * `wikiDir` and `project` guaranteed to describe the *same* project
- * (honouring the ADR-0023 `outputPath` override via {@link effectiveWikiDir}).
+ * (honouring the `outputPath` override via {@link effectiveWikiDir}).
  *
  * No route takes a project off the wire: the target becomes a spawned
  * Agent's working directory *and* a wiki write root, so it is only ever a

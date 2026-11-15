@@ -37,7 +37,7 @@ describe("wiki policy", () => {
   const policyFile = () => join(wikiDir, WIKI_POLICY_FILE);
 
   /**
-   * One rule for reads and stamping writes (ADR-0059): a trunk may exist only
+   * One rule for reads and stamping writes: a trunk may exist only
    * as its Tracking ref, the env override is first and never falls through,
    * and nothing persists.
    */
@@ -216,7 +216,7 @@ describe("wiki policy", () => {
      * A probe git could not answer is never a negative answer: a stamp check
      * that read it as "no Tracking ref" would verify HEAD against the local
      * trunk, and detection that read it as "no such branch" would hand the
-     * trunk to the next candidate and persist that (ADR-0059, I2).
+     * trunk to the next candidate and persist that (I2).
      */
     describe("keeps 'could not tell' apart from 'none'", () => {
       const tip = "a".repeat(40);
@@ -299,7 +299,7 @@ describe("wiki policy", () => {
   });
 
   /**
-   * The only writer of a detected trunk (ADR-0047:31): it runs after an
+   * The only writer of a detected trunk: it runs after an
    * accepted Page write, and adds a key only while it is absent.
    */
   describe("applyPolicyWrites", () => {
@@ -353,7 +353,7 @@ describe("wiki policy", () => {
   });
 
   /**
-   * A Wiki repository's code identity (ADR-0059:27): read and validated here,
+   * A Wiki repository's code identity: read and validated here,
    * merge-written only after an accepted interactive stamp lands, never by an
    * Unattended run or a refused write, and never in the in-repo shape.
    */
@@ -533,8 +533,8 @@ describe("wiki policy", () => {
     });
   });
 
-  describe("freshness thresholds (ADR-0041)", () => {
-    it("supplies the ADR defaults when the wiki declares none", async () => {
+  describe("freshness thresholds", () => {
+    it("supplies the defaults when the wiki declares none", async () => {
       expect(await resolveFreshnessThresholds(wikiDir)).toEqual(
         DEFAULT_FRESHNESS_THRESHOLDS,
       );

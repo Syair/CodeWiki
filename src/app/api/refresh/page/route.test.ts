@@ -40,7 +40,7 @@ beforeEach(() => {
   mocks.refreshPage.mockResolvedValue({ status: "updated", slug: "login-flow" });
 });
 
-describe("POST /api/refresh/page — Missing-evidence confirmation (ADR-0059)", () => {
+describe("POST /api/refresh/page — Missing-evidence confirmation", () => {
   it("forwards none when the body carries none, under human authority", async () => {
     const res = await post({ slug: "login-flow", agentId: "claude" });
 

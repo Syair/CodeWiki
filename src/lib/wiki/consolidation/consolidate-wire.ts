@@ -1,5 +1,5 @@
 /**
- * The /api/consolidate HTTP contract (ADR-0015 / ADR-0030): what each of its
+ * The /api/consolidate HTTP contract: what each of its
  * six operations answers. Types only, built from the same lib types the
  * operations return: the route checks each answer against them
  * (`satisfies`) and `consolidate-client` reads them, so neither side can

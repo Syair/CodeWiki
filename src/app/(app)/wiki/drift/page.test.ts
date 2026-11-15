@@ -1,6 +1,6 @@
 /**
  * The drift dashboard route reads HEAD, Lag and the basis label from the one
- * Evidence placement its sweep opened (ADR-0059), so the rows, the cache key
+ * Evidence placement its sweep opened, so the rows, the cache key
  * they were served under, the Lag figures and the header name one set of
  * refs. A second read of HEAD, or a Lag pass that resolved its own trunk, could
  * each land on a commit the others never saw.

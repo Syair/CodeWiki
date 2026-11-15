@@ -45,7 +45,7 @@ type StartCategorizeRunInput = {
   cwd: string;
   wikiDir: string;
   agent: Agent;
-  /** Who the run acts for (ADR-0059); the route passes its person's. */
+  /** Who the run acts for; the route passes its person's. */
   authority: CallerAuthority;
   git?: GitPort;
 };

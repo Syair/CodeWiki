@@ -46,8 +46,7 @@ import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent } from "@/test/agents";
 
 // Called through. A CrossLink reconciliation judges nothing against its prior,
-// so only the prior it hands Publication shows that it names the Page it read
-// (ADR-0059).
+// so only the prior it hands Publication shows that it names the Page it read.
 vi.mock("@/lib/wiki/publication/publication", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wiki/publication/publication")>();
   return { ...actual, prepare: vi.fn(actual.prepare) };
@@ -361,7 +360,7 @@ describe("runBatch", () => {
     expect(seen.get("topic ordinary")).toBeUndefined();
   });
 
-  it("categorizes an area-bootstrap batch and lands on the new Category (ADR-0032)", async () => {
+  it("categorizes an area-bootstrap batch and lands on the new Category", async () => {
     const wikiDir = await scratchDir("codewiki-batch-cat-");
     try {
       seedBatch([queued("core", "overview"), queued("ui", "overview")]);
@@ -474,7 +473,7 @@ describe("runBatch", () => {
     expect(getState(PROJECT).phase).toBe("summary");
   });
 
-  it("keeps the Summary when Categorization fails but Pages landed (ADR-0032)", async () => {
+  it("keeps the Summary when Categorization fails but Pages landed", async () => {
     const wikiDir = await scratchDir("codewiki-batch-rebalance-fail-");
     try {
       seedBatch([queued("root-page")]);
@@ -492,7 +491,7 @@ describe("runBatch", () => {
       });
 
       // The Page is on disk, so hiding it behind an error screen would be a lie
-      // about the run. ADR-0032: an unfiled Page is un-shelved, not broken.
+      // about the run. An unfiled Page is un-shelved, not broken.
       const state = getState(PROJECT);
       expect(state.phase).toBe("summary");
       expect(state.errorMessage).toBeUndefined();
@@ -735,7 +734,7 @@ describe("runBatch", () => {
     });
 
     // `fail` returns the entry to `approved`, not `ready`: a failure inside an
-    // authorization may retry without being re-approved (ADR-0038).
+    // authorization may retry without being re-approved.
     expect(moves).toEqual(["start", "fail"]);
     expect(updateBacklogStatus).toHaveBeenCalledTimes(2);
     expect(
@@ -785,7 +784,7 @@ describe("runBatch", () => {
     }
   });
 
-  it("reconciles a link against the Page's bytes on disk (ADR-0059)", async () => {
+  it("reconciles a link against the Page's bytes on disk", async () => {
     const wikiDir = await scratchDir("codewiki-cod119-prior-");
     const prepare = vi.mocked(publication.prepare);
     const original = prepare.getMockImplementation()!;
@@ -1080,7 +1079,7 @@ describe("retryOnePage", () => {
     const page = getState(PROJECT).batch.find((p) => p.id === "x");
     expect(page?.status).toBe("done");
     expect(page?.error).toBeUndefined();
-    // Phase stays summary — retry doesn't leave the plan surface (ADR-0011).
+    // Phase stays summary — retry doesn't leave the plan surface.
     expect(getState(PROJECT).phase).toBe("summary");
   });
 });

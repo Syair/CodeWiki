@@ -10,7 +10,7 @@
  * them: it lives in the wiki layer rather than in a route handler so the HTTP
  * surface and the **Live endpoint** can reach the same behavior, and so the
  * rewritten Page goes through **Publication** like every other write — a
- * repaired link that no longer compiles is not a repair (ADR-0047).
+ * repaired link that no longer compiles is not a repair.
  */
 
 import type { GitPort } from "@/lib/git";
@@ -83,7 +83,7 @@ export async function repairCrossLink(
   input: CrossLinkRepairInput,
   target: { cwd: string; wikiDir: string; git?: GitPort },
   opts: {
-    /** Who the rewrite acts for (ADR-0059), passed to Publication as is. */
+    /** Who the rewrite acts for, passed to Publication as is. */
     authority: CallerAuthority;
   },
 ): Promise<CrossLinkRepairResult> {
@@ -93,7 +93,7 @@ export async function repairCrossLink(
 
   // The read and the write are one critical section: the rewrite is prepared
   // against the bytes read here, and publish() refuses to write once the Page
-  // on disk has moved away from them (ADR-0059). Read under the same lock, a
+  // on disk has moved away from them. Read under the same lock, a
   // concurrent writer can only land before the read, never between the two.
   return withWikiWrite(target.wikiDir, () => repairLocked(input, target, opts));
 }
@@ -120,7 +120,7 @@ async function repairLocked(
     if (repointed.repointed === 0) {
       return { status: "no-such-link", from: input.from };
     }
-    // Bind so the re-pointed link carries the new target's id (ADR-0013).
+    // Bind so the re-pointed link carries the new target's id.
     source = bindCrossLinkIds(repointed.body, map);
     count = repointed.repointed;
   } else {

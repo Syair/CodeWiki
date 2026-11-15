@@ -50,7 +50,7 @@ async function gitDiffNames(cwd: string, sha: string): Promise<string[]> {
 
 /**
  * For a case on a real fixture repository: each check opens a real Evidence
- * placement (ADR-0059), about a dozen git spawns, and asks git for its changed
+ * placement, about a dozen git spawns, and asks git for its changed
  * and untracked files, which a loaded Windows runner can stretch past vitest's
  * default 5s; the fixture's init and commit, past the default 10s hook timeout.
  */
@@ -83,8 +83,8 @@ async function capturedHashes(
 /**
  * `git diff --name-only <sha>` never lists a path git doesn't track, so the
  * git shortcut called every untracked and every ignored file "unchanged since
- * generation" forever — the ADR-0028 window, where an agent documents code it
- * has written but not committed. These pin both halves of the fix: the hash
+ * generation" forever — the uncommitted-code window, where an agent documents
+ * code it has written but not committed. These pin both halves of the fix: the hash
  * outranks git, and the changed set knows about untracked files.
  */
 describe("checkPageDrift — files git cannot see", GIT_REPO, () => {
@@ -227,7 +227,7 @@ describe("checkPageDrift — files git cannot see", GIT_REPO, () => {
 
 });
 
-describe("driftBaselineSha (ADR-0039)", () => {
+describe("driftBaselineSha", () => {
   it("prefers a committed-clean verified sha", () => {
     expect(
       driftBaselineSha({
@@ -252,7 +252,7 @@ describe("driftBaselineSha (ADR-0039)", () => {
   });
 });
 
-describe("evidence values and the placed git baseline (ADR-0059)", () => {
+describe("evidence values and the placed git baseline", () => {
   const full = (seed: string) => seed.padEnd(40, "0");
   const onLine = (value: string): Placement => ({ class: "line", full: full(value), line: "local" });
   const ALL_READS = { trees: true, blobs: true };

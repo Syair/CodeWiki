@@ -207,7 +207,7 @@ Neither the layout nor the header receives the active project as a live prop fro
 
 `landing = overviews.find(p => !p.parent) ?? overviews[0] ?? pages[0]`
 
-- **Current project with a generated wiki** → a root (`!parent`) overview exists → redirect to `pageUrl(that overview)`. Since ADR-0032, this preferring-a-root filter keeps the reader off some nested Area mid-forest.
+- **Current project with a generated wiki** → a root (`!parent`) overview exists → redirect to `pageUrl(that overview)`. Since the Category tier, this preferring-a-root filter keeps the reader off some nested Area mid-forest.
 - **Current project, no root overview but other pages** → redirect to the first overview, else the first page of any kind.
 - **No pages at all** (fresh or not-yet-generated project) → `landing` is `undefined` → redirect to `/wiki/plan`, the natural entry for an empty wiki.
 </WorkedExample>

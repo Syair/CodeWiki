@@ -60,7 +60,7 @@ const OUTCOME_OF_ERROR = new Map<string, AgentToolOutcome>([
   [TOOL_ERRORS.budget, "budget-exhausted"],
 ]);
 
-/** The native runtime's baseline tools (ADR-0042/0066), whichever provider drives them. */
+/** The native runtime's baseline tools, whichever provider drives them. */
 const BASELINE_REPOSITORY_TOOLS = [
   {
     type: "function",
@@ -217,11 +217,11 @@ function canonicalInScope(path: string, root: CanonicalScopeRoot): boolean {
 }
 
 /**
- * @param scope Optional `scoped`-policy allowlist (COD-105 / ADR-0043) of
+ * @param scope Optional `scoped`-policy allowlist (COD-105) of
  * project-relative files or directories. When present, the file universe is
  * the tracked files inside it; entries that fail normalization are dropped,
  * so a malformed allowlist shrinks the universe (fails closed) rather than
- * widening it. Omitted ⇒ the full tracked universe (ADR-0042 behavior).
+ * widening it. Omitted ⇒ the full tracked universe.
  */
 export function createRepositoryToolExecutor(
   cwd: string,
@@ -488,7 +488,7 @@ export function observeRepositoryToolCall(name: string, content: string): AgentT
  */
 export type RepositoryToolSet = {
   readonly definitions: readonly AgentToolDefinition[];
-  /** The executor, under a `scoped` allowlist (ADR-0043) when one is given. */
+  /** The executor, under a `scoped` allowlist when one is given. */
   createExecutor(cwd: string, scope?: readonly string[]): RepositoryToolExecutor;
   observe(name: string, content: string): AgentToolObservation;
 };

@@ -1,5 +1,5 @@
 /**
- * Entry point for the `codewiki-mcp` stdio server (ADR-0020).
+ * Entry point for the `codewiki-mcp` stdio server.
  *
  * Spawned as a child process by an external agent (`command: "codewiki-mcp"`),
  * it talks JSON-RPC over stdin/stdout — so logging must go to stderr, never

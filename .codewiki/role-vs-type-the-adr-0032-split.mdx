@@ -1,5 +1,5 @@
 ---
-title: Role vs. type — the ADR-0032 split
+title: Role vs. type — the Category-tier split
 type: flow
 generated_at_sha: 8c2f17f
 generated_at: 2026-08-22T07:43:17.939Z
@@ -62,15 +62,15 @@ parent: 01KY3X0G6T932G2RKGZ71SZCEM
 
 ## The overload `role` fixes
 
-Before ADR-0032, `type: "overview"` on a page meant two unrelated things at once: *"read this at a glance"* (a reading lens, alongside `flow`, `module`, `glossary`) and *"this page is a Louvain Area's root"* (a structural fact that navigation and Coverage both depended on). Every site that needed to know "is this an Area?" tested `type === "overview"` as a proxy, because there was no field that said so directly.
+Before the Category tier, `type: "overview"` on a page meant two unrelated things at once: *"read this at a glance"* (a reading lens, alongside `flow`, `module`, `glossary`) and *"this page is a Louvain Area's root"* (a structural fact that navigation and Coverage both depended on). Every site that needed to know "is this an Area?" tested `type === "overview"` as a proxy, because there was no field that said so directly.
 
 ## Why the proxy failed
 
-The proxy broke once a second kind of root-like page showed up. ADR-0032 introduces the **Category** tier — a bounded, agent-drawn grouping page that sits *above* Areas so a wiki with ~25 flat Area roots gets a legible "start here" shelf instead of a wall of siblings. A Category is also `type: "overview"` (it is still a glance-first page), so the old proxy could no longer tell an Area from a Category — both matched `type === "overview"`, but only one of them carries a mechanically-stamped file set that Coverage may count.
+The proxy broke once a second kind of root-like page showed up. The **Category** tier arrived — a bounded, agent-drawn grouping page that sits *above* Areas so a wiki with ~25 flat Area roots gets a legible "start here" shelf instead of a wall of siblings. A Category is also `type: "overview"` (it is still a glance-first page), so the old proxy could no longer tell an Area from a Category — both matched `type === "overview"`, but only one of them carries a mechanically-stamped file set that Coverage may count.
 
 ## Role as the replacement
 
-The fix separates the two jobs into orthogonal axes. `type` keeps its four values and keeps meaning only "reading lens," per ADR-0013's rule that `type` never drives navigation. A new `role` field — `category | area | content`, absent defaults to `content` — carries structure instead. <Citation path="src/lib/wiki/page/schema.ts" symbol="roleOf" /> is the single chokepoint every call site now reads through: it returns the stamped `role` when present, or infers `area` from a legacy `type: "overview"` page that predates the migration, or `content` otherwise.
+The fix separates the two jobs into orthogonal axes. `type` keeps its four values and keeps meaning only "reading lens," per the rule that `type` never drives navigation. A new `role` field — `category | area | content`, absent defaults to `content` — carries structure instead. <Citation path="src/lib/wiki/page/schema.ts" symbol="roleOf" /> is the single chokepoint every call site now reads through: it returns the stamped `role` when present, or infers `area` from a legacy `type: "overview"` page that predates the migration, or `content` otherwise.
 
 That inference is what let the migration ship as a fallout rather than a rewrite — every already-written Area overview keeps behaving exactly as it did, until the next write stamps `role` explicitly.
 
@@ -86,7 +86,7 @@ That inference is what let the migration ship as a fallout rather than a rewrite
 
 `type` and `role` are independent, so the same `type: overview` value now covers two structurally different pages — plus every other page, which carries no special role at all.
 
-<DataShape name="Role × type pairing" description="Concrete frontmatter for the three page shapes ADR-0032 distinguishes.">
+<DataShape name="Role × type pairing" description="Concrete frontmatter for the three page shapes the split distinguishes.">
 | Page kind | `type` | `role` | What it means |
 | --- | --- | --- | --- |
 | Area page | `overview` | `area` | A Louvain-born subsystem root; carries a mechanically-stamped file set that Coverage counts as Mapped |
@@ -100,7 +100,7 @@ A Category and an Area share the same reading lens on purpose — both are meant
 
 ## The four call sites that moved from `type` to `role`
 
-ADR-0032 calls out four sites that read `type === "overview"` to mean "this is an Area" — each one is semantically about area-ness, so swapping in `roleOf(page) === "area"` removes a proxy rather than adding indirection.
+The design calls out four sites that read `type === "overview"` to mean "this is an Area" — each one is semantically about area-ness, so swapping in `roleOf(page) === "area"` removes a proxy rather than adding indirection.
 
 <StepList>
 <Step number={1} title="Coverage's Mapped predicate">
@@ -117,7 +117,7 @@ Before an Area can be deepened, <Citation path="src/lib/wiki/planning/planning-o
 </Step>
 <Step number={3} title="Refresh-Areas overview matching">
 
-The Category tier is *seeded* once at bootstrap and *rebalanced* whenever the Area set changes — riding the same Refresh Areas event that re-clusters Areas (ADR-0030). Bootstrap uses <Citation path="src/lib/wiki/categories/category-service.ts" symbol="categorizeTopLevelPages" />, while the production maintenance path uses <Citation path="src/lib/wiki/categories/category-service.ts" symbol="rebalanceCategories" />. Both perform role-aware root selection: Category pages are excluded, while unfiled roots and existing direct Category children are grouped. The `roleOf(...)` result — not `type` — keeps re-clustering correct even when an overview's reading lens remains `type: overview`.
+The Category tier is *seeded* once at bootstrap and *rebalanced* whenever the Area set changes — riding the same Refresh Areas event that re-clusters Areas. Bootstrap uses <Citation path="src/lib/wiki/categories/category-service.ts" symbol="categorizeTopLevelPages" />, while the production maintenance path uses <Citation path="src/lib/wiki/categories/category-service.ts" symbol="rebalanceCategories" />. Both perform role-aware root selection: Category pages are excluded, while unfiled roots and existing direct Category children are grouped. The `roleOf(...)` result — not `type` — keeps re-clustering correct even when an overview's reading lens remains `type: overview`.
 
 </Step>
 </StepList>
@@ -149,7 +149,7 @@ Two pages both carry `type: overview`:
 - Page A: `role: area`, `references: [12 file paths]`. The reader shell shows the plain `overview` badge, a freshness/reference-count row, and an `AreaDetailPanel` below the title.
 - Page B: `role: category`, `references: []`. The reader shell shows the violet **Category** badge, skips the freshness/reference row entirely, and renders a `CategoryIndex` of the Areas filed under it instead.
 
-Before ADR-0032, both pages would have satisfied `type === "overview"` identically — the reader shell, Coverage, and Area Planning had no way to tell them apart without a second signal.
+Before the split, both pages would have satisfied `type === "overview"` identically — the reader shell, Coverage, and Area Planning had no way to tell them apart without a second signal.
 </WorkedExample>
 
 <Note type="warning" title="type still labels the badge for non-Category pages">

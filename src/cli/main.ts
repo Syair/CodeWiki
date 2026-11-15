@@ -1,5 +1,5 @@
 /**
- * Entry point of the headless CLI bundle (P6, ADR-0059:102), the commands
+ * Entry point of the headless CLI bundle (P6), the commands
  * `codewiki <command>` runs without the web app. esbuild bundles this file
  * (lib/wiki inlined, the Next runtime excluded) to `dist/cli/cli.mjs`, which
  * bin/codewiki.mjs imports when its first argument is a reserved command

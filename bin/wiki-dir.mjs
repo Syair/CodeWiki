@@ -10,5 +10,5 @@
 /** Default wiki directory name, relative to the codebase being documented. */
 export const WIKI_DIR = ".codewiki";
 
-/** The committed Routing map (ADR-0013), the derived index of the whole wiki. */
+/** The committed Routing map, the derived index of the whole wiki. */
 export const ROUTING_MAP_FILE = "index.json";

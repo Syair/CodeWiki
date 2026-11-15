@@ -80,7 +80,7 @@ function countingPlacement(inner: EvidencePlacement): EvidencePlacement & { plac
   return counted;
 }
 
-// Every sweep here opens an Evidence placement on a real repository (ADR-0059),
+// Every sweep here opens an Evidence placement on a real repository,
 // about a dozen git spawns, and the placement cases sweep three or four times
 // over: 1.5-3s alone, which a loaded Windows runner can stretch past vitest's
 // default 5s on spawn latency alone.
@@ -393,7 +393,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
 
   // `git diff` can't see untracked files, so the untracked listing is what
   // keeps a hash-less reference into an uncommitted file from reading "fresh"
-  // (the ADR-0028 window). When that listing fails the sweep answers with a
+  // (the uncommitted-code window). When that listing fails the sweep answers with a
   // blind spot rather than an error, so it must not be stored.
   it("serves but never caches a sweep whose untracked listing failed", async () => {
     await writePage("page-a", "login.ts"); // hash-less ref ⇒ needs the listing
@@ -442,7 +442,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
     expect(asked).toEqual([sha, sha]);
   });
 
-  describe("keyed on the request's Evidence placement (ADR-0059)", () => {
+  describe("keyed on the request's Evidence placement", () => {
     it("re-sweeps when a fetch moves the Tracking ref past HEAD, and reads Checkout behind", async () => {
       // c2 exists only on a branch, then arrives on origin/main by a fetch;
       // HEAD and every source byte stay where they were.
@@ -538,7 +538,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
       expect([first.places, second.places]).toEqual([1, 1]);
     });
 
-    describe("a wiki repository's code.root (ADR-0059:27)", () => {
+    describe("a wiki repository's code.root", () => {
       const shape = { kind: "wiki-repository", why: "outside-work-tree" } as const;
       const root = "a".repeat(40);
       const codeRootOf = (codeRoot: CloneFacts["codeRoot"]) =>

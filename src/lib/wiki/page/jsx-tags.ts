@@ -1,5 +1,5 @@
 /**
- * Reading the MDX vocabulary's tags (ADR-0004) out of a Page body as text:
+ * Reading the MDX vocabulary's tags out of a Page body as text:
  * where each `<Citation>` or `<CrossLink>` opening tag sits, and what one of
  * its attributes says. One reader, so derivation, canonicalisation and the
  * CrossLink rewrites accept the same spellings — when each kept its own, a

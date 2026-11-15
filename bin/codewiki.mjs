@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `npx codewiki [path]` — the distribution shim (ADR-0008).
+ * `npx codewiki [path]` — the distribution shim.
  *
  * Its first argument may instead name a headless command (`codewiki status`,
  * `codewiki index rebuild`, …), which runs the CLI bundle at dist/cli/cli.mjs
@@ -53,7 +53,7 @@ if (belowFloor) fail(belowFloor);
 
 // ---- headless commands -----------------------------------------------
 
-// `codewiki <command>` runs the headless CLI (P6, ADR-0059:102); anything
+// `codewiki <command>` runs the headless CLI (P6); anything
 // else, and `codewiki serve …`, is the web launcher below. The reserved
 // names are checked before any launcher flag is parsed, so `codewiki status
 // --json` never reads as an unknown launcher flag.
@@ -109,7 +109,7 @@ if (!existsSync(target) || !statSync(target).isDirectory()) {
   fail(`target is not a directory: ${target}`);
 }
 if (!insideGitWorkTree(target)) {
-  // Git is a v1 hard requirement (ADR-0002) — drift detection and
+  // Git is a v1 hard requirement — drift detection and
   // generated_at_sha stamps need it. Warn loudly but let the reader run.
   console.warn(
     `codewiki: warning — ${target} is not a git repository; freshness tracking will be degraded.`,
@@ -188,7 +188,7 @@ async function waitForReady() {
  * An explicitly-passed path must win even when the registry already has a
  * current project (the env var only seeds an *empty* registry). Register
  * and select it through the running server so registry logic stays in one
- * place (ADR-0009).
+ * place.
  */
 async function selectTarget() {
   if (!explicitTarget) return;
@@ -220,8 +220,8 @@ function openBrowser() {
 }
 
 // Advertise the live server so an Agent skill can find the running instance
-// and its local token (README, "~/.codewiki/server.json"). ADR-0014 added the
-// record for the expand endpoint, since retired; nothing in this repository
+// and its local token (README, "~/.codewiki/server.json"). The record was
+// added for the expand endpoint, since retired; nothing in this repository
 // reads it now, but it is a documented record of the published CLI, so it
 // stays until that contract is withdrawn. One global file: the server
 // resolves the project per request.

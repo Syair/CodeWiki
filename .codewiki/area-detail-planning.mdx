@@ -166,7 +166,7 @@ An Area overview exposes `AreaDetailPanel` as its round-two deepening affordance
 
 `ReaderShell` inserts the panel after the page metadata and before the rendered body. <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> Its branch renders the affordance only when `roleOf(frontmatter)` returns `area`; Category pages take their index path, while content Pages render neither structural affordance. <Citation path="src/lib/wiki/page/schema.ts" symbol="roleOf" />
 
-Because `roleOf` gives an explicit role precedence and infers `area` only for a legacy unstamped `overview`, placement is role-driven rather than based on a particular reading type. A detail `Page` can be a flow, module, or glossary and still remains content. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> for the structural distinction.
+Because `roleOf` gives an explicit role precedence and infers `area` only for a legacy unstamped `overview`, placement is role-driven rather than based on a particular reading type. A detail `Page` can be a flow, module, or glossary and still remains content. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the Category-tier split" /> for the structural distinction.
 
 ## Scoped planning URL
 

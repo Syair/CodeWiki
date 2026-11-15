@@ -67,12 +67,6 @@ references:
       - 346
       - 382
     body_hash: d52f4640e2150af7
-  - kind: lines
-    path: docs/adr/0036-scout-ahead-under-shared-agent-capacity.md
-    lines:
-      - 13
-      - 22
-    body_hash: 451cbdd3ae536e3b
 capabilities:
   - path: src/lib/wiki/planning/scout-pipeline.ts
     symbol: foldScoutResults
@@ -221,7 +215,7 @@ The reviewer still sees the batch; only reuse across runs is lost.
 
 ## The speculative-Handoff policy
 
-ADR-0036 makes scout output *provisional evidence* and discards results that
+The planning design makes scout output *provisional evidence* and discards results that
 are "missing, changed, overlapping, or failed". The module states the policy
 that follows: **both lanes fold, and speculative Handoffs are folded from the
 revalidated set only** — the same set whose proposals reach the backlog.

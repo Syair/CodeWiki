@@ -74,11 +74,11 @@ type Props = {
   /** Pages whose files no longer parse as wiki MDX (format health). */
   malformed: MalformedPage[];
   /**
-   * HEAD as the request's one Evidence placement read it (ADR-0059),
+   * HEAD as the request's one Evidence placement read it,
    * abbreviated to the basis label's length.
    */
   headSha: string | null;
-  /** The wiki-wide summary, derived from these same rows (ADR-0041). */
+  /** The wiki-wide summary, derived from these same rows. */
   summary: WikiFreshnessSummary;
   /** The Trunk basis every Lag was counted on; null without trunk history. */
   trunk: TrunkBasisReading | null;
@@ -89,7 +89,7 @@ type Props = {
    */
   basisFailure?: string | null;
   /**
-   * The clone's one `code.root` configuration error (ADR-0059:27), for the
+   * The clone's one `code.root` configuration error, for the
    * header when there is no Trunk basis to carry it: a clone of another
    * repository whose own trunk has another name has none. Null otherwise.
    */
@@ -102,12 +102,12 @@ type Props = {
  * this view answers "where has the wiki drifted?" and lets the user refresh
  * stale pages in one pass. Bulk refresh adjudicates a few groups at once,
  * held below the shared Agent capacity whenever it has room, so other lanes
- * keep a slot (ADR-0036), and each group publishes as it lands — so several
+ * keep a slot, and each group publishes as it lands — so several
  * rows can be "running" together, and rows finish out of order.
  * Broken pages are deliberately excluded from bulk refresh (per CONTEXT.md the
  * agent would have nothing to anchor on); they link to the page's
- * [Investigate] surface instead. So are Pages under a Checkout remedy
- * (ADR-0059): this checkout is older than their evidence, and a refresh from
+ * [Investigate] surface instead. So are Pages under a Checkout remedy:
+ * this checkout is older than their evidence, and a refresh from
  * it would capture evidence from the older tree.
  */
 export function DriftDashboard({
@@ -153,7 +153,7 @@ export function DriftDashboard({
     (a, b) =>
       // Loudest drift first — the canonical severity order, descending.
       REF_STATUS_SEVERITY[b.state] - REF_STATUS_SEVERITY[a.state] ||
-      // Then Lag *within* the band (ADR-0041). Raw Lag rewards a Page with a
+      // Then Lag *within* the band. Raw Lag rewards a Page with a
       // broad citation surface, which is signal rather than distortion —
       // citation surface is a proxy for consequence — but severity leads, so a
       // thin Module page can never outrank a Broken Flow. An Unmeasurable Lag
@@ -165,7 +165,7 @@ export function DriftDashboard({
     (acc, p) => ((acc[p.state] += 1), acc),
     { fresh: 0, stale: 0, broken: 0, unknown: 0 } as Record<RefStatus, number>,
   );
-  // The set `codewiki sweep` selects (ADR-0041, amended 2026-11-06); a row's
+  // The set `codewiki sweep` selects (amended 2026-11-06); a row's
   // own Refresh button follows the wider `mayRefresh`.
   const stalePages = pages.filter((page) => bulkRefreshable(page.verdict));
 
@@ -529,10 +529,10 @@ function RefreshRunProgress({
 
 /**
  * Which commits the numbers below were measured at. Drift reads the working
- * tree at HEAD; Lag counts the Trunk basis's history up to its tip (ADR-0059).
+ * tree at HEAD; Lag counts the Trunk basis's history up to its tip.
  * On a feature branch those are different commits, and naming only HEAD would
  * claim Lag was measured somewhere it was not, so both are named when they
- * differ. In a clone of another repository (`code.root`, ADR-0059:27) the
+ * differ. In a clone of another repository (`code.root`) the
  * one configuration error takes the basis label's place, with or without a
  * basis to name.
  */
@@ -552,7 +552,7 @@ function measuredAt(
   return ` · drift at HEAD ${headSha} · Lag at ${trunk.label}`;
 }
 
-/** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */
+/** Lag as a sort key; an unmeasurable one is -1, never 0. */
 function lagRank(row: DriftDashboardRow): number {
   return row.verdict.lag.kind === "known" ? row.verdict.lag.commits : -1;
 }
@@ -575,7 +575,7 @@ function PageRow({
   const [expanded, setExpanded] = useState(false);
   const drifted = page.refs.filter((r) => r.status !== "fresh");
   // A Checkout-behind Reference was never compared, so it is no changed
-  // reference: it is listed apart, as the banner lists it (ADR-0059).
+  // reference: it is listed apart, as the banner lists it.
   const compared = drifted.filter((r) => !r.notCompared);
   const behind = drifted.filter((r) => r.notCompared);
   const remedy = page.verdict.remedy;
@@ -606,7 +606,7 @@ function PageRow({
         </div>
 
         {/* Lag, always with its span: a bare commit count is uninterpretable
-            across repositories of different velocity (ADR-0041). The verdict's
+            across repositories of different velocity. The verdict's
             reason is the tooltip, so this surface invents no wording. */}
         <span
           className="shrink-0 text-[11px] text-muted-foreground"

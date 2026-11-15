@@ -95,7 +95,7 @@ parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
 Every path that grows the wiki bottom-up — on demand, one concept at a time, anchored under a parent page — funnels through the same **retrieve-or-generate** critical section instead of each caller reimplementing dedup and locking. That shared section is `expandConcept` in <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />, plus a small family of primitives it composes (`findDuplicate`, `withExpandLock`, `chargeGenerationBudget`) that other write paths reuse individually.
 
 <Note type="warning" title="One full caller of expandConcept today">
-Before ADR-0027, the MCP live endpoint also exposed this generation path. An Agent talking to the live endpoint now writes directly via `save_page` (<CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />), which shares the **lock** and **dedup rule** with `expandConcept` but never spawns a nested Agent or charges the generation budget. The remaining full caller is the packaged fallback endpoint, `POST /api/expand`.
+Before direct authoring, the MCP live endpoint also exposed this generation path. An Agent talking to the live endpoint now writes directly via `save_page` (<CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />), which shares the **lock** and **dedup rule** with `expandConcept` but never spawns a nested Agent or charges the generation budget. The remaining full caller is the packaged fallback endpoint, `POST /api/expand`.
 </Note>
 
 ## What "expanding" means

@@ -2,7 +2,7 @@
  * The Page graph (CONTEXT.md): every consumer of page→page link structure.
  *
  * One scan (`scanCrossLinks`) resolves every authored `<CrossLink>` through
- * `crosslinks.ts` — id-first with a title fallback (ADR-0013) — and everything
+ * `crosslinks.ts` — id-first with a title fallback — and everything
  * else is a projection of it:
  *
  *   - the reader's related-pages rail (`crossLinkEdges`)
@@ -13,10 +13,11 @@
  * Nodes come from the committed routing map (`index.json`); a page that has
  * never been stamped with an id (out-of-band authorship) isn't in the map and
  * so isn't a node — its outbound links still get dangling-checked, and the
- * next `ensurePageIds` run heals its absence, per ADR-0013's cache contract.
+ * next `ensurePageIds` run heals its absence, per the Routing map's cache
+ * contract.
  *
  * Computed at view time from the pages on disk — the offline-artifact rationale
- * for materialising into the routing map (ADR-0013) doesn't apply to a
+ * for materialising into the routing map doesn't apply to a
  * server-rendered human view.
  */
 
@@ -138,7 +139,7 @@ function computeCrossLinkScan(
 }
 
 /**
- * The one `<CrossLink>` scan (ADR-0013): resolve every tag in every page body
+ * The one `<CrossLink>` scan: resolve every tag in every page body
  * id-first with a title fallback, splitting the results into edges between
  * real map pages and unresolved (dangling) links. Every Page-graph consumer —
  * the related rail's `linked` signal (COD-18) and the drift dashboard's graph

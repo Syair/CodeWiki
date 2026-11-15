@@ -1,7 +1,7 @@
 /**
  * What in a Page body is code and what is prose: the one answer every body
  * reader shares — the component gate, Reference derivation and Citation
- * canonicalisation (ADR-0027), CrossLink extraction and rewrites, the heading
+ * canonicalisation, CrossLink extraction and rewrites, the heading
  * rail, and the completeness, structure and purpose rules. A `<Citation>`
  * inside example code is an illustration, not a Reference, so each of them
  * must agree on which tags are examples; when they each kept a masker, a tag
@@ -232,8 +232,8 @@ export function inlineCode(text: string): string[] {
 
 /**
  * The prose-only view of a Page source used for JSX-tag scanning: the body
- * after its frontmatter, with code blanked (ADR-0027 — a `<Citation>` inside
- * example code is an illustration, not a Reference).
+ * after its frontmatter, with code blanked (a `<Citation>` inside example code
+ * is an illustration, not a Reference).
  */
 export function scannableBody(source: string): string {
   return proseView(bodyAfterFrontmatter(source));

@@ -46,8 +46,8 @@ type RepairStatus =
  * accepted repair whose content drifted will resurface as Stale, where the
  * Regenerate flow takes over.
  *
- * In a Wiki repository accepting a repair also stamps a Location commit
- * (ADR-0059:94), so it can be refused for the checkout's sake. Each refusal
+ * In a Wiki repository accepting a repair also stamps a Location commit,
+ * so it can be refused for the checkout's sake. Each refusal
  * shows its own message under the Reference it concerns; an `evidence-missing`
  * one becomes a confirm step, which re-sends the same proposal with the
  * confirmation.
@@ -158,7 +158,7 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                 <Check className="mt-0.5 size-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 {current.locatedAt ? (
                   // A Wiki repository records where the repaired Reference
-                  // was found (ADR-0059:94); CodeWiki stamped it, not this
+                  // was found; CodeWiki stamped it, not this
                   // panel, which only names it.
                   <span>
                     Anchor updated and stamped with Location commit{" "}

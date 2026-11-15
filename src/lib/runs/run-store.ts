@@ -34,7 +34,7 @@
  * What a consumer supplies: the operation-specific detail carried on the
  * snapshot, and the work itself.
  *
- * State is ephemeral by design, matching ADR-0011's decision for Planning
+ * State is ephemeral by design, matching the decision for Planning
  * drafts: a server restart drops everything not already written to
  * `.codewiki/`.
  */

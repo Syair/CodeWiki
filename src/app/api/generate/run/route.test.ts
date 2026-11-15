@@ -6,7 +6,7 @@ import type { RegenerateOptions } from "@/lib/wiki/generation/regenerate-page";
 /**
  * `POST /api/generate/run` is the one way the app starts a generation
  * (COD-195), so these pin what its body may ask for: the target it resolves,
- * the parent and Missing-evidence confirmation it forwards (ADR-0059), and the
+ * the parent and Missing-evidence confirmation it forwards, and the
  * requests it refuses before any Agent runs.
  */
 
@@ -152,7 +152,7 @@ describe("POST /api/generate/run — target", () => {
   });
 });
 
-describe("POST /api/generate/run — Missing-evidence confirmation (ADR-0059)", () => {
+describe("POST /api/generate/run — Missing-evidence confirmation", () => {
   const confirmation = { shas: ["F00DFEED0000"], readAt: 1_790_000_000_000 };
 
   it("forwards a regeneration's confirmation, normalised, under human authority", async () => {

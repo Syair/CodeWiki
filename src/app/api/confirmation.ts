@@ -1,5 +1,5 @@
 /**
- * The request-boundary parse of a **Missing-evidence confirmation** (ADR-0059),
+ * The request-boundary parse of a **Missing-evidence confirmation**,
  * shared by every route that accepts one (single refresh, Revalidation,
  * regeneration through both generate routes, and a repair's apply). Its rules
  * are `MissingEvidenceConfirmationSchema`'s, the same `codewiki revalidate`

@@ -151,7 +151,7 @@ describe("Planning lifecycle ops", () => {
       expect(getState(cwd).batch.map((p) => p.id)).toEqual(["a"]);
       expect(getState(cwd).batch[0].status).toBe("queued");
       expect(calls.runBatch).toHaveLength(1);
-      // The batch acts for whoever the transport said approved it (ADR-0059).
+      // The batch acts for whoever the transport said approved it.
       expect(calls.runBatch[0].authority).toBe("direct");
       // Records the resolved agent + model so the generation view can name it.
       expect(getState(cwd).runAgent).toEqual({
@@ -327,7 +327,7 @@ describe("Planning lifecycle ops", () => {
     });
 
     it("leaves the live batch controller alone when retrying mid-batch", async () => {
-      // The one-click path: a row failed under ADR-0011 partial-failure-continue
+      // The one-click path: a row failed under partial-failure-continue
       // while the rest of the batch is still generating. runBatch closed over
       // this controller and threads its signal into every in-flight generatePage,
       // so replacing it here would SIGTERM every running page and drop the queue.
@@ -360,7 +360,7 @@ describe("Planning lifecycle ops", () => {
     });
 
     it("does not supersede or abort the scout-ahead lane when re-tokening", async () => {
-      // ADR-0036: the speculative lane is launched at approval and outlives the
+      // The speculative lane is launched at approval and outlives the
       // foreground batch by design. A retry from `summary` used to renew the
       // project's token — aborting the outgoing one and bumping the run
       // identity — which SIGTERMs whatever still holds it and un-owns the

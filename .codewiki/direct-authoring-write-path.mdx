@@ -7,9 +7,6 @@ generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
 references:
-  - kind: file
-    path: docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md
-    body_hash: defa2a0ec041851e
   - kind: symbol
     path: src/lib/wiki/generation/save-page.ts
     symbol: savePage
@@ -136,7 +133,7 @@ provenance: outline
 parent: 01KWBCV8R9T8SS16NFYF07AHYN
 ---
 
-An external agent — one already sitting in the repo with full context, including *why* it just wrote the code — calls `save_page` with `{title, type, parentId?, body, capabilities[]}` and an optional `id`. CodeWiki validates, stamps, and integrates the page; it never spawns a second agent to write it. This is the write operation introduced by <Citation path="docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md" />, which replaced the old spawn-an-agent `expand` tool on the live endpoint. The whole path lives in <Citation path="src/lib/wiki/generation/save-page.ts" symbol="savePage" />, reached from the MCP layer through <Citation path="src/lib/wiki/operations/operations.ts" symbol="savePageOp" />.
+An external agent — one already sitting in the repo with full context, including *why* it just wrote the code — calls `save_page` with `{title, type, parentId?, body, capabilities[]}` and an optional `id`. CodeWiki validates, stamps, and integrates the page; it never spawns a second agent to write it. This is the direct-authoring write operation, which replaced the old spawn-an-agent `expand` tool on the live endpoint. The whole path lives in <Citation path="src/lib/wiki/generation/save-page.ts" symbol="savePage" />, reached from the MCP layer through <Citation path="src/lib/wiki/operations/operations.ts" symbol="savePageOp" />.
 
 The design has one governing rule: **CodeWiki never accepts as input what it must stamp as truth.** The input schema *is* the ownership boundary. What follows is how that rule shapes every stage.
 
@@ -191,7 +188,7 @@ The reason is a whole bug class. If the agent supplied both a body and a referen
 This is what makes a direct-authored page **born Fresh by construction**. The author is right there and can fix a typo'd symbol instantly — whereas a page born **Broken** would show an `[investigate]` banner on a page nobody has read yet. Before anything is written, the assembled MDX must also pass the renderability gate; an MDX/frontmatter compile failure or Mermaid grammar error returns `status: "invalid"`.
 
 <Note type="tip" title="Rejection is a branch, not an error">
-Per the ADR-0020 result convention, an invalid save returns a branchable `status: "invalid"` (see <Citation path="src/lib/wiki/generation/save-page.ts" symbol="SavePageOutcome" />), not a thrown error — the caller is *expected* to fix and resubmit. Only genuine environment failures (an unknown update `id`, unparseable target frontmatter, a missing git HEAD, or a HEAD off the Trunk) throw <Citation path="src/lib/wiki/generation/save-page.ts" symbol="SavePageError" />, because there is nothing in the page content to fix.
+Per the live endpoint's result convention, an invalid save returns a branchable `status: "invalid"` (see <Citation path="src/lib/wiki/generation/save-page.ts" symbol="SavePageOutcome" />), not a thrown error — the caller is *expected* to fix and resubmit. Only genuine environment failures (an unknown update `id`, unparseable target frontmatter, a missing git HEAD, or a HEAD off the Trunk) throw <Citation path="src/lib/wiki/generation/save-page.ts" symbol="SavePageError" />, because there is nothing in the page content to fix.
 </Note>
 
 ### 4. Stamping the trusted fields

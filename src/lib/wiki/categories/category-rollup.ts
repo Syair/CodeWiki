@@ -1,5 +1,5 @@
 /**
- * The Category rollup pass (ADR-0032) — the agent-drawn half of the Category
+ * The Category rollup pass — the agent-drawn half of the Category
  * tier, the counterpart to Round-1 area *naming* (area-outline.ts). Where the
  * Louvain partition is mechanical and the agent only names it, here the grouping
  * itself is the agent's judgment: reader shelves are semantic, not topological,
@@ -50,7 +50,7 @@ function handleFor(index: number): string {
  *
  * Category size is a semantic-navigation preference, not a structural invariant.
  * The prompt states the preferred band, but a coherent shelf outside that band is
- * valid; ADR-0032 treats split/merge as gated rebalance proposals rather than a
+ * valid; split/merge are gated rebalance proposals rather than a
  * reason to reject an otherwise complete partition.
  */
 export function validateCategoryPlan(

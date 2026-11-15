@@ -13,7 +13,7 @@ function pathOf(unit: string): string {
 }
 
 /**
- * Minimal PageInput built from citation units (ADR-0019). `referencePaths`
+ * Minimal PageInput built from citation units. `referencePaths`
  * (which feeds `byFile`) is derived from every unit's path, mirroring the disk
  * builder.
  */
@@ -39,7 +39,7 @@ function p(
   };
 }
 
-describe("relatedPages — symbol-level (ADR-0019)", () => {
+describe("relatedPages — symbol-level", () => {
   it("does NOT relate two pages citing different symbols of the same file", () => {
     // The headline false-positive: same big file, different symbols.
     const map = buildRoutingMap([

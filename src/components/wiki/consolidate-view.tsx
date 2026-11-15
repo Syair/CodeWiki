@@ -5,7 +5,7 @@ import { RefreshAreasView } from "./consolidate/refresh-areas-workflow";
 import type { ConsolidateMode } from "@/lib/wiki/page/page-url";
 
 /**
- * The one gated structural surface (ADR-0015, ADR-0030). It presents two deep
+ * The one gated structural surface. It presents two deep
  * workflow Modules — Standard Consolidation and Refresh Areas — and its only
  * job is choosing between them (COD-202).
  *

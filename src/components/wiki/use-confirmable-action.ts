@@ -8,7 +8,7 @@ import {
 } from "@/lib/wiki/placement/checkout-refusal";
 
 /**
- * The Missing-evidence confirm flow (ADR-0059), once for every surface that
+ * The Missing-evidence confirm flow, once for every surface that
  * offers it: an action is refused `evidence-missing`, the refusal waits as a
  * pending step, and confirming it re-sends the same action carrying exactly
  * the refusal's values and read time (`confirmationFor`). The reader's

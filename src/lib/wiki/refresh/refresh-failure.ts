@@ -32,7 +32,7 @@ export function pageNotFoundMessage(slug: string): string {
 }
 
 /**
- * A Checkout refusal (ADR-0059) in the words every surface prints, per code.
+ * A Checkout refusal in the words every surface prints, per code.
  * Its message is the one wording the server built (`monotone-capture.ts` for
  * Monotone capture, the refresh preflight for a Checkout-behind Page), and it
  * already ends with the instruction: pull, or fetch full history, or fetch in
@@ -128,7 +128,7 @@ export function revalidationFailureMessage(
 
 /**
  * What a write's result means for whoever asked: its class, its one wording,
- * and, when the checkout refused it (ADR-0059), the refusal itself, which a
+ * and, when the checkout refused it, the refusal itself, which a
  * transport carries under its one key (`RefusalCarrier`) so a surface acts on
  * it without parsing words.
  */

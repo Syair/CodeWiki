@@ -54,7 +54,7 @@ async function git(cwd: string, args: string): Promise<string> {
 
 /**
  * For a case on a real fixture repository: a proposal opens an Evidence
- * placement (ADR-0059), checks drift and reads git history for renames and
+ * placement, checks drift and reads git history for renames and
  * originals, 2-5s here under a full suite, which a loaded Windows runner can
  * stretch past vitest's default 5s; the fixture's init and commit, past the
  * default 10s hook timeout.
@@ -431,7 +431,7 @@ describe("proposeRepairsForPage", GIT_REPO, () => {
     );
   });
 
-  describe("Evidence placement (ADR-0059)", () => {
+  describe("Evidence placement", () => {
     /** A fake that records every history read, with the originals it holds. */
     function historyGit(original: string, shaKey: string) {
       const asked: Array<[string, string]> = [];

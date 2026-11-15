@@ -1,6 +1,6 @@
 /**
  * Browser transport for the process-owned Categorization run
- * (`/api/categorize`, ADR-0032): the shared three-verb run client.
+ * (`/api/categorize`): the shared three-verb run client.
  */
 
 import { agentSelectionBody } from "@/lib/agents/agents-client";

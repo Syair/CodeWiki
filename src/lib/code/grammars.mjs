@@ -1,5 +1,5 @@
 /**
- * The tree-sitter WASM binaries CodeWiki ships (ADR-0001/0002), in one place.
+ * The tree-sitter WASM binaries CodeWiki ships, in one place.
  *
  * Plain dependency-free ESM, because build code that runs before anything is
  * compiled reads it too: `lib/code/treesitter.ts` loads these files, the

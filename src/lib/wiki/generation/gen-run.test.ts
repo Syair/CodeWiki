@@ -236,8 +236,8 @@ describe("process-owned generation runs", () => {
   });
 
   it("threads the run's authority into the regeneration it starts, and marks a checkout refusal", async () => {
-    // Monotone capture refused the regeneration before its Agent was paid
-    // (ADR-0059): the pipeline emits the refusal and returns normally.
+    // Monotone capture refused the regeneration before its Agent was paid:
+    // the pipeline emits the refusal and returns normally.
     const refusal: CheckoutRemedyRefusal = {
       code: "checkout-behind",
       remedy: "pull",

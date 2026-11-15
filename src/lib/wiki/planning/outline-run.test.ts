@@ -86,7 +86,7 @@ describe("runOutlinePipeline (fake agent)", () => {
     });
     expect(agent.calls).toHaveLength(2);
 
-    // The survey was persisted for future regen runs (ADR-0011).
+    // The survey was persisted for future regen runs.
     const survey = await readFile(join(wikiDir, ".survey.md"), "utf8");
     expect(survey).toContain("A tiny repo.");
   });

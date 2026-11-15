@@ -3,9 +3,9 @@
  *
  * {@link systemGit} and the fake in `src/test/fake-git.ts` have to agree on
  * more than a TypeScript interface: the shapes a sha or a refname must have
- * before it can reach argv (ADR-0059), how a failure is told apart from an
- * absence ({@link GitAnswer}), and the **Tracking ref** resolution order
- * (ADR-0040, ADR-0059). They live here, not in the module that implements the
+ * before it can reach argv, how a failure is told apart from an
+ * absence ({@link GitAnswer}), and the **Tracking ref** resolution order.
+ * They live here, not in the module that implements the
  * real port, so that the fake cannot model a policy the real adapter does not
  * have, and so that the fake itself stays out of the production module.
  *
@@ -28,7 +28,7 @@ export function isRevisionName(revision: string): boolean {
 }
 
 /**
- * A local branch name allowed onto a git argv. The **Trunk** (ADR-0040) is
+ * A local branch name allowed onto a git argv. The **Trunk** is
  * declared in a wiki's committed `policy.json`, so it reaches this seam from a
  * shared, hand-editable file — the same untrusted-input position frontmatter
  * shas occupy, and it gets the same treatment. Every ref below is passed fully
@@ -132,7 +132,7 @@ export function gitCauseText(cause: GitCause): string {
  * (local-only, never fetched) or git could not say. `unanswered` tells those
  * two apart: it is set when a probe failed or timed out, so the clone may well
  * have a Tracking ref. A stamp must lie on the Tracking ref's line whenever
- * one exists (I2, ADR-0059), so "could not tell" may never be read as "none"
+ * one exists (I2), so "could not tell" may never be read as "none"
  * there. `error` is a configuration error the reader must fix, worded for
  * them.
  */
@@ -142,14 +142,14 @@ export type TrackingRefResolution =
   | { ok: false; error: string };
 
 /**
- * The **Tracking ref** resolution order (ADR-0059), shared by both adapters so
+ * The **Tracking ref** resolution order, shared by both adapters so
  * the fake cannot model a different policy from the real one:
  *
  *   1. `refs/remotes/<remote>/<trunk>` when the port names a trunk remote
  *      (`$CODEWIKI_TRUNK_REMOTE` by default). It is then the only candidate:
  *      a value that is not a remote name, or a ref this clone lacks, is a
  *      configuration error naming the variable, never a fallthrough. The
- *      variable is an explicit override, not one side of a precedence chain (ADR-0040:30); an override that silently lost to
+ *      variable is an explicit override, not one side of a precedence chain; an override that silently lost to
  *      another remote would measure against a ref its owner ruled out;
  *   2. the configured upstream of `refs/heads/<trunk>` (`git branch -u`), when
  *      it is a remote-tracking ref this clone holds — a fork's clone tracking

@@ -3,7 +3,7 @@ import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import type { CliIo } from "./io";
 
 /**
- * Who a CLI run acts for (ADR-0059:98). Authority fails closed: the CLI has
+ * Who a CLI run acts for. Authority fails closed: the CLI has
  * human authority only on an interactive terminal (stdin a TTY) without
  * `--unattended`, so a script, a pipe or CI runs Unattended with no setting
  * at all. `CODEWIKI_AUTHORITY` can only take authority away: `unattended`

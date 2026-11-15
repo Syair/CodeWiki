@@ -128,7 +128,7 @@ parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
 
 Expansion grows leaf pages on demand; left unchecked the forest sprawls with near-duplicates and orphans. **Consolidation** is the counter-pressure. Three structural ops reshape the page forest without losing content: **merge** folds one page into another, **re-parent** files an orphan under a better parent, and **discard** throws away a page the reviewer rejected outright. Detection is cheap and pure; applying is serialized under the wiki write lock and commits writes before deletes, so a crash never dangles a link.
 
-The engine splits cleanly across three files: <Citation path="src/lib/wiki/consolidation/consolidate.ts" symbol="proposeConsolidation" /> *detects* candidates from the routing map, <Citation path="src/lib/wiki/consolidation/consolidate-apply.ts" symbol="applyConsolidation" /> *applies* the ones the user approved, and <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> handles the human-initiated delete. The thin HTTP + marker layer is <Citation path="src/app/api/consolidate/route.ts" symbol="POST" /> (ADR-0015).
+The engine splits cleanly across three files: <Citation path="src/lib/wiki/consolidation/consolidate.ts" symbol="proposeConsolidation" /> *detects* candidates from the routing map, <Citation path="src/lib/wiki/consolidation/consolidate-apply.ts" symbol="applyConsolidation" /> *applies* the ones the user approved, and <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> handles the human-initiated delete. The thin HTTP + marker layer is <Citation path="src/app/api/consolidate/route.ts" symbol="POST" />.
 
 <Mermaid chart={`flowchart TD
   A[Routing map] --> B{proposeConsolidation}
@@ -196,7 +196,7 @@ The same subset signal is reused at generation time. <Citation path="src/lib/wik
 
 ## Discard — the human's reject path
 
-Discard is different in kind. It deletes a freshly-grown page the reviewer **rejected**, so it needs no consolidation proposal (the proposal-gate is for AI-*proposed* structural change). But it is still destructive, so it is **warn-and-promote** (ADR-0021):
+Discard is different in kind. It deletes a freshly-grown page the reviewer **rejected**, so it needs no consolidation proposal (the proposal-gate is for AI-*proposed* structural change). But it is still destructive, so it is **warn-and-promote**:
 
 - **Warn** — <Citation path="src/lib/wiki/discard.ts" symbol="inspectDiscard" /> looks before leaping, surfacing the titles of inbound id-links that would dangle and the count of children that would move. Unlike a merge, discard has no survivor to repoint links to, so the route lets the user proceed (links go dangling — recoverable via git) or cancel and merge instead. Links are never silently broken.
 - **Promote** — <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> re-parents the discarded page's children up one level to its parent (their grandparent, or a root if the discarded page was a root), then deletes it through the same `commitStructuralChange` tail.

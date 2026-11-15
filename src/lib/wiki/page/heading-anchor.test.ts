@@ -18,7 +18,7 @@ describe("headingSlug", () => {
   });
 
   it("keeps the words out of a link and drops the target", () => {
-    expect(headingSlug("See [the ADR](docs/adr/0023.md)")).toBe("see-the-adr");
+    expect(headingSlug("See [the note](docs/notes/0023.md)")).toBe("see-the-note");
   });
 
   it("collapses punctuation runs rather than emitting them", () => {

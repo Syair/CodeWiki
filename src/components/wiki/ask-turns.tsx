@@ -2,7 +2,7 @@
 
 /**
  * The **Ask** turn renderers, shared by the overlay and the `/wiki/ask` full
- * page so both surfaces draw one conversation identically (ADR-0052).
+ * page so both surfaces draw one conversation identically.
  *
  * Page chips are always visible — landing on Pages is the answer's payoff.
  * Quotes collapse behind a one-line sources row that still carries the trust

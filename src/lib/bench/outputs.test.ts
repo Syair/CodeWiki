@@ -122,7 +122,7 @@ describe("flowOutputOf", () => {
     expect(out.references).toEqual([]);
   });
 
-  it("collapses the attempt count onto the single ADR-0007 retry", () => {
+  it("collapses the attempt count onto the single validation retry", () => {
     expect(flowOutputOf({ ...published, attempts: 1 }, []).validationAttempt).toBe(1);
     expect(flowOutputOf({ ...published, attempts: 2 }, []).validationAttempt).toBe(2);
   });

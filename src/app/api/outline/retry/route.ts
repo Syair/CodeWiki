@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     const { agentId, model, effort, pageId } = await parseBody(req, Body);
     const { cwd, wikiDir } = await requireProjectTarget();
     return opResponse(
-      // The person who clicked the retry in the web app (ADR-0059).
+      // The person who clicked the retry in the web app.
       await retryOutlinePage({ cwd, wikiDir, agentId, model, effort, pageId, authority: "human" }),
     );
   });

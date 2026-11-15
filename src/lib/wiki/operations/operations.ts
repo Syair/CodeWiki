@@ -1,6 +1,6 @@
 /**
- * The Live-endpoint operations (ADR-0020), transport-neutral: the one
- * operation set every binding calls (ADR-0052), whether the stdio MCP server,
+ * The Live-endpoint operations, transport-neutral: the one
+ * operation set every binding calls, whether the stdio MCP server,
  * Ask's in-process API executor, an app route or the CLI.
  *
  * Every operation takes a **WikiTarget** its caller already resolved, so the
@@ -98,7 +98,7 @@ function boundedLimit(value: number | undefined, fallback: number): number {
 }
 
 /**
- * **Capability search** (ADR-0025, read-only): intent-words → reusable code,
+ * **Capability search** (read-only): intent-words → reusable code,
  * over the routing map's Capability layer. Broken capabilities are suppressed
  * and stale ones flagged inside `capabilitySearchHits`; both halves of the
  * target are read (the drift check reads source at `cwd`, the map lives in
@@ -116,7 +116,7 @@ export async function capabilitySearchOp(
 
 /**
  * **Body search** over Page prose (read-only), the binding of the palette's
- * passage search (ADR-0052). Returns each matching Page's best passage so a
+ * passage search. Returns each matching Page's best passage so a
  * caller can quote real prose instead of paraphrasing from titles.
  *
  * Relaxed: an Agent sends a whole question, not a palette keystroke, and the
@@ -151,7 +151,7 @@ type PageView = {
   purpose: string;
   body: string;
   frontmatter: Frontmatter;
-  /** Present when requested: the one freshness verdict, for the reading Agent (ADR-0041). */
+  /** Present when requested: the one freshness verdict, for the reading Agent. */
   freshness?: PageFreshness;
 };
 
@@ -244,7 +244,7 @@ export async function getSourceOp(
 }
 
 /**
- * The routing map as the navigation contract, slimmed for the wire (ADR-0013):
+ * The routing map as the navigation contract, slimmed for the wire:
  * identity, forest, cited files, and the reuse surface, with the reverse
  * indexes, per-page citation units, and drift hashes dropped (see
  * {@link slimRoutingMap}). The committed `index.json` still carries every field
@@ -320,8 +320,8 @@ type DedupResult =
   | { duplicate: false; matches: { page: PageRef; score: number }[] };
 
 /**
- * **Dedup check** (ADR-0027, read-only; renamed from "coverage check" by
- * ADR-0029): the dedup-at-source precheck an agent runs *before* authoring, so
+ * **Dedup check** (read-only; renamed from "coverage check"): the
+ * dedup-at-source precheck an agent runs *before* authoring, so
  * it doesn't spend the work on a page that will be turned away. Advisory only —
  * the authoritative check re-runs under the write lock inside save_page.
  */
@@ -340,7 +340,7 @@ export async function checkDedupOp(
 }
 
 /**
- * **Coverage** (ADR-0029, read-only): the live file-tier accounting — every
+ * **Coverage** (read-only): the live file-tier accounting — every
  * File-universe file classified unmapped / mapped / documented, with per-Area
  * rollups and the degree-ranked **Gap list**. The same {@link computeCoverage}
  * core the `/wiki/coverage` reader route renders, through the same adapter, so
@@ -361,7 +361,7 @@ export async function coverageOp(
 }
 
 /**
- * **Import graph** overview (ADR-0053, read-only): the repository's file-level
+ * **Import graph** overview (read-only): the repository's file-level
  * import graph at a glance — load-bearing files and import cycles. The same
  * `loadImportGraph` snapshot Coverage ranks by, so this and the Gap list
  * cannot disagree about which files the repo leans on.
@@ -380,7 +380,7 @@ export async function codeGraphOp(
 }
 
 /**
- * One file's **Import graph** neighborhood (ADR-0053, read-only): importers,
+ * One file's **Import graph** neighborhood (read-only): importers,
  * imports, the cycles it sits in, and the pages citing it and each neighbor.
  * A path that is not a graph node is a `not-found` refusal naming why —
  * policy exclusion or an untracked file — never an empty neighborhood, which
@@ -408,7 +408,7 @@ export async function fileImportsOp(
 }
 
 /**
- * **Drift check for changed paths** (ADR-0028, read-only): which pages did
+ * **Drift check for changed paths** (read-only): which pages did
  * these edits affect, with per-reference verdicts? Paths default to the source
  * root's git-dirty files; a missing baseline with no explicit paths is a
  * `conflict` refusal.
@@ -423,13 +423,13 @@ export async function checkDriftOp(
 }
 
 /**
- * **Direct authoring** (ADR-0027): validate, stamp, and integrate a page the
+ * **Direct authoring**: validate, stamp, and integrate a page the
  * calling agent authored itself. What keeps the save from being judged (no
  * HEAD) is a thrown `SavePageError`; everything the caller can fix comes back
  * as a branchable `status: "invalid"` inside the outcome.
  *
  * `authority` is required so no call site can forget it: an Unattended
- * caller's update comes back `status: "forbidden"` (ADR-0059).
+ * caller's update comes back `status: "forbidden"`.
  */
 export async function savePageOp(
   target: WikiTarget,
@@ -443,7 +443,7 @@ export async function savePageOp(
  * Repair one dangling CrossLink (COD-173): re-point the link at an existing
  * Page and bind it to that Page's id, or unwrap it to plain text when the
  * target genuinely does not exist. Every binding goes through the same
- * Publication gate (ADR-0047), under its caller's authority (ADR-0059).
+ * Publication gate, under its caller's authority.
  */
 export async function repairCrossLinkOp(
   target: WikiTarget,
@@ -454,7 +454,7 @@ export async function repairCrossLinkOp(
 }
 
 /**
- * Explicit Revalidation (ADR-0039) of a Page named by slug or immutable id:
+ * Explicit Revalidation of a Page named by slug or immutable id:
  * CodeWiki recaptures evidence without changing prose or generation
  * authorship. A reference that names no Page comes back `not-found`, like a
  * slug `revalidatePage` cannot read.
@@ -481,8 +481,8 @@ export async function revalidatePageOp(
 }
 
 /**
- * The revision range "the commits since `revision`" names, as Impact plans it
- * (ADR-0068): `before` is where `revision` and HEAD diverge, `after` is HEAD.
+ * The revision range "the commits since `revision`" names, as Impact plans
+ * it: `before` is where `revision` and HEAD diverge, `after` is HEAD.
  * `since` records what was asked and whether it was HEAD's own ancestor, since
  * the range alone does not say.
  */

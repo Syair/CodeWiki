@@ -1,7 +1,7 @@
 /**
  * A keyed counting semaphore: callers that share a key share one bounded pool
  * of slots, queued first-come first-served. It knows nothing about what holds
- * a slot — Agent calls (ADR-0007) and decision-provider requests both bound
+ * a slot — Agent calls and decision-provider requests both bound
  * themselves with it, each translating an abandoned wait into its own error.
  */
 
@@ -30,7 +30,7 @@ type Waiter = {
 type Pool = { active: number; limit: number; queue: Waiter[] };
 /**
  * Process-wide: generation, refresh and Planning each run in their own route
- * bundle, and a per-bundle Map would give each its own cap (ADR-0007).
+ * bundle, and a per-bundle Map would give each its own cap.
  */
 const pools = processGlobal("capacity.pools", () => new Map<string, Pool>());
 

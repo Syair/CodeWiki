@@ -1,5 +1,5 @@
 /**
- * **Evidence placement**'s client-safe half (ADR-0059): the class each stored
+ * **Evidence placement**'s client-safe half: the class each stored
  * commit value is placed in, and the per-Page summary the Freshness verdict,
  * the drift banner and the dashboard read. Types and pure functions only, so a
  * Client Component can import it; the server half that asks git lives in
@@ -8,7 +8,7 @@
  * drift engine reads them without depending on Lag.
  *
  * Only a value positively placed newer than the checkout suppresses a
- * comparison (ADR-0059, "Considered and rejected"). Every other class, a
+ * comparison ("Considered and rejected"). Every other class, a
  * placement failure included, leaves Drift comparing as it does today.
  */
 
@@ -43,7 +43,7 @@ export type Placement =
    * be newer than the last fetch, which a fetch and a human's Missing-evidence
    * confirmation settle. `undecided` is absence in a deployment shape CodeWiki
    * could not decide: it proves nothing either, yet no stamp and no
-   * confirmation is taken there (ADR-0059), so it names no remedy and reads
+   * confirmation is taken there, so it names no remedy and reads
    * off-line, as every absence did before fetch-then-confirm existed, while a
    * stamp refuses it.
    */
@@ -52,7 +52,7 @@ export type Placement =
   | { class: "shallow" }
   /**
    * Not placed. `wrong-repository` is every value of a clone that is not the
-   * code repository a Wiki repository records (`code.root`, ADR-0059:27):
+   * code repository a Wiki repository records (`code.root`):
    * nothing it holds describes the Pages' code, so no class would be true,
    * and the one configuration error names the fix instead.
    */
@@ -69,8 +69,8 @@ export type Placement =
 
 /**
  * What a reader must do in the code repository before this checkout can judge
- * the Page (ADR-0059, "The verdict never recommends what the checkout cannot
- * do"): pull when a value is newer than the checkout, fetch full history when
+ * the Page, since the verdict never recommends what the checkout cannot do:
+ * pull when a value is newer than the checkout, fetch full history when
  * a shallow clone cannot place one, and `fetch-then-confirm` when one is
  * absent from a wiki repository's code clone. That last one ends in a human
  * Missing-evidence confirmation, which ships with it: no remedy is named
@@ -109,14 +109,14 @@ export type PagePlacementSummary = {
   incomplete: boolean;
   /**
    * The clone is shallow, so it cannot verify that it is the code repository
-   * this Wiki repository records (`code.root`, ADR-0059:27). Clone-wide, so
+   * this Wiki repository records (`code.root`). Clone-wide, so
    * every Page of a shallow Wiki repository clone carries it, and every stamp
    * there is refused until full history is fetched.
    */
   codeRootUnverifiable: boolean;
   /**
    * The clone failed the Wiki repository's `code.root` check: it is another
-   * repository, or the recorded value is unusable (ADR-0059:27). Clone-wide
+   * repository, or the recorded value is unusable. Clone-wide
    * like {@link codeRootUnverifiable}. Every value then reads unknown, so no
    * remedy is named, and the verdict recommends and offers nothing: each
    * citation was compared with code that is not known to be the Page's, and
@@ -144,8 +144,8 @@ export const UNPLACED: PagePlacementSummary = Object.freeze({
 
 /**
  * The full sha git printed for a value placed in this clone, which is the
- * only form a stored value may take onto a git argv (ADR-0059: no stored sha
- * reaches git unplaced). Null for every class that is not in the clone, and
+ * only form a stored value may take onto a git argv: no stored sha reaches
+ * git unplaced. Null for every class that is not in the clone, and
  * never the stored value itself: an abbreviation would be resolved by git
  * against every object in the store, reachable or not.
  */
@@ -162,7 +162,7 @@ export function placedSha(placement: Placement): string | null {
 
 /**
  * A Page's **Freshness anchor**: its Revalidation stamp when it has one, else
- * its generation sha (CONTEXT.md, ADR-0040). Every Lag caller goes through this
+ * its generation sha (CONTEXT.md). Every Lag caller goes through this
  * one encoding, so a Revalidation catches a Page up on every surface at once.
  * A surface that read `generated_at_sha` alone would keep counting from before
  * the attestation, and its "revalidate" advice could never clear.
@@ -213,7 +213,7 @@ export function summarizePagePlacement(
 /**
  * The Checkout remedy a Page's evidence values call for: pull when one is
  * newer than the checkout, else fetch full history when a shallow clone could
- * not place one or could not verify `code.root` (ADR-0059:74), else fetch
+ * not place one or could not verify `code.root`, else fetch
  * then confirm when one is absent from a wiki repository's code clone, else
  * none. Among the Page's own values the order is Monotone capture's, so the
  * verdict withholds exactly what I6 would refuse first. Pull wins because it
@@ -224,7 +224,7 @@ export function summarizePagePlacement(
  * An unverifiable `code.root` is the clone's, not the Page's, and a write
  * meets it before I6: resolveAnchor refuses every stamp from a shallow Wiki
  * repository clone as shallow history. A Page there that also holds a newer
- * value therefore reads pull, as ADR-0059:74 orders the two, while its
+ * value therefore reads pull, which is ordered first, while its
  * write is refused for the shallow history first; once pulled, it reads
  * fetch full history. A clone that failed the `code.root` check names no
  * remedy at all: no checkout move fixes a configuration error.
@@ -278,7 +278,7 @@ export const NO_MAIN_CHECKOUT_FETCH =
 
 /**
  * How a reader re-points CodeWiki when the clone it reads is not the code
- * repository the wiki documents (`code.root`, ADR-0059:27), for both
+ * repository the wiki documents (`code.root`), for both
  * adapters that resolve a WikiTarget (`target.ts`): the app reads the
  * registry project's path and its Wiki output location, `codewiki-mcp`
  * reads `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR`. Either half of the pair

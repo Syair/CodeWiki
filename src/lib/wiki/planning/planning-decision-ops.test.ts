@@ -1,5 +1,5 @@
 /**
- * The Planning-decision operation (ADR-0034). Hiding a proposal is a *durable*
+ * The Planning-decision operation. Hiding a proposal is a *durable*
  * personal decision, so the store write has to land before the proposal
  * leaves review — otherwise a failed write silently loses the user's choice and
  * the proposal reappears on the next refresh with no trace of the click.

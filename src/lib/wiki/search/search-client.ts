@@ -1,7 +1,7 @@
 /**
  * Browser transport for the reader's retrieval routes: the command palette's
  * title index (`/api/search-index`) and prose search (`/api/search-body`), and
- * the Selection toolbar's Find related (`/api/find-related`, ADR-0014).
+ * the Selection toolbar's Find related (`/api/find-related`).
  */
 
 import {

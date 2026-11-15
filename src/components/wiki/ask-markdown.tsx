@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Markdown-lite for **Ask** answers (ADR-0052). Agents write plain markdown;
+ * Markdown-lite for **Ask** answers. Agents write plain markdown;
  * rendering it raw would put literal `**` and backticks in front of the reader.
  *
  * Deliberately not the MDX pipeline: answers are transient agent text, not
  * authored Pages — no components, no HTML, no links (Page links arrive
  * separately as validated chips, and a markdown link in an answer would be
- * exactly the unvalidated navigation ADR-0052 exists to prevent). The
+ * exactly the unvalidated navigation Ask exists to prevent). The
  * vocabulary is the handful of forms models actually emit in chat: bold,
  * italic, inline code, bullet/numbered lists, and `###` headings. Everything
  * is built as React nodes — no dangerouslySetInnerHTML anywhere.

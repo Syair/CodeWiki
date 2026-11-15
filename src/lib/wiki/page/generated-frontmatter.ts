@@ -1,8 +1,8 @@
 /**
- * Frontmatter a writing Agent does not author (ADR-0057). Whatever CodeWiki
+ * Frontmatter a writing Agent does not author. Whatever CodeWiki
  * can compute is computed: provenance stamps come from the Freshness anchor
  * resolved before the run, and `references` is derived from the body's
- * `<Citation>` tags exactly as Direct authoring does (ADR-0027). A computed
+ * `<Citation>` tags exactly as Direct authoring does. A computed
  * field cannot be hallucinated, drift out of step with the body, or cost
  * output time.
  */

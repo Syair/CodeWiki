@@ -1,7 +1,7 @@
 /**
  * Whether cited source is committed and clean at HEAD: the one reading behind
- * page refresh's clean-source refusal (ADR-0039) and Publication's rule that
- * an Unattended run's cited paths must be clean against HEAD (ADR-0059).
+ * page refresh's clean-source refusal and Publication's rule that
+ * an Unattended run's cited paths must be clean against HEAD.
  *
  * A stamp is a commit, and it vouches for the code the Page describes. Bytes
  * that are dirty against HEAD, or in no commit at all, are code that commit
@@ -60,7 +60,7 @@ type UncleanSource =
  *
  * Clean means tracked and not dirty. `git diff HEAD` never lists an untracked
  * or ignored file, yet the drift check resolves hash-carrying References into
- * one (ADR-0028's window), so an edited untracked file would otherwise pass as
+ * one (the point-of-change window), so an edited untracked file would otherwise pass as
  * clean while being in no commit at all. A staged add is tracked but already
  * dirty against HEAD.
  */

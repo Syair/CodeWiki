@@ -1,7 +1,7 @@
 /**
  * Lay a Page file down as a fixture, the way a `git pull` or a hand edit
  * would: straight to disk, outside Publication and its lock. Production
- * writes have no such door (ADR-0047); a test arranging the wiki dir needs
+ * writes have no such door; a test arranging the wiki dir needs
  * one.
  */
 import { mkdir, writeFile } from "node:fs/promises";

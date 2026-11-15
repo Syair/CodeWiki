@@ -6,7 +6,7 @@ The full reports, manifests, annotations and run records were removed to keep `b
 
 ## COD-215: Ask routing on held-out questions, priced cold (2026-11-14)
 
-**Decision: Ask routing deleted, ADR-0069 withdrawn.**
+**Decision: Ask routing deleted and its decision withdrawn.**
 
 - **Question.** Does routing locate questions to `deepseek-v4-flash` with thinking off and an 8k EvidencePack still earn its place, once it is measured on questions its thresholds were not tuned on, with cost priced as a first ask?
 - **Method.** Pre-registered. 43 held-out questions the policy routes, 5 trials each, routed against always-fallback.
@@ -55,7 +55,7 @@ The full reports, manifests, annotations and run records were removed to keep `b
 
 ## COD-210: semantic impact expansion for diff refresh (2026-10-07)
 
-**Decision: diff refresh plans with `expanded`, depth 1, `closure` propagation, and dependents listed for review (ADR-0068).**
+**Decision: diff refresh plans with `expanded`, depth 1, `closure` propagation, and dependents listed for review.**
 
 - **Result.** It selects the same 36 Pages as `symbol` over 21 commits. In a real-Agent run it surfaced every affected Page in 32 of 32 trials, against 30 of 32 for the drift check, at about the same cost.
 - **Not adopted.** Noise revalidation would save the most Agent calls, but it stays off: only a person attests.
@@ -63,7 +63,7 @@ The full reports, manifests, annotations and run records were removed to keep `b
 
 ## COD-208: routing one Ask task class to a cheaper configuration (2026-10-07)
 
-**Decision at the time: route locate questions (ADR-0069). Reversed by COD-215.**
+**Decision at the time: route locate questions. Reversed by COD-215.**
 
 - **Result.** Routing held the floor on 15 questions: 79% against 71%, and −46% cost on routed turns.
 - **Why it did not hold up.** The routed questions were the 4 the thresholds were calibrated on, and the cost was measured cache-warm.

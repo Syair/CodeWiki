@@ -98,7 +98,7 @@ capabilities:
 id: 01KYHBG4J7XYM70V9GFY6YDTBK
 provenance: outline
 parent: 01M0JG2QGHZKQJF8FDHPFHWZ22
-purpose: "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin (ADR-0008), which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…"
+purpose: "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin, which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…"
 ---
 
 `npx codewiki [path]` enters through `bin/codewiki.mjs`, the npm `codewiki` bin mapping (<Citation path="package.json" lines={[26, 30]} />). The shim is a parent-process orchestrator: it validates inputs, starts the packaged server, waits for HTTP readiness, and hands the user a local URL. Wiki reads, writes, and project behavior remain inside the spawned server.

@@ -18,8 +18,7 @@ import { WIKI_DIR } from "./layout";
  *
  * Two sibling adapters resolve it, co-located here: {@link resolveAppWikiTarget}
  * (the registry-aware GUI path) and {@link resolveAgentWikiTarget} (the
- * environment-aware Live-endpoint path). The two diverge by design — see
- * ADR-0020/0023.
+ * environment-aware Live-endpoint path). The two diverge by design.
  */
 export type WikiTarget = {
   cwd: string;
@@ -46,9 +45,9 @@ export class WikiNotGeneratedError extends OperationError {
 }
 
 /**
- * The **app** adapter for reader pages (ADR-0009): resolve `{ cwd, wikiDir }`
+ * The **app** adapter for reader pages: resolve `{ cwd, wikiDir }`
  * for the desktop app's current project, honouring a project's `outputPath`
- * override (ADR-0023). API routes resolve through `requireProjectTarget`
+ * override. API routes resolve through `requireProjectTarget`
  * instead, which refuses a request that names no registered project.
  *
  * `wikiDir` comes from the registry; with no current project (the registry

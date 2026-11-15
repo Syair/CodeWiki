@@ -41,7 +41,7 @@ export default async function WikiPage({
   }
 
   // An externally-edited page can stop being valid wiki MDX; that must never
-  // crash the reader. The renderability gate (ADR-0007) includes Mermaid
+  // crash the reader. The renderability gate includes Mermaid
   // grammar validation; its component allowlist scan catches rogue components,
   // which compile fine but throw mid-React-render, and the compile catches
   // broken frontmatter/MDX. On failure, fall back to the malformed view, which names
@@ -63,7 +63,7 @@ export default async function WikiPage({
   // alongside independent git work so it overlaps the selected page's compile
   // instead of blocking identity resolution.
   const loadedPromise = loadWikiPagesCached(wikiDir);
-  // One Evidence placement for this request (ADR-0059), opened alongside the
+  // One Evidence placement for this request, opened alongside the
   // compile like the rest of the git work. HEAD is the one it read, never a
   // second `rev-parse`: Drift, Lag, the verdict and the HEAD the Version rail
   // prints then describe one checkout even when a commit lands mid-request.
@@ -100,7 +100,7 @@ export default async function WikiPage({
     loadedPromise,
     currentHeadShaPromise,
     // Drift and Lag are two questions from two sources — current file content
-    // and committed trunk history (ADR-0041) — joined into the one verdict
+    // and committed trunk history — joined into the one verdict
     // every surface reads, by the one composition get_page reads through too,
     // on the request's one placement. Freshness never blocks the read
     // experience: a failed check renders as "unknown", not an error page.

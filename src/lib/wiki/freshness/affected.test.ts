@@ -246,7 +246,7 @@ describe("checkDriftForPaths", () => {
     await expect(stat(routingMapPath(wikiDir))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("counts a Page it cannot compare at all instead of listing it (ADR-0059)", async () => {
+  it("counts a Page it cannot compare at all instead of listing it", async () => {
     const page = (slug: string, anchor: string, locatedAt?: string) =>
       [
         "---",

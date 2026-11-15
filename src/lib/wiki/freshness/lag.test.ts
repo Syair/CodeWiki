@@ -1,6 +1,6 @@
 /**
- * Lag against the Trunk order (COD-177, ADR-0041), on the Trunk basis an
- * Evidence placement read (ADR-0059).
+ * Lag against the Trunk order (COD-177), on the Trunk basis an
+ * Evidence placement read.
  *
  * The properties worth pinning are the ones that make Lag honest: it counts
  * only commits after the anchor that touched a cited file, it refuses a number
@@ -206,7 +206,7 @@ describe("when no number may be claimed", () => {
 
     const lag = projectPageLag(built, { anchor: "f00dfeed", files: ["src/auth.ts"] });
 
-    // ADR-0040's recovery path, named in the text the user reads, byte for byte.
+    // The off-trunk recovery path, named in the text the user reads, byte for byte.
     expect(lag).toEqual({
       kind: "unknown",
       cause: "off-line",
@@ -262,7 +262,7 @@ describe("when no number may be claimed", () => {
       git: spied,
     });
 
-    // Possibly newer than the last fetch, so not ADR-0040:19's recovery: no
+    // Possibly newer than the last fetch, so not the off-trunk recovery: no
     // Revalidation is asked for, and the fetch is sent to the main checkout,
     // the only one whose FETCH_HEAD a Missing-evidence confirmation accepts,
     // or through the common dir where the clone has none.
@@ -335,7 +335,7 @@ describe("when no number may be claimed", () => {
 
   it("reads every anchor of a clone of another repository as wrong-repository, quoting its one error", async () => {
     // The wiki records a code.root this clone does not have: CODEWIKI_TARGET
-    // points at another repository (ADR-0059:27).
+    // points at another repository.
     const recorded = "9".repeat(40);
     await writeFile(
       join(wikiDir, "policy.json"),
@@ -381,7 +381,7 @@ describe("when no number may be claimed", () => {
 
   it("reads a clone of another repository with no basis as wrong-repository, never as no trunk", async () => {
     // Its own trunk has another name, so the wiki's declared "trunk" resolves
-    // nowhere; the absent code.root is still the error to name (ADR-0059:27).
+    // nowhere; the absent code.root is still the error to name.
     const recorded = "9".repeat(40);
     await writeFile(
       join(wikiDir, "policy.json"),
@@ -1004,7 +1004,7 @@ describe("what may and may not be cached", () => {
   });
 
   it("does not cache a Page's Lag across a Revalidation that moved its anchor", async () => {
-    // The forbidden cache in ADR-0041: the code sha stands still while
+    // The forbidden cache: the code sha stands still while
     // Revalidation advances the anchor, so a tip-keyed Lag cache would return
     // the old number with full confidence.
     const port = createFakeGit({ graph: graphOf() });

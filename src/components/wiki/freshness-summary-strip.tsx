@@ -17,9 +17,9 @@ const TERM = "text-[10px] font-semibold uppercase tracking-wider";
 const FIGURE = "font-medium tabular-nums text-foreground";
 
 /**
- * The drift dashboard's wiki-wide freshness summary (ADR-0041, amended
- * 2026-09-23): how many citing content Pages need attention, their Lag
- * distribution with its span, the Area Pages' own figures beside them, and the
+ * The drift dashboard's wiki-wide freshness summary (amended 2026-09-23):
+ * how many citing content Pages need attention, their Lag distribution with
+ * its span, the Area Pages' own figures beside them, and the
  * trunk tip the numbers were measured at.
  *
  * Renders only what `summarizeWikiFreshness` decided; the rules that keep it
@@ -32,10 +32,10 @@ const FIGURE = "font-medium tabular-nums text-foreground";
  * The last row is labelled "Lag counted at", not a generic "Measured at": the
  * Attention row above it is Drift, read from the working tree at HEAD, and on
  * a feature branch HEAD is not the trunk tip. The dashboard header names both.
- * It names the **Trunk basis** by its label, `<ref>@<sha>` (ADR-0059), with
+ * It names the **Trunk basis** by its label, `<ref>@<sha>`, with
  * what qualifies it: a local basis's unpushed commits, and facts such as a
  * clone with no local trunk, or a Wiki repository clone that cannot verify,
- * or has not recorded, its code identity (ADR-0059:27).
+ * or has not recorded, its code identity.
  */
 export function FreshnessSummaryStrip({
   summary,
@@ -80,11 +80,11 @@ export function FreshnessSummaryStrip({
 /**
  * "147 of 201 citing content Pages need attention — 55 broken; suggested …",
  * then the Pages waiting on a Checkout remedy, each remedy only when some
- * Page waits on it. Those are counted apart (ADR-0059): their verdict
+ * Page waits on it. Those are counted apart: their verdict
  * recommends nothing because this checkout cannot judge them, so they are
  * not in the attention count unless Broken, and folding them in would read a
  * stale checkout as a wiki needing work. So are the Pages read in a clone
- * that failed the wiki's `code.root` check (ADR-0059:27), which join no
+ * that failed the wiki's `code.root` check, which join no
  * attention count at all; the "Lag counted at" row names the error.
  */
 function attentionFigures(figures: FreshnessFigures, noun: string) {
@@ -204,7 +204,7 @@ function LagLine({ summary }: { summary: WikiFreshnessSummary }) {
 }
 
 /**
- * The Area Pages, apart (ADR-0048). Only the maximum Lag is shown: a handful
+ * The Area Pages, apart. Only the maximum Lag is shown: a handful
  * of Areas makes a poor distribution, and the point of the row is to say how
  * much of the churn the headline leaves out, not to rank the Areas.
  */
@@ -249,13 +249,13 @@ function CountedAtLine({
   if (!trunk) {
     return <>{failure ?? "No Trunk history CodeWiki can read here, so no Lag can be measured."}</>;
   }
-  // A clone of another repository (code.root, ADR-0059:27): one
+  // A clone of another repository (code.root): one
   // configuration error, in place of a label naming that repository's trunk
   // and everything that would qualify it.
   if (trunk.identityError) return <>{trunk.identityError}</>;
   // The basis label names the ref that held the tip, not the trunk: the tip
   // is the Tracking ref's whenever the basis is, and a stale local main never
-  // held it. A local basis carries its unpushed count (ADR-0059): commits
+  // held it. A local basis carries its unpushed count: commits
   // only this clone can count Lag on.
   const unpushed =
     trunk.unpushed !== null && trunk.unpushed > 0

@@ -47,7 +47,7 @@ export function useGeneration(options?: {
   /**
    * Called with how every run this hook follows ended, whether this surface
    * started it or reattached to it in flight, so a surface that answers an
-   * ending (a Checkout refusal's confirm step, ADR-0059) answers a reattached
+   * ending (a Checkout refusal's confirm step) answers a reattached
    * run's as it does its own.
    */
   onOutcome?: (outcome: GenOutcome) => void;

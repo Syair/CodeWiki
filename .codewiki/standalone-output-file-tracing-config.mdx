@@ -35,7 +35,7 @@ This is a **module page**: it documents the config knobs and the one workspace s
 
 ## Why standalone output exists
 
-Per ADR-0008, the published artifact is a self-contained server you run with `npx @syair/codewiki`. Setting `output: "standalone"` tells Next.js to emit `.next/standalone/` with a bundled `server.js` plus only the `node_modules` files its tracer believes the server touches. <Citation path="scripts/prepare-standalone.mjs" /> then copies that tree — along with `.next/static` and `public/` — into the publishable `dist/`, and removes the platform-native `sharp`/`@img` payloads that are unused when image optimization is disabled.
+The published artifact is a self-contained server you run with `npx @syair/codewiki`. Setting `output: "standalone"` tells Next.js to emit `.next/standalone/` with a bundled `server.js` plus only the `node_modules` files its tracer believes the server touches. <Citation path="scripts/prepare-standalone.mjs" /> then copies that tree — along with `.next/static` and `public/` — into the publishable `dist/`, and removes the platform-native `sharp`/`@img` payloads that are unused when image optimization is disabled.
 
 <Citation path="next.config.ts" symbol="nextConfig" />
 

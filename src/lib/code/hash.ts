@@ -1,5 +1,5 @@
 /**
- * Content hashes for drift detection (ADR-0002). The same normalization runs
+ * Content hashes for drift detection. The same normalization runs
  * at capture time (generation) and at check time (view) — a hash mismatch
  * must mean the code changed, never that line endings or trailing whitespace
  * differed between the two reads.

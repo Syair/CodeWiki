@@ -133,7 +133,7 @@ The **insight miners** are a small family of pure functions in `src/lib/wiki/cod
 They all read the same input — the `ImportEdge` set produced by <Citation path="src/lib/code/graph/imports.ts" symbol="buildImportEdges" /> (see <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" />) — and emit a **selection or authoring signal** the wiki generator can act on. None of them touch the reader-facing knowledge graph, which is page-centric and never contains code nodes.
 
 <Note type="info" title="Why reimplement instead of depend">
-<Citation path="docs/adr/0024-selective-reuse-from-graphify.md" /> records the decision: graphify and CodeWiki share a real core, but the overlap is small, standard, and cross-runtime. We take a handful of its *ideas* and re-derive them on our own import graph rather than taking a Python dependency or porting code. Each borrow carries a one-line attribution comment crediting graphify + MIT.
+The selective-reuse decision is this: graphify and CodeWiki share a real core, but the overlap is small, standard, and cross-runtime. We take a handful of its *ideas* and re-derive them on our own import graph rather than taking a Python dependency or porting code. Each borrow carries a one-line attribution comment crediting graphify + MIT.
 </Note>
 
 ## The moving parts
@@ -176,7 +176,7 @@ This one is deliberately cheap — a comment scanner, not a parser. It understan
 
 ## How they're consumed
 
-<Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="computeAreas" /> runs the two graph miners inline right after partitioning — one pass builds edges, then `rankLoadBearing` and `findImportCycles` read those same edges — and returns `godNodes`/`cycles` alongside the Areas. `collectIntentMarkers` remains implemented and tested, but the legacy Area-deepening caller was removed when ADR-0034 unified Planning; it is not currently wired into the Planning Module's scout prompts.
+<Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="computeAreas" /> runs the two graph miners inline right after partitioning — one pass builds edges, then `rankLoadBearing` and `findImportCycles` read those same edges — and returns `godNodes`/`cycles` alongside the Areas. `collectIntentMarkers` remains implemented and tested, but the legacy Area-deepening caller was removed when Planning was unified; it is not currently wired into the Planning Module's scout prompts.
 
 ## In this section
 

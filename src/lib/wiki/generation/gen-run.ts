@@ -74,10 +74,10 @@ export type StartGenRunInput = {
   wikiDir: string;
   agent: Agent;
   target: GenRunTarget;
-  /** Who the run acts for (ADR-0059), passed to the generation it starts. */
+  /** Who the run acts for, passed to the generation it starts. */
   authority: CallerAuthority;
   /**
-   * A human's Missing-evidence confirmation (ADR-0059), which only a
+   * A human's Missing-evidence confirmation, which only a
    * regeneration can use. Threaded to whichever operation runs, so a create
    * refuses it rather than dropping it, and never kept on the run's snapshot:
    * it is authority data for this one call.
@@ -103,7 +103,7 @@ const defaultRunner: GenRunner = (input, hooks) => {
     parent: input.target.parent,
     abortSignal: hooks.abortSignal,
     onEvent: hooks.onEvent,
-    // To both operations: a create refuses a confirmation itself (ADR-0059),
+    // To both operations: a create refuses a confirmation itself,
     // so a caller that skipped the route's check is refused, never ignored.
     ...(input.confirmation ? { confirmation: input.confirmation } : {}),
   };
@@ -118,7 +118,7 @@ const defaultRunner: GenRunner = (input, hooks) => {
       })
     : generatePage({
         ...shared,
-        // Auto-file ad-hoc pages into the forest (ADR-0015) only when the
+        // Auto-file ad-hoc pages into the forest only when the
         // caller named no explicit parent.
         autoFileParent: input.target.parent === undefined,
       });
@@ -137,7 +137,7 @@ function executeWith(runner: GenRunner) {
         });
         // The pipeline reports failure through an event and then returns
         // normally, so the store cannot infer it from a thrown error. A
-        // Checkout refusal (ADR-0059) is one such event: its wording marks
+        // Checkout refusal is one such event: its wording marks
         // the run, and the fold above keeps the refusal on the progress.
         if (event.kind === "error") ctx.markError(genErrorMessage(event));
       },

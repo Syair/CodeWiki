@@ -61,7 +61,7 @@ function branchable<T extends { status: string }, S extends T["status"]>(
 
 /**
  * What an Agent does with an `evidence-missing` refusal: hand it on. Only a
- * human may give a Missing-evidence confirmation (ADR-0059), and no MCP
+ * human may give a Missing-evidence confirmation, and no MCP
  * schema accepts one, so an Agent that retried, or read the refusal's fetch
  * instruction as its own to follow, would only be refused again. It follows
  * the refusal's message, which names the one fetch that counts for this
@@ -87,7 +87,7 @@ const HUMAN_CLEARS_MISSING_EVIDENCE =
   `(or ${NO_MAIN_CHECKOUT_FETCH}), as its message says, and confirming in CodeWiki`;
 
 /**
- * Register the write tools for a server holding `authority` (ADR-0059).
+ * Register the write tools for a server holding `authority`.
  *
  * An Unattended run never Revalidates, so `revalidate_page` is registered for
  * direct authority only: the tool an Unattended Agent may not use is not on
@@ -105,7 +105,7 @@ export function registerWriteTools(
         description:
           "Assert that an existing Page still accurately describes the code " +
           "you just changed, without rewriting its prose or spawning another " +
-          "Agent (ADR-0039). Use only when you are the direct change-author " +
+          "Agent. Use only when you are the direct change-author " +
           "and have inspected the Page. CodeWiki strictly resolves every " +
           "Reference, recaptures hashes, and records verification separately " +
           'from generation. status "invalid" means evidence could not be ' +
@@ -140,7 +140,7 @@ export function registerWriteTools(
       async ({ ref, cwd: callCwd }) =>
         guard(async () => {
           // Always direct: this tool is registered on a direct-authority
-          // server only, since an Unattended run never Revalidates (ADR-0059).
+          // server only, since an Unattended run never Revalidates.
           const outcome = await revalidatePageOp(await resolveAgentWikiTarget(callCwd), ref, {
             authority: "direct",
           });
@@ -223,7 +223,7 @@ export function registerWriteTools(
       {
         title: "Save a wiki page (Direct authoring)",
         description:
-          "Create a wiki page you authored yourself (ADR-0027). Submit " +
+          "Create a wiki page you authored yourself. Submit " +
           "structured fields — title, type, optional parentId, and the MDX " +
           "body WITHOUT frontmatter; CodeWiki assembles the file and stamps " +
           "identity (id, slug), provenance, generated_at_sha, and drift " +
@@ -240,12 +240,12 @@ export function registerWriteTools(
               "with its id) instead of retitling to force a create. status " +
               '"forbidden" means this endpoint runs Unattended: an Unattended ' +
               "run may create Pages but never update one. status "
-            : // ADR-0059: the direct wording's update advice would only
+            : // The direct wording's update advice would only
               // earn a "forbidden" here, so this server says so up front.
               "covered (dedup-at-source): report the returned page instead " +
               "of retitling to force a create. This endpoint runs Unattended, " +
               "and an Unattended run may create Pages but never update one " +
-              '(ADR-0059): a call with an id returns status "forbidden". status ') +
+              ': a call with an id returns status "forbidden". status ') +
           '"needs-checkout-remedy" means the Page on disk holds evidence this ' +
           "checkout cannot stamp past, or (on a create as well) that this " +
           "clone is shallow and cannot verify that it is the code repository " +
@@ -265,8 +265,8 @@ export function registerWriteTools(
               authority === "direct"
                 ? "Existing page's immutable id to UPDATE in place (full content replacement; parent may not change). Omit to create."
                 : // Kept in the schema so an id comes back as a branchable
-                  // "forbidden" rather than a schema error (ADR-0020).
-                  'Omit: this endpoint runs Unattended and only creates Pages, so any id is refused with status "forbidden" (ADR-0059).',
+                  // "forbidden" rather than a schema error.
+                  'Omit: this endpoint runs Unattended and only creates Pages, so any id is refused with status "forbidden".',
             ),
           title: z.string().min(1).describe("Topic-noun page title"),
           type: z.enum(PAGE_TYPES),
@@ -288,9 +288,9 @@ export function registerWriteTools(
             )
             .optional()
             .describe(
-              "Reusable functions this page documents (ADR-0025) — symbol-anchored, validated strictly. A content field: on update the list fully replaces the existing one (absent = none).",
+              "Reusable functions this page documents — symbol-anchored, validated strictly. A content field: on update the list fully replaces the existing one (absent = none).",
             ),
-          // Same per-call targeting the read tools take (ADR-0020). Without it a
+          // Same per-call targeting the read tools take. Without it a
           // write always resolves to CODEWIKI_TARGET ?? process.cwd() — so an
           // agent that read one repo could author into another.
           cwd: z.string().optional(),

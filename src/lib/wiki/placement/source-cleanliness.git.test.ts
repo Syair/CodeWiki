@@ -7,7 +7,7 @@
  * anywhere in the work tree; `git ls-files` prints them against the directory
  * it runs in, as every cited path is. Read in the wrong vocabulary, an edited
  * cited file matches no dirty path and reads as clean, so an Unattended
- * create (ADR-0059) or a refresh (ADR-0039) would stamp HEAD over code that
+ * create or a refresh would stamp HEAD over code that
  * commit does not hold.
  */
 

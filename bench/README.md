@@ -21,7 +21,7 @@ acts on its own native runtime and nothing else.
 
 Claude Code and Codex are **reference configs**: measured on the same cases with
 the same scorers, reported alongside, never used as a denominator. Their
-orchestration is external to CodeWiki (ADR-0006), so there is nothing in them to
+orchestration is external to CodeWiki, so there is nothing in them to
 improve. A future `gpt-api` arrives as another reference config, not a second
 baseline.
 
@@ -156,7 +156,7 @@ baseline's.
   limits and overflow policy. Each trace records the pack the trial selected,
   as an `evidence-pack` event that has ids, scores, forms, digests and reasons
   but no evidence text. `flow` and `diff` are unaffected. COD-214 found no
-  quality gain from the 8k pack, so it stays opt-in for Ask (ADR-0067).
+  quality gain from the 8k pack, so it stays opt-in for Ask.
   Repeated trials of one prompt, and concurrent arms that share one, read
   most of a pack from the provider's cache, so the measured cost understates
   what a question costs the first time it is asked. See COD-214 in
@@ -169,7 +169,7 @@ baseline's.
   query type, with no Agent call. See COD-207 in [DECISIONS.md](DECISIONS.md).
 - `--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure|expanded-closure-2|closure-review|closure-2-review`
   (COD-210, the presets in `src/lib/bench/impact-eval.ts`) makes each `diff` case refresh the Pages an impact plan selects
-  (ADR-0068), not those the drift check calls stale. It also flags the Pages
+ , not those the drift check calls stale. It also flags the Pages
   the plan lists for review, as a `needs-full-repair` refusal is flagged. The
   treatment records the resolved policy. Each trace records the plan as an
   `impact-plan` event, which names Pages by id and carries each Page's reason,
@@ -247,7 +247,7 @@ keep the newest 20 runs.
   worktree, so the old wiki sits over the new code in a clean tree. It points
   a private tracking ref (`refs/remotes/codewiki-bench-<hex>/<trunk>`, deleted
   on release) at that commit and names it in `CODEWIKI_TRUNK_REMOTE`, because
-  refresh stamps only from the trunk's first-parent line (ADR-0040) and a gold
+  refresh stamps only from the trunk's first-parent line and a gold
   `shaAfter` is usually a branch commit. It then refreshes the Pages the drift
   check calls stale or broken. The one annotated case covers neither a deleted
   symbol nor a Page the matcher misses; see its note in `manifest.yaml`.
@@ -255,7 +255,7 @@ keep the newest 20 runs.
   internal to its process, so reference configs report `toolRetrieval:
   unavailable`. COD-207 and COD-211 move the read path; compare their runs
   against the DeepSeek baseline with `pnpm bench:trace`.
-- **`qa` is wiki-scoped.** Ask reads Pages and never source (ADR-0052), so its
+- **`qa` is wiki-scoped.** Ask reads Pages and never source, so its
   gold is Pages. COD-205's wording asks for "supporting files and symbols";
   `flow` and `diff` are where repository evidence is actually measured. A
   source-grounded QA case type can be added later without disturbing this one.

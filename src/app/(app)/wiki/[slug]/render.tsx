@@ -7,7 +7,7 @@ import {
 /**
  * Compile an MDX page string into a renderable React tree plus typed
  * frontmatter. Throws on invalid frontmatter; this is the post-validation
- * gate from ADR-0007 (anything generated must pass this before the page is
+ * gate of the generation flow (anything generated must pass this before the page is
  * accepted by the wiki).
  */
 export async function compilePage(source: string): Promise<CompiledPage> {

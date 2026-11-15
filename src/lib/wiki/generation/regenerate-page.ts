@@ -26,7 +26,7 @@ import {
 
 /**
  * A regeneration's options: generation's, whose `confirmation` (a human's
- * Missing-evidence confirmation, ADR-0059) applies here and nowhere else.
+ * Missing-evidence confirmation) applies here and nowhere else.
  */
 export type RegenerateOptions = Omit<GenerateOptions, "autoFileParent"> & {
   /** The Page being replaced. Its identity survives; its content does not. */
@@ -53,7 +53,7 @@ type RegenerateExecutionOptions = RegenerateOptions & {
  * Returns null when the Page is gone.
  *
  * The snapshot is also the prior every judgement of this regeneration is made
- * against (ADR-0059): Monotone capture before the Agent is paid and again at
+ * against: Monotone capture before the Agent is paid and again at
  * prepare. The lock is released before the Agent runs, which takes minutes,
  * so publication re-reads the Page under a lock of its own and writes only
  * while these bytes still stand; a Page rewritten meanwhile ends the run in

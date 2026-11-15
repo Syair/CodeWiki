@@ -209,7 +209,7 @@ describe("captureReferenceHashes", () => {
     expect(await captureReferenceHashes(source, dir)).toBe(source);
   });
 
-  it("stamps hashes on capabilities (ADR-0025), even with no references", async () => {
+  it("stamps hashes on capabilities, even with no references", async () => {
     const source = [
       "---",
       "title: Cart module",

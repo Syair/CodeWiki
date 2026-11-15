@@ -1,5 +1,5 @@
 /**
- * GET /api/workspaces/search?id=…&q=… — **Workspace search** (ADR-0071).
+ * GET /api/workspaces/search?id=…&q=… — **Workspace search**.
  *
  * The one read route that names its targets off the wire, and it names them
  * by workspace id only: the members are whatever the user put in that

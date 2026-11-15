@@ -28,7 +28,7 @@ const TRACKED_SOURCES = ["src/auth.ts", "src/admin.ts", "src/session.ts"];
 
 /**
  * A fake git whose cited sources are committed and clean, so the clean-source
- * refusal (ADR-0039) lets a refresh through unless a test says otherwise, and
+ * refusal lets a refresh through unless a test says otherwise, and
  * whose HEAD is on origin/main, so the Run anchor passes the stamp check (I2).
  * `createFakeGit` answers null for both listings by default, which that
  * refusal reads as "cannot tell" and refuses.
@@ -348,7 +348,7 @@ describe("incremental Page refresh", () => {
     expect(await readFile(pagePath, "utf8")).toBe(before);
   });
 
-  describe("Checkout behind (ADR-0059)", () => {
+  describe("Checkout behind", () => {
     const c1 = "c1".repeat(20);
     const c2 = "c2".repeat(20);
 
@@ -479,7 +479,7 @@ describe("incremental Page refresh", () => {
         status: "needs-checkout-remedy",
         slug: "login-flow",
         code: "evidence-missing",
-        // A human fetches in the main checkout, then confirms (ADR-0059).
+        // A human fetches in the main checkout, then confirms.
         remedy: "fetch-then-confirm",
         values: [missing],
         // Rounded down to the coarsest FETCH_HEAD mtime granularity.
@@ -492,7 +492,7 @@ describe("incremental Page refresh", () => {
     });
 
     it("reads a shallow wiki repository clone's refused Run anchor as its Checkout remedy, single and batch", async () => {
-      // A shallow clone cannot verify the wiki's code.root (ADR-0059:27), so
+      // A shallow clone cannot verify the wiki's code.root, so
       // Publication refuses every stamp from it as shallow history, whatever
       // the Page holds. The run's own placement is fixed, so only the Run
       // anchor, read from the clone itself, can see it.
@@ -557,7 +557,7 @@ describe("incremental Page refresh", () => {
 
     it("judges the Page again at publication, after the branch holding its evidence is deleted", async () => {
       // The Page's anchor sits on a feature branch: off the trunk's line but
-      // in the clone, so the preflight allows replacing it (ADR-0040:19's
+      // in the clone, so the preflight allows replacing it (the off-trunk
       // recovery). While the Agent works the branch is deleted, and in a
       // wiki repository a value the clone no longer reaches may be newer than
       // its last fetch. Publication re-judges the prior with a placement
@@ -628,7 +628,7 @@ describe("incremental Page refresh", () => {
     it("judges the Page again at publication, after a fetch lands its evidence on origin/main", async () => {
       // The Page's anchor F is one commit past HEAD on a feature branch: off
       // the trunk's line, so the preflight lets the Run anchor replace it
-      // (ADR-0040:19's recovery). While the Agent works, the branch is merged
+      // (the off-trunk recovery). While the Agent works, the branch is merged
       // and fetched: F is now on origin/main's first-parent line, newer than
       // the stamp. The lines the anchor's placement walked before the Agent
       // ran still say otherwise, so publication judges I6 with a placement
@@ -1456,7 +1456,7 @@ describe("fast batch refresh", () => {
     for (const { result: page } of result.pages) {
       expect(page.status).toBe("invalid");
       expect(JSON.stringify(page)).toContain('branch \\"feature/refresh\\"');
-      expect(JSON.stringify(page)).toContain("ADR-0040");
+      expect(JSON.stringify(page)).toContain("cannot support a Lag count");
     }
     expect(await Promise.all(slugs.map(pageText))).toEqual(before);
     const [report] = await readRunReports(wikiDir);
@@ -1524,7 +1524,7 @@ describe("fast batch refresh", () => {
       }
       // Preparation and the Run anchor read HEAD once each, and each group's
       // commit once more (four Pages make groups of three and one): Monotone
-      // capture (ADR-0059) judges the preflight with the Run anchor's own
+      // capture judges the preflight with the Run anchor's own
       // placement, and publication with one placement per group, opened under
       // that group's lock, never one per Page. Publication stamps the carried
       // anchor, never one of its own, so the later HEAD those opens read
@@ -1573,7 +1573,7 @@ describe("fast batch refresh", () => {
         paths: ["src/admin.ts"],
       });
       expect(refused?.status === "needs-clean-source" && refused.message).toMatch(
-        /src\/admin\.ts has uncommitted changes.*ADR-0039/,
+        /src\/admin\.ts has uncommitted changes.*does not contain/,
       );
       // No Agent call ever mentioned the refused Page, and its bytes are untouched.
       expect(agent.prompts.length).toBeGreaterThan(0);
@@ -1633,7 +1633,7 @@ describe("fast batch refresh", () => {
 
       expect(result).toMatchObject({ status: "needs-clean-source", paths: ["src/auth.ts"] });
       expect(result.status === "needs-clean-source" && result.message).toMatch(
-        /src\/auth\.ts is not committed at all.*ADR-0039/,
+        /src\/auth\.ts is not committed at all.*does not contain/,
       );
       expect(agent.calls).toHaveLength(0);
       expect(await pageText(slug)).toBe(before);
@@ -1967,7 +1967,7 @@ describe("fast batch refresh", () => {
   }
 
   it(
-    "defaults below the shared Agent capacity, leaving slots for the other lanes (ADR-0036)",
+    "defaults below the shared Agent capacity, leaving slots for the other lanes",
     async () => {
       // Twelve Pages are four groups; the capacity of five would admit them all.
       expect(await heldWidth(await writePages(12), 3)).toBe(3);
@@ -2617,7 +2617,7 @@ describe("explicit Revalidation", () => {
     ).toMatch(/^[0-9a-f]{16}$/);
   });
 
-  it("refuses to attest at a commit behind the Page's own anchor (ADR-0059, Monotone capture)", async () => {
+  it("refuses to attest at a commit behind the Page's own anchor (Monotone capture)", async () => {
     // Revalidated at the trunk's tip, then asked again from a checkout one
     // commit behind: the new stamp would move the Freshness anchor backward.
     const tip = stampingGit({ cwd, extraCommits: 1 });
@@ -2695,7 +2695,7 @@ describe("explicit Revalidation", () => {
   });
 
   it("resolves CrossLinks against a rebuilt map when index.json is absent", async () => {
-    // The routing map is a rebuildable cache (ADR-0013): a missing or
+    // The routing map is a rebuildable cache: a missing or
     // version-stale index.json means "cold", not "this wiki has no pages". Read
     // as nullable, every authored CrossLink on an untouched Page reads dangling.
     await writeFile(
@@ -2735,7 +2735,7 @@ describe("explicit Revalidation", () => {
     expect(result).toMatchObject({ status: "revalidated" });
   });
 
-  it("forbids Revalidation under unattended authority and leaves the Page unchanged (ADR-0059)", async () => {
+  it("forbids Revalidation under unattended authority and leaves the Page unchanged", async () => {
     const before = await readFile(pagePath, "utf8");
     const listing = (await readdir(wikiDir)).sort();
     const result = await revalidatePage({
@@ -2768,7 +2768,7 @@ describe("explicit Revalidation", () => {
   });
 });
 
-describe("refresh authority (ADR-0059)", () => {
+describe("refresh authority", () => {
   // A refresh recaptures every Reference on a Page, so until located refresh
   // ships only an attended caller may run one; any caller of these, not only
   // `codewiki sweep`, is held to it before an Agent is paid or a Page read.

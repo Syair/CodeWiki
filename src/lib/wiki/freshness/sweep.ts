@@ -9,7 +9,7 @@
  * snapshot answers from bytes that no longer exist on disk, and a resolver
  * keyed on cited path does the same for parses.
  *
- * The same goes for **Evidence placement** (ADR-0059): a sweep opens exactly
+ * The same goes for **Evidence placement**: a sweep opens exactly
  * one, and hands it back on its result, so a caller that also reads Lag, the
  * basis label or HEAD reads them from the same facts the rows and the cache
  * key were computed on, however the refs move mid-request.
@@ -44,7 +44,7 @@ export type DriftSelection =
   | { kind: "slugs"; slugs: readonly string[] }
   /** Pages citing these source paths, rolled up over *those* References only. */
   | { kind: "citing"; paths: readonly string[] }
-  /** Pages citing anything dirty against HEAD (ADR-0028's default). */
+  /** Pages citing anything dirty against HEAD (the default). */
   | { kind: "dirty" };
 
 type DriftSweepResult =
@@ -210,7 +210,7 @@ async function resolveTargets(
  *
  * Through the Routing map's reverse index, so a one-file check costs one map
  * read and a handful of Page reads instead of parsing the whole wiki to throw
- * most of it away. The map is a derivable cache (ADR-0013) and this read never
+ * most of it away. The map is a derivable cache and this read never
  * persists it, so a missing or stale one is rebuilt in memory.
  */
 async function citingSlugs(input: DriftSweepInput, paths: Set<string>): Promise<string[]> {

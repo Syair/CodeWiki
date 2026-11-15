@@ -1,11 +1,11 @@
 /**
- * Category-tier rebalance matching (ADR-0032, slice 2c) — the pure, id-preserving
+ * Category-tier rebalance matching (slice 2c) — the pure, id-preserving
  * half of Consolidation's ownership of the Category tier. When the top-level Page set
  * changes, the rollup is re-run over every root and current direct Category child,
  * and the fresh grouping is matched back to the existing Category
  * pages by Page-membership overlap, so a Category that persists keeps its
  * immutable `id` (and inbound links) instead of being torn down and rebuilt —
- * the same overlap match Refresh Areas uses one tier down (ADR-0030).
+ * the same overlap match Refresh Areas uses one tier down.
  */
 
 import { matchByOverlap } from "@/lib/util/text-match";

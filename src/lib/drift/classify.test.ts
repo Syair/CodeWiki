@@ -40,7 +40,7 @@ const resolved = (text: string, signature: string): ResolvedSymbol => ({
   signature,
 });
 
-describe("classifyReference — Checkout behind (ADR-0059)", () => {
+describe("classifyReference — Checkout behind", () => {
   const behind = (value: NotCompared["value"]): NotCompared => ({
     cause: "checkout-behind",
     value,
@@ -125,7 +125,7 @@ describe("classifyReference — the git optimization (hash-less refs only)", () 
 
   // `git diff <sha>` never lists an untracked or ignored path, so a file git
   // calls "unchanged" may have been rewritten wholesale. A captured hash is
-  // the source of truth (ADR-0002) and must be compared anyway.
+  // the source of truth and must be compared anyway.
   it("does NOT trust fileChanged === false over a captured symbol hash", () => {
     const probe: Probe = {
       file: "ok",
@@ -321,7 +321,7 @@ describe("rollUpPageState — the Role × Reference-state truth table (COD-167)"
 
   // Every Role against every interesting Reference-state combination. The only
   // column that differs is a Page whose worst citation is `stale`: that is the
-  // entire coarse concession (ADR-0022 COD-36), and it belongs to `area` alone.
+  // entire coarse concession (COD-36), and it belongs to `area` alone.
   const TABLE: {
     refs: RefStatus[];
     category: RefStatus;
@@ -368,7 +368,7 @@ describe("rollUpPageState — the Role × Reference-state truth table (COD-167)"
 
 describe("rollUpPageState is the only Page-level roll-up (COD-167)", () => {
   it("derives the coarse policy from the Role a page resolves to", () => {
-    // A legacy `overview` page carries no `role` (ADR-0032 migration window) and
+    // A legacy `overview` page carries no `role` (Role migration window) and
     // must still get the Area's coarse treatment, while a stamped `module` page
     // promoted to an Area root gets it on the strength of its Role, not its type.
     const stale = [{ status: "stale" as RefStatus }];

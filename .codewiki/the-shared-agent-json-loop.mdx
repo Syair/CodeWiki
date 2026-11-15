@@ -204,7 +204,7 @@ The flat-outline pass in `src/lib/wiki/planning/outline-run.ts` now delegates sc
 merging to `mergeScoutProposals` instead of running the hand-rolled
 extract/parse/`safeParse`/retry copy described here. Its `onValidationRetry`
 callback records the retry and updates live polling state; the pre-bootstrap
-path is still being phased out under ADR-0022.
+path is still being phased out in favor of the code-graph bootstrap.
 
 <Citation path="src/lib/wiki/planning/outline-run.ts" lines={[327,410]} />
 

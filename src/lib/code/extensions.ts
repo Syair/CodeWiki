@@ -1,5 +1,5 @@
 /**
- * The one per-extension table (ADR-0001): which grammar parses a file, and
+ * The one per-extension table: which grammar parses a file, and
  * which highlighter the reader renders it in. Everything that asks "what is
  * this file" derives from it — `langForPath`, the Source window's allowlist
  * (and so the API Agent's file universe), and the import graph's resolution

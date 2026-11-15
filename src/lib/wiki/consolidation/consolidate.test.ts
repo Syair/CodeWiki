@@ -46,7 +46,7 @@ describe("proposeConsolidation", () => {
     expect(merges[0].score).toBeGreaterThanOrEqual(0.5);
   });
 
-  it("never proposes merging an Area, however far its files overlap (ADR-0030)", () => {
+  it("never proposes merging an Area, however far its files overlap", () => {
     // Two small Areas sharing five of six files: Jaccard 0.83, way over the bar.
     // Dissolving one destroys Area identity and folding a Page into one re-draws
     // jurisdiction — both are decided by Refresh Areas from a live partition,
@@ -152,7 +152,7 @@ describe("proposeConsolidation", () => {
     expect(proposeConsolidation(m, { mergeThreshold: 1.1 }).reparents).toHaveLength(0);
   });
 
-  it("descends a direct Category child under a same-shelf subset match (ADR-0050)", () => {
+  it("descends a direct Category child under a same-shelf subset match", () => {
     // The Category is reference-less, so the child's current-parent score is 0
     // and any in-shelf match over the floor proposes a descent.
     const m = buildRoutingMap([
@@ -241,8 +241,8 @@ describe("proposeConsolidation", () => {
   });
 
   it("does not descend a Category child under an unshelved root", () => {
-    // A freshly-born Area sits at root until the next categorization pass
-    // (ADR-0032); until it is shelved it is outside every shelf's subtree.
+    // A freshly-born Area sits at root until the next categorization pass;
+    // until it is shelved it is outside every shelf's subtree.
     const m = buildRoutingMap([
       {
         ...page("ID_CAT", "category", "Category", "overview", []),
@@ -367,7 +367,7 @@ describe("enrichProposal", () => {
 
   it("marks the Category-shelf transition on a cross-shelf re-parent", () => {
     // Hand-built proposal: the detector never crosses shelves for direct
-    // Category children (ADR-0050), but nested pages can move cross-shelf and
+    // Category children, but nested pages can move cross-shelf and
     // the review UI must surface that as a shelf transition.
     const m = buildRoutingMap([
       { ...page("ID_CAT1", "shelf-one", "Shelf one", "overview", []), role: "category" },

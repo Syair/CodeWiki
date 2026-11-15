@@ -30,9 +30,9 @@ export const GenerateBodySchema = z
      * title so the agent has a topic seed.
      */
     overwriteSlug: PageSlugSchema.optional(),
-    /** Provenance to stamp (ADR-0014). Defaults to "outline" when omitted. */
+    /** Provenance to stamp. Defaults to "outline" when omitted. */
     provenance: z.enum(PROVENANCE).optional(),
-    /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
+    /** Forest parent's page id for selection/agent expansion. */
     parent: z.string({ error: "Parent must be a Page id or null" }).nullable().optional(),
     /**
      * Format repair for a malformed page (requires overwriteSlug). The page may
@@ -41,7 +41,7 @@ export const GenerateBodySchema = z
      */
     reformat: z.boolean().optional(),
     /**
-     * A human's Missing-evidence confirmation (ADR-0059), for a regeneration
+     * A human's Missing-evidence confirmation, for a regeneration
      * (requires overwriteSlug): re-sent exactly as the refused regeneration's
      * `refusal` gave its values and `readAt`.
      */
@@ -103,7 +103,7 @@ export async function resolveGeneration(
     agent,
     cwd,
     wikiDir,
-    // The web app acts for the person using it (ADR-0059).
+    // The web app acts for the person using it.
     authority: "human",
     ...(confirmation ? { confirmation } : {}),
     target: {
@@ -112,7 +112,7 @@ export async function resolveGeneration(
       overwriteSlug: body.overwriteSlug ?? null,
       reformat: body.reformat === true,
       provenance: body.provenance ?? null,
-      // Preserve absent-vs-null: absent enables auto-filing (ADR-0015).
+      // Preserve absent-vs-null: absent enables auto-filing.
       ...(body.parent !== undefined ? { parent: body.parent } : {}),
     },
   };

@@ -1,5 +1,5 @@
 /**
- * The pure, deterministic core of the Category tier (ADR-0032).
+ * The pure, deterministic core of the Category tier.
  *
  * A **Category** is a reference-less grouping Page that sits above every
  * otherwise-top-level Page as the bounded top of the navigation forest. This module owns the
@@ -8,7 +8,7 @@
  * validation gate enforces) is `validateForest` in `navigation-forest.ts`, below
  * every writer that checks it. The semantic grouping itself — which Pages belong
  * together — is agent-drawn and lives in the rollup pass, exactly as the Louvain
- * partition is mechanical while its Area *names* are agent-drawn (ADR-0022).
+ * partition is mechanical while its Area *names* are agent-drawn.
  */
 
 import type { Role } from "@/lib/wiki/page/schema";
@@ -23,7 +23,7 @@ export const DEFAULT_TARGET_ROOT_COUNT = 7;
 /**
  * A Category should hold a legible number of direct child Pages. Above `max`, Consolidation
  * proposes a split; at/below `min`, a merge or dissolve. Soft targets — the
- * point is the self-balancing behavior, not the exact integers (ADR-0032).
+ * point is the self-balancing behavior, not the exact integers.
  */
 export const DEFAULT_CATEGORY_BAND = { min: 2, max: 9 } as const;
 
@@ -39,8 +39,8 @@ export type CategorizationPageSummary = {
 /**
  * The size gate: categorize only when the top-level Page count exceeds the target root
  * count. Keeps the feature invisible on small codebases and, with the
- * no-nesting rule, keeps a 3-Page root list out of the single-root spine ADR-0013
- * rejected.
+ * no-nesting rule, keeps a 3-Page root list out of a rejected single-root
+ * spine.
  */
 export function shouldCategorize(
   pageCount: number,

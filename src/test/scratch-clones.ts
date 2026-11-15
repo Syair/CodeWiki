@@ -1,7 +1,7 @@
 /**
  * Real clones in a scratch directory, for tests whose subject is how git itself
  * answers: a shallow or partial clone, a Tracking ref that moved, a server that
- * would hand over any object it was asked for (ADR-0059). A fake GitPort can
+ * would hand over any object it was asked for. A fake GitPort can
  * only restate what its author believes git does; a scratch clone lets git
  * disagree.
  *

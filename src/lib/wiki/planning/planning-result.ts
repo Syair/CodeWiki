@@ -9,7 +9,7 @@
  *
  * The vocabulary being single-homed is a correctness property, not tidiness: a
  * second copy is what let one side return a raw state object the other side
- * had already learned to redact (ADR-0034).
+ * had already learned to redact.
  */
 
 import { agentResolutionOutcome, type ResolveAgentResult } from "@/lib/agents/resolve";

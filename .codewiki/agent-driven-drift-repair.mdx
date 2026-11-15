@@ -63,7 +63,7 @@ provenance: outline
 parent: 01KWBCJE04AQZGX646JX055AN4
 ---
 
-The agent that just renamed `loginHandler` is the best-positioned entity in the world to fix the pages that cite it — it knows the old name, the new name, and the intent, all in the same session before the knowledge decays. **ADR-0028** closes that loop: an agent that changed source calls **`check_drift`** with the dirty paths, reads each affected page with **`get_page`**, rewrites the prose, and re-authors through **`save_page`** — the page comes out *Fresh by construction*. This is the strongest version of CodeWiki's premise: not a wiki with drift *detection*, but a wiki that doesn't drift.
+The agent that just renamed `loginHandler` is the best-positioned entity in the world to fix the pages that cite it — it knows the old name, the new name, and the intent, all in the same session before the knowledge decays. **Drift repair at the point of change** closes that loop: an agent that changed source calls **`check_drift`** with the dirty paths, reads each affected page with **`get_page`**, rewrites the prose, and re-authors through **`save_page`** — the page comes out *Fresh by construction*. This is the strongest version of CodeWiki's premise: not a wiki with drift *detection*, but a wiki that doesn't drift.
 
 <Note type="info" title="Detection vs. repair">
 Drift *detection* — the reader's banners, catch-up, and view-time freshness verdicts — is a separate, human-facing surface. See <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> and <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />. This page is the *repair* loop that runs inside the changing agent's own session.
@@ -101,7 +101,7 @@ For each affected page, <Citation path="src/lib/wiki/operations/operations.ts" s
 Keep the page's voice and structure; update only what the change invalidated, and fix citations to symbols that exist *now*. Even a no-op resubmit is valid — it just restamps the page Fresh.
 </Step>
 <Step number={4} title="save_page — re-author in the same session">
-<Citation path="src/lib/wiki/operations/operations.ts" symbol="savePageOp" /> validates strictly, stamps identity/provenance/drift hashes, and integrates the page. A successful save means every citation resolved, so the page is **Fresh by construction** (ADR-0027). See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> for the write path.
+<Citation path="src/lib/wiki/operations/operations.ts" symbol="savePageOp" /> validates strictly, stamps identity/provenance/drift hashes, and integrates the page. A successful save means every citation resolved, so the page is **Fresh by construction**. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> for the write path.
 </Step>
 <Step number={5} title="Re-run check_drift to confirm">
 Run `check_drift` on the same paths and confirm the repaired pages now report `fresh`.
@@ -130,13 +130,13 @@ A hard freshness gate on human commits would get uninstalled within a week — a
 
 ## The Broken-page carve-out
 
-The most deliberate design choice is that **direct authors may repair even Broken pages** — a carve-out from ADR-0010. The web UI *refuses* to regenerate a Broken page and offers `[investigate]`, because a freshly spawned agent has nothing to anchor on once the cited symbol is gone.
+The most deliberate design choice is that **direct authors may repair even Broken pages** — a deliberate carve-out. The web UI *refuses* to regenerate a Broken page and offers `[investigate]`, because a freshly spawned agent has nothing to anchor on once the cited symbol is gone.
 
 The direct author has no such problem: **it moved the symbol, so it knows where it went.** `check_drift` reports `broken` like any other state, and the agent may rewrite the page's citations via `save_page` with no extra gate.
 
 The counterweights are not a review gate but:
 
-- **Strict validation** — ADR-0027's save path guarantees the repaired citations resolve.
+- **Strict validation** — the direct-authoring save path guarantees the repaired citations resolve.
 - **Catch-up visibility** — the delta view keeps the rewrite visible to the human.
 - **Git history** — every change is on the record.
 

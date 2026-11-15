@@ -1,5 +1,5 @@
 /**
- * Round-1 area-outline orchestrator (ADR-0022, COD-38).
+ * Round-1 area-outline orchestrator (COD-38).
  *
  * Ties the pieces together: build the authoritative code-graph partition
  * (COD-37), persist it, then drive a naming agent to title each Area and turn
@@ -119,7 +119,7 @@ export async function bootstrapCodeGraph(input: {
   cwd: string;
   /** Injected git for the graph walk; defaults to the system git. */
   git?: GitPort;
-  /** Wiki output dir where `.clusters.json` is persisted (ADR-0023). */
+  /** Wiki output dir where `.clusters.json` is persisted. */
   wikiDir: string;
   survey: string;
   agent: Agent;

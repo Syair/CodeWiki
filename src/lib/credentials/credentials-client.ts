@@ -1,5 +1,5 @@
 /**
- * Browser transport for one provider's stored API key (ADR-0042/0054): the
+ * Browser transport for one provider's stored API key: the
  * same PUT/DELETE pair whichever consumer — an API Agent or a decision
  * provider — owns the route it is mounted under.
  */

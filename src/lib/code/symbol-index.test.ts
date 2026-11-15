@@ -306,7 +306,7 @@ export const legacy = {
  * `body` field — the head used to fall back to "everything up to the first
  * newline", i.e. the whole declaration for a one-line arrow and a `f = (` stub
  * for a multi-line one. Either way `signature_hash` tracked the body and
- * ADR-0002's signature-vs-body distinction never fired for the form this
+ * the signature-vs-body distinction never fired for the form this
  * codebase is mostly written in.
  */
 describe("signatureOf — arrow-function consts", () => {

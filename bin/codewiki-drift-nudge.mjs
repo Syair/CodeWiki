@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * The nudge-only drift hook (ADR-0028). Prints which wiki pages cite the
+ * The nudge-only drift hook. Prints which wiki pages cite the
  * files currently dirty against HEAD, and — deliberately — ALWAYS exits 0.
  * A hard freshness gate on human commits would get uninstalled within a
  * week; the nudge reminds, the drift-repair skill repairs.
  *
- * Optional compatibility reminder, not the recommended trigger (ADR-0040):
+ * Optional compatibility reminder, not the recommended trigger:
  * freshness anchors can only be captured on the trunk, so the authoritative
  * catch-up point is the post-merge sweep, not a per-branch pre-commit gate.
  * This script predates that rule and can't tell you whether an anchor write
@@ -105,7 +105,7 @@ if (dirty && dirty.length && map && Array.isArray(map.pages)) {
   }
 }
 
-// Nudge-only, by design (ADR-0028): never block the commit/hook pipeline.
+// Nudge-only, by design: never block the commit/hook pipeline.
 process.exit(0);
 
 function configurationError(message) {

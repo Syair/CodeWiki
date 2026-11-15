@@ -1,5 +1,5 @@
 /**
- * The packaging seam: what leaves this tree as a tarball (ADR-0008).
+ * The packaging seam: what leaves this tree as a tarball.
  *
  * Everything asserted here is invisible to module-level tests — which entry
  * points exist, what they do on a Node below the declared floor, which npm
@@ -403,7 +403,7 @@ describe("CI workflow", () => {
     // actions/checkout's default depth of 1 would turn both halves red.
     { job: "check", reader: "the dogfood Freshness golden clones" },
     // The journeys read this repository's own wiki, and every read places the
-    // Pages' evidence commits (ADR-0059). A depth-1 checkout holds none of
+    // Pages' evidence commits. A depth-1 checkout holds none of
     // them, so every Page would read "fetch full history" and Lag would have
     // no Trunk basis: the e2e suite would drive a clone no reader has.
     { job: "e2e", reader: "every reader surface places evidence in" },

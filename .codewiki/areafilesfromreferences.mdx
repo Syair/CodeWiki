@@ -116,4 +116,4 @@ The loader reads the page, checks its structural role, and computes the claimed 
 The planning loader feeds a `startAreaPlan`-style operation: when a planning run targets a specific Area (`intent.kind === "area"`), the op layer calls its local `loadAreaOverview`, and on success uses `overview.files` as the candidate target-file set for that Area's plan — later capped by planning's own `MAX_AREA_PLAN_TARGETS` constant (40) via degree-ranked selection, not by `areaFilesFromReferences` itself, which never truncates. If no overview page is found, or the page found isn't an Area (`roleOf` returns something other than `"area"`), the loader returns `null` and the caller fails the plan with a `not-found` error rather than guessing at a file set.
 
 <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" />
-<CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" />
+<CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the Category-tier split" />

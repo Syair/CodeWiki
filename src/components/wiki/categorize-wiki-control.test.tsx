@@ -133,7 +133,7 @@ describe("CategorizeWikiControl", () => {
   it("tells a surface holding its own view of the forest to re-read", async () => {
     // `router.refresh()` only re-renders server components. The Consolidate
     // proposal is client-fetched, so without this callback it kept showing
-    // pre-categorize parents — and ADR-0050 changes which moves those Pages
+    // pre-categorize parents — and categorizing changes which moves those Pages
     // are even allowed once they sit on a shelf.
     const user = userEvent.setup();
     const onApplied = vi.fn();

@@ -28,8 +28,8 @@ import { UNPLACED } from "@/lib/wiki/placement/placement-summary";
  * its stale-Reference ratio is over the whole citation set — a row that had
  * already dropped its fresh References could only compute 100%.
  *
- * Each row's verdict reads the placement the sweep summarized for that Page
- * (ADR-0059), so a Checkout remedy reaches the dashboard exactly as it reaches
+ * Each row's verdict reads the placement the sweep summarized for that Page,
+ * so a Checkout remedy reaches the dashboard exactly as it reaches
  * the reader. A row without one, from a sweep that never placed it, reads
  * {@link UNPLACED}: no remedy, today's verdict.
  *
@@ -49,7 +49,7 @@ export type DriftDashboardRow = PageDriftDetail & {
 export function driftDashboardPages(
   pages: readonly PageDriftDetail[],
   freshness: {
-    /** Lag by slug (ADR-0041); a missing entry is Unknown, never zero. */
+    /** Lag by slug; a missing entry is Unknown, never zero. */
     lag: ReadonlyMap<string, PageLag>;
     thresholds: FreshnessThresholds;
   },

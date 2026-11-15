@@ -78,9 +78,9 @@ Six components import from `page-location.ts` to render a page's or wiki's on-di
 
 Every one of these renders the label as inline text — none of them re-derive the `.codewiki` name or `.mdx` extension locally; they all call into this module.
 
-## Known gap: ADR-0023 output-path override is caller-dependent
+## Known gap: the output-path override is caller-dependent
 
-<CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project selection" /> and the project registry support an optional per-project `outputPath` (ADR-0023) that redirects where a wiki is actually written — for example, when documenting an external repo without leaving a `.codewiki/` folder in it. When `outputPath` is set, the *effective* wiki directory is no longer `.codewiki` relative to the source root; it's whatever absolute path the project was configured with.
+<CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project selection" /> and the project registry support an optional per-project `outputPath` that redirects where a wiki is actually written — for example, when documenting an external repo without leaving a `.codewiki/` folder in it. When `outputPath` is set, the *effective* wiki directory is no longer `.codewiki` relative to the source root; it's whatever absolute path the project was configured with.
 
 `WIKI_DIR` remains the default, but `pageFileLabel` accepts an optional `wikiBase`. A caller that has resolved the project's effective wiki directory can pass a portable display base, while callers that omit the argument still render the **in-repo default location**. The formatter itself does not resolve project configuration; that remains the responsibility of the server or UI boundary.
 

@@ -1,6 +1,6 @@
 /**
- * Browser transport for the machine-local project registry (`/api/projects`,
- * ADR-0023): read it, switch the current project, add, remove, and repoint
+ * Browser transport for the machine-local project registry (`/api/projects`):
+ * read it, switch the current project, add, remove, and repoint
  * or migrate a project's wiki dir.
  */
 

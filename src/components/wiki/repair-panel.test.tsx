@@ -82,8 +82,8 @@ function missing(readAt: number | null, message: string): Answer {
 }
 
 /**
- * In a Wiki repository an accepted repair stamps a Location commit
- * (ADR-0059:94), so it can be refused for the checkout's sake. The panel
+ * In a Wiki repository an accepted repair stamps a Location commit,
+ * so it can be refused for the checkout's sake. The panel
  * words every refusal in the route's one message, and answers an
  * `evidence-missing` one with a human's Missing-evidence confirmation.
  */

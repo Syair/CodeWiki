@@ -272,8 +272,8 @@ describe.each([
 
 /**
  * This repository's own dogfood wiki (P4b). Its root `.gitignore` once hid
- * every dot-file under `.codewiki/`, which also hid the audit trails ADR-0011
- * and ADR-0022 commit and the hygiene files a Publication write adds. These pin
+ * every dot-file under `.codewiki/`, which also hid the committed audit trails
+ * (Outline approvals and the Area bootstrap) and the hygiene files a Publication write adds. These pin
  * the narrower rule against the real repository, so a broad pattern creeping
  * back fails here rather than silently dropping those files from a commit.
  */

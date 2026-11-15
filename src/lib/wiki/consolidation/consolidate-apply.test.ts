@@ -13,7 +13,7 @@ import { validateForest } from "@/lib/wiki/page/navigation-forest";
 import { _setAfterLockAcquireForTests } from "@/lib/wiki/store/write-lock";
 import { scratchDir } from "@/test/scratch-dir";
 
-/** The web app applies ops a person chose (ADR-0059). */
+/** The web app applies ops a person chose. */
 const ATTENDED = { authority: "human" } as const;
 
 type ApplyOptions = Parameters<typeof applyConsolidation>[2];
@@ -35,7 +35,7 @@ async function reparentOne(wikiDir: string, op: ReparentOp, opts: ApplyOptions):
 
 // Called through. Consolidation only carries evidence, so nothing is judged
 // against a draft's prior: only the prior it hands Publication shows that
-// each write names the Page it read (ADR-0059).
+// each write names the Page it read.
 vi.mock("@/lib/wiki/publication/publication", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wiki/publication/publication")>();
   return { ...actual, prepareStructural: vi.fn(actual.prepareStructural) };
@@ -147,7 +147,7 @@ describe("merge", () => {
     await expect(mergeOne(join(dir, WIKI_DIR), { keep: "ID_K", dissolve: "ID_K" }, ATTENDED)).rejects.toThrow();
   });
 
-  it("prepares every write against the Page as it stands on disk (ADR-0059)", async () => {
+  it("prepares every write against the Page as it stands on disk", async () => {
     const wikiDir = join(dir, WIKI_DIR);
     const prepareStructural = vi.mocked(publication.prepareStructural);
     const original = prepareStructural.getMockImplementation()!;
@@ -177,7 +177,7 @@ describe("merge", () => {
     }
   });
 
-  it("takes every write through Publication under its caller's authority (ADR-0059)", async () => {
+  it("takes every write through Publication under its caller's authority", async () => {
     const prepareStructural = vi.mocked(publication.prepareStructural);
     prepareStructural.mockClear();
     await mergeOne(join(dir, WIKI_DIR), { keep: "ID_K", dissolve: "ID_D" }, { authority: "unattended" });
@@ -226,7 +226,7 @@ describe("merge — dissolving the survivor's own ancestor", () => {
     expect(child.frontmatter.parent).toBeUndefined();
   });
 
-  it("refuses to dissolve an Area — Refresh Areas owns Area lifecycle (ADR-0030)", async () => {
+  it("refuses to dissolve an Area — Refresh Areas owns Area lifecycle", async () => {
     // An Area's `references:` are the partition record. Dissolving one here
     // would destroy Area identity on reference-overlap evidence, when the call
     // belongs to Refresh Areas' live Louvain partition.

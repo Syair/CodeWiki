@@ -101,7 +101,7 @@ export async function runScoutAhead(input: {
   // The Agent already draws on the project's capacity pool and reports through
   // its telemetry sink (COD-172) — this lane only *marks* its invocations, so
   // the summary can separate hidden cost from foreground cost while both share
-  // one pool and one sink (ADR-0036, COD-106).
+  // one pool and one sink (COD-106).
   const agent = speculativeLane(input.agent, () => {
     agentCalls += 1;
   });

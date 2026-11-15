@@ -19,7 +19,7 @@ export default async function WorkspacePage({
   // first one rather than to an empty view.
   const selected = workspaces.find((workspace) => workspace.id === w) ?? workspaces[0] ?? null;
   // Every member is read on its own, at this render: its status is never
-  // stored, and one unreadable member is a gap in the list (ADR-0071).
+  // stored, and one unreadable member is a gap in the list.
   const members = selected
     ? await readMemberStatuses(await resolveWorkspaceMembers(selected))
     : [];

@@ -1844,7 +1844,7 @@
       "url": "/wiki/categorization-operation--01M0S32ZMWDJ6YB226G3ZBHBK4",
       "title": "Categorization operation",
       "type": "flow",
-      "purpose": "`src/lib/wiki/categories/categorize-run.ts` is the shared Categorization operation (COD-173, ADR-0032) that both the HTTP route and the `pnpm categorize` script are thin adapters over. It is small but load-bearing: before the Agent is allowed to draw a Category tier, it enforces…",
+      "purpose": "`src/lib/wiki/categories/categorize-run.ts` is the shared Categorization operation (COD-173) that both the HTTP route and the `pnpm categorize` script are thin adapters over. It is small but load-bearing: before the Agent is allowed to draw a Category tier, it enforces…",
       "role": "content",
       "parent": "01KWBCZBANEXPN4CHEKSN0NXC0",
       "provenance": "outline",
@@ -2357,7 +2357,7 @@
       "url": "/wiki/citation-and-crosslink-chips--01KXMX7E24D5ZV4NWAYBZPF12S",
       "title": "Citation and CrossLink chips",
       "type": "module",
-      "purpose": "Citation and CrossLink are the two inline chips that make generated MDX pages navigable: a Citation points at code ({path, symbol?, lines?}) and a CrossLink points at another wiki page (id-first per ADR-0013, so links survive retitling). Both use the same inversion-of-control de…",
+      "purpose": "Citation and CrossLink are the two inline chips that make generated MDX pages navigable: a Citation points at code ({path, symbol?, lines?}) and a CrossLink points at another wiki page (id-first, so links survive retitling). Both use the same inversion-of-control de…",
       "role": "content",
       "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
       "provenance": "outline",
@@ -2494,7 +2494,7 @@
       "url": "/wiki/cli-boot-sequence--01KYHBG4J7XYM70V9GFY6YDTBK",
       "title": "CLI boot sequence",
       "type": "flow",
-      "purpose": "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin (ADR-0008), which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…",
+      "purpose": "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin, which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…",
       "role": "content",
       "parent": "01M0JG2QGHZKQJF8FDHPFHWZ22",
       "provenance": "outline",
@@ -3713,7 +3713,7 @@
       "url": "/wiki/deterministic-merge-plan--01KYY6TRGDWKX64M41SMTRDM0Z",
       "title": "Deterministic merge plan",
       "type": "module",
-      "purpose": "merge-plan.ts is the pure, Agent-free half of the planning merge (COD-108, ADR-0031): everything about merge that is exact — scout-evidence identity validation, exact-overlap removal against existing pages, typed exact-duplicate grouping, mechanical Handoff-key joining, and unio…",
+      "purpose": "merge-plan.ts is the pure, Agent-free half of the planning merge (COD-108): everything about merge that is exact — scout-evidence identity validation, exact-overlap removal against existing pages, typed exact-duplicate grouping, mechanical Handoff-key joining, and unio…",
       "role": "content",
       "parent": "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "provenance": "outline",
@@ -3932,7 +3932,6 @@
       "parent": "01KWBCV8R9T8SS16NFYF07AHYN",
       "provenance": "outline",
       "references": [
-        "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md",
         "src/lib/wiki/generation/save-page.ts",
         "src/lib/wiki/operations/operations.ts",
         "src/lib/wiki/expand-lock.ts",
@@ -3954,9 +3953,7 @@
         "src/lib/wiki/operations/operations.ts#savePageOp",
         "src/lib/wiki/search/expand.ts#findDuplicate"
       ],
-      "files": [
-        "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md"
-      ],
+      "files": [],
       "lines": [
         "src/lib/catchup/review-queue.ts#L19-54",
         "src/lib/wiki/page/schema.ts#L49-58"
@@ -5323,7 +5320,7 @@
       "url": "/wiki/graphcanvas--01KY2SNBDJEQ1X4M4QK71B2YV3",
       "title": "GraphCanvas",
       "type": "module",
-      "purpose": "Explains GraphCanvas, the single sigma/graphology-coupled component behind the ADR-0017 renderer boundary, plus its two small support modules: graph-theme.ts (the shared color vocabulary — type fill, orphan/drift ring colors, overlap-edge hue, and the Louvain community palette)…",
+      "purpose": "Explains GraphCanvas, the single sigma/graphology-coupled component behind the renderer boundary, plus its two small support modules: graph-theme.ts (the shared color vocabulary — type fill, orphan/drift ring colors, overlap-edge hue, and the Louvain community palette)…",
       "role": "content",
       "parent": "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "provenance": "outline",
@@ -6098,8 +6095,7 @@
       "provenance": "outline",
       "references": [
         "src/lib/wiki/code-graph/intent-markers.ts",
-        "src/lib/code/treesitter.ts",
-        "docs/adr/0016-knowledge-graph-view-is-page-centric.md"
+        "src/lib/code/treesitter.ts"
       ],
       "symbols": [
         "src/lib/code/treesitter.ts#langForPath",
@@ -6111,9 +6107,7 @@
         "src/lib/wiki/code-graph/intent-markers.ts#nextOpener",
         "src/lib/wiki/code-graph/intent-markers.ts#scanIntentMarkers"
       ],
-      "files": [
-        "docs/adr/0016-knowledge-graph-view-is-page-centric.md"
-      ],
+      "files": [],
       "lines": [],
       "capabilities": [
         {
@@ -6393,7 +6387,7 @@
       "url": "/wiki/mcp-build-then-run-pair--01KYHBFEDAHEWMPT4QAGKJC1XV",
       "title": "MCP build-then-run pair",
       "type": "module",
-      "purpose": "Documents how the standalone `codewiki-mcp` stdio server (ADR-0020) is built and started, spanning scripts/build-mcp.mjs and bin/codewiki-mcp.mjs. build-mcp.mjs esbuild-bundles src/lib/mcp/main.ts (with lib/wiki inlined) into a single ESM artifact at dist/mcp/server.mjs, keeps t…",
+      "purpose": "Documents how the standalone `codewiki-mcp` stdio server is built and started, spanning scripts/build-mcp.mjs and bin/codewiki-mcp.mjs. build-mcp.mjs esbuild-bundles src/lib/mcp/main.ts (with lib/wiki inlined) into a single ESM artifact at dist/mcp/server.mjs, keeps t…",
       "role": "content",
       "parent": "01M0K7WKFGKXVP0H3AM8PYT05D",
       "provenance": "outline",
@@ -6432,7 +6426,7 @@
       "url": "/wiki/the-mcp-live-endpoint--01KWBCYTBC6TSZMDKT09NVWG6F",
       "title": "The MCP live endpoint",
       "type": "overview",
-      "purpose": "The MCP live endpoint exposes a generated CodeWiki to a coding agent over the Model Context Protocol (ADR-0020, ADR-0027): a headless stdio server the agent spawns as codewiki-mcp, letting it read the wiki's pages, search reusable capabilities, open current source, and author ne…",
+      "purpose": "The MCP live endpoint exposes a generated CodeWiki to a coding agent over the Model Context Protocol: a headless stdio server the agent spawns as codewiki-mcp, letting it read the wiki's pages, search reusable capabilities, open current source, and author new pages — all against…",
       "role": "area",
       "parent": "01M0K7WKFGKXVP0H3AM8PYT05D",
       "provenance": "outline",
@@ -6814,8 +6808,6 @@
       "references": [
         "src/lib/mcp/server.ts",
         "src/lib/mcp/tool-registration.ts",
-        "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
-        "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md",
         "src/lib/mcp/main.ts"
       ],
       "symbols": [
@@ -6825,10 +6817,7 @@
         "src/lib/mcp/tool-registration.ts#errorResult",
         "src/lib/mcp/tool-registration.ts#guard"
       ],
-      "files": [
-        "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
-        "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md"
-      ],
+      "files": [],
       "lines": [],
       "capabilities": [
         {
@@ -8694,7 +8683,7 @@
       "url": "/wiki/page-prompt-template--01KY3W41KH92AEXSG11KV8DYRK",
       "title": "Page prompt template",
       "type": "module",
-      "purpose": "Documents buildPagePrompt in src/lib/wiki/generation/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page…",
+      "purpose": "Documents buildPagePrompt in src/lib/wiki/generation/prompts.ts — the single agent-neutral prompt template that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page…",
       "role": "content",
       "parent": "01M35YPN55960HBHAWD7WNQ5ZX",
       "provenance": "outline",
@@ -8703,8 +8692,7 @@
         "src/lib/wiki/page/title-rule.ts",
         "src/lib/wiki/generation/authoring-guide.ts",
         "src/lib/wiki/generation/generate-page.ts",
-        "src/lib/wiki/planning/grouped-generation.ts",
-        "docs/adr/0007-generation-flow.md"
+        "src/lib/wiki/planning/grouped-generation.ts"
       ],
       "symbols": [
         "src/lib/wiki/generation/authoring-guide.ts#CAPABILITY_RULES",
@@ -8723,9 +8711,7 @@
         "src/lib/wiki/page/title-rule.ts#TITLE_RULE_PROMPT",
         "src/lib/wiki/planning/grouped-generation.ts#generatePageGroup"
       ],
-      "files": [
-        "docs/adr/0007-generation-flow.md"
-      ],
+      "files": [],
       "lines": [],
       "capabilities": [
         {
@@ -9056,7 +9042,7 @@
       "url": "/wiki/page-refresh-and-revalidation--01KYHB003TTJ4GDXGDAACGH3GS",
       "title": "Page refresh and revalidation",
       "type": "flow",
-      "purpose": "Documents the ADR-0039 write seam that lets a Stale Page be fixed without a full regeneration: refreshPage's propose-validate-retry-lock-publish sequence, refreshPages' grouped multi-page batching sharing one bounded Agent call, and revalidatePage's zero-generation 'still accura…",
+      "purpose": "Documents the refresh write seam that lets a Stale Page be fixed without a full regeneration: refreshPage's propose-validate-retry-lock-publish sequence, refreshPages' grouped multi-page batching sharing one bounded Agent call, and revalidatePage's zero-generation 'still accura…",
       "role": "content",
       "parent": "01M06QZPTZ76DZ49KMX5567WM3",
       "provenance": "outline",
@@ -10162,7 +10148,7 @@
       "url": "/wiki/planning-lifecycle-operations--01KYHBEB75RR2HTGQJY7GY23RB",
       "title": "Planning lifecycle operations",
       "type": "module",
-      "purpose": "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48, ADR-0011): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…",
+      "purpose": "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…",
       "role": "content",
       "parent": "01M0K7WKFG9NGJF5B9FQ4SJX3G",
       "provenance": "outline",
@@ -11089,7 +11075,7 @@
       "url": "/wiki/refresh-areas--01KXG64HG00VVK6Z5PQ1HM99AV",
       "title": "Refresh Areas",
       "type": "glossary",
-      "purpose": "Refresh Areas is the proposal type docs/adr/0030-refresh-areas-partition-drift.md (ADR-0030) adds to : a re-clustering of files into Areas, triggered by a rising Unmapped count instead of the accumulation signal Consolidation already reacts to.",
+      "purpose": "Refresh Areas is the proposal type added to : a re-clustering of files into Areas, triggered by a rising Unmapped count instead of the accumulation signal Consolidation already reacts to.",
       "role": "content",
       "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
       "provenance": "outline",
@@ -11616,8 +11602,6 @@
       "parent": null,
       "provenance": "outline",
       "references": [
-        "docs/adr/0021-review-queue-for-autonomous-growth.md",
-        "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md",
         "src/lib/wiki/page/schema.ts",
         "src/lib/wiki/publication/publication.ts",
         "CONTEXT.md"
@@ -11626,10 +11610,6 @@
       "files": [],
       "lines": [
         "CONTEXT.md#L342-347",
-        "docs/adr/0021-review-queue-for-autonomous-growth.md#L1-5",
-        "docs/adr/0021-review-queue-for-autonomous-growth.md#L3-3",
-        "docs/adr/0021-review-queue-for-autonomous-growth.md#L9-39",
-        "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md#L19-19",
         "src/lib/wiki/page/schema.ts#L49-59",
         "src/lib/wiki/publication/publication.ts#L390-401"
       ],
@@ -11791,8 +11771,8 @@
       "id": "01KXKQA7NBYE51F3R847PF27KR",
       "slug": "role-vs-type-the-adr-0032-split",
       "path": "role-vs-type-the-adr-0032-split.mdx",
-      "url": "/wiki/role-vs-type-the-adr-0032-split--01KXKQA7NBYE51F3R847PF27KR",
-      "title": "Role vs. type — the ADR-0032 split",
+      "url": "/wiki/role-vs-type-the-category-tier-split--01KXKQA7NBYE51F3R847PF27KR",
+      "title": "Role vs. type — the Category-tier split",
       "type": "flow",
       "purpose": "Separate a page",
       "role": "content",
@@ -12330,8 +12310,7 @@
         "src/lib/wiki/planning/frontier-update.ts",
         "src/lib/wiki/planning/proposal-backlog.ts",
         "src/lib/wiki/planning/scout-ahead.ts",
-        "src/lib/wiki/planning/outline-run.ts",
-        "docs/adr/0036-scout-ahead-under-shared-agent-capacity.md"
+        "src/lib/wiki/planning/outline-run.ts"
       ],
       "symbols": [
         "src/lib/wiki/planning/frontier-update.ts#updateFrontierAfterScouts",
@@ -12348,7 +12327,6 @@
         "src/lib/wiki/planning/scout-pipeline.ts"
       ],
       "lines": [
-        "docs/adr/0036-scout-ahead-under-shared-agent-capacity.md#L13-22",
         "src/lib/wiki/planning/outline-run.ts#L346-382",
         "src/lib/wiki/planning/scout-pipeline.ts#L57-62"
       ],
@@ -12497,7 +12475,6 @@
         "src/lib/wiki/store/wiki-pages.ts",
         "src/lib/wiki/store/read.ts",
         "src/lib/wiki/search/search-payload.ts",
-        "docs/adr/0005-reader-shape-is-docs-site.md",
         "src/components/wiki/command-palette.tsx",
         "src/app/(app)/wiki/layout.tsx",
         "src/components/wiki/header-actions.tsx",
@@ -12518,9 +12495,7 @@
         "src/lib/wiki/store/target.ts#resolveAppWikiTarget",
         "src/lib/wiki/store/wiki-pages.ts#loadWikiPages"
       ],
-      "files": [
-        "docs/adr/0005-reader-shape-is-docs-site.md"
-      ],
+      "files": [],
       "lines": [],
       "capabilities": [
         {
@@ -13432,7 +13407,6 @@
       "parent": "01KWBD0M78DAZ7PTKXF46MTHV4",
       "provenance": "outline",
       "references": [
-        "docs/adr/0013-hierarchical-identity-forest-and-routing-map.md",
         "src/lib/wiki/page/id.ts",
         "src/lib/wiki/page/id-format.ts",
         "src/lib/wiki/page/schema.ts",
@@ -13452,9 +13426,7 @@
         "src/lib/wiki/store/routing-map.ts#stampIdentity",
         "src/lib/wiki/store/routing-map.ts#writeRoutingMap"
       ],
-      "files": [
-        "docs/adr/0013-hierarchical-identity-forest-and-routing-map.md"
-      ],
+      "files": [],
       "lines": [],
       "capabilities": [
         {
@@ -14650,32 +14622,6 @@
     "bin/server-info.mjs": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01M0JGWN5T40CCWZJJN2GEYVAK"
-    ],
-    "docs/adr/0005-reader-shape-is-docs-site.md": [
-      "01KY3W0MQ3AHT9690ES01CPEYA"
-    ],
-    "docs/adr/0007-generation-flow.md": [
-      "01KY3W41KH92AEXSG11KV8DYRK"
-    ],
-    "docs/adr/0013-hierarchical-identity-forest-and-routing-map.md": [
-      "01KX7S58SQ44W5XRXE3C3CPYDS"
-    ],
-    "docs/adr/0016-knowledge-graph-view-is-page-centric.md": [
-      "01KY4047YVEKM1CJVWGKEC8PQX"
-    ],
-    "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md": [
-      "01KX0CSNGJXK8F14YMVJGJ1WHW"
-    ],
-    "docs/adr/0021-review-queue-for-autonomous-growth.md": [
-      "01M35YRPTVCT9DTGZPTA865TPY"
-    ],
-    "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md": [
-      "01KX7P4V30NTK9VN6P590NX758",
-      "01KX0CSNGJXK8F14YMVJGJ1WHW",
-      "01M35YRPTVCT9DTGZPTA865TPY"
-    ],
-    "docs/adr/0036-scout-ahead-under-shared-agent-capacity.md": [
-      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "e2e/helpers.ts": [
       "01KVVYE87WH82JZ5H6F9FZ3025",

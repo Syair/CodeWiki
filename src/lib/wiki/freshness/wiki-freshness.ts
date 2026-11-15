@@ -26,7 +26,7 @@ export type WikiFreshnessReading = {
   rows: DriftDashboardRow[];
   summary: WikiFreshnessSummary;
   /**
-   * The one Evidence placement the sweep opened (ADR-0059); HEAD, Lag and the
+   * The one Evidence placement the sweep opened; HEAD, Lag and the
    * basis label all read its facts. Null when the sweep refused (no git), and
    * then there is no Trunk order and no HEAD to name. A live object, never
    * data: callers pick the fields they serialize.
@@ -42,7 +42,7 @@ export type WikiFreshnessReading = {
    * repository says that first, whatever else failed.
    */
   basisFailure: string | null;
-  /** The clone's `code.root` configuration error (ADR-0059:27), with or without a basis. */
+  /** The clone's `code.root` configuration error, with or without a basis. */
   identityError: string | null;
 };
 
@@ -68,7 +68,7 @@ export async function readWikiFreshness(
   ]);
   const swept = sweep.ok ? sweep.pages : [];
   const placement = sweep.ok ? sweep.placement : null;
-  // One git pass for the whole wiki, never one per row (ADR-0041). Lag is a
+  // One git pass for the whole wiki, never one per row. Lag is a
   // different question from Drift, asked of committed trunk history rather
   // than current file content, so it is measured here on the sweep's own
   // placement, and the order comes back with it so the summary names the
@@ -84,7 +84,7 @@ export async function readWikiFreshness(
         ...(opts.git ? { git: opts.git } : {}),
       })
     : { order: null, lag: new Map<string, PageLag>(), failure: null };
-  // The clone's Tracking ref as its last fetch left it: read, never fetched (ADR-0040).
+  // The clone's Tracking ref as its last fetch left it: read, never fetched.
   const trunk = !placement
     ? null
     : opts.git

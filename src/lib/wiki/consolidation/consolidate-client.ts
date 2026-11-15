@@ -1,5 +1,5 @@
 /**
- * Browser transport for the Consolidation surface (ADR-0015 / ADR-0030).
+ * Browser transport for the Consolidation surface.
  *
  * `/api/consolidate` is one endpoint with six operations, called by three
  * unrelated clients: Standard Consolidation, Refresh Areas, and the reader's

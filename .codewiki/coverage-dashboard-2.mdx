@@ -66,7 +66,7 @@ parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 
 The **Coverage dashboard** is the `/wiki/coverage` reader route: a live, never-cached view of which source files the wiki has documented, and a one-click entry point into planning the next batch of pages to close the gap.
 
-Its route, <Citation path="src/app/(app)/wiki/coverage/page.tsx" symbol="CoveragePage" />, is a Server Component marked `export const dynamic = "force-dynamic"` — the source comment says why: "Coverage is a live computation (ADR-0029): the denominator moves with every code commit, so this page is never statically cached." The page awaits `buildCoverageReport(target)` directly in the render and hands the result to <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" />. There is no API route in between — it's a plain server-side function call, so a `loading.tsx` sibling renders a skeleton while that computation runs.
+Its route, <Citation path="src/app/(app)/wiki/coverage/page.tsx" symbol="CoveragePage" />, is a Server Component marked `export const dynamic = "force-dynamic"` — the source comment says why: "Coverage is a live computation: the denominator moves with every code commit, so this page is never statically cached." The page awaits `buildCoverageReport(target)` directly in the render and hands the result to <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" />. There is no API route in between — it's a plain server-side function call, so a `loading.tsx` sibling renders a skeleton while that computation runs.
 
 <AtAGlance
   purpose="Show live documentation Coverage and launch the next bounded planning batch."
@@ -135,7 +135,7 @@ There is no separate `/wiki/review` route. The planning UI at `/wiki/plan` is a 
 
 Once a coverage batch is running, `PlanShell` renders a `CoverageScopeBanner` (whenever `state.coverageScope` is set) showing which gaps and baseline documented percentage the run targets — this is the one piece of coverage-specific UI that persists across every phase of the run, not just at launch.
 
-## The new scout/merge sub-state (COD-94, ADR-0031)
+## The new scout/merge sub-state (COD-94)
 
 A coverage batch doesn't add a new phase to the outline pipeline. Instead, <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="ScoutState" /> is a new **sub-state** that rides the existing `outlining` phase:
 

@@ -85,7 +85,7 @@ describe("getSourceOp", () => {
   });
 });
 
-describe("savePageOp authority (ADR-0059)", () => {
+describe("savePageOp authority", () => {
   let cwd: string;
 
   beforeEach(async () => {
@@ -121,7 +121,7 @@ describe("savePageOp authority (ADR-0059)", () => {
   });
 });
 
-describe("import-graph ops (ADR-0053)", () => {
+describe("import-graph ops", () => {
   let cwd: string;
   // A fake git that lists files but vouches for no identity: the graph is
   // built uncached from the files on disk, which is all these ops need.

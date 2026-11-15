@@ -4,7 +4,7 @@ import { AgentCancelledError } from "./cancellation";
 import { acquireCapacity, CapacityWaitAborted } from "@/lib/util/keyed-capacity";
 
 /**
- * Default per-project Agent calls in flight (ADR-0007). Page writing time is
+ * Default per-project Agent calls in flight. Page writing time is
  * dominated by the model's own output, not by local work, so batch wall-clock
  * scales with this bound; provider capacity refusals are retried once rather
  * than lowering it for everyone. `CODEWIKI_AGENT_CONCURRENCY` overrides.

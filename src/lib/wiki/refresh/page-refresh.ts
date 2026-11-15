@@ -1,5 +1,5 @@
 /**
- * Incremental Page refresh and explicit Revalidation (ADR-0039).
+ * Incremental Page refresh and explicit Revalidation.
  *
  * This is the one deep write seam shared by reader and agent-facing adapters:
  * prepare exact Page/source revisions, let a spawned Agent propose private
@@ -103,7 +103,7 @@ import {
 
 /**
  * The **Run anchor**: the one Trunk commit a refresh run resolved before its
- * first Agent call and stamped on every Page it published (ADR-0047). Carried
+ * first Agent call and stamped on every Page it published. Carried
  * on the results so a PR body or a commit trailer can name the code commit the
  * wiki change describes without re-reading any Page.
  */
@@ -113,7 +113,7 @@ export type RunAnchor = {
   /** The Trunk it was verified on. */
   trunk: string;
   /**
-   * The line it was verified on (I2, ADR-0059): the Tracking ref
+   * The line it was verified on (I2): the Tracking ref
    * (`origin/main`) when the clone has one, else the local trunk (`main`).
    */
   ref: string;
@@ -144,7 +144,7 @@ export type RefreshPageResult =
     }
   | ({
       /**
-       * The checkout has to move before this Page can be refreshed (ADR-0059).
+       * The checkout has to move before this Page can be refreshed.
        * Refused before any Agent call, in one of two ways: the Page is
        * **Checkout behind**, so its citations were not compared and a refresh
        * could only describe older code (`readAt` null); or Monotone capture
@@ -187,7 +187,7 @@ export type RevalidatePageResult =
     }
   | { status: "forbidden" }
   /**
-   * Monotone capture (I6, ADR-0059) would not let this attestation's stamp
+   * Monotone capture (I6) would not let this attestation's stamp
    * move the Page's evidence backward; the checkout has to move first.
    */
   | ({ status: "needs-checkout-remedy"; slug: string } & CheckoutRemedyRefusal)
@@ -202,12 +202,12 @@ export type RefreshPageOptions = {
   cwd: string;
   wikiDir: string;
   /**
-   * Who the refresh acts for (ADR-0059). Required, so a new entry point
+   * Who the refresh acts for. Required, so a new entry point
    * cannot inherit a privileged authority by omission.
    */
   authority: CallerAuthority;
   /**
-   * A human's Missing-evidence confirmation (ADR-0059), answering an
+   * A human's Missing-evidence confirmation, answering an
    * `evidence-missing` refusal of this Page. Single refresh only: a batch
    * takes none ({@link RefreshPagesOptions}), since no batch surface can
    * send one per Page yet. Judged in the preflight, before the Agent is
@@ -306,7 +306,7 @@ const DEFAULT_REFRESH_GROUP_CONCURRENCY = 3;
  * `CODEWIKI_REFRESH_CONCURRENCY`, else {@link DEFAULT_REFRESH_GROUP_CONCURRENCY}.
  *
  * Bulk refresh draws on the same FIFO Agent capacity pool as foreground
- * generation and Scout-ahead (ADR-0036), and a 500-Page run is 167 grouped
+ * generation and Scout-ahead, and a 500-Page run is 167 grouped
  * calls. A lane as wide as the cap would hold every slot for the whole run,
  * so whatever is configured is clamped strictly below the cap and at least one
  * slot always stays with the other lanes. A cap of 1 has nothing below it;
@@ -332,10 +332,10 @@ function refreshGroupConcurrency(
 
 type RevalidatePageOptions = {
   slug: string;
-  /** Only human or direct authority may Revalidate (ADR-0039, ADR-0059). */
+  /** Only human or direct authority may Revalidate. */
   authority: CallerAuthority;
   /**
-   * A human's Missing-evidence confirmation (ADR-0059), answering an
+   * A human's Missing-evidence confirmation, answering an
    * `evidence-missing` refusal of this Revalidation. Publication checks it;
    * only human authority may give one.
    */
@@ -351,8 +351,8 @@ type RevalidatePageOptions = {
  * committed and clean at HEAD ({@link uncleanSource}), before its Agent is
  * paid. Refresh stamps the Run anchor, a commit, and captures hashes from the
  * working tree; the Agent would describe bytes that commit does not hold, and
- * the stamp would vouch for them. ADR-0039 accepts a sha as a stand-in for
- * source evidence only when that source was committed and clean.
+ * the stamp would vouch for them. A sha stands in for source evidence only
+ * when that source was committed and clean.
  *
  * Only the stale paths matter: a fresh Reference's cited code matches its
  * captured hash, dirty file or not, and the Agent is shown nothing of it.
@@ -380,7 +380,7 @@ function refuseUncleanStaleSource(
       message:
         `Git could not list uncommitted or untracked files, so CodeWiki cannot confirm that ` +
         `${subject(unclean.paths, "is", "are")} committed and clean. A refresh stamped with the anchor ` +
-        `commit could then describe code that commit does not contain (ADR-0039). ${outcome}`,
+        `commit could then describe code that commit does not contain. ${outcome}`,
     };
   }
   return {
@@ -389,7 +389,7 @@ function refuseUncleanStaleSource(
     paths: unclean.paths,
     message:
       `${unclean.why} under a stale citation, so a refresh would describe code the anchor commit ` +
-      `does not contain (ADR-0039). Land the change on the Trunk (or stash it), then ` +
+      `does not contain. Land the change on the Trunk (or stash it), then ` +
       `refresh again. ${outcome}`,
   };
 }
@@ -439,7 +439,7 @@ function openRunPlacement(
 }
 
 /**
- * Refuse a Checkout-behind Page before its Agent is paid (ADR-0059): some
+ * Refuse a Checkout-behind Page before its Agent is paid: some
  * Reference was not compared because the Page's evidence is newer than HEAD,
  * so the Agent could only be shown code older than what the Page describes,
  * and the stamp would then claim that older commit for it.
@@ -478,8 +478,8 @@ function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPag
 
 /**
  * Judge a prepared Page against the Run anchor before its Agent is paid
- * (ADR-0059: the batch runs Monotone capture per Page in its preflight, after
- * minting the Run anchor and before that Page's Agent call).
+ * (the batch runs Monotone capture per Page in its preflight, after minting
+ * the Run anchor and before that Page's Agent call).
  *
  * {@link refuseCheckoutBehind} compared the Page's evidence with HEAD as the
  * run's placement saw it before preparation. The anchor is minted after, and
@@ -578,7 +578,7 @@ async function prepareRefresh(
   if (stale.length === 0) {
     // A Refresh Agent is shown only the citations whose code changed, and
     // none did: it would be paid to read no evidence and could only answer
-    // "unchanged" (ADR-0041's Fresh, high-Lag row).
+    // "unchanged" (the Freshness verdict's Fresh, high-Lag row).
     return {
       status: "needs-full-repair",
       slug: opts.slug,
@@ -611,7 +611,7 @@ function componentContract(body: string, name: "Citation" | "CrossLink"): string
  * Judge a localized refresh's candidate body: the edits may not change the
  * Page's Citation or CrossLink contract (a localized refresh rewrites prose,
  * never what it cites or links), and the result must pass the `refresh` row's
- * acceptance (ADR-0047), every failure named so the one retry can fix them all.
+ * acceptance, every failure named so the one retry can fix them all.
  *
  * Runs outside the wiki write lock, while a sibling group's commit can be
  * midway through its members, so it only reads the Routing map: persisting
@@ -654,7 +654,7 @@ async function validateCandidate(
 }
 
 /**
- * One refresh Agent call under ADR-0007's transient rule, with the pause
+ * One refresh Agent call under the transient-failure rule, with the pause
  * charged to the group's Agent time. A crashed Agent is not retried, so it
  * still ends in needs-full-repair.
  */
@@ -747,7 +747,7 @@ async function assessProposal(
 
 /**
  * Settle a first response into a validated candidate, with the one localized
- * repair retry (ADR-0007/0039), or into the result that ends this Page's run.
+ * repair retry, or into the result that ends this Page's run.
  */
 async function adjudicate(
   opts: RefreshPageOptions,
@@ -791,8 +791,7 @@ async function adjudicate(
 }
 
 /**
- * The write placement publication judges Monotone capture with (ADR-0059,
- * I6): opened on first use, inside the wiki lock the publication holds, and
+ * The write placement publication judges Monotone capture with: opened on first use, inside the wiki lock the publication holds, and
  * shared by every Page that one lock hold publishes.
  *
  * Never the Run anchor's. A placement reads the clone's facts (HEAD, the
@@ -835,7 +834,7 @@ function isDeferred(
 type RefreshRunContext = {
   /**
    * The Freshness anchor the whole run stamps, resolved before any Agent call.
-   * Publication never re-derives a supplied one (ADR-0047).
+   * Publication never re-derives a supplied one.
    */
   anchor: ResolvedAnchor;
   clock: RefreshGroupClock;
@@ -931,7 +930,7 @@ async function runRefreshPage(
     }
 
     // Publication owns the stamps, strict recapture, Monotone capture, the
-    // gate and the refresh row's authoring rules (ADR-0047, ADR-0059). The
+    // gate and the refresh row's authoring rules. The
     // anchor is the run's, resolved before the Agent was paid, and the
     // preflight already judged it against this prior, so the only refusals
     // left here are ones this Page cannot fix by trying the same localized
@@ -1021,7 +1020,7 @@ async function runRefreshPage(
 }
 
 /**
- * Resolve the Freshness anchor before any Agent call (ADR-0040/0047). A HEAD
+ * Resolve the Freshness anchor before any Agent call. A HEAD
  * that Publication would refuse — off the Trunk, or no usable git — is refused
  * here, with Publication's own caller-facing error, so the Agent is never paid
  * for a proposal that could not be published.
@@ -1060,7 +1059,7 @@ function resolveRunAnchor(
 /**
  * A refused Run anchor as a Page's result: `invalid` with Publication's own
  * words, except a shallow Wiki repository clone that cannot verify
- * `code.root` (ADR-0059:27), which is the clone's Checkout remedy (fetch full
+ * `code.root`, which is the clone's Checkout remedy (fetch full
  * history) and reads `needs-checkout-remedy` as I6's refusals do. Either way
  * no Agent was called.
  */
@@ -1197,11 +1196,11 @@ function metricsFor(
  * Refresh a dashboard batch.
  *
  * **One anchor, resolved before any Agent call.** A HEAD off the Trunk refuses
- * the whole run before any Agent call (ADR-0040), instead of paying for grouped
+ * the whole run before any Agent call, instead of paying for grouped
  * calls that Publication would then refuse one by one. The anchor is resolved
  * once, after every proposal's source revision is bound and before any group
  * starts, and every Page is stamped with it — the commit the Agents read, not
- * wherever HEAD drifted during a long run (ADR-0047). That is safe because a
+ * wherever HEAD drifted during a long run. That is safe because a
  * proposal is bound to the source revision captured when the run prepared it,
  * over every cited file, and publication re-checks that revision: a cited file
  * that changed after preparation — before the anchor was read or after — is a
@@ -1210,12 +1209,12 @@ function metricsFor(
  * References point into files that are dirty against HEAD or untracked
  * (`needs-clean-source`): those bytes are in no commit, so no anchor could
  * describe them. Once the anchor is minted, each prepared Page is judged
- * against it by Monotone capture (ADR-0059), with the anchor's own placement,
+ * against it by Monotone capture, with the anchor's own placement,
  * and a Page the stamp would move backward is refused `needs-checkout-remedy`
  * before any group is paid; its siblings go on. The anchor comes back on the
  * result, so a PR body or commit trailer can name it.
  *
- * **Groups run concurrently.** Groups of at most three Pages (ADR-0039) are
+ * **Groups run concurrently.** Groups of at most three Pages are
  * adjudicated by a bounded pool that leaves the other lanes a share of the
  * shared Agent capacity ({@link refreshGroupConcurrency}), each call with one
  * transient retry.
@@ -1296,7 +1295,7 @@ export async function refreshPages(
 }
 
 /**
- * Refuse a caller whose authority may not refresh (ADR-0059), before any
+ * Refuse a caller whose authority may not refresh, before any
  * Page is read or Agent paid. Thrown rather than returned per Page: the
  * refusal is the caller's, not any one Page's, and it fails closed for an
  * authority {@link mayRefresh} does not name.
@@ -1526,7 +1525,7 @@ async function runRefreshBatch(run: {
       // Each member settles on its own, throw included (an Agent output cap, a
       // failed spawn, a local I/O fault): members are independent Pages, and a
       // throw during one member's localized retry must not discard a valid
-      // sibling that is already paid for (ADR-0039). A seeded member calls the
+      // sibling that is already paid for. A seeded member calls the
       // Agent only for that retry, so its throw is counted as a second attempt.
       const runMember = async (
         slug: string,
@@ -1614,7 +1613,7 @@ async function runRefreshBatch(run: {
 export async function revalidatePage(
   opts: RevalidatePageOptions,
 ): Promise<RevalidatePageResult> {
-  // ADR-0059: an Unattended run never Revalidates. The refusal precedes the
+  // An Unattended run never Revalidates. The refusal precedes the
   // lock and the read, and it fails closed: an authority mayRevalidate does
   // not name (an untyped caller's "spawned", say) is refused the same way.
   const authority = opts.authority;
@@ -1635,9 +1634,9 @@ export async function revalidatePage(
       if ("errors" in before) return { status: "invalid", errors: before.errors };
 
       // Publication stamps the attestation itself — including the Trunk check
-      // that makes the new Freshness anchor locatable (ADR-0040) and the
+      // that makes the new Freshness anchor locatable and the
       // Monotone capture that keeps it from moving the Page's evidence
-      // backward (ADR-0059) — recaptures evidence strictly, because this
+      // backward — recaptures evidence strictly, because this
       // asserts the Page is Fresh, and holds the Page to the revalidate row's
       // authoring rules. The prior is the Page read above, under this lock.
       const accepted = await prepare({

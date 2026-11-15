@@ -1,6 +1,6 @@
 /**
- * Browser transport for incremental Page refresh and explicit Revalidation
- * (ADR-0039): one Page at a time from the reader's dialog, and the
+ * Browser transport for incremental Page refresh and explicit Revalidation:
+ * one Page at a time from the reader's dialog, and the
  * process-owned batch run behind the Drift dashboard.
  */
 
@@ -49,8 +49,8 @@ export function needsFullRepair(failure: ActionFailure): boolean {
 }
 
 /**
- * Refresh one Page. `confirmation` is a human's Missing-evidence confirmation
- * (ADR-0059), re-sent exactly as an `evidence-missing` refusal gave it.
+ * Refresh one Page. `confirmation` is a human's Missing-evidence confirmation,
+ * re-sent exactly as an `evidence-missing` refusal gave it.
  */
 export function runPageRefresh(
   input: {
@@ -87,7 +87,7 @@ export const pageBatchRefreshClient = createRunClient<
 
 /**
  * Revalidate one Page. `confirmation` is a human's Missing-evidence
- * confirmation (ADR-0059), re-sent exactly as an `evidence-missing` refusal
+ * confirmation, re-sent exactly as an `evidence-missing` refusal
  * gave it.
  */
 export function runPageRevalidation(

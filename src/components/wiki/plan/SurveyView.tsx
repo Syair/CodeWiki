@@ -12,7 +12,7 @@ type Props = {
   /**
    * When true, collapse to a "View survey" expander instead of taking the
    * full pane. Set during the review phase so the survey doesn't shape
-   * review judgments by default — ADR-0011 §"Loading UX is progressive".
+   * review judgments by default (loading UX is progressive).
    */
   collapsibleDefault?: boolean;
 };

@@ -1,9 +1,9 @@
 /**
  * Schemas for `.codewiki/*.mdx` page frontmatter.
  *
- * The components a page body may use are the locked vocabulary (ADR-0004),
+ * The components a page body may use are the locked vocabulary,
  * declared in `component-vocabulary.ts`; markdown prose compiles to plain
- * HTML and is not part of it. Validation is post-generation: see ADR-0007.
+ * HTML and is not part of it. Validation is post-generation.
  */
 
 import { z } from "zod";
@@ -12,19 +12,19 @@ export const PAGE_TYPES = ["flow", "overview", "module", "glossary"] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
 /**
- * A page's **Role** — its structural job in the navigation forest (ADR-0032),
+ * A page's **Role** — its structural job in the navigation forest,
  * orthogonal to its {@link PageType} (the reading lens). `category` = a
  * reference-less grouping page, the bounded top tier; `area` = a Louvain-born
  * subsystem root carrying a mechanically-stamped community set; `content` =
  * every leaf page. Navigation and Coverage constraints key off role, never
- * `type` — which keeps ADR-0013's "type does not drive navigation" intact.
+ * `type` — which keeps "type does not drive navigation" intact.
  */
 export const ROLES = ["category", "area", "content"] as const;
 export type Role = (typeof ROLES)[number];
 
 /**
  * Resolve a page's {@link Role}, inferring from `type` when the field is absent
- * (ADR-0032 migration window): a legacy `overview` page was always an Area root,
+ * (Role migration window): a legacy `overview` page was always an Area root,
  * so it infers `area`; everything else infers `content`. The single chokepoint
  * every navigation/coverage site reads through, so an unstamped page behaves
  * exactly as it did before roles existed until the migration stamps it.
@@ -34,10 +34,10 @@ export function roleOf(page: { type: PageType; role?: Role | null }): Role {
 }
 
 /**
- * Where a page came from (ADR-0014). `outline` = the top-down outline pass;
+ * Where a page came from. `outline` = the top-down outline pass;
  * `selection` = Feature 1's in-reader expand; `agent-expand` = Feature 2's
  * expand endpoint; `direct` = Direct authoring via the live endpoint
- * (ADR-0027 — the external agent wrote the page itself). Origin only: never
+ * (the external agent wrote the page itself). Origin only: never
  * rewritten on update.
  */
 export const PROVENANCE = [
@@ -45,7 +45,7 @@ export const PROVENANCE = [
   "selection",
   "agent-expand",
   "direct",
-  // `structural` = born from a Consolidation structural pass (ADR-0032), e.g. a
+  // `structural` = born from a Consolidation structural pass, e.g. a
   // Category grouping page. Gated at approval, so it never enters the Review
   // queue (whose membership is selection | agent-expand | direct).
   "structural",
@@ -53,7 +53,7 @@ export const PROVENANCE = [
 export type Provenance = (typeof PROVENANCE)[number];
 
 /**
- * A Reference's **Location commit** (ADR-0059:94): the HEAD a repair re-pointed
+ * A Reference's **Location commit**: the HEAD a repair re-pointed
  * it at in a wiki repository, 12 characters as written. Placement-only: a
  * newer one makes the Reference Checkout behind and joins Monotone capture's
  * pre-write set, but it never feeds Lag or a Drift git baseline. CodeWiki
@@ -158,7 +158,7 @@ export function referenceDisplayLabel(ref: ReferenceAnchor): string {
 }
 
 /**
- * A Capability's reuse status (ADR-0025): `exported` = call it as-is;
+ * A Capability's reuse status: `exported` = call it as-is;
  * `internal` = it exists but is private — the corrective action is "export
  * this one and call it", not "rewrite it".
  */
@@ -166,12 +166,12 @@ export const CAPABILITY_STATUS = ["exported", "internal"] as const;
 export type CapabilityStatus = (typeof CAPABILITY_STATUS)[number];
 
 /**
- * A **Capability** (CONTEXT.md, ADR-0025): an authored, reusable unit of
+ * A **Capability** (CONTEXT.md): an authored, reusable unit of
  * behavior — a symbol Reference plus intent-prose plus a reuse status. The
  * `purpose` is written in *searcher's terms* ("sums the prices of items in
  * the cart"), which is what lets a lexical search bridge the gap between a
  * caller's concept and a symbol named for its implementation. Always
- * symbol-anchored, so it rides the per-symbol drift pipeline (ADR-0002) via
+ * symbol-anchored, so it rides the per-symbol drift pipeline via
  * {@link capabilityReference}; `body_hash`/`signature_hash` are stamped by
  * capture, exactly like a symbol Reference's.
  */
@@ -187,7 +187,7 @@ export const CapabilitySchema = z.object({
 
 export type Capability = z.infer<typeof CapabilitySchema>;
 
-/** View a Capability as the symbol Reference it is anchored on (ADR-0025). */
+/** View a Capability as the symbol Reference it is anchored on. */
 export function capabilityReference(cap: Capability): Reference {
   return {
     kind: "symbol",
@@ -202,7 +202,7 @@ export function capabilityReference(cap: Capability): Reference {
 
 export const FrontmatterSchema = z.object({
   /**
-   * Immutable page identity (ADR-0013). Optional in the schema so pre-pivot
+   * Immutable page identity. Optional in the schema so pre-pivot
    * pages still validate; the migration (`ensurePageIds`) stamps any page
    * missing one, after which it is effectively required.
    */
@@ -216,14 +216,14 @@ export const FrontmatterSchema = z.object({
    */
   purpose: z.string().min(1).max(280).optional(),
   /**
-   * Structural role in the navigation forest (ADR-0032). Optional so pre-role
+   * Structural role in the navigation forest. Optional so pre-role
    * pages validate; {@link roleOf} infers it (`overview` ⇒ `area`) until the
    * migration stamps it. Stamped in code at write time, never model-authored.
    */
   role: z.enum(ROLES).optional(),
-  /** Forest parent's page id (ADR-0013). Absent ⇒ this page is a root. */
+  /** Forest parent's page id. Absent ⇒ this page is a root. */
   parent: z.string().min(1).optional(),
-  /** How this page was created (ADR-0014). Defaults to `outline` when absent. */
+  /** How this page was created. Defaults to `outline` when absent. */
   provenance: z.enum(PROVENANCE).optional(),
   /**
    * The commit this page's evidence was captured against. Deliberately *not*
@@ -243,7 +243,7 @@ export const FrontmatterSchema = z.object({
       version: z.string().nullable().optional(),
     })
     .optional(),
-  /** Explicit verification metadata (ADR-0039). Kept separate from generation
+  /** Explicit verification metadata. Kept separate from generation
    * because Revalidation changes evidence, not prose authorship. Same
    * untrusted-stamp contract as {@link FrontmatterSchema}'s
    * `generated_at_sha`: shape is the GitPort's business, not the schema's. */
@@ -253,7 +253,7 @@ export const FrontmatterSchema = z.object({
   verified_source_clean: z.boolean().optional(),
   references: z.array(ReferenceSchema).default([]),
   /**
-   * The page's reuse surface (ADR-0025) — authored by the Agent during
+   * The page's reuse surface — authored by the Agent during
    * Module-page generation. Defaults empty so pre-Capability pages validate.
    */
   capabilities: z.array(CapabilitySchema).default([]),

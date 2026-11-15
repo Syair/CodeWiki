@@ -63,7 +63,7 @@ async function anchorRow(stamps: {
 
 /**
  * The Anchor row names the Freshness anchor — the commit the Lag row beside it
- * counts from — not the generation stamp (ADR-0041, 2026-09-22). On a
+ * counts from — not the generation stamp (2026-09-22). On a
  * Revalidated Page the two differ, and naming `generated_at_sha` there showed a
  * commit that no figure in the banner was measured against.
  */
@@ -82,7 +82,7 @@ describe("DriftBanner anchor row", () => {
 
 /**
  * The banner's buttons follow the verdict, and never offer a Refresh that has
- * no changed evidence to work from (ADR-0041, amended 2026-09-23).
+ * no changed evidence to work from (amended 2026-09-23).
  */
 describe("DriftBanner actions", () => {
   const highLag = {
@@ -128,7 +128,7 @@ describe("DriftBanner actions", () => {
   });
 
   it("keeps Refresh beside Regenerate when a citation did change", () => {
-    // An Area rolls a changed citation up to Fresh (ADR-0048); Refresh has
+    // An Area rolls a changed citation up to Fresh; Refresh has
     // evidence here, so it stays on offer.
     renderBanner({ state: "fresh", refs: [staleRef, freshRef] }, highLag);
 
@@ -156,7 +156,7 @@ function detailsValue(term: string): string | null {
 }
 
 /**
- * Under a Checkout remedy (ADR-0059) this checkout is older than the Page's
+ * Under a Checkout remedy this checkout is older than the Page's
  * evidence, or its history does not reach it. The banner then offers nothing
  * that would stamp the Page, says what the reader must do instead of
  * "nothing", lists the References it did not compare apart from the ones
@@ -330,7 +330,7 @@ describe("DriftBanner under a Checkout remedy", () => {
   it("offers nothing, and holds the repair panel back, in a clone that failed the code.root check", async () => {
     // No remedy, yet every stamp from this clone is refused as a configuration
     // error, and what no longer resolves here may never have been the Page's
-    // code (ADR-0059:27).
+    // code.
     const wrong: PagePlacementSummary = { ...UNPLACED, trunk: "main", wrongRepository: true };
     const verdict = renderBanner({ state: "broken", refs: [goneRef, staleRef] }, wrong);
 
@@ -377,7 +377,7 @@ describe("DriftBanner under a Checkout remedy", () => {
 });
 
 /**
- * Fetch then confirm (ADR-0059): evidence a wiki repository's code clone
+ * Fetch then confirm: evidence a wiki repository's code clone
  * lacks may never have been on the trunk, so no checkout move clears it and
  * no Agent may stamp past it. A human may, after a fetch in the main checkout
  * and a Missing-evidence confirmation, so the banner lists the verdict's
@@ -485,7 +485,7 @@ describe("DriftBanner under fetch then confirm", () => {
 });
 
 /**
- * Every Lag figure names the Trunk basis it was counted on (ADR-0059), and a
+ * Every Lag figure names the Trunk basis it was counted on, and a
  * Lag that cannot be counted says why in Lag's own words.
  */
 describe("DriftBanner Lag row", () => {

@@ -128,7 +128,7 @@ function step(): HTMLElement {
 /**
  * A malformed Page never renders the freshness dialog, yet its reformat is a
  * regeneration Monotone capture can refuse as `evidence-missing` in a wiki
- * repository (ADR-0059). The view is that Page's one surface, so it offers
+ * repository. The view is that Page's one surface, so it offers
  * the confirmation itself; without it the refusal would ask for a
  * confirmation nothing could send.
  */

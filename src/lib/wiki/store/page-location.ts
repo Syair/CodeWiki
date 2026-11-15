@@ -16,7 +16,7 @@ export { WIKI_DIR };
 /**
  * How a page's on-disk location reads in the UI: `.codewiki/<slug>.mdx`.
  * Centralizing this means the layout convention has one place to change, not one
- * per surface. A caller that knows the effective wiki dir (a project's ADR-0023
+ * per surface. A caller that knows the effective wiki dir (a project's
  * `outputPath` override) passes its label as `wikiBase`
  * (`effectiveWikiLabelBase`); one that omits it renders the in-repo default.
  */

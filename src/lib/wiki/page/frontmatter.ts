@@ -152,8 +152,8 @@ const YAML_COERCIBLE =
   /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$|^(?:true|false|null|yes|no|on|off|~|\.inf|\.nan)$/i;
 
 /**
- * Nested keys that are always strings: a Reference's Location commit
- * (ADR-0059). A 12-character all-digit sha turns up in about 1 of 280 stamps,
+ * Nested keys that are always strings: a Reference's Location commit. A
+ * 12-character all-digit sha turns up in about 1 of 280 stamps,
  * and `1234e5678901` parses as a float, so an unquoted one would read as a
  * number, fail the schema and drop the Page. Every other nested value keeps
  * YAML's reading, so a numeric `symbol` still fails the schema as written.
@@ -231,7 +231,7 @@ export function requoteFrontmatter(source: string): string {
  * **Publication** stamps this: a draft cannot satisfy the schema until the
  * fields CodeWiki owns are on it — an unstamped page has no `generated_at_sha`
  * — so stamping reads the raw YAML and the acceptance gate, not this parse,
- * decides whether the result is a valid Page (ADR-0047). Every other caller
+ * decides whether the result is a valid Page. Every other caller
  * wants {@link splitPage}, which adds that validation back.
  */
 export function splitPageRaw(

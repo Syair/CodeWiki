@@ -1,15 +1,15 @@
 /**
- * The git baseline a Drift check measures a Page against (ADR-0002/0028).
+ * The git baseline a Drift check measures a Page against.
  *
  * Git is an optimization and a fallback, never the source of truth: a captured
  * hash always decides its own Reference, and git only spares us the work of
  * resolving a Reference that has no hash to compare. `git diff` cannot see
  * untracked files, so the changed set is unioned with them before any hashless
- * Reference is judged by it — the ADR-0028 window, where the agent documents
- * code before committing it.
+ * Reference is judged by it — the uncommitted-code window, where the agent
+ * documents code before committing it.
  *
  * A stored sha reaches git only once **Evidence placement** has found it in
- * this clone (ADR-0059): {@link gitBaselineFor} hands git the full sha git
+ * this clone: {@link gitBaselineFor} hands git the full sha git
  * itself printed, never the Page's value. An abbreviation would be resolved
  * against every object in the store, reachable or not, and a value the clone
  * lacks would be fetched lazily by a partial clone.
@@ -23,7 +23,7 @@ import type { Frontmatter, Reference } from "@/lib/wiki/page/schema";
 
 /**
  * The git baseline a page's drift is measured from. Revalidation metadata is
- * separate from generation authorship (ADR-0039): its SHA is safe as the git
+ * separate from generation authorship: its SHA is safe as the git
  * baseline only when the verified snapshot was committed-clean; otherwise
  * captured hashes remain authoritative and the older generation baseline keeps
  * git from skipping dirty evidence. One encoding, so the sweep's pre-warm
@@ -61,7 +61,7 @@ type EvidenceFrontmatter = Parameters<typeof freshnessAnchor>[0];
 /**
  * The stored commits one Reference's comparison depends on, in the order a
  * Checkout-behind reason names them: the Evidence commit, then the Location
- * commit. A Location commit is placement-only (ADR-0059): it never feeds Lag
+ * commit. A Location commit is placement-only: it never feeds Lag
  * or the git baseline. P8 swaps the Page anchor for `ref.at`.
  */
 export function referenceEvidenceValues(

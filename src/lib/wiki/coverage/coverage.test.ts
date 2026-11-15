@@ -65,7 +65,7 @@ describe("computeCoverage tiers", () => {
     });
   });
 
-  it("reads zero documented on a Round-1-only wiki (the ADR-0029 forcing case)", () => {
+  it("reads zero documented on a Round-1-only wiki (the forcing case)", () => {
     const map = buildRoutingMap([
       page("a1", "core", "Core", "overview", ["src/a.ts", "src/b.ts"]),
       page("a2", "ui", "UI", "overview", ["src/c.ts"]),

@@ -33,7 +33,7 @@ async function directClient() {
 }
 
 /**
- * A forbidden Revalidation reads the same on every surface (ADR-0059): the
+ * A forbidden Revalidation reads the same on every surface: the
  * Live endpoint's revalidate_page prints the bytes the reader's dialog
  * prints, from the one constant both import, so neither can drift into
  * words the other no longer says.
@@ -77,9 +77,9 @@ describe("a refusal thrown by a write", () => {
 });
 
 /**
- * ADR-0020's result convention: an expected outcome the caller branches on is
- * a normal result with a `status`, and `isError` is for "could not complete".
- * repair_crosslink's description tells the Agent to branch on
+ * The Live endpoint's result convention: an expected outcome the caller
+ * branches on is a normal result with a `status`, and `isError` is for "could
+ * not complete". repair_crosslink's description tells the Agent to branch on
  * "no-such-target" and "no-such-link", so both must come back as statuses.
  */
 describe("repair_crosslink's not-found outcomes", () => {

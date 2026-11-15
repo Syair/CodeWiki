@@ -57,7 +57,7 @@ ${lines}${more}
 /**
  * The "## Frontmatter shape (required)" block — identical in both prompts.
  * Only judgement-bearing fields appear: CodeWiki stamps provenance from the
- * anchor and derives `references` from the body's citations (ADR-0057), so the
+ * anchor and derives `references` from the body's citations, so the
  * Agent spends no output on them and cannot get them wrong.
  */
 function frontmatterShapeSection(): string {
@@ -67,7 +67,7 @@ function frontmatterShapeSection(): string {
 ---
 title: <topic noun phrase, sentence case, under ~50 chars — see Title rule>
 type: <one of: ${PAGE_TYPES.join(" | ")}>
-capabilities: # any page citing reusable functions; preserve existing (ADR-0025, ADR-0026)
+capabilities: # any page citing reusable functions; preserve existing
   - path: src/some/file.ts
     symbol: someFunction
     purpose: what it does, in the words someone searching for it would type
@@ -173,7 +173,7 @@ ${input.sections.join("\n\n---\n\n")}`;
 }
 
 /**
- * Build the prompt for generating one wiki page. Agent-neutral per ADR-0007 —
+ * Build the prompt for generating one wiki page. Agent-neutral —
  * this exact string is used regardless of which Agent the user picked.
  */
 export function buildPagePrompt(input: PagePromptInput): string {
@@ -315,7 +315,7 @@ type ReformatPromptInput = {
  * `buildPagePrompt`, the subject is not a topic to research — it is the
  * page's current broken source, fed back with its validation errors and an
  * explicit "preserve the content, fix the format" contract. Agent-neutral,
- * same as generation (ADR-0007).
+ * same as generation.
  */
 export function buildReformatPrompt(input: ReformatPromptInput): string {
   const errorSection =

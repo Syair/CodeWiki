@@ -2,7 +2,7 @@
  * Lifecycle-aware Planning Module.
  *
  * This is the one deep Interface between HTTP/UI adapters and Planning's
- * implementation, and — since ADR-0034's consolidation — the only one: every
+ * implementation, and the only one: every
  * `/api/outline/*` route that acts dispatches through an op answered here
  * (`/state` only reads, through `outline-state`'s redacting `publicSnapshot`).
  * Callers state an intent; the Module resolves wiki lifecycle, live Coverage,
@@ -285,7 +285,7 @@ type ResolvedPlanningIntent =
        *   `pipeline`   — run the Agent pipeline over `preparedRun`.
        *   `no-gaps`    — nothing to plan; land straight on the summary.
        *   `warm-queue` — reusable proposals already exist; go to review and
-       *                  scout ahead for the next batch (ADR-0035).
+       *                  scout ahead for the next batch.
        */
       start: "pipeline" | "no-gaps" | "warm-queue";
       existingPages: Awaited<ReturnType<typeof listPagesWithFrontmatter>>;
@@ -496,7 +496,7 @@ export async function resolvePlanningIntent(
   /* COD-109/COD-168: the cross-batch Handoff frontier. One call owns reading
      the frontier, reconciling against the live slices, staling changed
      evidence, aging, seeding mechanical import entries, exact matching, and
-     persisting - including the required order between them, and the ADR-0046
+     persisting - including the required order between them, and the
      rule that an Area-scoped plan gets no flow lane. The id minted here is
      carried to completion so the batch is one observed run. */
   const frontierRunId = newBatchRunId();
@@ -538,7 +538,7 @@ export async function resolvePlanningIntent(
   const targets = targetUniverse.filter((gap) => selectedFiles.has(gap.path));
   const coldCoverage = coverageSnapshot(graph, targets);
 
-  // ADR-0035: proposals that survived a restart and still validate can go
+  // Proposals that survived a restart and still validate can go
   // straight to review, turning this start into a warm-queue replan.
   let refreshedBacklog: Awaited<ReturnType<typeof refreshProposalBacklog>> = [];
   let reusableDrafts: DraftPage[] = [];
@@ -639,8 +639,7 @@ export async function resolvePlanningIntent(
  * the first one had already begun. The claim is taken synchronously right after
  * the check, which closes that window.
  *
- * In-memory and unreplicated on purpose: one Node process owns a wiki
- * (ADR-0011), so a process-global Set is the whole mutual exclusion — held
+ * In-memory and unreplicated on purpose: one Node process owns a wiki, so a process-global Set is the whole mutual exclusion — held
  * where the run store holds its runs, since every route is its own bundle.
  */
 const preparingProjects = processGlobal("planning.preparing", () => new Set<string>());
@@ -910,7 +909,7 @@ async function approveOutline(
     model?: string;
     effort?: string;
     pageIds: string[];
-    /** Who the batch's writes act for (ADR-0059), named by the transport. */
+    /** Who the batch's writes act for, named by the transport. */
     authority: CallerAuthority;
   },
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
@@ -1026,7 +1025,7 @@ export async function retryOutlinePage(
     model?: string;
     effort?: string;
     pageId: string;
-    /** Who the retried Page's writes act for (ADR-0059). */
+    /** Who the retried Page's writes act for. */
     authority: CallerAuthority;
   },
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
@@ -1067,7 +1066,7 @@ export async function retryOutlinePage(
   // this one" — and the same holds for a second retry launched while the first
   // is still generating. In `summary` the token can already be spent (a cancel
   // during batching aborts it), and there `renew`'s identity bump is the
-  // damage: the ADR-0036 scout-ahead lane launched at approval outlives the
+  // damage: the scout-ahead lane launched at approval outlives the
   // foreground batch by design, and a bumped `runId` supersedes it — its
   // invocations stop being metered (`ownedBy`) and its backlog write lands
   // against a run identity that no longer exists.
@@ -1106,7 +1105,7 @@ export async function retryOutlinePage(
 }
 
 /**
- * Re-run the Category pass for a finished batch whose pass failed (ADR-0032).
+ * Re-run the Category pass for a finished batch whose pass failed.
  *
  * The failure this exists for is a provider that was busy for the four minutes
  * the rollup needed — the Pages are on disk and correct, only their shelving is
@@ -1128,7 +1127,7 @@ export async function retryOutlineCategorization(
     model?: string;
     effort?: string;
     signal?: AbortSignal;
-    /** Who the Category writes act for (ADR-0059), named by the transport. */
+    /** Who the Category writes act for, named by the transport. */
     authority: CallerAuthority;
   },
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
@@ -1178,7 +1177,7 @@ export async function retryOutlineCategorization(
 }
 
 /**
- * Hard cancel for the in-flight run. Behaviour depends on phase (ADR-0011):
+ * Hard cancel for the in-flight run. Behaviour depends on phase:
  * surveying/outlining abort → error; review discards the draft → idle; batching
  * or categorizing aborts in-flight work → summary. From summary/error it clears
  * the finished run → idle so the Plan page can start again. Idle is a no-op.

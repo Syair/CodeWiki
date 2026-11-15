@@ -12,7 +12,7 @@
  *
  * One policy, owned here and nowhere else:
  *   - one runner ({@link runGit}) spawns every git process, and none of them
- *     fetches: CodeWiki reads git state and never moves it (ADR-0059). Each
+ *     fetches: CodeWiki reads git state and never moves it. Each
  *     spawn merges `GIT_NO_LAZY_FETCH=1` into this process's environment, so
  *     on git 2.45 and later a partial clone's missing object is an error
  *     rather than a network read. Older git ignores the variable, which is why
@@ -130,7 +130,7 @@ function runHistoryGit(cwd: string, args: readonly string[]): Promise<GitRun> {
 
 /**
  * The variable git 2.45 and later honour by refusing to fetch a missing object
- * from a promisor remote. Set on every spawn (ADR-0059).
+ * from a promisor remote. Set on every spawn.
  */
 const LAZY_FETCH_ENV = "GIT_NO_LAZY_FETCH";
 
@@ -228,7 +228,7 @@ export const DIFF_MERGES_FLOOR: GitVersionFloor = [2, 31, 0];
  * variable; every 2.44.x ignores it. Below the floor a blob missing from a
  * partial clone is fetched on demand, so historical *blob* reads are allowed
  * only at or above it. It gates nothing else: tree reads are gated by the
- * clone's filter on every version (ADR-0059), because the guard only stops a
+ * clone's filter on every version, because the guard only stops a
  * fetch and a walk that needed one still cannot answer.
  */
 export const LAZY_FETCH_GUARD_FLOOR: GitVersionFloor = [2, 45, 0];
@@ -564,7 +564,7 @@ export interface GitPort {
   mergeBases(cwd: string, a: string, b: string): Promise<GitAnswer<string[]>>;
   /**
    * Every commit reachable from a local ref or a reflog (`rev-list --all
-   * --reflog`): what "in clone" means (ADR-0059). A commit merely present in
+   * --reflog`): what "in clone" means. A commit merely present in
    * the object store, or fetchable, is not in it.
    */
   reachableCommits(cwd: string): Promise<GitAnswer<ReadonlySet<string>>>;
@@ -597,7 +597,7 @@ export interface GitPort {
   /**
    * Every file that differs between two commits, with renames paired
    * (`--name-status -M`). Rename detection compares blob contents, and a
-   * clone missing a blob fails rather than fetching it (ADR-0059).
+   * clone missing a blob fails rather than fetching it.
    */
   changesBetween(cwd: string, before: string, after: string): Promise<GitAnswer<FileChange[]>>;
   /**
@@ -621,7 +621,7 @@ export interface GitPort {
    * old one twice over. `check_drift`'s dirty default would miss every Page
    * still citing the old path, and a source file moved into an in-repo wiki
    * dir would vanish from the Revalidation's clean check once that check
-   * leaves the wiki's own paths out (ADR-0039, `verified_source_clean`). Both
+   * leaves the wiki's own paths out (`verified_source_clean`). Both
    * sides are listed, whatever the user's `diff.renames`.
    */
   dirtyFiles(cwd: string): Promise<GitAnswer<string[]>>;
@@ -661,7 +661,7 @@ export interface GitPort {
   /**
    * The checked-out branch name; the literal `"HEAD"` when detached,
    * unanswered when git could not say. Used to name the branch back to a
-   * caller whose write was refused for being off the **Trunk** (ADR-0040),
+   * caller whose write was refused for being off the **Trunk**,
    * which must not call a HEAD detached because git failed to name its branch.
    */
   currentBranch(cwd: string): Promise<GitAnswer<string>>;
@@ -669,7 +669,7 @@ export interface GitPort {
    * Whether `refs/heads/<branch>` resolves locally; unanswered when git could
    * not say. Trunk resolution tells the two apart: a branch it could not
    * check might be the trunk, so a failed probe must never read as "no such
-   * branch" and hand detection to the next candidate (ADR-0059).
+   * branch" and hand detection to the next candidate.
    */
   localBranchExists(cwd: string, branch: string): Promise<GitAnswer<boolean>>;
   /**
@@ -682,12 +682,12 @@ export interface GitPort {
   remoteDefaultBranch(cwd: string, remote: string): Promise<GitAnswer<string | null>>;
   /**
    * The first-parent commits from `tip`, newest first, each with the files it
-   * touched — the one git pass **Lag** counts against (ADR-0041).
+   * touched — the one git pass **Lag** counts against.
    *
    * First-parent, not ancestry: a commit merged in from a side branch *is* an
    * ancestor of the trunk yet holds no position in the total order Lag counts
    * against, and squash-merge deletes it outright, so only that line is an
-   * order a Page anchor can hold a position in (ADR-0040). `tip` is the
+   * order a Page anchor can hold a position in. `tip` is the
    * full sha the caller already read, so a commit landing between that read
    * and this walk cannot hand back a different line. `limit` bounds the walk,
    * which callers set from the oldest anchor they need to reach rather than
@@ -698,7 +698,7 @@ export interface GitPort {
    * below {@link DIFF_MERGES_FLOOR} rejects it, so the caller checks the floor
    * first. The walk reads each commit's tree, so in a treeless partial clone
    * it could answer only by fetching trees; callers skip it there on every
-   * git version (ADR-0059).
+   * git version.
    */
   firstParentHistory(
     cwd: string,
@@ -714,7 +714,7 @@ export interface GitPort {
   trackingRef(cwd: string, trunk: string): Promise<TrackingRefResolution>;
   /**
    * The remote this port measures the trunk against ahead of the upstream →
-   * origin order (ADR-0059), or undefined for that order. The system port
+   * origin order, or undefined for that order. The system port
    * reads `CODEWIKI_TRUNK_REMOTE` unless {@link createSystemGit} pinned one,
    * so a caller with its own remote (the bench's private anchor) needs no
    * process-wide variable.
@@ -740,15 +740,15 @@ export interface GitPort {
    * Linked worktrees count here and never in {@link fetchedSince}. This
    * answer only labels the Trunk basis ("as of fetch …"), where any fetch
    * that moved the shared ref dates it truthfully. A Missing-evidence
-   * confirmation is authority, not a label: ADR-0059:88 and the user's
-   * decision of 2026-09-25 validate it against the common dir's FETCH_HEAD
+   * confirmation is authority, not a label: the user's decision of
+   * 2026-09-25 validates it against the common dir's FETCH_HEAD
    * alone.
    */
   lastFetchAt(cwd: string, trackingRef?: string | null): Promise<number | null>;
   /**
    * Whether the main checkout fetched `trackingRef` (`<remote>/<branch>`) at
    * `atSha`, at or after `sinceMs`, epoch ms: the one proof a
-   * **Missing-evidence confirmation** accepts (ADR-0059:88). It reads exactly
+   * **Missing-evidence confirmation** accepts. It reads exactly
    * one file, `<git-common-dir>/FETCH_HEAD`, and an entry counts only when it
    * names `branch '<branch>' of <the remote's fetch URL>` at `atSha`, in a
    * file whose mtime is at or after `sinceMs`, while
@@ -767,7 +767,7 @@ export interface GitPort {
    * confirmation may rest on, so every instruction to fetch before confirming
    * names the main checkout ({@link mainCheckoutOf}). No reflog fallback
    * either: a push moves the ref and logs it without fetching anything. The
-   * sha match narrows ADR-0059's text: an entry at another sha means the ref
+   * sha match narrows that rule: an entry at another sha means the ref
    * moved since, so the file does not describe the value placement read.
    *
    * False for a ref that does not exist or no longer holds `atSha`, a remote
@@ -786,7 +786,7 @@ export interface GitPort {
    * on, so the numbers speak its units — and labelled with the ref it read
    * and when this clone last fetched.
    *
-   * An annotation, never an input: CodeWiki does not fetch (ADR-0040), so the
+   * An annotation, never an input: CodeWiki does not fetch, so the
    * tracking ref is exactly as the last `git fetch` left it. Null when there is
    * no tracking ref, its resolution is a configuration error, or git cannot
    * answer.
@@ -1008,8 +1008,8 @@ async function worktreeGitFiles(commonDir: string, rel: string): Promise<string[
  *
  * The linked worktrees are scanned because this only dates the basis label.
  * {@link GitPort.fetchedSince}, which validates a Missing-evidence
- * confirmation, reads the common dir's file alone (ADR-0059:88; the user's
- * decision of 2026-09-25).
+ * confirmation, reads the common dir's file alone (the user's decision of
+ * 2026-09-25).
  */
 async function newestTrackedFetch(
   commonDir: string,

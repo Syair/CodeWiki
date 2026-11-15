@@ -1,5 +1,5 @@
 /**
- * Migrate a project's wiki directory (ADR-0023): move it wholesale to a new
+ * Migrate a project's wiki directory: move it wholesale to a new
  * location and repoint the registry at it, as one transaction. The registry
  * owns the record and the transaction (`repointOutput`); this module owns
  * what only the wiki layer knows: whether a directory holds a wiki CodeWiki

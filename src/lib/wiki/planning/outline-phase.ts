@@ -1,6 +1,6 @@
 /**
  * The outline pass's phase vocabulary and its legal transitions — the pure,
- * globals-free core of the state machine (COD-48, ADR-0011).
+ * globals-free core of the state machine (COD-48).
  *
  * `outline-state.ts` holds the live per-project state behind a `globalThis`
  * singleton; this module holds only the *rules*: which phases exist, which
@@ -105,8 +105,8 @@ export function isWorkingPhase(phase: OutlinePhase): boolean {
 /**
  * Phases in which no approved Page has been written to disk yet. `review` is
  * the boundary: approval is what moves a run to `batching`, and `batching` is
- * the first phase that publishes Pages (ADR-0011, ADR-0038 "a Page is written
- * only after its complete output passes validation").
+ * the first phase that publishes Pages (a Page is written only after its
+ * complete output passes validation).
  *
  * Re-propose from `error` is only sound for a run that failed in one of these
  * phases. Re-proposing a run that failed in `batching` or `categorizing` would

@@ -1,5 +1,5 @@
 /**
- * Page→page relatedness (ADR-0018, ADR-0019).
+ * Page→page relatedness.
  *
  * Two signals: a direct cross-link, and **Adamic-Adar-weighted source overlap**
  * — two pages are related when they cite the same code, weighted so a rarely-
@@ -7,7 +7,7 @@
  * normalized for citation breadth. Pure derivation over the routing map; no
  * generation.
  *
- * Overlap is **symbol-level** (ADR-0019): the shared atom is a *citation unit*
+ * Overlap is **symbol-level**: the shared atom is a *citation unit*
  * — a `path#symbol` for a symbol reference, a whole-`path` for a file
  * reference, or a `path#Lstart-end` for a line range. Units match
  * **hierarchically**: identical symbols match; a whole-file citation subsumes
@@ -34,7 +34,7 @@ export type RelatedPage = {
   overlapScore: number;
   /**
    * The shared **citation units** that produced the score, strongest first —
-   * `path#symbol`, whole-`path`, or `path#Lstart-end` (ADR-0019).
+   * `path#symbol`, whole-`path`, or `path#Lstart-end`.
    */
   sharedUnits: string[];
   /** Whether a cross-link joins the two pages (from `linkedPairs`). */
@@ -51,7 +51,7 @@ export type RelevanceOpts = {
   /**
    * Units whose effective degree exceeds this are treated as hubs and ignored
    * for overlap — they're near-noise and would add O(n²) candidate cost. AA
-   * already down-weights them; this is the hard cutoff (ADR-0018).
+   * already down-weights them; this is the hard cutoff.
    */
   hubFileCap?: number;
   /** Undirected cross-linked pair keys (see `pairKey`), for the `linked` signal. */
@@ -184,8 +184,8 @@ function effectiveDegree(
 }
 
 /**
- * The shared citation units between two pages under hierarchical matching
- * (ADR-0019). A unit counts when *both* pages cover it: a page covers a symbol
+ * The shared citation units between two pages under hierarchical matching.
+ * A unit counts when *both* pages cover it: a page covers a symbol
  * (or line) unit if it cites it explicitly **or** cites that file as a whole;
  * a file unit is covered only by an explicit whole-file citation.
  */
@@ -329,12 +329,12 @@ export type OverlapEdge = {
   source: string;
   target: string;
   overlapScore: number;
-  /** The shared citation units behind the edge, strongest first (ADR-0019). */
+  /** The shared citation units behind the edge, strongest first. */
   sharedUnits: string[];
 };
 
 /**
- * The graph's shared-citation edge layer (ADR-0018, COD-12): each page's
+ * The graph's shared-citation edge layer (COD-12): each page's
  * top-`limit` overlaps above `minScore`, **excluding pairs already joined by a
  * cross-link** — so the layer surfaces only "related but unlinked" kinship that
  * complements the authored edges. Undirected and de-duplicated; an edge is kept

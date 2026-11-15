@@ -164,7 +164,7 @@ Exactly one row fires for any input, and rows 2–7 forbid nothing at all.
 
 When the rolled-up Drift state is `broken`, a cited symbol no longer resolves in the current tree. The verdict returns tone `alert`, recommends `investigate`, and is the **only** branch that removes an action: `others("investigate", ["refresh"])`.
 
-That removal is not a threshold judgement. Refresh is the anchored incremental edit of ADR-0039, and an anchored edit needs the cited symbol to still be findable so the patch has somewhere to land. Here it is not. This is a fact about the repair tool, not about how bad the page is.
+That removal is not a threshold judgement. Refresh is the anchored incremental edit, and an anchored edit needs the cited symbol to still be findable so the patch has somewhere to land. Here it is not. This is a fact about the repair tool, not about how bad the page is.
 
 <Note type="info" title="Withheld, not deprioritized">
 Refresh is absent from `alternates` on a Broken Page, so no surface can offer it. Every other branch keeps all four actions live. See <CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" /> for what `investigate` actually opens.
@@ -172,7 +172,7 @@ Refresh is absent from `alternates` on a Broken Page, so no surface can offer it
 
 ## 2. Unknown Lag: withhold the number, never the repair
 
-If the Freshness anchor cannot be placed on trunk — ADR-0040's recovery path — <Citation path="src/lib/wiki/freshness/lag.ts" symbol="PageLag" /> arrives as `{ kind: "unknown", reason }`. The verdict makes no numeric claim, and surfaces the Lag `reason` string verbatim as the opening of its own `reason`.
+If the Freshness anchor cannot be placed on trunk — the trunk-only rule's recovery path — <Citation path="src/lib/wiki/freshness/lag.ts" symbol="PageLag" /> arrives as `{ kind: "unknown", reason }`. The verdict makes no numeric claim, and surfaces the Lag `reason` string verbatim as the opening of its own `reason`.
 
 Nothing is forbidden. The unmeasurable thing is the commit count, not the repair, so all four actions stay available; `recommended` is `revalidate` for a fresh Page and `regenerate` otherwise, and the tone follows the same split (`note` vs `warning`).
 
@@ -186,7 +186,7 @@ For a `fresh` Page, the stale ratio is zero by construction, so only `lagHigh` m
 
 Below the threshold the verdict is the quiet one: headline "Up to date", tone `none`, `recommended: null`. Its `reason` even distinguishes zero commits ("no trunk commit has touched a cited file since") from a small nonzero count named against the wiki's configured ceiling.
 
-At or above the threshold is the row ADR-0041 adds. Headline "Still accurate, possibly incomplete", tone `note` — deliberately muted, because nothing here is *wrong*. It recommends `refresh` on the theory that heavy churn over cited files usually means new material the Page never mentions.
+At or above the threshold is the row the incompleteness check adds. Headline "Still accurate, possibly incomplete", tone `note` — deliberately muted, because nothing here is *wrong*. It recommends `refresh` on the theory that heavy churn over cited files usually means new material the Page never mentions.
 
 ## 5. Stale: the ratio decides, Lag escalates
 
@@ -229,7 +229,7 @@ The comment on the field says why — *"the ratio is computed here so no caller 
 <DataShape name="RepairAction" description="The four things a user may do about a Page's freshness.">
 | Action | Meaning | Needs |
 | --- | --- | --- |
-| `refresh` | Anchored incremental edit (ADR-0039) — cheapest | Citations that still resolve |
+| `refresh` | Anchored incremental edit — cheapest | Citations that still resolve |
 | `regenerate` | Rewrite the Page from current code | Nothing; always available |
 | `revalidate` | Assert still-accurate, re-stamp the anchor, no prose change | Nothing |
 | `investigate` | Open the broken citations for a human | Nothing |
@@ -237,7 +237,7 @@ The comment on the field says why — *"the ratio is computed here so no caller 
 
 `others(recommended, forbidden)` builds `alternates` by subtraction: it starts from all four actions and removes the recommendation plus anything explicitly forbidden. Everything not named stays offered.
 
-That default is ADR-0028's nudge-not-gate principle expressed as a function signature. Because `FreshnessThresholds` is a per-wiki policy value that a team picks by guessing, a wrong number should cost a bad suggestion — never a blocked user.
+That default is the nudge-not-gate principle expressed as a function signature. Because `FreshnessThresholds` is a per-wiki policy value that a team picks by guessing, a wrong number should cost a bad suggestion — never a blocked user.
 
 ## The presentation contract
 

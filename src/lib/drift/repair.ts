@@ -19,10 +19,10 @@
  * remains Stale and hashless originals remain hashless.
  *
  * Read-only by construction: accepting a proposal writes a Page, so it lives
- * in `wiki/refresh/repair-apply.ts` behind Publication (ADR-0047) rather than here.
+ * in `wiki/refresh/repair-apply.ts` behind Publication rather than here.
  *
  * Proposals are made only for a Reference the checkout compared and found
- * Broken. A Checkout-behind Reference (ADR-0059) reads Unknown, so it gets
+ * Broken. A Checkout-behind Reference reads Unknown, so it gets
  * none: its code is newer than this working tree, and a "repair" would
  * re-point it at an older location. The history reads (rename detection, the
  * originally cited text) take the placed `generated_at_sha`, and only where

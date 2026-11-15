@@ -1,7 +1,7 @@
 /**
  * Slug minting for a new Page file. The writes themselves — the one place a
  * `<slug>.mdx` is created, replaced or removed — are private to Publication's
- * wiki transaction (`openWikiTransaction`, ADR-0047), so there is no bypass
+ * wiki transaction (`openWikiTransaction`), so there is no bypass
  * to reach for.
  */
 

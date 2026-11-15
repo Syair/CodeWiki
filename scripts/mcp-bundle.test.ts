@@ -39,7 +39,7 @@ let cwd: string;
 /**
  * The spawn environment. The authority is set after `...process.env`, so it
  * overrides whatever the runner exports: GitHub Actions sets CI=true, under
- * which a bundle left to its default runs Unattended (ADR-0059).
+ * which a bundle left to its default runs Unattended.
  */
 function spawnEnv(authority: "direct" | "unattended"): Record<string, string> {
   return {

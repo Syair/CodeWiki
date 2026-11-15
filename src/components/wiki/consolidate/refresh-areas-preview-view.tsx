@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The review gate for a Refresh Areas proposal (ADR-0030): every partition
+ * The review gate for a Refresh Areas proposal: every partition
  * change the strategy would make, grouped by kind, with the Apply button that
  * is the only way any of it reaches disk.
  *

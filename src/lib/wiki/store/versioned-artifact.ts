@@ -19,11 +19,11 @@
  *
  * **Planning state** ({@link persistedState}: the proposal backlog, the
  * Handoff frontier, the run history). Several writers fold into one file — the
- * foreground batch and the speculative Scout-ahead lane run at once (ADR-0036),
+ * foreground batch and the speculative Scout-ahead lane run at once,
  * in up to three processes — so every write is a read-modify-write under the
  * file's lock, with the read *inside* it. A missing file is the empty state and
- * a corrupt one is too (ADR-0035: corruption loses cached work, never surfaces
- * untrusted work), but a file that exists and cannot be read is an error: a
+ * a corrupt one is too (corruption loses cached work, never surfaces untrusted
+ * work), but a file that exists and cannot be read is an error: a
  * permission problem read as "empty" would let the next write erase the state.
  *
  * `version` is written first and stripped before payload validation, so a
@@ -53,7 +53,7 @@ type VersionedArtifactConfig<T> = {
   /**
    * Create the artifact's parent directory, in place of a bare `mkdir`. The
    * caches directly under `<wiki>/.cache/` pass `ensureWikiCacheDir`, so the
-   * first write leaves that directory ignoring itself (ADR-0023 amendment).
+   * first write leaves that directory ignoring itself.
    */
   ensureDir?: () => Promise<unknown>;
 };
@@ -222,7 +222,7 @@ export function persistedState<T extends object>(
 /**
  * A persisted list validated entry by entry: an entry that fails `entry` is
  * dropped on its own, so one damaged record costs that record, never its
- * siblings (ADR-0035). A value that is not an array at all reads as empty.
+ * siblings. A value that is not an array at all reads as empty.
  */
 export function lenientArray<T>(entry: ZodType<T>, onDrop?: (dropped: number) => void) {
   return z

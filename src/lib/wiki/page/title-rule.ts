@@ -1,5 +1,5 @@
 /**
- * Topic-noun title rule (ADR-0022, COD-35).
+ * Topic-noun title rule (COD-35).
  *
  * A wiki page title must name its *subject* — a noun phrase — not describe a
  * process. "Page generation", not "Page generation flow"; "Boot sequence", not

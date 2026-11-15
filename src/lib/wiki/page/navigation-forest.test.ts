@@ -114,7 +114,7 @@ describe("forestIndex", () => {
     expect(forestIndex(MISSING_PARENT).roots.map((n) => n.id)).toEqual(["orphan"]);
   });
 
-  // ADR-0013 derives roots as "the pages with no parent", so a cycle hides its
+  // The forest derives roots as "the pages with no parent", so a cycle hides its
   // members. `validateForest` reports that; promoting them to roots here would
   // paper over the corruption with a plausible-looking tree.
   it("does not promote cycle members to roots", () => {
@@ -164,7 +164,7 @@ const node = (
   referenceCount = 0,
 ): ForestNode => ({ id, label: id, role, parent, referenceCount });
 
-describe("validateForest (ADR-0032 invariants)", () => {
+describe("validateForest (Category tier invariants)", () => {
   it("accepts a well-formed categorized forest", () => {
     const nodes = [
       node("CAT", "category", null),

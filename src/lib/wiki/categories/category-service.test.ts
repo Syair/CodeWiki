@@ -36,11 +36,11 @@ async function writePageArgs(id: string, title: string, path: string) {
 
 /**
  * These fixtures are plain temp dirs; the fake supplies an anchor on
- * origin/main (ADR-0059, I2), whose work tree is each test's own root.
+ * origin/main (I2), whose work tree is each test's own root.
  */
 let testGit: GitPort;
 
-describe("rebalanceCategories with no Category tier yet (the seed pass, ADR-0032)", () => {
+describe("rebalanceCategories with no Category tier yet (the seed pass)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {

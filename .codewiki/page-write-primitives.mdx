@@ -170,7 +170,7 @@ Every caller that resolves a fresh slug before writing (rather than passing `ove
 
 <Citation path="src/lib/wiki/store/write.ts" symbol="deletePage" /> first validates the slug, then unlinks `<slug>.mdx` inside the `withWikiWrite` critical section for `wikiDir` and returns `true`. If the file is already gone, `unlink` throws `ENOENT`, which `deletePage` treats as a success case and returns `false` instead of throwing — deleting a page that doesn't exist is not an error, it's a no-op. Any other error code propagates.
 
-The docstring on `deletePage` is explicit about what it does *not* do: the caller owns rebuilding the routing map and rewriting any inbound links that pointed at the deleted slug (see the consolidation merge path, ADR-0015).
+The docstring on `deletePage` is explicit about what it does *not* do: the caller owns rebuilding the routing map and rewriting any inbound links that pointed at the deleted slug (see the consolidation merge path).
 
 ## Re-exported: slugify
 

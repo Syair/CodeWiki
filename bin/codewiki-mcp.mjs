@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `codewiki-mcp` — the live agent endpoint (ADR-0020).
+ * `codewiki-mcp` — the live agent endpoint.
  *
  * A stdio MCP server an external agent registers as `command: "codewiki-mcp"`.
  * It exposes the wiki's read surface (routing map, pages, source windows,

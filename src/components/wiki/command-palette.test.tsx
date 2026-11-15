@@ -9,8 +9,8 @@ import { CommandPalette } from "./command-palette";
 
 /**
  * The palette is search, plus the small set of Commands that would otherwise
- * have no keyboard route into them. Ask was the first: ADR-0052 gives it a
- * charter as a first-class surface, and it was reachable only from a floating
+ * have no keyboard route into them. Ask was the first: it is chartered as a
+ * first-class surface, and it was reachable only from a floating
  * button in the corner of the reader.
  *
  * These cases are about the Command half. Ranking and prose search are the

@@ -5,7 +5,7 @@ import { Sparkles, Link2 } from "lucide-react";
 import type { RelatedPageView } from "@/lib/wiki/reader/related";
 
 /**
- * "Related pages" rail (ADR-0018, COD-18): the top pages that cite the same
+ * "Related pages" rail (COD-18): the top pages that cite the same
  * code as the one being read, plus any cross-linked neighbour that also
  * overlaps. Each row self-explains *why* it's related — a "linked" chip when a
  * cross-link joins them, and the strongest shared **citation unit** (a symbol,
@@ -72,7 +72,7 @@ export function RelatedRail({
 }
 
 /**
- * Short label for a citation unit (ADR-0019): the symbol name for a
+ * Short label for a citation unit: the symbol name for a
  * `path#symbol` unit, `file:start-end` for a line range, the basename for a
  * whole-file unit. The shown reason then matches the symbol-level signal.
  */

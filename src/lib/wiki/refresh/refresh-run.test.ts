@@ -96,7 +96,7 @@ describe("server-owned refresh runs", () => {
       },
     });
     expect(getRefreshRun(PROJECT)?.phase).toBe("running");
-    // The run hands its authority to the refresh as given (ADR-0059).
+    // The run hands its authority to the refresh as given.
     expect(runner.mock.calls[0]).toEqual([expect.objectContaining({ authority: "human" })]);
 
     finish({

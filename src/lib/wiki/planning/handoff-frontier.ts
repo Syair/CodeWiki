@@ -1,5 +1,5 @@
 /**
- * The cross-batch Handoff frontier (COD-109, ADR-0046): a small, restart-safe
+ * The cross-batch Handoff frontier (COD-109): a small, restart-safe
  * evidence store that lets Planning close business workflows whose endpoints
  * are discovered in *different* batches. A frontier entry is one observed
  * workflow edge — a semantic Handoff a scout reported, or a mechanical
@@ -8,13 +8,13 @@
  *
  * The frontier is operational planning state under the `.cache` boundary:
  * never wiki truth, never Coverage input, and a matched workflow still goes
- * through scouts, merge, and the mandatory Plan review gate (ADR-0038). It
+ * through scouts, merge, and the mandatory Plan review gate. It
  * stores typed normalized evidence only — keys, paths, fingerprints — never
  * prompts, completions, or source bodies.
  *
  * The module's interface is two operations — {@link prepareFrontierBatch} and
- * {@link completeFrontierBatch} — one per half of a Planning batch (COD-168,
- * ADR-0049). Each owns the order of its steps, which is where the lifecycle
+ * {@link completeFrontierBatch} — one per half of a Planning batch (COD-168).
+ * Each owns the order of its steps, which is where the lifecycle
  * actually lives; the steps themselves are internal, reachable for unit tests
  * only through {@link _frontierInternals}.
  *
@@ -645,7 +645,7 @@ const FrontierEntrySchema = z.object({
 
 /**
  * The frontier store: corrupt or missing state is an empty frontier (fail-open
- * to re-discovery, never to a crash — ADR-0046), and a frontier that carries
+ * to re-discovery, never to a crash), and a frontier that carries
  * malformed entries keeps every valid one.
  */
 function frontierState(wikiDir: string) {
@@ -752,12 +752,12 @@ function preparationCitedPaths(
  * 2. **stale before age** — {@link ageFrontier} only ages `unmatched` entries.
  *    Aging first would charge an observed run to an entry this very run found
  *    stale, pushing it toward `exhausted` on evidence that no longer holds.
- *    That is the double-count ADR-0046's lifecycle forbids.
+ *    That is the double-count the frontier lifecycle forbids.
  * 3. **stale before seed** — seeding recomputes fingerprints from the *same*
  *    hashes. Seed first and every seeded entry's fingerprint is refreshed
  *    before anyone compares it, so changed evidence is never detected and a
  *    match group built on it survives — exactly the "schedule a Flow from
- *    vanished evidence" failure the ADR rules out. Staling first lets the seed
+ *    vanished evidence" failure the frontier must rule out. Staling first lets the seed
  *    legitimately *revive* the entry, with `observedRuns` reset.
  * 4. **age before seed** — an entry observed for the first (or a fresh) time
  *    this run must not also be charged an observation for the run observing it.
@@ -767,13 +767,13 @@ function preparationCitedPaths(
  *    must see the states this run settled on.
  *
  * The steps run on the frontier as read under its lock, so a concurrent fold
- * (the Scout-ahead lane's, ADR-0036) is never overwritten by a stale copy.
+ * (the Scout-ahead lane's) is never overwritten by a stale copy.
  *
- * Fail-open by contract (ADR-0046): a frontier failure degrades to pure
+ * Fail-open by contract: a frontier failure degrades to pure
  * breadth planning and can never fail a Planning run.
  *
  * An **Area-scoped** plan gets no flow lane, and that exclusion lives here
- * rather than at the call site (ADR-0046): injecting cross-Area workflow work
+ * rather than at the call site: injecting cross-Area workflow work
  * into an explicit single-Area intent would violate the scope the user asked
  * for. Owning it means the frontier is never touched for an Area run — no
  * read, no aging, no write — so an Area plan cannot age or prune evidence that
@@ -826,7 +826,7 @@ export async function prepareFrontierBatch(input: {
     });
     return flow;
   } catch (error) {
-    // Fail-open is the ADR-0046/0049 contract, so nothing is rethrown — but
+    // Fail-open is the frontier's contract, so nothing is rethrown — but
     // what reaches here is no longer expected. Missing or corrupt state is
     // absorbed by the store before any step runs, and unreadable cited source
     // hashes as a sentinel. So an error here is either a repository or
@@ -860,7 +860,7 @@ function isExpectedIoFailure(error: unknown): boolean {
  * only a group that survived matching has earned `proposed`.
  *
  * Persisted only when the run was not cancelled — a cancelled run leaves the
- * prior frontier intact and every workflow still eligible (ADR-0046).
+ * prior frontier intact and every workflow still eligible.
  *
  * `resolveAliases` is the seam for the one bounded semantic comparison: the
  * Agent-backed adapter lives in `frontier-update.ts`, so this module stays free

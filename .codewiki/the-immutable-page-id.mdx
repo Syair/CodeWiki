@@ -7,9 +7,6 @@ generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
 references:
-  - kind: file
-    path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
-    body_hash: 800c65cf7690b4d7
   - kind: symbol
     path: src/lib/wiki/page/id.ts
     symbol: newPageId
@@ -96,7 +93,7 @@ A page's **`id`** is the one thing about it that never changes. It is minted onc
 - **`title`** — display-only. A regen may rewrite it; a merge may retire the page whose title a link once pointed at.
 - **`type`** — one of `flow | overview | module | glossary`. It is *metadata*, not navigation — it biases drift sorting and the outline pass, nothing more.
 
-Binding identity to the `id` rather than the slug or title is the load-bearing decision of <Citation path="docs/adr/0013-hierarchical-identity-forest-and-routing-map.md" />. It is what lets a page be retitled, moved, re-parented, or dissolved into another without breaking a single inbound link.
+Binding identity to the `id` rather than the slug or title is the load-bearing design decision. It is what lets a page be retitled, moved, re-parented, or dissolved into another without breaking a single inbound link.
 
 ## Why the id, and not the slug or title
 

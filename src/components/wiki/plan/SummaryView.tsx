@@ -32,7 +32,7 @@ export function SummaryView(props: {
   onRetry: (pageId: string) => Promise<void>;
   onStartOver: () => Promise<void>;
   onReplan?: () => Promise<void>;
-  /** Re-run the Category pass when this run's pass failed (ADR-0032). */
+  /** Re-run the Category pass when this run's pass failed. */
   onRetryCategorize?: () => Promise<void>;
 }) {
   const { state, canRun, onReplan, ...rest } = props;

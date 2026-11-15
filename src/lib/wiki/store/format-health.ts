@@ -1,15 +1,15 @@
 /**
- * Format health — is a page file still valid wiki MDX? Distinct from drift
- * (ADR-0002), which asks whether the *code* a page cites changed; this asks
+ * Format health — is a page file still valid wiki MDX? Distinct from drift,
+ * which asks whether the *code* a page cites changed; this asks
  * whether the *page itself* still parses.
  *
- * External agents edit `.codewiki/*.mdx` directly — the MCP surface
- * (ADR-0020) or any tool the user points at the directory. A bad edit can
+ * External agents edit `.codewiki/*.mdx` directly — the MCP surface or any
+ * tool the user points at the directory. A bad edit can
  * corrupt the YAML frontmatter, introduce components outside the locked
  * vocabulary, leave MDX that no longer compiles, or author a Mermaid chart
  * whose grammar fails only in the client renderer. Detection reuses the exact
- * renderability gate a generated page must pass before it is accepted
- * (ADR-0007): "malformed" means "would not have passed generation".
+ * renderability gate a generated page must pass before it is accepted:
+ * "malformed" means "would not have passed generation".
  *
  * Repair is the reformat flow: `regeneratePage({ reformat: true })` feeds the
  * broken source back to an agent for a format-only repair that preserves the
@@ -150,7 +150,7 @@ type SalvagedIdentity = {
 };
 
 /**
- * Recover a page's immutable identity (ADR-0013) from frontmatter the strict
+ * Recover a page's immutable identity from frontmatter the strict
  * parser rejects. `parseFrontmatterScalars` is line-based, so an `id:` line
  * usually survives even when the YAML as a whole no longer parses — and a
  * salvaged id means the repaired page keeps every inbound cross-link instead

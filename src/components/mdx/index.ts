@@ -1,5 +1,5 @@
 /**
- * The renderer for the locked component vocabulary (ADR-0004/0033) inside
+ * The renderer for the locked component vocabulary inside
  * `.codewiki/*.mdx` pages, passed to next-mdx-remote. The vocabulary and each
  * component's props are declared once in `@/lib/wiki/page/component-vocabulary`;
  * this map must render every name declared there, which `tsc` enforces.

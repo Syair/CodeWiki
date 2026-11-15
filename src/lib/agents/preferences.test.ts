@@ -102,13 +102,13 @@ describe("Agent preferences", () => {
       effort: "",
     });
     // Page writing degrades to its default Agent, whose default model this
-    // runtime does not offer, so the CLI default applies (ADR-0058).
+    // runtime does not offer, so the CLI default applies.
     expect(
       resolveAgentSelection(agents, withPreferredAgent(preferences, "missing")),
     ).toEqual({ agentId: "codex", model: "", effort: "" });
   });
 
-  describe("page-writing default (ADR-0058)", () => {
+  describe("page-writing default", () => {
     const gpt6 = [
       { id: "claude", available: true, model: model(["sonnet"]) },
       { id: "codex", available: true, model: model(["gpt-6-sol", "gpt-5.6"]) },

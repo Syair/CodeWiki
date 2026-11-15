@@ -1,5 +1,5 @@
 /**
- * The wiki write lock (ADR-0020): one writer per wiki dir, across processes.
+ * The wiki write lock: one writer per wiki dir, across processes.
  * It is `fs/cross-process-lock` at {@link wikiWriteLockDir} with the wiki's
  * policy; the lock's mechanics live there, once.
  *

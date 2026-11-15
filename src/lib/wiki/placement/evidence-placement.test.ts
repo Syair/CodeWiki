@@ -719,7 +719,7 @@ describe("openEvidencePlacement over a commit graph", () => {
 });
 
 /**
- * A wiki repository's recorded code identity (ADR-0059:27), checked on open
+ * A wiki repository's recorded code identity, checked on open
  * after the shallow test. The wiki dir sits beside the code clone, outside its
  * work tree; `r` is the root of the trunk's first-parent line.
  */
@@ -835,7 +835,7 @@ describe("code.root", () => {
   it("is a mismatch when the clone lacks the value, with no basis to check it on", async () => {
     // A clone of another repository whose own trunk has another name: the
     // declared trunk does not resolve, so there is no basis, yet a full clone
-    // that lacks the recorded root is proof enough (ADR-0059:27).
+    // that lacks the recorded root is proof enough.
     const { placement, args } = await openW({ trunk: "trunk", code: { root: stranger } });
     expect(placement.facts.basis).toBeNull();
     expect(placement.facts.configError).not.toBeNull();

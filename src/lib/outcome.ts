@@ -17,7 +17,7 @@ import { ZodError } from "zod";
  * - `not-found`: the thing the caller named does not exist;
  * - `conflict`: the request is well formed but the state it acts on refuses
  *   it (the Page moved, no Agent is configured, a pass was refused);
- * - `forbidden`: the caller's authority may not do this (ADR-0059);
+ * - `forbidden`: the caller's authority may not do this;
  * - `busy`: another write holds the lock; the same request may succeed later.
  */
 export type FailureOutcome = "bad-request" | "not-found" | "conflict" | "forbidden" | "busy";

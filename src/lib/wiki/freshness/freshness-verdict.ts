@@ -1,5 +1,5 @@
 /**
- * The one freshness verdict (ADR-0041, COD-177).
+ * The one freshness verdict (COD-177).
  *
  * Drift says *whether* cited code changed, symbol-precisely. **Lag** says how
  * much churn surrounds it. Neither answers "what should I do about it", and
@@ -19,7 +19,7 @@
  *
  * The recommendation keys on the **stale-Reference ratio**, with Lag as the
  * escalator. The ratio is symbol-precise and causally tied to whether anchored
- * edits can apply at all (ADR-0039's `needs-full-repair`); Lag escalates when
+ * edits can apply at all (Page refresh's `needs-full-repair`); Lag escalates when
  * few citations drifted but heavy surrounding churn suggests the Page is
  * missing new material rather than describing old material wrongly. Missing
  * material is regeneration's job at every drift state, Fresh included: Refresh
@@ -30,7 +30,7 @@
  *
  * The recommendation is a suggestion with its reasoning attached, and every
  * other permitted action stays live beside it (`alternates`). This follows
- * ADR-0028's nudge-not-gate principle: a wrong threshold should cost a bad
+ * the nudge-not-gate principle: a wrong threshold should cost a bad
  * suggestion, not a blocked user. Refresh is withheld wherever Page refresh
  * would refuse it, for facts about the repair tool rather than policy
  * thresholds: on a Broken Page an anchored edit has nothing left to anchor on;
@@ -40,7 +40,7 @@
  * refuses exactly these as `needs-full-repair` and stays the enforcement point.
  *
  * The other withholding is not a threshold either. When the Page's **Evidence
- * placement** calls for a **Checkout remedy** (ADR-0059: pull the trunk,
+ * placement** calls for a **Checkout remedy** (pull the trunk,
  * fetch full history, or fetch and then have a human confirm), this checkout
  * cannot judge the Page: its working tree predates the Page's evidence, its
  * history does not reach it, or it lacks the evidence altogether. The verdict
@@ -54,7 +54,7 @@
  * it, so the stamping actions are listed as `humanOnly` rather than dropped,
  * and no Page is stranded.
  *
- * A clone that fails a Wiki repository's `code.root` check (ADR-0059:27)
+ * A clone that fails a Wiki repository's `code.root` check
  * withholds everything too, for a reason no checkout move clears: it is not
  * known to be the code repository the wiki documents, so every citation was
  * compared with code that may not be the Page's, and Publication refuses
@@ -79,7 +79,7 @@ import {
 /**
  * What a user may do about a Page's freshness.
  *
- *   `refresh`     — anchored incremental edit (ADR-0039), cheapest, needs
+ *   `refresh`     — anchored incremental edit, cheapest, needs
  *                   resolvable citations.
  *   `regenerate`  — rewrite the Page from the current code.
  *   `revalidate`  — assert the Page is still accurate and re-stamp its anchor,
@@ -94,7 +94,7 @@ export type RepairAction = (typeof REPAIR_ACTIONS)[number];
 export type FreshnessTone = "none" | "note" | "warning" | "alert";
 
 export type FreshnessVerdict = {
-  /** The Page's rolled-up Drift state (ADR-0002). */
+  /** The Page's rolled-up Drift state. */
   drift: RefStatus;
   lag: PageLag;
   /** Fraction of References that drifted; 0 for a Page that cites nothing. */
@@ -115,21 +115,21 @@ export type FreshnessVerdict = {
   /**
    * The stamping actions only a human may take, and only after fetching in
    * the code repository's main checkout (or through its git common dir where
-   * it has none) and confirming the missing evidence
-   * (ADR-0059, a Missing-evidence confirmation). Set under `fetch-then-confirm`
+   * it has none) and confirming the missing evidence (a Missing-evidence
+   * confirmation). Set under `fetch-then-confirm`
    * alone and empty on every other branch; an Agent maps none of them to a
    * tool.
    */
   humanOnly: RepairAction[];
   /**
    * What the reader must do in the code repository before this checkout can
-   * judge the Page (ADR-0059); null when nothing. Derived from the Page's
+   * judge the Page; null when nothing. Derived from the Page's
    * evidence values alone, never from Drift or Lag.
    */
   remedy: CheckoutRemedy | null;
   /**
    * The Page was read in a clone that failed the Wiki repository's
-   * `code.root` check (ADR-0059:27): `recommended` is null, nothing is
+   * `code.root` check: `recommended` is null, nothing is
    * offered, and `remedy` is null, since fixing `CODEWIKI_TARGET` or
    * `code.root` is configuration, not a Checkout remedy. The wiki freshness
    * summary counts these Pages apart.
@@ -176,10 +176,10 @@ export function mayRefresh(verdict: Pick<FreshnessVerdict, "recommended" | "alte
 
 /**
  * Whether a run over many Pages refreshes this one: only when the verdict
- * recommends it (ADR-0041, amended 2026-11-06). Nobody reads each Page's
+ * recommends it (amended 2026-11-06). Nobody reads each Page's
  * reasoning in bulk, so the advice is what is followed; refreshing a Page the
  * verdict sends elsewhere is a per-Page choice. The drift dashboard's bulk
- * Refresh and `codewiki sweep` (ADR-0063) both select by it.
+ * Refresh and `codewiki sweep` both select by it.
  */
 export function bulkRefreshable(verdict: Pick<FreshnessVerdict, "recommended">): boolean {
   return verdict.recommended === "refresh";
@@ -195,7 +195,7 @@ function sentences(...parts: string[]): string {
 }
 
 /**
- * The Lag causes ADR-0040:19's recovery answers: the anchor is off the trunk
+ * The Lag causes the off-trunk recovery answers: the anchor is off the trunk
  * (or absent from an in-repo clone, which proves it so), there is none, or git
  * timed out walking. Every other cause is a fact about this checkout or this
  * git, which a Revalidation or regeneration cannot change, so it gets no Lag
@@ -214,7 +214,7 @@ const RECOVERY_CAUSES: ReadonlySet<LagUnknownCause> = new Set<LagUnknownCause>([
  * The order of the branches is the rule:
  *
  *   0. **another repository**: the clone failed the Wiki repository's
- *      `code.root` check (ADR-0059:27), so no reading of this Page is about
+ *      `code.root` check, so no reading of this Page is about
  *      its own code, and no write from here is accepted. A warning, or an
  *      alert when Broken, that recommends nothing, offers nothing, and names
  *      the configuration error. It precedes Broken because what no longer
@@ -230,7 +230,7 @@ const RECOVERY_CAUSES: ReadonlySet<LagUnknownCause> = new Set<LagUnknownCause>([
  *      clone. A note that recommends nothing and offers nothing to an Agent;
  *      the stamping actions are a human's, after a fetch and a confirmation.
  *   4. **Lag unknown** with an off-line, absent in-repo or timed-out anchor:
- *      ADR-0040's revalidate-or-regenerate recovery, since no numeric claim
+ *      the revalidate-or-regenerate recovery, since no numeric claim
  *      may be made.
  *   5-7. **drift unknown, fresh, stale**, with Lag escalating within them.
  *      A Lag no Revalidation can restore (no trunk, git too old, unreadable
@@ -267,7 +267,7 @@ export function freshnessVerdict(
   if (input.placement.wrongRepository) {
     // Ahead of Broken: every action on this Page would be judged against code
     // that is not known to be its own, and Publication refuses every stamp
-    // from this clone (ADR-0059:27). The drift state and its tone stay as
+    // from this clone. The drift state and its tone stay as
     // computed, so Broken still reads loud; only the advice is withheld.
     const gone = input.refs.filter((ref) => ref.status === "broken").length;
     const counted =
@@ -318,7 +318,7 @@ export function freshnessVerdict(
   }
 
   if (remedy === "fetch-then-confirm") {
-    // ADR-0059's third branch. No Agent may stamp past missing evidence; a
+    // The third remedy. No Agent may stamp past missing evidence; a
     // human may, once a fetch in the main checkout (or through the common
     // dir where there is none) still does not bring it and they confirm it
     // was never on the trunk. Refresh joins the human's actions only where it
@@ -348,7 +348,7 @@ export function freshnessVerdict(
   }
 
   if (input.lag.kind === "unknown" && RECOVERY_CAUSES.has(input.lag.cause)) {
-    // ADR-0040's recovery path. Every action stays available; what is withheld
+    // The off-trunk recovery path. Every action stays available; what is withheld
     // is the *number*, not a repair.
     return {
       ...base,
@@ -380,13 +380,13 @@ export function freshnessVerdict(
 
   if (input.drift === "fresh") {
     // A Fresh roll-up does not mean every citation matches. An Area reads a
-    // changed citation as Fresh (ADR-0048's coarse roll-up), so `drifted` can
+    // changed citation as Fresh (the coarse Area roll-up), so `drifted` can
     // be above zero here, and then no sentence may claim that nothing changed
     // or that Refresh has nothing to work from: it has those citations.
     const changed =
       drifted > 0
         ? `${drifted} of ${total} citation${total === 1 ? "" : "s"} changed under this ` +
-          `Area, which an Area Page reads as Fresh (ADR-0048)`
+          `Area, which an Area Page reads as Fresh`
         : null;
     if (input.lag.kind === "unknown") {
       // No Lag this checkout can count, and none a Revalidation would bring
@@ -437,7 +437,7 @@ export function freshnessVerdict(
         alternates: others("regenerate"),
       };
     }
-    // The row ADR-0041 adds: still true, but probably no longer complete. A
+    // Fresh at high Lag: still true, but probably no longer complete. A
     // note, not a banner — nothing here is wrong. It recommends regeneration,
     // not Refresh (amended 2026-09-23): a Refresh Agent is shown only the
     // References whose code changed, and here none did, so it would be sent
@@ -540,7 +540,7 @@ const WRONG_REPOSITORY_REASON =
  * cannot be judged, this checkout against that evidence, and never claims
  * that the Lag the same verdict carries cannot be judged. When no evidence
  * value is past the boundary, the remedy is the clone's own: a shallow Wiki
- * repository clone cannot verify `code.root` (ADR-0059:27), and the reason
+ * repository clone cannot verify `code.root`, and the reason
  * says that instead of blaming the Page's evidence.
  */
 function remedyReason(

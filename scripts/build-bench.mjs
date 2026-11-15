@@ -21,7 +21,7 @@
  *   measures the bundler rather than the Agent, which is the one failure mode
  *   an eval harness must never have.
  *
- * Unlike the published MCP bundle (ADR-0020) this artifact never ships, so
+ * Unlike the published MCP bundle this artifact never ships, so
  * depending on the repository's own `node_modules` at runtime is free.
  *
  * Run via pnpm bench, bench:seed, bench:trace, bench:retrieval, bench:impact and

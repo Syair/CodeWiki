@@ -146,7 +146,7 @@ describe("frontmatterBounds", () => {
   });
 });
 
-describe("nested Location commits (ADR-0059)", () => {
+describe("nested Location commits", () => {
   const page = (refs: string) =>
     `---\ntitle: T\ntype: flow\ngenerated_at_sha: abc1234\nreferences:\n${refs}---\n\nBody.\n`;
 

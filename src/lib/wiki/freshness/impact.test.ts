@@ -466,7 +466,7 @@ describe("identity and configuration", () => {
   it("records the policy, versioned, with bounded values", () => {
     expect(resolveImpactPolicy({ depth: 9, minConfidence: 3 })).toMatchObject({ depth: 2, minConfidence: 1 });
     expect(plan(undefined).policy).toEqual(DEFAULT_IMPACT_POLICY);
-    // The replay study's choice (ADR-0068): closure at one hop, dependents to review.
+    // The replay study's choice: closure at one hop, dependents to review.
     expect(DEFAULT_IMPACT_POLICY).toMatchObject({ mode: "expanded", depth: 1, propagation: "closure", dependencies: "review", revalidateNoise: false });
     expect(slugs(plan(undefined).review)).toEqual(["resolver", "resolver-file"]);
     expect(plan(undefined).version).toBe(1);

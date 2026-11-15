@@ -1,5 +1,5 @@
 /**
- * Cycle-safe traversal of the navigation forest (ADR-0013, COD-199).
+ * Cycle-safe traversal of the navigation forest (COD-199).
  *
  * The forest is derived, never stored: every Page carries a `parent` pointer
  * and the shape falls out of them. That makes a malformed pointer — a
@@ -22,7 +22,7 @@
  * siblings sort, and every Consolidation score. The traversal answers "where
  * does this node sit", never "should it". The one judgement here is
  * `validateForest`, the always-true invariants of the forest and its Category
- * tier (ADR-0032), so every structural writer (commit, generation, the
+ * tier, so every structural writer (commit, generation, the
  * Routing map) checks the forest against one rule set from below.
  *
  * Pure, with only type imports — the Sidebar imports it into the browser bundle.
@@ -41,7 +41,7 @@ type ParentIndex = ReadonlyMap<string, string | null>;
 
 /**
  * Index the parent pointers of a node set. Nodes without an id contribute
- * nothing — pre-migration Pages have neither id nor parent (ADR-0013) and read
+ * nothing — pre-migration Pages have neither id nor parent and read
  * as roots.
  */
 export function parentIndex(nodes: readonly ForestPointer[]): ParentIndex {
@@ -130,8 +130,8 @@ function isOnParentCycle(parents: ParentIndex, id: string): boolean {
  *
  * A node is a root when its parent pointer is empty or names nobody in the set.
  * A node on a cycle is neither a root nor reachable from one: that is the
- * forest ADR-0013 derives, and `validateForest`'s `parent-cycle` rule is where
- * it gets reported — silently promoting it to a root here would hide the
+ * forest its parent pointers derive, and `validateForest`'s `parent-cycle` rule
+ * is where it gets reported — silently promoting it to a root here would hide the
  * corruption behind a plausible-looking tree.
  */
 export function forestIndex<T extends ForestPointer>(
@@ -167,8 +167,8 @@ export type ForestNavigator<T extends ForestPointer> = {
   /** The top of the chain, or undefined when `id` names nobody. */
   root(id: string): T | undefined;
   /**
-   * The shelf `id` sits on, or null. The Category tier is single-level
-   * (ADR-0032), so "the shelf a Page sits on" is exactly "its root, if that
+   * The shelf `id` sits on, or null. The Category tier is single-level, so
+   * "the shelf a Page sits on" is exactly "its root, if that
    * root is a Category" — the caller supplies the role test, keeping Category
    * *rules* out of a generic tree helper.
    */
@@ -226,7 +226,7 @@ type ForestViolation = {
 
 /**
  * Enforce the always-true structural invariants of the navigation forest and
- * its Category tier (ADR-0032). Pure: a routing map / page set in, the list of
+ * its Category tier. Pure: a routing map / page set in, the list of
  * violations out (empty ⇒ valid). The structural commit (`withStructuralChange`) runs this over the
  * freshly rebuilt routing map after every structural write and *reports* what it
  * finds (the write has already landed by then; refusal belongs at the op, as

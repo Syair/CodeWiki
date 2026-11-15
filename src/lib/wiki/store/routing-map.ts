@@ -1,11 +1,11 @@
 /**
- * The routing map (ADR-0013): a committed, derived index of the whole wiki at
+ * The routing map: a committed, derived index of the whole wiki at
  * `.codewiki/index.json`. It is the single artifact that
  *
  *   - materializes the reverse index (code file → page ids that cite it),
  *   - carries the navigation forest (each page's parent),
  *   - and serves as the offline contract an external agent reads to navigate
- *     and to detect coverage gaps (ADR-0014).
+ *     and to detect coverage gaps.
  *
  * The pages stay the source of truth; this map is a *cache*. It is regenerated
  * on every structural change and is fully rebuildable from page frontmatter at
@@ -13,7 +13,7 @@
  * the next rebuild.
  *
  * The committed bytes are a deterministic function of the committed Page bytes
- * (ADR-0013 amendment, 2026-09-23): no absolute path, no stat times, no corpus
+ * (since 2026-09-23): no absolute path, no stat times, no corpus
  * digest, code point order throughout, LF, and rewritten only when they change.
  * Sorted order confines a wiki PR's diff to the neighborhood of the entries it
  * changed. Two PRs still conflict here when they change the same Page's entry
@@ -69,8 +69,8 @@ import { processGlobal } from "@/lib/util/process-global";
 import { withWikiCacheWrite, withWikiWrite } from "./write-lock";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
-// v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
-// `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
+// v2: added per-page citation units (symbols/files/lines) + the
+// `bySymbol` reverse index. v3: added the per-page Capability
 // layer (`capabilities`) that capability search reads. v4 adds the canonical
 // id-bearing reader `url`, separating navigation from the storage slug. v5 adds
 // the one-line Page `purpose` used by lifecycle-aware Planning. Bumping the version
@@ -239,7 +239,7 @@ export function parseRoutingMap(raw: string): RoutingMap | null {
 }
 
 /**
- * The atoms two pages can share for source overlap (ADR-0019). A symbol
+ * The atoms two pages can share for source overlap. A symbol
  * reference contributes `path#symbol`, a whole-file reference contributes
  * `path`, a line-range reference contributes `path#Lstart-end`. Kept in three
  * lists (rather than one tagged list) so consumers can match hierarchically —
@@ -271,8 +271,8 @@ export function citationUnits(refs: Reference[]): CitationUnits {
 }
 
 /**
- * Code point order, the one ordering the committed map uses (ADR-0013
- * amendment). `localeCompare` depends on the ICU data and locale of whichever
+ * Code point order, the one ordering the committed map uses.
+ * `localeCompare` depends on the ICU data and locale of whichever
  * machine rebuilt the map, so two contributors could serialize the same Pages
  * differently and conflict on a file neither of them edited. Plain `<` compares
  * UTF-16 code units, which disagrees with code point order only for astral
@@ -296,14 +296,14 @@ export type PageInput = {
   type: PageType;
   /** Durable or deterministically-derived one-line job of this Page. */
   purpose?: string;
-  /** Structural role (ADR-0032); absent ⇒ inferred by {@link roleOf}. */
+  /** Structural role; absent ⇒ inferred by {@link roleOf}. */
   role?: Role | null;
   parent: string | null;
   provenance: Provenance | null;
   /** Distinct code file paths this page cites (across all reference kinds). */
   referencePaths: string[];
   /**
-   * This page's citation units (ADR-0019). Optional: a caller that only tracks
+   * This page's citation units. Optional: a caller that only tracks
    * file-level citations (no symbol/line granularity) may omit it, and absence
    * means "no symbol/line units" — the map degrades to file-level overlap for
    * that page. The disk builder (`pageInputsFromDisk`) always supplies it, so in
@@ -311,7 +311,7 @@ export type PageInput = {
    */
   units?: CitationUnits;
   /**
-   * The page's authored reuse surface (ADR-0025). Optional for the same reason
+   * The page's authored reuse surface. Optional for the same reason
    * as `units`: absence means "no capabilities", which is true of every page
    * generated before the field existed and of most non-Module pages.
    */
@@ -330,7 +330,7 @@ export type RoutingMapEntry = {
   /** One-line Page job; guaranteed by the builder even for legacy Pages. */
   purpose: string;
   /**
-   * Resolved structural role (ADR-0032). Optional for back-compat with
+   * Resolved structural role. Optional for back-compat with
    * hand-built entries; the builder always fills it and consumers read it
    * through {@link roleOf}, so an absent value still resolves correctly.
    */
@@ -338,13 +338,13 @@ export type RoutingMapEntry = {
   parent: string | null;
   provenance: Provenance | null;
   references: string[];
-  /** `path#symbol` units this page cites (ADR-0019). */
+  /** `path#symbol` units this page cites. */
   symbols: string[];
-  /** Whole-file (`path`) units this page cites (ADR-0019). */
+  /** Whole-file (`path`) units this page cites. */
   files: string[];
-  /** `path#Lstart-end` units this page cites (ADR-0019). */
+  /** `path#Lstart-end` units this page cites. */
   lines: string[];
-  /** The page's authored reuse surface (ADR-0025) — what capability search reads. */
+  /** The page's authored reuse surface — what capability search reads. */
   capabilities: Capability[];
 };
 
@@ -353,7 +353,7 @@ export type RoutingMap = {
   pages: RoutingMapEntry[];
   /** Reverse index: code file path → ids of pages that cite it. */
   byFile: Record<string, string[]>;
-  /** Reverse index: `path#symbol` → ids of pages that cite that symbol (ADR-0019). */
+  /** Reverse index: `path#symbol` → ids of pages that cite that symbol. */
   bySymbol: Record<string, string[]>;
 };
 
@@ -482,7 +482,7 @@ type SlimRoutingMapEntry = {
   title: string;
   type: PageType;
   purpose: string;
-  /** Resolved structural role (ADR-0032) — part of the agent-facing contract. */
+  /** Resolved structural role — part of the agent-facing contract. */
   role?: Role;
   parent: string | null;
   provenance: Provenance | null;
@@ -628,7 +628,7 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
       lines: distinct(p.units?.lines ?? []).sort(compareCodepoints),
       // Capability drift hashes stay in the committed map: it is the complete
       // offline contract (see slimRoutingMap), and capability search's Stale
-      // flag (ADR-0025) classifies against them with no git baseline. They sit
+      // flag classifies against them with no git baseline. They sit
       // inside their own Page's entry, so they change only when it does.
       capabilities: p.capabilities ?? [],
     }))
@@ -662,7 +662,7 @@ function routingMapDigest(normalized: string): string {
 
 /**
  * Project the map onto the forest view the structural invariant checker reads
- * (`validateForest`, ADR-0032): identity, resolved role, parent pointer, and how
+ * (`validateForest`): identity, resolved role, parent pointer, and how
  * many references the page carries. The map is the right input because it is
  * exactly what the sidebar derives its forest from — a violation here is a
  * violation the reader will see.
@@ -772,7 +772,7 @@ async function readRoutingMapKey(wikiDir: string): Promise<RoutingMapKey | null>
 async function writeRoutingMapKey(wikiDir: string, key: RoutingMapKey): Promise<void> {
   try {
     // Self-ignoring: a fresh clone's first persisted read lands here, and its
-    // wiki dir may have no hygiene block to ignore `.cache/` (ADR-0023).
+    // wiki dir may have no hygiene block to ignore `.cache/`.
     await ensureWikiCacheDir(wikiDir);
     await atomicReplace(routingMapKeyPath(wikiDir), JSON.stringify(key) + "\n");
   } catch {
@@ -812,7 +812,7 @@ async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
 /**
  * Whether the committed `index.json` is the map its Pages build, read only:
  * nothing is written, not even the trust key. `codewiki index --check` asks
- * it, and so will the Integrity check (ADR-0064), which fails a hand-edited
+ * it, and so will the Integrity check, which fails a hand-edited
  * map. A difference in line endings alone is not a difference, as a rebuild
  * never rewrites over one either.
  */
@@ -929,9 +929,9 @@ export function _clearRoutingMapReadOnlyMemo(): void {
 
 /**
  * The one load-or-build (COD-47). Readers want "the current map"; the map is a
- * cache rebuildable from frontmatter (ADR-0013), so the committed `index.json`
+ * cache rebuildable from frontmatter, so the committed `index.json`
  * is trusted only when the machine-local key says its exact bytes were built
- * from Pages with the metadata on disk now (ADR-0013 amendment, 2026-09-23).
+ * from Pages with the metadata on disk now (since 2026-09-23).
  * A missing/old/mismatched map, or one with no key — every fresh clone — is
  * rebuilt; this form rewrites `index.json` only if the rebuild differs from it
  * and then records the key. Writers still call `writeRoutingMap` directly —
@@ -982,11 +982,11 @@ async function loadTrustedOrBuild(wikiDir: string, persist: boolean): Promise<Ro
 type StampedId = { slug: string; id: string };
 
 /**
- * Migration (ADR-0013): stamp an immutable `id` on every page that lacks one,
+ * Migration: stamp an immutable `id` on every page that lacks one,
  * and default `provenance` to `outline` (pre-pivot pages all came from the
  * outline pass). Idempotent — a page that already has an id is left untouched.
- * Parent assignment is *not* done here; that's the first Consolidation run
- * (ADR-0015). Returns the pages that were freshly stamped.
+ * Parent assignment is *not* done here; that's the first Consolidation run.
+ * Returns the pages that were freshly stamped.
  */
 async function ensurePageIdsUnlocked(wikiDir: string): Promise<StampedId[]> {
   const stamped: StampedId[] = [];
@@ -1014,7 +1014,7 @@ export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
 }
 
 /**
- * Migration (ADR-0032): stamp an explicit `role` on every page that lacks one,
+ * Migration: stamp an explicit `role` on every page that lacks one,
  * making the axis concrete on pre-role wikis. A legacy `overview` was always an
  * Area root, so it is stamped `role: area`; every other type is left implicit
  * (`content` is the inferred default, so it is never written). Idempotent — a

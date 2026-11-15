@@ -1,6 +1,6 @@
 /**
  * One Page's freshness: the composition the reader route and the Agent-facing
- * reads share (ADR-0041, amended 2026-09-22; ADR-0059).
+ * reads share (amended 2026-09-22).
  *
  * The reader banner and the drift dashboard join Drift, Lag and the policy
  * thresholds into the one `freshnessVerdict`. An Agent reading the wiki through
@@ -45,7 +45,7 @@ type FreshnessTarget = { cwd: string; wikiDir: string };
  * every per-Page surface, so the anchor and file set can never differ between
  * the human and Agent surfaces. It counts from the Freshness anchor, so a
  * Revalidation resets it, on the Trunk basis of the placement the caller's
- * drift check read (ADR-0059).
+ * drift check read.
  */
 async function pageLag(
   placement: EvidencePlacement,
@@ -82,7 +82,7 @@ export type PageFreshnessReading = {
   basis: string | null;
   /** What qualifies that basis, in the strip's words ({@link basisFacts}). */
   basisFacts: string[];
-  /** The clone's `code.root` configuration error (ADR-0059:27); null in the right repository. */
+  /** The clone's `code.root` configuration error; null in the right repository. */
   identityError: string | null;
 };
 
@@ -145,14 +145,14 @@ export type PageFreshness = {
   alternates: RepairAction[];
   /**
    * The stamping actions only a human may take, after a fetch in the code
-   * repository's main checkout and a Missing-evidence confirmation (ADR-0059).
+   * repository's main checkout and a Missing-evidence confirmation.
    * Set under the `fetch-then-confirm` remedy alone; an Agent maps none of
    * them to a tool and hands {@link missing} to a human instead.
    */
   humanOnly: RepairAction[];
   /**
    * What must happen in the code repository before this checkout can judge
-   * the Page (ADR-0059), with its one wording; null when nothing. While it is
+   * the Page, with its one wording; null when nothing. While it is
    * set the verdict recommends no stamping action.
    */
   remedy: CheckoutRemedyNotice | null;
@@ -171,21 +171,20 @@ export type PageFreshness = {
   /**
    * What qualifies {@link basis}, one phrase each, exactly as the drift
    * dashboard's strip prints them: `no local main`, and in a Wiki repository
-   * `code identity unverifiable (shallow)` or `code identity not recorded`
-   * (ADR-0059:27).
+   * `code identity unverifiable (shallow)` or `code identity not recorded`.
    */
   basisFacts: string[];
   /**
    * The one configuration error of a clone that is not the code repository
-   * this wiki records (`code.root`, ADR-0059:27), naming `CODEWIKI_TARGET`;
+   * this wiki records (`code.root`), naming `CODEWIKI_TARGET`;
    * null otherwise. While set, every comparison is against the wrong code.
    */
   identityError: string | null;
   /** How many References the Page cites. 0 means nothing on it is drift-tracked. */
   references: number;
   /**
-   * The Page's structural Role (ADR-0032). A Category cites nothing by design,
-   * and an Area's roll-up is coarse (ADR-0048): it can read "fresh" while some
+   * The Page's structural Role. A Category cites nothing by design,
+   * and an Area's roll-up is coarse: it can read "fresh" while some
    * of its References are in `changed`.
    */
   role: Role;
@@ -200,7 +199,7 @@ export type PageFreshness = {
   unchecked: FlaggedReference[];
   /**
    * The References not compared at all because their evidence is newer than
-   * this checkout (**Checkout behind**, ADR-0059), in citation order. Apart
+   * this checkout (**Checkout behind**), in citation order. Apart
    * from `unchecked` too: this working tree predates their code, so checking
    * them against it proves nothing either way.
    */

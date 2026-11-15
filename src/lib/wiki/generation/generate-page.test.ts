@@ -44,7 +44,7 @@ const fence = (body: string) =>
   `${fenceWithoutMarker(body)}\n${CODEWIKI_PAGE_COMPLETE}`;
 
 // The tmp cwd is not a git repo; the fake GitPort supplies the sha stamp,
-// modelling an ordinary clone whose HEAD is on origin/main (ADR-0059, I2).
+// modelling an ordinary clone whose HEAD is on origin/main (I2).
 let fakeGit: GitPort;
 /** What a Page generated against {@link fakeGit} is stamped with. */
 let stamp: string;
@@ -148,7 +148,7 @@ describe("generatePage (fake agent)", () => {
       ),
     });
     // A caller may carry an anchor but not invent one, so the fixed stamp this
-    // asserts has to be minted through Publication (ADR-0047).
+    // asserts has to be minted through Publication.
     const minted = await resolveAnchor({
       cwd,
       wikiDir,
@@ -291,7 +291,7 @@ describe("generatePage (fake agent)", () => {
 
   it("stamps a content role when the agent emits an overview the caller never asked for", async () => {
     // Expansion passes no `type` at all, so the requested type and the emitted
-    // one routinely differ. An unstamped `overview` infers Area (ADR-0032), so
+    // one routinely differ. An unstamped `overview` infers Area, so
     // deciding the role from what the *caller* asked would let an Agent mint
     // structural Area status just by writing `type: overview`.
     const agent = createFakeAgent({
@@ -429,7 +429,7 @@ describe("generatePage (fake agent)", () => {
     expect(drift.ok && drift.pages.map((page) => page.slug)).toEqual(["authentication"]);
   });
 
-  it("derives References from canonicalized Citations and ignores an Agent-written list (ADR-0057)", async () => {
+  it("derives References from canonicalized Citations and ignores an Agent-written list", async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src", "Auth.ts"),
@@ -791,7 +791,7 @@ describe("generatePage (fake agent)", () => {
 
   it("validates cross-links against the Pages on disk, not a stale committed map", async () => {
     // A committed map that predates a Page — a `git pull` brought the Page, or
-    // it was written by hand — is not the map of the Pages on disk (ADR-0013).
+    // it was written by hand — is not the map of the Pages on disk.
     await writeFile(
       join(wikiDir, "old-page.mdx"),
       storedPage({ id: "01JOLDPAGE0000000000000000", title: "Old page" }),
@@ -824,7 +824,7 @@ describe("generatePage (fake agent)", () => {
     );
   });
 
-  it("authors capabilities end-to-end: prompted, validated, stamped, findable (ADR-0025)", async () => {
+  it("authors capabilities end-to-end: prompted, validated, stamped, findable", async () => {
     // A real source file so capture can resolve + hash the capability's symbol.
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
@@ -882,7 +882,7 @@ describe("generatePage (fake agent)", () => {
     expect(hits[0].stale).toBe(false);
   });
 
-  it("authors capabilities on a non-Module page — the gate is citations, not type (ADR-0026)", async () => {
+  it("authors capabilities on a non-Module page — the gate is citations, not type", async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src", "cart.ts"),
@@ -1177,7 +1177,7 @@ describe("generatePage (fake agent)", () => {
     if (!result.ok) expect(result.phase).toBe("agent");
   });
 
-  it("retries a provider capacity refusal once, then succeeds (ADR-0007)", async () => {
+  it("retries a provider capacity refusal once, then succeeds", async () => {
     const refusal = { stdout: "", stderr: "OpenAI Codex v0.156.0\nERROR: Selected model is at capacity. Please try a different model.", code: 1 };
     const agent = createFakeAgent({ respond: [refusal, validPage("Thing")] });
     const result = await generatePage({ authority: "human", agent, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
@@ -1201,7 +1201,7 @@ describe("generatePage (fake agent)", () => {
     expect(crashed.calls).toHaveLength(1);
   });
 
-  it("regen preserves the page's role stamp instead of demoting a Category (ADR-0032)", async () => {
+  it("regen preserves the page's role stamp instead of demoting a Category", async () => {
     // A Category shelf: role is stamped in code at write time and never authored
     // by the agent, so a regen that doesn't read it back drops the key — and
     // roleOf() then infers "area" from type: overview, silently demoting the
@@ -1371,7 +1371,7 @@ describe("generatePage (fake agent)", () => {
     expect(events.at(-1)?.kind).toBe("cancelled");
   });
 
-  describe("regeneration judged before its Agent is paid (ADR-0059)", () => {
+  describe("regeneration judged before its Agent is paid", () => {
     /** Every event but the timing records, which say nothing about the outcome. */
     const told = (events: GenEvent[]) => events.filter((event) => event.kind !== "timing");
 
@@ -1442,7 +1442,7 @@ describe("generatePage (fake agent)", () => {
       });
 
       const message =
-        "An Unattended run may create Pages but never rewrite an existing one (ADR-0059). " +
+        "An Unattended run may create Pages but never rewrite an existing one. " +
         "Nothing was written.";
       expect(result).toEqual({ ok: false, phase: "forbidden", errors: [message], attempts: 0, message });
       expect(told(events)).toEqual([{ kind: "error", phase: "forbidden", message }]);
@@ -1497,7 +1497,7 @@ describe("generatePage (fake agent)", () => {
     });
 
     it("carries a shallow wiki repository clone's refused anchor as its Checkout remedy, before spawning the Agent", async () => {
-      // A shallow clone cannot verify the wiki's code.root (ADR-0059:27), so
+      // A shallow clone cannot verify the wiki's code.root, so
       // even a create, which I6 never judges, is refused as shallow history,
       // and the refusal reaches the caller as the clone's remedy.
       const clone = stampingGit({ cwd, ignored: [`${WIKI_DIR}/`] });
@@ -1541,7 +1541,7 @@ describe("generatePage (fake agent)", () => {
 
     it("reports a Monotone refusal at publication under the checkout phase, with its refusal", async () => {
       // The Page's anchor sits on a feature branch the clone still reaches,
-      // so the fail-fast allows replacing it (ADR-0040:19's recovery). The
+      // so the fail-fast allows replacing it (the off-Trunk recovery). The
       // branch is deleted while the Agent works, and in a wiki repository a
       // value the clone no longer reaches may be newer than its last fetch:
       // prepare judges the prior again and refuses, never as the trunk's

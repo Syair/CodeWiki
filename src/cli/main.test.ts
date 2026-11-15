@@ -133,7 +133,7 @@ describe("codewiki status and index", { timeout: 30_000 }, () => {
       "index.json was already current (1 Page).\n",
     );
 
-    // A hand edit is the failure the Integrity check will reuse (ADR-0064).
+    // A hand edit is the failure the Integrity check will reuse.
     const path = join(wiki(), "index.json");
     const committed = await readFile(path, "utf8");
     await writeFile(path, committed.replace('"title": "Alpha"', '"title": "Edited"'), "utf8");

@@ -39,7 +39,7 @@ const CHIP_WARN =
   "inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100";
 
 /**
- * The **Workspace** view (ADR-0071): a group of registered projects, what
+ * The **Workspace** view: a group of registered projects, what
  * each member is right now, and one search across their wikis. Members stay
  * separate wikis, so a result names its project, and opening one switches
  * the app's current project the way the top-bar switcher does.
@@ -134,7 +134,7 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
 
   /**
    * Open a Page of `path`'s project. Another project's Page needs the app's
-   * one current project moved first (ADR-0009), and then a full load: the
+   * one current project moved first, and then a full load: the
    * header and sidebar hold the old project's state in the client.
    */
   const open = async (path: string | null, url: string) => {

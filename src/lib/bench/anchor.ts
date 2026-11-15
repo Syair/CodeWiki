@@ -9,7 +9,7 @@
  * This does not extend {@link GitPort}. That port is deliberately read-only;
  * worktree creation mutates the repository and must fail loudly, so it stays
  * here. It still spawns through the port's one runner ({@link runGit}), so it
- * gets the same timeout, `GIT_NO_LAZY_FETCH` (ADR-0059) and argv discipline,
+ * gets the same timeout, `GIT_NO_LAZY_FETCH` and argv discipline,
  * and its shas pass the port's shape check ({@link isSha}).
  */
 
@@ -155,7 +155,7 @@ const BENCH_IDENTITY = [
  * worktree's history. When the change never touched the wiki, nothing is
  * restored and nothing is committed.
  *
- * Refresh stamps a Page only from the trunk's first-parent line (ADR-0040), and
+ * Refresh stamps a Page only from the trunk's first-parent line, and
  * a gold `shaAfter` is often a commit on a merged branch rather than on it. The
  * workflow's real premise is "this change has landed on the trunk and the wiki
  * has not caught up", so the anchor makes that true for this checkout alone: a

@@ -4,7 +4,7 @@
  * web server and the CLI are *separate* processes, so an in-memory mutex won't
  * do). Every lease in CodeWiki is this lock under a different directory and
  * policy: the machine-local registry, credentials and decisions, the Planning
- * backlog, and the wiki write lock (`wiki/store/write-lock.ts`, ADR-0020).
+ * backlog, and the wiki write lock (`wiki/store/write-lock.ts`).
  *
  * A `meta.json` records the holder so a crashed holder's lock can be broken:
  *   - same host + dead PID  ⇒ stale (the common crash case, detected at once)

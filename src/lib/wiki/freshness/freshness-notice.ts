@@ -1,6 +1,6 @@
 /**
  * The freshness notice: the line an Agent reads before a Page's body, from
- * the same verdict the reader's banner shows (ADR-0041). Transport-neutral,
+ * the same verdict the reader's banner shows. Transport-neutral,
  * so every binding that serves `get_page` prints it in the same words.
  */
 
@@ -16,14 +16,14 @@ const NOTICE_MAX_CHANGED = 5;
  *
  *   - a Page that cites nothing is called out even when its verdict is quiet,
  *     because "fresh" there means nothing it cites changed, not that anything
- *     was checked (a Category cites nothing by design, ADR-0032);
- *   - an Area whose coarse roll-up stays fresh (ADR-0048) still names the
+ *     was checked (a Category cites nothing by design);
+ *   - an Area whose coarse roll-up stays fresh still names the
  *     References under it that moved, whatever the Lag tone;
  *   - a Reference the drift check could not compare is listed as unchecked,
  *     never as changed, and one not compared at all because its evidence is
  *     newer than this checkout is listed apart from both, with no advice to
  *     check it against a source older than it;
- *   - a Checkout remedy (ADR-0059) is always named, in `remedyInstruction`'s
+ *   - a Checkout remedy is always named, in `remedyInstruction`'s
  *     words: the verdict's reason carries them, and where the notice sets
  *     that reason aside it adds them itself, so nothing can hide a remedy;
  *   - under `fetch-then-confirm` it says the next step is a human's, and
@@ -34,7 +34,7 @@ const NOTICE_MAX_CHANGED = 5;
  *   - whatever qualifies the Trunk basis (`basisFacts`, in the strip's
  *     words) follows the basis label, once there is a notice to qualify;
  *   - a clone that is not the code repository this wiki records
- *     (`identityError`, ADR-0059:27) leads with that one configuration
+ *     (`identityError`) leads with that one configuration
  *     error in place of the basis label, even over a quiet verdict, followed
  *     only by the verdict's headline and reason, as the reader's banner shows
  *     them: every comparison was made against the wrong code, so no citation

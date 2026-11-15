@@ -1,9 +1,9 @@
 /**
- * Applying an accepted repair — the write half of ADR-0028's Broken exit.
+ * Applying an accepted repair — the write half of the Broken exit.
  *
  * Proposing lives in `drift/repair.ts` and is strictly read-only: it searches
  * the tree for where cited code went. Accepting one *writes a Page*, so it
- * belongs on this side of the boundary, behind **Publication** (ADR-0047) like
+ * belongs on this side of the boundary, behind **Publication** like
  * every other Page write. Keeping it here is also what stops `drift/` from
  * importing the publication module and re-forming the barrel → repair →
  * publication import cycle.
@@ -59,7 +59,7 @@ type ApplyRepairResult =
       kind: "ok";
       /**
        * The Location commit stamped on the repaired Reference, in a Wiki
-       * repository (ADR-0059:94); absent in the in-repo shape, which stamps
+       * repository; absent in the in-repo shape, which stamps
        * none.
        */
       locatedAt?: string;
@@ -75,7 +75,7 @@ type ApplyRepairResult =
    * `evidence-missing`, a human answers with a Missing-evidence confirmation.
    */
   | ({ kind: "needs-checkout-remedy" } & CheckoutRemedyRefusal)
-  /** The caller's authority may not repair an anchor (ADR-0059:100). */
+  /** The caller's authority may not repair an anchor. */
   | { kind: "forbidden"; message: string }
   /**
    * The Location commit could not be stamped: HEAD is off the trunk's line
@@ -133,12 +133,12 @@ export type ApplyRepairOptions = {
   /**
    * Who the repair acts for. Required, so an omitted authority cannot become
    * a privileged one: an Unattended run is refused in either shape, since
-   * choosing among a repair's ranked proposals is a human's call (ADR-0059).
+   * choosing among a repair's ranked proposals is a human's call.
    */
   authority: CallerAuthority;
   /**
    * A human's Missing-evidence confirmation, re-sent exactly as an
-   * `evidence-missing` refusal of this repair gave it (ADR-0059). Checked
+   * `evidence-missing` refusal of this repair gave it. Checked
    * by Publication against this repair's own placement; never persisted.
    */
   confirmation?: MissingEvidenceConfirmation;
@@ -195,7 +195,7 @@ function refusedRepair(refused: PublicationRefusal): ApplyRepairResult {
  * a concurrent write and permit this stale repair to overwrite it.
  *
  * Where the Page lives decides what else the repair does, and Publication
- * derives that, not this caller (ADR-0059:94): in a Wiki repository the
+ * derives that, not this caller: in a Wiki repository the
  * repaired Reference is stamped with a Location commit, after the trunk
  * checks an anchor gets, so it may be refused for the checkout's sake; in the
  * in-repo shape nothing is stamped or checked.
@@ -261,7 +261,7 @@ export async function applyRepair(
 
       // Publication carries the attested evidence through untouched: this
       // re-anchors one Reference, so it captures nothing, advances no
-      // Freshness anchor, and asserts no new attestation (ADR-0047). A
+      // Freshness anchor, and asserts no new attestation. A
       // `located_at` already on the Reference rides along too (the deletion
       // list above leaves it), for Publication to replace with a Location
       // commit in a Wiki repository or carry in-repo. Its policy also owns

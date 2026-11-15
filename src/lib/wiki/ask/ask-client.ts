@@ -1,5 +1,5 @@
 /**
- * Browser transport for Ask (ADR-0052): one stateless `POST /api/ask` per
+ * Browser transport for Ask: one stateless `POST /api/ask` per
  * turn, carrying the bounded transcript. The route cancels the Agent when the
  * request goes away, so aborting `signal` is what stops a turn.
  */

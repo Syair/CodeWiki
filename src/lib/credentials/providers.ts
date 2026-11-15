@@ -2,7 +2,7 @@
  * The providers CodeWiki holds an API key for, keyed by the id the secret
  * store files them under. Not a list of its own: each provider is declared
  * once, where its consumer is (the API Agents in `agents/catalog.ts`, the
- * decision providers in `decisions/catalog.ts`, ADR-0054), and this registry
+ * decision providers in `decisions/catalog.ts`), and this registry
  * only reads those declarations. A provider added there is stored, read from
  * its environment variable and redacted from transcripts without an edit here.
  */

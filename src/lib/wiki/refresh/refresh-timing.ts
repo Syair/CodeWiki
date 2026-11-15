@@ -1,6 +1,6 @@
 /**
- * Per-phase timing for **Page refresh** runs (ADR-0039), persisted beside the
- * generation run reports (ADR-0056) with the same retention.
+ * Per-phase timing for **Page refresh** runs, persisted beside the
+ * generation run reports with the same retention.
  *
  * So a slow bulk refresh can say where its time went, this records, per run and
  * per grouped Agent call:
@@ -40,7 +40,7 @@ export type RefreshRunStatus =
   | "completed"
   | "cancelled"
   | "failed"
-  /** Publication would refuse the anchor (ADR-0040), so no Agent was called. */
+  /** Publication would refuse the anchor, so no Agent was called. */
   | "refused";
 
 type RefreshGroupReport = {

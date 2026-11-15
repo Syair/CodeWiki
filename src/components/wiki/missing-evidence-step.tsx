@@ -6,7 +6,7 @@ import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusa
 import { confirmMissingEvidenceLabel } from "./vocab";
 
 /**
- * The step a human answers an `evidence-missing` refusal from (ADR-0059): the
+ * The step a human answers an `evidence-missing` refusal from: the
  * refusal's own message, built once in `monotone-capture.ts`, which names
  * this clone's one fetch that counts (in the code repository's main
  * checkout, or `git --git-dir=<common dir> fetch` where it has none), and the

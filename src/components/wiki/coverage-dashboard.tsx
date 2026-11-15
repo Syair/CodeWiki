@@ -107,7 +107,7 @@ function GapRow({ gap }: { gap: CoverageGap }) {
 }
 
 /**
- * The Coverage view (ADR-0029): the human half of the one coverage
+ * The Coverage view: the human half of the one coverage
  * computation. Flat tier counts, per-Area rollups, and the degree-ranked Gap
  * list. Individual gap rows link to the claiming Area's overview (Round-2
  * deepening). The "Plan next coverage batch" action (COD-94) considers the whole

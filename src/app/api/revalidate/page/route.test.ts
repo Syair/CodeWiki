@@ -38,7 +38,7 @@ beforeEach(() => {
   });
 });
 
-describe("POST /api/revalidate/page — Missing-evidence confirmation (ADR-0059)", () => {
+describe("POST /api/revalidate/page — Missing-evidence confirmation", () => {
   it("forwards none when the body carries none, under human authority", async () => {
     const res = await post({ slug: "login-flow" });
 

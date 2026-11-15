@@ -237,7 +237,7 @@ Input: `regeneratePage({ slug: "drift-sweep", reformat: true, agent, cwd, wikiDi
 3. `salvageIdentity` recovers `id: "01KY…"`, `parent: "01KVV…"`, `provenance: "outline"`; `purpose` and `role` come back `undefined`.
 4. `_runRegeneration(shared, target, true)` builds the reformat prompt from `target.source` plus the format and structure errors.
 
-Output: a re-published Page at the same slug with the same `id`, so every inbound CrossLink still resolves. The ADR-0022 title gate is skipped on this path — forcing a retitle would dangle title-form links into a page that predates the rule.
+Output: a re-published Page at the same slug with the same `id`, so every inbound CrossLink still resolves. The bootstrap title gate is skipped on this path — forcing a retitle would dangle title-form links into a page that predates the rule.
 </WorkedExample>
 
 ## The type surface

@@ -62,7 +62,7 @@ function orList(items: readonly string[]): string {
 
 /**
  * The one "no Agent can run" message, worded from the catalog so it names
- * every way to get one: a CLI on PATH, or an API Agent's key (ADR-0042).
+ * every way to get one: a CLI on PATH, or an API Agent's key.
  */
 export const NO_AGENT_MESSAGE = (() => {
   const binaries = AGENTS.flatMap((entry) =>

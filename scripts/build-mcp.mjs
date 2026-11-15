@@ -1,5 +1,5 @@
 /**
- * Bundle the `codewiki-mcp` stdio server (ADR-0020).
+ * Bundle the `codewiki-mcp` stdio server.
  *
  * The live endpoint must run without the Next runtime, so it can't reuse the
  * Next standalone bundle. esbuild bundles src/lib/mcp/main.ts (with lib/wiki

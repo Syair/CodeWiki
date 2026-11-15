@@ -1,5 +1,5 @@
 /**
- * Browser transport for Agent detection and selection (ADR-0042, ADR-0058):
+ * Browser transport for Agent detection and selection:
  * `/api/agents`, the per-provider credential routes, and the one encoding of
  * an Agent selection into a request body that every Agent-backed route reads.
  */
@@ -23,8 +23,7 @@ type AgentSelectionBody = {
 /**
  * Encode a picker selection for the wire. In an {@link AgentSelection} `""`
  * has one meaning, everywhere: the Agent's own default — no Agent chosen, or
- * the "Provider default" model or effort (ADR-0058 stores that choice as
- * `""`). This is the one place that meaning becomes the wire's absence, so no
+ * the "Provider default" model or effort (stored as `""`). This is the one place that meaning becomes the wire's absence, so no
  * surface decides it for itself.
  */
 export function agentSelectionBody(
@@ -55,7 +54,7 @@ export function readAgents(
     : readCachedAgents();
 }
 
-/** The stored key of an API Agent's provider (ADR-0042). */
+/** The stored key of an API Agent's provider. */
 export function agentCredentialClient(providerId: string): CredentialClient {
   return credentialClient(`${AGENTS}/${providerId}-credential`);
 }

@@ -35,7 +35,7 @@
  *
  * Three spliced values are not catalog constants, and each is CodeWiki's own
  * composition, validated in invoke.ts before it reaches argv: an MCP config
- * path and tool allowlist (ADR-0052), and a JSON answer schema (ADR-0070). An
+ * path and tool allowlist, and a JSON answer schema. An
  * inline schema is JSON, which cmd.exe would mangle, so it is only ever
  * passed to a CLI spawned without a shell.
  */
@@ -95,11 +95,11 @@ export type AgentModelDiscovery = {
 };
 
 /**
- * How a CLI attaches a caller-supplied MCP toolset (ADR-0052). Flags are
+ * How a CLI attaches a caller-supplied MCP toolset. Flags are
  * catalog constants; the two spliced *values* — a server-authored config
  * path and a comma-joined allowlist of CodeWiki's own tool names — are
  * validated in invoke.ts before they reach argv. Absent when the CLI has no
- * stable restriction surface (codex today, per ADR-0043's deferral).
+ * stable restriction surface (codex today).
  */
 type AgentMcpConfig = {
   /** Index in `invokeArgs` to splice the whole attachment fragment at. */
@@ -114,7 +114,7 @@ type AgentMcpConfig = {
 };
 
 /**
- * How a CLI holds a JSON answer to a schema itself (ADR-0070). The flag is a
+ * How a CLI holds a JSON answer to a schema itself. The flag is a
  * catalog constant; its one spliced value is a schema CodeWiki derives from
  * its own Zod schemas, never caller or Agent text, and invoke.ts validates it
  * before it reaches argv. Detection probes for the flag, so an older CLI
@@ -200,9 +200,8 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       spliceAt: 0,
       options: STANDARD_EFFORTS.map((id) => effortOption(id, ["--effort", id])),
     },
-    // ADR-0052: `claude` offers the stable restriction flags ADR-0043's last
-    // rejection was waiting for. `--strict-mcp-config` keeps user-configured
-    // MCP servers out of the run; `--allowedTools` is a hard allowlist, so an
+    // `claude` offers stable restriction flags. `--strict-mcp-config` keeps
+    // user-configured MCP servers out of the run; `--allowedTools` is a hard allowlist, so an
     // attached toolset is enforced, not advisory.
     mcp: {
       spliceAt: 0,
@@ -210,7 +209,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       strictArgs: ["--strict-mcp-config"],
       allowedToolsFlag: ["--allowedTools"],
     },
-    // ADR-0070: `-p --json-schema <json>` takes the schema inline only (a
+    // `-p --json-schema <json>` takes the schema inline only (a
     // path is refused as invalid JSON), checks it with draft-07 Ajv, sends it
     // to the API as a draft 2020-12 tool input schema, and prints the bare
     // answer JSON in text mode, a fenced-block request in the prompt
@@ -267,7 +266,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
         effortOption(id, ["--config", `model_reasoning_effort="${id}"`]),
       ),
     },
-    // ADR-0070: `exec --output-schema <file>` sends the file verbatim as a
+    // `exec --output-schema <file>` sends the file verbatim as a
     // strict Responses `json_schema` format, and stdout carries only the final
     // message.
     structuredOutput: {

@@ -185,8 +185,8 @@ describe("resolveAgentWikiTarget", () => {
   });
 
   it("refuses a CODEWIKI_WIKI_DIR that is CODEWIKI_TARGET or contains it", async () => {
-    // Mirrors the registry's outputPath guard (ADR-0023): the source root
-    // would otherwise read as the wiki's own in-repo shape (ADR-0059).
+    // Mirrors the registry's outputPath guard: the source root
+    // would otherwise read as the wiki's own in-repo shape.
     const repo = join(cwd, "repo");
     await mkdir(join(repo, WIKI_DIR), { recursive: true });
     process.env.CODEWIKI_TARGET = repo;

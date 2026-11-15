@@ -23,7 +23,7 @@ import type { JudgeState } from "./standard-proposal";
 import { actionButtonVariants } from "@/components/ui/button";
 
 /**
- * The judge control (ADR-0015's "an agent judges the proposal"). Runs the
+ * The judge control ("an agent judges the proposal"). Runs the
  * Maintenance Agent over the current candidates for a meaning-only sanity
  * check; flags un-check rows and attach the objection.
  */

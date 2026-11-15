@@ -1,5 +1,5 @@
 /**
- * Consolidation (ADR-0015) as transport-neutral operations. The marker is
+ * Consolidation as transport-neutral operations. The marker is
  * domain state, not HTTP: every write here advances the project's
  * consolidation marker itself, to the Page count it leaves, so a caller (the
  * app's Consolidate tab today, a CLI tomorrow) cannot apply a pass and forget

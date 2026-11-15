@@ -11,7 +11,7 @@ import { createFakeAgent } from "@/test/agents";
 const exec = promisify(execCb);
 
 /**
- * End-to-end Round-1 integration (ADR-0022): a real on-disk git repo →
+ * End-to-end Round-1 integration: a real on-disk git repo →
  * listTrackedFiles → import extraction → Louvain partition → naming → overview
  * ProposedPages + persisted artifact. The only stand-in is the LLM (a fake
  * invoke that names whatever Areas the partition produced) — exactly the seam

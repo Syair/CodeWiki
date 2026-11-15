@@ -19,14 +19,14 @@ import { comparePageTypes } from "./vocab";
  * only lib imports are types and the pure forest Module.
  */
 
-// Type does not group the sidebar (ADR-0013: navigation is a forest). It
+// Type does not group the sidebar (navigation is a forest). It
 // still orders roots and siblings, in the one page-type display order.
 function byTypeThenTitle(a: PageSummary, b: PageSummary): number {
   return comparePageTypes(a.type, b.type) || a.title.localeCompare(b.title);
 }
 
 /**
- * Navigation forest (ADR-0013): roots + children-by-parent derived from the
+ * Navigation forest: roots + children-by-parent derived from the
  * `parent` pointers. Pre-migration pages (no id/parent) all read as roots, so
  * this degrades to a flat list until the first consolidation/migration runs.
  *

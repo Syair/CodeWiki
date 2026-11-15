@@ -2,7 +2,7 @@
 
 /**
  * The `/wiki/ask` full page: the same conversation the overlay holds, at
- * reading width (ADR-0052). Renders through the shared ask-store and the
+ * reading width. Renders through the shared ask-store and the
  * shared turn components, plus what only a page has room for — sources open
  * by default, a rail of every Page the conversation has cited, and the
  * agent/model label so a slow turn is explainable.

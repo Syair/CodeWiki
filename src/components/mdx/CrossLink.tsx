@@ -5,7 +5,7 @@ import { createContext, useContext } from "react";
 import { BookOpen } from "lucide-react";
 import type { AuthoredProps } from "@/lib/wiki/page/component-vocabulary";
 
-/** The props off the authored tag: the bound target id (ADR-0013) when the
+/** The props off the authored tag: the bound target id when the
  * link has been bound, and the visible title. Navigation resolves id-first
  * so a link survives its target being retitled on regen. */
 type CrossLinkTarget = AuthoredProps<"CrossLink">;

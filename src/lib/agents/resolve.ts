@@ -49,7 +49,7 @@ export type ResolveAgentResult =
  * resolution makes an unbounded Agent unreachable through the normal
  * resolution API.
  *
- * Repository access stays *off* this policy on purpose: ADR-0043 scopes it per
+ * Repository access stays *off* this policy on purpose: it is scoped per
  * invocation, not per Agent, so it remains an explicit `invoke` argument.
  */
 type AgentPolicy = {
@@ -127,7 +127,7 @@ export async function resolveAgent(
   return wrap(await bind(status, model, effort));
 }
 
-/** The native-runtime Agent each API provider's model adapter drives (ADR-0066). */
+/** The native-runtime Agent each API provider's model adapter drives. */
 const API_AGENTS: Record<
   NonNullable<AgentStatus["api"]>["provider"],
   (spec: DeepSeekAgentSpec) => Agent

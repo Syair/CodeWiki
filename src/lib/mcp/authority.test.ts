@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseMcpAuthorityEnv } from "./authority";
 
-describe("parseMcpAuthorityEnv (ADR-0059)", () => {
+describe("parseMcpAuthorityEnv", () => {
   const warnings: string[] = [];
   const parse = (raw: string | undefined, ci: string | undefined) =>
     parseMcpAuthorityEnv(raw, ci, (message) => {

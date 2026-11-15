@@ -1,5 +1,5 @@
 /**
- * Code-graph partition layer (ADR-0022, COD-37) — the internal seams beneath the
+ * Code-graph partition layer (COD-37) — the internal seams beneath the
  * `bootstrapCodeGraph` facade (`area-outline.ts`, COD-46). Lists the target
  * repo's tracked source files, builds the weighted import graph (COD-34), runs
  * the authoritative Louvain partition (`cluster.ts`), and persists the result as

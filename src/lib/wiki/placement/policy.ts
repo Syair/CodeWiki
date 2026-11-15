@@ -1,13 +1,13 @@
 /**
  * **Wiki policy** (CONTEXT.md): the settings a team sharing a wiki must agree
- * on, kept in `policy.json` in the wiki dir (ADR-0040).
+ * on, kept in `policy.json` in the wiki dir.
  *
- * The dividing rule against the home-dir registry (ADR-0009) is ownership, not
+ * The dividing rule against the home-dir registry is ownership, not
  * convenience: if two developers sharing one wiki could legitimately disagree
  * about a key it is *registry* state; otherwise it is policy. The **Trunk** is
  * a fact about the repository — identical for everyone — so it lives here, and
  * living in the wiki dir is also what lets the **Live endpoint** honour it
- * while continuing to bypass the registry (ADR-0020).
+ * while continuing to bypass the registry.
  *
  * A key lives in exactly one of the two files, forever, so there is never a
  * precedence order to resolve.
@@ -26,12 +26,12 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import { WIKI_POLICY_FILE, wikiPolicyPath as policyPath } from "@/lib/wiki/store/layout";
 
 type WikiPolicy = {
-  /** The one branch Freshness anchors may be captured on (ADR-0040). */
+  /** The one branch Freshness anchors may be captured on. */
   trunk: string;
-  /** When a Page is too far gone to patch (ADR-0041). */
+  /** When a Page is too far gone to patch. */
   freshness: FreshnessThresholds;
   /**
-   * The code repository a **Wiki repository** documents (ADR-0059:27):
+   * The code repository a **Wiki repository** documents:
    * `root` is the full sha of the first-parent root of its trunk, so a
    * `CODEWIKI_TARGET` pointed at another repository is one configuration
    * error rather than every Page reading as missing evidence. Written by the
@@ -72,7 +72,7 @@ export function readCodeRoot(policy: Partial<WikiPolicy> | null): CodeRootReadin
 }
 
 /**
- * The two numbers the repair recommendation keys on (ADR-0041).
+ * The two numbers the repair recommendation keys on.
  *
  * They live here rather than as constants because "when is a Page too far gone
  * to patch" is a judgement a team sharing a wiki should make together, and a
@@ -94,7 +94,7 @@ export type FreshnessThresholds = {
 };
 
 /**
- * ADR-0041 is explicit that these are guesses to be calibrated by dogfooding.
+ * These are guesses, to be calibrated by dogfooding.
  * Half a Page's citations drifting is a lot; forty commits over its cited files
  * is roughly a couple of days at 20-30 commits/day.
  */
@@ -104,7 +104,7 @@ export const DEFAULT_FRESHNESS_THRESHOLDS: FreshnessThresholds = {
 };
 
 /**
- * The **Trunk** a wiki measures and stamps against (ADR-0059). Beside the name
+ * The **Trunk** a wiki measures and stamps against. Beside the name
  * it carries what the reads and the stamp check need next: whether the trunk
  * exists as a local branch, and the clone's **Tracking ref** for it
  * (`<remote>/<branch>`, null when it has none). A Tracking-ref configuration
@@ -151,7 +151,7 @@ type TrunkResolution =
 
 /**
  * Auto-detected policy an accepted stamping write may persist once its Page
- * has landed (ADR-0047:31, ADR-0059). Empty when there is nothing to record,
+ * has landed. Empty when there is nothing to record,
  * when the value is already declared, or when the caller may not persist
  * policy at all (an Unattended run).
  */
@@ -159,7 +159,7 @@ export type PolicyWrites = {
   /** A detected Trunk, recorded so it becomes explicit and reviewable. */
   trunk?: string;
   /**
-   * A Wiki repository's `code.root` (ADR-0059:27), the first-parent root of
+   * A Wiki repository's `code.root`, the first-parent root of
    * the code trunk the stamp was verified on. Never set in the in-repo shape.
    */
   codeRoot?: string;
@@ -225,9 +225,9 @@ export async function wikiDirExists(wikiDir: string): Promise<boolean> {
 }
 
 /**
- * Persist what an accepted stamping write detected (ADR-0047:31). Called only
+ * Persist what an accepted stamping write detected. Called only
  * by the integrators, under the wiki lock and after the Page write succeeds,
- * so a refused or failed write persists nothing (ADR-0059).
+ * so a refused or failed write persists nothing.
  *
  * Each key is added only while it is absent: a value someone declared in the
  * meantime wins, even an unusable one, which the next write then refuses by
@@ -270,7 +270,7 @@ type ResolveTrunkInput = {
 };
 
 /**
- * Resolve the **Trunk** for a wiki (ADR-0040, ADR-0059): the declared
+ * Resolve the **Trunk** for a wiki: the declared
  * `policy.json` value, or a detected one. Reads and stamping writes resolve it
  * the same way.
  *
@@ -289,8 +289,8 @@ type ResolveTrunkInput = {
  *   no other candidate resolves.
  * - Nothing is persisted here, ever: a read must not materialize policy (the
  *   same rule that keeps a GET from minting a `.codewiki/`), and which remote
- *   holds the trunk is a per-clone fact that never belongs in `policy.json`
- *   (ADR-0059, "Stamps, Commit carries and the Trunk basis"). A detected
+ *   holds the trunk is a per-clone fact that never belongs in `policy.json`.
+ *   A detected
  *   trunk is written back only by {@link applyPolicyWrites}, after an
  *   accepted stamping write has landed, so it becomes explicit and reviewable
  *   rather than silently re-derived per machine.
@@ -378,7 +378,7 @@ export async function resolveTrunk(opts: ResolveTrunkInput): Promise<TrunkResolu
   // Detection stops at the first candidate git could not check, as the
   // Tracking-ref resolution does: that candidate might be the trunk, and a
   // later one detected in its place would be stamped against and persisted
-  // into policy.json (ADR-0059).
+  // into policy.json.
   const remote = git.trunkRemote() ?? "origin";
   const remoteDefault = await git.remoteDefaultBranch(opts.cwd, remote);
   if (!remoteDefault.ok) return unanswered(remoteDefault.cause, `read ${remote}/HEAD`);
@@ -425,7 +425,7 @@ export async function resolveTrunk(opts: ResolveTrunkInput): Promise<TrunkResolu
 
 
 /**
- * Read the freshness thresholds, falling back per key to the ADR-0041 default.
+ * Read the freshness thresholds, falling back per key to the default.
  *
  * Never throws and never writes: a reader surface asks this on every render, so
  * a corrupt or absent `policy.json` degrades to the defaults rather than

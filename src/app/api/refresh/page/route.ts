@@ -18,7 +18,7 @@ const BodySchema = z.object({
   slug: PageSlugSchema,
   ...AgentSelectionFields,
   /**
-   * A human's Missing-evidence confirmation (ADR-0059), re-sent exactly as
+   * A human's Missing-evidence confirmation, re-sent exactly as
    * an `evidence-missing` refusal gave its values and `readAt`.
    */
   confirmation: ConfirmationField,
@@ -35,14 +35,14 @@ export async function POST(req: Request) {
       agent,
       cwd: target.cwd,
       wikiDir: target.wikiDir,
-      // The web app acts for the person using it (ADR-0059), the only
+      // The web app acts for the person using it, the only
       // authority a Missing-evidence confirmation may come from.
       authority: "human",
       ...(confirmation ? { confirmation } : {}),
       abortSignal: req.signal,
     });
     // The web app's human confirms missing evidence in the Page's freshness
-    // dialog, the one surface that calls this route (ADR-0059).
+    // dialog, the one surface that calls this route.
     return outcomeResponse(result, refreshOutcome(result, CONFIRM_FROM_THE_PAGE));
   });
 }

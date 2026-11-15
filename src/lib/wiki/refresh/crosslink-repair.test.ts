@@ -21,8 +21,8 @@ import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
 // Called through. A link rebind judges nothing against its prior, so only the
-// prior the repair hands Publication shows that it names the Page it read
-// (ADR-0059), and only a write held back until the repair lands shows that
+// prior the repair hands Publication shows that it names the Page it read,
+// and only a write held back until the repair lands shows that
 // the read and the write are one critical section.
 vi.mock("@/lib/wiki/publication/publication", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wiki/publication/publication")>();
@@ -91,7 +91,7 @@ describe("repairCrossLink", () => {
     expect(result).toEqual({ status: "repaired", count: 1 });
     const source = await stored();
     expect(source).toContain('page="New Target"');
-    // Bound to the id so the fix survives a later rename (ADR-0013).
+    // Bound to the id so the fix survives a later rename.
     expect(source).toContain('id="P2"');
   });
 
@@ -182,7 +182,7 @@ describe("repairCrossLink", () => {
     expect(await stored()).toBe(before);
   });
 
-  describe("against the Page on disk (ADR-0059)", () => {
+  describe("against the Page on disk", () => {
     const prepare = vi.mocked(publication.prepare);
     let original: NonNullable<ReturnType<typeof prepare.getMockImplementation>>;
     beforeEach(() => {

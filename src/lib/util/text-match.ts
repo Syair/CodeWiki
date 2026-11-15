@@ -119,7 +119,7 @@ type ExistingGroup = { readonly id: string; readonly members: Members };
  * Match proposed groups to existing ones by membership overlap (Jaccard),
  * greedily best-first, each existing group claimed at most once — how a
  * re-derived grouping keeps the ids of the groups that persist (Category
- * rebalance, ADR-0032; Area recluster, ADR-0030). A proposed group that
+ * rebalance; Area recluster). A proposed group that
  * overlaps none is new (`null`); an existing group nothing claims is
  * `unclaimed`. Deterministic: equal scores break on `tieBreak`, then on the
  * existing group's id, then on the proposed group's index.

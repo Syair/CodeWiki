@@ -187,7 +187,7 @@
       "lag": "4 commits over 5 weeks",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "3 of 7 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "3 of 7 citations changed under this Area, which an Area Page reads as Fresh; 4 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -573,7 +573,7 @@
       "lag": "1 commit over 2 days",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "3 of 6 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 1 commit over 2 days touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "3 of 6 citations changed under this Area, which an Area Page reads as Fresh; 1 commit over 2 days touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -655,7 +655,7 @@
       "lag": "2 commits over 1 day",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "2 of 17 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 2 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "2 of 17 citations changed under this Area, which an Area Page reads as Fresh; 2 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -874,7 +874,7 @@
       "lag": "4 commits over 1 day",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "4 of 15 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "4 of 15 citations changed under this Area, which an Area Page reads as Fresh; 4 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -942,7 +942,7 @@
       "lag": "3 commits over 2 days",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "4 of 24 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 3 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "4 of 24 citations changed under this Area, which an Area Page reads as Fresh; 3 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -1286,7 +1286,7 @@
       "lag": "2 commits over 2 days",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "7 of 35 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 2 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "7 of 35 citations changed under this Area, which an Area Page reads as Fresh; 2 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -1342,7 +1342,7 @@
       "lag": "3 commits over 5 weeks",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "2 of 5 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 3 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "2 of 5 citations changed under this Area, which an Area Page reads as Fresh; 3 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -1579,7 +1579,7 @@
       "lag": "2 commits over 2 days",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "2 of 12 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 2 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "2 of 12 citations changed under this Area, which an Area Page reads as Fresh; 2 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -1622,7 +1622,7 @@
       "lag": "4 commits over 3 weeks",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "8 of 32 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "8 of 32 citations changed under this Area, which an Area Page reads as Fresh; 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -1746,7 +1746,7 @@
       "lag": "2 commits over 1 day",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "2 of 14 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 2 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "2 of 14 citations changed under this Area, which an Area Page reads as Fresh; 2 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -1774,7 +1774,7 @@
       "lag": "4 commits over 3 weeks",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "4 of 14 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "4 of 14 citations changed under this Area, which an Area Page reads as Fresh; 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -2203,7 +2203,7 @@
       "lag": "3 commits over 1 day",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "2 of 8 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 3 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "2 of 8 citations changed under this Area, which an Area Page reads as Fresh; 3 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -2605,7 +2605,7 @@
       "lag": "1 commit today",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "6 of 10 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 1 commit today touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "6 of 10 citations changed under this Area, which an Area Page reads as Fresh; 1 commit today touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",
@@ -2895,7 +2895,7 @@
       "lag": "4 commits over 3 weeks",
       "tone": "none",
       "headline": "Up to date",
-      "reason": "4 of 11 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "reason": "4 of 11 citations changed under this Area, which an Area Page reads as Fresh; 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
         "refresh",

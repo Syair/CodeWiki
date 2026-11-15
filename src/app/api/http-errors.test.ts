@@ -65,7 +65,7 @@ describe("handle's answer to a thrown error", () => {
   it("answers a write Publication refused after judging it with a 409 and its remedy", async () => {
     // Nothing was written either way, and each message is authored for the
     // person who asked: a structural pass that stood in its own way, or a
-    // Page another writer moved under it (ADR-0059).
+    // Page another writer moved under it.
     const refused = new StructuralRefusal({
       code: "evidence-missing",
       errors: ["keep: This Page holds evidence the code repository's clone does not have."],

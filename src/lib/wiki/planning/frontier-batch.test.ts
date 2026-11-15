@@ -144,7 +144,7 @@ describe("prepareFrontierBatch — the step order it owns (COD-168)", () => {
   it("does not charge an observed run to evidence it just found stale", async () => {
     // stale-before-age. The entry is unmatched and its cited evidence changed;
     // aging first would spend one of its 12 observations on evidence this very
-    // run invalidated — the double-count ADR-0046's lifecycle forbids.
+    // run invalidated — the double-count the frontier lifecycle forbids.
     await storeFrontier([
       importEntry({ sourceSliceId: "area:ui", direction: "emit", state: "unmatched", observedRuns: 5 }),
     ]);
@@ -262,7 +262,7 @@ describe("prepareFrontierBatch — the step order it owns (COD-168)", () => {
   });
 
   it("degrades to breadth-only planning instead of failing the run", async () => {
-    // ADR-0046's fail-open posture, owned by the operation rather than by
+    // The frontier's fail-open posture, owned by the operation rather than by
     // every caller remembering a try/catch.
     const flow = await prepareFrontierBatch({
       wikiDir,
@@ -281,7 +281,7 @@ describe("prepareFrontierBatch — the step order it owns (COD-168)", () => {
   });
 
   it("gives an Area-scoped plan no flow lane, and does not touch the frontier", async () => {
-    // ADR-0046: injecting cross-Area workflow work into an explicit
+    // Injecting cross-Area workflow work into an explicit
     // single-Area intent would violate the scope the user asked for. Owning
     // the exclusion here also means an Area run cannot age, seed, or prune
     // evidence that belongs to the batch lane's lifecycle.
@@ -361,7 +361,7 @@ describe("one batch is one observed run (COD-168)", () => {
   });
 
   it("keeps both folds when the foreground and speculative lanes complete at once", async () => {
-    // ADR-0036: Scout-ahead folds its Handoffs while the batch runs. Each fold
+    // Scout-ahead folds its Handoffs while the batch runs. Each fold
     // is a read-modify-write of the whole file, so one taken from a snapshot
     // read before the other's write would erase it.
     const handoffScout = (sliceId: string, key: string): ScoutResult =>

@@ -350,8 +350,8 @@ describe("WikiSidebar page type markers", () => {
 /**
  * The maintenance rail is the only always-mounted surface in the app, which
  * makes it where two things have to be reachable: Ask, whose floating button
- * was its sole entry point (ADR-0052), and a due Consolidation, which has no
- * daemon to announce itself (ADR-0015).
+ * was its sole entry point, and a due Consolidation, which has no
+ * daemon to announce itself.
  */
 describe("WikiSidebar maintenance views", () => {
   it("offers Ask as a nav link alongside the other views", () => {

@@ -16,7 +16,7 @@ import { applyRebalance } from "./category-write";
 import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
-// ADR-0047: every Page removal goes through the wiki transaction, the one
+// Every Page removal goes through the wiki transaction, the one
 // place a slug is validated before a filesystem path is derived from it. The
 // record is what keeps the dissolve path from quietly regressing to a raw
 // `unlink(doc.path)` — a behavioural assertion cannot tell the two apart.
@@ -24,7 +24,7 @@ const removals = vi.hoisted(() => [] as string[]);
 
 // Called through. A carry (a re-parent, a rebound link) judges nothing against
 // its prior, so only the prior each write hands Publication shows that it
-// names the Page it read (ADR-0059); and only when the pass is judged shows
+// names the Page it read; and only when the pass is judged shows
 // that it is judged whole, before any Page of it lands.
 vi.mock("@/lib/wiki/publication/publication", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wiki/publication/publication")>();
@@ -59,7 +59,7 @@ const areaPage = (id: string, title: string, refs: string[]) =>
 
 /**
  * These fixtures are plain temp dirs; the fake supplies an anchor on
- * origin/main (ADR-0059, I2), whose work tree is each test's own root.
+ * origin/main (I2), whose work tree is each test's own root.
  */
 let testGit: GitPort;
 
@@ -70,7 +70,7 @@ function seedCategories(
   return applyRebalance({ ...input, matches: input.plan.categories.map(() => null), dissolved: [] });
 }
 
-describe("Category seed (structural write, ADR-0032)", () => {
+describe("Category seed (structural write)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
@@ -187,7 +187,7 @@ describe("Category seed (structural write, ADR-0032)", () => {
   });
 
   it("persists the detected trunk for a person's pass, never for an Unattended one", async () => {
-    // `pnpm categorize` off a TTY runs Unattended (ADR-0059), and an
+    // `pnpm categorize` off a TTY runs Unattended, and an
     // Unattended run never persists auto-detected policy.
     const plan = {
       categories: [{ title: "Coverage", purpose: "Coverage.", pageIds: ["ID_A", "ID_B"] }],
@@ -354,7 +354,7 @@ describe("applyRebalance cross-link integrity", () => {
       dissolved: ["CAT_B"],
     });
 
-  it("judges every Page of the pass once, against its bytes on disk, before writing any (ADR-0059)", async () => {
+  it("judges every Page of the pass once, against its bytes on disk, before writing any", async () => {
     // Area A is touched twice in this pass (re-filed, then its link to the
     // dissolved Category rebound): one write, judged against the bytes the
     // pass read, never against what an earlier write of its own left.
@@ -447,7 +447,7 @@ describe("applyRebalance cross-link integrity", () => {
   });
 
   it("refuses an Unattended pass that would rewrite a Category in place, writing nothing", async () => {
-    // ADR-0059: an Unattended run creates Pages but never rewrites one, and a
+    // An Unattended run creates Pages but never rewrites one, and a
     // reused Category is retitled, re-introduced and restamped.
     const before = await wikiFiles(wikiDir);
     await expect(

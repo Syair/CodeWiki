@@ -8,7 +8,7 @@ import type { DecisionReviewReport } from "@/lib/decisions/report";
 import { readDecisionSettings, recordDecisionReview } from "@/lib/decisions/store";
 
 /**
- * ADR-0054's pilot bounds, Consolidation's own: the candidates one request
+ * The pilot bounds, Consolidation's own: the candidates one request
  * carries, and the most a review admits (more is an input-limit, never a
  * partial review). The pass deadline is the shared one, across every request.
  */

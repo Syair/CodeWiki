@@ -117,7 +117,7 @@ function row(title: string): HTMLElement {
 
 /**
  * The dashboard's reformat surface answers an `evidence-missing` refusal the
- * way the freshness dialog does (ADR-0059): a malformed Page has no dialog of
+ * way the freshness dialog does: a malformed Page has no dialog of
  * its own to take the confirmation, so each refused row becomes a confirm
  * step that re-runs that Page's reformat with exactly the refusal's values and
  * read time.

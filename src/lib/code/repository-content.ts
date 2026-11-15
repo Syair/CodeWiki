@@ -105,7 +105,7 @@ type ImportGraphContentIdentity = {
 /**
  * Identity of the import-graph's *build inputs* — deliberately narrower than
  * {@link repositoryContentKey}. The graph is a pure function of the
- * node-eligible file set and those files' contents (ADR-0022: nodes are
+ * node-eligible file set and those files' contents (nodes are
  * language-bearing, exclude-filtered source files). Keyed on whole-repo
  * identity, every wiki-only or docs-only commit would re-parse the entire tree
  * — the dogfooding loop (regenerate → commit `.codewiki/`) would invalidate

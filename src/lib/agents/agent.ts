@@ -1,6 +1,6 @@
 /**
  * The **Agent** port — the single seam through which every generation pipeline
- * invokes an Agent (ADR-0006/0042).
+ * invokes an Agent.
  *
  * A pipeline that reached a CLI or a provider API directly could be tested
  * only against the real thing; the port makes the Agent one injected
@@ -8,7 +8,7 @@
  *
  *   - {@link createCliAgent}  — a local coding-agent CLI (`claude`, `codex`):
  *     spawns it and collects its output (with the runaway-output caps).
- *   - the native runtime (`runtime/native-agent.ts`, ADR-0066) — an API Agent
+ *   - the native runtime (`runtime/native-agent.ts`) — an API Agent
  *     such as DeepSeek (`createDeepSeekAgent`): CodeWiki owns the tool loop,
  *     budgets and trace, and a model adapter translates the wire format.
  *   - `createFakeAgent` (`src/test/agents.ts`) — tests: scripted responses, no
@@ -25,7 +25,7 @@ import type { CollectResult } from "./collect";
 import type { NativeRuntimePolicy } from "./runtime/policy";
 
 /**
- * Task-scoped repository access for one invocation (COD-105, ADR-0043).
+ * Task-scoped repository access for one invocation (COD-105).
  *
  *   - `none`   — the prompt is self-contained; the Agent must not read the
  *     repository. API adapters send no repository tools or repository system
@@ -36,7 +36,7 @@ import type { NativeRuntimePolicy } from "./runtime/policy";
  *     do not survive normalization (traversal, absolute paths) are dropped, so
  *     a bad allowlist fails closed rather than widening.
  *   - `full`   — the pre-COD-105 behavior: the whole tracked-file universe,
- *     still behind ADR-0042's containment gates.
+ *     still behind the native runtime's containment gates.
  *
  * **Default**: an omitted policy means `full`. That is the documented safe
  * default for existing callers — generation pipelines rely on unrestricted
@@ -46,7 +46,7 @@ import type { NativeRuntimePolicy } from "./runtime/policy";
  * **Enforcement strength is transport-specific.** API adapters (DeepSeek)
  * hard-enforce the policy in request construction and in the tool executor.
  * CLI adapters cannot: the spawned CLI owns its own filesystem tools, and the
- * catalog's fixed-argv model (ADR-0006) has no allowlisted flag to restrict
+ * catalog's fixed-argv model has no allowlisted flag to restrict
  * them. The strongest supported equivalent is a prompt preamble
  * ({@link repositoryAccessPreamble}), which is advisory only — a CLI Agent
  * under `none`/`scoped` is *instructed*, not *prevented*. Callers that need
@@ -84,7 +84,7 @@ export type AgentAttribution = {
   stage: AgentStage;
   unit?: string;
   /**
-   * This invocation belongs to a speculative lane (ADR-0036). The lane marks
+   * This invocation belongs to a speculative lane. The lane marks
    * its own invokes rather than being metered through a second wrapper, so
    * hidden cost stays separable from foreground cost while both draw on one
    * capacity pool and report through one sink.
@@ -107,7 +107,7 @@ export type AgentToolDefinition = {
 };
 
 /**
- * A caller-supplied replacement toolset for one invocation (ADR-0052).
+ * A caller-supplied replacement toolset for one invocation.
  *
  * When present, the invocation's tools are *these operations, not the
  * repository*: API adapters declare `definitions` and route calls through
@@ -159,13 +159,13 @@ export type AgentInvokeOptions = {
    * {@link RepositoryAccessPolicy} for the default rationale and the CLI
    * enforcement limitation). */
   repositoryAccess?: RepositoryAccessPolicy;
-  /** Replacement toolset for this invocation (ADR-0052); see {@link AgentToolset}. */
+  /** Replacement toolset for this invocation; see {@link AgentToolset}. */
   toolset?: AgentToolset;
   /** Cost-attribution labels for metering sinks (COD-106). */
   attribution?: AgentAttribution;
   /**
    * The JSON Schema (draft-07) the answer must match, from the caller's own
-   * Zod schema (`answerSchemaOf`, ADR-0070). An adapter that can hold the
+   * Zod schema (`answerSchemaOf`). An adapter that can hold the
    * model to it natively does so (a CLI with a probed structured-output flag)
    * and reports `invocation.structuredOutput`. Any other adapter ignores it:
    * the prompt still states the output contract, and the caller still
@@ -329,7 +329,7 @@ export type AgentInvocationTelemetry = {
    */
   transientCause?: AgentTransientCause;
   /**
-   * For an invocation given an `outputSchema` (ADR-0070): `native` when the
+   * For an invocation given an `outputSchema`: `native` when the
    * CLI enforced it, so stdout is the answer's JSON alone; `prompt` when the
    * adapter could not pass it on and the prompt contract alone applied.
    * Absent when no schema was given, and for adapters that never enforce one.
@@ -402,11 +402,11 @@ export interface Agent {
    * cannot: `"api"` — declared as provider function definitions and executed
    * in-process; `"mcp"` — attached over a stdio MCP config with a hard tool
    * allowlist. Null (codex today) means a toolset invocation would silently
-   * run without tools — callers pick their degraded shape instead (ADR-0052).
+   * run without tools — callers pick their degraded shape instead.
    */
   readonly toolChannel: "api" | "mcp" | null;
   /**
-   * The native runtime's limits when it drives this Agent (COD-206, ADR-0066);
+   * The native runtime's limits when it drives this Agent (COD-206);
    * absent for a CLI Agent, whose loop is not CodeWiki's. A wrapper forwards
    * it with {@link agentIdentity} so a benchmark can still record it.
    */

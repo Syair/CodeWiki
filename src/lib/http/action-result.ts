@@ -22,7 +22,7 @@ export type ActionFailure = {
   aborted?: boolean;
   /**
    * The failure body as parsed JSON, for a route that puts structured fields
-   * beside `error` (a Checkout refusal, ADR-0059). Absent when the body was
+   * beside `error` (a Checkout refusal). Absent when the body was
    * empty or not JSON.
    */
   body?: unknown;

@@ -192,7 +192,7 @@ function panelValue(term: string): HTMLElement {
 }
 
 /**
- * The dialog compares HEAD with the Freshness anchor (ADR-0041, 2026-09-22).
+ * The dialog compares HEAD with the Freshness anchor (2026-09-22).
  * Compared with `generated_at_sha`, a Page revalidated at HEAD would be told
  * its code changed after generation, and offered a refresh it does not need.
  */
@@ -237,7 +237,7 @@ describe("RegenerateModal Code freshness", () => {
 /**
  * The dialog puts first the action the Freshness verdict recommends, offers
  * only what the verdict permits, and never offers a Refresh with no Stale
- * Reference to send it (ADR-0041, amended 2026-09-23): that Agent would be
+ * Reference to send it (amended 2026-09-23): that Agent would be
  * paid to read no evidence.
  */
 describe("RegenerateModal actions", () => {
@@ -322,7 +322,7 @@ describe("RegenerateModal actions", () => {
   it("shows a needs-clean-source refusal in its own words, paths included", async () => {
     const message =
       "src/auth.ts has uncommitted changes under a stale citation, so a refresh would " +
-      "describe code the anchor commit does not contain (ADR-0039).";
+      "describe code the anchor commit does not contain.";
     refreshClient.runPageRefresh.mockResolvedValue(
       answer(409, {
         status: "needs-clean-source",
@@ -346,7 +346,7 @@ describe("RegenerateModal actions", () => {
 });
 
 /**
- * Under a Checkout remedy (ADR-0059) this checkout cannot judge the Page, and
+ * Under a Checkout remedy this checkout cannot judge the Page, and
  * every action here would stamp evidence read from it. The dialog names the
  * remedy, once, and offers nothing that writes.
  */
@@ -481,7 +481,7 @@ describe("RegenerateModal Revalidation failures", () => {
 });
 
 /**
- * Fetch then confirm (ADR-0059): evidence a wiki repository's code clone lacks
+ * Fetch then confirm: evidence a wiki repository's code clone lacks
  * may never have been on the trunk, so no checkout move clears it, and only a
  * human may confirm it. The dialog is a human's: it offers the verdict's
  * human-only actions live, turns each one's `evidence-missing` refusal into a
@@ -801,7 +801,7 @@ describe("RegenerateModal under fetch then confirm", () => {
 });
 
 /**
- * A clone that failed the wiki's code.root check (ADR-0059:27) is not known to
+ * A clone that failed the wiki's code.root check is not known to
  * be the code this Page documents, and every stamp from it is refused. The
  * dialog says so in the one configuration error and offers nothing, rather
  * than advising a Revalidation its own paragraph could not stand behind.

@@ -1,5 +1,5 @@
 /**
- * The one shape every write refused for the checkout's sake carries (ADR-0059):
+ * The one shape every write refused for the checkout's sake carries:
  * a stamping write that **Monotone capture** (I6) would not let move a Page's
  * evidence behind a value the Page already holds, or a refresh refused before
  * its Agent was paid because the Page is **Checkout behind**.
@@ -48,7 +48,7 @@ export type CheckoutRemedyRefusal = {
   /**
    * When the refused read was taken, in epoch ms rounded down to 2 s, for a
    * Missing-evidence confirmation to answer; null for every other code. Never
-   * persisted (ADR-0059).
+   * persisted.
    */
   readAt: number | null;
   /** The one wording of this refusal, which every surface prints as is. */
@@ -56,14 +56,14 @@ export type CheckoutRemedyRefusal = {
 };
 
 /**
- * A human's **Missing-evidence confirmation** (ADR-0059): each value in
+ * A human's **Missing-evidence confirmation**: each value in
  * `shas`, absent from a wiki repository's code clone even after a fetch in its
  * main checkout (or through its git common dir where it has none), was never
  * on the trunk, so a write may go ahead over it. `readAt`
  * is the read time an `evidence-missing` refusal reported ({@link
  * CheckoutRemedyRefusal.readAt}), which the confirmation answers: a fetch
  * recorded after it shows the values were looked for. Per-call authority data,
- * never a policy flag (ADR-0047:10, :52), and never persisted.
+ * never a policy flag (:52), and never persisted.
  * `monotone-capture.ts` checks it; its wire rules are
  * {@link MissingEvidenceConfirmationSchema}'s, which every surface (the app
  * routes and `codewiki revalidate`) reads it by.
@@ -77,8 +77,8 @@ const SHAS_RULE = `shas must list 1 to ${MAX_CONFIRMED_SHAS} values`;
 const READ_AT_RULE = "readAt must be a whole number of epoch milliseconds at or above 0";
 
 /**
- * A human's **Missing-evidence confirmation** as any surface receives one
- * (ADR-0059): 1 to 64 distinct shas of 4 to 64 hex characters (lowercased,
+ * A human's **Missing-evidence confirmation** as any surface receives one:
+ * 1 to 64 distinct shas of 4 to 64 hex characters (lowercased,
  * so a value and its uppercase spelling count once), and the refusal's
  * `readAt`, a whole number of epoch ms at or above 0. It only keeps
  * malformed data out: the shas are compared with the Page's stored values as
@@ -145,8 +145,8 @@ export function checkoutRefusalFields(result: CheckoutRemedyRefusal): CheckoutRe
 }
 
 /**
- * How every answer a Checkout refusal ended carries it to the browser
- * (ADR-0059): under `refusal`, beside whatever else it says. A refused
+ * How every answer a Checkout refusal ended carries it to the browser:
+ * under `refusal`, beside whatever else it says. A refused
  * refresh's, Revalidation's and repair's body (`outcomeResponse`) and a
  * generation run's error event and progress all do, so one decoder,
  * {@link checkoutRefusalIn}, reads it off any of them.
@@ -202,7 +202,7 @@ export function withCheckoutRefusal<T>(result: ActionResult<T>): RefusableResult
  * take one itself: the drift dashboard's batch results, and the web app's
  * refresh and Revalidation routes for a refusal the dialog cannot answer in
  * place. A refresh's is sent
- * from the Page's freshness dialog (ADR-0059), which is what the dashboard's
+ * from the Page's freshness dialog, which is what the dashboard's
  * fetch-then-confirm chip says too; the repair panel and the malformed-Page
  * reformat surfaces answer their own writes' refusals in place.
  */
@@ -224,7 +224,7 @@ export const CONFIRM_FROM_THE_PAGE_THEN_RERUN =
  * The Missing-evidence confirmation a human sends in answer to `refusal`, or
  * null when it takes none. Only an `evidence-missing` refusal that lists
  * values and carries its read time is answered, and the answer re-sends both
- * exactly as the refusal gave them (ADR-0059): the values as the Page stores
+ * exactly as the refusal gave them: the values as the Page stores
  * them, and the read time the confirming fetch must postdate. Every
  * surface that confirms builds its answer here, so no two can send different
  * answers to one refusal.

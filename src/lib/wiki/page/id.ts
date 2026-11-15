@@ -1,5 +1,5 @@
 /**
- * Immutable page identity (ADR-0013).
+ * Immutable page identity.
  *
  * A page's `id` is assigned once at creation and never changes; cross-links
  * and reader routes resolve against it, so a page keeps its identity (and its

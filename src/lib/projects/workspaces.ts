@@ -1,5 +1,5 @@
 /**
- * **Workspaces** (ADR-0071): named groups of registered projects, stored at
+ * **Workspaces**: named groups of registered projects, stored at
  * `~/.codewiki/workspaces.json` beside the registry. Machine-local and
  * per-user like the registry, and never part of any wiki dir.
  *
@@ -38,7 +38,7 @@ export type ResolvedMember = { identity: string; project: Project | null };
 export const MAX_WORKSPACE_NAME_CHARS = 80;
 /**
  * Most members one workspace holds. Workspace search reads every member on
- * every query (ADR-0071), so the bound keeps one query's cost finite.
+ * every query, so the bound keeps one query's cost finite.
  */
 export const MAX_WORKSPACE_MEMBERS = 12;
 

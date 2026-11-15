@@ -24,7 +24,7 @@ export const AGENT_FEATURE_PROFILES = [
     description:
       "New pages, approved planning batches, and content expanded from a selection.",
     recommendation:
-      "Codex defaults to GPT-6 Sol at Low effort: in a blinded trial it kept the prior writer's accuracy at about 2.5× its speed (ADR-0058). Higher effort mostly adds time.",
+      "Codex defaults to GPT-6 Sol at Low effort: in a blinded trial it kept the prior writer's accuracy at about 2.5× its speed. Higher effort mostly adds time.",
   },
   {
     id: "maintenance",
@@ -40,7 +40,7 @@ export const AGENT_FEATURE_PROFILES = [
     label: "Ask",
     shortLabel: "Ask",
     description:
-      "The Ask overlay: conversational answers that span pages, quoting page bodies and linking to pages (ADR-0052).",
+      "The Ask overlay: conversational answers that span pages, quoting page bodies and linking to pages.",
     recommendation:
       "A fast middle-tier model at Low or Medium effort keeps chat turns responsive.",
   },
@@ -70,7 +70,7 @@ type SelectableAgent = {
 export type AgentSelection = { agentId: string; model: string; effort: string };
 
 /**
- * CodeWiki's starting selection for a profile (ADR-0058). It fills only what
+ * CodeWiki's starting selection for a profile. It fills only what
  * the user has not chosen: an unset Agent, or an unset model/effort for the
  * default Agent. An explicit "Provider default" is stored as "" and wins, and
  * every value still passes the runtime allowlist, so a CLI that does not offer
@@ -185,7 +185,7 @@ export function parseAgentPreferences(raw: string | null): AgentPreferences {
           maintenance: parseProfile(profiles.maintenance),
           // A stored v3 blob predating the Ask profile simply lacks the key;
           // parseProfile(undefined) yields the empty profile, which resolves
-          // to "first available agent" — so no version bump (ADR-0052).
+          // to "first available agent" — so no version bump.
           ask: parseProfile(profiles.ask),
         },
       };

@@ -22,17 +22,11 @@ references:
     symbol: errorResult
     body_hash: 80e92d859610edd9
     signature_hash: 3e8460ce6236b91c
-  - kind: file
-    path: docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md
-    body_hash: 78b500dae358cee6
   - kind: symbol
     path: src/lib/mcp/tool-registration.ts
     symbol: addTool
     body_hash: 64bb59aa283c09b7
     signature_hash: 7d8d3ad9a3ae8533
-  - kind: file
-    path: docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md
-    body_hash: defa2a0ec041851e
   - kind: symbol
     path: src/lib/mcp/main.ts
     symbol: main
@@ -89,10 +83,10 @@ The whole adapter revolves around one internal type, `ToolResult` — a text sum
   isError?: boolean;
 };`}</CodeEmbed>
 
-Two tiny constructors build it: `text()` wraps a summary string, and <Citation path="src/lib/mcp/tool-registration.ts" symbol="errorResult" /> wraps a message with `isError: true`. This is the **ADR-0020 result convention** in code — `structuredContent` is the caller's typed contract, the text is a human summary, and `isError` is reserved strictly for *"could not complete"*.
+Two tiny constructors build it: `text()` wraps a summary string, and <Citation path="src/lib/mcp/tool-registration.ts" symbol="errorResult" /> wraps a message with `isError: true`. This is the live endpoint's **result convention** in code — `structuredContent` is the caller's typed contract, the text is a human summary, and `isError` is reserved strictly for *"could not complete"*.
 
 <Note type="info" title="isError is not for expected outcomes">
-Statuses a caller should *branch* on — `created`, `updated`, `duplicate`, `invalid`, `busy` — ride in `structuredContent.status` as **normal** results. `isError` is only for a missing target, a missing git HEAD, an unknown page id, or a `get_page` miss. See <Citation path="docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md" />.
+Statuses a caller should *branch* on — `created`, `updated`, `duplicate`, `invalid`, `busy` — ride in `structuredContent.status` as **normal** results. `isError` is only for a missing target, a missing git HEAD, an unknown page id, or a `get_page` miss.
 </Note>
 
 ## Registering a tool: the `addTool` wrapper
@@ -141,7 +135,7 @@ The read tools are pure and map their op's return straight into `structuredConte
 
 ## Direct authoring, not expansion
 
-There is no `expand` tool and no progress forwarding on this endpoint. Under **ADR-0027**, the caller is itself an agent, so CodeWiki never spawns a nested Agent on its behalf and requires no `CODEWIKI_AGENT` — the write surface includes verification-only `revalidate_page` and Direct authoring via `save_page`, which validates the submitted MDX, stamps identity and drift hashes, and persists the page synchronously. For that write flow see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />, and the decision itself in <Citation path="docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md" />.
+There is no `expand` tool and no progress forwarding on this endpoint. Under **Direct authoring**, the caller is itself an agent, so CodeWiki never spawns a nested Agent on its behalf and requires no `CODEWIKI_AGENT` — the write surface includes verification-only `revalidate_page` and Direct authoring via `save_page`, which validates the submitted MDX, stamps identity and drift hashes, and persists the page synchronously. For that write flow see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />.
 
 <Note type="warning" title="Read-only mode gates the mutating tools">
 `revalidate_page` and `save_page` are the mutating tools; the former updates verification metadata without rewriting prose, while the latter creates or updates Page content. They are registered **only** when not read-only — `opts.readOnly ?? Boolean(process.env.CODEWIKI_MCP_READONLY)`. In read-only mode the `if (!readOnly)` block is skipped entirely, so neither appears in `tools/list`.

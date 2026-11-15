@@ -70,7 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Full history: the suite reads this repository's own wiki, and every
-      # read places the Pages' evidence commits in the clone (ADR-0059). A
+      # read places the Pages' evidence commits in the clone. A
       # depth-1 checkout holds none of them, so every Page would read "fetch
       # full history", and without origin/<trunk>'s history Lag has no Trunk
       # basis to count on. The journeys would then drive a clone no reader has.
@@ -98,7 +98,7 @@ jobs:
           retention-days: 7
 
   dist:
-    # The published artifact is a prebuilt dist/ (ADR-0008), and `prepack` is
+    # The published artifact is a prebuilt dist/, and `prepack` is
     # the only thing that assembles it — so a broken build:dist is otherwise
     # first discovered mid-publish. build-mcp asserts the artifact is complete.
     name: build:dist

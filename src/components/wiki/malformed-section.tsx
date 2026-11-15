@@ -19,7 +19,7 @@ import { useReformat } from "./use-reformat";
  * reformat: an agent re-authors the page's format (frontmatter, components,
  * links) while preserving its content (`useReformat`). The store runs one
  * generation at a time: bulk runs are sequential, and every row waits while
- * one works. A row refused for missing evidence (ADR-0059) turns into its own
+ * one works. A row refused for missing evidence turns into its own
  * confirm step; Reformat all stops at nothing, and every Page it could not
  * write that way waits on its own confirmation.
  */

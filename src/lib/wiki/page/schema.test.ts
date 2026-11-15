@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { FrontmatterSchema, ReferenceSchema, roleOf } from "./schema";
 
-describe("roleOf (ADR-0032)", () => {
+describe("roleOf", () => {
   it("returns the explicit role when present", () => {
     // An `overview`-typed page carrying an explicit role is NOT treated as an
     // Area — this is the seam that lets a Category page reuse the overview lens.
@@ -42,7 +42,7 @@ describe("FrontmatterSchema sha stamps", () => {
   });
 });
 
-describe("ReferenceSchema Location commits (ADR-0059)", () => {
+describe("ReferenceSchema Location commits", () => {
   it("keeps located_at on every kind, and requires nothing new", () => {
     for (const ref of [
       { kind: "symbol", path: "src/a.ts", symbol: "a" },

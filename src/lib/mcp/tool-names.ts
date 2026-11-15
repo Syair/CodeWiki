@@ -1,5 +1,5 @@
 /**
- * The Live endpoint's tool surface, by name (ADR-0020).
+ * The Live endpoint's tool surface, by name.
  *
  * This is the single declaration the registration code and both tool-list
  * tests (`server.test.ts` against the sources, `scripts/mcp-bundle.test.ts`
@@ -17,8 +17,7 @@
 
 /**
  * Tools that survive the `CODEWIKI_MCP_READONLY` gate — every read op plus
- * the health reads (dedup precheck, coverage, drift), which mutate nothing
- * (ADR-0025, ADR-0028, ADR-0053).
+ * the health reads (dedup precheck, coverage, drift), which mutate nothing.
  */
 export const MCP_READ_TOOL_NAMES = [
   "capability_search",
@@ -36,9 +35,9 @@ export const MCP_READ_TOOL_NAMES = [
 ] as const;
 
 /**
- * Tools the read-only gate withholds. Direct authoring (`save_page`,
- * ADR-0027), explicit revalidation, and the shared CrossLink repair — there is
- * deliberately no `expand`: the caller is itself an Agent (ADR-0027).
+ * Tools the read-only gate withholds. Direct authoring (`save_page`), explicit
+ * revalidation, and the shared CrossLink repair — there is deliberately no
+ * `expand`: the caller is itself an Agent.
  */
 const MCP_WRITE_TOOL_NAMES = [
   "repair_crosslink",
@@ -52,7 +51,7 @@ export type McpToolName =
 
 /**
  * Write tools only a direct-authority server registers. An Unattended run
- * never Revalidates (ADR-0059), so the unattended Live endpoint drops
+ * never Revalidates, so the unattended Live endpoint drops
  * `revalidate_page`; `save_page` stays, refusing updates and taking creates.
  */
 const MCP_DIRECT_ONLY_TOOL_NAMES = [
@@ -66,7 +65,7 @@ export const MCP_TOOL_NAMES: readonly McpToolName[] = [
 ].sort();
 
 /**
- * Every tool a writable server running Unattended lists (ADR-0059): the same
+ * Every tool a writable server running Unattended lists: the same
  * declarations minus the direct-only tools, in `tools/list` sort order.
  */
 export const MCP_UNATTENDED_TOOL_NAMES: readonly McpToolName[] = MCP_TOOL_NAMES.filter(

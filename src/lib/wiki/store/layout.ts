@@ -19,7 +19,7 @@ import { ROUTING_MAP_FILE, WIKI_DIR } from "../../../../bin/wiki-dir.mjs";
 
 export { ROUTING_MAP_FILE, WIKI_DIR };
 
-/** A Page's file extension: Pages are flat `<slug>.mdx` files (ADR-0004). */
+/** A Page's file extension: Pages are flat `<slug>.mdx` files. */
 export const PAGE_FILE_EXTENSION = ".mdx";
 
 /** A Page's file name inside the wiki dir, as the Routing map records it. */
@@ -31,24 +31,24 @@ export function pagePath(wikiDir: string, slug: string): string {
   return join(wikiDir, pageFileName(slug));
 }
 
-/** The committed routing map (ADR-0013) — the derived index of the whole wiki. */
+/** The committed routing map — the derived index of the whole wiki. */
 export function routingMapPath(wikiDir: string): string {
   return join(wikiDir, ROUTING_MAP_FILE);
 }
 
-/** The Wiki policy (ADR-0040): the settings everyone sharing the wiki agrees on. */
+/** The Wiki policy: the settings everyone sharing the wiki agrees on. */
 export const WIKI_POLICY_FILE = "policy.json";
 export function wikiPolicyPath(wikiDir: string): string {
   return join(wikiDir, WIKI_POLICY_FILE);
 }
 
-/** The committed Survey artifact (ADR-0011), overwritten on each outline run. */
+/** The committed Survey artifact, overwritten on each outline run. */
 const SURVEY_FILE = ".survey.md";
 export function surveyPath(wikiDir: string): string {
   return join(wikiDir, SURVEY_FILE);
 }
 
-/** The committed file→Area partition artifact (ADR-0022). */
+/** The committed file→Area partition artifact. */
 export const CLUSTERS_FILE = ".clusters.json";
 export function clustersPath(wikiDir: string): string {
   return join(wikiDir, CLUSTERS_FILE);
@@ -56,7 +56,7 @@ export function clustersPath(wikiDir: string): string {
 
 /**
  * The wiki dir's own ignore and attribute files. CodeWiki keeps a marked block
- * in each (`wiki-dir-hygiene.ts`, ADR-0023 amendment) so the dir is portable:
+ * in each (`wiki-dir-hygiene.ts`) so the dir is portable:
  * the rules travel with the wiki whether it sits in a code repository or is a
  * repository of its own.
  */
@@ -102,7 +102,7 @@ export const WIKI_ARTIFACTS: readonly WikiArtifact[] = [
   { kind: "file", name: WIKI_POLICY_FILE, committed: true },
   { kind: "file", name: WIKI_GITIGNORE_FILE, committed: true },
   { kind: "file", name: WIKI_GITATTRIBUTES_FILE, committed: true },
-  // Committed audit trails (ADR-0011, ADR-0022), never ignored.
+  // Committed audit trails, never ignored.
   { kind: "file", name: SURVEY_FILE, committed: true },
   { kind: "file", name: CLUSTERS_FILE, committed: true },
   { kind: "dir", name: CACHE_DIR, committed: false },
@@ -158,15 +158,14 @@ export function cacheDir(wikiDir: string): string {
 /**
  * The cache directory's own ignore file (`*`). It keeps `.cache/` out of
  * `git status` even in a wiki dir whose `.gitignore` has no hygiene block yet
- * (`ensureWikiCacheDir`, ADR-0023 amendment).
+ * (`ensureWikiCacheDir`).
  */
 export function cacheGitignorePath(wikiDir: string): string {
   return join(cacheDir(wikiDir), ".gitignore");
 }
 
 /**
- * The machine-local trust key for the committed routing map (ADR-0013
- * amendment): which page metadata the current `index.json` bytes were last
+ * The machine-local trust key for the committed routing map: which page metadata the current `index.json` bytes were last
  * verified against. It carries stat times and an absolute path, which is
  * exactly why it lives here and not in the committed map.
  */
@@ -188,7 +187,7 @@ export function scoutContextDecisionsDir(scoutCache: string): string {
   return join(scoutCache, "context-decisions");
 }
 
-/** Bounded history of per-Page and batch generation timing reports (ADR-0056). */
+/** Bounded history of per-Page and batch generation timing reports. */
 export function generationTimingDir(wikiDir: string): string {
   return join(cacheDir(wikiDir), "generation-runs");
 }
@@ -264,7 +263,7 @@ function wikiLockIdentity(wikiDir: string): string {
 }
 
 /**
- * The wiki write-lock directory (ADR-0020). The leaf keeps the `expand` name
+ * The wiki write-lock directory. The leaf keeps the `expand` name
  * of the retired flow that introduced the lock: a process still running an
  * older CodeWiki contends on this exact path, so renaming it would let two
  * versions write one wiki at once.

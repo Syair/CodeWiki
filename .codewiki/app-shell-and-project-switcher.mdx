@@ -89,7 +89,7 @@ The old project's slug almost never exists in the new project's wiki, so keeping
 
 ## The registry behind it
 
-State for all of this lives in `~/.codewiki/config.json`, read fresh on every server access so a switch in one tab is visible to the next request from any tab (ADR-0009). <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> also **auto-bootstraps** on first ever access — from `CODEWIKI_TARGET` or `process.cwd()` — so a fresh start lands on a project with zero setup.
+State for all of this lives in `~/.codewiki/config.json`, read fresh on every server access so a switch in one tab is visible to the next request from any tab. <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> also **auto-bootstraps** on first ever access — from `CODEWIKI_TARGET` or `process.cwd()` — so a fresh start lands on a project with zero setup.
 
 The registry is the same store that holds each project's catch-up baseline and consolidation markers; those uses belong to <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />. Here it matters only as the source of the switcher's list and the `currentPath` that every server component resolves through.
 

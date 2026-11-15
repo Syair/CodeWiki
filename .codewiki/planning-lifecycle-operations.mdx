@@ -270,11 +270,11 @@ capabilities:
     signature_hash: c3ed5c8f0c8c97d9
 id: 01KYHBEB75RR2HTGQJY7GY23RB
 provenance: outline
-purpose: "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48, ADR-0011): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…"
+purpose: "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…"
 parent: 01M0K7WKFG9NGJF5B9FQ4SJX3G
 ---
 
-`src/lib/wiki/planning-lifecycle.ts` is the internal lifecycle-op seam behind five of the `/api/outline/*` routes (COD-48, ADR-0011): approve, retry, cancel, edit, and coverage-result; `planning-ops.ts` re-exports these ops as the adapter-facing import. Every route in that group used to carry its own phase guard, state mutation, and background-spawn logic inline; that logic now lives here as plain functions, so each route shrinks to **parse → validate → resolve target → call op → map result**.
+`src/lib/wiki/planning-lifecycle.ts` is the internal lifecycle-op seam behind five of the `/api/outline/*` routes (COD-48): approve, retry, cancel, edit, and coverage-result; `planning-ops.ts` re-exports these ops as the adapter-facing import. Every route in that group used to carry its own phase guard, state mutation, and background-spawn logic inline; that logic now lives here as plain functions, so each route shrinks to **parse → validate → resolve target → call op → map result**.
 
 <AtAGlance
   purpose="Guard, mutate, and hand off every outline-run action after a plan has started: approve, retry, cancel, edit, and the live Coverage delta."
@@ -286,7 +286,7 @@ parent: 01M0K7WKFG9NGJF5B9FQ4SJX3G
 
 ## Where this fits among the `/api/outline/*` routes
 
-`planning-lifecycle.ts` is re-exported wholesale by <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="planning-ops.ts" /> (file), the module every adapter actually imports from (ADR-0034). Of the nine outline routes, five dispatch through the ops documented on this page — `/approve`, `/cancel`, `/edit`, `/retry`, and `/coverage-result`. The other three sit outside this module's scope: `/start` and `/re-propose` call `startPlanning`/`reproposePlanning`, which are declared directly in `planning-ops.ts` and covered by <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />; `/state` calls the plain `planningSnapshot` reader; and `/decision` bypasses this seam entirely for the personal-decision model in <CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" />.
+`planning-lifecycle.ts` is re-exported wholesale by <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="planning-ops.ts" /> (file), the module every adapter actually imports from. Of the nine outline routes, five dispatch through the ops documented on this page — `/approve`, `/cancel`, `/edit`, `/retry`, and `/coverage-result`. The other three sit outside this module's scope: `/start` and `/re-propose` call `startPlanning`/`reproposePlanning`, which are declared directly in `planning-ops.ts` and covered by <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />; `/state` calls the plain `planningSnapshot` reader; and `/decision` bypasses this seam entirely for the personal-decision model in <CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" />.
 
 Every route in this group follows the same shape. `src/app/api/outline/edit/route.ts` is the clearest example: Zod-validate the body into an `EditAction`, resolve `cwd`, call <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="editOutline" />, and pass the `PlanningResult` to <Citation path="src/app/api/outline/respond.ts" symbol="opResponse" />. `opResponse` is the **only** place a `PlanningErrorCode` becomes an HTTP status — see "Result vocabulary and status mapping" below.
 
@@ -311,7 +311,7 @@ Valid only from phase **`review`** (checked with <Citation path="src/lib/wiki/pl
 
 Given the requested `pageIds`, it filters `state.draftPages` down to the wanted subset and turns each into a `BatchPageState`:
 
-- **ADR-0071 Area-parent seeding.** If `state.scope.kind === "area"` and a parent id is present, every seeded page gets `parent: scope.parentId`, so it generates as a child of the Area overview instead of auto-filing by citation.
+- **Area-parent seeding.** If `state.scope.kind === "area"` and a parent id is present, every seeded page gets `parent: scope.parentId`, so it generates as a child of the Area overview instead of auto-filing by citation.
 - **Per-page `planningBrief` lookup.** For a `batch`/`area` `preparedRun`, it searches `preparedRun.slices` for the slice whose id appears in the draft page's `evidence.sourceSliceIds` and uses *that slice's* `planningBrief` — falling back to the whole-run `preparedRun.brief.text` only if no slice matches. A `discovery` run has no slices, so it always uses the whole-run brief. See <CrossLink id="01KY3WXA5NRJ1FG2H7FGZ8486F" page="Planning brief" /> for what that text contains and <CrossLink id="01KY54437TJ6QACMZHWE3CZB0K" page="Proposal evidence" /> for `sourceSliceIds`.
 
 If no draft pages match, it fails `bad-request` rather than starting an empty batch. Otherwise it mutates state — `patchState` (seeded batch + `runAgent`), `recordPlanningApprovedPages` (throughput), `newAbortController` (fresh cancellation token and run id), `transitionPhase(cwd, "batching")` — then starts the batch runner and, when an injected scout-ahead runner has non-empty ahead slices, starts scout-ahead as well; the op does not await either task and returns immediately.

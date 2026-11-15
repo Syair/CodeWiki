@@ -143,7 +143,7 @@ describe("invokeAgent argv", () => {
   });
 });
 
-describe("invokeAgent structured output (ADR-0070)", () => {
+describe("invokeAgent structured output", () => {
   const schema = JSON.stringify({ type: "object", properties: { a: { type: "string" } } });
   // Native absolute paths: `isAbsolute` follows the real OS, not the stubbed
   // `process.platform` the shell cases below set.

@@ -1,5 +1,5 @@
 /**
- * Browser transport for Planning (ADR-0011, COD-198): the review-gated
+ * Browser transport for Planning (COD-198): the review-gated
  * `/api/outline/*` mutations, each answering with the current snapshot, and
  * the one conditional poll of `/api/outline/state` every Planning watcher in
  * the browser shares.

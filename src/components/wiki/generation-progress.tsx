@@ -11,7 +11,7 @@ import { AgentModelBadge } from "./agent-model-control";
  * card (phase label, attempt count, error, validation errors), then the live
  * agent stdout with autoscroll. `doneExtra` renders inside the status card on
  * success — the generate modal uses it for the result URL and the auto-filed
- * hint (ADR-0015).
+ * hint.
  */
 export function GenerationProgress({
   progress,

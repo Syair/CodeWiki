@@ -16,7 +16,7 @@ const Body = z.object({
  *
  * Re-runs the Category pass for a finished run whose pass failed — the recovery
  * for a rollup that lost its Agent to a busy provider after the Pages had
- * already landed (ADR-0032). Allowed only from `summary`.
+ * already landed. Allowed only from `summary`.
  *
  * Distinct from `/api/categorize`, which categorizes a wiki with no run in
  * view: this one is run-scoped, so it clears the Summary's notice and re-points
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
         model,
         effort,
         signal: req.signal,
-        // The Summary retry a person clicked in the web app (ADR-0059).
+        // The Summary retry a person clicked in the web app.
         authority: "human",
       }),
     );

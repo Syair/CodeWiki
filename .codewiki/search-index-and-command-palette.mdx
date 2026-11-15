@@ -37,9 +37,6 @@ references:
     symbol: SearchEntry
     body_hash: 7f0b438f89422832
     signature_hash: 4b8bc081de7045eb
-  - kind: file
-    path: docs/adr/0005-reader-shape-is-docs-site.md
-    body_hash: a872b0263a474354
   - kind: symbol
     path: src/components/wiki/command-palette.tsx
     symbol: CommandPalette
@@ -150,7 +147,7 @@ The tagged corpus union is defined by <Citation path="src/lib/wiki/search/search
 
 ## Cache and query boundaries
 
-The doc comments on both the route and <Citation path="src/lib/wiki/search/search-index.ts" symbol="buildSearchIndex" /> still point at the same design call: <Citation path="docs/adr/0005-reader-shape-is-docs-site.md" /> **ADR-0005** frames the reader as a docs site, and this endpoint remains that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus and matching client-side remains simpler than a server-side query API or persisted inverted index. The implementation now avoids repeated extraction with a page-corpus-keyed in-memory cache and avoids retransmitting unchanged responses through ETag revalidation.
+The doc comments on both the route and <Citation path="src/lib/wiki/search/search-index.ts" symbol="buildSearchIndex" /> still point at the same design call: the reader is framed as a docs site, and this endpoint remains that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus and matching client-side remains simpler than a server-side query API or persisted inverted index. The implementation now avoids repeated extraction with a page-corpus-keyed in-memory cache and avoids retransmitting unchanged responses through ETag revalidation.
 
 <Note type="info" title="Revalidated per open, cached when unchanged">
 The route still serves the whole corpus on every open, but `buildSearchIndex` reuses a fingerprint-matched in-memory index and the client request can use ETag revalidation; an unchanged corpus may therefore return `304` instead of retransmitting the blob. A cache hit skips page loading and extraction, while a changed corpus triggers a new extraction; once the response is available, matching against the array is local and instant. Revalidation keeps a recently saved page visible without a persisted invalidation scheme.

@@ -55,7 +55,7 @@ role: area
 parent: 01M0JE2Z89T0D85V0ZY0EM67V2
 ---
 
-**Page relatedness** is the score that says two wiki pages belong together because they *cite the same code* — even when neither page links to the other. It is a pure, on-demand derivation over the routing map: no generation step, no schema migration, no persisted artifact (ADR-0018, ADR-0019).
+**Page relatedness** is the score that says two wiki pages belong together because they *cite the same code* — even when neither page links to the other. It is a pure, on-demand derivation over the routing map: no generation step, no schema migration, no persisted artifact.
 
 The subsystem is three small modules. **`relevance.ts`** is the pure scoring core. **`related.ts`** wires that core to the reader's related-pages rail. **`page-graph.ts`** assembles the knowledge-graph view and uses the core as a separate "related-but-unlinked" edge layer. A fourth module, **`find-related.ts`**, shares the *name* but is a different feature entirely — see the warning below.
 
@@ -67,7 +67,7 @@ The subsystem is three small modules. **`relevance.ts`** is the pure scoring cor
 
 ## The shared atom: a citation unit
 
-Relatedness is scored over **citation units**, not raw files (ADR-0019). Each frontmatter reference becomes one unit, derived by <Citation path="src/lib/wiki/store/routing-map.ts" symbol="citationUnits" />:
+Relatedness is scored over **citation units**, not raw files. Each frontmatter reference becomes one unit, derived by <Citation path="src/lib/wiki/store/routing-map.ts" symbol="citationUnits" />:
 
 - a `kind: "symbol"` reference → `path#symbol`
 - a `kind: "file"` reference → bare `path`
@@ -79,7 +79,7 @@ Two pages overlap on the **weighted intersection** of their units. Crucially, un
 
 <Citation path="src/lib/wiki/reader/relevance.ts" symbol="sharedUnitsOf" /> applies three rules:
 
-- **symbol ↔ symbol** — match only when identical. `a.ts#x` and `a.ts#y` no longer count as related; this kills the "two pages cite different things in one big file" false-positive that ADR-0018 had accepted.
+- **symbol ↔ symbol** — match only when identical. `a.ts#x` and `a.ts#y` no longer count as related; this kills the "two pages cite different things in one big file" false-positive that the earlier file-level design had accepted.
 - **file ↔ symbol** — a whole-file citation of `a.ts` **subsumes** every `a.ts#*` symbol unit. This recall is *deliberate*: a high-level page citing the whole file and a detail page citing one of its symbols are the overview→detail relationship, and we want it.
 - **lines** — own units, subsumed by a whole-file citation of the same path, but never matched against symbols (a line range isn't resolved to its enclosing symbol at index time).
 
@@ -127,14 +127,14 @@ The core exposes two entry points that differ in exactly one way: whether they k
 
 <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="buildPageGraphData" /> builds the knowledge-graph view at request time. Its **nodes** come from the committed routing map (one per page, carrying the forest `parent`). Its authored **edges** come from <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="crossLinkEdges" />, which scans every page body for `<CrossLink>` tags and resolves them to immutable page *ids* — dropping self-links, duplicates, and dangling links.
 
-It then layers on the citation graph: it computes `linkedPairs` from those authored edges and calls `overlapEdges(map, { linkedPairs })` so the shared-citation layer adds only the unlinked kinship. The same `byFile` reverse index also yields the on-demand **cited-files** neighborhood. Code is never a first-class node (ADR-0016) — it surfaces only when a file is focused.
+It then layers on the citation graph: it computes `linkedPairs` from those authored edges and calls `overlapEdges(map, { linkedPairs })` so the shared-citation layer adds only the unlinked kinship. The same `byFile` reverse index also yields the on-demand **cited-files** neighborhood. Code is never a first-class node — it surfaces only when a file is focused.
 
 ## The naming trap: `find-related.ts` is *not* this
 
 <Note type="warning" title="Two different features both called 'find related'">
 <Citation path="src/lib/wiki/search/find-related.ts" symbol="findRelatedHits" /> serves the **query→page text-match** retrieval — Button-A, "this selection is already covered, jump there." It wraps `findRelated` from `expand.ts`, which scores **text-token overlap against page titles**, and is the one shared copy behind both the GUI route <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> and the MCP tool <Citation path="src/lib/wiki/operations/operations.ts" symbol="findRelatedOp" />.
 
-This is a *different signal* from citation-derived relatedness. A free-text selection has no source page, so it can carry none of the link/citation signals this page describes. ADR-0018 keeps the two deliberately separate: page→page relatedness (`relatedPages`/`overlapEdges`) vs query→page find-related (`findRelated`). The citation-derived score reaches the reader through `relatedPagesForReader`, **not** through `find-related.ts`.
+This is a *different signal* from citation-derived relatedness. A free-text selection has no source page, so it can carry none of the link/citation signals this page describes. The design keeps the two deliberately separate: page→page relatedness (`relatedPages`/`overlapEdges`) vs query→page find-related (`findRelated`). The citation-derived score reaches the reader through `relatedPagesForReader`, **not** through `find-related.ts`.
 </Note>
 
 ## Link graph vs. navigation forest

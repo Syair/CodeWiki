@@ -1,26 +1,26 @@
 /**
- * **Capability search** (CONTEXT.md, ADR-0025) — the Live endpoint's "does
+ * **Capability search** (CONTEXT.md) — the Live endpoint's "does
  * something already do X?" query, answered over the Capability layer of the
  * routing map. The retrieval counterpart to Expansion's dedup-at-source: it
  * prevents duplicate *logic* the way dedup prevents duplicate *pages*.
  *
- * Matching is lexical over the authored intent-prose (v1, ADR-0025 — the
+ * Matching is lexical over the authored intent-prose (v1 — the
  * synonyms live in the prose because they were authored in; embeddings are a
  * deferred recall upgrade), reusing the same tokenize/overlap primitives as
  * the other text-based finds (`title-match.ts`). The symbol name is folded
  * into the token set camel-split, so a caller who guesses the name still hits.
  *
- * Drift governs what search returns (ADR-0025): each hit's underlying symbol
+ * Drift governs what search returns: each hit's underlying symbol
  * Reference is classified through the one drift rule (`classifyReference`,
  * via `checkReference` — no parallel drift logic). **Broken** capabilities
  * are suppressed — a pointer to code that no longer exists is worse than no
  * result — and **stale** ones are returned flagged so the caller verifies
  * against the live Source window before reuse. A hit whose owning Page holds
- * evidence newer than this checkout (**Checkout behind**, ADR-0059) is never
+ * evidence newer than this checkout (**Checkout behind**) is never
  * compared, so it is returned unverifiable and flagged, never suppressed: only
  * a compared Broken proves the code is gone.
  *
- * Results are **deduplicated by `path#symbol`** (ADR-0026): capability
+ * Results are **deduplicated by `path#symbol`**: capability
  * authoring is not Module-only, so one reusable function can be
  * documented — and described — by several pages; search returns it once.
  *
@@ -86,7 +86,7 @@ export function capabilityTokens(cap: Capability): Set<string> {
  * thresholds as `findRelated` — overlap coefficient, ties broken
  * deterministically (by page slug, then symbol).
  *
- * Deduplicated by `path#symbol` (ADR-0026): when several pages document the
+ * Deduplicated by `path#symbol`: when several pages document the
  * same reusable function, only one hit survives — the deterministic winner is
  * the first after sorting, i.e. highest score, then owning page slug, then
  * symbol.
@@ -112,7 +112,7 @@ export function searchCapabilities(
       a.entry.slug.localeCompare(b.entry.slug) ||
       a.capability.symbol.localeCompare(b.capability.symbol),
   );
-  // Dedup by path#symbol (ADR-0026). The sort above already put the winning
+  // Dedup by path#symbol. The sort above already put the winning
   // instance of each symbol first, so first-seen wins.
   const seen = new Set<string>();
   const deduped: ScoredCapability[] = [];
@@ -141,13 +141,13 @@ export type CapabilityHit = {
   verifiable: boolean;
   /**
    * True when the symbol's code changed since the purpose was written
-   * (ADR-0002 stale) — verify with a Source window before reusing. Broken
+   * (drift-stale) — verify with a Source window before reusing. Broken
    * capabilities never appear at all.
    */
   stale: boolean;
   /**
    * True when the owning Page's evidence is newer than this checkout, so the
-   * symbol was not compared (ADR-0059): `driftState` is unknown and the hit
+   * symbol was not compared: `driftState` is unknown and the hit
    * unverifiable until the checkout catches up.
    */
   checkoutBehind: boolean;

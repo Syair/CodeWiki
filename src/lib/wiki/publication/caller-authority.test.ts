@@ -10,8 +10,7 @@ import {
 } from "./caller-authority";
 
 /**
- * ADR-0059, "Unattended runs and the CLI": the whole truth table, one row per
- * authority. The last row is a value no typed caller can pass (an untyped
+ * Unattended runs and the CLI: the whole truth table, one row per authority. The last row is a value no typed caller can pass (an untyped
  * caller's stale string), which every predicate must treat as the
  * least-trusted caller: authority fails closed.
  */
@@ -62,7 +61,7 @@ const TABLE: ReadonlyArray<{
   },
 ];
 
-describe("caller authority predicates (ADR-0059)", () => {
+describe("caller authority predicates", () => {
   it.each(TABLE)("$authority", (row) => {
     expect({
       authority: row.authority,

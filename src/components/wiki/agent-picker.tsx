@@ -8,7 +8,7 @@ import type {
 } from "@/lib/agents/catalog";
 
 /**
- * Shared Agent selection list (ADR-0006) used by the persistent header control
+ * Shared Agent selection list used by the persistent header control
  * and the expandable invocation fields: detected coding-agent CLIs as a radio
  * list, with loading / none-found / none-executable states.
  *

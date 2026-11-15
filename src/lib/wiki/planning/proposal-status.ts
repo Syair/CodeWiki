@@ -1,8 +1,8 @@
 /**
  * The Proposal backlog's status vocabulary and its legal transitions — the
- * pure, storage-free core of the state machine (COD-171, ADR-0038).
+ * pure, storage-free core of the state machine (COD-171).
  *
- * ADR-0038 gives each status a meaning and, crucially, an answer to "may this
+ * Each status has a meaning and, crucially, an answer to "may this
  * entry invoke an Agent?". Four writers move entries between them — the
  * Planning lifecycle on approval, the batch runner on start/finish/failure,
  * the read-time revalidation pass, and restart recovery. A status is not a
@@ -12,8 +12,8 @@
  *
  * So the writers name a *transition* and this table decides whether it is
  * legal from where the entry actually is. `proposal-backlog.ts` applies them
- * under its write queue; the rules live here so the ADR-0038 table is
- * executable without a filesystem. Modelled on `outline-phase.ts`, which does
+ * under its write queue; the rules live here so the legality table
+ * is executable without a filesystem. Modelled on `outline-phase.ts`, which does
  * the same job for the run's own phases.
  */
 
@@ -44,7 +44,7 @@ export const BACKLOG_STATUSES: readonly ProposalBacklogStatus[] = [
  *   - `start`    — the batch runner claimed it and is about to invoke an Agent.
  *   - `complete` — its Page was written and published.
  *   - `fail`     — generation failed; the approval survives, so it may retry
- *                  inside the same authorization (ADR-0038 partial failures).
+ *                  inside the same authorization (partial failures).
  *   - `stale`    — revalidation found the evidence it was scouted from changed.
  *   - `cover`    — revalidation found the work already done: every target file
  *                  is documented, or the wiki already holds the title.
@@ -64,7 +64,7 @@ export type ProposalTransition =
   | "reclaim";
 
 /**
- * The ADR-0038 legality table: `from` is the complete set of statuses the move
+ * The legality table: `from` is the complete set of statuses the move
  * is legal from, `to` is where it lands.
  *
  * Two shapes of rule are worth reading closely, because no writer assigning a

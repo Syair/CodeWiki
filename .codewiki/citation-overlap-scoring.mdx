@@ -116,7 +116,7 @@ parent: 01KY2SYWS3HW2X7M9QV876EN4N
 Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> — it decides two wiki pages are related because they cite the same code, without generating anything or touching an LLM. Everything in **`src/lib/wiki/reader/relevance.ts`** is a pure function of a `RoutingMap` (plus an optional set of already-linked pairs); call it twice with the same inputs and you get the same output.
 
 <AtAGlance
-  purpose="Score page-to-page relatedness from shared code citations (ADR-0018, ADR-0019)."
+  purpose="Score page-to-page relatedness from shared code citations."
   inputs="A RoutingMap and, for the linked-pair signal, a set of pairKey-encoded linked page pairs"
   outputs="relatedPages: ranked RelatedPage[] for one page. overlapEdges: deduplicated OverlapEdge[] for the whole graph."
   guarantees="Deterministic ordering (ties break by id); never an all-pairs scan; hub units are capped out as noise."
@@ -144,7 +144,7 @@ Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEK
 
 ## Hierarchical unit matching: `sharedUnitsOf`
 
-Overlap is **symbol-level**, not file-level (ADR-0019). The shared atom — the *citation unit* — is one of three shapes: `path#symbol`, whole-`path`, or `path#Lstart-end`. `sharedUnitsOf` decides which units two pages both **cover**, and coverage is hierarchical, not literal equality:
+Overlap is **symbol-level**, not file-level. The shared atom — the *citation unit* — is one of three shapes: `path#symbol`, whole-`path`, or `path#Lstart-end`. `sharedUnitsOf` decides which units two pages both **cover**, and coverage is hierarchical, not literal equality:
 
 - A page covers a **symbol or line** unit if it cites that exact unit, **or** if it cites the unit's file as a whole (a whole-file citation subsumes every symbol/line in that file — the overview→detail relationship).
 - A page covers a **whole-file** unit only through an explicit whole-file citation; file↔symbol pairs are handled as symbol matches, not file matches.

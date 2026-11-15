@@ -154,7 +154,7 @@ describe("POST /api/repair/apply", () => {
   it("returns a forbidden authority as 403", async () => {
     const forbidden = {
       kind: "forbidden",
-      message: "An Unattended run never repairs a Reference's anchor (ADR-0059).",
+      message: "An Unattended run never repairs a Reference's anchor.",
     };
     repair.applyRepair.mockResolvedValue(forbidden);
 

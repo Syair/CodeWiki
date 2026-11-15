@@ -211,7 +211,7 @@ const applyGroup = async (g: DanglingGroup, to: string | null) => {
 
 ### The `/api/repair/crosslink` contract
 
-The route handler (<Citation path="src/app/api/repair/crosslink/route.ts" symbol="POST" />) is now an HTTP adapter around `repairCrossLink`: it parses `{ slug, from, to }`, resolves the active wiki target, and maps the repair result to an HTTP response. A non-null `to` re-points every `<CrossLink page="from">` tag in `slug`'s source to the existing page titled `to` and re-binds it to that page's id (ADR-0013), so the fix survives future retitling; `to: null` unwraps the tag to plain text instead. Successful repairs return `{ ok: true, count }`; invalid input or repair state returns 400, a missing source page returns 404, a link that changed underneath the action returns 409, and unexpected write failures are handled as internal errors. Nothing is auto-committed; git remains the undo, same as consolidation.
+The route handler (<Citation path="src/app/api/repair/crosslink/route.ts" symbol="POST" />) is now an HTTP adapter around `repairCrossLink`: it parses `{ slug, from, to }`, resolves the active wiki target, and maps the repair result to an HTTP response. A non-null `to` re-points every `<CrossLink page="from">` tag in `slug`'s source to the existing page titled `to` and re-binds it to that page's id, so the fix survives future retitling; `to: null` unwraps the tag to plain text instead. Successful repairs return `{ ok: true, count }`; invalid input or repair state returns 400, a missing source page returns 404, a link that changed underneath the action returns 409, and unexpected write failures are handled as internal errors. Nothing is auto-committed; git remains the undo, same as consolidation.
 
 ### Bulk re-point
 

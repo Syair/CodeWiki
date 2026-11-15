@@ -2,7 +2,7 @@
 name: codewiki-drift-repair
 description: >
   Repair the CodeWiki wiki pages your code changes made stale or broken, in
-  the same session as the change (ADR-0028). Use at the seam where a unit of
+  the same session as the change. Use at the seam where a unit of
   work completes — before committing, or when wrapping up a coding task in a
   repo that CodeWiki documents. The wiki may be in-repo or in a separately
   configured wiki directory. Triggers: about to commit code changes,
@@ -70,7 +70,7 @@ finish.
    rewrite — call **`revalidate_page`** with its slug or id instead. It
    re-resolves every Reference, recaptures hashes, and stamps verification
    separately from generation, without spawning an agent or touching the
-   prose (ADR-0039). Use it only when you're the direct change-author and
+   prose. Use it only when you're the direct change-author and
    have actually read the page.
 3. If a reference is `stale` and the prose is now wrong, **rewrite** the
    body: keep the page's voice and structure, update only what your change
@@ -135,7 +135,7 @@ finish.
 Run this skill's sweep yourself at the seam where your work completes — end
 of session, or wrapping up a task. Freshness anchors (`revalidate_page`,
 `save_page`) are captured only from a commit on the first-parent line of the
-trunk's Tracking ref, `origin/<trunk>` (ADR-0040, ADR-0059): a branch sha can
+trunk's Tracking ref, `origin/<trunk>`: a branch sha can
 be squashed away by the merge, and so can a commit that exists only on your
 local trunk. **Push before stamping**: an unpushed commit is refused until you
 push it, fetch, and retry. On a feature branch you can still run
@@ -157,7 +157,7 @@ now lives, so it needs the trunk like every other write.
 
 The npm package ships `codewiki-drift-nudge` (`bin/codewiki-drift-nudge.mjs`)
 — a dependency-free script that prints which wiki pages cite your dirty files
-and **always exits 0**. It predates ADR-0040's trunk-only anchor rule and is
+and **always exits 0**. It predates the trunk-only anchor rule and is
 kept as an optional reminder only (e.g. a git `pre-commit` hook, a Claude
 Code Stop hook), not the recommended trigger — it can't tell you whether an
 anchor write will actually succeed (the commit must be pushed to the trunk's

@@ -1,12 +1,12 @@
 /**
- * The tree-sitter WASM runtime (ADR-0001): grammar discovery, one-time runtime
+ * The tree-sitter WASM runtime: grammar discovery, one-time runtime
  * init, memoized grammar loading, and the one parse primitive every consumer
  * goes through.
  *
  * A Reference cites a symbol by name in a specific file; resolving that name
  * against the *current* source is `symbol-index.ts`, using the per-grammar node
  * knowledge in `languages.ts`. v1 languages were TypeScript/JavaScript and
- * Python, per ADR-0001; Go, Rust, and Java were added on the same mechanism.
+ * Python; Go, Rust, and Java were added on the same mechanism.
  *
  * Runs only under Node.js (Route Handlers / server components with
  * `runtime = "nodejs"`): the WASM runtime and grammar binaries are read from

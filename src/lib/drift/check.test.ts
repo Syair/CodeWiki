@@ -69,7 +69,7 @@ async function git(cwd: string, args: string): Promise<string> {
 
 /**
  * For a case on a real fixture repository: a drift check opens an Evidence
- * placement (ADR-0059), about a dozen git spawns, and diffs against its
+ * placement, about a dozen git spawns, and diffs against its
  * baseline, which a loaded Windows runner can stretch past vitest's default
  * 5s; the fixture's init and commit, past the default 10s hook timeout.
  */
@@ -667,7 +667,7 @@ describe("checkAllPagesDetailed — sweep-wide caches", () => {
     expect(asked).toEqual([]);
   });
 
-  // ADR-0059: the pre-warm and the check share one key, the full sha
+  // The pre-warm and the check share one key, the full sha
   // placement found, so the pre-warm must skip exactly what the check skips.
   it("pre-warms only the baselines placement lets reach git, by their full sha", async () => {
     const hashless = `references:\n  - kind: file\n    path: login.ts\n`;
@@ -712,7 +712,7 @@ describe("checkAllPagesDetailed — sweep-wide caches", () => {
   });
 });
 
-describe("checkPageDrift — Evidence placement (ADR-0059)", GIT_REPO, () => {
+describe("checkPageDrift — Evidence placement", GIT_REPO, () => {
   let dir: string;
   let sha: string;
 

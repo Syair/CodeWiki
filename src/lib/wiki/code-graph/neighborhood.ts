@@ -1,5 +1,5 @@
 /**
- * Import-graph reads for the Live endpoint (ADR-0053) — pure over a graph
+ * Import-graph reads for the Live endpoint — pure over a graph
  * snapshot and the Routing map, so what an agent is told about a file is
  * fixture-testable without a repository.
  *
@@ -9,15 +9,15 @@
  * a circle. `fileImports` is one file's neighborhood — who depends on it, what
  * it depends on, the cycles it sits in — with the file and every neighbor
  * joined to the pages citing it, so an edit's blast radius arrives with the
- * prose that constrains it. That join is the point: ADR-0016 kept code out of
- * the graph *view* and put "I'm touching this file, what covers it" on the
+ * prose that constrains it. That join is the point: code stays out of the
+ * graph *view* and put "I'm touching this file, what covers it" on the
  * Live endpoint, and the reverse index alone answers it for one file, not for
  * the files around it.
  *
  * Nothing here is a second graph. The snapshot is the one `loadImportGraph`
  * builds for Coverage, Planning and the bootstrap (COD-197), and the file →
  * pages join is the Routing map's `byFile`. File-level only, by design: a
- * symbol-level call graph is the roadmap question ADR-0024 defers, not a read
+ * symbol-level call graph is a deferred roadmap question, not a read
  * this module can fake.
  */
 
@@ -99,8 +99,7 @@ export function normalizeGraphPath(input: string): string {
 
 /**
  * Why a path is not a node — the caller-facing half of a miss. The policy
- * that excludes a file is deliberate (ADR-0022: the exclude set is
- * load-bearing), so the answer says which side of it the path fell on.
+ * that excludes a file is deliberate (the exclude set is load-bearing), so the answer says which side of it the path fell on.
  */
 export function explainNonNode(path: string): string {
   return isGraphNodePath(path)

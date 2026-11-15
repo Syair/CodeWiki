@@ -1,6 +1,6 @@
 /**
- * The one git pass **Lag** counts against (ADR-0041, COD-177), on the **Trunk
- * basis** an **Evidence placement** read (ADR-0059).
+ * The one git pass **Lag** counts against (COD-177), on the **Trunk
+ * basis** an **Evidence placement** read.
  *
  * Split from `lag.ts` because that module is reached from the drift dashboard
  * and the Page banner, both Client Components: a value import of the GitPort
@@ -87,7 +87,7 @@ function unwalkable(facts: CloneFacts): UnknownLag | null {
   if (!facts.basis) {
     // A clone of another repository says so first, whatever else kept it
     // from a basis: one whose own trunk has another name has none, and "no
-    // trunk" would send the reader looking for one (ADR-0059:27). With a
+    // trunk" would send the reader looking for one. With a
     // basis, each Page reads it from its anchor's placement (projectPageLag).
     if (facts.identityError) {
       return lagUnknown("wrong-repository", { identityError: facts.identityError });
@@ -264,7 +264,7 @@ type WikiLagMeasurement = {
 };
 
 /**
- * Project Lag for a whole corpus in one pass — the unit ADR-0041 mandates —
+ * Project Lag for a whole corpus in one pass — the unit Lag is computed in —
  * and keep the order it was counted on, for a surface that must say which
  * basis tip its numbers were measured at (the drift dashboard's summary).
  */
@@ -298,7 +298,7 @@ export async function measureWikiLag<T extends LagPage>(
  *
  * - `no local <trunk>`: the basis is the Tracking ref because the clone has
  *   no local trunk;
- * - in a Wiki repository only (ADR-0059:27), `code identity unverifiable
+ * - in a Wiki repository only, `code identity unverifiable
  *   (shallow)` when a shallow clone cannot check `code.root`, and `code
  *   identity not recorded` when `policy.json` holds none, so a mis-pointed
  *   `CODEWIKI_TARGET` would go uncaught until an interactive stamp records it.
@@ -320,7 +320,7 @@ export function basisFacts(facts: CloneFacts): string[] {
  * The basis a {@link WikiLagMeasurement} was counted on, as the wiki
  * freshness summary names it; null without a Trunk order.
  *
- * The Tracking-ref comparison is read, never fetched (ADR-0040): the clone's
+ * The Tracking-ref comparison is read, never fetched: the clone's
  * Tracking ref as its last `git fetch` left it, to explain why another
  * clone's Lag differs, never to count against. Both sides are pinned to the
  * tips placement read, the local side to the local trunk's own tip rather
@@ -366,7 +366,7 @@ export async function readTrunkBasis(
 }
 
 /**
- * Project Lag for a whole corpus in one pass — the unit ADR-0041 mandates.
+ * Project Lag for a whole corpus in one pass — the unit Lag is computed in.
  * Returns a map keyed by whatever `key` each input carries.
  */
 export async function computeWikiLag<T extends LagPage>(

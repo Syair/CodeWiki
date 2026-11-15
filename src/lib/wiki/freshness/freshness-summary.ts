@@ -1,6 +1,6 @@
 /**
  * The wiki-wide freshness summary: the drift dashboard's one-strip answer to
- * "how far behind is this wiki?" (ADR-0041, amended 2026-09-23).
+ * "how far behind is this wiki?" (amended 2026-09-23).
  *
  * ### Page-centric, because the question is
  *
@@ -9,8 +9,8 @@
  * 146 commits for the newest, median and oldest anchors). It counts commits
  * that touched nothing any Page cites, which is why CONTEXT.md lists "commits
  * behind" under Lag's _Avoid_. And its union form, "trunk commits some Page
- * has not caught up to", is the commit ledger ADR-0041 rejected with its rows
- * removed. So every figure here is a count of Pages or a statistic over
+ * has not caught up to", is the commit ledger the Freshness verdict rejected with
+ * its rows removed. So every figure here is a count of Pages or a statistic over
  * per-Page Lag, each read from the same Freshness verdict the rows show.
  *
  * ### The honesty rules
@@ -22,26 +22,26 @@
  *   citation count is unknown, not 0, so it stays in every figure (its
  *   verdict is Unknown drift and Unknown Lag) and is also counted on its own.
  *   Leaving it out would hide exactly the Pages that most need a look.
- * - **Unknown Lag is counted apart, never as 0** (ADR-0040): an anchor off the
+ * - **Unknown Lag is counted apart, never as 0**: an anchor off the
  *   Trunk's first-parent line holds no position, so no number exists for it.
  *   It is split by cause too, since "off trunk" asks for a Revalidation and
  *   "no trunk" or "shallow clone" ask for nothing a Page can do.
- * - **A Page under a Checkout remedy is counted apart** (ADR-0059): its
+ * - **A Page under a Checkout remedy is counted apart**: its
  *   verdict recommends nothing because this checkout cannot judge it, so it is
  *   not in the attention count unless it is Broken, and the remedy counts say
  *   how many Pages wait on a pull or a fetch.
  * - **A Page read in a clone that failed the `code.root` check is counted
- *   apart too** (ADR-0059:27): every figure about it describes code that is
+ *   apart too**: every figure about it describes code that is
  *   not known to be its own, so its verdict recommends nothing, Broken
  *   included, and it joins no attention count.
  * - **Percentiles, never sums.** Lag is file-granular, so one broad refactor
  *   counts toward a hundred Pages at once and a sum is dominated by a handful
  *   of sweeping commits. A nearest-rank percentile is a Lag some Page has.
- * - **Lag keeps its span** (ADR-0041: never rendered bare). A distribution has
+ * - **Lag keeps its span**: it is never rendered bare. A distribution has
  *   no single span, so the summary carries two: the maximum Lag with its own
  *   Page's span, and the age of the oldest Freshness anchor at the trunk tip,
  *   which bounds the window every counted commit landed in.
- * - **Area Pages are measured apart** (ADR-0048). An Area overview cites its
+ * - **Area Pages are measured apart**. An Area overview cites its
  *   whole subsystem loosely, so almost every commit under it counts toward its
  *   Lag, and its Drift rolls up coarsely. Pooled with content Pages, a handful
  *   of Areas would own the top of the distribution and much of the attention
@@ -49,13 +49,13 @@
  *   a reader relies on for detail. The headline figures are content Pages;
  *   the Areas get the same figures of their own beside them.
  *
- * Which **Trunk basis** tip the numbers were measured at (ADR-0059), and how
+ * Which **Trunk basis** tip the numbers were measured at, and how
  * the local trunk relates to the clone's **Tracking ref** as of its last
  * fetch, travel beside the summary as a {@link TrunkBasisReading}; this module
  * only words the comparison.
  *
  * Pure and client-safe like `lag.ts`: no I/O, derived per request from rows
- * the dashboard already holds, and never persisted (ADR-0041 Computation).
+ * the dashboard already holds, and never persisted.
  */
 
 import type { RefStatus } from "@/lib/drift/classify";
@@ -73,7 +73,7 @@ export type FreshnessSummaryRow = {
    */
   citations: number | null;
   /**
-   * The Page's Role (ADR-0032). Only `area` is set apart. A Page whose Role
+   * The Page's Role. Only `area` is set apart. A Page whose Role
    * could not be read stays with the content Pages, content being what every
    * unstamped Page outside the overview lens infers.
    */
@@ -106,7 +106,7 @@ export type FreshnessFigures = {
   byRemedy: Record<CheckoutRemedy, number>;
   /**
    * Citing Pages read in a clone that failed the Wiki repository's
-   * `code.root` check (ADR-0059:27). Counted apart from `needAttention`,
+   * `code.root` check. Counted apart from `needAttention`,
    * which none of them joins: the fix is the clone's configuration.
    */
   wrongRepository: number;
@@ -135,18 +135,18 @@ export type FreshnessFigures = {
 
 /**
  * The wiki-wide summary. Its own figures are the **content Pages**, together
- * with the rare Category that cites code, which ADR-0048 holds to the same
+ * with the rare Category that cites code, which is held to the same
  * fine-grained rule; `areas` carries the Area Pages' figures apart.
  */
 export type WikiFreshnessSummary = FreshnessFigures & {
   /** Pages of any Role left out of every figure because they cite nothing. */
   citingNothing: number;
-  /** Area Pages, measured apart so they cannot dominate the headline (ADR-0048). */
+  /** Area Pages, measured apart so they cannot dominate the headline. */
   areas: FreshnessFigures;
 };
 
 /**
- * The **Trunk basis** a summary's Lag was counted on (ADR-0059): the Tracking
+ * The **Trunk basis** a summary's Lag was counted on: the Tracking
  * ref when the local trunk is absent or behind it, else the local trunk.
  */
 export type TrunkBasisReading = {
@@ -177,12 +177,12 @@ export type TrunkBasisReading = {
   /**
    * What else qualifies the basis, one phrase each: `no local main`, and in a
    * Wiki repository `code identity unverifiable (shallow)` or `code identity
-   * not recorded` (ADR-0059:27).
+   * not recorded`.
    */
   facts: string[];
   /**
    * The one configuration error of a clone that is not the code repository
-   * this wiki records (`code.root`, ADR-0059:27), naming `CODEWIKI_TARGET`;
+   * this wiki records (`code.root`), naming `CODEWIKI_TARGET`;
    * null otherwise. A surface prints it in place of the basis label: every
    * figure counted here is about another repository's trunk.
    */
@@ -310,8 +310,8 @@ function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): Fr
  * The Tracking-ref comparison in words. Deliberately not "N commits behind":
  * that phrase is on Lag's _Avoid_ list, and here it would also read as a claim
  * about the wiki rather than about which code this clone measured. The fetch
- * time is part of the sentence, not decoration: CodeWiki never fetches
- * (ADR-0040), so a "matches" is only as recent as the clone's last `git
+ * time is part of the sentence, not decoration: CodeWiki never fetches,
+ * so a "matches" is only as recent as the clone's last `git
  * fetch`, and saying how long ago that was is what stops a month-old match
  * from reading as current. `now` is the moment the comparison was read.
  */

@@ -21,7 +21,7 @@ describe("CrossLink", () => {
   });
 
   it("resolves through the reader, id and title both", () => {
-    // Id-first with a title fallback is ADR-0013's rule, and it lives in the
+    // Id-first with a title fallback is the CrossLink rule, and it lives in the
     // reader because that is what holds the page list. This only checks that both
     // halves of the authored tag get there.
     const seen: { id?: string; page: string }[] = [];

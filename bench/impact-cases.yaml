@@ -122,7 +122,7 @@ cases:
     before: "15c3936"
     after: "2198516"
     covers: [config-only, tests-only, comment-only, unsupported-language, uncited]
-    note: "The change narrows the repository's root .gitignore from `/.codewiki/.*` to `.cache/`, `.locks/` and `**/*.tmp`. It also updates the matching README and ADR-0023 prose, adds a test that pins the rule, and edits one test comment."
+    note: "The change narrows the repository's root .gitignore from `/.codewiki/.*` to `.cache/`, `.locks/` and `**/*.tmp`. It also updates the matching README and design-note prose, adds a test that pins the rule, and edits one test comment."
     gold:
       affected: []
       unaffected: []

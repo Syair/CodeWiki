@@ -79,9 +79,9 @@ function cell(text: string): string {
 
 /**
  * The PR description for one refresh run. Attribution lives here and in the
- * commit's trailers, never in frontmatter (ADR-0060), so it names the Agent,
+ * commit's trailers, never in frontmatter, so it names the Agent,
  * the Run anchor and every Page's outcome, including those the run left
- * alone. Attempt records join it with ADR-0063's unattended sweeps (P13).
+ * alone. Attempt records join it with the unattended sweeps (P13).
  */
 export function renderPrBody(report: SweepReport): string {
   const { basis, summary, selection, run, impact } = report;
@@ -153,7 +153,7 @@ export function renderPrBody(report: SweepReport): string {
   }
   if (notRun.length > 0) lines.push("### Not refreshed", "", ...notRun, "");
 
-  // The review list exists only in this record (ADR-0068), and on the PR path
+  // The review list exists only in this record, and on the PR path
   // the record is a file no one opens, so the body is where a person meets it.
   if (impact) {
     const short = (sha: string) => sha.slice(0, LABEL_SHA_LENGTH);

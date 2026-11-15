@@ -460,7 +460,7 @@ describe("createDeepSeekAgent", () => {
     });
   });
 
-  it("an injected toolset replaces the repository tools wholesale (ADR-0052)", async () => {
+  it("an injected toolset replaces the repository tools wholesale", async () => {
     const bodies: Record<string, unknown>[] = [];
     let round = 0;
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {

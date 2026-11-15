@@ -47,8 +47,6 @@ references:
     symbol: langForPath
     body_hash: dd7c09ad004e619c
     signature_hash: d34733ade9371c35
-  - kind: file
-    path: docs/adr/0016-knowledge-graph-view-is-page-centric.md
 capabilities:
   - path: src/lib/wiki/code-graph/intent-markers.ts
     symbol: scanIntentMarkers
@@ -89,7 +87,7 @@ The intent-marker scanner (`src/lib/wiki/code-graph/intent-markers.ts`) pulls `N
 Structural extraction — the import graph, symbol tables, tree-sitter walks the rest of <CrossLink id="01KXHNWGXC28JVG9X3Y6BKB3ZC" page="Code graph analysis" /> is built on — can tell you *what* calls *what*. It cannot tell you why a maintainer left a workaround in place, or what a `HACK` is compensating for. That intent almost always lives in a comment right above the code, in a handful of conventional prefixes. This module exists to harvest exactly those prefixes so the page-authoring step can quote documented rationale instead of guessing at it.
 
 <Note type="info" title="Borrowed idea, different destination">
-The scanner's approach — recognising conventional comment prefixes — is borrowed from the open-source **graphify** project. Graphify treats each marker as a first-class node in its code graph. CodeWiki does not: <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> documents ADR-0016's decision to keep the Page graph **page-centric**, with code (and by extension comments) appearing only as reference targets, never as graph nodes. Here, an `IntentMarker` is a plain data record consumed as *prompt context* for the authoring agent — it never becomes a node, an edge, or anything the graph view renders.
+The scanner's approach — recognising conventional comment prefixes — is borrowed from the open-source **graphify** project. Graphify treats each marker as a first-class node in its code graph. CodeWiki does not: <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> documents the decision to keep the Page graph **page-centric**, with code (and by extension comments) appearing only as reference targets, never as graph nodes. Here, an `IntentMarker` is a plain data record consumed as *prompt context* for the authoring agent — it never becomes a node, an edge, or anything the graph view renders.
 </Note>
 
 ## Non-goals

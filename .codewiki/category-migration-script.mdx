@@ -89,7 +89,7 @@ parent: 01KYYE93TFRK779Z21AE6E1PJV
 
 <Citation path="scripts/categorize-wiki.ts" />
 
-`scripts/categorize-wiki.ts` is the one-shot migration and maintenance script for the Category tier. Its usage comment documents `pnpm categorize [wikiDir]` (defaulting to `.codewiki`); the package.json line cited here — <Citation path="package.json" lines={[48, 48]} /> — currently shows the neighboring `build:mcp` entry rather than this command. It exists for a specific gap: a wiki that was generated **before** the Category tier (ADR-0032) existed has no `role` field and no Category pages at all, and nothing walks in later to add them on its own. Running the script brings that wiki up to date in one pass — and the same call also serves as a manual maintenance hatch for an already-categorized wiki.
+`scripts/categorize-wiki.ts` is the one-shot migration and maintenance script for the Category tier. Its usage comment documents `pnpm categorize [wikiDir]` (defaulting to `.codewiki`); the package.json line cited here — <Citation path="package.json" lines={[48, 48]} /> — currently shows the neighboring `build:mcp` entry rather than this command. It exists for a specific gap: a wiki that was generated **before** the Category tier existed has no `role` field and no Category pages at all, and nothing walks in later to add them on its own. Running the script brings that wiki up to date in one pass — and the same call also serves as a manual maintenance hatch for an already-categorized wiki.
 
 <AtAGlance
   purpose="Migrate a pre-Category-tier wiki into having Categories, or manually rebalance an existing Category tier."
@@ -129,9 +129,9 @@ This changes parenting and mints/dissolves whole pages. The script prints a summ
 That reconciliation is exactly what makes `rebalanceCategories` the right primitive for both jobs the script does:
 
 - **On a wiki with no Categories yet**, `matchCategories` has nothing to match against, so every proposed grouping is new — the rebalance *reduces to* the create-only seed pass over the current root set. That's what makes it the correct migration call.
-- **On an already-categorized wiki**, it's the same maintenance operation Consolidation is designed to run whenever the Area set changes — ADR-0032 calls this "rebalance on Refresh Areas." The script gives a maintainer manual access to that same code path.
+- **On an already-categorized wiki**, it's the same maintenance operation Consolidation is designed to run whenever the Area set changes — the design calls this "rebalance on Refresh Areas." The script gives a maintainer manual access to that same code path.
 
-<WorkedExample title="Migrating a 25-Area pre-ADR-0032 wiki" takeaway="A migration run is a rebalance with nothing to match against — every grouping comes out new.">
+<WorkedExample title="Migrating a 25-Area pre-Category wiki" takeaway="A migration run is a rebalance with nothing to match against — every grouping comes out new.">
 **First run.** The wiki has 25 pages of `type: overview`, no `role` field, no Categories.
 
 1. `ensureRoles` stamps `role: area` on all 25.
@@ -163,7 +163,7 @@ Only one trigger currently runs this machinery on its own: after a Round-1 Area-
 />
 
 <Note type="info" title="The designed maintenance trigger isn't wired yet">
-ADR-0032 designs `rebalanceCategories` as a path <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> re-runs whenever <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> changes the Area set — "rebalance on Refresh Areas." As of this codebase, `runBatch` is the live bootstrap/root-producing caller, while this script is the manual migration/maintenance hatch; a dedicated Refresh-Areas/Consolidation call site is still not wired. Use `pnpm categorize` when you need to run the full pass outside a batch.
+The Category tier designs `rebalanceCategories` as a path <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> re-runs whenever <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> changes the Area set — "rebalance on Refresh Areas." As of this codebase, `runBatch` is the live bootstrap/root-producing caller, while this script is the manual migration/maintenance hatch; a dedicated Refresh-Areas/Consolidation call site is still not wired. Use `pnpm categorize` when you need to run the full pass outside a batch.
 </Note>
 
 So run it manually when:
@@ -172,6 +172,6 @@ So run it manually when:
 - **Rebalancing after a significant Area-set change** — merges, splits, or a burst of new Areas from <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> — since the live automatic hook is limited to bootstrap and other batches that can introduce root Pages.
 - **Recovering a dissolved or misfiled Category tier**, since the id-preserving match makes a re-run safe to retry without breaking existing links.
 
-You don't need it for an ordinary bootstrap or a batch that creates new roots — `runBatch` already invokes `rebalanceCategories` for that case as part of the Round-1 batch. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> for what `role: area` / `role: category` mean on disk, and <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> for what `writeRoutingMap` regenerates.
+You don't need it for an ordinary bootstrap or a batch that creates new roots — `runBatch` already invokes `rebalanceCategories` for that case as part of the Round-1 batch. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the Category-tier split" /> for what `role: area` / `role: category` mean on disk, and <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> for what `writeRoutingMap` regenerates.
 
 CODEWIKI_PAGE_COMPLETE

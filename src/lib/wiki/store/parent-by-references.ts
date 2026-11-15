@@ -1,6 +1,6 @@
 /**
  * Where a Page belongs in the navigation forest by its References alone: the
- * subset signal (ADR-0015) that ranks one Page as a parent for another. Both
+ * subset signal that ranks one Page as a parent for another. Both
  * the Consolidation re-parent scan and the auto-filing of a freshly generated
  * ad-hoc Page rank candidates here, so the two can never disagree about which
  * parent wins a tie.
@@ -69,7 +69,7 @@ type ParentSuggestion = { parent: string; score: number };
 
 /**
  * Pick the best forest parent for a page whose cited code files are `refs`,
- * using the same subset signal the consolidation re-parent uses (ADR-0015):
+ * using the same subset signal the consolidation re-parent uses:
  * the existing page whose references most contain this page's. Used to auto-
  * file a freshly generated ad-hoc page instead of dropping it at the root.
  *

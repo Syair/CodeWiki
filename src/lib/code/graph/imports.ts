@@ -1,5 +1,5 @@
 /**
- * Import extraction for the bootstrap code-graph (ADR-0022, COD-34).
+ * Import extraction for the bootstrap code-graph (COD-34).
  *
  * Turns a set of source files into the *edges* of a file/import graph: an edge
  * `A → B` (weighted by import count) whenever file A imports file B, where B is
@@ -51,9 +51,9 @@ const SUPPORTED: ReadonlySet<LangId> = new Set(Object.keys(IMPORT_KIND) as LangI
 export const IMPORT_GRAPH_LANGS: ReadonlySet<LangId> = SUPPORTED;
 
 /**
- * Paths excluded from the graph entirely (ADR-0022: "the exclude set is
- * load-bearing"). An authoritative partition over test/config/generated/vendored
- * nodes yields polluted Areas, so these never become nodes *or* edge endpoints.
+ * Paths excluded from the graph entirely (the exclude set is load-bearing). An
+ * authoritative partition over test/config/generated/vendored nodes yields
+ * polluted Areas, so these never become nodes *or* edge endpoints.
  *
  * This is **fixed module policy**, not a caller-tunable option — deliberately
  * unlike `alias`, which varies per repo (path-alias conventions differ). The
@@ -116,7 +116,7 @@ export function isGraphNodePath(path: string): boolean {
  * **and stamped into every persisted extraction memo entry**. File lists and
  * blob shas cannot see a policy change — editing `DEFAULT_EXCLUDE`, the
  * supported-language set, the alias default, or extraction semantics changes
- * the graph for identical bytes (ADR-0022: the exclude set is load-bearing) —
+ * the graph for identical bytes (the exclude set is load-bearing) —
  * so bump this literal whenever that policy moves. The key-level fold alone
  * would not be enough: a stale artifact's memo is deliberately fed into
  * rebuilds when the key mismatches (that is the per-file fast path), so

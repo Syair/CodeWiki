@@ -3,7 +3,7 @@ import { contentHash } from "./hash";
 
 /**
  * A capture-time hash and a check-time hash must agree whenever only line
- * endings or trailing whitespace differ (ADR-0002), and disagree for any
+ * endings or trailing whitespace differ, and disagree for any
  * change a reader would call a code change.
  */
 describe("contentHash", () => {

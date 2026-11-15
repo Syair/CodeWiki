@@ -46,7 +46,7 @@ type Props = {
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
   onStartOver?: () => Promise<void>;
-  /** Re-run a Category pass that failed after the Pages landed (ADR-0032). */
+  /** Re-run a Category pass that failed after the Pages landed. */
   onRetryCategorize?: () => Promise<void>;
 };
 
@@ -264,9 +264,9 @@ export function BatchProgressView({
 }
 
 /**
- * The Pages landed; their shelving didn't (ADR-0032).
+ * The Pages landed; their shelving didn't.
  *
- * This is a *warning*, not a failure: ADR-0032 settles that an unfiled Page
+ * This is a *warning*, not a failure: an unfiled Page
  * "sits at root until the next pass files it — never a broken state, just an
  * un-shelved one". The pass is the last Agent call a bootstrap run makes and so
  * the one most exposed to a provider that has gone busy, which is exactly why it

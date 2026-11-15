@@ -8,7 +8,7 @@ import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM, TREE_SITTER_WASM_GLOBS } from "
 /**
  * The tree-sitter grammar WASM binaries are read with `fs` at runtime, so
  * Next's file tracing cannot discover them; `outputFileTracingIncludes` forces
- * them into the standalone output (ADR-0002/0008). A missing route there is a
+ * them into the standalone output. A missing route there is a
  * silent failure — the route only breaks once someone runs the published CLI
  * and asks it to resolve a symbol. So re-derive the set of route entry points
  * that reach src/lib/code/treesitter.ts by walking imports, and assert the
@@ -72,7 +72,7 @@ function resolveSpecifier(specifier: string, fromFile: string): string | null {
 
 /**
  * Shortest known import chain from `file` to treesitter.ts, or null. Cycles are
- * common in this graph (ADR barrels), so results are only memoised once the
+ * common in this graph (barrel modules), so results are only memoised once the
  * walk that produced them is no longer inside one.
  */
 const chainCache = new Map<string, string[] | null>();

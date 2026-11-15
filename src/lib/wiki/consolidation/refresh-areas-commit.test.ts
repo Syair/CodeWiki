@@ -29,7 +29,7 @@ vi.mock("@/lib/wiki/coverage/coverage", async (importOriginal) => ({
 const { commitAreaRefresh } = await import("./refresh-areas-apply");
 const { previewAreaRefresh } = await import("./refresh-areas-service");
 
-/** An anchor on origin/main (ADR-0059, I2), whose work tree is the test's cwd. */
+/** An anchor on origin/main (I2), whose work tree is the test's cwd. */
 let git: GitPort;
 
 let cwd: string;

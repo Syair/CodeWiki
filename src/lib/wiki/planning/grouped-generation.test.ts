@@ -161,7 +161,7 @@ BETA-INSTRUCTION`);
 });
 
 describe("generatePageGroup", () => {
-  it("gives a busy provider one more attempt with the same prompt (ADR-0007)", async () => {
+  it("gives a busy provider one more attempt with the same prompt", async () => {
     const cwd = await scratchDir("grouped-generation");
     const wikiDir = join(cwd, ".codewiki");
     await mkdir(wikiDir, { recursive: true });

@@ -84,7 +84,7 @@ capabilities:
 id: 01KXMX7E24D5ZV4NWAYBZPF12S
 provenance: outline
 parent: 01KVVYB5YCRAYNZ3NWGD795F5R
-purpose: "Citation and CrossLink are the two inline chips that make generated MDX pages navigable: a Citation points at code ({path, symbol?, lines?}) and a CrossLink points at another wiki page (id-first per ADR-0013, so links survive retitling). Both use the same inversion-of-control de…"
+purpose: "Citation and CrossLink are the two inline chips that make generated MDX pages navigable: a Citation points at code ({path, symbol?, lines?}) and a CrossLink points at another wiki page (id-first, so links survive retitling). Both use the same inversion-of-control de…"
 ---
 
 **Citation** and **CrossLink** are the two context-wired link chips of the MDX vocabulary — the inline elements that make a generated page navigable. A <Citation path="src/components/mdx/Citation.tsx" symbol="Citation" /> points *out* of the wiki at code; a <Citation path="src/components/mdx/CrossLink.tsx" symbol="CrossLink" /> points *sideways* at another wiki page. The components use inversion of control through providers, but their injected contracts differ: Citation receives an `onOpen` callback and remains a button without it, while CrossLink receives a `resolveHref` function and renders a link only when that resolver returns a URL. That provider contract is the seam between the fixed component vocabulary and every host shell.
@@ -105,12 +105,12 @@ The chip renders a file icon and the **filename**, then — when `symbol` is set
 
 ## CrossLink — the page chip
 
-A cross-link is authored against a page *title* but may also carry a bound page *id*. Its target shape is <Citation path="src/components/mdx/CrossLink.tsx" symbol="CrossLinkTarget" />, and the source states the rationale directly: "the bound target id (ADR-0013) when the link has been bound, and the visible title. Navigation resolves id-first so a link survives its target being retitled on regen."
+A cross-link is authored against a page *title* but may also carry a bound page *id*. Its target shape is <Citation path="src/components/mdx/CrossLink.tsx" symbol="CrossLinkTarget" />, and the source states the rationale directly: "the bound target id when the link has been bound, and the visible title. Navigation resolves id-first so a link survives its target being retitled on regen."
 
 <DataShape name="CrossLinkTarget" description="What a cross-link chip navigates to. The id is invisible transport; the page title is the visible label.">
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
-| id | string (optional) | Bound target page id (ADR-0013), resolved first when present | 01KX7P7BH0MM7NP7BXM9SYFNJA |
+| id | string (optional) | Bound target page id, resolved first when present | 01KX7P7BH0MM7NP7BXM9SYFNJA |
 | page | string | Visible page title; render label and resolution fallback | Source window primitive |
 </DataShape>
 
@@ -129,10 +129,10 @@ Without a provider, Citation remains a button with no `onClick`, while CrossLink
 The one interactive host today is <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />, which nests both providers around the rendered page body:
 
 - **`CitationProvider`** gets `onOpen: setOpenCitation` — clicking a citation stores the `CitationRef` in state, which mounts the citation modal over the current source. What that modal shows is owned by <CrossLink id="01KX7P7BH0MM7NP7BXM9SYFNJA" page="Source window primitive" />; the drift banner reuses the same handler to open flagged references, per <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
-- **`CrossLinkProvider`** gets `resolveHref` bound to an id-first lookup (<Citation path="src/components/wiki/reader-shell.tsx" lines={[77, 82]} />): resolve `id` against the page list first, fall back to title, and return the target's URL. It returns `null` for an unresolvable target or a link back to the current page, so CrossLink can render text instead of a dead link — the same ADR-0013 rule the chip's contract promises.
+- **`CrossLinkProvider`** gets `resolveHref` bound to an id-first lookup (<Citation path="src/components/wiki/reader-shell.tsx" lines={[77, 82]} />): resolve `id` against the page list first, fall back to title, and return the target's URL. It returns `null` for an unresolvable target or a link back to the current page, so CrossLink can render text instead of a dead link — the same id-first rule the chip's contract promises.
 
 The reader shell itself — its drift banner, table of contents, and modals — belongs to <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />.
 
 ## Exports and the locked vocabulary
 
-Both files re-export through `src/components/mdx/index.ts`, the barrel that defines the locked component vocabulary (ADR-0004) and the <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> map handed to the MDX renderer. Crucially, the barrel exports the **contracts alongside the components**: `Citation` ships with `CitationRef` and `CitationProvider`; `CrossLink` ships with `CrossLinkProvider`. A host shell gets the component and provider contract from one import surface — Citation's host callback receives a `CitationRef`, while CrossLink's resolver receives a target and returns a URL. The full vocabulary these chips belong to is catalogued in <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.
+Both files re-export through `src/components/mdx/index.ts`, the barrel that defines the locked component vocabulary and the <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> map handed to the MDX renderer. Crucially, the barrel exports the **contracts alongside the components**: `Citation` ships with `CitationRef` and `CitationProvider`; `CrossLink` ships with `CrossLinkProvider`. A host shell gets the component and provider contract from one import surface — Citation's host callback receives a `CitationRef`, while CrossLink's resolver receives a target and returns a URL. The full vocabulary these chips belong to is catalogued in <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.

@@ -3,7 +3,7 @@
  * agent's stdout. Mirrors the per-page Generate frontmatter shape so the
  * `topic` and `candidate_references` fields flow cleanly into per-page runs.
  *
- * See ADR-0011 for the design — `candidate_references` is advisory only; the
+ * `candidate_references` is advisory only; the
  * authoritative `references:` list is what the per-page Generate writes into
  * the page frontmatter when each page is actually generated.
  */

@@ -1,5 +1,5 @@
 /**
- * The **deployment shape** of a WikiTarget (ADR-0059), derived from git in
+ * The **deployment shape** of a WikiTarget, derived from git in
  * each operation and never declared: whether the wiki dir belongs to the code
  * repository C's own history (the **In-repo shape**) or lives anywhere else (a
  * **Wiki repository**).
@@ -43,7 +43,7 @@ export type DeploymentShape =
   /**
    * The shape could not be decided. Read as a wiki repository, which proves
    * nothing about an absent value. `cause` says whether retrying can help,
-   * because a stamping write refuses the two differently (ADR-0059, I2):
+   * because a stamping write refuses the two differently (I2):
    *
    * - `git`: a `showToplevel`, `gitlinksAmong` or `isIgnored` call failed or
    *   timed out. The layout may be fine, so the write is refused as retryable.
@@ -87,7 +87,7 @@ function causeOf(answer: Extract<GitAnswer<unknown>, { ok: false }>): string {
  * a submodule: its top level relative to C's, if C's index holds that path as
  * a gitlink. An initialized submodule is shape (c), never (d), so without this
  * the path C's diff lists for it (a moved or dirty checkout) would read as
- * source (ADR-0059:149). The shape is decided before it is asked, so a git
+ * source. The shape is decided before it is asked, so a git
  * failure leaves it out rather than undeciding the shape, and its reader then
  * counts the gitlink, the conservative side.
  */
@@ -103,7 +103,7 @@ async function submoduleAt(
 }
 
 /**
- * Derive the shape of `target`, in ADR-0059's order:
+ * Derive the shape of `target`, in this order:
  *
  *   (a) C's top level, `Ctop`, from `rev-parse --show-toplevel` in the source root;
  *   (b) the wiki dir's nearest existing ancestor `E`, compared with `Ctop`
@@ -196,7 +196,7 @@ export async function deriveDeploymentShape(
 
 /**
  * Does an evidence value missing from this clone prove it never reached the
- * trunk? Only in the in-repo shape (ADR-0059, "Evidence placement"): an
+ * trunk? Only in the in-repo shape ("Evidence placement"): an
  * unknown shape proves nothing, like a wiki repository.
  */
 export function absenceProvesOffTrunk(shape: DeploymentShape): boolean {

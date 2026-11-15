@@ -153,7 +153,7 @@ The `/wiki/[slug]` Server Component (<Citation path="src/app/(app)/wiki/[slug]/p
 
 A segment reaching this function is one of two shapes, and `resolvePageRequest` branches on `parseCanonicalPageSegment` (<Citation path="src/lib/wiki/page/page-url.ts" symbol="parseCanonicalPageSegment" />) to tell them apart:
 
-- **Canonical**: `<title-slug>--<id>`, e.g. `current-page-title--01KVX7VWB4F86C0BWZD2EKVRKK`. The id is authoritative; the title-slug is decorative and never trusted for lookup (per ADR-0013's immutable page id — see <CrossLink id="01KX7S58SQ44W5XRXE3C3CPYDS" page="The immutable page id" />).
+- **Canonical**: `<title-slug>--<id>`, e.g. `current-page-title--01KVX7VWB4F86C0BWZD2EKVRKK`. The id is authoritative; the title-slug is decorative and never trusted for lookup (per the immutable page id — see <CrossLink id="01KX7S58SQ44W5XRXE3C3CPYDS" page="The immutable page id" />).
 - **Legacy**: a bare storage slug with no `--<id>` suffix, left over from pages migrated before ids existed.
 
 <Mermaid

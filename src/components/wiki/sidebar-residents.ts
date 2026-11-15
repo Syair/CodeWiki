@@ -25,7 +25,7 @@ import {
  */
 
 /**
- * One rollup read paints every page's freshness dot ("Check all", ADR-0002).
+ * One rollup read paints every page's freshness dot ("Check all").
  * It is the shared `readDriftRollup`, so the Graph's drift rings, mounted on
  * the same route, ride the same request.
  *
@@ -58,7 +58,7 @@ export function useResidentDriftSummary(
 }
 
 /**
- * Whether Consolidation is due — ADR-0015's "surfaced on open".
+ * Whether Consolidation is due — it is "surfaced on open".
  *
  * `GET /api/consolidate` answers `status.due`, but it computes the whole
  * enriched proposal to do it (reference-overlap detection across every Page,

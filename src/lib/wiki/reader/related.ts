@@ -1,5 +1,5 @@
 /**
- * Reader-facing related-pages rail (ADR-0018, COD-18).
+ * Reader-facing related-pages rail (COD-18).
  *
  * Wires the pure `relatedPages` scorer (`relevance.ts`) to the pages on disk:
  * loads the routing map, derives the cross-link `linkedPairs` the same way the
@@ -10,7 +10,7 @@
  * (it ranks top via the link bonus).
  *
  * Computed at view time, like the graph data layer — no schema change, no
- * generation (ADR-0018).
+ * generation.
  */
 
 import type { PageType } from "@/lib/wiki/page/schema";

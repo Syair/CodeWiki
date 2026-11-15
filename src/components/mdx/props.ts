@@ -14,7 +14,7 @@ type Children<C> = C extends "required"
 /**
  * A vocabulary component's React props, derived from its one contract in
  * `component-vocabulary.ts`, so the renderer cannot accept a prop shape the
- * validation gate does not (ADR-0004).
+ * validation gate does not.
  */
 export type MdxProps<N extends VocabularyComponentName> = AuthoredProps<N> &
   Children<ChildrenOf<N>>;

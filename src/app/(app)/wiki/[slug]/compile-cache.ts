@@ -10,7 +10,7 @@ import { compilePage } from "./render";
  * The MDX compile (`compileMDX`, `compile-core.tsx`) is the dominant per-request
  * cost of the reader route and is a pure function of the page *source*. Keying
  * the cache by a hash of the source — never by time — keeps the freshness
- * contract ADR-0013/0019 warn about: an edited body hashes to a new key and
+ * guarantee: an edited body hashes to a new key and
  * recompiles, so a stale body can never be served. This is why the corpus
  * loaders stay request-scoped (`wiki-index.ts`) while this one can safely
  * outlive the request.

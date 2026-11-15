@@ -77,7 +77,7 @@ describe("buildJudgePrompt (the meaning-only firewall)", () => {
 
   it("never carries reference paths", () => {
     // sharedRefs exist on the proposal; the prompt must not leak them — the
-    // judge reads meaning, not source (the ADR-0032 firewall).
+    // judge reads meaning, not source (the meaning/source firewall).
     expect(prompt).not.toContain("src/");
     expect(prompt).not.toContain(".tsx");
   });

@@ -1,5 +1,5 @@
 /**
- * The refresh Agent's response contract (ADR-0039): what a proposal may say, and
+ * The refresh Agent's response contract: what a proposal may say, and
  * what applying it to a Page body is allowed to do.
  *
  * This is the adversarial half of refresh — everything here validates text

@@ -24,7 +24,7 @@ const execFile = promisify(execFileCb);
 export const PR_USAGE = `Usage: codewiki pr [--from <sweep.json>] [--topic <name>] [--message <title>]
                    [--remote <name>] [--no-push] [--dry-run] [--source <dir>] [--wiki <dir>]
 
-Commit the wiki dir's changes for review (ADR-0059): stage only the files
+Commit the wiki dir's changes for review: stage only the files
 CodeWiki owns there (Pages, index.json, policy.json, the hygiene files and the
 committed audit trails), commit them on a new branch codewiki/<topic>-<sha12>
 with a CodeWiki-Anchor trailer, push it, and open a pull request with gh (or
@@ -211,8 +211,8 @@ export async function prCommand(
     );
   }
 
-  // The hygiene files and a current Routing map belong in every wiki commit
-  // (ADR-0013, ADR-0023 amendment); both writes are idempotent.
+  // The hygiene files and a current Routing map belong in every wiki commit;
+  // both writes are idempotent.
   const routing = await checkRoutingMap(target.wikiDir);
   let rebuiltIndex = false;
   if (!dryRun) {

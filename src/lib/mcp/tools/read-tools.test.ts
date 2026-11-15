@@ -33,7 +33,7 @@ describe("capabilitySummary", () => {
     ]);
     // The source here is older than the Page, so it cannot verify the hit.
     expect(summary.split("\n")[0]).not.toContain("get_source");
-    // The remedy is the verdict's to word, once (ADR-0059).
+    // The remedy is the verdict's to word, once.
     expect(summary).not.toMatch(/\b(pull|fetch)\b/i);
   });
 

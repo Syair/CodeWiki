@@ -2,8 +2,8 @@ import { PAGE_FILE_EXTENSION, wikiArtifactOf } from "./layout";
 import { isValidSlug } from "./read";
 
 /**
- * Is `rel`, a wiki-dir-relative posix path, one `codewiki pr` stages
- * (ADR-0059:102)? Exactly the committed artifacts of the wiki-dir manifest
+ * Is `rel`, a wiki-dir-relative posix path, one `codewiki pr` stages?
+ * Exactly the committed artifacts of the wiki-dir manifest
  * (layout.ts): the Pages, the Routing map, `policy.json`, the hygiene files
  * and the committed audit trails. Everything else in the wiki dir (the
  * ignored `.cache/` and `.locks/`, a stray draft, a file another tool left) is

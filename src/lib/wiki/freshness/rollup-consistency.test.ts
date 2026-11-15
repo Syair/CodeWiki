@@ -141,7 +141,7 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
   });
 
   it("agrees on a legacy overview Page with no stamped role", async () => {
-    // ADR-0032's migration window: `roleOf` infers `area`, so an unstamped
+    // The Role migration window: `roleOf` infers `area`, so an unstamped
     // page must behave exactly as it did when `type === "overview"` was the
     // test — and must do so on every surface, which it previously did not.
     await writePage("legacy-overview", { type: "overview" });
@@ -155,7 +155,7 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
   });
 
   it("carries the Role the roll-up resolved on each sweep row, inferred or stamped", async () => {
-    // The summary sets Area Pages apart by this Role (ADR-0041/0048). A sweep
+    // The summary sets Area Pages apart by this Role. A sweep
     // that echoed the stamped `role` instead would leave a legacy overview's
     // null, and its coarse, loosely-cited Lag would land in the content
     // Pages' headline figures while its state still read as an Area's.

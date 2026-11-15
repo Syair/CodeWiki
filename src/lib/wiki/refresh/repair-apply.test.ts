@@ -1,9 +1,9 @@
 /**
- * Applying an accepted repair (ADR-0028/0047): the anchor is re-pointed under
+ * Applying an accepted repair: the anchor is re-pointed under
  * the strict wiki lock, attested evidence rides along untouched, and a stale
  * proposal is refused rather than clobbering a Page that moved on. In a wiki
  * repository the repaired Reference is also stamped with a Location commit,
- * after the trunk checks an anchor gets (ADR-0059:94); the last describe runs
+ * after the trunk checks an anchor gets; the last describe runs
  * those against real clones.
  */
 
@@ -42,7 +42,7 @@ import { applyRepair, type ApplyRepairOptions } from "./repair-apply";
 import { scratchDir } from "@/test/scratch-dir";
 
 // Called through. The prior a repair hands Publication shows that it names
-// the Page it read under its lock (ADR-0059); a publish can be made to race an
+// the Page it read under its lock; a publish can be made to race an
 // outside edit.
 vi.mock("@/lib/wiki/publication/publication", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wiki/publication/publication")>();
@@ -287,7 +287,7 @@ describe("applyRepair", GIT_REPO, () => {
     });
   });
 
-  it("hands Publication the bytes it read under its lock as the prior (ADR-0059)", async () => {
+  it("hands Publication the bytes it read under its lock as the prior", async () => {
     const original: Reference = { kind: "symbol", path: "login.ts", symbol: "login" };
     await writeWikiPage(dir, sha, [original]);
     const path = join(dir, ".codewiki", "testpage.mdx");
@@ -454,7 +454,7 @@ describe("applyRepair", GIT_REPO, () => {
     expect(result.kind).toBe("mismatch");
   });
 
-  it("refuses an Unattended repair, writing nothing (ADR-0059)", async () => {
+  it("refuses an Unattended repair, writing nothing", async () => {
     const original: Reference = { kind: "file", path: "login.ts" };
     await writeWikiPage(dir, sha, [original]);
     const path = join(dir, WIKI_DIR, "testpage.mdx");
@@ -508,7 +508,7 @@ describe("applyRepair", GIT_REPO, () => {
 });
 
 /**
- * A wiki repository W beside a code clone C (ADR-0059:94), on real git: the
+ * A wiki repository W beside a code clone C, on real git: the
  * repair stamps the Reference it re-points with HEAD's Location commit, after
  * I2 and I6. The in-repo shape stamps nothing, on any branch.
  *
@@ -516,7 +516,7 @@ describe("applyRepair", GIT_REPO, () => {
  *                              c2: src/session.ts renamed to src/tokens.ts
  *   server only:  c2 ─ pr      (refs/pull/1/head: no clone fetches it)
  */
-describe("a repair's Location commit, on real clones (ADR-0059:94)", { timeout: 60_000 }, () => {
+describe("a repair's Location commit, on real clones", { timeout: 60_000 }, () => {
   const T = 1_700_000_000;
   /** The refused read's time: a whole hour, so already on the 2 s boundary. */
   const READ_AT = Date.UTC(2026, 8, 25, 12, 0, 0);
@@ -709,7 +709,7 @@ describe("a repair's Location commit, on real clones (ADR-0059:94)", { timeout: 
     const { page } = await onDisk(wikiDir);
     expect(page.frontmatter.references[0]).toMatchObject(replacement);
     expect(page.frontmatter.references[0]).not.toHaveProperty("located_at");
-    // An in-repo wiki never records code.root (ADR-0059:27).
+    // An in-repo wiki never records code.root.
     expect(await policyOf(wikiDir)).toBe(policy);
   });
 });

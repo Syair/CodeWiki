@@ -1,5 +1,5 @@
 /**
- * Direct authoring (ADR-0027): the Live endpoint's write operation.
+ * Direct authoring: the Live endpoint's write operation.
  *
  * The calling agent authors the page content itself — `{title, type,
  * parentId?, body}` — and this module validates, stamps, and integrates it.
@@ -14,8 +14,8 @@
  * direct-authored page is **born Fresh by construction**: every derived
  * symbol must resolve via tree-sitter, every line range must be in-bounds,
  * every cited file must exist — else the save is rejected with per-reference
- * errors as a branchable `status: "invalid"` (the caller fixes and resubmits;
- * ADR-0020 result convention).
+ * errors as a branchable `status: "invalid"` (the caller fixes and resubmits,
+ * per the Live endpoint's result convention).
  *
  * The write runs under the wiki write lock (one writer per `.codewiki/`),
  * but the generation *budget* does not apply — nothing is spawned here, and a
@@ -84,17 +84,17 @@ export type SavePageInput = {
    * Present ⇒ update that page in place (full replacement of the content
    * fields); absent ⇒ create. id and slug are immutable, provenance is origin
    * and never restamped, and `parentId` may not differ from the existing
-   * parent — moves belong to Consolidation (ADR-0015/0027).
+   * parent — moves belong to Consolidation.
    */
   id?: string;
   title: string;
   type: PageType;
-  /** Forest parent's page id. Omit for a root. Create-only (ADR-0027). */
+  /** Forest parent's page id. Omit for a root. Create-only. */
   parentId?: string | null;
   /** The MDX body, WITHOUT frontmatter — CodeWiki assembles the file. */
   body: string;
   /**
-   * The page's reuse surface (ADR-0025/0026): intent-prose descriptions of
+   * The page's reuse surface: intent-prose descriptions of
    * reusable functions the page documents. Explicit input — purpose and reuse
    * status can't be derived from the body, unlike references. A content
    * field: on update the submitted list fully replaces the existing one
@@ -119,10 +119,10 @@ export type SavePageOutcome =
   | { status: "duplicate"; page: SavedPageRef; score: number }
   | { status: "invalid"; errors: string[] }
   | { status: "busy" }
-  /** The caller's authority may not take this write (ADR-0059). Nothing was written. */
+  /** The caller's authority may not take this write. Nothing was written. */
   | { status: "forbidden"; message: string }
   /**
-   * Monotone capture (I6, ADR-0059) would not let this update's stamp move the
+   * Monotone capture (I6) would not let this update's stamp move the
    * Page's evidence behind what it already holds: the code repository's
    * checkout has to move first. No content edit clears it, so it is not
    * `invalid`. Nothing was written.
@@ -136,7 +136,7 @@ type SavePageOptions = {
   wikiDir: string;
   /**
    * Who the write acts for. Required, so no entry point can forget it: an
-   * update under `unattended` authority is forbidden (ADR-0059).
+   * update under `unattended` authority is forbidden.
    */
   authority: CallerAuthority;
   /** How long to wait for the write lock before returning `busy`. */
@@ -147,9 +147,9 @@ type SavePageOptions = {
 };
 
 /**
- * Capability anchors are validated exactly as strictly as symbol References
- * (ADR-0027): a Capability is symbol-anchored by construction (ADR-0025), so
- * a non-resolving anchor rejects the save through the same channel.
+ * Capability anchors are validated exactly as strictly as symbol References: a
+ * Capability is symbol-anchored by construction, so a non-resolving anchor
+ * rejects the save through the same channel.
  */
 async function resolveCapabilityAnchors(
   capabilities: SaveCapabilityInput[],
@@ -206,7 +206,7 @@ async function resolveCapabilityAnchors(
 }
 
 /**
- * Strict resolution (ADR-0027): every derived Reference must resolve against
+ * Strict resolution: every derived Reference must resolve against
  * the current source, or the save is rejected. This is what makes a
  * direct-authored page born Fresh — the author is right there and can fix a
  * typo'd symbol instantly, where a page born Broken would banner on first
@@ -278,7 +278,7 @@ function capabilityData(cap: SaveCapabilityInput): Record<string, unknown> {
 /** An existing page's view of one of the new page's citation units. */
 function entryCitesUnit(entry: RoutingMapEntry, ref: Reference): boolean {
   if (ref.kind === "symbol") {
-    // Hierarchical matching (ADR-0019): a whole-file citation subsumes every
+    // Hierarchical matching: a whole-file citation subsumes every
     // symbol unit of that file.
     return (
       entry.symbols.includes(symbolUnit(ref.path, ref.symbol)) ||
@@ -293,7 +293,7 @@ function entryCitesUnit(entry: RoutingMapEntry, ref: Reference): boolean {
 }
 
 /**
- * Source-overlap *warning* (ADR-0027): overlap is never grounds for rejection
+ * Source-overlap *warning*: overlap is never grounds for rejection
  * — a Flow and a Module legitimately cite the same code — but an agent about
  * to duplicate a page's whole citation footprint should hear about it.
  * Heuristic: warn when an existing page already cites at least half of the
@@ -301,7 +301,7 @@ function entryCitesUnit(entry: RoutingMapEntry, ref: Reference): boolean {
  * hub symbol doesn't cry wolf.
  *
  * The advice follows `authority`: only a caller that may update an existing
- * Page is told to (ADR-0059), so an Unattended create is steered at a
+ * Page is told to, so an Unattended create is steered at a
  * cross-link, never at the update its endpoint would refuse.
  */
 function overlapWarnings(
@@ -357,7 +357,7 @@ export async function savePage(
   const { cwd, wikiDir } = opts;
 
   // -- Authority, before anything is read or written ----------------------
-  // ADR-0059: an Unattended run may create Pages but never update one. The
+  // An Unattended run may create Pages but never update one. The
   // refusal comes first, ahead of validation, the write lock and the routing
   // map load (which can itself rebuild index.json), so a refused update
   // persists nothing and no resubmission can be mistaken for a fix.
@@ -365,7 +365,7 @@ export async function savePage(
     return {
       status: "forbidden",
       message:
-        "An Unattended run may create Pages but never update one (ADR-0059); " +
+        "An Unattended run may create Pages but never update one; " +
         `Page "${input.id}" was not changed.`,
     };
   }
@@ -396,7 +396,7 @@ export async function savePage(
   // map under the lock before deduplication and cross-link binding.
   const initialMap: RoutingMap | null = isUpdate ? null : await loadOrBuildRoutingMap(wikiDir);
 
-  // -- The Direct-authoring rows' acceptance (ADR-0047) -------------------
+  // -- The Direct-authoring rows' acceptance -------------------
   // Direct authors are held to the rules spawned Agents are — the shared
   // authoring contract promises one standard, so a wall of text must not be
   // able to enter through the Live endpoint instead — with every failure
@@ -428,7 +428,7 @@ export async function savePage(
     else body = canonicalBody.body;
   }
 
-  // -- Derive references from the body's citations (ADR-0027) ------------
+  // -- Derive references from the body's citations ------------
   const derived = deriveReferences(body);
   errors.push(...derived.errors);
 
@@ -473,7 +473,7 @@ export async function savePage(
 
   /**
    * Publication owns identity, Provenance, the Freshness anchor, drift
-   * evidence, Monotone capture and the acceptance gate (ADR-0047, ADR-0059).
+   * evidence, Monotone capture and the acceptance gate.
    * Its refusals become outcomes the caller branches on: the checkout has to
    * move (`needs-checkout-remedy`), the authority may not write (`forbidden`),
    * or the content or its cited paths must change (`invalid`, naming the
@@ -564,8 +564,7 @@ export async function savePage(
 
         // The prior is the Page read above under this lock, never the
         // candidate: its References were just rebuilt from the body, so any
-        // `located_at` the Page held is gone from it (ADR-0059, Monotone
-        // capture).
+        // `located_at` the Page held is gone from it (Monotone capture).
         const accepted = accept(
           await prepare({
             intent: { kind: "direct-update", id: pageId },
@@ -597,7 +596,7 @@ export async function savePage(
         };
       }
 
-      // Dedup-at-source, authoritative (ADR-0027): re-load the map *under*
+      // Dedup-at-source, authoritative: re-load the map *under*
       // the lock — a racing create may have just landed the same concept —
       // and match on the title, exactly the coverage rule expand used.
       // Source overlap is deliberately not grounds for rejection.

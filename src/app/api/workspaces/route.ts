@@ -1,5 +1,5 @@
 /**
- * `/api/workspaces`: the user's **Workspaces** (ADR-0071), the named groups
+ * `/api/workspaces`: the user's **Workspaces**, the named groups
  * of registered projects kept beside the registry. Members travel as source
  * roots, the registry's own key; the store turns each into the canonical
  * identity it keeps, and refuses one that is not registered.

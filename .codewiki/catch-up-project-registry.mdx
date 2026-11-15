@@ -55,13 +55,13 @@ role: area
 parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 ---
 
-This subsystem answers two questions for a returning reader: *which codebase am I looking at?* and *what changed in it since I last looked?* It pairs a **cross-project registry** — one running CodeWiki process can target many codebases — with the **Monday catch-up engine** (ADR-0012), which computes a git delta from a personal baseline and maps it onto the wiki's pages. The registry is the system's only piece of durable per-user state; the catch-up engine reads that state but stays pure with respect to it.
+This subsystem answers two questions for a returning reader: *which codebase am I looking at?* and *what changed in it since I last looked?* It pairs a **cross-project registry** — one running CodeWiki process can target many codebases — with the **Monday catch-up engine**, which computes a git delta from a personal baseline and maps it onto the wiki's pages. The registry is the system's only piece of durable per-user state; the catch-up engine reads that state but stays pure with respect to it.
 
 ## Project registry
 
 The registry lives at `~/.codewiki/config.json` and is mediated entirely by <Citation path="src/lib/projects/registry.ts" symbol="Project" />.
 
-A `Project` carries its path and name plus the personal, machine-local markers the catch-up surface writes: `lastReviewedSha`, `lastReviewedAt`, and the `reviewedPageIds` dismissal set (ADR-0021). <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> auto-bootstraps the current project on first access, so a fresh `pnpm dev` lands on a working wiki with no setup; writes go through `atomicReplace` under a per-process queue and cross-process lock, so a switch in one tab is visible to the next request from any tab without lost updates.
+A `Project` carries its path and name plus the personal, machine-local markers the catch-up surface writes: `lastReviewedSha`, `lastReviewedAt`, and the `reviewedPageIds` dismissal set. <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> auto-bootstraps the current project on first access, so a fresh `pnpm dev` lands on a working wiki with no setup; writes go through `atomicReplace` under a per-process queue and cross-process lock, so a switch in one tab is visible to the next request from any tab without lost updates.
 
 The three project routes — <Citation path="src/app/api/projects/route.ts" symbol="POST" /> (add/list/remove), <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> (switch) — are thin wrappers over these functions, driven from the header's <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" />. Both the switcher and <Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" /> are mounted by the shared <Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" />.
 
@@ -94,6 +94,6 @@ A baseline is a personal "I last reviewed up to here" marker, so it lives in <co
 ## In this section
 
 - **Monday catch-up flow** — end-to-end walkthrough of <Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" /> → <Citation path="src/lib/catchup/compute.ts" symbol="computeCatchup" />: baseline resolution, the changed-file reverse index, and how affected pages vs. blind spots are derived.
-- **Review queue & autonomous growth** — how `agent-expand`/`selection`/`direct` pages enter the queue (ADR-0021), the accept/discard/merge actions, and the coupling between `markReviewed` and the dismissal set.
+- **Review queue & autonomous growth** — how `agent-expand`/`selection`/`direct` pages enter the queue, the accept/discard/merge actions, and the coupling between `markReviewed` and the dismissal set.
 - **Project registry & switching** — the `~/.codewiki/config.json` shape, atomic writes, first-run bootstrap, and the project/current routes behind the switcher.
 - **App shell: switcher & theme** — the `(app)` layout header, `ProjectSwitcher` navigation behavior, and the no-flash theme toggle.

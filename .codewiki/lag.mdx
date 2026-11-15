@@ -223,7 +223,7 @@ Note the span is 17 days, not the 21 days since the anchor: `bbb2` is irrelevant
 
 There is no anchor at all. The Page was never stamped with one, and the reason reads `"This Page carries no Freshness anchor."`
 
-Or there is an anchor the order cannot place. ADR-0040's trunk-only rule means a Page generated on a feature branch holds no position in this total order — its commit is simply not on the first-parent line — so any number invented for it would be a confident lie.
+Or there is an anchor the order cannot place. The trunk-only anchor rule means a Page generated on a feature branch holds no position in this total order — its commit is simply not on the first-parent line — so any number invented for it would be a confident lie.
 
 That second reason names the trunk, appends `" within the commits read"` when `truncated` is set, and tells the user what to do: revalidate or regenerate on trunk before trusting a Lag number.
 

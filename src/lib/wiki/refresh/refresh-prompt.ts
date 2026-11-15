@@ -1,5 +1,5 @@
 /**
- * What the refresh Agent is asked (ADR-0039): the single-Page prompt, the retry
+ * What the refresh Agent is asked: the single-Page prompt, the retry
  * that follows a rejected proposal, and the grouped prompt that assesses a small
  * batch in one call.
  *

@@ -158,7 +158,7 @@ Every group node also carries `files: string[]` internally (the `InternalNode` t
 - Every other Area (no parent, or a parent that isn't a Category) becomes its own **root Area** node via <Citation path="src/lib/wiki/coverage/coverage-map.ts" symbol="areaNode" />.
 - Any file with `file.area === null` — claimed by no Area at all — is swept into a single **`outside:all`** node titled "Outside Areas".
 
-<Citation path="src/lib/wiki/coverage/coverage-map.ts" symbol="repositoryGroups" /> sorts the result by file count descending, so the biggest regions of the repo lead the view. This is the same Category/Area split <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> documents for navigation — the Coverage Map reuses that structural role rather than inventing its own grouping.
+<Citation path="src/lib/wiki/coverage/coverage-map.ts" symbol="repositoryGroups" /> sorts the result by file count descending, so the biggest regions of the repo lead the view. This is the same Category/Area split <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the Category-tier split" /> documents for navigation — the Coverage Map reuses that structural role rather than inventing its own grouping.
 
 ## Bounding an oversized Area: `communityGroups`
 

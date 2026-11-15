@@ -5,7 +5,7 @@
  * clobbering the wrong entry.
  *
  * In a wiki repository the repair also stamps a Location commit, so it can be
- * refused for the checkout's sake (ADR-0059:94). Those refusals answer 409
+ * refused for the checkout's sake. Those refusals answer 409
  * with the refusal under `refusal` beside `error`, the one message every
  * surface prints, so a client can offer the remedy without parsing words; a forbidden
  * authority answers 403.
@@ -27,7 +27,7 @@ const BodySchema = z.object({
   original: ReferenceSchema,
   replacement: ReferenceSchema,
   /**
-   * A human's Missing-evidence confirmation (ADR-0059), re-sent exactly as an
+   * A human's Missing-evidence confirmation, re-sent exactly as an
    * `evidence-missing` refusal gave its values and `readAt`. Parsed by the
    * shared boundary every confirming route uses.
    */
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
       body.replacement,
       target,
       {
-        // The web app acts for the person using it (ADR-0059): choosing
+        // The web app acts for the person using it: choosing
         // among ranked proposals is theirs, and so is a Missing-evidence
         // confirmation.
         authority: "human",

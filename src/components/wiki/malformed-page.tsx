@@ -18,7 +18,7 @@ import { actionButtonVariants } from "@/components/ui/button";
  * the page's structure with an agent while preserving its content.
  *
  * The broken file still holds evidence values the code clone may lack, so
- * the reformat can be refused for missing evidence (ADR-0059); this view is
+ * the reformat can be refused for missing evidence; this view is
  * the only surface such a Page has, so its confirm step is offered here
  * (`useReformat`).
  */

@@ -1,5 +1,5 @@
 /**
- * Browser transport for repairs at the point of change (ADR-0028): proposing
+ * Browser transport for repairs at the point of change: proposing
  * and accepting a Reference repair (`/api/repair/propose`, `/api/repair/apply`)
  * and re-pointing or removing a dangling CrossLink (`/api/repair/crosslink`).
  */
@@ -25,7 +25,7 @@ export function proposeRepairs(slug: string): Promise<ActionResult<PageRepairs>>
 /**
  * Accept one repair candidate; `confirmation` answers an `evidence-missing`
  * refusal. In a Wiki repository an applied repair names the Location commit
- * it stamped (ADR-0059:94). Anything that wrote nothing is a failure in the
+ * it stamped. Anything that wrote nothing is a failure in the
  * one message the server worded, with a Checkout refusal read off it as
  * `refusal` for the confirm step to re-send.
  */

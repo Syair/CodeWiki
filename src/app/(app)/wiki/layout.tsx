@@ -27,7 +27,7 @@ export default async function WikiLayout({
       <CommandPalette />
       {/* Mounted with the palette so Ask spans every reader route from one
           instance — its transcript is client state that must outlive a
-          navigation (ADR-0052). */}
+          navigation. */}
       <AskOverlay />
     </div>
   );

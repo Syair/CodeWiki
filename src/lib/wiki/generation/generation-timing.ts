@@ -18,10 +18,10 @@ export function timingReportId(): string {
 /**
  * Write one run report to `<dir>/<id>.json`, a timing folder of the wiki dir's
  * cache (`generationTimingDir`, `refreshTimingDir`), and keep only the newest
- * {@link GENERATION_TIMING_HISTORY_LIMIT} in that folder
- * (ADR-0056). Every timed lane — generation, Page refresh — persists through
- * here so they share one retention rule. Best-effort by contract: unwritable
- * telemetry must never discard the work it was observing.
+ * {@link GENERATION_TIMING_HISTORY_LIMIT} in that folder. Every timed lane —
+ * generation, Page refresh — persists through here so they share one retention
+ * rule. Best-effort by contract: unwritable telemetry must never discard the
+ * work it was observing.
  */
 export async function persistTimingReport(
   wikiDir: string,

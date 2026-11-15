@@ -12,7 +12,7 @@ import type { ValidationResult } from "./validate";
  * pages still shipped as one continuous essay under a single heading — the
  * reader then gets no anchors, a one-entry "On this page" rail, and paragraphs
  * long enough that the eye loses its place. Making it a generation gate
- * (ADR-0007) means a page that drifts back into that shape rides the existing
+ * means a page that drifts back into that shape rides the existing
  * single retry instead of reaching disk.
  *
  * Thresholds are deliberately loose, set from the corpus rather than from
@@ -62,7 +62,7 @@ function firstWords(text: string, count = 8): string {
 /**
  * Run both structural rules. Errors name the offending passage by its opening
  * words and state the fix, because they are fed verbatim into the retry prompt
- * (ADR-0007) and the reformat prompt — an error the agent can't locate is an
+ * and the reformat prompt — an error the agent can't locate is an
  * error it can't act on.
  */
 export function validatePageStructure(source: string): ValidationResult {

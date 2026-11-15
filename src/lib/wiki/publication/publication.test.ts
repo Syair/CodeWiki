@@ -95,7 +95,7 @@ describe("Publication", () => {
 
   /**
    * An update of the Page at `login-handling` whose bytes on disk are `source`
-   * itself, the candidate's own starting point (ADR-0059, Monotone capture).
+   * itself, the candidate's own starting point (Monotone capture).
    */
   const updated = async (
     intent: PublicationIntent,
@@ -108,7 +108,7 @@ describe("Publication", () => {
 
   /* ---------------------------------------------------------------------- */
 
-  describe("the write-intent truth table (ADR-0047)", () => {
+  describe("the write-intent truth table", () => {
     // The table *is* the specification. Asserting it literally means a policy
     // drift fails here rather than shipping a Page with the wrong evidence.
     const EXPECTED: Record<
@@ -187,9 +187,9 @@ describe("Publication", () => {
     });
 
     it("only ever stamps a Location commit on an intent that moves no other evidence", () => {
-      // ADR-0059:94: a Location commit is placement-only. It never moves the
-      // Freshness anchor, a hash or an attestation, so COD-140's carried hash
-      // stands beside it.
+      // A Location commit is placement-only. It never moves the Freshness
+      // anchor, a hash or an attestation, so COD-140's carried hash stands
+      // beside it.
       for (const [kind, policy] of Object.entries(PUBLICATION_POLICY)) {
         if (!policy.stampsLocation) continue;
         expect([policy.capturesAnchor, policy.capture, policy.verified], kind).toEqual([
@@ -252,8 +252,8 @@ describe("Publication", () => {
     });
 
     it("states a content role explicitly only where absence would infer Area", async () => {
-      // ADR-0032: an unstamped `overview` infers `area`, so a content overview
-      // has to say so; every other lens leaves the default implicit.
+      // An unstamped `overview` infers `area`, so a content overview has to
+      // say so; every other lens leaves the default implicit.
       const overview = await prepared(
         { kind: "generate", identity: { ...IDENTITY, role: "content" } },
         draft({ type: "overview" }),
@@ -337,13 +337,13 @@ describe("Publication", () => {
       expect(raw.generated_by).toEqual({ agent_id: "claude", version: "2.1" });
       expect(raw.generated_at_sha).toBe(stamp);
       expect(raw.parent).toBe("01PARENT");
-      // New prose retires the old attestation (ADR-0039).
+      // New prose retires the old attestation.
       expect(raw.verified_at_sha).toBeUndefined();
     });
 
     it("moves only the verification stamp on a Revalidation", async () => {
-      // ADR-0039: Revalidation changes evidence, not prose authorship — so the
-      // generation stamp and its attribution must survive untouched.
+      // Revalidation changes evidence, not prose authorship — so the generation
+      // stamp and its attribution must survive untouched.
       const result = await updated(
         { kind: "revalidate", authority: "human" },
         draft({
@@ -388,7 +388,7 @@ describe("Publication", () => {
       });
     });
 
-    describe("leaves the wiki's own files out of the clean check (ADR-0059:149)", () => {
+    describe("leaves the wiki's own files out of the clean check", () => {
       /**
        * Revalidate the Page at `login-handling` in a clone whose `dirtyFiles` are
        * `dirty`, returning whether the attestation vouched the source clean.
@@ -542,7 +542,7 @@ describe("Publication", () => {
 
   /* ---------------------------------------------------------------------- */
 
-  describe("the Freshness anchor (ADR-0040, ADR-0059 I2)", () => {
+  describe("the Freshness anchor (I2)", () => {
     it("stamps HEAD on origin/main's first-parent line, twelve characters", async () => {
       const result = await resolveAnchor({
         cwd,
@@ -731,7 +731,7 @@ describe("Publication", () => {
 
     /**
      * "Could not tell whether there is a Tracking ref" is not "there is none"
-     * (I2, ADR-0059): read as none, the local line would be chosen and an
+     * (I2): read as none, the local line would be chosen and an
      * unpushed commit stamped with its detected trunk queued to persist.
      */
     describe("refuses, retryably, when git cannot settle the Tracking ref", () => {
@@ -847,7 +847,7 @@ describe("Publication", () => {
     });
 
     // Reads have resolved the trunk on the Trunk basis since P5.1; stamping
-    // now resolves it the same way (ADR-0059), so a trunk that exists only as
+    // now resolves it the same way, so a trunk that exists only as
     // its Tracking ref stamps, and a stale override refuses by name.
     describe("stamps on the Trunk basis the reads already use", () => {
       it("stamps in a clone whose trunk exists only as origin/main", async () => {
@@ -913,7 +913,7 @@ describe("Publication", () => {
   /* ---------------------------------------------------------------------- */
 
   /**
-   * A Wiki repository's `code.root` (ADR-0059:27) is checked before any stamp:
+   * A Wiki repository's `code.root` is checked before any stamp:
    * a clone it rules out, or cannot be checked against, is refused and
    * nothing is recorded. The wiki dir is ignored by the fake code repository,
    * which is what makes it a Wiki repository.
@@ -960,7 +960,7 @@ describe("Publication", () => {
       expect(result).toMatchObject({ ok: false, code: "anchor-unavailable" });
       if (result.ok) return;
       expect(result.errors[0]).toContain(
-        `Cannot verify that ${cwd} is the code repository this wiki records (code.root, ADR-0059:27): git timed out`,
+        `Cannot verify that ${cwd} is the code repository this wiki records (code.root): git timed out`,
       );
       expect(await readFile(policyPath(), "utf8")).toBe(bytes);
     });
@@ -1010,12 +1010,12 @@ describe("Publication", () => {
   /* ---------------------------------------------------------------------- */
 
   /**
-   * A repair's **Location commit** (ADR-0059:94): prepare derives the shape.
+   * A repair's **Location commit**: prepare derives the shape.
    * In a Wiki repository (here the wiki dir the fake code repository
    * ignores) the repaired Reference is stamped with HEAD after the checks an
    * anchor gets; in the in-repo shape nothing is stamped or checked.
    */
-  describe("a repair's Location commit (ADR-0059:94)", () => {
+  describe("a repair's Location commit", () => {
     const wikiRepository = (opts: Omit<Parameters<typeof stampingGit>[0], "cwd"> = {}) =>
       stampingGit({ cwd, ignored: [".codewiki/"], ...opts });
     const repair: PublicationIntent = { kind: "repair-anchor", refIndex: 0 };
@@ -1086,7 +1086,7 @@ describe("Publication", () => {
       ]);
       expect(raw.generated_at).toBeUndefined();
       // The first accepted interactive stamp in a Wiki repository records
-      // what it detected, as an anchor's would (ADR-0059:27).
+      // what it detected, as an anchor's would.
       expect(result.page.policyWrites).toEqual({ trunk: "main", codeRoot: root });
     });
 
@@ -1100,7 +1100,7 @@ describe("Publication", () => {
       expect(offTrunk).toMatchObject({ ok: false, code: "off-trunk" });
       if (!offTrunk.ok) {
         expect(offTrunk.errors[0]).toContain('HEAD is on branch "feature"');
-        // Worded as what a repair records, with ADR-0028's remedy for it.
+        // Worded as what a repair records, with the remedy for it.
         expect(offTrunk.errors[0]).toMatch(/^Refusing to record where this Reference now lives: /);
         expect(offTrunk.errors[0]).toContain(
           "Commit the move, merge it to main, push, fetch, then repair from the trunk.",
@@ -1108,7 +1108,7 @@ describe("Publication", () => {
         expect(offTrunk.errors[0]).not.toContain("anchor this Page");
       }
 
-      // In-repo, ADR-0028's branch repair stays valid: no trunk check, no
+      // In-repo, a branch repair stays valid: no trunk check, no
       // stamp, the Location commit the Reference holds is carried, and even
       // values no placement could read are no refusal.
       const inRepo = await updated(repair, repaired(prior), {
@@ -1207,7 +1207,7 @@ describe("Publication", () => {
 
   /**
    * An auto-detected trunk is persisted only by an accepted write, after its
-   * Page lands, and never by an Unattended one (ADR-0047:31, ADR-0059).
+   * Page lands, and never by an Unattended one.
    */
   describe("persisting the detected trunk", () => {
     const policyFile = () => join(wikiDir, "policy.json");
@@ -1479,7 +1479,7 @@ describe("Publication", () => {
 
   /* ---------------------------------------------------------------------- */
 
-  describe("each intent's authoring rules (ADR-0047)", () => {
+  describe("each intent's authoring rules", () => {
     const wall = "Prose that runs on. ".repeat(40).trim();
 
     it("holds a generated Page to the structure rule, and a localized refresh not", async () => {
@@ -1750,11 +1750,11 @@ describe("Publication", () => {
   /* ---------------------------------------------------------------------- */
 
   /**
-   * Monotone capture (I6, ADR-0059) and the prior it reads: a stamping write
+   * Monotone capture (I6) and the prior it reads: a stamping write
    * is judged against the Page as it stands on disk, by a caller allowed to
    * take it, and lands only while those bytes still stand.
    */
-  describe("Monotone capture over the Page on disk (ADR-0059 I6)", () => {
+  describe("Monotone capture over the Page on disk (I6)", () => {
     const sha = (label: string) =>
       createHash("sha1").update(`publication-i6 ${label}`).digest("hex");
     const c1 = sha("c1");

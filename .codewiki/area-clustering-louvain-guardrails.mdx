@@ -92,7 +92,7 @@ provenance: outline
 parent: 01KWBCVHEZAJFWGD4V9XQKK929
 ---
 
-The **Area partition** is where a repo's files get carved into the handful of top-level "Areas" that become wiki forest roots. **`partitionFiles`** takes the full file set plus the weighted import edges, runs **Louvain** community detection over an undirected graph, then pushes the raw communities through three guardrails — **split → merge-tiny → cap** — before anyone names them. The whole pass is seeded, so the same commit always yields the same Areas. Crucially, the partition is *authoritative*: the naming agent downstream only titles communities, it never re-draws their boundaries (ADR-0022).
+The **Area partition** is where a repo's files get carved into the handful of top-level "Areas" that become wiki forest roots. **`partitionFiles`** takes the full file set plus the weighted import edges, runs **Louvain** community detection over an undirected graph, then pushes the raw communities through three guardrails — **split → merge-tiny → cap** — before anyone names them. The whole pass is seeded, so the same commit always yields the same Areas. Crucially, the partition is *authoritative*: the naming agent downstream only titles communities, it never re-draws their boundaries.
 
 <Citation path="src/lib/code/graph/cluster.ts" symbol="partitionFiles" />
 
@@ -145,7 +145,7 @@ This is the subtle guardrail. Louvain can hand back one community that swallows 
 - **Oversized** — more than `oversizeFraction * totalFiles` files **and** at least `minSplitSize` (10) files. A community dominating >25% of the graph is too coarse to be a single Area.
 - **Low cohesion** — at least `minCohesionSize` (5) files **and** internal-edge `cohesion` below `minCohesion` (0.15). A medium-sized but stringy, tree-like sprawl is a better split candidate than a large but tightly-knit one.
 
-The idea is borrowed from graphify's `cluster.py` / `analyze.py` (MIT — Copyright © 2026 Safi Shamsi), but done natively with the seeded `louvain()` rather than porting code (ADR-0024).
+The idea is borrowed from graphify's `cluster.py` / `analyze.py` (MIT — Copyright © 2026 Safi Shamsi), but done natively with the seeded `louvain()` rather than porting code.
 
 <Citation path="src/lib/code/graph/cluster.ts" symbol="splitCommunities" />
 

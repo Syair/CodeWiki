@@ -89,11 +89,11 @@ capabilities:
     signature_hash: cff30b60c33c467c
 id: 01KY2SNBDJEQ1X4M4QK71B2YV3
 provenance: outline
-purpose: "Explains GraphCanvas, the single sigma/graphology-coupled component behind the ADR-0017 renderer boundary, plus its two small support modules: graph-theme.ts (the shared color vocabulary — type fill, orphan/drift ring colors, overlap-edge hue, and the Louvain community palette)…"
+purpose: "Explains GraphCanvas, the single sigma/graphology-coupled component behind the renderer boundary, plus its two small support modules: graph-theme.ts (the shared color vocabulary — type fill, orphan/drift ring colors, overlap-edge hue, and the Louvain community palette)…"
 parent: 01KVVYD46Z0A7WJ5WEDWNKY9S4
 ---
 
-**GraphCanvas** is the single component behind the ADR-0017 renderer boundary that touches sigma and graphology directly. Everything else in the knowledge graph view — data fetching, filter state, the search box, the legend — is renderer-agnostic; only this file would need to change if sigma were ever swapped out. It owns the graphology `Graph` construction, the layout and community-detection passes, the sigma node/edge reducers, and a small canvas overlay for community hulls, all driven by props rather than by recreating the sigma instance on every interaction.
+**GraphCanvas** is the single component behind the renderer boundary that touches sigma and graphology directly. Everything else in the knowledge graph view — data fetching, filter state, the search box, the legend — is renderer-agnostic; only this file would need to change if sigma were ever swapped out. It owns the graphology `Graph` construction, the layout and community-detection passes, the sigma node/edge reducers, and a small canvas overlay for community hulls, all driven by props rather than by recreating the sigma instance on every interaction.
 
 <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" />
 
@@ -195,7 +195,7 @@ Each call to `drawHulls`:
 
 `graph-theme.ts` is deliberately kept out of the canvas file so the legend, the type-filter controls, and the sigma node program all read the same constants:
 
-- **`TYPE_COLOR`** — the node fill per `PageType` (`overview` emerald, `flow` indigo, `module` amber, `glossary` pink). Color is fixed to the **type** channel by design (ADR-0017 Q8); it never changes to reflect community or drift.
+- **`TYPE_COLOR`** — the node fill per `PageType` (`overview` emerald, `flow` indigo, `module` amber, `glossary` pink). Color is fixed to the **type** channel by design; it never changes to reflect community or drift.
 - **`ORPHAN_RING`** (rose) and **`DRIFT_RING`** — the ring channel. `DRIFT_RING` maps each `RefStatus` to a ring color or `null` (`fresh`/`unknown` draw no ring; `stale` is amber, `broken` is rose) — see the node reducer's ring precedence above.
 - **`OVERLAP_EDGE_COLOR`** (teal-300) — a deliberately cooler hue than `LINK_EDGE_COLOR` (slate-200) so the "related but unlinked" overlap layer reads as visually distinct from authored cross-links.
 - **`COMMUNITY_COLORS`** / **`communityColor`** — an 8-color categorical palette for Louvain hulls, indexed by `community % COMMUNITY_COLORS.length` so any community index maps to a stable color, wrapping once communities exceed the palette size.

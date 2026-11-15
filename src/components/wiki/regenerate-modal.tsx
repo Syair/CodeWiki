@@ -43,10 +43,10 @@ import { actionButtonVariants } from "@/components/ui/button";
 type PrimaryAction = Extract<RepairAction, "refresh" | "regenerate" | "revalidate">;
 
 /**
- * The action the Freshness verdict recommends, when this dialog can run it
- * (ADR-0041). Otherwise none. Never a default: with nothing
+ * The action the Freshness verdict recommends, when this dialog can run it.
+ * Otherwise none. Never a default: with nothing
  * recommended, because nothing needs doing or because a Checkout remedy
- * withholds every write (ADR-0059), putting Revalidation first would press a
+ * withholds every write, putting Revalidation first would press a
  * stamp the verdict did not ask for, from a checkout that may be older than
  * the Page's evidence. Investigate is the banner's, not this dialog's.
  */
@@ -70,10 +70,10 @@ type Props = {
   headSha: string | null;
   wikiLocationBase: string;
   /**
-   * The Page's Freshness verdict (ADR-0041); null when none could be computed,
+   * The Page's Freshness verdict; null when none could be computed,
    * in which case nothing was judged, so nothing is withheld. The dialog offers
    * only what the verdict permits: its recommendation, which leads when the
-   * dialog can run it, and its alternates; under a Checkout remedy (ADR-0059)
+   * dialog can run it, and its alternates; under a Checkout remedy
    * nothing, except under fetch-then-confirm its human-only actions, since this
    * dialog is a human's; in a clone that failed the `code.root` check nothing
    * at all.
@@ -82,7 +82,7 @@ type Props = {
   /** The trunk the Page's evidence is judged against, which a confirmation and the remedy name; null without one. */
   trunk: string | null;
   /**
-   * The clone's one `code.root` configuration error (ADR-0059:27); null in the
+   * The clone's one `code.root` configuration error; null in the
    * code repository this wiki documents. Shown in place of the freshness
    * paragraph when the verdict says the clone failed the check.
    */
@@ -112,14 +112,14 @@ type LocalState =
   | { phase: "error"; message: string; needsFullRepair: boolean; retryable: boolean };
 
 /**
- * Per-Page freshness modal (ADR-0039). Localized Page refresh is the default
+ * Per-Page freshness modal. Localized Page refresh is the default
  * for a Page with Stale References, explicit Revalidation is the
  * zero-generation path, and complete rebuilding runs through the legacy
  * generation pipeline: an escape hatch, unless the Freshness verdict
- * recommends it (ADR-0041), in which case it is the primary action.
+ * recommends it, in which case it is the primary action.
  *
  * Every action it offers is one the verdict permits. Under a Checkout remedy
- * it permits none (ADR-0059): each would stamp evidence read from a checkout
+ * it permits none: each would stamp evidence read from a checkout
  * older than the Page's, so the dialog shows the remedy instead, and the
  * reader's own pull or fetch brings the actions back. Fetch-then-confirm is
  * the exception: its human-only actions stay live, since a person is the one
@@ -153,7 +153,7 @@ export function RegenerateModal({
   const [, startTransition] = useTransition();
   const choice = useAgents({ profile: "maintenance", enabled: open });
   const { selection, canRun: canRunAgent } = choice;
-  // The `evidence-missing` refusal a human answers next (ADR-0059), whichever
+  // The `evidence-missing` refusal a human answers next, whichever
   // action met it: a refresh's or Revalidation's from its answer, a rebuild's
   // from how its generation run ended, reattached or not.
   const confirmable = useConfirmableAction<ConfirmableAction>();
@@ -315,7 +315,7 @@ export function RegenerateModal({
   // One commit however each side abbreviates it: HEAD arrives at the basis
   // label's length, an anchor at whatever length it was stamped.
   const shaChanged = !!headSha && !sameCommit(headSha, anchorSha);
-  // Under fetch-then-confirm a human may still act (ADR-0059): the verdict
+  // Under fetch-then-confirm a human may still act: the verdict
   // lists those actions as humanOnly, and this dialog is a human's.
   const humanActions = remedy?.kind === "fetch-then-confirm" && humanOnly.length > 0;
   // Nothing may run: a clone of another repository, or a remedy only a
@@ -712,7 +712,7 @@ const REMEDY_CAUSE: Record<CheckoutRemedyNotice["kind"], string> = {
 };
 
 /**
- * Under fetch-then-confirm, what the live actions below it do (ADR-0059): each
+ * Under fetch-then-confirm, what the live actions below it do: each
  * is refused first, listing the missing values and the one fetch that counts,
  * and writes only on a human's confirmation. A confirmation counts only a
  * fetch recorded after the refusal it answers, so a fetch run before acting
@@ -798,7 +798,7 @@ function ConfirmView({
           </div>
         </dl>
         {configurationError ? (
-          // The one configuration error (ADR-0059:27): no reading of this
+          // The one configuration error: no reading of this
           // Page here is about its own code, so no freshness advice is given.
           <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">{configurationError}</p>
         ) : remedy ? (

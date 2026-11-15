@@ -1,8 +1,8 @@
 /**
- * Estimated Coverage impact for a Plan review (COD-72, ADR-0029).
+ * Estimated Coverage impact for a Plan review (COD-72).
  *
  * A *planning aid*, never an accounting claim. Each proposal carries advisory
- * `candidate_references` (ADR-0011) — the outline agent's guess at what the page
+ * `candidate_references` — the outline agent's guess at what the page
  * will cite. Intersecting those guesses with the run's snapshotted target files
  * (`coverageScope.targetFiles`, COD-69) tells the reviewer, before spending
  * agent time, which gaps a proposal would *likely* move to Documented and which

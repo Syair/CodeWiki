@@ -1,5 +1,5 @@
 /**
- * One-shot migration/maintenance for the Category tier (ADR-0032).
+ * One-shot migration/maintenance for the Category tier.
  *
  * Stamps explicit roles on an existing wiki, then groups every root and current
  * direct Category child into
@@ -23,8 +23,7 @@
  * (`cliAuthority`: an interactive stdin without `--unattended`, which
  * `CODEWIKI_AUTHORITY=unattended` takes away) rather than rules of its own.
  * Unattended, it may create Categories but not rewrite an existing one in
- * place: a re-run over an existing tier is refused whole, writing nothing
- * (ADR-0059, "Unattended runs and the CLI").
+ * place: a re-run over an existing tier is refused whole, writing nothing.
  */
 
 import { resolveAgent } from "@/lib/agents/resolve";

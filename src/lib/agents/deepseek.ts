@@ -317,7 +317,7 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
 
 /**
  * The native DeepSeek Agent: the DeepSeek model adapter driven by CodeWiki's
- * native runtime over the bounded, read-only repository tools (ADR-0042). It
+ * native runtime over the bounded, read-only repository tools. It
  * preserves the Agent port's one-shot text result. Thinking-mode assistant
  * turns are replayed intact between tool rounds, as DeepSeek's protocol
  * requires.

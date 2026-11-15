@@ -81,8 +81,8 @@ const HashesSchema = z.record(z.string(), z.string());
 /**
  * One entry, checked at the read boundary for the fields the invalidation pass
  * dereferences without guards; the rest of the `DraftPage` passes through as
- * written. An entry that fails is dropped on its own (`lenientArray`) —
- * ADR-0035: backlog corruption loses cached work, never fails the pass that
+ * written. An entry that fails is dropped on its own (`lenientArray`):
+ * backlog corruption loses cached work, never fails the pass that
  * would have re-validated its siblings.
  */
 const EntrySchema = z.looseObject({
@@ -219,7 +219,7 @@ const PROCESS_STARTED_AT = Date.now() - Math.floor(process.uptime() * 1_000);
  * with the process, and a backlog entry does not record a run id — so the only
  * persisted evidence about a claim is the `updatedAt` that
  * `transitionProposalBacklog` stamped when the batch runner claimed it. One
- * Node process owns a wiki at a time (ADR-0011), so a claim stamped *before*
+ * Node process owns a wiki at a time, so a claim stamped *before*
  * this process started cannot belong to a run this process could still finish:
  * `start` ran, and the `complete`/`fail` that answers it never will.
  *
@@ -232,8 +232,7 @@ function claimIsStranded(entry: ProposalBacklogEntry): boolean {
 }
 
 /**
- * Recovery sweep for entries stranded mid-generation by a stopped process
- * (ADR-0038).
+ * Recovery sweep for entries stranded mid-generation by a stopped process.
  *
  * `runOnePage` moves an entry `approved → generating` before it invokes an
  * Agent and back out again on `complete`/`fail`. Kill the server in between and
@@ -241,7 +240,7 @@ function claimIsStranded(entry: ProposalBacklogEntry): boolean {
  * as already holding Agent capacity, and `complete`/`fail` are the only moves
  * legal from there, so no later pass can pick it up.
  *
- * `fail` is the move ADR-0038 gives to "generation did not finish": it returns
+ * `fail` is the move for "generation did not finish": it returns
  * the entry to `approved`, keeping the authorization the user granted so the
  * work may be retried inside it rather than needing re-approval. Every move
  * carries `expect: "generating"`, so a claim made after the snapshot — by a run
@@ -298,7 +297,7 @@ function plausiblyOverlapsCurrentWiki(entry: ProposalBacklogEntry, map: RoutingM
 }
 
 /**
- * The one ADR-0035 invalidation rule: a backlog entry is re-validated when it
+ * The one backlog invalidation rule: a backlog entry is re-validated when it
  * is *read*, against current source hashes, the slices it was scouted from,
  * durable decisions, the complete Routing map, and the live Gap list. Nothing
  * pushes invalidation at the moment a Page or Area changes.
@@ -368,7 +367,7 @@ export async function refreshProposalBacklog(input: {
     // already where the rules want it proposes nothing. `expect` then carries
     // that status into the write queue: this pass hashes every source file
     // outside the queue, and an entry a batch runner claimed while that ran
-    // must keep the claim, not be recovered out from under it (ADR-0038).
+    // must keep the claim, not be recovered out from under it.
     if (!transition || !canApply(entry.status, transition)) continue;
     moves.push({ id: entry.id, transition, expect: entry.status });
   }

@@ -57,7 +57,7 @@ async function seed(files: Record<string, string>): Promise<string> {
 
 /**
  * These fixtures are plain temp dirs; the fake supplies an anchor on
- * origin/main (ADR-0059, I2), whose work tree is the seeded root.
+ * origin/main (I2), whose work tree is the seeded root.
  */
 const testGit = (root: string) => stampingGit({ cwd: root }).git;
 
@@ -117,7 +117,7 @@ describe("applyAreaRefresh", () => {
     expect(result.map.byFile["src/skip.ts"]).toBeUndefined();
     expect(result.map.byFile["src/fresh.ts"]).toEqual([result.created[0].id]);
 
-    // The existing Area is judged against its bytes on disk (ADR-0059); the
+    // The existing Area is judged against its bytes on disk; the
     // new one, not on disk yet, against nothing.
     expect(priors.seen).toHaveLength(2);
     const existing = priors.seen.find(({ slug }) => slug === "alpha")!;
@@ -259,7 +259,7 @@ describe("applyAreaRefresh", () => {
     // The survivor's Reference was re-pointed at the trunk's tip; this
     // checkout is one commit behind it. The re-cluster rebuilds the Area's
     // References from its file list, so only the Page on disk still names
-    // that Location commit: I6 reads it there (ADR-0059).
+    // that Location commit: I6 reads it there.
     const tip = stampingGit({ cwd: tmpdir(), extraCommits: 1 });
     root = await seed({
       keep: page({ id: "AREA_KEEP", title: "Keep", role: "area", files: ["src/a.ts"] }).replace(

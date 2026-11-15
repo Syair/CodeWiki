@@ -6,7 +6,7 @@ import { resolveCliTarget, TARGET_FLAGS } from "./target";
 export const INDEX_USAGE = `Usage: codewiki index rebuild [--source <dir>] [--wiki <dir>]
        codewiki index --check [--source <dir>] [--wiki <dir>]
 
-The Routing map (index.json) is a cache the Pages determine (ADR-0013).
+The Routing map (index.json) is a cache the Pages determine.
 
   rebuild   rebuild it from the Pages, writing only when it changes. This is
             how an index.json merge conflict is resolved: resolve the Pages,

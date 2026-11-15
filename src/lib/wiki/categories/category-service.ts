@@ -1,5 +1,5 @@
 /**
- * The Category tier orchestration seam (ADR-0032): read the current top-level Pages,
+ * The Category tier orchestration seam: read the current top-level Pages,
  * decide whether to categorize, roll them up with an Agent, and write the tier.
  * One entry point, {@link rebalanceCategories}: on a wiki with no Category
  * tier yet it is the seed pass. Owned by Consolidation, gated at approval like
@@ -101,7 +101,7 @@ export async function rebalanceCategories(input: {
   agent: Agent;
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
-  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
+  /** Who the pass acts for: whether its writes may persist detected policy. */
   authority: CallerAuthority;
   git?: GitPort;
   targetRootCount?: number;

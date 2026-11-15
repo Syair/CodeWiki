@@ -1,5 +1,5 @@
 /**
- * The stamp check against real clones (ADR-0059, I2): a stamping write accepts
+ * The stamp check against real clones (I2): a stamping write accepts
  * HEAD only on the Tracking ref's first-parent line, and git, not a fake, says
  * where that line runs after a push, a fetch or a `--no-ff` merge.
  *
@@ -219,7 +219,7 @@ describe("the stamp check in real clones", { timeout: 60_000 }, () => {
 });
 
 /**
- * `verified_source_clean` against git's own diff (ADR-0059:149): the paths
+ * `verified_source_clean` against git's own diff: the paths
  * `git diff --name-only HEAD` prints for the wiki's files, in-repo and for a
  * Wiki repository added as a submodule, are what the shape must name.
  */

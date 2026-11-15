@@ -120,7 +120,7 @@ describe("workspaces store", () => {
 
     await removeProject(backend);
 
-    // Removing a project does not edit any workspace (ADR-0071).
+    // Removing a project does not edit any workspace.
     expect((await getWorkspace(created.id))?.members).toEqual(created.members);
     const resolved = await resolveWorkspaceMembers(created);
     expect(resolved.map((member) => member.project?.path ?? null)).toEqual([frontend, null]);

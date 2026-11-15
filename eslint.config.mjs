@@ -30,8 +30,8 @@ const LAYERS = [
   },
   { dirs: ["src/lib/code"] },
   { dirs: ["src/lib/source"] },
-  // The secret store reads each provider where its consumer declares it
-  // (ADR-0054): the two catalogs, which import nothing.
+  // The secret store reads each provider where its consumer declares it:
+  // the two catalogs, which import nothing.
   { dirs: ["src/lib/credentials"], reads: ["src/lib/agents/catalog.ts", "src/lib/decisions/catalog.ts"] },
   { dirs: ["src/lib/agents", "src/lib/decisions"] },
   { dirs: ["src/lib/runs"] },
@@ -48,7 +48,7 @@ const LAYERS = [
       "src/lib/wiki/freshness",
     ],
   },
-  // Reads several members' wikis side by side (ADR-0071); nothing below it
+  // Reads several members' wikis side by side; nothing below it
   // knows a second WikiTarget exists.
   { dirs: ["src/lib/wiki/workspace"] },
   { dirs: ["src/lib/evidence"] },

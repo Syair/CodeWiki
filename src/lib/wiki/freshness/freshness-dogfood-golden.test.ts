@@ -4,7 +4,7 @@
  * drift dashboard composes it (the Drift sweep, then one `measureWikiLag`
  * pass, then `freshnessVerdict` per row).
  *
- * Evidence placement (ADR-0059) changes which References are compared and on
+ * Evidence placement changes which References are compared and on
  * which Trunk basis Lag is counted. On a full clone whose every evidence value
  * sits on the trunk line, none of that may move a verdict: tone, headline,
  * reason, recommendation, alternates and the Lag wording all keep their bytes.
@@ -254,7 +254,7 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
   it("owe no Page a Checkout remedy in its verdict, nor an action only a human may take", async (ctx) => {
     // Fields the golden file leaves out, asserted over the same composed
     // rows: on a full clone at the trunk tip, this checkout judges every Page,
-    // and with no evidence missing no action waits on a human (ADR-0059).
+    // and with no evidence missing no action waits on a human.
     const { rows } = requireFixture(ctx);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.filter((row) => row.verdict.remedy !== null).map((row) => row.slug)).toEqual([]);
@@ -263,7 +263,7 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
   }, TIMEOUT_MS);
 
   it("place every Page's evidence on the trunk, so nothing is held back uncompared", async (ctx) => {
-    // The fields the golden file leaves out (ADR-0059): on this clone no
+    // The fields the golden file leaves out: on this clone no
     // evidence value is newer than HEAD or past a shallow boundary, and git
     // answered every placement question, so no Reference went uncompared and
     // no Page is owed a Checkout remedy.
@@ -282,8 +282,7 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
 });
 
 /**
- * What Evidence placement costs on a feature branch (ADR-0059, "We accept
- * these costs"): off the pinned clone, a branch forked
+ * What Evidence placement costs on a feature branch: off the pinned clone, a branch forked
  * {@link FORK_BACK} commits back on origin/main with one commit of its own,
  * placing every commit value this repository's own wiki stores there.
  *

@@ -123,7 +123,7 @@ const pages = await listPagesWithFrontmatter(wikiDir, loaded);
 `loadWikiPagesCached` is scoped to a single request/render, not process-lifetime — the wiki's page bodies can change between renders, and a longer-lived cache would violate the freshness contract other pages document. Don't reach for it outside an RSC render path; the plain `loadWikiPages` core is what route handlers, the MCP server, and tests use instead.
 </Note>
 
-## The review-queue badge (ADR-0021)
+## The review-queue badge
 
 The layout also computes `reviewQueueCount` — the number shown as the sidebar's "Catch up" badge — via <Citation path="src/lib/catchup/load.ts" symbol="loadReviewQueue" />:
 
@@ -140,7 +140,7 @@ const reviewQueueCount = reviewQueue.length;
 
 `loadReviewQueue` is the cheap, git-free sibling of `loadCatchup`: when the layout passes its preloaded `pages` and selected `project`, it derives each page's provenance/generated-at metadata from that shared corpus, then filters to pages with provenance `selection` or `agent-expand` that the current user hasn't yet accepted, discarded, or edited, using the project's `reviewedPageIds`, `lastReviewedAt`, and review baseline. It skips the full git diff `loadCatchup` needs for the complete catch-up report, since only a count is required here.
 
-This count is **server-rendered** rather than fetched client-side by design (ADR-0021): the queue exists to proactively surface "the codebase grew while you were away" the moment a reader lands anywhere under `/wiki`, not only after visiting `/wiki/catchup`. Computing it in the layout means every navigation gets a fresh count for free, with no separate client fetch or loading flicker in the sidebar.
+This count is **server-rendered** rather than fetched client-side by design: the queue exists to proactively surface "the codebase grew while you were away" the moment a reader lands anywhere under `/wiki`, not only after visiting `/wiki/catchup`. Computing it in the layout means every navigation gets a fresh count for free, with no separate client fetch or loading flicker in the sidebar.
 
 <Mermaid
   title="Review-queue count refresh after a queue action"

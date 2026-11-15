@@ -1,5 +1,5 @@
 /**
- * Mechanical Refresh Areas planning (ADR-0030).
+ * Mechanical Refresh Areas planning.
  *
  * Boundaries come only from the import graph:
  *   - assign keeps existing boundaries and attaches each Unmapped file to the
@@ -240,9 +240,8 @@ function assignPlan(
     frontier = [...next];
   }
 
-  // A component below the Area size floor is not a cohering cluster
-  // (ADR-0030): bootstrap's guardrails would never mint an Area that small
-  // (ADR-0022), so it stays Unmapped for the Gap list to document instead.
+  // A component below the Area size floor is not a cohering cluster:
+  // bootstrap's guardrails would never mint an Area that small, so it stays Unmapped for the Gap list to document instead.
   const minSize = options.minClusterSize ?? DEFAULT_MIN_CLUSTER_SIZE;
   const newAreas: NewAreaDelta[] = [];
   let leftUnmapped = 0;

@@ -1,11 +1,11 @@
 /**
- * Query-based *find related* (ADR-0014, COD-44) — the "already covered, jump
+ * Query-based *find related* (COD-44) — the "already covered, jump
  * there" retrieval behind a reader **Selection** and the Live endpoint's
  * `find_related`. Text match of a free-text query against page titles over the
  * routing map: no source page, no citation overlap.
  *
  * This is the *home* of query→page text relatedness — distinct from **Page
- * relatedness** (`relevance.ts`, ADR-0018), which scores page↔page over shared
+ * relatedness** (`relevance.ts`), which scores page↔page over shared
  * code and needs an anchor page. The two share the word "related" and nothing
  * else; keeping them in separate, named modules is the point.
  *

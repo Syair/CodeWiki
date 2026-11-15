@@ -7,8 +7,8 @@
  * `onEvent` callback, which the run folds into its snapshot and the batch
  * runner into per-page state.
  *
- * Validation discipline (one retry on validation failure) is preserved per
- * ADR-0007. Slug resolution + atomic write happens here; the route layer
+ * Validation discipline (one retry on validation failure) is preserved here.
+ * Slug resolution + atomic write happens here; the route layer
  * stays thin.
  */
 
@@ -78,7 +78,7 @@ import { createGenerationTiming } from "./generation-timing";
 /**
  * The References a Page already carries, read item by item: a Page sent for
  * reformat is broken by definition, so one malformed entry must not discard
- * the rest (ADR-0057 keeps them through a content-preserving repair).
+ * the rest (a content-preserving repair keeps them).
  */
 function existingReferences(source: string): Reference[] {
   const refs = splitPageRaw(source)?.data.references;
@@ -101,7 +101,7 @@ export type GenerateResult =
       preservedSource?: string | null;
       /**
        * Set exactly when the phase is `checkout`: Monotone capture refused the
-       * regeneration's stamp (ADR-0059), and the checkout has to move before
+       * regeneration's stamp, and the checkout has to move before
        * this Page can be rewritten.
        */
       refusal?: CheckoutRemedyRefusal;
@@ -126,23 +126,23 @@ export type GenerateOptions = {
   type?: PageType | null;
   /** Source root: where the agent runs and references are resolved/hashed. */
   cwd: string;
-  /** Wiki output dir (ADR-0023): where the page + routing map are written. */
+  /** Wiki output dir: where the page + routing map are written. */
   wikiDir: string;
   /**
-   * Who this generation acts for (ADR-0059). Required, so a new entry point
+   * Who this generation acts for. Required, so a new entry point
    * cannot inherit a privileged authority by omission.
    */
   authority: CallerAuthority;
   /**
-   * A human's Missing-evidence confirmation (ADR-0059), answering an
+   * A human's Missing-evidence confirmation, answering an
    * `evidence-missing` refusal of this Page's regeneration. Regeneration
    * only: a create replaces no evidence and is refused one. Judged before
    * the Agent is paid, and again at publication.
    */
   confirmation?: MissingEvidenceConfirmation;
-  /** How this page was created (ADR-0014). Defaults to "outline". */
+  /** How this page was created. Defaults to "outline". */
   provenance?: Provenance;
-  /** Forest parent id (ADR-0013). Create target; regen may repeat, never move it. */
+  /** Forest parent id. Create target; regen may repeat, never move it. */
   parent?: string | null;
   /** Approved one-line Page purpose; stamped by CodeWiki after validation. */
   purpose?: string;
@@ -156,7 +156,7 @@ export type GenerateOptions = {
   initialEvidence?: GenerationEvidence;
   parentTimingId?: string;
   /**
-   * Auto-file under a parent inferred from this page's citations (ADR-0015)
+   * Auto-file under a parent inferred from this page's citations
    * when no explicit `parent` is given and this isn't a regen. Set by the
    * ad-hoc New-page route so single pages join the forest instead of landing
    * flat; left off by the outline batch, whose forest is built by the first
@@ -167,7 +167,7 @@ export type GenerateOptions = {
    * A **Freshness anchor** minted earlier by Publication's `resolveAnchor`.
    * Grouped generation resolves one for a whole group so every Page it produces
    * is stamped with the commit the Agent actually read. Unforgeable by
-   * construction (ADR-0047): a caller may carry an anchor, never invent one.
+   * construction: a caller may carry an anchor, never invent one.
    */
   anchor?: ResolvedAnchor;
   /** Abort signal to cancel mid-run. The agent's child is SIGTERMed. */
@@ -219,7 +219,7 @@ export type RegenTarget = {
 
 /**
  * Validate a proposed forest parent against the map snapshot used by this
- * generation. The map is the structural contract (ADR-0013), so a caller may
+ * generation. The map is the structural contract, so a caller may
  * only name an existing Page whose ancestor chain is itself intact. Simulate
  * the new content Page while checking invariants: a Category that is currently
  * empty becomes valid once this child lands, but existing cycles and all other
@@ -355,7 +355,7 @@ export async function _runRegeneration(
 /**
  * The event phase a Publication refusal reports under, one per remedy:
  *
- * - `checkout`: Monotone capture refused the stamp (ADR-0059), so the
+ * - `checkout`: Monotone capture refused the stamp, so the
  *   checkout has to move (pull, fetch full history, or fetch before a
  *   human confirms missing evidence);
  * - `forbidden`: the caller's authority may not take this write;
@@ -390,7 +390,7 @@ function refusalPhase(
 }
 
 /**
- * Judge an in-place regeneration's stamp before its Agent is paid (ADR-0059):
+ * Judge an in-place regeneration's stamp before its Agent is paid:
  * Monotone capture refuses a stamp that would move the Page's evidence behind
  * what the Page on disk already holds, and a regeneration refused for that at
  * publication would have spent a whole Agent run for nothing. The prior is
@@ -442,7 +442,7 @@ async function runGenerationEngine(
   const { agent, topic, cwd, wikiDir, abortSignal, onEvent } = opts;
   const emit = (e: GenEvent) => onEvent?.(e);
 
-  // ADR-0059: an Unattended run may create Pages but never rewrite one. Its
+  // An Unattended run may create Pages but never rewrite one. Its
   // regeneration is refused before git is asked anything, as prepare orders
   // the same check, and long before an Agent is paid for bytes prepare would
   // refuse.
@@ -452,7 +452,7 @@ async function runGenerationEngine(
     return { ok: false, phase: "forbidden", errors: [message], attempts: 0, message };
   }
   // A Missing-evidence confirmation answers a refused rewrite of a Page on
-  // disk (ADR-0059). A create replaces no evidence, so one arriving here is
+  // disk. A create replaces no evidence, so one arriving here is
   // a caller error, refused before git is asked or an Agent paid.
   if (!target && opts.confirmation) {
     const message = confirmationMisuseMessage("create");
@@ -460,7 +460,7 @@ async function runGenerationEngine(
     return { ok: false, phase: "validation", errors: [message], attempts: 0, message };
   }
 
-  // Resolve the Freshness anchor before spawning anything (ADR-0040/0047): a
+  // Resolve the Freshness anchor before spawning anything: a
   // write that will be refused for sitting off the Trunk must not cost an Agent
   // run first. The anchor stamped at publication is this one, not a re-read —
   // the Page describes the commit the Agent actually saw.
@@ -475,8 +475,8 @@ async function runGenerationEngine(
     if (!resolved.ok) {
       const phase = refusalPhase(resolved.code);
       const message = resolved.errors.join(" ");
-      // A shallow Wiki repository clone cannot verify code.root
-      // (ADR-0059:27): a Checkout remedy, carried as I6's refusals are.
+      // A shallow Wiki repository clone cannot verify code.root: a Checkout
+      // remedy, carried as I6's refusals are.
       const refusal = resolved.code === "shallow-history" ? resolved.refusal : undefined;
       emit({ kind: "error", phase, message, ...(refusal ? { refusal } : {}) });
       return refusal
@@ -545,7 +545,7 @@ async function runGenerationEngine(
       emit({ kind: "phase", phase: "agent-exited", code: result.code });
       return result;
     };
-    // ADR-0007's transient retry, separate from the validation retry.
+    // The transient retry, separate from the validation retry.
     const result = await invokeWithTransientRetry(invokeOnce, {
       signal: abortSignal,
       delayMs: opts.transientRetryDelayMs,
@@ -568,7 +568,7 @@ async function runGenerationEngine(
   // the existing-pages context in the prompt (so this page cross-links instead
   // of duplicating), parent validation and the auto-file parent inference, and
   // cross-link validation and id binding below. It is the map of the Pages on
-  // disk (ADR-0013): a committed `index.json` that predates a pulled Page would
+  // disk: a committed `index.json` that predates a pulled Page would
   // reject a CrossLink to it. Read-only — generation writes the map only when
   // it publishes a Page.
   const existingMap = await loadOrBuildRoutingMapReadOnly(wikiDir);
@@ -660,7 +660,7 @@ async function runGenerationEngine(
   };
 
   // The Agent writes prose, citations and capabilities; CodeWiki computes the
-  // rest (ADR-0057). Stamping precedes canonicalization because both it and
+  // rest. Stamping precedes canonicalization because both it and
   // validation read schema-checked frontmatter, and the schema requires the
   // `generated_at_sha` the Agent no longer writes.
   const preserveReferences = reformat && target ? existingReferences(target.source) : [];
@@ -678,7 +678,7 @@ async function runGenerationEngine(
   };
 
   // Which row of the write-intent table this Page is accepted under: its
-  // authoring rules feed the one retry (ADR-0007) exactly as Publication will
+  // authoring rules feed the one retry exactly as Publication will
   // judge the final bytes.
   const intentKind: PublicationIntentKind = target
     ? reformat
@@ -709,7 +709,7 @@ async function runGenerationEngine(
   /**
    * One attempt: run the Agent (or take the output it already produced), then
    * judge what it wrote — extracted, complete, stamped and canonical, accepted.
-   * Both sides of the one validation retry (ADR-0007) are this function, so a
+   * Both sides of the one validation retry are this function, so a
    * cancel, an Agent failure and a judgement are reported the same way on
    * either; only a retry's own failure wording names it as the retry.
    */
@@ -822,17 +822,16 @@ async function runGenerationEngine(
     }
   }
 
-  // Resolve immutable identity (ADR-0013). On regen, reuse the existing page's
+  // Resolve immutable identity. On regen, reuse the existing page's
   // id so identity — and every inbound cross-link — survives the rewrite, and
   // likewise preserve its forest `parent`, `provenance` and `role`. The agent
   // does not own these fields, so any values in its MDX are overwritten; a
   // regen that didn't read them back would orphan the page (drop its parent →
   // it re-roots in the sidebar), reset provenance to "outline", and silently
-  // demote a Category to an Area
-  // (ADR-0032: role is stamped in code at write time, never chosen by the
-  // agent, and `roleOf` infers "area" for an unstamped `overview`). An explicit
-  // opt still wins (e.g. a deliberate re-parent); only an *omitted* field falls
-  // back to the existing value.
+  // demote a Category to an Area (role is stamped in code at write time, never
+  // chosen by the agent, and `roleOf` infers "area" for an unstamped
+  // `overview`). An explicit opt still wins (e.g. a deliberate re-parent); only
+  // an *omitted* field falls back to the existing value.
   // All of it comes from the one claimed snapshot, so the identity re-stamped
   // here is the identity the parent check and the repair prompt both saw.
   const pageId = target?.id ?? newPageId();
@@ -844,7 +843,7 @@ async function runGenerationEngine(
   // Resolve the forest parent. Precedence: an explicit `parent` opt always
   // wins; on regen we preserve the page's existing parent; otherwise, when
   // auto-filing is on (the ad-hoc New-page route), infer one from this page's
-  // citations (ADR-0015) so a single page joins the forest instead of landing
+  // citations so a single page joins the forest instead of landing
   // flat at the root. Falls back to null — a root — when nothing clears the bar.
   let resolvedParent: string | null;
   let autoFiledUnder: { title: string; slug: string } | null = null;
@@ -865,7 +864,7 @@ async function runGenerationEngine(
     resolvedParent = null;
   }
 
-  // Structural role is code-owned (ADR-0032). A fresh page is content even when
+  // Structural role is code-owned. A fresh page is content even when
   // the agent emits `role: area`/`category`; on regen, preserve only the role
   // that was already persisted. A bootstrap Area carries an explicit
   // jurisdiction ledger, and only that code-owned marker may mint Area status.
@@ -893,7 +892,7 @@ async function runGenerationEngine(
 
   // Publication owns the rest: identity and Freshness stamping, drift capture,
   // CrossLink id binding against the map generation began with, and the
-  // acceptance gate over the exact bytes to be published (ADR-0047). The
+  // acceptance gate over the exact bytes to be published. The
   // Agent's own values for those fields are untrusted and overwritten.
   if (!(await timing.measure("evidence-check", () => generationEvidenceIsCurrent(cwd, evidence)))) {
     const message = "Source evidence changed during generation. Nothing was published; regenerate with current source.";
@@ -903,8 +902,8 @@ async function runGenerationEngine(
   const prepared = await timing.measure("prepare-publication", () => prepare({
     intent: { kind: intentKind, identity },
     source,
-    // A regeneration is judged against the Page it claimed (ADR-0059,
-    // Monotone capture), and publish() refuses it if that Page has moved on
+    // A regeneration is judged against the Page it claimed (Monotone
+    // capture), and publish() refuses it if that Page has moved on
     // since; a fresh Page has nothing on disk to judge.
     prior: target?.source ?? null,
     cwd,

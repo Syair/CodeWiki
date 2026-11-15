@@ -18,13 +18,13 @@ export type InvokeOptions = {
   /** Optional model-specific reasoning effort, validated against the catalog. */
   effort?: string;
   /**
-   * Optional MCP toolset attachment (ADR-0052). Only honoured when the
+   * Optional MCP toolset attachment. Only honoured when the
    * agent's catalog entry carries an `mcp` config; the flags are catalog
    * constants and the two values are validated below before touching argv.
    */
   mcp?: { configPath: string; allowedTools: readonly string[] };
   /**
-   * The value for the agent's structured-output flag (ADR-0070): the schema's
+   * The value for the agent's structured-output flag: the schema's
    * JSON for an `inline` carrier, the schema file's absolute path for a
    * `file` one. Only honoured when the agent's status carries a probed
    * `structuredOutput` config; validated below before touching argv.
@@ -73,7 +73,7 @@ function buildInvokeArgs(
   if (resolvedEffort.args.length > 0) {
     args.splice(resolvedEffort.spliceAt, 0, ...resolvedEffort.args);
   }
-  // MCP attachment (ADR-0052). claude splices every fragment at index 0,
+  // MCP attachment. claude splices every fragment at index 0,
   // where relative flag order is inert; a future entry with positional
   // sensitivity must choose its `mcp.spliceAt` accordingly.
   if (mcp && agent.mcp) {
@@ -146,7 +146,7 @@ type AgentProcess = ChildProcessByStdio<Writable, Readable, Readable>;
  * Every agent CLI this process has spawned and not yet reaped.
  *
  * An agent invocation outlives the request that started it (planning runs are
- * background work, ADR-0011), and killing the server is the ordinary way to
+ * background work), and killing the server is the ordinary way to
  * stop one. A spawned `claude`/`codex` is not in the server's process group on
  * Windows and is not killed with it, so without this the children survive as
  * orphans — still burning provider quota, still holding the repository open,

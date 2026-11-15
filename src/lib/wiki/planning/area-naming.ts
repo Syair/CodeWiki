@@ -1,11 +1,11 @@
 /**
- * Round-1 area naming (ADR-0022, COD-38).
+ * Round-1 area naming (COD-38).
  *
  * The Louvain partition (COD-37) decides *which* files form each Area; an agent
  * decides the Area's *name and prose*. This module builds the naming prompt
  * (given each Area's files + the Survey as context) and converts the named
  * Areas into the existing `ProposedPage` shape — `type: overview`, forest roots —
- * so Round 1 reuses the established review + batch machinery (ADR-0011) rather
+ * so Round 1 reuses the established review + batch machinery rather
  * than a parallel pipeline.
  */
 

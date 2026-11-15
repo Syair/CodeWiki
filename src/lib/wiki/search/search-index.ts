@@ -1,6 +1,6 @@
 /**
- * Search index for the command palette. ADR-0005 makes the reader a docs
- * site; this is its search box. The wiki is small (tens of pages), so the
+ * Search index for the command palette. The reader is a docs site; this is
+ * its search box. The wiki is small (tens of pages), so the
  * index is the whole corpus shipped to the client — page titles, H2 headings,
  * and cited code references — and matching happens in the palette.
  *

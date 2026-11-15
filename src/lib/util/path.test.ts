@@ -25,7 +25,7 @@ describe("toPosixPath", () => {
   });
 });
 
-describe("samePath (ADR-0023 wiki-dir comparison)", () => {
+describe("samePath (wiki-dir comparison)", () => {
   const home = resolve("/home/u");
 
   it("treats an identical path as the same directory, distinct ones as different", () => {

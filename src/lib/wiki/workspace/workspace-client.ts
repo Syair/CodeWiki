@@ -1,5 +1,5 @@
 /**
- * Browser transport for **Workspaces** (`/api/workspaces`, ADR-0071): create,
+ * Browser transport for **Workspaces** (`/api/workspaces`): create,
  * rename, re-member and delete a workspace, and search across its members.
  */
 

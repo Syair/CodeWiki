@@ -121,7 +121,7 @@ describe("POST /api/consolidate {op:refresh-areas-apply}", () => {
   });
 
   it("maps a Page Publication refused to 409 with its remedy, and never advances the marker", async () => {
-    // A Checkout refusal of one Area (ADR-0059) wrote nothing of the pass;
+    // A Checkout refusal of one Area wrote nothing of the pass;
     // its message is what the reviewer acts on, not an internal error.
     const message =
       "keep: This Page holds evidence newer than this checkout. Pull, then apply again.";

@@ -16,7 +16,7 @@ import { UNATTENDED_NO_REWRITE } from "@/lib/wiki/operations/wiki-read-tools";
 /**
  * Register the health reads. `authority` only words the advice that would
  * otherwise send an Agent to a Page update: an Unattended endpoint refuses
- * every `save_page` update and lists no `revalidate_page` (ADR-0059), so
+ * every `save_page` update and lists no `revalidate_page`, so
  * there the advice is to report, never to rewrite. It gates no read.
  */
 export function registerHealthTools(

@@ -1,5 +1,5 @@
 /**
- * **Ask** (ADR-0052) — the read-only conversational surface: answer questions
+ * **Ask** — the read-only conversational surface: answer questions
  * no single Page answers, quoting Page bodies verbatim and landing every
  * answer on validated Page links.
  *
@@ -78,7 +78,7 @@ export type AskAnswer = {
   pages: AskPageRef[];
   quotes: AskQuote[];
   /** True when the Agent had no tool channel and answered single-round over
-   * pre-retrieved passages (ADR-0052's degraded form; surfaced in the UI). */
+   * pre-retrieved passages (the degraded form; surfaced in the UI). */
   degraded: boolean;
 };
 
@@ -102,8 +102,7 @@ export type AskResponse = AskAnswer & {
 const MCP_SERVER_KEY = "codewiki";
 /** The read allowlist: the shared read tools (`wiki-read-tools.ts`), and only
  * those — `save_page`/`revalidate_page`/`get_source` are excluded by
- * omission, which is what makes Ask structurally read-only and wiki-only
- * (ADR-0052). */
+ * omission, which is what makes Ask structurally read-only and wiki-only. */
 const ASK_TOOL_NAMES = WIKI_READ_TOOLS.map((tool) => tool.name);
 
 const ASK_ALLOWED_MCP_TOOLS = ASK_TOOL_NAMES.map(
@@ -167,8 +166,8 @@ function parametersOf(input: z.ZodRawShape): Record<string, unknown> {
 }
 
 /**
- * The API-transport binding of the Ask toolset: the shared read tools
- * (ADR-0052), declared once in `wiki-read-tools.ts` and run in-process on an
+ * The API-transport binding of the Ask toolset: the shared read tools,
+ * declared once in `wiki-read-tools.ts` and run in-process on an
  * explicitly resolved WikiTarget (the request's project, not the agent
  * adapter's). Their names, descriptions, schemas and bounds are the Live
  * endpoint's, so the CLI transport's Agent and this one are told the same
@@ -221,7 +220,7 @@ function buildAskToolset(target: WikiTarget): AgentToolset {
 
 /**
  * Author the per-invocation MCP config the claude transport attaches with
- * `--mcp-config` (ADR-0052). The spawned server is the Live endpoint itself,
+ * `--mcp-config`. The spawned server is the Live endpoint itself,
  * pointed at this WikiTarget via its own env contract; `--strict-mcp-config`
  * keeps the user's own MCP servers out of the run. Returns the config path
  * and a cleanup that best-effort deletes it.
@@ -244,10 +243,10 @@ async function writeAskMcpConfig(target: {
         env: {
           CODEWIKI_TARGET: target.cwd,
           CODEWIKI_WIKI_DIR: target.wikiDir,
-          // Ask is read-only (ADR-0052): the endpoint registers no write tool
+          // Ask is read-only: the endpoint registers no write tool
           // and persists no cache, rather than relying on the CLI allowlist
           // alone. Pinning Unattended keeps it from taking direct authority
-          // whenever CI happens to be unset (ADR-0059), and matches the
+          // whenever CI happens to be unset, and matches the
           // authority Ask's tool texts are worded for.
           CODEWIKI_MCP_READONLY: "1",
           CODEWIKI_MCP_AUTHORITY: ASK_AUTHORITY,
@@ -422,7 +421,7 @@ function foldWhitespace(text: string): string {
 
 /**
  * Resolve the Agent's slugs against the Routing map and verify quotes against
- * Page prose. Unresolvable slugs are dropped, never rendered (ADR-0052);
+ * Page prose. Unresolvable slugs are dropped, never rendered;
  * quotes on a valid Page render with `verified` reflecting a verbatim
  * whitespace-folded containment check against the same prose corpus
  * `search_wiki` serves.
@@ -453,14 +452,14 @@ async function validateAskResponse(
   if (response.quotes?.length) {
     const corpus = await loadPageBodyCorpus(target.wikiDir);
     // One line per Page section, its paragraphs run together: the EvidencePack
-    // shows a section's paragraphs as one passage (ADR-0067), so a quote may
+    // shows a section's paragraphs as one passage, so a quote may
     // span a paragraph break, which whitespace folding turns into a space. A
     // quote may never span sections, since a heading separates them.
     //
     // The prose omits fenced code, charts and component markup and leaves no
     // trace of them, and the pack shows them the same way. So a quote may also
-    // span one of them, which is the looser "verbatim" in ADR-0052's
-    // amendment. Tightening that needs an omission marker in the pack text and
+    // span one of them, which is the looser "verbatim" Ask accepts.
+    // Tightening that needs an omission marker in the pack text and
     // a matching break here. Both change together, under a new pack version.
     const proseBySlug = new Map(
       corpus.map((doc) => [
@@ -547,7 +546,7 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
       };
     } else if (agent.toolChannel !== "api") {
       // No usable channel (codex today): the degraded single-round form —
-      // CodeWiki retrieves, the Agent only synthesizes (ADR-0052).
+      // CodeWiki retrieves, the Agent only synthesizes.
       degraded = true;
       // The question goes in verbatim, so the relaxed fallback is what keeps
       // a degraded turn from starting with zero passages.

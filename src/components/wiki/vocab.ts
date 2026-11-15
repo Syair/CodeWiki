@@ -49,7 +49,7 @@ export const STATE_LABEL: Record<RefStatus, string> = {
 
 /**
  * A Reference held out of the comparison because its evidence is newer than
- * this checkout (**Checkout behind**, ADR-0059). Its drift status is
+ * this checkout (**Checkout behind**). Its drift status is
  * `unknown`, but it is not a citation Drift compared and could not decide, so
  * it gets its own label and a hollow dot rather than the unknown fill: the
  * checkout's age is not evidence about the Page either way.
@@ -74,7 +74,7 @@ export const REMEDY_NAME: Record<CheckoutRemedy, string> = {
  * drift dashboard row's chip and the banner's Suggested line put it. Pull and
  * fetch full history come first and leave nothing else to do from here. Fetch
  * then confirm ends on the Page itself, whose freshness dialog takes a human's
- * Missing-evidence confirmation (ADR-0059), and the fetch it names is the main
+ * Missing-evidence confirmation, and the fetch it names is the main
  * checkout's, or the git common dir's where the clone has no main checkout:
  * only the common dir's FETCH_HEAD validates a confirmation (the user's
  * decision of 2026-09-25). A chip has room only to point at `--git-dir`; the
@@ -100,7 +100,7 @@ export const HUMAN_ONLY_AFTER_FETCH =
   `(or ${NO_MAIN_CHECKOUT_FETCH})`;
 
 /**
- * The one control that sends a Missing-evidence confirmation (ADR-0059),
+ * The one control that sends a Missing-evidence confirmation,
  * worded as what the person clicking it attests: that they ran the fetch the
  * refusal above it names, after that refusal, and that the `count` values it
  * lists are still missing, so were never on the trunk. It names the fetch by
@@ -161,9 +161,9 @@ export const PAGE_TYPE_LABEL: Record<PageType, string> = {
  * roots and siblings, the graph's legend and filters, the Plan review's
  * groups and type picker. A `Record`, so a new {@link PageType} does not
  * compile until it is placed. Overview leads because Category and Area hubs
- * are Overview Pages, and a reader navigates from a hub (ADR-0013 keeps type
- * out of navigation's *structure*, not its sibling order); VISION's Flow-first
- * priority is a generation bias, applied in the Outline prompt (ADR-0011).
+ * are Overview Pages, and a reader navigates from a hub (type stays out of
+ * navigation's *structure*, not its sibling order); VISION's Flow-first
+ * priority is a generation bias, applied in the Outline prompt.
  */
 const PAGE_TYPE_RANK: Record<PageType, number> = {
   overview: 0,
@@ -195,7 +195,7 @@ type PageTypeStyle = {
 /**
  * Each page type's colour, wherever it is drawn: the sidebar tick that lets
  * the eye group by kind without reading titles (the forest does not group
- * by type, ADR-0013), and Plan review's groups and badge. Deliberately
+ * by type), and Plan review's groups and badge. Deliberately
  * clear of the freshness palette (emerald/amber/rose/fuchsia), so a type
  * colour is never misread as a drift state.
  */
@@ -230,7 +230,7 @@ export const PAGE_TYPE_STYLE: Record<PageType, PageTypeStyle> = {
   },
 };
 
-/** One Coverage tier (ADR-0029's Documented / Mapped / Unmapped) in every shape it is drawn. */
+/** One Coverage tier (Documented / Mapped / Unmapped) in every shape it is drawn. */
 type TierStyle = {
   label: string;
   /** Solid tier colour as a background (legend dots, stat swatches). */

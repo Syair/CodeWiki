@@ -1,5 +1,5 @@
 /**
- * **Publication** (CONTEXT.md, ADR-0047): the single flow by which any draft or
+ * **Publication** (CONTEXT.md): the single flow by which any draft or
  * edit becomes an accepted **Page**.
  *
  * The tail every write shares — decide the anchor sha, stamp identity and
@@ -30,7 +30,7 @@
  * call: an update that must not read a stale target snapshot prepares *inside*
  * the lock, while generation deliberately prepares outside it so a multi-minute
  * capture does not hold the lock. The integrator locks its own write either
- * way, and the lock is re-entrant (ADR-0020).
+ * way, and the lock is re-entrant.
  */
 
 import { access, link, mkdir, rename, unlink } from "node:fs/promises";
@@ -127,15 +127,15 @@ type VerifiedPolicy = "clear" | "preserve" | "stamp";
 type RebuildPolicy = "best-effort" | "awaited";
 
 /**
- * The authoring rules a Page is accepted under, beyond the renderability gate
- * (ADR-0007): one row per intent, so a new rule is a new column and the flows
+ * The authoring rules a Page is accepted under, beyond the renderability gate:
+ * one row per intent, so a new rule is a new column and the flows
  * that skip it say so here rather than by leaving a call out. Every writer that
  * wants the answer before {@link prepare} (a retry prompt, an early refusal)
  * asks {@link checkAcceptance} for it, and `prepare` asks again over the bytes
  * it is about to accept.
  */
 export type AcceptanceRules = {
-  /** The topic-noun title rule (ADR-0022). */
+  /** The topic-noun title rule. */
   title: boolean;
   /** No empty section, no Page that ends on a heading. */
   completeness: boolean;
@@ -150,7 +150,7 @@ export type AcceptanceRules = {
   codeWrappedCitations: boolean;
   /**
    * `first` stops at the first rule that fails, for a writer that feeds the
-   * errors to one Agent retry and wants it to fix one thing (ADR-0007);
+   * errors to one Agent retry and wants it to fix one thing;
    * `accumulate` names every failure, for a caller that fixes all at once.
    */
   errors: "first" | "accumulate";
@@ -159,26 +159,26 @@ export type AcceptanceRules = {
 type PublicationPolicy = {
   /**
    * Mints or advances the **Freshness anchor**, and is therefore subject to
-   * ADR-0040's Trunk rule. False for intents that only rewrite an existing
+   * the Trunk rule. False for intents that only rewrite an existing
    * Page's links or carry evidence already attested elsewhere.
    */
   capturesAnchor: boolean;
   capture: CapturePolicy;
   verified: VerifiedPolicy;
-  /** The ADR-0007 renderability gate over the exact bytes to be published. */
+  /** The renderability gate over the exact bytes to be published. */
   gate: boolean;
   /** The authoring rules over and above the gate. */
   accept: AcceptanceRules;
   rebuild: RebuildPolicy;
   /**
    * Stamps a **Location commit** on the one Reference the intent names, but
-   * only where prepare derives a Wiki repository (ADR-0059:94): there the
+   * only where prepare derives a Wiki repository: there the
    * stamp is trunk-checked (I2 on HEAD, then I6) exactly as an anchor is,
    * and `references[refIndex].located_at` becomes HEAD. In the in-repo shape
    * the Page and the code share commits, so nothing is stamped and nothing is
    * checked. Placement-only: it never moves the Freshness anchor, a hash or
    * an attestation, and never feeds Lag or a Drift git baseline. P5's interim
-   * form of ADR-0060's per-Reference stamp.
+   * form of a per-Reference stamp.
    */
   stampsLocation: boolean;
 };
@@ -217,7 +217,7 @@ const NO_RULES: AcceptanceRules = {
 };
 
 /**
- * The write-intent truth table (ADR-0047). This *is* the specification — the
+ * The write-intent truth table. This *is* the specification — the
  * test asserts these rows directly, so a policy drift is a failing test rather
  * than a Page written with the wrong evidence.
  *
@@ -254,7 +254,7 @@ export type PageIdentity = {
   id: string;
   provenance: Provenance;
   parent: string | null;
-  /** Structural role (ADR-0032). `null` leaves the content default implicit. */
+  /** Structural role. `null` leaves the content default implicit. */
   role: Role | null;
   purpose?: string;
   generatedBy: { agent_id: string; version: string | null };
@@ -272,10 +272,10 @@ export type PublicationIntent =
   | { kind: "reformat"; identity: PageIdentity }
   | { kind: "direct-create"; id: string; parent: string | null }
   | { kind: "direct-update"; id: string }
-  /** Localized **Page refresh** (ADR-0039): new prose, same identity. */
+  /** Localized **Page refresh**: new prose, same identity. */
   | { kind: "refresh"; generatedBy: { agent_id: string; version: string | null } }
   /**
-   * **Revalidation** (ADR-0039): an attestation that unchanged prose still
+   * **Revalidation**: an attestation that unchanged prose still
    * describes changed source. It moves the verification stamp, never
    * authorship — a Revalidation is not a claim about who wrote the Page.
    */
@@ -343,13 +343,13 @@ const DIRECT_AUTHOR = { agent_id: "direct", version: null } as const;
 /** Nor is a structural Page's: CodeWiki mints it, never an Agent. */
 const STRUCTURAL_AUTHOR = { agent_id: "codewiki", version: null } as const;
 
-/** The code-owned identity of a Page a structural change mints (ADR-0030/0032). */
+/** The code-owned identity of a Page a structural change mints. */
 function structuralIdentity(identity: StructuralIdentity, role: "area" | "category"): PageIdentity {
   return {
     id: identity.id,
     provenance: "structural",
     // Minted at root: filing an Area is the Category pass's move, and a
-    // Category never nests (ADR-0032).
+    // Category never nests.
     parent: null,
     role,
     purpose: identity.purpose,
@@ -375,7 +375,7 @@ export type ResolvedAnchor = {
   readonly [anchorBrand]: "publication";
   /**
    * The stamp as written: the first {@link LABEL_SHA_LENGTH} hex digits of
-   * {@link full}. New stamps are 12 characters (ADR-0059:39), enough to stay
+   * {@link full}. New stamps are 12 characters, enough to stay
    * unambiguous where git's own `--short` grows past 7.
    */
   readonly sha: string;
@@ -409,7 +409,7 @@ export type PreparedPage = {
   /**
    * Auto-detected policy to persist once this Page is on disk. The
    * integrators apply it after the Page write succeeds, so a refused or
-   * failed write persists nothing (ADR-0059).
+   * failed write persists nothing.
    */
   readonly policyWrites: PolicyWrites;
   /**
@@ -421,14 +421,14 @@ export type PreparedPage = {
   readonly prior: string | null;
   /**
    * The absent evidence values a human's Missing-evidence confirmation let
-   * this write replace, exactly as the Page stored them (ADR-0059); empty
+   * this write replace, exactly as the Page stored them; empty
    * without one. An audit record for P6's `CodeWiki-Evidence-Replaced`
    * trailer, never written into the Page.
    */
   readonly evidenceReplaced: string[];
   /**
-   * The Location commit this write stamped on the Reference it re-anchored
-   * (ADR-0059:94), as written: null for every write that stamps none, the
+   * The Location commit this write stamped on the Reference it re-anchored,
+   * as written: null for every write that stamps none, the
    * in-repo shape's repairs included.
    */
   readonly locatedAt: string | null;
@@ -454,7 +454,7 @@ function assertPrepared(page: PreparedPage, context: string): void {
   if (accepted.has(page)) return;
   throw new Error(
     `${context}: refusing a Page that did not come from Publication. ` +
-      `Every write is prepared by \`prepare\` (ADR-0047) — a copied or ` +
+      `Every write is prepared by \`prepare\` — a copied or ` +
       `hand-assembled PreparedPage carries the type but not the acceptance.`,
   );
 }
@@ -462,7 +462,7 @@ function assertPrepared(page: PreparedPage, context: string): void {
 /**
  * Why an anchor was refused: never about the content, the caller or the Page
  * on disk. `shallow-history` is the clone's own: a shallow Wiki repository
- * clone cannot verify `code.root` (ADR-0059:27), so it carries the Checkout
+ * clone cannot verify `code.root`, so it carries the Checkout
  * remedy (fetch full history) in `refusal`, with no values of any Page.
  */
 type AnchorRefusal =
@@ -501,10 +501,9 @@ type StampWords = {
 };
 
 /**
- * One set of words per stamp. A repair records where one Reference now lives
- * (ADR-0059:94), so its refusal says so, and its remedy from a branch is to
- * land the move on the trunk before repairing: the ADR-0028 note's "commit
- * the move, push, fetch, then repair".
+ * One set of words per stamp. A repair records where one Reference now lives,
+ * so its refusal says so, and its remedy from a branch is to land the move on
+ * the trunk before repairing: "commit the move, push, fetch, then repair".
  */
 const STAMP_WORDS: Record<StampKind, StampWords> = {
   anchor: {
@@ -525,15 +524,15 @@ const STAMP_WORDS: Record<StampKind, StampWords> = {
 /**
  * Resolve and verify the **Freshness anchor** for an anchor-capturing write,
  * and the **Location commit** a repair stamps in a Wiki repository, which is
- * held to the same checks on the same HEAD (ADR-0059:94).
- * I2 (ADR-0059): HEAD must lie exactly on the first-parent line of the
+ * held to the same checks on the same HEAD.
+ * I2: HEAD must lie exactly on the first-parent line of the
  * **Tracking ref** when the clone has one, else on the local **Trunk**'s, or
  * the write is refused naming where HEAD is.
  *
  * The Tracking ref is the line that survives. An unpushed commit on local
  * `main` passes a local-trunk check, and a squash or rebase on the remote then
  * strands it, so wherever a Tracking ref exists the stamp waits for a push
- * and a fetch (ADR-0059, "An unpushed trunk commit cannot be stamped"). A HEAD
+ * and a fetch ("An unpushed trunk commit cannot be stamped"). A HEAD
  * detached at `origin/main` over a stale local `main` may therefore write, and
  * so may a first-parent merge commit. Membership is exact, on HEAD's full sha;
  * nothing is matched by prefix.
@@ -550,10 +549,10 @@ const STAMP_WORDS: Record<StampKind, StampWords> = {
  * tips are one snapshot. Writes nothing. A trunk that was auto-detected comes
  * back in `policyWrites` for the integrator to persist after the Page lands,
  * and only when the wiki dir exists and `authority` may persist policy
- * (ADR-0047:31; ADR-0059: never an Unattended run).
+ * (never an Unattended run).
  *
  * In a Wiki repository the clone must first be the code repository the wiki
- * records (`code.root`, ADR-0059:27): a mismatch or an unusable value is
+ * records (`code.root`): a mismatch or an unusable value is
  * `configuration`, a shallow clone that cannot check it is `shallow-history`
  * (fetch full history), and a check git could not finish is
  * `anchor-unavailable`. Where none is recorded, the trunk's first-parent root
@@ -571,7 +570,7 @@ export async function resolveAnchor(opts: {
   /**
    * What the verified HEAD becomes: a Page's Freshness anchor (the default),
    * or the Location commit a repair stamps on the one Reference it re-points
-   * (ADR-0059:94). The checks are the same; only the words differ, so a
+   * The checks are the same; only the words differ, so a
    * repair's refusal speaks of the Reference it was recording.
    */
   stamp?: StampKind;
@@ -625,8 +624,7 @@ export async function resolveAnchor(opts: {
   // A clone the wiki's code.root rules out is refused on that alone, before
   // anything about its trunk: whatever else is wrong there (a trunk of
   // another name, a Tracking ref git could not settle) is another
-  // repository's, and fixing it would still stamp the wrong code
-  // (ADR-0059:27).
+  // repository's, and fixing it would still stamp the wrong code.
   if (facts.identityError) {
     return refuse("configuration", `${words.refusing}: ${facts.identityError}`);
   }
@@ -646,7 +644,7 @@ export async function resolveAnchor(opts: {
           ? `Cannot verify ${words.subject}: ${facts.configError ?? "the trunk did not resolve."}`
           : `Git could not say whether trunk "${facts.trunk}" has a Tracking ref in ${opts.cwd} ` +
             `(${causeText(probe.cause)}). A stamp must lie on the Tracking ref's first-parent ` +
-            `line whenever the clone has one (ADR-0059), so ${words.subject} cannot be ` +
+            `line whenever the clone has one, so ${words.subject} cannot be ` +
             `verified. Retry.`,
     );
   }
@@ -700,7 +698,7 @@ export async function resolveAnchor(opts: {
 
   // Only a full-history clone of a Wiki repository names a root worth
   // recording: a shallow line ends at its boundary, and an in-repo or
-  // undecided shape never reads or writes the key (ADR-0059:27).
+  // undecided shape never reads or writes the key.
   const candidate =
     shape.kind === "wiki-repository" && !facts.shallow && facts.codeRoot.state === "not-recorded"
       ? facts.codeRoot.candidate
@@ -729,7 +727,7 @@ export async function resolveAnchor(opts: {
 
 /**
  * Refuse a stamp from a clone that is not, or cannot be shown to be, the code
- * repository a Wiki repository records (`code.root`, ADR-0059:27); null when
+ * repository a Wiki repository records (`code.root`); null when
  * it is, when none is recorded, and in every other shape. A mismatch or an
  * unusable value always carries `identityError`, which resolveAnchor refuses
  * on before it reads the trunk; the case stays here so this switch alone
@@ -753,7 +751,7 @@ function codeRootRefusal(
       const message =
         `${words.refusing}: this clone of the code repository is shallow, so it ` +
         `cannot verify that it is the repository this wiki records (code.root), and a stamp ` +
-        `from it could name code the wiki's own repository does not hold (ADR-0059:27). ` +
+        `from it could name code the wiki's own repository does not hold. ` +
         `${remedyInstruction("fetch-full-history", trunk)} Nothing was written.`;
       return {
         ok: false,
@@ -780,7 +778,7 @@ function codeRootRefusal(
         code: "anchor-unavailable",
         errors: [
           `Cannot verify that ${facts.cwd} is the code repository this wiki records ` +
-            `(code.root, ADR-0059:27): ${why}, so ${words.subject} cannot be verified. Retry.`,
+            `(code.root): ${why}, so ${words.subject} cannot be verified. Retry.`,
         ],
       };
     }
@@ -805,10 +803,10 @@ type OffTrunkWhere = "unpushed" | "merged" | "elsewhere";
 /**
  * Why HEAD may not be stamped, worded for where it is. An unpushed trunk
  * commit is on local `<trunk>` and simply not yet on the Tracking ref, so its
- * remedy is a push and a fetch, not a merge (ADR-0059). A HEAD merged in
+ * remedy is a push and a fetch, not a merge. A HEAD merged in
  * through a second parent has nothing to push, so a push would be rejected:
  * its remedy is to move onto the line. A branch or a detached HEAD elsewhere
- * is ADR-0040's refusal, naming the line it missed.
+ * is the trunk-only refusal, naming the line it missed.
  */
 async function offTrunkMessage(at: {
   git: GitPort;
@@ -827,7 +825,7 @@ async function offTrunkMessage(at: {
       `${words.refusing}: HEAD (${short}) is on local ${trunk} but not on ${ref}, ` +
       `the trunk every clone measures against. An unpushed commit can be squashed or ` +
       `rebased out of existence on the remote, and an anchor nothing can locate cannot ` +
-      `support a Lag count (ADR-0059). It is not stamped until it is on ${ref}: push it, ` +
+      `support a Lag count. It is not stamped until it is on ${ref}: push it, ` +
       `fetch, and retry.`
     );
   }
@@ -835,7 +833,7 @@ async function offTrunkMessage(at: {
     return (
       `${words.refusing}: HEAD (${short}) is in ${ref}'s history, but only through ` +
       `a merge commit's second parent, not on its first-parent line, which is the line every ` +
-      `stamp must lie on (ADR-0059). Local ${trunk} is behind ${ref}, so there is nothing to ` +
+      `stamp must lie on. Local ${trunk} is behind ${ref}, so there is nothing to ` +
       `push: check out the trunk (git switch --detach ${ref}) or fast-forward local ${trunk} ` +
       `(git merge --ff-only ${ref}), then retry.`
     );
@@ -849,7 +847,7 @@ async function offTrunkMessage(at: {
       `${words.refusing}: HEAD (${short}) is not on the first-parent history of ${ref} ` +
       `(trunk "${trunk}"), and ${causeText(branch.cause)} naming the branch it is on. A ` +
       `commit off that line can be squashed out of existence, and an anchor nothing can ` +
-      `locate cannot support a Lag count (ADR-0040). From a branch: ` +
+      `locate cannot support a Lag count. From a branch: ` +
       `${words.mergeFirst(trunk)} From a detached HEAD: check out the trunk ` +
       `(git switch --detach ${ref}), then ${words.there}.`
     );
@@ -859,15 +857,15 @@ async function offTrunkMessage(at: {
       `${words.refusing}: HEAD is detached at ${short}, which is not on the ` +
       `first-parent history of ${ref} (trunk "${trunk}"). A commit off that line can be ` +
       `squashed out of existence, and an anchor nothing can locate cannot support a Lag ` +
-      `count (ADR-0040). Check out the trunk (git switch --detach ${ref}), then ` +
+      `count. Check out the trunk (git switch --detach ${ref}), then ` +
       `${words.there}.`
     );
   }
   return (
     `${words.refusing}: HEAD is on branch "${branch.value}", which is not on the ` +
     `first-parent history of ${ref} (trunk "${trunk}"). A branch commit can be squashed ` +
-    `out of existence, and an anchor nothing can locate cannot support a Lag count ` +
-    `(ADR-0040). ${words.mergeFirst(trunk)}`
+    `out of existence, and an anchor nothing can locate cannot support a Lag count. ` +
+    `${words.mergeFirst(trunk)}`
   );
 }
 
@@ -876,7 +874,7 @@ async function offTrunkMessage(at: {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Stamp the identity fields CodeWiki owns (ADR-0013/0032). Any values the Agent
+ * Stamp the identity fields CodeWiki owns. Any values the Agent
  * emitted for these keys are overwritten: a regen that read them back would
  * orphan the Page, reset its Provenance, and let `type: overview` mint
  * structural **Area** status by omission.
@@ -892,7 +890,7 @@ function applyIdentity(
   else data.parent = identity.parent;
 
   // `content` is the inferred default everywhere except an `overview` lens,
-  // where an absent role infers `area` (ADR-0032 migration window). So a
+  // where an absent role infers `area` (the Role migration window). So a
   // content overview must say so explicitly, and every other content Page
   // leaves the key off rather than storing a default.
   if (
@@ -923,7 +921,7 @@ function identityFor(intent: PublicationIntent): PageIdentity | null {
         provenance: "direct",
         parent: intent.parent,
         // Direct-authored Pages are always content: structural Area and
-        // Category roles belong to CodeWiki-owned flows (ADR-0027/0032).
+        // Category roles belong to CodeWiki-owned flows.
         role: "content",
         generatedBy: DIRECT_AUTHOR,
       };
@@ -942,7 +940,7 @@ function identityFor(intent: PublicationIntent): PageIdentity | null {
 /**
  * Who a non-identity-asserting intent credits for the new prose, or null when
  * it changes no prose at all. Revalidation and repair deliberately return null:
- * neither is a claim about authorship (ADR-0039).
+ * neither is a claim about authorship.
  */
 function attributionFor(
   intent: PublicationIntent,
@@ -967,7 +965,7 @@ function clearVerified(data: Record<string, unknown>): void {
 /**
  * Where the wiki's own files show in the code repository's diff, as roots
  * relative to its top level: what a Revalidation's `verified_source_clean`
- * leaves out (ADR-0059:149, on ADR-0039's committed-and-clean rule). A Page
+ * leaves out (on Revalidation's committed-and-clean rule). A Page
  * edit, the Page being revalidated included, is not a source change.
  *
  * - In-repo, the wiki dir (`wikiRel`): its Pages are the code repository's
@@ -993,7 +991,7 @@ function wikiOwnedRoots(shape: DeploymentShape | undefined): string[] {
 }
 
 /**
- * Drop every Reference's Location commit. ADR-0059:94: a write that recaptures
+ * Drop every Reference's Location commit. A write that recaptures
  * a Reference deletes its `located_at`, since the fresh hashes describe the
  * working tree the new anchor stamps, not the commit the old location was
  * verified at. A carry keeps it.
@@ -1032,16 +1030,16 @@ function updatesExisting(intent: PublicationIntent): boolean {
 }
 
 /**
- * ADR-0059's fold-update refusal, worded once: prepare states it, and so does
+ * The Unattended fold-update refusal, worded once: prepare states it, and so does
  * a regeneration that refuses before its Agent is paid.
  */
 export const UNATTENDED_REWRITE_REFUSAL =
-  "An Unattended run may create Pages but never rewrite an existing one (ADR-0059). " +
+  "An Unattended run may create Pages but never rewrite an existing one. " +
   "Nothing was written.";
 
 /**
- * Why the caller's authority may not take this write, or null. ADR-0059: an
- * Unattended run never fold-updates an existing Page (a Direct update, a
+ * Why the caller's authority may not take this write, or null. An Unattended
+ * run never fold-updates an existing Page (a Direct update, a
  * regeneration in place, a fold into an Area that is on disk, a Category
  * rewritten in place), never Revalidates, and never repairs an anchor, in
  * either shape (:100). The predicates fail closed, so an authority they do
@@ -1067,11 +1065,11 @@ function authorityRefusal(
     return UNATTENDED_REWRITE_REFUSAL;
   }
   if (intent.kind === "revalidate" && !mayRevalidate(authority)) {
-    return "An Unattended run never Revalidates a Page (ADR-0059). Nothing was written.";
+    return "An Unattended run never Revalidates a Page. Nothing was written.";
   }
   if (intent.kind === "repair-anchor" && !mayRepairAnchor(authority)) {
     return (
-      "An Unattended run never repairs a Reference's anchor (ADR-0059): choosing among a " +
+      "An Unattended run never repairs a Reference's anchor: choosing among a " +
       "repair's ranked proposals is a human's call. Nothing was written."
     );
   }
@@ -1109,7 +1107,7 @@ function citedPaths(source: string): string[] {
 
 /**
  * Refuse an Unattended stamp over a cited path that is not committed and clean
- * at HEAD (ADR-0059: an Unattended run's cited paths must be clean). The stamp
+ * at HEAD (an Unattended run's cited paths must be clean). The stamp
  * vouches that HEAD holds the code the Page describes, and a person is not
  * there to have meant the uncommitted edit. Git is asked only once the Page
  * cites something, and when it cannot list either view the write is refused
@@ -1126,7 +1124,7 @@ async function uncleanCitedPaths(
   const unclean = uncleanSource(paths, await readSourceCleanliness(git, cwd));
   if (!unclean) return null;
   const rule =
-    "An Unattended run's cited paths must be committed and clean against HEAD (ADR-0059), " +
+    "An Unattended run's cited paths must be committed and clean against HEAD, " +
     "because its stamp vouches that HEAD holds the code the Page describes.";
   if (unclean.kind === "unknown") {
     return {
@@ -1301,7 +1299,7 @@ type PrepareInput = {
   /** Existing slug to overwrite; omit to claim a fresh one from the title. */
   slug?: string | null;
   /**
-   * Map for CrossLink id binding (ADR-0013). Callers pass the snapshot their
+   * Map for CrossLink id binding. Callers pass the snapshot their
    * flow reasoned about — the one loaded under the lock for an update, the one
    * generation began with for a fresh Page — so binding cannot silently
    * disagree with the duplicate check that preceded it.
@@ -1319,7 +1317,7 @@ type PrepareInput = {
    */
   anchor?: ResolvedAnchor;
   /**
-   * Who this write acts for (ADR-0059). Required: an omitted authority must
+   * Who this write acts for. Required: an omitted authority must
    * not quietly become a privileged one.
    */
   authority: CallerAuthority;
@@ -1329,7 +1327,7 @@ type PrepareInput = {
    * category-create, an Area being created). Required for every intent, so no
    * caller can leave it out by accident.
    *
-   * Monotone capture (I6, ADR-0059) judges the stamp against the evidence
+   * Monotone capture (I6) judges the stamp against the evidence
    * values these bytes hold, never against `source`: a candidate has often
    * rebuilt its References already, losing the very `located_at` values I6
    * protects. An update without it is refused rather than judged against the
@@ -1347,7 +1345,7 @@ type PrepareInput = {
    */
   placement?: EvidencePlacement;
   /**
-   * A human's Missing-evidence confirmation (ADR-0059): the one input that
+   * A human's Missing-evidence confirmation: the one input that
    * lets a stamp replace evidence absent from a wiki repository's code clone.
    * Authority data for this call only, checked by Monotone capture against
    * this write's own placement, and never persisted. Any other write refuses
@@ -1387,7 +1385,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
       errors: [
         `No on-disk prior for an update (${input.intent.kind}): a write over an existing Page ` +
           `is judged against the Page as it stands on disk, never against its own candidate ` +
-          `(ADR-0059, Monotone capture).`,
+          `(Monotone capture).`,
       ],
     };
   }
@@ -1436,14 +1434,14 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     }
   }
 
-  // A Location commit (ADR-0059:94). The shape comes from this write's own
-  // placement, never from a caller flag (ADR-0047:10). In a Wiki repository a
+  // A Location commit. The shape comes from this write's own
+  // placement, never from a caller flag. In a Wiki repository a
   // reader whose clone sits between the Page's evidence and the repair would
   // read a false Broken, and a repair from a feature branch would pin a
   // location only that branch holds, so the stamp is HEAD, verified as an
   // anchor is (I2 on HEAD, then code.root) and judged by I6 below. The
   // in-repo shape's Page and code share commits: a repair there stamps and
-  // checks nothing, carrying any `located_at` it holds, and ADR-0028's branch
+  // checks nothing, carrying any `located_at` it holds, and a branch
   // repair stays valid. An undecided shape is refused by resolveAnchor, as
   // configuration for a layout and as a retry for a git failure.
   let location: ResolvedAnchor | null = null;
@@ -1498,7 +1496,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     anchorPlacement = placement;
     // A carried anchor was verified on an earlier placement. Should this one
     // find the clone is not the code repository the wiki records
-    // (code.root, ADR-0059:27), it places every value unknown, which I6
+    // (code.root), it places every value unknown, which I6
     // would let through: refuse as resolveAnchor would have.
     if (placement.facts.identityError) {
       return {
@@ -1632,7 +1630,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
 
   // A carried anchor was minted under its own authority. This write's is
   // checked again, so an anchor minted for a person persists nothing when an
-  // Unattended caller carries it (ADR-0059). A Location stamp detects policy
+  // Unattended caller carries it. A Location stamp detects policy
   // as an anchor does, so a Wiki repository's first accepted repair records
   // its code.root too.
   const policyWrites: PolicyWrites =
@@ -1674,7 +1672,7 @@ export async function prepareStructural(
   target: {
     cwd: string;
     wikiDir: string;
-    /** The one authority the whole batch acts for (ADR-0059). */
+    /** The one authority the whole batch acts for. */
     authority: CallerAuthority;
     git?: GitPort;
     now?: () => Date;
@@ -1744,18 +1742,18 @@ type TransactionOptions = {
 };
 
 /**
- * The one way a Page reaches or leaves the wiki dir (ADR-0047). Stage what a
+ * The one way a Page reaches or leaves the wiki dir. Stage what a
  * flow decided, then land it:
  *
  *   - {@link WikiTransaction.flush} lands what is staged now, without the
  *     rebuild: every prior is re-read first ({@link assertPriorStands}), so
  *     the staged set is all-or-nothing; then every write, the policy the
  *     writes' anchor detected, and only then every removal, so a crash
- *     midway never leaves a link pointing at a Page already gone (ADR-0013).
+ *     midway never leaves a link pointing at a Page already gone.
  *     A batch flushes once per member, so one refused Page does not refuse
  *     its siblings.
  *   - {@link WikiTransaction.commit} flushes the rest, keeps the wiki dir's
- *     git hygiene (ADR-0023 amendment), and rebuilds the Routing map once.
+ *     git hygiene, and rebuilds the Routing map once.
  *     The rebuild is awaited, a failure failing the commit, when any Page
  *     the transaction landed has an `awaited` row or it removed a Page;
  *     otherwise it is best-effort: the Pages are on disk and the map is a
@@ -1764,7 +1762,7 @@ type TransactionOptions = {
  * Both run under the wiki write lock, which is re-entrant, so a flow that
  * read its priors under the lock lands in the same critical section and the
  * rebuilt map sees every write beside it and no half of a concurrent change
- * (ADR-0020). A committed transaction takes nothing more.
+ * A committed transaction takes nothing more.
  */
 export type WikiTransaction = {
   /** Stage an accepted Page: over its prior, at a slug it claims, or as a fresh claim. */
@@ -1815,7 +1813,7 @@ export function openWikiTransaction(wikiDir: string, opts: TransactionOptions): 
         if (page.slug === null) written[index] = await claimSlug(page, wikiDir);
       }
       // Only now that the Pages are on disk: a write refused or failed before
-      // this point persists no policy (ADR-0059). Pages prepared together
+      // this point persists no policy. Pages prepared together
       // share one anchor, so the union is that anchor's writes.
       if (pages.length > 0) {
         await persistPolicyWrites(
@@ -1881,7 +1879,7 @@ export async function publish(page: PreparedPage, opts: PublishOptions): Promise
  * at a slug the writer chose (a Category or an Area), no file at all. A
  * create never replaces a file: `loadPageDocs` skips a Page whose frontmatter
  * does not parse, so a slug can look free while a human's Page stands there
- * (ADR-0059: a stamp never lands over evidence nobody judged). A fresh slug
+ * (a stamp never lands over evidence nobody judged). A fresh slug
  * is claimed atomically at write time instead.
  */
 async function assertPriorStands(page: PreparedPage, wikiDir: string): Promise<void> {
@@ -1935,7 +1933,7 @@ async function claimSlug(page: PreparedPage, wikiDir: string): Promise<WrittenPa
  * wiki lock the transaction holds. Best-effort: the Page is already on disk,
  * so a failed policy write is reported rather than failing a write that
  * succeeded, and the next accepted write detects and persists it again. That
- * holds for `code.root` too (ADR-0059:27): until a later write records it,
+ * holds for `code.root` too: until a later write records it,
  * every read carries the basis fact "code identity not recorded", so the loss
  * is visible rather than silent, and nothing is checked against a wrong value.
  */

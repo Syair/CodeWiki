@@ -1,5 +1,5 @@
 /**
- * Assemble the publishable server bundle (ADR-0008).
+ * Assemble the publishable server bundle.
  *
  * `next build` with `output: "standalone"` emits .next/standalone/ with a
  * self-contained server.js + traced node_modules, but per Next.js docs the

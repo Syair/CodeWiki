@@ -41,7 +41,7 @@ function input(over: Partial<PageInput> = {}): PageInput {
   };
 }
 
-describe("Capability schema (ADR-0025)", () => {
+describe("Capability schema", () => {
   it("accepts a well-formed capability and defaults the frontmatter list", () => {
     expect(CapabilitySchema.safeParse(cap()).success).toBe(true);
     const fm = FrontmatterSchema.parse({
@@ -102,7 +102,7 @@ describe("searchCapabilities (pure)", () => {
   });
 });
 
-describe("searchCapabilities dedup by path#symbol (ADR-0026)", () => {
+describe("searchCapabilities dedup by path#symbol", () => {
   it("returns one hit per path#symbol, keeping the higher-scoring page", () => {
     // The same reusable function documented by two non-Module pages: a flow
     // with vague wording (low score) and an overview in searcher's terms (high).
@@ -142,7 +142,7 @@ describe("searchCapabilities dedup by path#symbol (ADR-0026)", () => {
   });
 });
 
-describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
+describe("capabilitySearchHits (drift-governed)", () => {
   let cwd: string;
   const FRESH_BODY = "function computeCartValue() { /* fresh */ }";
   const SIG = "function computeCartValue()";
@@ -332,7 +332,7 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
     ]);
   });
 
-  describe("Evidence placement (ADR-0059)", () => {
+  describe("Evidence placement", () => {
     const newer = (value: string): Placement => ({
       class: "newer",
       full: value.padEnd(40, "0"),

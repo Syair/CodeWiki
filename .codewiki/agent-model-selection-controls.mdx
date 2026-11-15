@@ -141,7 +141,7 @@ All three live in `src/components/wiki/agent-model-control.tsx`.
 
 ## AgentPicker and the nested ModelPicker
 
-<Citation path="src/components/wiki/agent-picker.tsx" symbol="AgentPicker" /> is the shared radio list editable feature-profile fields delegate to for choosing a currently available coding agent or configured API agent (ADR-0006). It renders one row per returned entry — name and CLI/API transport token, plus CLI version/path or API credential-source details — with a filled/outline radio dot for the selection state.
+<Citation path="src/components/wiki/agent-picker.tsx" symbol="AgentPicker" /> is the shared radio list editable feature-profile fields delegate to for choosing a currently available coding agent or configured API agent. It renders one row per returned entry — name and CLI/API transport token, plus CLI version/path or API credential-source details — with a filled/outline radio dot for the selection state.
 
 Its `availableOnly` prop filters by the returned `available` flag:
 

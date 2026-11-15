@@ -83,7 +83,7 @@ The pages that use these components are written by agents emitting MDX, and MDX 
 
 **Identity is reference equality.** The `c.type === Tab` check compares function identity. Re-exporting the marker under a different identity — or bundling the module twice so parent and page resolve different copies — makes every child fail the filter and the parent render empty.
 
-**Markers must be registered names.** Under the locked-vocabulary rule (ADR-0004), MDX can only resolve tags present in `MDX_COMPONENTS`, and validation only accepts names in `ALLOWED_COMPONENT_NAMES` — so `Tab` and `ScreenshotAnnotation` appear in both maps even though they render nothing. A future marker that is only imported by its parent, but never registered, would fail at both validation and render.
+**Markers must be registered names.** Under the locked-vocabulary rule, MDX can only resolve tags present in `MDX_COMPONENTS`, and validation only accepts names in `ALLOWED_COMPONENT_NAMES` — so `Tab` and `ScreenshotAnnotation` appear in both maps even though they render nothing. A future marker that is only imported by its parent, but never registered, would fail at both validation and render.
 </Note>
 
 ## Current instances

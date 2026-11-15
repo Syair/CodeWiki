@@ -36,14 +36,14 @@ async function page(dir: string, slug: string, title: string, type = "flow") {
 
 /**
  * For a case that builds a real repository, or reads through the drift tools:
- * each read opens an Evidence placement (ADR-0059), up to a dozen git spawns,
+ * each read opens an Evidence placement, up to a dozen git spawns,
  * and each write reads HEAD, which a loaded Windows runner can stretch past
  * vitest's default 5s (1-2s here under a full suite, 5s for the heaviest).
  */
 const GIT_HEAVY = { timeout: 20_000 };
 
 /**
- * Every construction names its authority (ADR-0059). CI runs this suite with
+ * Every construction names its authority. CI runs this suite with
  * CI=true, so a server left to its env default would run Unattended there and
  * drop revalidate_page; only the env-default cases below leave it unset.
  */
@@ -58,7 +58,7 @@ async function attach(server: ReturnType<typeof createCodewikiMcpServer>) {
   return { server, client };
 }
 
-describe("the env default authority (ADR-0059)", () => {
+describe("the env default authority", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -167,14 +167,14 @@ describe("createCodewikiMcpServer", () => {
     // list against the shipped bundle.
     expect(names).toEqual([...MCP_TOOL_NAMES]);
     expect(names).toEqual(expect.arrayContaining(["save_page", "revalidate_page", "repair_crosslink"]));
-    // expand is gone from the MCP surface entirely (ADR-0027): the caller is
+    // expand is gone from the MCP surface entirely: the caller is
     // itself an agent, so the write operation is save_page — never a nested
     // generation Agent.
     expect(names).not.toContain("expand");
   });
 
   it("drops revalidate_page under unattended authority, keeping save_page and repair_crosslink", async () => {
-    // ADR-0059: an Unattended run never Revalidates. save_page stays: its
+    // An Unattended run never Revalidates. save_page stays: its
     // creates remain, and it refuses updates itself (below).
     const { client } = await connect({ authority: "unattended" });
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
@@ -200,7 +200,7 @@ describe("createCodewikiMcpServer", () => {
     );
   });
 
-  describe("tool texts follow the authority (ADR-0059 amends ADR-0041's tool mapping)", () => {
+  describe("tool texts follow the authority (unattended mode amends the tool mapping)", () => {
     /** Every Agent-facing text a server publishes before any call. */
     async function surfaceText(opts: { readOnly?: boolean; authority: McpAuthority }) {
       const { client } = await connect(opts);
@@ -223,7 +223,7 @@ describe("createCodewikiMcpServer", () => {
     });
 
     it("never sends an Unattended Agent to revalidate_page or a save_page update", async () => {
-      // ADR-0059: the Unattended endpoint lists no revalidate_page and refuses
+      // The Unattended endpoint lists no revalidate_page and refuses
       // every save_page update, so no text may route an Agent to either.
       for (const readOnly of [false, true]) {
         const text = await surfaceText({ readOnly, authority: "unattended" });
@@ -281,7 +281,7 @@ describe("createCodewikiMcpServer", () => {
   });
 
   it("describes Checkout behind in its one wording, and leaves a remedy's words to remedy.instruction", async () => {
-    // Both tools can hand an Agent a Checkout-behind citation (ADR-0059). A
+    // Both tools can hand an Agent a Checkout-behind citation. A
     // description that paraphrased the remedy would be a second wording that
     // can drift from remedyInstruction's; get_page's payload carries the real one.
     const { client } = await connect();
@@ -299,7 +299,7 @@ describe("createCodewikiMcpServer", () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     // The gate withholds exactly the write set and nothing else — the health
     // reads (check_dedup, get_coverage, check_drift) mutate nothing and must
-    // survive it (ADR-0025, ADR-0028).
+    // survive it.
     expect(names).toEqual([...MCP_READ_TOOL_NAMES].sort());
     // Named literally: a write tool misfiled into the read list would make the
     // equality above pass with it exposed.
@@ -321,7 +321,7 @@ describe("createCodewikiMcpServer", () => {
     const ok = await client.callTool({ name: "get_page", arguments: { ref: "login-flow" } });
     expect(ok.isError).toBeFalsy();
     expect((ok.structuredContent as { title: string }).title).toBe("Login flow");
-    // Every read carries the reader's freshness verdict (ADR-0041). This
+    // Every read carries the reader's freshness verdict. This
     // fixture cites nothing, which the Agent is told before the body.
     expect((ok.structuredContent as { freshness: { references: number } }).freshness.references).toBe(0);
     const [first] = ok.content as { type: string; text: string }[];
@@ -394,7 +394,7 @@ describe("createCodewikiMcpServer", () => {
   });
 
   it("get_page resolves an id with no index.json on disk", async () => {
-    // index.json is a rebuildable cache, not the source of truth (ADR-0020),
+    // index.json is a rebuildable cache, not the source of truth,
     // and a fresh clone or a `git clean` leaves it absent. get_routing_map
     // already rebuilt in memory; get_page consulted the map without building
     // it, so by-id lookups failed on exactly the wikis that need them most.
@@ -428,8 +428,8 @@ describe("createCodewikiMcpServer", () => {
   });
 
   it("read-only map reads of a fresh clone write nothing, not even the trust key", GIT_HEAVY, async () => {
-    // A committed map with no machine-local key: what a clone checks out
-    // (ADR-0013 amendment). The key would be a write under `.cache/`, which
+    // A committed map with no machine-local key: what a clone checks out.
+    // The key would be a write under `.cache/`, which
     // CODEWIKI_MCP_READONLY promises not to make.
     const wikiDir = join(cwd, WIKI_DIR);
     await writeRoutingMap(wikiDir);
@@ -599,9 +599,10 @@ describe("createCodewikiMcpServer", () => {
   });
 
   it("capability_search hits on intent words the symbol name doesn't contain", async () => {
-    // The ADR-0025 motivating case: the caller searches by concept ("sum total
-    // prices"); the symbol is named for its implementation (computeCartValue).
-    // grep would return nothing — the authored purpose-prose bridges the gap.
+    // The capability index's motivating case: the caller searches by concept
+    // ("sum total prices"); the symbol is named for its implementation
+    // (computeCartValue). grep would return nothing — the authored
+    // purpose-prose bridges the gap.
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src", "cart.ts"),
@@ -662,8 +663,8 @@ describe("createCodewikiMcpServer", () => {
   });
 
   it("reads the repo the caller names, not the ambient CODEWIKI_TARGET", GIT_HEAVY, async () => {
-    // A monorepo agent points every call at the package it is working in
-    // (ADR-0020). A read tool without `cwd` silently answers about a different
+    // A monorepo agent points every call at the package it is working in. A
+    // read tool without `cwd` silently answers about a different
     // wiki than the one the agent is reasoning about.
     const other = await scratchDir("mcp-other-");
     try {
@@ -741,7 +742,7 @@ describe("createCodewikiMcpServer", () => {
     }
   });
 
-  it("never requires CODEWIKI_AGENT (ADR-0027 — no nested generation)", async () => {
+  it("never requires CODEWIKI_AGENT (no nested generation)", async () => {
     // beforeEach deletes CODEWIKI_AGENT; construction and every tool must
     // work without it. save_page is exercised in its own suite below.
     const { client } = await connect();
@@ -951,7 +952,7 @@ describe("createCodewikiMcpServer", () => {
     ).toEqual([]);
   });
 
-  it("check_drift counts a Page newer than this checkout, and get_page names its remedy (ADR-0059)", GIT_HEAVY, async () => {
+  it("check_drift counts a Page newer than this checkout, and get_page names its remedy", GIT_HEAVY, async () => {
     // A real clone: main holds the commit the Page was written at, and HEAD
     // is checked out one commit behind it.
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
@@ -1123,7 +1124,7 @@ describe("createCodewikiMcpServer", () => {
       expect(res.structuredContent).toMatchObject({ status: "repaired", count: 1 });
       const written = await readFile(join(cwd, WIKI_DIR, "caller.mdx"), "utf8");
       expect(written).toContain('page="Session tokens"');
-      // Bound to the target id, so the link survives a later rename (ADR-0013).
+      // Bound to the target id, so the link survives a later rename.
       expect(written).toContain("TARGET");
     });
 
@@ -1150,14 +1151,14 @@ describe("createCodewikiMcpServer", () => {
         arguments: { slug: "caller", from: "Ghost page", to: "Also missing" },
       });
 
-      // An outcome the Agent branches on (ADR-0020), not a could-not-complete.
+      // An outcome the Agent branches on, not a could-not-complete.
       expect(res.isError).toBeFalsy();
       expect(res.structuredContent).toEqual({ status: "no-such-target", title: "Also missing" });
       expect(await readFile(join(cwd, WIKI_DIR, "caller.mdx"), "utf8")).toBe(before);
     });
   });
 
-  describe("save_page (Direct authoring, ADR-0027)", GIT_HEAVY, () => {
+  describe("save_page (Direct authoring)", GIT_HEAVY, () => {
     beforeEach(() => {
       // savePageOp stamps generated_at_sha from the source root's real HEAD.
       execSync("git init -q", { cwd });
@@ -1369,7 +1370,7 @@ describe("createCodewikiMcpServer", () => {
       expect(await readFile(pagePath, "utf8")).toBe(pageBefore);
       expect(await readFile(indexPath, "utf8")).toBe(indexBefore);
 
-      // Creates remain (ADR-0059).
+      // Creates remain.
       const fresh = await client.callTool({
         name: "save_page",
         arguments: {
@@ -1410,7 +1411,7 @@ describe("createCodewikiMcpServer", () => {
           body: 'See <Citation path="src/nope.ts" symbol="x" />.\n',
         },
       });
-      // ADR-0020 convention: the caller is expected to fix and resubmit, so
+      // Live endpoint convention: the caller is expected to fix and resubmit, so
       // this is a normal result carrying a status — never a protocol error.
       expect(res.isError).toBeFalsy();
       const out = res.structuredContent as { status: string; errors?: string[] };
@@ -1418,7 +1419,7 @@ describe("createCodewikiMcpServer", () => {
       expect(out.errors?.[0]).toContain("src/nope.ts");
     });
 
-    it("returns needs-checkout-remedy, not isError, for an update this checkout is behind (ADR-0059)", async () => {
+    it("returns needs-checkout-remedy, not isError, for an update this checkout is behind", async () => {
       // Saved at the trunk's tip, then updated from a checkout one commit
       // behind it: the stamp would move the Page's anchor backward (I6).
       vi.stubEnv(TRUNK_REMOTE_ENV, "");
@@ -1489,7 +1490,7 @@ describe("createCodewikiMcpServer", () => {
       }
     });
 
-    it("hands evidence a wiki repository's clone lacks to a human, which no call here can confirm (ADR-0059)", async () => {
+    it("hands evidence a wiki repository's clone lacks to a human, which no call here can confirm", async () => {
       // The wiki dir is ignored by the code repository, so it is a wiki
       // repository, and an anchor this clone lacks may be newer than its
       // last fetch: only a human's Missing-evidence confirmation, which no
@@ -1559,7 +1560,7 @@ describe("createCodewikiMcpServer", () => {
   });
 });
 
-describe("import-graph reads (ADR-0053)", () => {
+describe("import-graph reads", () => {
   let cwd: string;
   const prevTarget = process.env.CODEWIKI_TARGET;
   const prevWikiDir = process.env.CODEWIKI_WIKI_DIR;

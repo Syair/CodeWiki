@@ -17,7 +17,7 @@ import { useGeneration } from "./use-generation";
  * dashboard's malformed list.
  *
  * A reformat regenerates a Page on disk, so in a wiki repository Monotone
- * capture can refuse it as `evidence-missing` (ADR-0059). A malformed Page
+ * capture can refuse it as `evidence-missing`. A malformed Page
  * never renders the freshness dialog, so each refusal becomes that Page's
  * own confirm step, which re-runs its reformat with the confirmation.
  */

@@ -16,7 +16,7 @@ import { pageFileLabel } from "@/lib/wiki/store/page-location";
 import { useDialogPanel } from "./modal-shell";
 
 /**
- * Manual consolidation (ADR-0015) from the reader. The detection engine only
+ * Manual consolidation from the reader. The detection engine only
  * surfaces *auto-detected* candidates (reference-overlap thresholds), so a page
  * that doesn't score high enough — e.g. one orphaned by a regen — can't be
  * re-filed from the consolidate view. This modal lets the user pick any target
@@ -34,7 +34,7 @@ type Props = {
   open: boolean;
   mode: Mode;
   onClose: () => void;
-  /** This page's immutable id (ADR-0013). Null ⇒ pre-migration page, no-op. */
+  /** This page's immutable id. Null ⇒ pre-migration page, no-op. */
   pageId: string | null;
   slug: string;
   title: string;

@@ -11,7 +11,7 @@ import { TITLE_RULE_PROMPT } from "@/lib/wiki/page/title-rule";
  * the user) can see what the agent thought.
  *
  * On regen, `previousSurvey` is passed so the agent can focus on what changed
- * instead of re-describing the codebase from scratch — see ADR-0011.
+ * instead of re-describing the codebase from scratch.
  */
 export function buildSurveyPrompt(input: {
   previousSurvey?: string | null;
@@ -35,7 +35,7 @@ Read the codebase in your current working directory. Look at:
 - The README, VISION, and any architecture/design docs
 - The package manifest (package.json, pyproject.toml, Cargo.toml, etc.)
 - Top-level source directories and their layout
-- Any \`docs/\` tree, especially ADRs
+- Any \`docs/\` tree, especially architecture decision records
 - A sample of source files from each major code area — enough to understand the shape of the system, not exhaustively
 
 Then write a markdown survey describing:
@@ -58,11 +58,11 @@ You are in the codebase directory — use your file-reading tools. Do not invent
  * markdown the prior step wrote, the agent proposes a list of new wiki pages.
  *
  * On regen, `existingPages` is the list of already-written pages. The agent
- * is constrained to propose ONLY new pages per ADR-0003 — existing pages
+ * is constrained to propose ONLY new pages — existing pages
  * never appear in the proposed set; they flow through the regen branch as
  * locked context.
  *
- * `validationErrors` is set on the one validation retry per ADR-0011 — the
+ * `validationErrors` is set on the one validation retry — the
  * prior outline's complaint is appended to the prompt for the second attempt.
  */
 export function buildOutlinePrompt(input: {

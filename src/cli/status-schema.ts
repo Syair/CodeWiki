@@ -8,9 +8,9 @@ import {
 
 /**
  * The shape `codewiki status --json` prints: the reading `/wiki/drift` shows
- * (ADR-0041's Page-centric summary, the Trunk basis), the clone facts that
+ * (the Page-centric summary, the Trunk basis), the clone facts that
  * qualify it, and one row per Page. It is a report for this run, never read
- * back by CodeWiki (ADR-0040): `schemaVersion` exists for the scripts and CI
+ * back by CodeWiki: `schemaVersion` exists for the scripts and CI
  * steps that consume it, and changes only when a field changes meaning or
  * goes away. Adding a field does not bump it.
  */

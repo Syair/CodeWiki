@@ -1,5 +1,5 @@
 /**
- * The Categorization operation (COD-173, ADR-0032).
+ * The Categorization operation (COD-173).
  *
  * `rebalanceCategories` is the engine; this is the *operation* around it — the
  * short recipe that has to run before the Agent sees anything, and the
@@ -38,7 +38,7 @@ export async function runCategorization(input: {
   wikiDir: string;
   agent: Agent;
   /**
-   * Who the run acts for (ADR-0059): the web app passes its person's
+   * Who the run acts for: the web app passes its person's
    * authority, and `pnpm categorize` a human's only on an interactive
    * terminal, so a CI or piped run persists no detected policy.
    */

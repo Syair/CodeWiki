@@ -83,7 +83,7 @@ describe("wiki directory migration", () => {
   });
 
   it("migrates a wiki holding its policy.json but no routing map yet", async () => {
-    // `policy.json` is a committed wiki artifact (ADR-0040), so a wiki whose
+    // `policy.json` is a committed wiki artifact, so a wiki whose
     // routing map has not been rebuilt yet is still a wiki CodeWiki owns.
     const registry = await freshRegistry(projectDir);
     await registry.loadRegistry();

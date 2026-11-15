@@ -62,7 +62,7 @@ purpose: "Explains refresh-proposal.ts, the adversarial half of the refresh seam
 parent: 01KYHB003TTJ4GDXGDAACGH3GS
 ---
 
-`refresh-proposal.ts` is the adversarial half of Incremental Page refresh (ADR-0039): it decides what a spawned Agent is allowed to have said, and what applying that answer to a real Page body is allowed to do. Nothing here trusts its input — a proposal arrives as raw stdout, and every check below exists because the alternative is an unreviewed write.
+`refresh-proposal.ts` is the adversarial half of Incremental Page refresh: it decides what a spawned Agent is allowed to have said, and what applying that answer to a real Page body is allowed to do. Nothing here trusts its input — a proposal arrives as raw stdout, and every check below exists because the alternative is an unreviewed write.
 
 <AtAGlance
   purpose="Parse an Agent's refresh answer into a typed proposal, apply its edits to a Page body, and split a grouped multi-page answer into per-slug proposals."

@@ -349,7 +349,7 @@ describe("systemGit", () => {
 });
 
 /**
- * The Trunk seam (ADR-0040). Its whole value is a distinction ordinary
+ * The Trunk seam. Its whole value is a distinction ordinary
  * ancestry cannot make, so this fixture builds the shape that separates them:
  * a side branch merged back into the trunk. Its commit *is* an ancestor of the
  * trunk tip, and holds no position in the first-parent order Lag counts.
@@ -407,7 +407,7 @@ describe("systemGit trunk operations", () => {
     const history = valueOf(await systemGit.firstParentHistory(repo, { tip: mergedFull }));
 
     // merge, trunk work, base — the side commit holds no first-parent position,
-    // which is exactly what Lag counts against (ADR-0041).
+    // which is exactly what Lag counts against.
     expect(history).toHaveLength(3);
     expect(history[0].sha.startsWith(mergedTip)).toBe(true);
     expect(history[1].sha.startsWith(mainTip)).toBe(true);
@@ -472,7 +472,7 @@ describe("systemGit trunk operations", () => {
 });
 
 /**
- * The non-fetching primitives Evidence placement is built from (ADR-0059).
+ * The non-fetching primitives Evidence placement is built from.
  *
  *   base ── trunk ── merge ── tip           main (checked out)
  *     └── side ───────┘                     feature
@@ -835,7 +835,7 @@ describe("systemGit partialCloneFilters", { timeout: 30_000 }, () => {
 });
 
 /**
- * Local trunk vs the clone's Tracking ref. CodeWiki never fetches (ADR-0040),
+ * Local trunk vs the clone's Tracking ref. CodeWiki never fetches,
  * so the comparison reads the ref exactly as the last fetch left it, counts
  * first-parent commits as Lag does, and says which ref it read and when.
  *
@@ -1354,8 +1354,7 @@ describe("systemGit tracking-ref comparison", () => {
 });
 
 /**
- * The one proof a Missing-evidence confirmation accepts (ADR-0059:88, the
- * user's decision of 2026-09-25): the main checkout's FETCH_HEAD, naming the
+ * The one proof a Missing-evidence confirmation accepts (the user's decision of 2026-09-25): the main checkout's FETCH_HEAD, naming the
  * Tracking ref's remote and branch at the tip the caller's placement judged,
  * which the ref still holds, written at or after the refusal's read time.
  * Every FETCH_HEAD mtime is set with utimes relative to READ_AT, so no case

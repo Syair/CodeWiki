@@ -1,5 +1,5 @@
 /**
- * POST /api/ask — one **Ask** exchange (ADR-0052).
+ * POST /api/ask — one **Ask** exchange.
  *
  * Blocking JSON request/response: the overlay sends the question plus its
  * bounded transcript window, CodeWiki chooses the Agent's tool channel and

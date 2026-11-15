@@ -17,7 +17,7 @@ import type { WikiTarget } from "@/lib/wiki/store/target";
 import { scratchDir } from "@/test/scratch-dir";
 
 /**
- * Monotone capture (I6, ADR-0059) over a commit graph: every placement class,
+ * Monotone capture (I6) over a commit graph: every placement class,
  * in both deployment shapes, for every caller. Without a confirmation no
  * authority lifts a refusal, so each row asserts one outcome for all three;
  * the Missing-evidence confirmation, a human's alone, has its own block.

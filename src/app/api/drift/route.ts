@@ -1,8 +1,8 @@
 /**
- * GET /api/drift?all=1 — the wiki-wide "check all" rollup (ADR-0002) that
+ * GET /api/drift?all=1 — the wiki-wide "check all" rollup that
  * feeds the sidebar freshness dots and the graph's drift overlay: every
  * Page's drift state keyed by slug. One Page's freshness is read through the
- * one verdict every other surface serves (ADR-0041): the reader page, MCP
+ * one verdict every other surface serves: the reader page, MCP
  * `get_page`, and `codewiki status`.
  */
 

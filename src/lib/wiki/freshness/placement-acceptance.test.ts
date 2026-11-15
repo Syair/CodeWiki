@@ -1,5 +1,5 @@
 /**
- * Evidence placement's read-side acceptance rows (ADR-0059), end to end on real
+ * Evidence placement's read-side acceptance rows, end to end on real
  * git: a scratch code repository C, cloned over file:// from a server that
  * hands out any object it is asked for, read through a wiki repository W that
  * sits beside it. Each row is read through every Drift surface that places
@@ -135,7 +135,7 @@ function spyingGit(): { git: GitPort; argv: string[]; history: Record<string, st
   return { git, argv, history };
 }
 
-/** ADR-0040:19's recovery verdict, byte for byte, for a Fresh Page off the trunk. */
+/** The off-trunk recovery verdict, byte for byte, for a Fresh Page off the trunk. */
 function offTrunkVerdict(offLine: ReturnType<typeof lagUnknown>) {
   return {
     drift: "fresh",
@@ -196,7 +196,7 @@ afterEach(() => {
 
 // Every case opens several placements, each a dozen git spawns, and some
 // clone over file:// first, which a loaded Windows runner can take seconds over.
-describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 60_000 }, () => {
+describe("Evidence placement read side, on real clones", { timeout: 60_000 }, () => {
   it("W newer than C: every Drift surface holds the Page out of comparison, and none reads it Broken", async () => {
     const aheadSource = await pageSource(
       "ahead",
@@ -425,9 +425,9 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       expect(repairs?.repairs.map((repair) => repair.refIndex)).toEqual([2]);
 
       // An anchor a wiki repository's clone lacks may simply be newer than
-      // its last fetch, so it is not ADR-0040:19's off-trunk recovery: Lag
-      // says to fetch first, in the main checkout, and the verdict is
-      // ADR-0059's fetch-then-confirm branch, whose writes are a human's alone.
+      // its last fetch, so it is not the off-trunk recovery: Lag says to
+      // fetch first, in the main checkout, and the verdict is the
+      // fetch-then-confirm branch, whose writes are a human's alone.
       const fetchFirst = lagUnknown("fetch-first", { anchor: absent, trunk: "main" });
       expect(fetchFirst.reason).toBe(
         `Anchor ${absent} is not in this clone of the code repository. Fetch first, in the ` +
@@ -598,7 +598,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     await writeFile(join(wikiDir, "squashed.mdx"), source, "utf8");
     const target: WikiTarget = { cwd, wikiDir };
 
-    // ADR-0040's recovery, byte for byte: the words and the advice Lag has
+    // The off-trunk recovery, byte for byte: the words and the advice Lag has
     // always given an anchor off the trunk.
     const offLine = lagUnknown("off-line", { anchor, trunk: "main", truncated: false });
     expect(offLine.reason).toBe(

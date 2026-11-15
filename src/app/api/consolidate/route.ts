@@ -1,5 +1,5 @@
 /**
- * Consolidation surface (ADR-0015).
+ * Consolidation surface.
  *
  *   GET  → accumulation status (is it "due"?) + the enriched proposal
  *          (merge / re-parent candidates resolved to page refs).
@@ -129,7 +129,7 @@ export async function POST(req: Request) {
         const { results, marker } = await applyConsolidationOp(
           target,
           { merges: body.merges, reparents: body.reparents },
-          // The person who reviewed and chose these ops (ADR-0059).
+          // The person who reviewed and chose these ops.
           "human",
         );
         return NextResponse.json({
@@ -188,7 +188,7 @@ export async function POST(req: Request) {
           names: body.names,
           selectedAssignments: body.selectedAssignments,
           selectedNewAreas: body.selectedNewAreas,
-          // The person who reviewed this proposal in the web app (ADR-0059).
+          // The person who reviewed this proposal in the web app.
           authority: "human",
         });
         return NextResponse.json({

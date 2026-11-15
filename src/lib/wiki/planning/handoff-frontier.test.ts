@@ -686,7 +686,7 @@ describe("persistence", () => {
   });
 
   it("drops a malformed entry, keeps its valid siblings, and the next batch repairs the file", async () => {
-    // ADR-0046: a corrupt file degrades to re-discovery, never to a crash — and
+    // A corrupt file degrades to re-discovery, never to a crash — and
     // never to a *persistent* disablement. Before per-entry validation, one
     // entry missing `citedPaths` threw inside prepareFrontierBatch, was
     // swallowed by its fail-open catch, and, because the file was never

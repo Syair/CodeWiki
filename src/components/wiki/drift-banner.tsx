@@ -57,7 +57,7 @@ const RECOMMENDED_BUTTON: Record<
 };
 
 /**
- * The Page freshness banner (CONTEXT.md "Freshness", ADR-0041) — the primary
+ * The Page freshness banner (CONTEXT.md "Freshness") — the primary
  * surface, because this is where trust is spent.
  *
  * Every word it renders comes from the shared {@link FreshnessVerdict}: the
@@ -65,13 +65,13 @@ const RECOMMENDED_BUTTON: Record<
  * available. The banner decides nothing itself, which is the point — the drift
  * dashboard reads the same verdict, so the two cannot suggest different
  * repairs for the same Page. `tone` decides whether this is a warning with an
- * action or a muted note: ADR-0041's Fresh-with-Lag row is "still true, maybe
+ * action or a muted note: the Fresh-with-Lag verdict is "still true, maybe
  * incomplete", which is information rather than a problem.
  *
  * The recommendation is advisory. The alternates render beside it, so a
  * threshold set badly in `policy.json` costs a poor suggestion, never a
  * blocked repair. The one exception is not a threshold: under a **Checkout
- * remedy** (ADR-0059) this checkout is older than the Page's evidence, or its
+ * remedy** this checkout is older than the Page's evidence, or its
  * history does not reach it, so it cannot judge the Page. The banner then
  * offers no stamping action and no repair, and the verdict's reason names the
  * remedy; the reader's own pull or fetch clears it, so no Page is stranded.
@@ -98,7 +98,7 @@ export function DriftBanner({
   drift: DriftReport;
   verdict: FreshnessVerdict;
   /**
-   * The Trunk basis Lag was counted on, `<ref>@<sha>` (ADR-0059); null
+   * The Trunk basis Lag was counted on, `<ref>@<sha>`; null
    * without one. Every Lag figure names it.
    */
   basis: string | null;
@@ -108,7 +108,7 @@ export function DriftBanner({
    */
   trunk?: string | null;
   /**
-   * The clone's one `code.root` configuration error (ADR-0059:27), naming
+   * The clone's one `code.root` configuration error, naming
    * `CODEWIKI_TARGET` and the recorded root, which the verdict's reason words
    * only in general; null in the code repository this wiki documents.
    */
@@ -116,7 +116,7 @@ export function DriftBanner({
   /**
    * The Page's generation and Revalidation stamps. The Anchor row names the
    * Freshness anchor they resolve to — the commit Lag counts from — so it
-   * cannot disagree with the Lag row beside it (ADR-0041, 2026-09-22).
+   * cannot disagree with the Lag row beside it (2026-09-22).
    */
   stamps: { generated_at_sha: string | null; verified_at_sha?: string | null };
   onRegenerate: () => void;
@@ -132,7 +132,7 @@ export function DriftBanner({
   const stale = drift.refs.filter((r) => r.status === "stale");
   // A Checkout-behind Reference reads status unknown but was never compared:
   // listed apart, so it cannot pass for one Drift compared and could not
-  // decide (ADR-0059).
+  // decide.
   const newer = drift.refs.filter((r) => r.notCompared);
   const unknown = drift.refs.filter((r) => r.status === "unknown" && !r.notCompared);
   const fresh = drift.refs.filter((r) => r.status === "fresh");
@@ -142,7 +142,7 @@ export function DriftBanner({
   // stamp with; the banner gates on the remedy too, so no stamping button can
   // ever sit beside a reason that says this checkout cannot write the Page.
   // Fetch-then-confirm's human-only actions are the one opening: this banner
-  // is read by a person, who may confirm the missing evidence (ADR-0059).
+  // is read by a person, who may confirm the missing evidence.
   const remedy = verdict.remedy;
   const humanOnly = remedy === "fetch-then-confirm" ? verdict.humanOnly : [];
   const recommended =
@@ -171,7 +171,7 @@ export function DriftBanner({
         </p>
         {recommended && (
           // A note stays muted: its recommendation is an outline, not a call
-          // to action (ADR-0041's "still true, maybe incomplete").
+          // to action ("still true, maybe incomplete").
           <Button variant={muted ? "outline" : "default"} size="sm" onClick={onRegenerate}>
             <recommended.icon className="size-3" />
             {recommended.label}
@@ -211,7 +211,7 @@ export function DriftBanner({
       </div>
       {expanded && (
         <div id={detailsId} className="mt-3 space-y-4 border-t border-current/15 pt-3">
-          {/* The tooltip ADR-0041 asks for, decomposed: this badge carries
+          {/* The freshness tooltip, decomposed: this badge carries
               several indicators at once, so the parts have to be readable. */}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
             <dt className="font-semibold uppercase tracking-wider opacity-70">Drift</dt>
@@ -342,7 +342,7 @@ export function DriftBanner({
 
 /**
  * Lag for the Details grid. A known Lag names the Trunk basis it was counted
- * on, since every figure carries `<ref>@<sha>` (ADR-0059). An unknown one says
+ * on, since every figure carries `<ref>@<sha>`. An unknown one says
  * why in Lag's own words: the verdict's reason quotes them only when Lag
  * decided the recommendation, and "Lag unknown" alone gives the reader
  * nothing to act on. Under a Checkout remedy those words never ask for a

@@ -69,7 +69,7 @@ function PageLink({
       }`}
     >
       {/* A Category reads as a section header, not a page: a small icon +
-          bolder title set it apart from the ordinary 3px type tick (ADR-0032). */}
+          bolder title set it apart from the ordinary 3px type tick. */}
       {roleOf(page) === "category" ? (
         // Decorative: an `aria-label` here would name the icon *inside* the
         // link, so the row's accessible name would lead with "Category" before
@@ -95,7 +95,7 @@ function PageLink({
             "Auth flow(Category)". */}
         {roleOf(page) === "category" && <span className="sr-only">, Category</span>}
       </span>
-      {/* Quiet freshness (ADR-0002): a dot only when the page needs attention —
+      {/* Quiet freshness: a dot only when the page needs attention —
           stale or broken. Fresh/unknown show nothing, so the eye lands on the
           few changed pages instead of a full column of dots. */}
       {(state === "stale" || state === "broken") && (
@@ -109,7 +109,7 @@ function PageLink({
 }
 
 /**
- * One node in the navigation forest (ADR-0013): a page link plus, when it has
+ * One node in the navigation forest: a page link plus, when it has
  * sub-pages, an expand/collapse chevron and its nested subtree. Indents by
  * depth; type drives ordering, not grouping.
  */
@@ -410,7 +410,7 @@ export function WikiSidebar({
         >
           <Combine className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Consolidate</span>
-          {/* ADR-0015's "surfaced on open": with no daemon to run it, the only
+          {/* Consolidation is "surfaced on open": with no daemon to run it, the only
               way a due consolidation reaches the user is chrome that is on
               every route. The dot carries its own name — colour alone would
               say nothing to a screen reader, and nothing at all to a reader

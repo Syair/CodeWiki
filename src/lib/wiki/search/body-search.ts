@@ -326,7 +326,7 @@ type ProseSection = {
 
 /**
  * Group {@link proseBlocks} output into Page sections, in order. The
- * EvidencePack quotes a section whole (ADR-0067) and Ask's quote check reads
+ * EvidencePack quotes a section whole and Ask's quote check reads
  * the same grouping, so the two cannot disagree about where a section ends.
  */
 export function proseSections(blocks: readonly ProseBlock[]): ProseSection[] {

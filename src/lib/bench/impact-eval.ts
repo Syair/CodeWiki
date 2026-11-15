@@ -1,7 +1,7 @@
 /**
  * Scoring for the diff-refresh impact replay (COD-210, `scripts/bench-impact.ts`):
  * one plan against one case's gold, and the policy's rows pooled across cases.
- * ADR-0068's choice of default rests on these numbers, so the rules live here,
+ * The impact policy's choice of default rests on these numbers, so the rules live here,
  * under test, rather than inline in the script.
  *
  * Gold names Pages by slug, at the case's pinned `before` revision, where a

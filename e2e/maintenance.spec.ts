@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { clickUntil } from "./helpers";
 
 /**
- * Journey — the maintenance surfaces. ADR-0041 calls Drift "the one
- * maintenance surface"; Coverage, the Coverage Map, Model setup, and Ask sit
+ * Journey — the maintenance surfaces. Drift is "the one maintenance
+ * surface"; Coverage, the Coverage Map, Model setup, and Ask sit
  * alongside it. Each check here is content-agnostic (no page is addressed by
  * title) and agent-agnostic (no assertion requires `claude`/`codex`/DeepSeek
  * to be installed or configured) — these routes render and behave the same
@@ -53,7 +53,7 @@ test.describe("Drift", () => {
     ]);
 
     // Lag is counted on the Trunk basis and named by its label, `<ref>@<sha>`
-    // (ADR-0059). CI's checkout (fetch-depth 0) has no local main on a pull
+    // CI's checkout (fetch-depth 0) has no local main on a pull
     // request, and one equal to origin/main on a push, so there the basis is
     // the Tracking ref: this is what proves the e2e job reads one. A local
     // clone's main may be ahead of origin/main, which makes main the basis, so
@@ -142,7 +142,7 @@ test.describe("Model setup", () => {
     });
     expect(errors).toEqual([]);
 
-    // The Agent list section: one section per feature profile (ADR-0006).
+    // The Agent list section: one section per feature profile.
     await expect(
       page.getByRole("heading", { name: "Planning & survey" }),
     ).toBeVisible();

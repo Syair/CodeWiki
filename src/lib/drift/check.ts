@@ -1,5 +1,5 @@
 /**
- * View-time half of drift detection (ADR-0002). Classifies every Reference of
+ * View-time half of drift detection. Classifies every Reference of
  * a page against the current working tree and rolls the page up to one of:
  *
  *   fresh   — every Reference resolves and matches its captured hash
@@ -13,7 +13,7 @@
  * the process-level cache in front of the whole-wiki sweep in `sweep-cache.ts`.
  *
  * Every check runs against an **Evidence placement** its caller opened once
- * for the request (ADR-0059); nothing here opens one. A Reference whose
+ * for the request; nothing here opens one. A Reference whose
  * Evidence or Location commit is placed newer than HEAD is **Checkout
  * behind** and is not compared: its file is not read, its symbol not
  * resolved, git not asked. Every other class, a placement failure included,
@@ -136,7 +136,7 @@ type PlacedValues = {
 
 /**
  * What every Page's summary carries about the clone's code identity
- * (`code.root`, ADR-0059:27): a shallow Wiki repository clone cannot verify
+ * (`code.root`): a shallow Wiki repository clone cannot verify
  * it, and a clone that failed the check is another repository, or reads an
  * unusable value. Both are the clone's, so they hold for a Page nothing of
  * which was placed, too.
@@ -261,7 +261,7 @@ async function checkReferenceWithMetadata(
   baselineTimedOut = false,
 ): Promise<CheckedReference> {
   // Before any read: the working tree predates what the Page describes, so no
-  // file, symbol or git answer about it could be evidence (ADR-0059). Not an
+  // file, symbol or git answer about it could be evidence. Not an
   // infrastructure failure: placement answered, and answers the same next time.
   if (refPlacement.newer) {
     return {
@@ -357,7 +357,7 @@ function readCached(
  * symbol resolution — then hand it to the pure {@link classifyReference} rule.
  * The orchestrator does effects; the rule decides the status.
  *
- * Exported for capability search (ADR-0025), which drift-checks one symbol
+ * Exported for capability search, which drift-checks one symbol
  * Reference per hit with no git baseline (`changed: null`) — the captured
  * hashes are the source of truth there, exactly as they are here. Its
  * `refPlacement` comes from the owning Page's evidence values
@@ -520,9 +520,9 @@ export type PageDriftDetail = {
   title: string;
   type: string | null;
   /**
-   * The Page's Role, resolved through `roleOf` as the roll-up resolved it
-   * (ADR-0048); null when the frontmatter could not be read. The wiki
-   * freshness summary measures Area Pages apart by it.
+   * The Page's Role, resolved through `roleOf` as the roll-up resolved it;
+   * null when the frontmatter could not be read. The wiki freshness summary
+   * measures Area Pages apart by it.
    */
   role: Role | null;
   generated_at_sha: string | null;
@@ -738,10 +738,10 @@ async function sweepAllPages(
   }
   // The untracked listing is unioned into every baseline set, so failing to
   // list it silently answers "unchanged" for a hashless Reference into a file
-  // written after generation — the ADR-0028 window it exists to close. Warm it
-  // here too: once per sweep rather than once per racing worker, and where its
-  // failure can still be seen by the deterministic flag. A check consults it
-  // only through a diff, so a sweep that diffs nothing never lists.
+  // written after generation — the uncommitted-code window it exists to close.
+  // Warm it here too: once per sweep rather than once per racing worker, and
+  // where its failure can still be seen by the deterministic flag. A check
+  // consults it only through a diff, so a sweep that diffs nothing never lists.
   const needsUntracked = shas.size > 0;
   await Promise.all([
     ...[...shas].map(async (sha) => {

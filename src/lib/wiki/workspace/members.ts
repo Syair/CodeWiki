@@ -1,5 +1,5 @@
 /**
- * What a **Workspace** member is right now (ADR-0071): whether its wiki can
+ * What a **Workspace** member is right now: whether its wiki can
  * be read, and where its checkout sits against its own **Trunk**.
  *
  * Every member is its own **WikiTarget**, read on its own. Nothing here
@@ -115,7 +115,7 @@ const NO_CHECKOUT: CheckoutReading = {
 /**
  * Where the member's checkout sits against its own trunk, from one
  * **Evidence placement** so the basis label and HEAD name one moment. Reads
- * only; nothing is fetched (ADR-0040).
+ * only; nothing is fetched.
  */
 async function readCheckout(target: WikiTarget, git?: GitPort): Promise<CheckoutReading> {
   try {

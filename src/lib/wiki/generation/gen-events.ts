@@ -42,7 +42,7 @@ export type GenEvent =
       path: string;
       attempts: number;
       url: string;
-      /** When auto-filed (ADR-0015), the parent it landed under. */
+      /** When auto-filed, the parent it landed under. */
       autoFiledUnder?: { title: string; slug: string } | null;
     }
   | {
@@ -52,7 +52,7 @@ export type GenEvent =
       errors?: string[];
       preserved_source?: string | null;
       /**
-       * Why the checkout keeps a regeneration from landing (ADR-0059), under
+       * Why the checkout keeps a regeneration from landing, under
        * phase `checkout`: the Checkout remedy, the values and its wording.
        */
       refusal?: CheckoutRemedyRefusal;
@@ -96,13 +96,13 @@ export type GenRequest = {
    * gets the broken source back and fixes format only, preserving content.
    */
   reformat?: boolean;
-  /** How the page was created (ADR-0014). The route defaults to "outline". */
+  /** How the page was created. The route defaults to "outline". */
   provenance?: Provenance;
-  /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
+  /** Forest parent's page id for selection/agent expansion. */
   parent?: string | null;
   cwd?: string;
   /**
-   * A human's Missing-evidence confirmation (ADR-0059), for a regeneration
+   * A human's Missing-evidence confirmation, for a regeneration
    * only: re-sent exactly as a refused regeneration's `refusal` gave its
    * values and `readAt`. The route refuses one on a create.
    */
@@ -121,7 +121,7 @@ export type GenOutcome =
       ok: false;
       cancelled: boolean;
       message: string;
-      /** Set when Monotone capture refused a regeneration (ADR-0059). */
+      /** Set when Monotone capture refused a regeneration. */
       refusal?: CheckoutRemedyRefusal;
     };
 
@@ -146,7 +146,7 @@ export type GenProgress = {
   result: GenResultSummary | null;
   errorMessage: string | null;
   /**
-   * The Checkout refusal that ended the run (ADR-0059), when Monotone capture
+   * The Checkout refusal that ended the run, when Monotone capture
    * refused a regeneration; null otherwise.
    */
   refusal: CheckoutRemedyRefusal | null;

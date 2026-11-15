@@ -195,7 +195,7 @@ describe("selection", () => {
   });
 });
 
-describe("one Evidence placement per sweep (ADR-0059)", () => {
+describe("one Evidence placement per sweep", () => {
   const c1 = "c1".repeat(20);
   const c2 = "c2".repeat(20);
   const c3 = "c3".repeat(20);

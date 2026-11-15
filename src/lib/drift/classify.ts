@@ -1,5 +1,5 @@
 /**
- * The **Drift** rule (ADR-0002), as one pure total function.
+ * The **Drift** rule, as one pure total function.
  *
  * Kept apart from `check.ts` (COD-45) so one classification case can be tested
  * without a git repo, files, or a real parser: `check.ts` performs the effects
@@ -29,7 +29,7 @@ export type RefDrift = {
   reason: string;
   /**
    * Set only when the Reference was not compared at all, because this
-   * checkout cannot judge it (ADR-0059). Always paired with status `unknown`,
+   * checkout cannot judge it. Always paired with status `unknown`,
    * so the roll-up treats it like any other Reference Drift could not decide
    * and Broken still outranks it. Named apart from {@link Detail}, which is
    * the probe's structural fact, not an outcome.
@@ -38,7 +38,7 @@ export type RefDrift = {
 };
 
 /**
- * Why a Reference was not compared. **Checkout behind** (ADR-0059): its
+ * Why a Reference was not compared. **Checkout behind**: its
  * Evidence commit (the Page anchor) or its Location commit
  * (`located_at`) is placed newer than HEAD, so the working tree predates the
  * code the Page describes and any comparison would report the checkout's age
@@ -106,8 +106,7 @@ function drift(ref: Reference, status: RefStatus, reason: string): RefDrift {
 /**
  * The one wording of a not-compared Reference, which every surface prints as
  * is. It names no remedy: the Freshness verdict names that, once, from the
- * whole Page's placement (ADR-0059, "The verdict never recommends what the
- * checkout cannot do").
+ * whole Page's placement, and never recommends what the checkout cannot do.
  */
 export function notComparedReason(notCompared: NotCompared): string {
   const which = notCompared.value === "evidence" ? "Evidence" : "Location";
@@ -126,11 +125,11 @@ export function notComparedReason(notCompared: NotCompared): string {
  * untracked or ignored path, so it reports every such file as unchanged
  * forever, turning a rewritten file into a green badge with the captured hash
  * never consulted. So it only short-circuits a reference with no hash, which is the one case where git genuinely is the best evidence we
- * have (ADR-0002: git is an optimization, never the source of truth).
+ * have (git is an optimization, never the source of truth).
  */
 export function classifyReference(ref: Reference, probe: Probe): RefDrift {
   // First, because nothing else was probed: a Checkout-behind Reference is
-  // Unknown by placement alone, and its file is never read (ADR-0059).
+  // Unknown by placement alone, and its file is never read.
   if (probe.file === "not-compared") {
     return {
       ref,
@@ -158,7 +157,7 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
   const noBaseline = (reason: string) =>
     drift(ref, "unknown", probe.baselineTimedOut ? BASELINE_TIMED_OUT_REASON : reason);
 
-  // Git optimization (ADR-0002), for hash-less references only: an untouched
+  // Git optimization, for hash-less references only: an untouched
   // file can't have drifted, and nothing else could have answered this one.
   if (fileChanged === false && !ref.body_hash) {
     return drift(ref, "fresh", "File unchanged since generation.");
@@ -289,14 +288,14 @@ export const REF_STATUS_SEVERITY: Record<RefStatus, number> = {
  * Whether a **Role** gets the coarse roll-up — the whole of the coarse policy,
  * as one total table (COD-167).
  *
- * It is keyed by Role, not `type`, because Role is the structural axis
- * (ADR-0032) and `type` is the reading lens; a `module` page promoted to an Area
- * root should get the Area's treatment, and a legacy `overview` page still does
+ * It is keyed by Role, not `type`, because Role is the structural axis and
+ * `type` is the reading lens; a `module` page promoted to an Area root
+ * should get the Area's treatment, and a legacy `overview` page still does
  * because {@link roleOf} infers `area` for it.
  *
  * `category` stays fine-grained. The coarse concession exists for a subsystem
- * root that loosely cites many files (ADR-0022 COD-36); a Category is
- * reference-less by construction (ADR-0032), so the choice is vacuous today —
+ * root that loosely cites many files (COD-36); a Category is
+ * reference-less by construction, so the choice is vacuous today —
  * and keeping it strict means an unexpected citation on one surfaces rather
  * than hides.
  */

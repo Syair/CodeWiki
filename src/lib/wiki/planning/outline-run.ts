@@ -103,7 +103,7 @@ export type RunPipelineOptions = {
   projectPath: string;
   agent: Agent;
   cwd: string;
-  /** Wiki output dir (ADR-0023) — where the survey file and clusters land. */
+  /** Wiki output dir — where the survey file and clusters land. */
   wikiDir: string;
   existingPages: PageSummary[];
   /** Reuse the completed Survey or frozen slice scope for Re-propose. */
@@ -155,7 +155,7 @@ type PlanningRun = {
 };
 
 /**
- * The one entry around every intent (ADR-0034): run identity, the liveness
+ * The one entry around every intent: run identity, the liveness
  * heartbeat, telemetry ownership, the crash-to-error rule, and closing out the
  * run's throughput — once, for whichever body runs.
  */
@@ -351,7 +351,7 @@ function beginOutlining(run: PlanningRun, first: ProgressEvent): void {
 }
 
 /**
- * Coverage planning batch (COD-94, ADR-0031): scout the pre-selected slices in
+ * Coverage planning batch (COD-94): scout the pre-selected slices in
  * bounded waves, tracking per-slice progress in `scouts[]`, then one merge pass
  * produces the draft proposals. Reuses the review gate downstream.
  */
@@ -485,9 +485,9 @@ async function runScoutBatch(
 }
 
 /**
- * Round-1 area bootstrap (ADR-0022): the code-graph partition is the outline.
+ * Round-1 area bootstrap: the code-graph partition is the outline.
  * Only on a fresh wiki. Batch completion categorizes the approved Area
- * overviews once they exist on disk with ids (ADR-0032).
+ * overviews once they exist on disk with ids.
  */
 async function runBootstrap(
   run: PlanningRun,
@@ -541,7 +541,7 @@ async function runBootstrap(
 }
 
 /**
- * Discovery (ADR-0034): one Outline pass over the Survey for concepts the
+ * Discovery: one Outline pass over the Survey for concepts the
  * established wiki does not own yet, filtered against the Routing map and the
  * durable Planning decisions.
  */
@@ -593,7 +593,7 @@ async function runDiscovery(
       onValidating: () =>
         run.report({ stage: "validating", completed: 0, total: 1, activeUnits: ["outline"] }),
       schema: ProposalSetSchema,
-      // Topic-noun title rule (ADR-0022, COD-35): reject runbook titles so the
+      // Topic-noun title rule (COD-35): reject runbook titles so the
       // agent retries with topic nouns instead of process/how-to phrasing.
       transform: (proposals) => {
         const titleIssues = proposals.pages

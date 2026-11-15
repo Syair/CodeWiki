@@ -1,6 +1,6 @@
 /**
  * Pages and the surfaces that read their evidence placement, composed as each
- * route composes them, for tests that assert every surface agrees (ADR-0059):
+ * route composes them, for tests that assert every surface agrees:
  * the drift dashboard (its rows, its summary strip and the Lag beside them),
  * the reader route, and get_page. The placement acceptance rows use them over
  * hand-written stamps, and the write side over the stamps CodeWiki itself

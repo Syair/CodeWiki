@@ -123,6 +123,6 @@ A fourth case is handled *after* scoring rather than by returning early: if a sc
 
 <Citation path="src/components/wiki/related-rail.tsx" symbol="RelatedRail" /> is the sole consumer of `relatedPagesForReader`'s output. It receives the `RelatedPageView[]` plus an `hrefFor(RelatedPageView)` adapter, then renders one Next `Link` per entry (title, a "linked" chip when `linked` is true, and the strongest `sharedUnits` entry as a "shares `x`" chip). The caller owns canonical URL construction; the rail owns only presentation. `RelatedRail` does no scoring or enrichment of its own — every field it reads (`title`, `linked`, `sharedUnits`, `score`) was already computed by `related.ts` and `relevance.ts` before it ever renders.
 
-This split — computed fresh at view time, no schema change, no generation step — matches ADR-0018: the rail always reflects the current map and current page bodies, never a stored snapshot.
+This split — computed fresh at view time, no schema change, no generation step — is deliberate: the rail always reflects the current map and current page bodies, never a stored snapshot.
 
 CODEWIKI_PAGE_COMPLETE

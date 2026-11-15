@@ -77,7 +77,7 @@ export type FakeGitFixture = {
    */
   fileShas?: Record<string, string | null>;
   /**
-   * First-parent Trunk history, newest first — the Lag fixture (ADR-0041).
+   * First-parent Trunk history, newest first — the Lag fixture.
    * Omit ⇒ no usable history (null), like every other unset git answer. It
    * also names the trunk's tip: without a {@link graph}, `refTips` answers
    * `refs/heads/<trunk>` with its first commit and nothing else, and
@@ -86,7 +86,7 @@ export type FakeGitFixture = {
   trunkHistory?: TrunkCommit[];
   /**
    * Branch topology: the trunk's name, the checked-out branch, the remote
-   * refs, `<remote>/HEAD` and the fetch time (ADR-0040, ADR-0059).
+   * refs, `<remote>/HEAD` and the fetch time.
    *
    * Omit it and a fixture that declares a `headSha` models the ordinary repo,
    * checked out on `main`, which is what the tests that merely need *a* git
@@ -103,7 +103,7 @@ export type FakeGitFixture = {
   /**
    * A commit graph every history answer is derived from, so the placement
    * primitives, the Lag walk and the Tracking-ref comparison agree by
-   * construction (ADR-0059). With one, the fixture declares a repository
+   * construction. With one, the fixture declares a repository
    * whether or not it sets `headSha`, and the graph outranks `headSha`,
    * `trunkHistory` and the trunk fixture's `branches`, `remoteRefs`,
    * `upstream` and `tracking`; the trunk fixture still names the trunk, the
@@ -192,7 +192,7 @@ export type FakeCommitGraph = {
    */
   timeouts?: (keyof GitPort)[];
   /**
-   * The work tree the deployment-shape questions are asked of (ADR-0059).
+   * The work tree the deployment-shape questions are asked of.
    * Default none: `showToplevel`, `isIgnored` and `gitlinksAmong` cannot
    * answer, because a commit graph alone describes no filesystem.
    */

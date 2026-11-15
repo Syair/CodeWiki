@@ -12,7 +12,7 @@ export { FLAG_SPELLINGS, readEnvFlag, readEnvInt } from "../../../bin/env-flag.m
  * reading with one warning naming the variable and what the process does
  * instead. A value nobody can read is a caller who meant to say something
  * about the gate, and the safe reading of an ambiguous instruction about a
- * write gate keeps the gate closed (ADR-0059).
+ * write gate keeps the gate closed.
  *
  * The one parse behind `CODEWIKI_MCP_AUTHORITY`, `CODEWIKI_MCP_READONLY` and
  * `CODEWIKI_AUTHORITY`, so the three cannot read the same spelling three ways;

@@ -1,5 +1,5 @@
 /**
- * Bundle the headless CLI (P6, ADR-0059:102): `codewiki status`, `codewiki
+ * Bundle the headless CLI (P6): `codewiki status`, `codewiki
  * sweep`, `codewiki index`, and the commands later phases add. Like the MCP
  * server it runs without the Next runtime, so esbuild bundles
  * src/cli/main.ts into one ESM artifact at dist/cli/cli.mjs, which

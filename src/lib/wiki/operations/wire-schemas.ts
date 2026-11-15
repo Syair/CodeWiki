@@ -35,7 +35,7 @@ export const CheckoutRemedySchema = z.enum(CHECKOUT_REMEDIES);
 
 export const ShaSchema = z.string().regex(STORED_SHA_PATTERN);
 
-/** A Page as results name it (ADR-0020): identity, title and its canonical URL. */
+/** A Page as results name it: identity, title and its canonical URL. */
 export const PageRefSchema = z.object({
   id: z.string(),
   slug: z.string(),
@@ -52,7 +52,7 @@ const FlaggedReferenceSchema = z.object({
   reason: z.string(),
 });
 
-/** The one freshness verdict an Agent reads beside a Page (ADR-0041). */
+/** The one freshness verdict an Agent reads beside a Page. */
 export const PageFreshnessSchema = z.object({
   state: RefStatusSchema,
   tone: z.enum(FRESHNESS_TONES),
@@ -77,7 +77,7 @@ export const PageFreshnessSchema = z.object({
 true satisfies Same<z.infer<typeof PageFreshnessSchema>, PageFreshness>;
 
 /**
- * The fields a Checkout refusal carries beside its `message` (ADR-0059), for
+ * The fields a Checkout refusal carries beside its `message`, for
  * a result that may or may not be one: which Checkout remedy, and the Page's
  * evidence values behind it.
  */
@@ -91,7 +91,7 @@ export const CheckoutRefusalFieldsShape = {
 /**
  * A Capability as a caller writes one and a search returns one: the authored
  * fields of {@link CapabilitySchema}, without the hashes CodeWiki stamps at
- * capture and never takes from a caller (ADR-0025, ADR-0057).
+ * capture and never takes from a caller.
  */
 export const CapabilityWireSchema = CapabilitySchema.omit({ body_hash: true, signature_hash: true });
 

@@ -1,5 +1,5 @@
 /**
- * Consolidation candidate detection (ADR-0015).
+ * Consolidation candidate detection.
  *
  * Expansion grows leaf pages on demand; left unchecked the forest sprawls.
  * This module cheaply *detects* consolidation candidates from the routing map
@@ -121,10 +121,10 @@ export function proposeConsolidation(
   // --- merge candidates ---------------------------------------------------
   // Only content Pages merge — the same jurisdiction rule that excludes Areas
   // from re-parenting below, applied to the destructive op. An Area's
-  // `references:` *are* the partition record (ADR-0030: "editing an Area's
-  // jurisdiction is rewriting its overview's file citations"), so dissolving one
-  // destroys Area identity and folding a Page *into* one silently re-draws
-  // jurisdiction. ADR-0030 does dissolve Areas "via a Consolidation merge", but
+  // `references:` *are* the partition record (editing an Area's jurisdiction
+  // is rewriting its overview's file citations), so dissolving one destroys
+  // Area identity and folding a Page *into* one silently re-draws
+  // jurisdiction. Areas do dissolve via a Consolidation merge, but
   // on Refresh Areas' evidence — Louvain over the live File universe, matched by
   // overlap — never on this reference-overlap heuristic. Two small Areas sharing
   // half their files clear the Jaccard bar easily. Categories never reach here (reference-less, so they
@@ -163,12 +163,12 @@ export function proposeConsolidation(
 
   // --- re-parent candidates ----------------------------------------------
   // Only content pages are eligible; Area pages are excluded because Refresh
-  // Areas owns Area jurisdiction. Category membership splits by depth
-  // (ADR-0050): *which shelf* a top-level page sits on is category rebalance's
+  // Areas owns Area jurisdiction. Category membership splits by depth:
+  // *which shelf* a top-level page sits on is category rebalance's
   // semantic call, so a direct Category child may only descend *within* its
   // own shelf — its candidate parents are restricted to that Category's
   // subtree. Once nested, the page leaves rebalance's candidate universe
-  // ("nested Pages remain nested", ADR-0032), so the two passes never fight
+  // ("nested Pages remain nested"), so the two passes never fight
   // over the same page.
   const byId = new Map(map.pages.map((p) => [p.id, p]));
   const movablePages = withRefs.filter(
@@ -247,7 +247,7 @@ export function proposeConsolidation(
   return { merges, reparents };
 }
 
-// --- accumulation status + UI enrichment (ADR-0015) -----------------------
+// --- accumulation status + UI enrichment -----------------------
 
 export type ConsolidationStatus = {
   /** True when enough has piled up to prompt a consolidation on open. */
@@ -265,7 +265,7 @@ export type ConsolidationStatus = {
  * Whether consolidation is "due": pages added since the last consolidation
  * meet the threshold. With no baseline yet, the baseline is treated as 0, so a
  * freshly-generated wiki is due — its first consolidation doubles as the
- * id/parent migration (ADR-0013).
+ * id/parent migration.
  */
 export function consolidationStatus(
   map: RoutingMap,
@@ -299,8 +299,8 @@ function ref(id: string, map: RoutingMap): PageRef | null {
  * judge's category context — a move that changes this is the move a reviewer
  * most needs to notice.
  *
- * Which *role* counts as a shelf stays here (ADR-0032: the tier is
- * single-level, so a shelf is a root Category); finding the root is the shared
+ * Which *role* counts as a shelf stays here (the tier is single-level, so a
+ * shelf is a root Category); finding the root is the shared
  * cycle-safe walk (COD-199).
  */
 function categoryRootOf(

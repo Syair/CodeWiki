@@ -55,13 +55,13 @@ provenance: outline
 parent: 01KYYF3PBBTFNP4DHGM01KPY76
 ---
 
-**Refresh Areas** is the proposal type `docs/adr/0030-refresh-areas-partition-drift.md` (ADR-0030) adds to <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />: a re-clustering of files into **Area**s, triggered by a rising **Unmapped** count instead of the accumulation signal Consolidation already reacts to.
+**Refresh Areas** is the proposal type added to <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />: a re-clustering of files into **Area**s, triggered by a rising **Unmapped** count instead of the accumulation signal Consolidation already reacts to.
 
 <Note type="info" title="Implemented through Consolidation">
-ADR-0030 began as the design ticket **COD-70**. The running implementation now includes the mechanical partition core, the gated Consolidation review and safe writer, the Coverage-banner entry point, and the post-refresh Coverage delta. Structural apply remains intentionally non-cancellable once started; atomic rollback is still a follow-up.
+Refresh Areas began as the design ticket **COD-70**. The running implementation now includes the mechanical partition core, the gated Consolidation review and safe writer, the Coverage-banner entry point, and the post-refresh Coverage delta. Structural apply remains intentionally non-cancellable once started; atomic rollback is still a follow-up.
 </Note>
 
-## Why the ADR exists
+## Why Refresh Areas exists
 
 <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> already classifies every file as **Unmapped**, **Mapped**, or **Documented**, and the Coverage dashboard already warns when Unmapped drift shows up:
 
@@ -70,13 +70,13 @@ ADR-0030 began as the design ticket **COD-70**. The running implementation now i
 
 Area-scoped Planning only reaches files an **Area** already claims, and additive Planning can *document* an Unmapped file without ever *assigning* it to an Area's jurisdiction. Refresh Areas closes that structural gap by assigning or re-clustering jurisdiction before documentation continues.
 
-## What the ADR specifies
+## What the design specifies
 
 Refresh Areas adds a Coverage-drift trigger and a partition proposal to the existing Consolidation review surface.
 
 ### A second Consolidation trigger, not a new mode
 
-The ADR is deliberate that Refresh Areas is **not** a new top-level flow and **not** part of Plan pages — it is a new trigger and proposal type on the existing Consolidation surface, because Consolidation already owns the two hardest mechanics a refresh needs: the gated approve-before-write loop, and merge's rewrite-inbound-id-links-before-delete step.
+The design is deliberate that Refresh Areas is **not** a new top-level flow and **not** part of Plan pages — it is a new trigger and proposal type on the existing Consolidation surface, because Consolidation already owns the two hardest mechanics a refresh needs: the gated approve-before-write loop, and merge's rewrite-inbound-id-links-before-delete step.
 
 The original <Citation path="src/lib/wiki/consolidation/consolidate.ts" symbol="ConsolidationProposal" /> still carries accumulation-driven `merges` and `reparents`. Refresh Areas widens the same Consolidation surface in two implemented ways:
 
@@ -99,7 +99,7 @@ In both modes, boundaries stay mechanical — the agent only *names* new Areas, 
 
 ### Fully specified structural outcomes
 
-The ADR spells out what happens to files and Areas per case:
+The design spells out what happens to files and Areas per case:
 
 - **File moves between Areas** — removed from the losing overview's `references:`, added to the winning overview's; a detail page already parented under the losing Area is *not* auto-moved, just flagged "possibly misparented."
 - **Area splits** — the best-overlap community keeps the surviving overview's id and title; the other becomes a new Area root.
@@ -116,9 +116,9 @@ The Coverage view's Unmapped drift banner now carries a **"Refresh Areas"** acti
 On completion, live Coverage is recomputed and the Unmapped before/after delta is shown, then newly-Mapped files hand off to the <CrossLink id="01KXG61QA0GZBG2JS340YQEJ8B" page="Gap list" /> and Area planning — Refresh Areas fixes jurisdiction, not documentation.
 
 <Note type="info" title="Remaining follow-up">
-The first three implementation slices named by ADR-0030 are now present. The remaining follow-up is an atomic or rollback-able structural apply. Until then, the reviewed write runs under the wiki's single-writer lock, writes new and surviving Pages before deleting dissolved Areas, and is not user-cancellable once started.
+The first three implementation slices named by the design are now present. The remaining follow-up is an atomic or rollback-able structural apply. Until then, the reviewed write runs under the wiki's single-writer lock, writes new and surviving Pages before deleting dissolved Areas, and is not user-cancellable once started.
 </Note>
 
 ## Where this sits in the glossary
 
-`CONTEXT.md` carries the term as a glossary entry pointing at ADR-0030 <Citation path="CONTEXT.md" lines={[155,157]} />, and the current glossary also records the related **Consolidation** <Citation path="CONTEXT.md" lines={[151,153]} /> and **Lag** <Citation path="CONTEXT.md" lines={[198,199]} /> entries. The implementation evidence now lives in <Citation path="src/lib/wiki/consolidation/refresh-areas.ts" symbol="buildAreaRefreshPlan" />, <Citation path="src/lib/wiki/consolidation/refresh-areas-service.ts" symbol="previewAreaRefresh" />, and <Citation path="src/lib/wiki/consolidation/refresh-areas-apply.ts" symbol="applyAreaRefresh" />.
+`CONTEXT.md` carries the term as a glossary entry <Citation path="CONTEXT.md" lines={[155,157]} />, and the current glossary also records the related **Consolidation** <Citation path="CONTEXT.md" lines={[151,153]} /> and **Lag** <Citation path="CONTEXT.md" lines={[198,199]} /> entries. The implementation evidence now lives in <Citation path="src/lib/wiki/consolidation/refresh-areas.ts" symbol="buildAreaRefreshPlan" />, <Citation path="src/lib/wiki/consolidation/refresh-areas-service.ts" symbol="previewAreaRefresh" />, and <Citation path="src/lib/wiki/consolidation/refresh-areas-apply.ts" symbol="applyAreaRefresh" />.

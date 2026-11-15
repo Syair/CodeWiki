@@ -54,7 +54,7 @@ same exported sections, so the two paths cannot drift apart. See
 
 ## One contract, two consumers
 
-The module's header spells out the design (ADR-0027, COD-65): *the two flows
+The module's header spells out the design (COD-65): *the two flows
 that produce pages share literally one text*. The shared sections live in
 `authoring-guide.ts`; each consumer imports and re-arranges them.
 
@@ -73,7 +73,7 @@ The four shared pieces are the exported surface of the module:
   reference table, built from `ALLOWED_COMPONENT_NAMES` so the frozen vocabulary
   has exactly one definition.
 - **`CAPABILITY_RULES`** — the judgment for which functions belong in the
-  reuse surface (ADR-0025/0026), phrased neutrally about *where* the list is
+  reuse surface, phrased neutrally about *where* the list is
   written.
 - **`CONTENT_GUIDANCE`** — readability, citation style, and per-type intent
   (thin Modules, narrative Flows).
@@ -144,7 +144,7 @@ the same contract — and the moment the generator's prompt changed, the two wou
 disagree. Deriving both from one module makes drift a compile-time impossibility:
 edit `CONTENT_GUIDANCE` once and every write path moves together.
 
-<Note type="info" title="Hard rules vs. soft rules (ADR-0027)">
+<Note type="info" title="Hard rules vs. soft rules">
 Validation enforces the *hard* rules — allowed components, reference
 resolution, schema — because <strong>a guide can be ignored and a validator
 can't</strong>. The shared text carries the *soft* rules: page-type intent,

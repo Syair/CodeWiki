@@ -150,7 +150,7 @@ export function scoreQa(benchCase: QaCase, output: QaOutput): ScorerVerdict {
  *
  * success = validation passed **and** strict Reference-set match **and** every
  * Reference resolvable. `validationAttempt` is recorded, not penalized: a Page
- * that passed on the single ADR-0007 retry is still a usable Page, but the
+ * that passed on the single validation retry is still a usable Page, but the
  * retry rate is exactly the kind of thing a later experiment should move.
  */
 export function scoreFlow(benchCase: FlowCase, output: FlowOutput): ScorerVerdict {

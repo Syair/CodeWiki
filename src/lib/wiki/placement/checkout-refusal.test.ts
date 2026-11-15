@@ -15,8 +15,8 @@ const missing: CheckoutRemedyRefusal = {
 };
 
 /**
- * A Missing-evidence confirmation re-sends exactly what its refusal gave
- * (ADR-0059): the values as the Page stores them and the read time the main
+ * A Missing-evidence confirmation re-sends exactly what its refusal gave:
+ * the values as the Page stores them and the read time the main
  * checkout's fetch must postdate. Every surface builds its answer here.
  */
 describe("confirmationFor", () => {

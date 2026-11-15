@@ -37,7 +37,7 @@ export const { POST, GET, DELETE } = runRoute({
     agent: await requireProjectAgent(target, body),
     cwd: target.cwd,
     wikiDir: target.wikiDir,
-    // The web app acts for the person using it (ADR-0059).
+    // The web app acts for the person using it.
     authority: "human" as const,
   }),
 });

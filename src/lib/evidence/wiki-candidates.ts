@@ -2,7 +2,7 @@
  * The first EvidencePack retriever (COD-204): lexical candidates from the
  * wiki's own prose, for Ask.
  *
- * Ask answers from Pages, never from source (ADR-0052), so its evidence is
+ * Ask answers from Pages, never from source, so its evidence is
  * Page sections: the prose under one H2, split from the body exactly as
  * `search_wiki` splits it. Each section carries the signals the selector
  * weighs, every one computed here in the open:
@@ -48,7 +48,7 @@ export type WikiSection = {
   text: string;
   referencePaths: string[];
   referenceSymbols: string[];
-  /** The forest parent's Page id, when the Page has one (ADR-0013). */
+  /** The forest parent's Page id, when the Page has one. */
   parentId: string | null;
   /** Page ids this Page's bound CrossLinks point at, sorted. */
   links: string[];

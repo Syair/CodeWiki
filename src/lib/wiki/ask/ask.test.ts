@@ -153,7 +153,7 @@ describe("the Ask toolset", () => {
   });
 
   it("tells the answering model what get_page's remedy, alternates and checkoutBehind mean", async () => {
-    // The payload carries all three (ADR-0059); a model told only about
+    // The payload carries all three; a model told only about
     // `changed` and `unchecked` would read a Checkout-behind citation as one
     // it may vouch for, or suggest a repair this checkout cannot make.
     const getPage = (await askToolset()).definitions.find(
@@ -198,7 +198,7 @@ describe("the Ask toolset", () => {
     const parsed = JSON.parse(raw) as { title: string; body: string; freshness: PageFreshness };
     expect(parsed.title).toBe("Lag accounting");
     expect(parsed.body).toContain("freshness anchor");
-    // The same freshness the Live endpoint carries (ADR-0052): this fixture
+    // The same freshness the Live endpoint carries: this fixture
     // cites nothing, which the answering model must be able to see.
     expect(parsed.freshness).toMatchObject({
       references: 0,
@@ -253,7 +253,7 @@ describe("the Ask toolset", () => {
     ]);
   });
 
-  it("describes each tool as the Live endpoint's Unattended server does (ADR-0052)", async () => {
+  it("describes each tool as the Live endpoint's Unattended server does", async () => {
     // The CLI transport's Agent reads the spawned endpoint's descriptions,
     // which runs Unattended (see the MCP config test); this one must read the same.
     const definitions = (await askToolset()).definitions;
@@ -424,7 +424,7 @@ describe("runAskTurn", () => {
     return servers[0].args;
   }
 
-  it("spawns the packaged MCP bundle from the published server's cwd, the dist dir (ADR-0008)", async () => {
+  it("spawns the packaged MCP bundle from the published server's cwd, the dist dir", async () => {
     // bin/codewiki.mjs runs the web server with cwd at <pkg>/dist, and the
     // standalone server.js chdirs there too.
     const pkgRoot = join(cwd, "pkg");
@@ -449,7 +449,7 @@ describe("runAskTurn", () => {
     expect(() => readFileSync(toolset!.cli!.mcpConfigPath)).toThrow(/ENOENT/);
   });
 
-  it("spawns its Live endpoint read-only and Unattended, whatever CI says (ADR-0052, ADR-0059)", async () => {
+  it("spawns its Live endpoint read-only and Unattended, whatever CI says", async () => {
     const { config } = await mcpTurn();
     const servers = Object.values(
       (config as { mcpServers: Record<string, { env: Record<string, string> }> }).mcpServers,
@@ -550,7 +550,7 @@ describe("runAskTurn with an EvidencePack (COD-204)", () => {
     expect(quotes[0]?.verified).toBe(true);
   });
 
-  it("verifies a quote across code the pack passage omits, as ADR-0052's amendment allows", async () => {
+  it("verifies a quote across code the pack passage omits, as the looser verbatim rule allows", async () => {
     await writePoolPage();
     const pack = await askEvidencePack({ cwd, wikiDir }, "how is the pool bounded?", {
       config: { budgetTokens: 2000 },

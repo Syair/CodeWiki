@@ -62,7 +62,7 @@ export async function applyAreaRefresh(input: {
   names: NamedNewArea[];
   /** Source root: the WikiTarget half Publication resolves the anchor against. */
   cwd: string;
-  /** Who applies the reviewed plan (ADR-0059). */
+  /** Who applies the reviewed plan. */
   authority: CallerAuthority;
   git?: GitPort;
   selectedAssignments?: string[];
@@ -96,8 +96,8 @@ type CommitAreaRefreshResult =
   | { ok: false; reason: "invalid-names"; issues: string[] }
   | { ok: false; reason: "stale-proposal"; message: string }
   /**
-   * Publication refused a Page of the pass (ADR-0059: the checkout, the
-   * stamp, or Monotone capture), so nothing was written. `message` is the
+   * Publication refused a Page of the pass (the checkout, the stamp, or
+   * Monotone capture), so nothing was written. `message` is the
    * {@link StructuralRefusal}'s, which says what to do.
    */
   | { ok: false; reason: "refused"; message: string }
@@ -136,7 +136,7 @@ export async function commitAreaRefresh(input: {
   token: string;
   names: NamedNewArea[];
   /**
-   * Who applies the plan (ADR-0059). Required, so no entry point can inherit
+   * Who applies the plan. Required, so no entry point can inherit
    * a privileged authority by omission.
    */
   authority: CallerAuthority;

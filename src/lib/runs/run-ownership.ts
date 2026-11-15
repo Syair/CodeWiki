@@ -30,7 +30,7 @@
  * draft out from under the person reviewing it.
  *
  * Storage is process-global and only process-global — there is one Node process
- * per CodeWiki install (ADR-0011), so there is nothing for a pluggable backend
+ * per CodeWiki install, so there is nothing for a pluggable backend
  * to be pluggable *for*.
  */
 

@@ -17,11 +17,11 @@ export type PageSummary = {
   slug: string;
   title: string;
   type: PageType;
-  /** Structural role (ADR-0032); null ⇒ inferred by `roleOf`. */
+  /** Structural role; null ⇒ inferred by `roleOf`. */
   role?: Role | null;
   /** ISO timestamp from frontmatter `generated_at`, when present. */
   generatedAt: string | null;
-  /** Immutable page id (ADR-0013); null on pre-migration pages. */
+  /** Immutable page id; null on pre-migration pages. */
   id: string | null;
   /** Forest parent's page id; null ⇒ a root. */
   parent: string | null;
@@ -50,7 +50,7 @@ type SkippedPageFile = {
  * and the format-health scan alike, with nothing naming the file. Callers get
  * the slugs they can actually read plus the list they should report.
  *
- * `wikiDir` is the resolved wiki directory (ADR-0023) — the `wikiDir` half of a
+ * `wikiDir` is the resolved wiki directory — the `wikiDir` half of a
  * resolved `WikiTarget` (`resolveAppWikiTarget` / `resolveAgentWikiTarget`), not
  * the source root. Same for the other readers below.
  */

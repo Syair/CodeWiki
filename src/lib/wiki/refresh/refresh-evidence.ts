@@ -1,6 +1,6 @@
 /**
  * What a refresh is *about*: the exact Page and source revisions it was proposed
- * against, and the bounded evidence the Agent is shown (ADR-0039).
+ * against, and the bounded evidence the Agent is shown.
  *
  * The write seam's correctness rests on these revisions: it re-derives both
  * under the wiki write lock and refuses to publish if either moved.
@@ -50,7 +50,7 @@ export type RefreshEvidenceContext = {
   /** Injectable for operation-count tests; production uses the guarded reader. */
   readProjectFile: typeof readProjectFile;
   /**
-   * The run's one **Evidence placement** (ADR-0059), opened before the first
+   * The run's one **Evidence placement**, opened before the first
    * preparation, so every Page in the batch is judged against the same
    * reading of the clone.
    */

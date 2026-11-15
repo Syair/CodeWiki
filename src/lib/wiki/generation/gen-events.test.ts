@@ -7,7 +7,7 @@ import {
   type GenEvent,
 } from "./gen-events";
 
-/** A regeneration Monotone capture refused before its Agent was paid (ADR-0059). */
+/** A regeneration Monotone capture refused before its Agent was paid. */
 const REFUSAL: CheckoutRemedyRefusal = {
   code: "checkout-behind",
   remedy: "pull",

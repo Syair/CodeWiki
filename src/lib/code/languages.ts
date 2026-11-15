@@ -1,5 +1,5 @@
 /**
- * The per-language grammar knowledge behind symbol resolution (ADR-0001/0002):
+ * The per-language grammar knowledge behind symbol resolution:
  * which node types declare a citable symbol, which scopes make a declaration a
  * local implementation detail rather than a Reference anchor, which bytes belong
  * to a cited symbol, and what its signature is.
@@ -238,7 +238,7 @@ const FUNCTION_VALUE_TYPES = new Set([
   "generator_function",
 ]);
 
-/** The declaration's head — what ADR-0002's `signature_hash` tracks. */
+/** The declaration's head — what the per-symbol `signature_hash` tracks. */
 export function signatureOf(node: Node): string {
   const body = node.childForFieldName("body");
   if (body && body.startIndex > node.startIndex) {
@@ -247,7 +247,7 @@ export function signatureOf(node: Node): string {
   // `export const f = (…) => …` — the dominant declaration form here — parses
   // to a `variable_declarator`, which has no `body` field. The first-line rule
   // below would then return the *whole* declaration for a one-line arrow (body
-  // included, so `signature_hash` tracks the body and ADR-0002's
+  // included, so `signature_hash` tracks the body and the
   // signature-vs-body distinction never fires) and a truncated `f = (` stub for
   // a multi-line one. Slice to the function value's own body instead, so the
   // head is name + parameters + return type.

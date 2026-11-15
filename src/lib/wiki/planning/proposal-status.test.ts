@@ -1,5 +1,5 @@
 /**
- * The ADR-0038 legality table, executable (COD-171).
+ * The proposal status legality table, executable (COD-171).
  *
  * Every cell of the machine is asserted here rather than described in prose,
  * because the rules that matter are the *illegal* ones — the moves that were
@@ -93,7 +93,7 @@ describe("what the illegal cells protect", () => {
   });
 
   it("keeps a failed Page inside its authorization instead of re-queuing it", () => {
-    // ADR-0038: a member that fails does not roll back siblings and does not
+    // A member that fails does not roll back siblings and does not
     // need re-approving; it may retry against the same remaining budgets.
     expect(applyTransition("generating", "fail")).toBe("approved");
   });

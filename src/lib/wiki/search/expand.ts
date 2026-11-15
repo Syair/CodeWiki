@@ -1,6 +1,6 @@
 /**
- * Duplicate-page lookup for the expand endpoint (ADR-0014) — the **Dedup
- * check** (ADR-0029 renamed it from "coverage check"; Coverage now names the
+ * Duplicate-page lookup for the expand endpoint — the **Dedup
+ * check** (renamed from "coverage check"; Coverage now names the
  * file-tier accounting in `coverage.ts`).
  *
  * Expand is *retrieve-or-generate*: before generating a page for a concept,

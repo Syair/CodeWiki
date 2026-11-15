@@ -72,7 +72,7 @@ The **knowledge graph view** at `/wiki/graph` renders the wiki's *page graph* as
 
 ## The parts
 
-Four moving parts sit behind the route, split cleanly across a **renderer boundary** (ADR-0017): the data builder, a renderer-agnostic shell that owns interaction state, the sigma-coupled draw layer, and a pure geometry helper for the community hulls.
+Four moving parts sit behind the route, split cleanly across a **renderer boundary**: the data builder, a renderer-agnostic shell that owns interaction state, the sigma-coupled draw layer, and a pure geometry helper for the community hulls.
 
 <Mermaid chart={`flowchart TD
   route["/wiki/graph route\npage.tsx"] --> build["buildPageGraphData\n(page-graph.ts)"]
@@ -91,7 +91,7 @@ The route (**`src/app/(app)/wiki/graph/page.tsx`**) is a server component that c
 **Edges** are the authored `<CrossLink>`s: <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="scanCrossLinks" /> resolves every tag id-first with a title fallback, dropping self-links and duplicates. A second, separate layer — the **overlap edges** — comes from <Citation path="src/lib/wiki/reader/relevance.ts" symbol="overlapEdges" />, described below.
 
 <Note type="info" title="Renderer boundary">
-Graph data, interaction state, and clustering all stay renderer-independent; only the draw layer sits behind the `GraphCanvas` contract. Swapping renderers later means rewriting that one file — the bet on WebGL/sigma stays reversible (ADR-0017). See <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> for the surrounding reader app.
+Graph data, interaction state, and clustering all stay renderer-independent; only the draw layer sits behind the `GraphCanvas` contract. Swapping renderers later means rewriting that one file — the bet on WebGL/sigma stays reversible. See <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> for the surrounding reader app.
 </Note>
 
 ## Force-directed layout
@@ -100,7 +100,7 @@ Graph data, interaction state, and clustering all stay renderer-independent; onl
 
 Node **size** encodes authored-link degree (`5 + min(deg, 12) * 1.2`), so hubs read as bigger. Crucially, this is computed *before* the overlap edges are added, so the shared-citation layer never inflates node sizes.
 
-**Color is the type channel.** Fills come from <Citation path="src/components/wiki/graph/graph-theme.ts" symbol="TYPE_COLOR" /> — emerald overview, indigo flow, amber module, pink glossary — while a node's *ring* is a separate channel for orphan (rose) or, when the drift overlay is on, stale/broken drift state. WebGL fills can't read CSS theme tokens, so these palettes are explicit (ADR-0017's accepted cost).
+**Color is the type channel.** Fills come from <Citation path="src/components/wiki/graph/graph-theme.ts" symbol="TYPE_COLOR" /> — emerald overview, indigo flow, amber module, pink glossary — while a node's *ring* is a separate channel for orphan (rose) or, when the drift overlay is on, stale/broken drift state. WebGL fills can't read CSS theme tokens, so these palettes are explicit (an accepted cost of the renderer choice).
 
 <Note type="tip" title="Restyle without rebuild">
 Selection, type filters, drift, and the layer toggles all flow through sigma's `nodeReducer`/`edgeReducer` against live refs, then a `refresh({ skipIndexation: true })` — sigma is never recreated just to restyle. Only a new dataset triggers a full rebuild + relayout.
@@ -110,7 +110,7 @@ Selection, type filters, drift, and the layer toggles all flow through sigma's `
 
 The always-on edges are authored cross-links. Toggling on the **shared-citation** layer adds edges from <Citation path="src/lib/wiki/reader/relevance.ts" symbol="overlapEdges" /> — page pairs that **cite the same code but are not cross-linked**. Each page contributes its top-k overlaps above a threshold, symmetrized and de-duplicated.
 
-The score is **Adamic-Adar-weighted, cosine-normalized source overlap** (ADR-0018): a rarely-cited shared unit counts far more than a hub file everything cites, then normalized for citation breadth. Already-linked pairs are excluded via <Citation path="src/lib/wiki/reader/relevance.ts" symbol="linkedPairsFromEdges" />, so the layer surfaces only *related-but-unlinked* kinship — a consolidation or coverage hint that complements the authored edges rather than doubling them.
+The score is **Adamic-Adar-weighted, cosine-normalized source overlap**: a rarely-cited shared unit counts far more than a hub file everything cites, then normalized for citation breadth. Already-linked pairs are excluded via <Citation path="src/lib/wiki/reader/relevance.ts" symbol="linkedPairsFromEdges" />, so the layer surfaces only *related-but-unlinked* kinship — a consolidation or coverage hint that complements the authored edges rather than doubling them.
 
 For the full scoring model, see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" />.
 
@@ -131,7 +131,7 @@ The hull color is its **own** categorical channel — node fill stays the type c
 
 ## Page-centric by design — code is never a node
 
-The decisive design choice (ADR-0016) is that **nodes are pages; code is a reference target, not a node.** The graph models the *wiki's* shape, not the repo's file tree, so every node is a navigable destination — clicking opens a page.
+The decisive design choice is that **nodes are pages; code is a reference target, not a node.** The graph models the *wiki's* shape, not the repo's file tree, so every node is a navigable destination — clicking opens a page.
 
 A bipartite "pages + every cited file" graph was considered and rejected on two grounds. First, *scale destroys the job*: a real repo has thousands of files, hundreds of them mostly degree-1 leaves, which would bury the few-dozen-node page shape the view exists to show. Second, node density doesn't fix the problem it was proposed to fix — duplicate-prevention is a relationship-comprehension problem that lives in flow prose, not in any edge.
 

@@ -20,7 +20,7 @@ import { RefreshPreviewView } from "./refresh-areas-preview-view";
 import { RefreshDone } from "./refresh-areas-done-view";
 
 /**
- * Refresh Areas (ADR-0030) — the second workflow the Consolidation surface
+ * Refresh Areas — the second workflow the Consolidation surface
  * presents (COD-202). Brings Area jurisdiction back in sync with the current
  * import graph: boundaries are computed mechanically, and the Maintenance
  * Agent is invoked only to name a genuinely new Area.

@@ -54,7 +54,7 @@ export async function askEvidencePack(
  * heading, verbatim, best first. The header states the budget and that a
  * truncated item is cut, so the model knows to read the Page for the rest.
  *
- * `tools: false` is Ask's degraded form (no tool channel, ADR-0052). Its
+ * `tools: false` is Ask's degraded form (no tool channel). Its
  * prompt forbids tool use, so the header must not ask for any.
  */
 export function renderAskEvidence(pack: EvidencePack, opts: { tools: boolean }): string {

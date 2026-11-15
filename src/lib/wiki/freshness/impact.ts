@@ -8,7 +8,7 @@
  * - `file`: every Page citing a changed file. The broadest selection, and the
  *   conservative fallback.
  * - `symbol`: Pages the per-symbol drift check calls stale, broken or unknown
- *   (ADR-0002). A Page citing a changed file whose cited symbols did not change
+ *   by per-symbol hash. A Page citing a changed file whose cited symbols did not change
  *   is excluded, with that reason.
  * - `expanded`: `symbol`, plus Pages citing a file that *imports* a changed
  *   file and uses one of its changed or removed symbols. These are Pages whose
@@ -17,7 +17,7 @@
  *   explicit configuration.
  *
  * The default favors missing nothing: `expanded`, with dependents listed for
- * review (ADR-0068). Whenever the analysis cannot see, it falls back to
+ * review. Whenever the analysis cannot see, it falls back to
  * `file` and says why: no import graph, more than `maxChangedFiles` changed
  * files, or more dependents than `maxExpandedPages` when they would be
  * refreshed. A file with no grammar selects the Pages citing it, unjudged. Optimization is only worth having once false
@@ -94,7 +94,7 @@ export type ImpactPolicy = {
 };
 
 /**
- * The production default, chosen by the 21-case replay study (ADR-0068): it
+ * The production default, chosen by the 21-case replay study: it
  * selects what `symbol` does and lists for review the one affected Page that
  * every refresh policy without closure missed. Depth 2 grew the review list
  * from 101 to 145 and caught nothing more. `tokensPerPage` is the COD-211
@@ -360,7 +360,7 @@ export function planImpact(input: {
   importers: ImporterMap;
   /**
    * Changed files the import graph holds no edges into: a language whose
-   * imports it does not resolve, a file it leaves out (ADR-0022), or a file
+   * imports it does not resolve, a file it leaves out, or a file
    * the change deleted. Nothing can say who depends on them.
    */
   outsideGraph?: readonly string[];

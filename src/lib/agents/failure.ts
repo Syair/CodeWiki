@@ -147,7 +147,7 @@ export function agentExitMessage(
 }
 
 /**
- * Pause before the single transient retry (ADR-0007, amended 2026-09-23).
+ * Pause before the single transient retry (amended 2026-09-23).
  * Provider capacity clears in seconds, not milliseconds.
  */
 export const TRANSIENT_RETRY_DELAY_MS = 10_000;
@@ -167,7 +167,7 @@ export type TransientRetryOptions = {
 };
 
 /**
- * One Agent call under ADR-0007's transient rule, the only one every lane
+ * One Agent call under the transient rule, the only one every lane
  * uses: a failure {@link isTransientAgentFailure} accepts gets exactly one
  * more attempt with the same prompt after a pause; anything else is final, so
  * a crashed Agent is never asked twice. The native runtime's per-round

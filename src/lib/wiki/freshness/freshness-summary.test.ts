@@ -1,5 +1,5 @@
 /**
- * The wiki-wide freshness summary (ADR-0041, amended 2026-09-23).
+ * The wiki-wide freshness summary (amended 2026-09-23).
  *
  * What is worth pinning is what keeps the headline honest: Pages that cite
  * nothing never flatter a figure, Unknown Lag is never folded in as 0, the
@@ -179,7 +179,7 @@ describe("who is counted", () => {
   });
 });
 
-describe("Pages under a Checkout remedy (ADR-0059)", () => {
+describe("Pages under a Checkout remedy", () => {
   it("counts them apart by remedy, joining attention only when Broken", () => {
     const summary = summarizeWikiFreshness(
       [
@@ -414,7 +414,7 @@ describe("the oldest Freshness anchor", () => {
   });
 });
 
-describe("Area Pages, measured apart (ADR-0048)", () => {
+describe("Area Pages, measured apart", () => {
   it("keeps an Area's loose, heavy Lag out of the content percentiles and maximum", () => {
     // Ten quiet content Pages and two Areas that every commit under their
     // subsystem touched. Pooled, the Areas would own the max and move p90.

@@ -1,10 +1,10 @@
 /**
- * Generation-time half of drift detection (ADR-0002): after a page passes
+ * Generation-time half of drift detection: after a page passes
  * validation and before it is written, resolve every symbol- and lines-kind
  * Reference against the codebase as it exists right now and stamp
  * `body_hash` / `signature_hash` into the frontmatter. File References capture
  * a whole-file `body_hash` so explicit Revalidation remains hash-authoritative
- * even when its source snapshot contains uncommitted work (ADR-0039).
+ * even when its source snapshot contains uncommitted work.
  *
  * Best-effort by design: a Reference that doesn't resolve or is ambiguous at
  * capture time is left hashless rather than failing generation — the agent

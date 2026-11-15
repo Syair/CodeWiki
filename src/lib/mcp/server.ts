@@ -1,5 +1,5 @@
 /**
- * The CodeWiki live endpoint as an MCP server (ADR-0020, ADR-0027).
+ * The CodeWiki live endpoint as an MCP server.
  *
  * A thin adapter: it registers the read **Resources** (`codewiki://routing-map`,
  * `codewiki://page/{slug}`, `codewiki://authoring-guide`) and the **Tools**
@@ -10,19 +10,19 @@
  * withholds — over the transport-neutral operations in `lib/wiki/operations/operations.ts`
  * (the shared read tools declared in `lib/wiki/operations/wiki-read-tools.ts`), resolving
  * each call's WikiTarget through the agent adapter and mapping results onto
- * MCP content. There is no `expand` here (ADR-0027): the caller
+ * MCP content. There is no `expand` here: the caller
  * is itself an agent, so CodeWiki never spawns a nested Agent on its behalf —
  * the write operation is Direct authoring via `save_page`, and no
  * `CODEWIKI_AGENT` is required.
  *
- * Result convention (ADR-0020): tools return `structuredContent` (validated
+ * Result convention: tools return `structuredContent` (validated
  * against a declared output schema — the caller's contract) plus a short text
  * summary. `isError` is reserved for "could not complete" (a missing target,
  * a missing git HEAD, an unknown page id); expected outcomes the caller
  * should branch on — `created`, `updated`, `duplicate`, `invalid`, `busy`,
  * `forbidden` — are normal results carrying a `status` field.
  *
- * Authority (ADR-0059): the server holds direct authority for the Agent that
+ * Authority: the server holds direct authority for the Agent that
  * spawns it, or runs Unattended (`authority.ts`); it never holds human
  * authority. Unattended, it drops `revalidate_page` and refuses `save_page`
  * updates; creates remain, and every tool description, summary and the
@@ -111,7 +111,7 @@ export function createCodewikiMcpServer(
 ): McpServer {
   const readOnly =
     opts.readOnly ?? parseReadOnlyEnv(process.env.CODEWIKI_MCP_READONLY);
-  // Fails closed both ways (ADR-0059): an untyped caller's authority that is
+  // Fails closed both ways: an untyped caller's authority that is
   // not exactly "direct" (`human` included) runs Unattended, and the env
   // default is Unattended under CI. Every in-process construction outside
   // main.ts should pass it, since CI=true would otherwise decide it.
@@ -204,7 +204,7 @@ export function createCodewikiMcpServer(
     {
       title: "Authoring guide",
       description:
-        "The Direct-authoring contract (ADR-0027): workflow, page types, " +
+        "The Direct-authoring contract: workflow, page types, " +
         "title rule, citation model, component vocabulary, Capability " +
         "judgment, and content guidance. Read before your first save_page.",
       mimeType: "text/markdown",
@@ -255,9 +255,9 @@ export function createCodewikiMcpServer(
   // computes the same graph in memory and never writes it (COD read-only gate).
   const policy = { persistCache: !readOnly } as const;
   // Every surface that would send an Agent to a write tool words it for this
-  // authority (ADR-0059 amends ADR-0041's tool mapping for unattended mode):
-  // an Unattended Agent is told to report what it would otherwise rewrite or
-  // Revalidate, never pointed at a tool it lacks or that would refuse it.
+  // authority (unattended mode amends the tool mapping): an Unattended Agent is
+  // told to report what it would otherwise rewrite or Revalidate, never pointed
+  // at a tool it lacks or that would refuse it.
   registerReadTools(server, policy, { authority });
   registerHealthTools(server, policy, { authority });
   if (!readOnly) registerWriteTools(server, { authority });

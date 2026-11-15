@@ -46,7 +46,7 @@ describe("buildAuthoringGuide", () => {
     expect(guide).toContain("`revalidate_page` it without rewriting");
   });
 
-  it("sends an Unattended Agent to a report, never to a tool its endpoint lacks or refuses (ADR-0059)", () => {
+  it("sends an Unattended Agent to a report, never to a tool its endpoint lacks or refuses", () => {
     const unattended = buildAuthoringGuide("unattended");
     // An Unattended endpoint lists no revalidate_page and refuses every
     // save_page update, so neither may be the advice.

@@ -82,9 +82,6 @@ references:
     symbol: generatePageGroup
     body_hash: 64f3d4a4cd802cb3
     signature_hash: aea34b4f64e479af
-  - kind: file
-    path: docs/adr/0007-generation-flow.md
-    body_hash: 8f19a0b98b555d24
 capabilities:
   - path: src/lib/wiki/generation/prompts.ts
     symbol: buildPagePrompt
@@ -124,7 +121,7 @@ capabilities:
     signature_hash: 6f501446f2cfed53
 id: 01KY3W41KH92AEXSG11KV8DYRK
 provenance: outline
-purpose: Documents buildPagePrompt in src/lib/wiki/generation/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page…
+purpose: Documents buildPagePrompt in src/lib/wiki/generation/prompts.ts — the single agent-neutral prompt template that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page…
 parent: 01M35YPN55960HBHAWD7WNQ5ZX
 ---
 
@@ -201,9 +198,9 @@ Output: the agent sees 100 concrete titles to check against, plus a signal that 
 
 If `existingPages` is empty, `existingPagesSection` returns an empty string and the "## Existing wiki pages" heading is omitted entirely — the case for the first page of a fresh wiki.
 
-## Why one shared template (ADR-0007)
+## Why one shared template
 
-Per `docs/adr/0007-generation-flow.md`, CodeWiki's generation prompts are **agent-neutral in v1**: one template per task, used unmodified regardless of which coding-agent CLI the user picked. `buildPagePrompt` is that template for the page-generation task, and both callers that produce brand-new pages go through it:
+CodeWiki's generation prompts are **agent-neutral in v1**: one template per task, used unmodified regardless of which coding-agent CLI the user picked. `buildPagePrompt` is that template for the page-generation task, and both callers that produce brand-new pages go through it:
 
 - <Citation path="src/lib/wiki/generation/generate-page.ts" symbol="generatePage" /> calls it for the interactive single-page path — a user asks for one page, gets one prompt, and the output goes through validation with at most one follow-up invocation.
 - <Citation path="src/lib/wiki/planning/grouped-generation.ts" symbol="generatePageGroup" /> calls it once per page when the batch/growth path asks one agent to produce several pages in a single response — each page still gets its own `buildPagePrompt` output, individually stamped with that page's `topic`, `purpose`, and `planningBrief`, then wrapped together in a shared manifest-and-sections contract.

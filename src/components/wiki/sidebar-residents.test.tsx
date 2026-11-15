@@ -213,7 +213,7 @@ describe("useResidentPlanningPhase", () => {
 });
 
 /**
- * ADR-0015 has no daemon to run consolidation, so a due one only ever reaches
+ * There is no daemon to run consolidation, so a due one only ever reaches
  * the user through chrome that is mounted on every route. `GET /api/consolidate`
  * computes the whole enriched proposal to answer `status.due`, which is why
  * these cases are about *when* it is read, not only what it returns.

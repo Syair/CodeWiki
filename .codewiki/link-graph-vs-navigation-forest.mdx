@@ -81,13 +81,13 @@ The core shapes live in <Citation path="src/lib/wiki/reader/page-graph.ts" symbo
 
 Edges are computed by <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="scanCrossLinks" />, the **one** scan of every authored `<CrossLink>` tag in every page body, resolved id-first with a title fallback. Everything downstream — the knowledge graph view, the reader's related-pages rail, and the drift dashboard's dangling-link/orphan check (<Citation path="src/lib/wiki/reader/page-graph.ts" symbol="checkPageGraph" />) — projects from this single scan, so they agree on what "linked" and "dangling" mean.
 
-A separate, toggleable layer — `overlapEdges` (ADR-0018) — adds "related but unlinked" edges between pages that cite overlapping code but were never explicitly cross-linked. That signal is covered in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" />; this page only notes that it, too, is part of the link graph, not the forest.
+A separate, toggleable layer — `overlapEdges` — adds "related but unlinked" edges between pages that cite overlapping code but were never explicitly cross-linked. That signal is covered in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" />; this page only notes that it, too, is part of the link graph, not the forest.
 
 Cross-link edges are **not persisted** anywhere — `scanCrossLinks` snapshots the page bodies and routing-map entries, keys the scan by that snapshot, and reuses an in-memory result when the key matches; <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="buildPageGraphData" /> consumes the scan for graph data.
 
 ## Navigation forest
 
-The navigation forest is the tree-shaped sidebar overlay: multiple **Roots**, each page reachable by exactly **one** path. It replaced an earlier type-grouped sidebar (ADR-0013); page `type` still exists as metadata but no longer decides placement.
+The navigation forest is the tree-shaped sidebar overlay: multiple **Roots**, each page reachable by exactly **one** path. It replaced an earlier type-grouped sidebar; page `type` still exists as metadata but no longer decides placement.
 
 Unlike the link graph, the forest isn't modeled as its own tree object on disk. It's encoded as a flat list of entries with parent pointers — <Citation path="src/lib/wiki/store/routing-map.ts" symbol="RoutingMapEntry" /> — where a single field carries the forest: each entry’s `parent` holds the id of its parent page, or `null` for a Root. Nothing in the forest’s own shape authors that pointer — it is copied from each page’s frontmatter, validated by <Citation path="src/lib/wiki/page/schema.ts" symbol="FrontmatterSchema" />, and mirrored into the routing map (`index.json`) by <Citation path="src/lib/wiki/store/routing-map.ts" symbol="writeRoutingMap" />, so the whole tree stays rebuildable from page frontmatter alone.
 
@@ -99,4 +99,4 @@ The tree itself exists only at render time. The sidebar reads the flat `parent` 
 
 <Citation path="src/components/wiki/sidebar.tsx" symbol="ForestNode" />
 
-Because placement is pure `parent`, `type` no longer groups the sidebar (ADR-0013) — it only orders siblings. CONTEXT.md fixes the canonical vocabulary — multiple Roots, each page reachable by exactly one path — in <Citation path="CONTEXT.md" lines={[65, 67]} />.
+Because placement is pure `parent`, `type` no longer groups the sidebar — it only orders siblings. CONTEXT.md fixes the canonical vocabulary — multiple Roots, each page reachable by exactly one path — in <Citation path="CONTEXT.md" lines={[65, 67]} />.

@@ -1,5 +1,5 @@
 /**
- * **Monotone capture** (I6, ADR-0059): no stamping write moves a Page's
+ * **Monotone capture** (I6): no stamping write moves a Page's
  * evidence behind a value the Page already holds.
  *
  * A stamp S is judged against the Page's pre-write evidence values (its
@@ -8,7 +8,7 @@
  * S (pull), when a shallow clone cannot place one (fetch full history), or
  * when one is absent from a wiki repository's code clone, where it may simply
  * be newer than the last fetch. Replacing an off-line value, or an absent one
- * an in-repo clone proves off-trunk, is ADR-0040:19's recovery and allowed; so
+ * an in-repo clone proves off-trunk, is the off-trunk recovery and allowed; so
  * is a value that could never have been a stamp (malformed, or ambiguous in
  * this clone). A Checkout-behind Page therefore accepts no evidence stamp,
  * which is what makes every stamp clone-independent.
@@ -251,7 +251,7 @@ function fetchStep(facts: CloneFacts): string {
 
 /**
  * What a human confirming missing evidence must check first when the wiki
- * records no `code.root` yet (ADR-0059:27): the basis fact "code identity not
+ * records no `code.root` yet: the basis fact "code identity not
  * recorded", said where the confirmation is given. The write it lets through
  * records this clone's root, so a confirmation from a clone of the wrong
  * repository would pin the wrong one.
@@ -275,7 +275,7 @@ function confirmer(authority: CallerAuthority): string {
 
 /**
  * Why a write refuses a Missing-evidence confirmation it has no use for, in
- * the one wording every surface prints (ADR-0059): a create replaces no
+ * the one wording every surface prints: a create replaces no
  * evidence, a write that stamps nothing (a carry, `stampless` naming its
  * kind) keeps the evidence the Page holds, and an in-repo wiki proves a value
  * its clone lacks off-trunk, so it never needs one. Either way the caller
@@ -292,7 +292,7 @@ export function confirmationMisuseMessage(
   if (write === "in-repo") {
     return (
       "A Missing-evidence confirmation answers only a wiki repository's missing evidence " +
-      "(ADR-0059). This wiki belongs to the code repository's own history, where a value the " +
+      ". This wiki belongs to the code repository's own history, where a value the " +
       "clone lacks is proven off-trunk and replaced without one: write again without the " +
       "confirmation. Nothing was written."
     );
@@ -302,7 +302,7 @@ export function confirmationMisuseMessage(
       ? "A create replaces no evidence"
       : `A ${write.stampless} write stamps nothing`;
   return (
-    `${what}, so it takes no Missing-evidence confirmation (ADR-0059). Write again without ` +
+    `${what}, so it takes no Missing-evidence confirmation. Write again without ` +
     `one. Nothing was written.`
   );
 }
@@ -329,7 +329,7 @@ function confirmationRefusal(
     return {
       code: "forbidden",
       message:
-        `Only a human can confirm missing evidence (ADR-0059): ${confirmer(input.authority)} ` +
+        `Only a human can confirm missing evidence: ${confirmer(input.authority)} ` +
         `cannot vouch that ${listed(confirmation.shas)} ${one ? "was" : "were"} never on ${trunk}. ` +
         `Hand ${one ? "it" : "them"} to a human to fetch and confirm in CodeWiki. ` +
         `${fetchStep(input.facts)} Nothing was written.`,
@@ -347,7 +347,7 @@ function confirmationRefusal(
       code: "invalid",
       message:
         `CodeWiki could not tell whether this wiki is part of the code repository's history ` +
-        `(${shape.why}), so it cannot accept a Missing-evidence confirmation (ADR-0059). ` +
+        `(${shape.why}), so it cannot accept a Missing-evidence confirmation. ` +
         `Nothing was written.`,
     };
   }
@@ -365,7 +365,7 @@ function confirmationRefusal(
  * fetch full history, then a retry for what git could not answer, then the
  * missing evidence of a wiki repository. No authority lifts the first three.
  * The last is lifted only by a human's {@link MissingEvidenceConfirmation}
- * that holds on every count (ADR-0059):
+ * that holds on every count:
  *
  * 1. the caller is a human (`forbidden` otherwise);
  * 2. the write replaces a Page on disk, in a wiki repository (`invalid`
@@ -462,7 +462,7 @@ export async function checkMonotoneCapture(input: {
         message:
           `This Page holds evidence newer than ${stamp}, the commit this write would stamp ` +
           `(${listed(newer)}). Stamping it would move the Page's evidence behind what it ` +
-          `already records (ADR-0059, Monotone capture). ${remedyInstruction("pull", trunk)} ` +
+          `already records (Monotone capture). ${remedyInstruction("pull", trunk)} ` +
           `Nothing was written.`,
       },
     };
@@ -478,7 +478,7 @@ export async function checkMonotoneCapture(input: {
         message:
           `This clone is shallow, so CodeWiki cannot tell whether evidence this Page holds ` +
           `(${listed(shallow)}) is older than ${stamp}, the commit this write would stamp, and ` +
-          `a stamp must never move a Page's evidence backward (ADR-0059, Monotone capture). ` +
+          `a stamp must never move a Page's evidence backward (Monotone capture). ` +
           `${remedyInstruction("fetch-full-history", trunk)} Nothing was written.`,
       },
     };
@@ -493,7 +493,7 @@ export async function checkMonotoneCapture(input: {
           `Git could not place evidence this Page holds (${listed(unanswered)}: ` +
           `${causeText(cause, stamp)}) against ${stamp}, the commit this write would stamp, so ` +
           `CodeWiki cannot tell whether the write would move the Page's evidence backward ` +
-          `(ADR-0059, Monotone capture). Nothing was written. Retry.`,
+          `(Monotone capture). Nothing was written. Retry.`,
       },
     };
   }
@@ -514,7 +514,7 @@ export async function checkMonotoneCapture(input: {
           `CodeWiki could not decide where the wiki dir sits relative to the code repository, ` +
           `so it cannot tell whether evidence this Page holds and this clone lacks ` +
           `(${listed(undecided)}) was ever on ${trunk ?? "the trunk"}, nor whether the write ` +
-          `would move the Page's evidence backward (ADR-0059, Monotone capture).${why} ` +
+          `would move the Page's evidence backward (Monotone capture).${why} ` +
           `Nothing was written. Retry.`,
       },
     };
@@ -523,7 +523,7 @@ export async function checkMonotoneCapture(input: {
 
   const now = input.now ?? Date.now;
   // A wiki that records no code.root yet takes this clone's from the first
-  // interactive stamp accepted here (ADR-0059:27), a confirmed one included,
+  // interactive stamp accepted here, a confirmed one included,
   // and nothing detects a wrong one afterwards. Every refusal a human
   // confirms from says so, since the step that shows it is where the
   // decision is made.
@@ -560,7 +560,7 @@ export async function checkMonotoneCapture(input: {
       `This Page holds evidence the code repository's clone does not have ` +
         `(${listed(missing)}). The wiki is not part of this clone's history (a Wiki ` +
         `repository), so that evidence may simply be newer than the clone's last fetch, and ` +
-        `writing over it could move the Page's evidence backward (ADR-0059, Monotone ` +
+        `writing over it could move the Page's evidence backward (Monotone ` +
         `capture). ${step} If the evidence is still missing after that fetch, it was never ` +
         `on ${onTrunk}, and a human may confirm so in CodeWiki (a Missing-evidence ` +
         `confirmation) ${lets}`,
@@ -573,12 +573,12 @@ export async function checkMonotoneCapture(input: {
     return missingRefusal(
       `This Missing-evidence confirmation does not name ${listed(unnamed)}, which this Page ` +
         `also holds and the code repository's clone does not have; a confirmation names every ` +
-        `missing value (${listed(missing)}) (ADR-0059). ${step} Then confirm them all again.`,
+        `missing value (${listed(missing)}). ${step} Then confirm them all again.`,
     );
   }
   if (!facts.tracking) {
     return missingRefusal(
-      `CodeWiki cannot check this Missing-evidence confirmation (ADR-0059). ${step} Then ` +
+      `CodeWiki cannot check this Missing-evidence confirmation. ${step} Then ` +
         `confirm again.`,
     );
   }
@@ -603,7 +603,7 @@ export async function checkMonotoneCapture(input: {
           `Git could not read whether ${facts.tracking.ref} was fetched since this ` +
           `Missing-evidence confirmation's refusal was read (${
             gitCauseText(fetched.cause)
-          }), so CodeWiki cannot accept it (ADR-0059). Nothing was written. Retry.`,
+          }), so CodeWiki cannot accept it. Nothing was written. Retry.`,
       },
     };
   }
@@ -615,7 +615,7 @@ export async function checkMonotoneCapture(input: {
         `the tip this write judged its evidence against, is recorded in ${record} since the ` +
         `refusal this Missing-evidence confirmation answers was read, so nothing shows that ` +
         `${listed(missing)} ${missing.length === 1 ? "is" : "are"} still missing after a fetch ` +
-        `(ADR-0059). ${step} Then confirm again.`,
+        `. ${step} Then confirm again.`,
     );
   }
   return { ok: true, replaced: missing };

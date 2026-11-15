@@ -8,7 +8,7 @@ import { bulkRefreshable, type RepairAction } from "./freshness-verdict";
  * Page whose Lag sends it to regenerate, a Broken one, one held by a Checkout remedy and
  * one read in a mis-pointed clone all recommend something else or nothing,
  * so none is refreshed by a sweep, however it is named. The verdict is the
- * one answer every surface gives (ADR-0041); a sweep never second-guesses it.
+ * one answer every surface gives; a sweep never second-guesses it.
  */
 type SweepSelection = {
   /** The Pages to refresh, in the order a capped run spends its budget on them. */

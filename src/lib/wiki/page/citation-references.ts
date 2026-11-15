@@ -1,5 +1,5 @@
 /**
- * References derived from a Page body's `<Citation>` tags (ADR-0027), and the
+ * References derived from a Page body's `<Citation>` tags, and the
  * canonical spelling of the paths they and the frontmatter carry. Shared by
  * Direct authoring and spawned generation: a Reference *is* a citation the
  * reader can see, so neither path takes a supplied `references` list. The
@@ -21,8 +21,8 @@ function readStringAttr(attrs: string, name: string): string | null {
 }
 
 /**
- * Derive the frontmatter `references:` list from the body's `<Citation>` tags
- * (ADR-0027). Citations inside code fences / inline code are ignored — they
+ * Derive the frontmatter `references:` list from the body's `<Citation>` tags.
+ * Citations inside code fences / inline code are ignored — they
  * are examples, not References. Returns the parse-level errors alongside the
  * derived list; resolution against the codebase happens separately.
  */

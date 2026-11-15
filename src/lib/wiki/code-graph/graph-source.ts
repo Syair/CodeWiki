@@ -1,7 +1,7 @@
 /**
  * Canonical import-graph acquisition (COD-197) — the one Module that turns a
  * target repository into `{ nodes, edges }` for every consumer: the Round-1
- * bootstrap (ADR-0022), live Coverage, the Coverage Map, Planning slices, and
+ * bootstrap, live Coverage, the Coverage Map, Planning slices, and
  * Refresh Areas.
  *
  * One acquisition, so a repo whose imports go through `paths` aliases or a
@@ -64,7 +64,7 @@ type ImportGraphRequest = {
  * Throws when git cannot list them. The target is a git repository, so an
  * unlistable one has an unknown graph, not an empty one: read as empty, every
  * change would sit outside a graph that seemed to have been read, and impact
- * would never take its `graph-unavailable` fallback (ADR-0068).
+ * would never take its `graph-unavailable` fallback.
  */
 async function listTrackedFiles(
   cwd: string,

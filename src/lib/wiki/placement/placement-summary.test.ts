@@ -139,7 +139,7 @@ describe("checkoutRemedy", () => {
     expect(checkoutRemedy(summary(["a"], ["b"], ["c"]))).toBe("pull");
   });
 
-  it("asks a shallow clone that cannot verify code.root for full history, after a pull (ADR-0059:74)", () => {
+  it("asks a shallow clone that cannot verify code.root for full history, after a pull", () => {
     expect(checkoutRemedy(summary([], [], [], true))).toBe("fetch-full-history");
     expect(checkoutRemedy(summary([], [], ["c"], true))).toBe("fetch-full-history");
     expect(checkoutRemedy(summary(["a"], [], [], true))).toBe("pull");

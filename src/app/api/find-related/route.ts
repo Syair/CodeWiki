@@ -1,5 +1,5 @@
 /**
- * POST /api/find-related — Button A retrieval (ADR-0014).
+ * POST /api/find-related — Button A retrieval.
  *
  * Retrieval-only: given selected text (or any query), return the top related
  * pages from the routing map as page refs. No agent spawn, no page or derived

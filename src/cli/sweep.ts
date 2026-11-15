@@ -335,7 +335,7 @@ function sweepText(report: SweepReport): string {
 
 /**
  * Hex digits of an Impact plan id printed in the summary. A plan id is a
- * content hash naming the plan (ADR-0068), not a commit, so it is not held to
+ * content hash naming the plan, not a commit, so it is not held to
  * LABEL_SHA_LENGTH; `--json` carries it whole.
  */
 const PLAN_ID_LABEL_LENGTH = 12;

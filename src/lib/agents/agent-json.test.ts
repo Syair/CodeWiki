@@ -67,7 +67,7 @@ describe("generateValidatedJson", () => {
     }
   });
 
-  it("offers every attempt the answer schema it validates against (ADR-0070)", async () => {
+  it("offers every attempt the answer schema it validates against", async () => {
     const agent = createFakeAgent({ respond: ["no json here", '{"n":5}'] });
     const r = await generateValidatedJson<S, number>({
       cwd: process.cwd(),
@@ -355,7 +355,7 @@ describe("generateValidatedJson", () => {
     expect(agent.calls).toHaveLength(4);
   });
 
-  it("retries a still-busy provider once, never twice (ADR-0007)", async () => {
+  it("retries a still-busy provider once, never twice", async () => {
     const agent = createFakeAgent({ respond: OVERLOADED });
     const waits: number[] = [];
     const r = await generateValidatedJson<S, number>({

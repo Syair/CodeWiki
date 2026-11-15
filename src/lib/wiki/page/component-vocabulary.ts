@@ -1,5 +1,5 @@
 /**
- * The locked MDX component vocabulary (ADR-0004/0033), declared once.
+ * The locked MDX component vocabulary, declared once.
  *
  * Each component's authored-prop contract is one descriptor below. From it
  * derive: the names validation allows, `validateComponentProps` (the
@@ -10,7 +10,7 @@
  *
  * Keep this module import-free: the headless MCP server needs the vocabulary
  * for validation, but must not pull React or browser-only UI libraries
- * (Mermaid, Lucide, etc.) into its startup bundle (ADR-0033).
+ * (Mermaid, Lucide, etc.) into its startup bundle.
  */
 
 /** How a finite number is further constrained, each with its own wording. */

@@ -13,8 +13,8 @@
  * change moves it) joined with a digest of every wiki page's bytes (so any page
  * change moves it even when the wiki dir is gitignored) and with the caller's
  * **Evidence placement** facts (`sweepCacheBasisKey`: the trunk, both tips,
- * full HEAD, the shallow digest, the shape, the filters and the git version,
- * ADR-0059), so a fetch that moves the Tracking ref re-sweeps although no
+ * full HEAD, the shallow digest, the shape, the filters and the git version),
+ * so a fetch that moves the Tracking ref re-sweeps although no
  * source byte changed. Cited-file stat stamps, captured before the sweep, close
  * the one path the key cannot see (ignored files). A sweep that had to walk
  * every reachable commit also depends on where that walk starts, which the key

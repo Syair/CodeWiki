@@ -1,5 +1,5 @@
 /**
- * The committed Routing map under real git (ADR-0013 amendment, 2026-09-23).
+ * The committed Routing map under real git (2026-09-23).
  *
  * Teams keep the wiki in a repository and every wiki update arrives by PR, so
  * what matters is how `index.json` behaves across branches, merges and fresh
@@ -103,7 +103,7 @@ function page(id: string, title: string, prose: string, refs: readonly string[] 
 type Tail = (wikiDir: string) => Promise<void>;
 
 /**
- * The wiki-dir side of a Publication write (ADR-0047) as it is now: keep the
+ * The wiki-dir side of a Publication write as it is now: keep the
  * git hygiene, rebuild the map. Publication itself also anchors and gates the
  * Page, which these tests do not need; `publication.test.ts` pins that the
  * integrator runs exactly this tail.

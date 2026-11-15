@@ -93,13 +93,13 @@ The switcher reaches five handlers. The two central to reading and setting the c
 | --- | --- | --- |
 | `GET /api/projects` | <Citation path="src/app/api/projects/route.ts" symbol="GET" /> | List all projects (enriched) **plus** `currentPath` |
 | `POST /api/projects` | POST | Add a project (optionally with an output override) |
-| `PATCH /api/projects` | <Citation path="src/app/api/projects/route.ts" symbol="PATCH" /> | Repoint or migrate a project's wiki output (ADR-0023) |
+| `PATCH /api/projects` | <Citation path="src/app/api/projects/route.ts" symbol="PATCH" /> | Repoint or migrate a project's wiki output |
 | `DELETE /api/projects` | DELETE | Unregister a project |
 | `POST /api/projects/current` | <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> | Set the current project |
 
 ### GET /api/projects — the list + selection
 
-`GET` calls `loadRegistry()`, then enriches each project (ADR-0023) with its resolved **`effectiveWikiDir`** and a **`wikiHasContent`** boolean (from a `readdir` on that dir). The response also carries the registry's `currentPath`, so a single request answers both "what projects exist" and "which is active."
+`GET` calls `loadRegistry()`, then enriches each project with its resolved **`effectiveWikiDir`** and a **`wikiHasContent`** boolean (from a `readdir` on that dir). The response also carries the registry's `currentPath`, so a single request answers both "what projects exist" and "which is active."
 
 <DataShape name="GET /api/projects response" description="200 application/json. `projects[]` is the enriched registry list; `currentPath` is the active selection (null if none).">
 | Field | Type | Meaning | Example |

@@ -113,7 +113,7 @@ describe("repositoryContentKey", () => {
 /**
  * The graph-scoped identity: keyed on the build's inputs (node file list +
  * node contents + policy version), never on HEAD — a wiki-only commit must
- * not re-parse the repo (ADR-0022; the exclude set defines nodes).
+ * not re-parse the repo (the exclude set defines nodes).
  */
 describe("importGraphContentIdentity", () => {
   let cwd: string;
@@ -149,7 +149,7 @@ describe("importGraphContentIdentity", () => {
         fileShas: {
           ...NODE_SHAS,
           ".codewiki/page.mdx": "wiki-1",
-          "docs/adr/0001.md": "adr-1",
+          "docs/notes/0001.md": "note-1",
         },
       }),
     );
@@ -161,7 +161,7 @@ describe("importGraphContentIdentity", () => {
         fileShas: {
           ...NODE_SHAS,
           ".codewiki/page.mdx": "wiki-2",
-          "docs/adr/0001.md": null,
+          "docs/notes/0001.md": null,
         },
         untrackedFiles: ["docs/notes.md"],
       }),

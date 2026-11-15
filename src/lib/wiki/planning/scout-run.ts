@@ -1,16 +1,16 @@
 /**
- * Scouts (COD-94, ADR-0031): the Agent lane that turns Planning slices into page
+ * Scouts (COD-94): the Agent lane that turns Planning slices into page
  * proposals. Each scout inspects one slice's scoped files and returns coherent
  * Flow/Module candidates, the seed gaps each addresses, and the semantic Handoffs
  * leaving the slice (the non-import crossings merge later joins into cross-Area
- * Flows). This is the *Agent* side of ADR-0031's determinism boundary — the
+ * Flows). This is the *Agent* side of Planning's determinism boundary — the
  * slices it consumes are built deterministically upstream; the scout output is
  * validated but not deterministic, so it is contract-tested with a fake agent.
  *
  * Concurrency is bounded independently of repository size: `runScouts` runs at
  * most `SCOUT_CONCURRENCY` (3) at a time, reusing outline-batch's pump, and
- * each scout's call also queues in the shared Agent capacity (five by default,
- * ADR-0036) that generation and refresh draw on. A failed or cancelled scout
+ * each scout's call also queues in the shared Agent capacity (five by default)
+ * that generation and refresh draw on. A failed or cancelled scout
  * records its failure and drops out; it never halts the batch.
  */
 
@@ -56,7 +56,7 @@ import {
   type ScoutResult,
 } from "./scout-schema";
 
-/** Scout concurrency — never exceeds the existing generation concurrency (ADR-0031). */
+/** Scout concurrency — never exceeds the existing generation concurrency. */
 export const SCOUT_CONCURRENCY = 3;
 
 /* ------------------------------------------------------------------------ */
@@ -284,7 +284,7 @@ export async function proposeSliceScout(input: {
     maxAttempts: input.maxAttempts,
     cwd: input.cwd,
     // A scout inspects only its slice: the planned seed gaps plus the context
-    // files the slicer chose for it (COD-105 / ADR-0043).
+    // files the slicer chose for it (COD-105).
     repositoryAccess: {
       mode: "scoped",
       paths: [...bounded.seedGaps, ...bounded.contextFiles],

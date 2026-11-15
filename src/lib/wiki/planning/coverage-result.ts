@@ -1,5 +1,5 @@
 /**
- * Actual Coverage delta after a scoped Plan batch (COD-73, ADR-0029).
+ * Actual Coverage delta after a scoped Plan batch (COD-73).
  *
  * Where COD-72 estimates impact from advisory candidate references *before*
  * generation, this measures what actually happened *after*: it recomputes live

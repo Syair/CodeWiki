@@ -26,7 +26,7 @@ import { LoadedView } from "./standard-rows";
 import { DoneView, JudgeBar } from "./standard-terminal";
 
 /**
- * Standard Consolidation (ADR-0015) — one of the two workflows the
+ * Standard Consolidation — one of the two workflows the
  * Consolidation surface presents (COD-202). Shows the heuristic's proposal —
  * merge and re-parent candidates — and lets the user approve a subset before
  * anything is written. The optional judge pass sends the candidates (titles,
@@ -179,7 +179,7 @@ export function StandardConsolidateView() {
       </div>
 
       {/* Categorizing re-parents top-level Pages, which is exactly the input
-          the proposal below is derived from — and under ADR-0050 it also
+          the proposal below is derived from — and it also
           changes which moves are *legal* for those Pages (a direct Category
           child may only descend within its own shelf). Re-read rather than
           leave a proposal on screen that the wiki no longer supports. */}

@@ -218,7 +218,7 @@ Validation runs in `tryValidate` through these gates (the title check is skipped
 
 The gate implementations and the malformed-page reformat path are covered in <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" />; this page treats them as one validation step.
 
-<Note type="warning" title="Exactly one retry (ADR-0007)">
+<Note type="warning" title="Exactly one retry">
 If the first attempt fails any gate, `generatePage` emits a `validation-error`, appends the concrete error list to the original prompt, and re-runs **once** (`attempt = 2`). A second failure is terminal: the pipeline returns an `ok: false` `validation` error carrying `preserved_source` so the malformed draft isn't lost. There is no third try.
 </Note>
 

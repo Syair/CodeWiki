@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The command names `codewiki` reserves (ADR-0059:102), in that ADR's order.
+ * The command names `codewiki` reserves.
  * The launcher must recognize them before it loads anything
  * (bin/cli-commands.mjs), and the headless CLI bundle gives each its command
  * (src/cli/main.ts), so both read this one list. `serve` is the web launcher

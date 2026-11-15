@@ -134,7 +134,7 @@ describe("RegenerateModal and the project's generation run", () => {
 });
 
 /**
- * The Missing-evidence confirmation over the wire (ADR-0059), through the real
+ * The Missing-evidence confirmation over the wire, through the real
  * page-refresh client: the dialog's answer to an `evidence-missing` refusal
  * reaches the Revalidation route carrying exactly the refusal's values and
  * read time, so the server checks the fetch against the read the human was

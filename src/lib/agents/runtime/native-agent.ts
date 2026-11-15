@@ -5,9 +5,8 @@
  * Every behavior the frozen COD-205 baseline measured lives here, with the
  * limits it used read from a {@link NativeRuntimePolicy}:
  * the tool-round budget and its final no-tools round, the transient retries of
- * one round, the repository-access policy and toolset injection (ADR-0042,
- * ADR-0043, ADR-0052), cancellation, the trace (COD-209), and the bounded
- * terminal reasons.
+ * one round, the repository-access policy and toolset injection,
+ * cancellation, the trace (COD-209), and the bounded terminal reasons.
  */
 
 import type {
@@ -137,9 +136,8 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
       }
       const cwd = opts.cwd;
       const access = opts.repositoryAccess ?? { mode: "full" as const };
-      // An injected toolset replaces the repository tools wholesale
-      // (ADR-0052): its definitions are declared instead of the repository
-      // set, its executor runs the calls, and `repositoryAccess` is not
+      // An injected toolset replaces the repository tools wholesale: its
+      // definitions are declared instead of the repository set, its executor runs the calls, and `repositoryAccess` is not
       // consulted — the toolset is the access decision.
       const toolset = opts.toolset ?? null;
       const withRepository = !toolset && access.mode !== "none";

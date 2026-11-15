@@ -85,7 +85,7 @@ describe("checkPageGraph", () => {
   });
 
   it("does not flag a bound link whose target was merely retitled", async () => {
-    // The id resolves, so the reader's click still lands (ADR-0013) — the
+    // The id resolves, so the reader's click still lands — the
     // stale visible label is not a dangling link.
     await page(cwd, "overview", { id: "OV", title: "Overview", type: "overview" },
       '<CrossLink id="FA" page="Old title" />');

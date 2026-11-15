@@ -23,13 +23,13 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // ADR-0008: ship as `npx codewiki` — the published artifact is the
+  // Ship as `npx codewiki` — the published artifact is the
   // standalone server bundle assembled into dist/ by scripts/prepare-standalone.mjs.
   output: "standalone",
   // The reader ships one image — public/logo.svg, which Next serves as-is —
   // so the optimizer only ever contributes `sharp`, whose platform-native
-  // prebuild is chosen by whichever machine runs the build (ADR-0008 publishes
-  // a prebuilt dist/). Turning it off keeps the tarball platform-independent.
+  // prebuild is chosen by whichever machine runs the build (the package
+  // publishes a prebuilt dist/). Turning it off keeps the tarball platform-independent.
   images: { unoptimized: true },
   // web-tree-sitter is an emscripten module that locates its WASM at runtime
   // via fs — it must stay external to the server bundle (see lib/code). The
@@ -50,7 +50,7 @@ const nextConfig: NextConfig = {
       "./dist/**",
       "./docs/**",
       // e2e specs, their generated review screenshots, and Playwright's own
-      // run artefacts (traces, HTML report) — none of it ships (ADR-0008);
+      // run artefacts (traces, HTML report) — none of it ships;
       // see scripts/packaging.test.ts for the tarball-contents assertion.
       "./e2e/**",
       "./screenshots/**",

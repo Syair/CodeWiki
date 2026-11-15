@@ -1,5 +1,5 @@
 /**
- * **Workspace search** (ADR-0071): one query, answered once per member by the
+ * **Workspace search**: one query, answered once per member by the
  * two searches a single project already has, body search over Page prose and
  * **Capability search**, each against that member's own **WikiTarget**.
  *

@@ -13,8 +13,8 @@ export type CliIo = {
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
   /**
-   * A person at a terminal: stdin is a TTY. Human authority needs it
-   * (ADR-0059:98); stdout is not asked, so `--json > out.json` typed by a
+   * A person at a terminal: stdin is a TTY. Human authority needs it;
+   * stdout is not asked, so `--json > out.json` typed by a
    * person stays theirs.
    */
   interactive: boolean;

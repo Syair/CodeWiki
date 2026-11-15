@@ -21,7 +21,7 @@ import { useAgents } from "./use-agents";
 
 /**
  * The **Ask** overlay: a read-only conversational surface over every reader
- * route (ADR-0052). Synthesis only — the answer, its verbatim quotes, and its
+ * route. Synthesis only — the answer, its verbatim quotes, and its
  * Page links all come back validated from the route, so this component renders
  * grounding rather than deciding it.
  *
@@ -71,7 +71,7 @@ export function AskOverlay() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, close]);
 
-  // The ways in besides the floating button (ADR-0052 discoverability): the
+  // The ways in besides the floating button, for discoverability: the
   // keyboard chord, and the open event other chrome may fire.
   // Both are inert on `/wiki/ask`, where the page already *is* the
   // conversation and this component renders nothing.

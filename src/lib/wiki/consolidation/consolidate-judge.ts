@@ -1,5 +1,5 @@
 /**
- * The consolidation judge (ADR-0015's "an agent judges the proposal"). The detector in `consolidate.ts` is deliberately dumb — pure
+ * The consolidation judge: an agent judges the proposal. The detector in `consolidate.ts` is deliberately dumb — pure
  * reference-overlap arithmetic — which makes it auditable but also blind to
  * meaning: it will happily file a page under an unrelated sibling that shares
  * its files, or a broad concept under a narrow helper. This module is the
@@ -7,13 +7,13 @@
  *
  * The judge sees only page **titles, purposes, and Category shelves — never
  * references or source** (`repositoryAccess: none`), the same firewall that
- * licenses the Category rollup (ADR-0032): a judgment pass that cannot read
+ * licenses the Category rollup: a judgment pass that cannot read
  * files cannot smuggle anything into the coverage denominator, and the overlap
  * numbers are already settled by the detector.
  *
  * Verdicts **annotate, never delete**: a flagged candidate still reaches the
  * review UI — unchecked, carrying the judge's one-line reason — so the human
- * stays the only actor who commits structural change (ADR-0003/0015).
+ * stays the only actor who commits structural change.
  */
 
 import { z } from "zod";

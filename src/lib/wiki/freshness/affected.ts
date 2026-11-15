@@ -1,5 +1,5 @@
 /**
- * "What did my edits affect?" — the drift-repair primitive (ADR-0028).
+ * "What did my edits affect?" — the drift-repair primitive.
  *
  * Given a set of source paths (or, by default, the files dirty against HEAD),
  * find every wiki page whose References cite one of them and roll each up
@@ -13,7 +13,7 @@
  * contract and deliberately narrower than a dashboard row.
  *
  * A Page this checkout cannot judge at all (every selected Reference Checkout
- * behind, ADR-0059) is counted, not listed: its evidence is newer than the
+ * behind) is counted, not listed: its evidence is newer than the
  * working tree, so listing it as affected would report the age of the
  * checkout as drift. A Page with only some References behind stays listed,
  * with the state every other surface shows for it.

@@ -1,8 +1,8 @@
 /**
  * Machine-local, per-user state a feature keeps about one registered project
- * (`~/.codewiki/project-state.json`): personal Planning decisions (ADR-0034),
- * the consolidation marker (ADR-0015). Like the registry it is never part of
- * any wiki, so relocating a wiki dir never touches it (ADR-0023); unlike the
+ * (`~/.codewiki/project-state.json`): personal Planning decisions,
+ * the consolidation marker. Like the registry it is never part of
+ * any wiki, so relocating a wiki dir never touches it; unlike the
  * registry it knows nothing of what it stores. Each feature names its slot
  * and validates what it reads back, so the registry keeps only project
  * identity and no stored shape here depends on a feature's types.

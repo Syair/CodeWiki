@@ -1,5 +1,5 @@
 /**
- * **Evidence placement** (ADR-0059): where each commit value a Page stores sits
+ * **Evidence placement**: where each commit value a Page stores sits
  * in *this* clone, read without fetching anything.
  *
  * A Page's evidence values (its Page anchor and each Reference's Location
@@ -22,7 +22,7 @@
  * Nothing here writes: not under the wiki dir, not `policy.json`, not a ref.
  * Every memo is in-process and keyed on the tip and the shallow digest, so a
  * fetch that moves a tip or deepens a shallow clone is seen on the next open
- * (ADR-0041 and ADR-0064: no computed freshness is persisted).
+ * (no computed freshness is persisted).
  *
  * Server-only: it spawns git.
  */
@@ -114,7 +114,7 @@ export type CloneFacts = {
   gitVersion: GitVersion | null;
   /**
    * Which historical reads can answer without a lazy fetch. Gated by the
-   * clone's filter, and by git's version only for blobs (ADR-0059):
+   * clone's filter, and by git's version only for blobs:
    *
    * - no filter: both;
    * - only `blob:*` filters: trees always, since commits and trees are all
@@ -132,7 +132,7 @@ export type CloneFacts = {
   /**
    * True when {@link trunk} was auto-detected rather than declared in
    * `policy.json`. Placement never persists it; an accepted stamping write
-   * may, after its Page lands (ADR-0047:31, ADR-0059: never unattended).
+   * may, after its Page lands (never an unattended one).
    */
   trunkDetected: boolean;
   /**
@@ -165,7 +165,7 @@ export type CloneFacts = {
    * {@link tracking} and {@link local} are null then without meaning "none",
    * so reads degrade past it onto whatever line was read, while a stamp check
    * refuses it: I2 requires the Tracking ref's line whenever the clone has
-   * one, and "could not tell" is not "has none" (ADR-0059). Outside a
+   * one, and "could not tell" is not "has none". Outside a
    * repository it stays null, since there every probe fails and there is
    * simply no trunk.
    */
@@ -182,7 +182,7 @@ export type CloneFacts = {
   codeRoot: CodeRootState;
   /**
    * The one configuration error a `code.root` mismatch, or an unusable
-   * recorded value, reads as (ADR-0059:27), naming `CODEWIKI_TARGET` and the
+   * recorded value, reads as, naming `CODEWIKI_TARGET` and the
    * recorded root; null otherwise. Kept apart from {@link configError},
    * whose contract is that no trunk resolved: here the trunk resolved, in
    * the wrong repository. Every value is then placed
@@ -193,7 +193,7 @@ export type CloneFacts = {
 };
 
 /**
- * A Wiki repository's `code.root` (ADR-0059:27), checked against this clone
+ * A Wiki repository's `code.root`, checked against this clone
  * after the shallow test:
  *
  * - `n/a`: the in-repo shape, or one CodeWiki could not decide. The key is
@@ -231,7 +231,7 @@ type CodeRootState =
     };
 
 /**
- * What one placement cost, for the feature-branch report ADR-0059 asks for.
+ * What one placement cost, for the feature-branch report.
  * `gitCalls` counts GitPort calls, including the facts read at open; a line
  * walk, merge base or containment check served from the process-wide memo is
  * not counted.
@@ -260,7 +260,7 @@ export interface EvidencePlacement {
   ): Promise<ReadonlyMap<string, Placement>>;
   /**
    * Exact membership of a full sha on the tracking and local first-parent
-   * lines: the stamp check (I2, ADR-0059) that `resolveAnchor` runs on HEAD.
+   * lines: the stamp check (I2) that `resolveAnchor` runs on HEAD.
    * A line the clone does not have holds nothing.
    */
   membership(full: string): Promise<GitAnswer<{ tracking: boolean; local: boolean }>>;
@@ -550,7 +550,7 @@ async function chooseBasis(
 }
 
 /**
- * The one wording of a `code.root` that rules this clone out (ADR-0059:27),
+ * The one wording of a `code.root` that rules this clone out,
  * naming the clone CodeWiki reads, the recorded root, and how to re-point
  * CodeWiki from the app or from `codewiki-mcp` ({@link retargetFix}); null
  * for every other state. Every surface prints these bytes: the strip and the
@@ -711,7 +711,7 @@ export async function openEvidencePlacement(
   };
 
   /**
-   * {@link CodeRootState} for this clone (ADR-0059:27), after the shallow
+   * {@link CodeRootState} for this clone, after the shallow
    * test. The recorded value never reaches git as stored: it is found on the
    * basis line (no call) or in the reachable set, and only the full sha git
    * printed there goes on to `merge-base --is-ancestor`, which is memoized
@@ -749,7 +749,7 @@ export async function openEvidencePlacement(
     // recorded root is another repository whether or not its trunk resolved.
     // A mis-pointed CODEWIKI_TARGET whose own trunk has another name has no
     // basis at all, and must still read as the one configuration error
-    // rather than as every Page's evidence missing (ADR-0059:27).
+    // rather than as every Page's evidence missing.
     const walked = await reachable();
     if (!walked.ok) return { state: "unchecked", cause: walked.cause };
     const found = walked.value.lookup(value);
@@ -805,8 +805,7 @@ export async function openEvidencePlacement(
   };
 
   /**
-   * Containment in X for values on a line (ADR-0059: "containment per
-   * HEAD"). On one first-parent line the values X contains are exactly those
+   * Containment in X for values on a line (containment per HEAD). On one first-parent line the values X contains are exactly those
    * at or past one position, so each line needs one answer, not one per
    * value: X's own position when X is on the line, else the one best common
    * ancestor of X and the tip that can lie on the line (two on one line
@@ -879,7 +878,7 @@ export async function openEvidencePlacement(
       else if (answer.value) out.set(value, { class: "line", full, line });
       // A shallow clone may simply lack the path from X down to the value, so
       // "not an ancestor" there decides nothing: only the positional test on a
-      // line can call a shallow clone's value newer (ADR-0059).
+      // line can call a shallow clone's value newer.
       else out.set(value, facts.shallow ? { class: "shallow" } : { class: "newer", full, line });
     });
   };
@@ -999,7 +998,7 @@ export async function openEvidencePlacement(
       // A clone of another repository can place nothing of this wiki's: no
       // class it gave would describe the code the Pages cite. Every value is
       // unknown, so each is still compared and none names a remedy of its
-      // own; the one configuration error says what to fix (ADR-0059:27).
+      // own; the one configuration error says what to fix.
       if (facts.identityError) {
         for (const value of distinct) out.set(value, unknownPlacement("wrong-repository"));
         return out;

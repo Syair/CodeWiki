@@ -46,7 +46,7 @@ provenance: outline
 parent: 01KXG5Z8MXKP5C73ZDP4061BE7
 ---
 
-`buildPlanningSlices` and `selectPlanningSlices` in `src/lib/wiki/planning/planning-slices.ts` are the deterministic core behind **Plan next coverage batch** (ADR-0031). Given the live Gap list, import edges, Areas, and the routing map, `buildPlanningSlices` mechanically enumerates every candidate **Planning slice** — no Agent call involved. `selectPlanningSlices` then bounds that candidate set to a scout-call budget: a hard per-Area floor seats one slice per gap-bearing Area (rotated by live coverage progress), and any remaining budget is filled by greedy marginal gain with a novelty penalty. The selected slices are exactly what gets handed to the agentic scout/merge stage next.
+`buildPlanningSlices` and `selectPlanningSlices` in `src/lib/wiki/planning/planning-slices.ts` are the deterministic core behind **Plan next coverage batch**. Given the live Gap list, import edges, Areas, and the routing map, `buildPlanningSlices` mechanically enumerates every candidate **Planning slice** — no Agent call involved. `selectPlanningSlices` then bounds that candidate set to a scout-call budget: a hard per-Area floor seats one slice per gap-bearing Area (rotated by live coverage progress), and any remaining budget is filled by greedy marginal gain with a novelty penalty. The selected slices are exactly what gets handed to the agentic scout/merge stage next.
 
 <AtAGlance
   purpose="Build auditable planning scopes, then choose an Area-diverse subset within a scout-call budget."
@@ -62,7 +62,7 @@ This Page covers only the pure build/select core. The Agent-driven consumers —
 
 ## Why this code is pure
 
-`buildPlanningSlices` and `selectPlanningSlices` take planning data in and return plain data out — no repository I/O or Agent call, no randomness, and no persisted cursor; candidate-edge traversal may notify an optional observer for instrumentation. ADR-0031 draws the determinism boundary exactly here: everything up to and including slice construction and selection is fixture-tested against a synthetic ~1000-file repository (`src/lib/wiki/planning/planning-slices.test.ts`), while scouting and merging — the Agent layer that turns a slice into page proposals — are tested only against mocked scout outputs, never against the fixture. The fixture can assert a hard structural guarantee (*"a hub-heavy Area cannot consume the whole budget"*) exactly because nothing downstream of it is probabilistic; an LLM-driven scout step could not offer that guarantee.
+`buildPlanningSlices` and `selectPlanningSlices` take planning data in and return plain data out — no repository I/O or Agent call, no randomness, and no persisted cursor; candidate-edge traversal may notify an optional observer for instrumentation. The design draws the determinism boundary exactly here: everything up to and including slice construction and selection is fixture-tested against a synthetic ~1000-file repository (`src/lib/wiki/planning/planning-slices.test.ts`), while scouting and merging — the Agent layer that turns a slice into page proposals — are tested only against mocked scout outputs, never against the fixture. The fixture can assert a hard structural guarantee (*"a hub-heavy Area cannot consume the whole budget"*) exactly because nothing downstream of it is probabilistic; an LLM-driven scout step could not offer that guarantee.
 
 ## Building the candidate set
 
@@ -88,7 +88,7 @@ Each slice is finalized by a shared `finish` closure that fills in the fields ev
 - **`priority`** — three deterministic selection *inputs*, never a pre-baked score: `uniqueGaps` (seed count), `degree` (max Gap-list degree among the seeds), and `areaCount` (Areas crossed — 2 for a boundary, else 1).
 
 <Note type="info" title="Semantic Handoffs are not built here">
-Only *mechanical* Boundary slices — those discoverable from import edges alone — are enumerated by `buildPlanningSlices`. Non-import crossings (a `fetch("/api/…")` matched to the route that serves it) are Agent-reported Handoffs, joined later in the merge pass, per ADR-0031.
+Only *mechanical* Boundary slices — those discoverable from import edges alone — are enumerated by `buildPlanningSlices`. Non-import crossings (a `fetch("/api/…")` matched to the route that serves it) are Agent-reported Handoffs, joined later in the merge pass.
 </Note>
 
 <Mermaid chart={`flowchart TD

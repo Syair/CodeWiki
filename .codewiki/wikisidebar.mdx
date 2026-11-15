@@ -129,7 +129,7 @@ The **Plan pages** link is written inline rather than through `NavLink` because 
 ## The navigation forest: parent pointers, not type grouping
 
 <Note type="info">
-ADR-0013 replaced type-grouped sections ("all Overviews", "all Flows") with a single forest derived from each page's `parent` pointer. Type still controls **ordering** within a level, never grouping. See <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" /> for how this forest relates to the separate, many-to-many link graph.
+The navigation forest replaced type-grouped sections ("all Overviews", "all Flows") with a single forest derived from each page's `parent` pointer. Type still controls **ordering** within a level, never grouping. See <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" /> for how this forest relates to the separate, many-to-many link graph.
 </Note>
 
 `WikiSidebar` builds the forest itself, right before render, from the flat `pages` array:
@@ -140,7 +140,7 @@ ADR-0013 replaced type-grouped sections ("all Overviews", "all Flows") with a si
 
 `ForestNode` then recursively renders one `<li>` per page: an indent-guide rail per depth, an expand/collapse chevron when `childrenByParent` has entries for that page's id, and a `PageLink`. Collapse state is a `Set<string>` of slugs keyed by `toggle`; a node renders collapsed only if its slug is in that set **and** it isn't required open by the current filter or active-ancestor path. Filtering adds matching ancestors to `filterExpanded`; the bulk toggle operates on `branchSlugs`, the slugs of pages that have children, so it collapses or expands all branches without treating leaf pages as branches. The current page is resolved from a canonical `title--id` URL segment when available (falling back to the legacy segment), and `activeAncestorSlugs` (`sidebar-selection.ts`) walks up from that page's `parent` chain so the branch containing the open page always stays expanded even if the user collapsed it earlier.
 
-`PageLink` itself decides the leading glyph by `roleOf(page)` (ADR-0032): a `Boxes` icon for a Category-role page (a section header, not an ordinary page), otherwise a 3px `TYPE_ACCENT` tick colored by page type. It also renders the freshness dot — see below — and links via `pageUrl(page)`, which prefers the canonical `title--id` URL and falls back to the legacy storage slug for pre-id pages.
+`PageLink` itself decides the leading glyph by `roleOf(page)`: a `Boxes` icon for a Category-role page (a section header, not an ordinary page), otherwise a 3px `TYPE_ACCENT` tick colored by page type. It also renders the freshness dot — see below — and links via `pageUrl(page)`, which prefers the canonical `title--id` URL and falls back to the legacy storage slug for pre-id pages.
 
 <Mermaid
   title="Building childrenByParent and roots"
@@ -192,7 +192,7 @@ useEffect(() => {
 
 The effect's dependency, `driftKey`, is built from **both** each page's `slug` and its `generatedAt` — not slug alone. This matters because a regeneration overwrites a page in place: the slug set is unchanged, but `generated_at` in frontmatter bumps, and the server layout's `router.refresh()` re-renders `WikiSidebar` with the new `generatedAt` values. Keying only on slug would leave the effect's dependency array unchanged after a regeneration, so the dot would keep showing the pre-regeneration state until some unrelated re-fetch happened. Keying on `slug:generatedAt` pairs forces a re-fetch exactly when a page's content — and therefore its freshness — could have changed.
 
-`PageLink` reads its own status from the resulting `driftBySlug` map and only renders a dot for `"stale"` or `"broken"` states (ADR-0002's "quiet freshness" — fresh and unknown pages show nothing, so the eye lands on the few pages that need attention). The `FreshnessLegend` section beneath the forest spells out what each dot color means, since color alone isn't self-explanatory to a new user.
+`PageLink` reads its own status from the resulting `driftBySlug` map and only renders a dot for `"stale"` or `"broken"` states ("quiet freshness" — fresh and unknown pages show nothing, so the eye lands on the few pages that need attention). The `FreshnessLegend` section beneath the forest spells out what each dot color means, since color alone isn't self-explanatory to a new user.
 
 ### Plan-pages label: /api/outline/state with adaptive cadence
 

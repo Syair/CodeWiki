@@ -1,10 +1,9 @@
 /**
- * The accumulation marker for Consolidation (ADR-0015): the total Page count
+ * The accumulation marker for Consolidation: the total Page count
  * at the last consolidation and when it happened. "Pages added since" is the
  * current count minus `pageCount`, which drives the on-open "time to
  * consolidate" prompt. Machine-local and per-user, kept in the per-project
- * state beside the registry, so relocating the wiki never touches it
- * (ADR-0023).
+ * state beside the registry, so relocating the wiki never touches it.
  */
 
 import {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Where `pnpm build:dist` (ADR-0008) puts each published bundle: the
+ * Where `pnpm build:dist` puts each published bundle: the
  * launchers load them, the build scripts write and gate them, and the Ask
  * transport spawns the MCP one, so all of them read the layout here.
  *

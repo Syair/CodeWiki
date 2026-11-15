@@ -1,5 +1,5 @@
 /**
- * Freshness for the Agent-facing reads (ADR-0041 amendment; ADR-0059).
+ * Freshness for the Agent-facing reads.
  *
  * What is worth pinning: the verdict is the reader banner's verdict (one
  * composition, `readPageFreshness`, same words), it names the References that
@@ -43,7 +43,7 @@ const history: TrunkCommit[] = [
 
 /**
  * That history as a clone with main checked out at its tip: placement reads
- * the Trunk basis from it, and Lag walks the basis (ADR-0059).
+ * the Trunk basis from it, and Lag walks the basis.
  */
 const graph: FakeCommitGraph = {
   commits: history.map((commit, index) => ({
@@ -169,7 +169,7 @@ describe("pageFreshness", () => {
   });
 
   it("counts Lag from the Revalidation stamp, so the revalidate advice can clear", async () => {
-    // In-repo, so an anchor this clone lacks is proven off-trunk (ADR-0059).
+    // In-repo, so an anchor this clone lacks is proven off-trunk.
     // Real-pathed, as git prints a top level.
     const inRepo = createFakeGit({
       graph: { ...graph, workTree: { toplevel: await realpath(cwd) } },
@@ -195,7 +195,7 @@ describe("pageFreshness", () => {
 
   it("reads an anchor a wiki repository's clone lacks as missing, which only a human may clear", async () => {
     // The code clone ignores the wiki dir: a wiki repository, where an absent
-    // value may simply be newer than the last fetch (ADR-0059).
+    // value may simply be newer than the last fetch.
     const inW = createFakeGit({
       graph: { ...graph, workTree: { toplevel: await realpath(cwd), ignored: [".codewiki/"] } },
       files: ["src/auth.ts"],
@@ -432,7 +432,7 @@ describe("pageFreshness", () => {
 
   /**
    * Whether this clone is the code repository a wiki repository records
-   * (`code.root`, ADR-0059:27), as basis facts and as the one configuration
+   * (`code.root`), as basis facts and as the one configuration
    * error. The wiki dir is ignored by the code clone: a wiki repository.
    */
   describe("the code identity a wiki repository records", () => {

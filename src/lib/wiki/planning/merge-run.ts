@@ -1,5 +1,5 @@
 /**
- * Merge / synthesis (COD-94, ADR-0031; deterministic pre-merge COD-108): turns
+ * Merge / synthesis (COD-94; deterministic pre-merge COD-108): turns
  * many scout outputs into the batch's reviewable page set.
  *
  * Everything *exact* happens in code first (`merge-plan.ts`): identity
@@ -499,7 +499,7 @@ export async function mergeScoutProposals(input: {
     maxAttempts: input.maxAttempts,
     cwd: input.cwd,
     // Merge input is self-contained evidence — the run must not spend tool
-    // rounds re-exploring the repository (COD-105 / ADR-0043).
+    // rounds re-exploring the repository (COD-105).
     repositoryAccess: { mode: "none" },
     attribution: { stage: "merge" },
     signal: input.signal,

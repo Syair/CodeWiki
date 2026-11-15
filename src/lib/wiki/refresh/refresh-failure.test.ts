@@ -66,7 +66,7 @@ describe.each(WORDINGS)("the reader's %s failure wording", (_name, words) => {
   );
 
   it("points missing evidence at the Page's freshness dialog, and nothing else there", () => {
-    // A batch or a dashboard row sends no confirmation (ADR-0059); the Page's
+    // A batch or a dashboard row sends no confirmation; the Page's
     // freshness dialog does, so the reader's words point there.
     const worded = (code: CheckoutRefusalCode) =>
       words({ status: "needs-checkout-remedy", slug: "auth", ...refusalFor(code) });
@@ -100,7 +100,7 @@ describe.each([
 });
 
 describe("revalidationFailureMessage", () => {
-  it("shows a Monotone capture refusal in its own words, never as a missing Page (ADR-0059)", () => {
+  it("shows a Monotone capture refusal in its own words, never as a missing Page", () => {
     expect(revalidationFailureMessage(behind)).toBe(behind.message);
   });
 

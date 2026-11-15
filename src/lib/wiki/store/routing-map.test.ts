@@ -202,7 +202,7 @@ describe("buildRoutingMap (pure)", () => {
     );
   });
 
-  it("materializes the Capability layer (ADR-0025)", () => {
+  it("materializes the Capability layer", () => {
     const cap = {
       path: "src/lib/cart.ts",
       symbol: "computeCartValue",
@@ -217,7 +217,7 @@ describe("buildRoutingMap (pure)", () => {
     expect(map.pages.find((p) => p.slug === "drift-module")!.capabilities).toEqual([]);
   });
 
-  it("records per-page citation units and the bySymbol reverse index (ADR-0019)", () => {
+  it("records per-page citation units and the bySymbol reverse index", () => {
     const map = buildRoutingMap([
       {
         id: "A",
@@ -424,7 +424,7 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(await stamping).toHaveLength(2);
   });
 
-  it("stamps role:area on overviews only, idempotently (ADR-0032)", async () => {
+  it("stamps role:area on overviews only, idempotently", async () => {
     await writeFile(
       join(dir, ".codewiki", "core-area.mdx"),
       page("Core", "overview", "references:\n  - kind: file\n    path: src/lib/wiki/read.ts\n"),
@@ -458,8 +458,8 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
   });
 
   it("commits no machine-local identity: the file is a pure function of the Pages", async () => {
-    // ADR-0013 amendment: the old `corpusFingerprint` hashed the absolute wiki
-    // path and per-Page stat times, so every clone and every PR rewrote it.
+    // The old `corpusFingerprint` hashed the absolute wiki path and per-Page
+    // stat times, so every clone and every PR rewrote it.
     await ensurePageIds(join(dir, WIKI_DIR));
     const written = await writeRoutingMap(join(dir, WIKI_DIR));
     const raw = await readFile(join(dir, WIKI_DIR, "index.json"), "utf8");

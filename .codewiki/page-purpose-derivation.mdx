@@ -78,7 +78,7 @@ Every routing-map entry and Planning Brief candidate carries a `purpose` string 
 
 ## Why a shared normalizer
 
-`purpose` became a durable frontmatter field only once ADR-0013-era pages started being planned with one. Older pages on disk have no `purpose` key at all, and even authored purposes can be sloppy — multi-line, unbounded length, or missing entirely when a page predates the field. Rather than have every reader of a page's `purpose` (the routing map builder, the drift dashboard, search, the Planning Brief) special-case "what if this is missing or messy," the fallback and normalization logic lives in one pure module that every one of those call sites runs through. An old wiki becomes fully useful the moment its routing map is rebuilt — no mass rewrite of existing `.mdx` files required.
+`purpose` became a durable frontmatter field only once routing-map-era pages started being planned with one. Older pages on disk have no `purpose` key at all, and even authored purposes can be sloppy — multi-line, unbounded length, or missing entirely when a page predates the field. Rather than have every reader of a page's `purpose` (the routing map builder, the drift dashboard, search, the Planning Brief) special-case "what if this is missing or messy," the fallback and normalization logic lives in one pure module that every one of those call sites runs through. An old wiki becomes fully useful the moment its routing map is rebuilt — no mass rewrite of existing `.mdx` files required.
 
 ## The fallback chain
 

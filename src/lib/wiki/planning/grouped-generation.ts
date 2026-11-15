@@ -70,7 +70,7 @@ type GroupedPageOutput = {
 export type GroupedGenerationResult = {
   outputs: GroupedPageOutput[];
   timingId?: string;
-  /** The one anchor every Page of this group is stamped with (ADR-0047). */
+  /** The one anchor every Page of this group is stamped with. */
   anchor: ResolvedAnchor;
 };
 
@@ -130,7 +130,7 @@ export async function generatePageGroup(input: {
   agent: Agent;
   cwd: string;
   wikiDir: string;
-  /** Who the group's anchor is minted for (ADR-0059); each Page's write checks its own too. */
+  /** Who the group's anchor is minted for; each Page's write checks its own too. */
   authority: CallerAuthority;
   /** Git seam for the anchor; tests inject a fake. */
   git?: GitPort;
@@ -147,7 +147,7 @@ export async function generatePageGroup(input: {
     onTiming: (event) => input.onChunk?.(`\n[timing: group ${event.stage} ${event.durationMs}ms]\n`) });
   let completed = false;
   try {
-    // One anchor for the whole group (ADR-0047): every Page the Agent writes in
+    // One anchor for the whole group: every Page the Agent writes in
     // this single call describes the same commit, so they must all be stamped
     // with the one it actually read — and the Trunk refusal lands before the
     // group's Agent run rather than on each Page afterwards.

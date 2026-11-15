@@ -17,8 +17,8 @@
  * live polling state from `onAttempt`/`onValidationRetry` and reads the
  * exhausted attempt's `errors` off the outcome to keep its own failure wording.
  *
- * Every attempt also offers the Agent the schema it is validated against
- * (ADR-0070), so a CLI with a structured-output flag enforces the shape
+ * Every attempt also offers the Agent the schema it is validated against,
+ * so a CLI with a structured-output flag enforces the shape
  * itself. That only saves retries: the prompt contract, the extraction, Zod
  * and the domain transform below run the same either way.
  */
@@ -80,7 +80,7 @@ type GenerateValidatedJsonInput<S, T> = {
   cwd: string;
   /** Repository access for every attempt (COD-105). Omitted ⇒ `full`. */
   repositoryAccess?: RepositoryAccessPolicy;
-  /** Replacement toolset for every attempt (ADR-0052) — forwarded like the
+  /** Replacement toolset for every attempt — forwarded like the
    * access policy so a validation retry cannot change what the agent may call. */
   toolset?: AgentToolset;
   /** Cost-attribution labels forwarded to metering sinks (COD-106). */
@@ -105,7 +105,7 @@ type GenerateValidatedJsonInput<S, T> = {
  * retrying — with one exception the exit code alone can't see: a provider that
  * answered "busy" (529/429) or a transport that broke. That is a *transient*
  * failure, it is the failure most likely to end an otherwise-good run, and it
- * gets ADR-0007's one retry before being reported (see
+ * gets the one transient retry before being reported (see
  * `invokeWithTransientRetry`). The reported message carries the agent's own
  * words from whichever stream it used — CLI agents print API errors to stdout
  * and exit 1 with an empty stderr, so reporting stderr alone said only
@@ -117,7 +117,7 @@ export async function generateValidatedJson<S, T>(
   const maxAttempts = input.maxAttempts ?? 2;
   let errors: string[] = [];
   // The same schema the answer is validated against, offered to the Agent so
-  // a CLI that can enforce it does (ADR-0070). Zod stays the authority.
+  // a CLI that can enforce it does. Zod stays the authority.
   const outputSchema = answerSchemaOf(input.schema);
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {

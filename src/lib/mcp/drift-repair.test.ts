@@ -1,8 +1,8 @@
 /**
- * The drift-repair sweep, end-to-end over the MCP transport (ADR-0028,
- * COD-67): the exact loop the codewiki-drift-repair skill instructs —
- * check_drift → get_page → rewrite → save_page(id) → check_drift again —
- * against a real git fixture repo. Everything but the LLM.
+ * The drift-repair sweep, end-to-end over the MCP transport (COD-67): the exact
+ * loop the codewiki-drift-repair skill instructs — check_drift → get_page →
+ * rewrite → save_page(id) → check_drift again — against a real git fixture
+ * repo. Everything but the LLM.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -24,8 +24,8 @@ export function logout(): void {}
 
 async function connect() {
   // The sweep's save_page(id) is an update, which only direct authority may
-  // make; left to its env default the server runs Unattended under CI=true
-  // (ADR-0059), so the authority is named here.
+  // make; left to its env default the server runs Unattended under CI=true,
+  // so the authority is named here.
   const server = createCodewikiMcpServer({ authority: "direct" });
   const client = new Client({ name: "test", version: "0.0.0" });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
@@ -34,7 +34,7 @@ async function connect() {
 }
 
 /**
- * Each check_drift opens an Evidence placement (ADR-0059), about a dozen git
+ * Each check_drift opens an Evidence placement, about a dozen git
  * spawns; with two sweeps and two saves per loop, a loaded full suite on
  * Windows can pass vitest's default 5s on spawn latency alone.
  */
@@ -44,7 +44,7 @@ type DriftOut = {
   pages: { id: string; slug: string; state: string }[];
 };
 
-describe("drift repair sweep over MCP (ADR-0028)", () => {
+describe("drift repair sweep over MCP", () => {
   let cwd: string;
   const prevTarget = process.env.CODEWIKI_TARGET;
 

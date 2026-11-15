@@ -9,15 +9,15 @@ import {
 } from "@/lib/wiki/publication/caller-authority";
 
 /**
- * The authoring contract, extracted from the generation prompts (ADR-0027,
- * COD-65) so the two flows that produce pages share literally one text:
+ * The authoring contract, extracted from the generation prompts (COD-65) so the
+ * two flows that produce pages share literally one text:
  *
  *   - the spawned-Agent prompts (`prompts.ts`) compose these sections into
  *     `buildPagePrompt` / `buildReformatPrompt`;
  *   - the Live endpoint serves them to Direct authors as the
  *     `codewiki://authoring-guide` resource (and its tool mirror).
  *
- * Layering (ADR-0027): validation enforces the *hard* rules — components,
+ * Layering: validation enforces the *hard* rules — components,
  * reference resolution, schema — because a guide can be ignored and a
  * validator can't. This text carries the *soft* rules: page-type intent
  * (Flows narrative, Modules thin), citation style, title conventions, and
@@ -90,7 +90,7 @@ ${STRUCTURAL_COMPONENT_EXAMPLES}`;
 }
 
 /**
- * The Capability judgment (ADR-0025/0026), neutral about where the list is
+ * The Capability judgment, neutral about where the list is
  * written — the spawned Agent authors it as frontmatter; a Direct author
  * passes it as save_page's \`capabilities\` input.
  */
@@ -139,15 +139,15 @@ export const SELF_REVIEW_GUIDANCE = `Before submitting, verify all of the follow
 - Components add information rather than repeating the prose beside them.`;
 
 /**
- * The Direct-authoring guide (ADR-0027) served over the Live endpoint. The
+ * The Direct-authoring guide served over the Live endpoint. The
  * spawned-Agent framing (frontmatter shape, fenced-output discipline) is
  * deliberately absent: a Direct author submits structured fields and never
  * writes frontmatter — CodeWiki stamps identity, provenance, sha, and hashes.
  *
  * `authority` is the endpoint's. Only an endpoint whose caller may both
  * update and Revalidate an existing Page is told to: an Unattended one
- * refuses every `save_page` update and lists no `revalidate_page`
- * (ADR-0059), so its Workflow reports a duplicate or a drifted Page instead
+ * refuses every `save_page` update and lists no `revalidate_page`, so its
+ * Workflow reports a duplicate or a drifted Page instead
  * of sending the Agent to a tool that would refuse it.
  */
 export function buildAuthoringGuide(authority: CallerAuthority): string {
@@ -161,13 +161,13 @@ export function buildAuthoringGuide(authority: CallerAuthority): string {
    \`revalidate_page\` it without rewriting; otherwise repair it with
    \`save_page\` and its id.`
     : `made Stale or Broken, and report them. This endpoint runs Unattended
-   (ADR-0059): \`save_page\` creates Pages but refuses every update, so
+  : \`save_page\` creates Pages but refuses every update, so
    rewriting or revalidating an existing Page is left to a direct or human
    session.`;
   return `# CodeWiki authoring guide
 
-How to author a wiki page through the live endpoint (**Direct authoring**,
-ADR-0027). You write the content; CodeWiki validates, stamps, and integrates.
+How to author a wiki page through the live endpoint (**Direct authoring**).
+You write the content; CodeWiki validates, stamps, and integrates.
 
 ## Workflow
 
@@ -224,7 +224,7 @@ ${componentRulesSection()}
 
 If the page documents **reusable functions**, pass \`capabilities\` alongside
 the body — one entry per function another module could legitimately call
-(ADR-0025), regardless of the page's type (ADR-0026). Rules:
+, regardless of the page's type. Rules:
 
 ${CAPABILITY_RULES}
 

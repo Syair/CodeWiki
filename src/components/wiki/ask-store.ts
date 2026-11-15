@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * The **Ask** conversation store (ADR-0052): one client-side conversation
+ * The **Ask** conversation store: one client-side conversation
  * shared by the overlay and the `/wiki/ask` full page, so promoting the panel
  * to a page carries the same transcript rather than starting a second chat.
  *
  * A module singleton read through `useSyncExternalStore` — the same shape as
  * the agent-preferences store, minus persistence: Ask output is conversational
- * and evaporates by design (ADR-0052 rejected storing it), so nothing here
+ * and evaporates by design (storing it was rejected), so nothing here
  * touches storage and a hard reload starts fresh.
  */
 
@@ -20,7 +20,7 @@ import type { AskResponse } from "@/lib/wiki/ask/ask";
 /**
  * Turns resent as the conversation window. The route re-bounds whatever
  * arrives; keeping the client's own window smaller is the cost control, since
- * every turn is re-sent in full on each invocation (ADR-0052 — Ask is a
+ * every turn is re-sent in full on each invocation (Ask is a
  * stateless resend, not a resumed session).
  */
 const TRANSCRIPT_WINDOW = 6;
@@ -36,7 +36,7 @@ export const OPEN_ASK_EVENT = "codewiki:open-ask";
 /**
  * The keyboard shortcut that raises Ask, in one place so the overlay binds it
  * and the palette can document it without the two drifting apart. Cmd/Ctrl-K
- * is search (ADR-0052 keeps Ask distinct from recall), so Ask takes the
+ * is search (Ask stays distinct from recall), so Ask takes the
  * Shift-A chord.
  */
 export const ASK_SHORTCUT_LABEL = "⇧⌘A";

@@ -188,7 +188,7 @@ describe("ReaderShell heading identity", () => {
 
 /**
  * Every "has the code moved since?" on the reader is asked of the Freshness
- * anchor (ADR-0041, 2026-09-22): a Revalidation moves it while
+ * anchor (2026-09-22): a Revalidation moves it while
  * `generated_at_sha` stands still. Asked of the generation stamp, a Page
  * revalidated at HEAD would read as out of date on all three surfaces.
  */
@@ -364,7 +364,7 @@ describe("ReaderShell Freshness anchor", () => {
   });
 
   it("hands the dialog the verdict's human-only actions under fetch then confirm", async () => {
-    // Evidence a wiki repository's code clone lacks (ADR-0059): no Agent may
+    // Evidence a wiki repository's code clone lacks: no Agent may
     // stamp past it, but the person reading may, after a fetch and a
     // confirmation, so the dialog they open offers those actions live.
     const missing: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: ["f00dfeed0000"], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };

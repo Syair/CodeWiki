@@ -1,6 +1,6 @@
 /**
  * The shape a git object name must have, declared once: before it may reach a
- * git argv (ADR-0059) and wherever a Page, a policy or a refusal stores one.
+ * git argv and wherever a Page, a policy or a refusal stores one.
  * Client-safe, with no imports, so the reader's dialogs and the wire schemas
  * check a sha by the same rule the GitPort does; `git-internal` re-exports it
  * as part of the GitPort's shared vocabulary.
@@ -35,8 +35,8 @@ export const FULL_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
  * shorter. A stored abbreviation is a value placement has not resolved yet,
  * and git would resolve it against every object in the store, reachable or
  * not; placement resolves it against a first-parent line or the reachable set
- * first and hands git only the full name git printed (ADR-0059: no stored sha
- * reaches argv unplaced).
+ * first and hands git only the full name git printed (no stored sha reaches
+ * argv unplaced).
  */
 export function isFullSha(sha: string): boolean {
   return FULL_SHA_PATTERN.test(sha.toLowerCase());

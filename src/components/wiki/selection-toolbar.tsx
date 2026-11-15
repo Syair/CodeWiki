@@ -14,7 +14,7 @@ import { GEN_PHASE_SHORT_LABEL } from "./vocab";
 import { useGeneration } from "./use-generation";
 
 /**
- * Feature 1 selection toolbar (ADR-0014). Selecting text in a page floats two
+ * Feature 1 selection toolbar. Selecting text in a page floats two
  * actions near the selection:
  *   - Find related → read-only retrieval over the routing map (/api/find-related)
  *   - Expand       → generate a sub-page that deepens this page, parented to it
@@ -75,7 +75,7 @@ export function SelectionToolbar({
   //
   // `mouseup` alone would make the toolbar mouse-only: selecting with
   // Shift-Arrow, or Ctrl-A inside the article, fires no mouse event at all,
-  // leaving ADR-0014's two actions unreachable from the keyboard. `keyup` covers
+  // leaving the toolbar's two actions unreachable from the keyboard. `keyup` covers
   // the deliberate case and `selectionchange` the rest (a caret drag, a
   // programmatic selection, Select-All from a menu).
   //

@@ -249,7 +249,7 @@ const LINE_START_CLOSE = "\\r?\\n[ \\t]*```[ \\t]*(?=\\r?\\n|$)";
  * several fences — only a body containing `"<requiredKey>":` is a candidate.
  *
  * `embedded` is for a contract whose answer may be a bare object inside prose
- * or an unclosed fence (the refresh proposal, ADR-0039): when what the fence
+ * or an unclosed fence (the refresh proposal): when what the fence
  * rule found does not parse, the payload is the outermost `{…}` span of it, or
  * of the whole output when it found nothing, and null when there is no such
  * span.

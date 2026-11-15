@@ -1,15 +1,14 @@
 /**
  * Per-project outline-pass state. One state machine per target codebase, held
  * in the shared process-global run store — there is one Node process per
- * CodeWiki install and at most one in-flight outline run per project. See
- * ADR-0011.
+ * CodeWiki install and at most one in-flight outline run per project.
  *
  * Interactive run state is ephemeral: closing the tab or restarting the server
  * drops everything that hasn't already been written to `.codewiki/`. We
- * considered persisting drafts to disk and explicitly rejected it (see
- * ADR-0011 §"Draft outline lives in server memory"). Evidence-bearing
- * proposals live apart, in a separately versioned machine-local backlog
- * (ADR-0035), and are revalidated before re-entry here.
+ * considered persisting drafts to disk and explicitly rejected it: the draft
+ * outline lives in server memory. Evidence-bearing proposals live apart, in a
+ * separately versioned machine-local backlog, and are revalidated before
+ * re-entry here.
  *
  * Two things here are server-only and never reach a client: `preparedRun` and
  * `runId`. {@link publicSnapshot} is the single seam that strips them — see its
@@ -97,7 +96,7 @@ export type DraftPage = {
 };
 
 /**
- * Snapshot of the Coverage scope a run was launched from (COD-69, ADR-0029).
+ * Snapshot of the Coverage scope a run was launched from (COD-69).
  * Present only when the run started via /api/outline/start-coverage. The target
  * files are *frozen at launch* — Coverage itself is live and moves under a
  * long-running batch, so a stable baseline is what lets COD-72 (estimated
@@ -171,7 +170,7 @@ export type PreparedPlanningRun =
       /**
        * The Handoff-frontier run identity minted when this batch was prepared,
        * reused at completion so one batch is one observation (COD-168). An
-       * Area-scoped plan carries one too: it prepares no flow lane (ADR-0046),
+       * Area-scoped plan carries one too: it prepares no flow lane,
        * but the Handoffs its scouts emit still fold in at the end. Absent only
        * for runs whose state predates COD-168.
        */
@@ -199,7 +198,7 @@ export function coverageFromScope(scope?: PlanningScope): CoverageSnapshot | und
 export type BatchPageStatus = "queued" | "running" | "done" | "failed";
 
 /**
- * One scout's progress in a coverage planning batch (COD-94, ADR-0031). Rides
+ * One scout's progress in a coverage planning batch (COD-94). Rides
  * the `outlining` phase — the batch path builds slices, then scouts them in
  * bounded waves — so the machine gains no new phase; this sub-state carries the
  * per-slice progress, mirroring {@link BatchPageState}'s status shape.
@@ -383,9 +382,9 @@ export type OutlineState = {
    */
   errorPhase?: OutlinePhase;
   /**
-   * A Category reconciliation (ADR-0032) that failed after the batch had
-   * already published its Pages. Deliberately *not* a run failure: ADR-0032
-   * settles that an unfiled Page "sits at root until the next pass files it —
+   * A Category reconciliation that failed after the batch had
+   * already published its Pages. Deliberately *not* a run failure: an
+   * unfiled Page "sits at root until the next pass files it —
    * never a broken state, just an un-shelved one", so the Summary reports this
    * and offers the pass again rather than hiding a finished batch behind an
    * error screen.
@@ -842,7 +841,7 @@ export function terminalPlanningThroughput(
 
 /* ------------------------------------------------------------------------ */
 /* Abort control — not serialised into snapshots. Cancellation is signal-    */
-/* only (ADR-0006/COD-42): aborting the controller SIGTERMs in-flight agent  */
+/* only (COD-42): aborting the controller SIGTERMs in-flight agent          */
 /* children through collectAgentOutput, so no separate child registry.       */
 /* ------------------------------------------------------------------------ */
 
@@ -873,8 +872,8 @@ export function newAbortController(projectPath: string): AbortController {
  * the outgoing token and bumps the run identity. Both are load-bearing for a
  * *replacement* run and both are damage inside a live one — the abort SIGTERMs
  * whatever still holds the token, and the identity bump silently supersedes
- * every writer gated on `stillOurs()`/`ownedBy(runId)`, including the ADR-0036
- * speculative lane launched at approval.
+ * every writer gated on `stillOurs()`/`ownedBy(runId)`, including the
+ * speculative scout-ahead lane launched at approval.
  */
 export function reviveAbortController(projectPath: string): AbortController {
   getState(projectPath);

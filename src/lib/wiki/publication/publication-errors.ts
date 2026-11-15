@@ -30,7 +30,7 @@ import {
  *   a person has to correct it;
  * - `anchor-unavailable`: git could not answer, and retrying may;
  * - `forbidden`: the caller's authority may not take this write, or give the
- *   Missing-evidence confirmation it carries (ADR-0059);
+ *   Missing-evidence confirmation it carries;
  * - `unclean-source`: an Unattended write cites a path that is not committed
  *   and clean at HEAD, so the stamp would vouch for code no commit holds;
  * - `checkout-behind`, `shallow-history`, `evidence-missing`: Monotone capture

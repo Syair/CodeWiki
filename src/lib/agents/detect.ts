@@ -112,7 +112,7 @@ async function findOnPath(binary: string): Promise<string | null> {
  * Whether spawning `binaryPath` must go through cmd.exe, which concatenates
  * argv verbatim: Node refuses to spawn .cmd/.bat without a shell
  * (CVE-2024-27980), and npm's Windows shims are exactly those. A caller that
- * would pass a value cmd.exe can mangle (an inline JSON schema, ADR-0070)
+ * would pass a value cmd.exe can mangle (an inline JSON schema)
  * asks this first.
  */
 export function spawnNeedsShell(binaryPath: string): boolean {
@@ -279,7 +279,7 @@ export function detect(): Promise<AgentStatus[]> {
 
 /**
  * The catalog's structured-output config when this installed CLI has the
- * flag, else null (ADR-0070). A failed or timed-out probe reads as "no flag":
+ * flag, else null. A failed or timed-out probe reads as "no flag":
  * the CLI keeps the prompt contract, which every JSON pass still states, so a
  * wrong "no" costs only the native check, never a run.
  */

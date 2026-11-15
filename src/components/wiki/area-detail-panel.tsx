@@ -3,7 +3,7 @@ import { Layers, ArrowRight } from "lucide-react";
 import { planUrl } from "@/lib/wiki/page/page-url";
 
 /**
- * Round-2 deepening affordance (ADR-0022, COD-40/COD-71). Shown only on Area
+ * Round-2 deepening affordance (COD-40/COD-71). Shown only on Area
  * overview pages. It does not generate immediately (COD-71): it enters
  * the shared Plan review workflow (`/wiki/plan?scope=area`), where the server
  * derives the Area's non-Documented files from live Coverage, proposes detail

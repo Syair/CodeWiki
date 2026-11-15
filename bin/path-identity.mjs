@@ -4,7 +4,7 @@
  * path comparison CodeWiki makes (src/lib/util/path.ts re-exports it with the
  * rest of its path vocabulary). It lives here, dependency-free, because the
  * bins compare paths too, before any bundle loads, and a copy of the rule in
- * a bin is how one already drifted from the library's (ADR-0028's nudge
+ * a bin is how one already drifted from the library's (the drift nudge
  * folded case on Windows only).
  */
 
@@ -16,7 +16,7 @@ import process from "node:process";
  * directory; most Linux filesystems do not. Keyed off the OS rather than
  * probed: the paths compared are git's and CodeWiki's spellings of one tree,
  * or a registry path not yet created, never opened. The registry's wiki-dir
- * collisions (ADR-0023), the WikiTarget env binding, the deployment shape and
+ * collisions, the WikiTarget env binding, the deployment shape and
  * the Revalidation's clean check all read it, so none can fold a path another
  * compares exactly.
  *

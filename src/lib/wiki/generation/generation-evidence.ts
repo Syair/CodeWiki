@@ -21,8 +21,8 @@ type Range = [number, number];
 
 /**
  * A Reference proposed for a Page before it is generated: advisory evidence
- * the per-page Generate reads, never the authoritative `references:` it writes
- * (ADR-0011). Generation owns its input type; the Outline agent's schema
+ * the per-page Generate reads, never the authoritative `references:` it writes.
+ * Generation owns its input type; the Outline agent's schema
  * (`CandidateReferenceSchema`) is checked against it.
  */
 export type CandidateReference =
@@ -45,7 +45,7 @@ export type GenerationEvidence = {
 type FileRequest = { path: string; whole: boolean; lines: Range[]; symbols: string[]; requests: number };
 
 /**
- * ADR-0056's one switch: generation reuses the approved source locations
+ * One switch: generation reuses the approved source locations
  * unless the server runs with `CODEWIKI_GENERATION_EVIDENCE=0` (or any off
  * spelling, `readEnvFlag`), for a controlled baseline measurement. Per-Page
  * and grouped generation both ask here, so the two never disagree on it.

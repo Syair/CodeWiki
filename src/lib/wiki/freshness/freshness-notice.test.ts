@@ -187,7 +187,7 @@ describe("freshnessNotice", () => {
     expect(occurrences(notice, UNSHALLOW)).toBe(1);
   });
 
-  describe("under fetch then confirm (ADR-0059)", () => {
+  describe("under fetch then confirm", () => {
     const CONFIRM = remedyInstruction("fetch-then-confirm", "main");
     // After the instruction, which words the fetch for every layout.
     const HAND_OFF =
@@ -257,7 +257,7 @@ describe("freshnessNotice", () => {
     expect(occurrences(bare, PULL)).toBe(1);
   });
 
-  describe("the code identity a wiki repository records (ADR-0059:27)", () => {
+  describe("the code identity a wiki repository records", () => {
     const stale: PageFreshness = {
       ...base,
       state: "stale",
