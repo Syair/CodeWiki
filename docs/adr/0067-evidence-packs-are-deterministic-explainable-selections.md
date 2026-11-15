@@ -53,11 +53,11 @@ The retrieval seam now carries four strategies: `lexical`, `expanded`, `hybrid` 
 - **Pack v3.** COD-204's review fixes had also called their change v2: the partial-item bound and the full revision sha. The two lines were built in parallel, so the version that has both is 3. The COD-207 study ran COD-207's v2, and the COD-204 re-run ran COD-204's.
 - **Cache warmth stays out of the pack.** Whether an index was built or reused is reported beside the pack, never in it.
 - **Default.** `hybrid` is the default (`DEFAULT_RETRIEVAL_STRATEGY`), and it falls back to `lexical` automatically. Its embedder, `hashed-subword@1`, is dependency-free code. Its index is in memory, keyed by the wiki's content digest and the embedder version, so it cannot be stale.
-- **Evidence.** `bench/experiments/cod-207-retrieval.md` holds the study behind the default, and `pnpm bench:retrieval` reproduces its offline half.
+- **Evidence.** `bench/DECISIONS.md` (COD-207; full report in git at `f13988f`) holds the study behind the default, and `pnpm bench:retrieval` reproduces its offline half.
 
 ## Amendment 2026-10-07: the pack stays opt-in for Ask (COD-214)
 
-COD-208's study found the frozen configuration with the hybrid 8k pack to be its best arm, at 80% against 64%, and cheaper per question. COD-214 re-tested it under a pre-registered rule, with 30 held-out questions beside COD-208's 15 at 5 trials each (`bench/experiments/cod-214-ask-pack-default.md`). The pack stays an option, `runAskTurn({ evidence })`. It does not become Ask's default.
+COD-208's study found the frozen configuration with the hybrid 8k pack to be its best arm, at 80% against 64%, and cheaper per question. COD-214 re-tested it under a pre-registered rule, with 30 held-out questions beside COD-208's 15 at 5 trials each (`bench/DECISIONS.md` (COD-214; full report in git at `f13988f`)). The pack stays an option, `runAskTurn({ evidence })`. It does not become Ask's default.
 
 - **No quality gain.** The pack scored −1.8 points against no pack (95% CI [−8.9, +4.9], question-clustered). On COD-208's own questions it scored −1.3. COD-208's lift was the best of four arms at 3 trials, a winner's curse.
 - **It costs more for a question asked once.**
@@ -65,8 +65,8 @@ COD-208's study found the frozen configuration with the hybrid 8k pack to be its
   - **Priced as a first ask,** with first-round cache hits beyond the shared prompt prefix counted as misses, it costs 1.49× no pack, and 1.19× on each question's first trial.
   - **Where COD-208's figure came from.** Its "cheaper" was the same artifact.
 - **This departs from the letter of the pre-registered rule.** Every gate passed as measured. But the cost gate's measurement did not bound what it was declared to bound. With no quality gain to weigh against the cost, the default is declined, and Ask stays as it was.
-- **ADR-0069 still reads the pack for its routed attempt.** COD-214's re-check found its floor holds on held-out questions, but its lift and saving come from the 4 questions its thresholds were calibrated on. That is a follow-up for ADR-0069.
-- **Benchmarks that claim cost need cold trials.** A cost figure from repeated trials of one prompt, or from concurrent arms that share a prompt, overstates cache hits. `coldTrialCost` (`src/lib/bench/ask-default-eval.ts`) estimates what a question costs the first time it is asked.
+- **ADR-0069 still reads the pack for its routed attempt.** COD-214's re-check found its floor holds on held-out questions, but its lift and saving come from the 4 questions its thresholds were calibrated on. COD-215 re-measured it on 43 held-out questions priced cold: it failed the floor and saved nothing, so ADR-0069 is withdrawn and routing is deleted.
+- **Benchmarks that claim cost need cold trials.** A cost figure from repeated trials of one prompt, or from concurrent arms that share a prompt, overstates cache hits. COD-214's `coldTrialCost` estimated what a question costs the first time it is asked (in git at `f13988f`).
 
 ## Consequences
 

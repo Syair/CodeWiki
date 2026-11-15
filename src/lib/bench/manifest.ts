@@ -24,8 +24,7 @@ import { isSha } from "@/lib/git";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { listPageFiles, readPage } from "@/lib/wiki/store/read";
 
-import { QUESTION_KINDS } from "@/lib/wiki/ask/ask-routing";
-import { type BenchCase, type BenchCaseSet, type BenchManifest, type GoldPageId } from "./types";
+import { QUESTION_KINDS, type BenchCase, type BenchCaseSet, type BenchManifest, type GoldPageId } from "./types";
 
 /** Abbreviated-or-full git object name: the GitPort's own guard. */
 const shaSchema = z

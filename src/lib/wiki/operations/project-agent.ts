@@ -27,7 +27,7 @@ type AgentSelection = Pick<ResolveAgentInput, "agentId" | "model" | "effort">;
 export function resolveProjectAgent(
   target: Pick<WikiTarget, "cwd">,
   selection: AgentSelection,
-  opts: Pick<ResolveAgentInput, "runtimePolicy"> & {
+  opts: {
     /** The resolver; injectable for a test that runs without detection. */
     resolve?: typeof resolveAgent;
   } = {},
@@ -38,7 +38,6 @@ export function resolveProjectAgent(
       capacityKey: target.cwd,
       onCall: createProjectAgentTelemetry({ projectPath: target.cwd }).onCall,
     },
-    ...(opts.runtimePolicy ? { runtimePolicy: opts.runtimePolicy } : {}),
   });
 }
 

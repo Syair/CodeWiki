@@ -6,9 +6,9 @@
  * and stop words, optionally stem — and callers differ only in the policy
  * they pass, which is named here so a difference between two matchers is a
  * visible option, never a second copy. Rankings were calibrated on these
- * exact policies (ask-routing thresholds on the EvidencePack, ADR-0069; dedup
- * and find_related thresholds on title overlap), so changing one is a ranking
- * change that needs a bench run.
+ * exact policies (EvidencePack retrieval; dedup and find_related thresholds
+ * on title overlap), so changing one is a ranking change that needs a bench
+ * run.
  *
  * Free of `node:` imports, as `text-fold.ts` is, so client and server match
  * text the same way.

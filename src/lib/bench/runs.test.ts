@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { scratchDir } from "@/test/scratch-dir";
 
-import { EXPERIMENTS_DIR, loadTraces, loadTrials } from "./runs";
-import { BLESSED_RESULTS_DIR, LOCAL_RESULTS_DIR, TRACES_DIR } from "./serialize";
+import { loadTraces } from "./runs";
+import { TRACES_DIR } from "./serialize";
 import { TRACE_SCHEMA_VERSION } from "./trace";
 
 let root: string;
@@ -21,21 +21,6 @@ async function put(path: string, text: string): Promise<void> {
   await mkdir(join(root, path, ".."), { recursive: true });
   await writeFile(join(root, path), text, "utf8");
 }
-
-describe("loadTrials", () => {
-  it("reads a run wherever it was written or archived, CRLF included", async () => {
-    await put(join(BLESSED_RESULTS_DIR, "run-a", "trials.jsonl"), '{"caseId":"a"}\n');
-    await put(join(LOCAL_RESULTS_DIR, "run-b", "trials.jsonl"), '{"caseId":"b"}\r\n{"caseId":"c"}\r\n');
-    await put(join(EXPERIMENTS_DIR, "cod-204", "run-c", "trials.jsonl"), '{"caseId":"d"}\n');
-    expect((await loadTrials(root, "run-a")).map((t) => t.caseId)).toEqual(["a"]);
-    expect((await loadTrials(root, "run-b")).map((t) => t.caseId)).toEqual(["b", "c"]);
-    expect((await loadTrials(root, "run-c")).map((t) => t.caseId)).toEqual(["d"]);
-  });
-
-  it("names the run it could not find", async () => {
-    await expect(loadTrials(root, "run-missing")).rejects.toThrow(/run-missing/);
-  });
-});
 
 describe("loadTraces", () => {
   it("is null for a run that left no traces", async () => {

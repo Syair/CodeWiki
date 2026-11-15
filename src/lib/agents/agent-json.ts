@@ -27,33 +27,14 @@ import type { ZodType } from "zod";
 import { CANCELLED_MESSAGE, isCancellation } from "./cancellation";
 import { extractJson } from "./output-contract";
 import { answerSchemaOf } from "./structured-output";
-import { agentExitMessage, invokeWithTransientRetry, transientAgentCause, type TransientRetryOptions } from "./failure";
-import { type Agent, type AgentAttribution, type AgentTerminalReason, type AgentToolset, type AgentTransientCause, type RepositoryAccessPolicy } from "./agent";
+import { agentExitMessage, invokeWithTransientRetry, type TransientRetryOptions } from "./failure";
+import { type Agent, type AgentAttribution, type AgentToolset, type RepositoryAccessPolicy } from "./agent";
 
 export type AgentJsonOutcome<T> =
   | { ok: true; value: T }
   | {
       ok: false;
       error: string;
-      /**
-       * Why, in a bounded vocabulary: `cancelled`, `transient` (the provider
-       * stayed busy or unreachable past the transient retries), `exit` (the
-       * Agent failed otherwise) or `invalid` (every attempt answered badly).
-       * A caller that falls back (Ask routing, COD-208) decides by it.
-       */
-      cause: AgentJsonFailureCause;
-      /**
-       * On a `transient` failure, which condition it was (rate limit,
-       * overload, network, …), so a caller can tell a busy provider from a
-       * broken transport. Absent on every other cause.
-       */
-      transientCause?: AgentTransientCause;
-      /**
-       * On a `transient` or `exit` failure, the invocation's own bounded
-       * terminal reason when its adapter reported one (an API Agent always
-       * does), such as `malformed-response`.
-       */
-      terminalReason?: AgentTerminalReason;
       /**
        * The last attempt's validation errors — present only when the loop spent
        * its whole attempt budget, so a caller can tell "the agent kept answering
@@ -62,8 +43,6 @@ export type AgentJsonOutcome<T> =
        */
       errors?: string[];
     };
-
-type AgentJsonFailureCause = "cancelled" | "transient" | "exit" | "invalid";
 
 /**
  * Domain step over schema-valid data: return the finished value, or a list of
@@ -93,14 +72,6 @@ type GenerateValidatedJsonInput<S, T> = {
   transform: Transform<S, T>;
   /** Attempts before giving up. Default 2. */
   maxAttempts?: number;
-  /**
-   * Whether a *transient* transport failure — a provider 529/429, a dropped
-   * socket — gets ADR-0007's one retry before it is reported. Held apart from
-   * `maxAttempts` on purpose: a busy provider is not a bad answer, so it must
-   * not consume the validation budget the next real attempt needs. Default
-   * true; a caller with its own fallback (Ask routing) turns it off.
-   */
-  retryTransient?: boolean;
   /** Pause before the transient retry. Default `TRANSIENT_RETRY_DELAY_MS`. */
   transientRetryDelayMs?: number;
   /** Injected so tests don't sit out the pause. */
@@ -168,25 +139,16 @@ export async function generateValidatedJson<S, T>(
     // `attempt`: nothing about the request was wrong, so nothing changes.
     const res = await invokeWithTransientRetry(invoke, {
       signal: input.signal,
-      retries: input.retryTransient === false ? 0 : 1,
       delayMs: input.transientRetryDelayMs,
       onRetry: input.onTransientRetry,
       sleep: input.sleep,
     });
 
     if (isCancellation(res, input.signal)) {
-      return { ok: false, error: CANCELLED_MESSAGE, cause: "cancelled" };
+      return { ok: false, error: CANCELLED_MESSAGE };
     }
     if (res.code !== 0) {
-      const transientCause = transientAgentCause(res);
-      const terminalReason = res.invocation?.terminalReason;
-      return {
-        ok: false,
-        error: agentExitMessage(`${input.label} agent`, res),
-        cause: transientCause ? "transient" : "exit",
-        ...(transientCause ? { transientCause } : {}),
-        ...(terminalReason ? { terminalReason } : {}),
-      };
+      return { ok: false, error: agentExitMessage(`${input.label} agent`, res) };
     }
 
     input.onValidating?.();
@@ -222,7 +184,6 @@ export async function generateValidatedJson<S, T>(
   return {
     ok: false,
     error: `${input.label} failed after ${maxAttempts} attempts${errors.length ? `: ${errors.join("; ")}` : ""}`,
-    cause: "invalid",
     errors,
   };
 }

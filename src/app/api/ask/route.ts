@@ -11,8 +11,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseAskTranscript, runAskTurn, type AskResponse } from "@/lib/wiki/ask/ask";
-import { askRoutingEnabled } from "@/lib/wiki/ask/ask-routing";
-import { OperationError } from "@/lib/outcome";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
 import { DefaultAgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
 import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
@@ -60,27 +58,6 @@ export async function POST(req: Request) {
       question,
       transcript: parseAskTranscript(transcript),
       signal: cancel,
-      // COD-208: a locate question asked of the frozen DeepSeek configuration
-      // runs first with thinking off and an EvidencePack, and falls back once.
-      routing: {
-        enabled: askRoutingEnabled(),
-        async createAgent(configuration, runtimePolicy) {
-          // Only a resolution refusal means "no routed Agent, run as
-          // chosen"; anything else is a fault the turn reports.
-          return requireProjectAgent(
-            target,
-            {
-              agentId: configuration.agentId,
-              model: configuration.model ?? undefined,
-              effort: configuration.effort ?? undefined,
-            },
-            { runtimePolicy },
-          ).catch((err: unknown) => {
-            if (err instanceof OperationError) return null;
-            throw err;
-          });
-        },
-      },
     });
 
     if (result.status === "failed") {
@@ -89,11 +66,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ...result,
-      agent: {
-        id: agent.id,
-        model: result.configuration?.model ?? agent.model,
-        effort: result.configuration?.effort ?? agent.effort,
-      },
+      agent: { id: agent.id, model: agent.model, effort: agent.effort },
     } satisfies AskResponse);
   });
 }

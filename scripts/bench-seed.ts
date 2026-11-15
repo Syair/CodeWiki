@@ -34,13 +34,12 @@ import { loadAllSeeds, loadSeed, merge, renderSeeds, seedFileName, seederKey } f
 import type { Invocation } from "./bench-drivers";
 import { allKnownSecrets } from "@/lib/credentials/store";
 import { driveCase, recordingAgent, writeTranscript } from "./bench-drivers";
-import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask/ask-routing";
 
 const SEEDS_DIR = join("bench", "seeds");
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");
 
 /** The Agent this benchmark exists to measure — excluded from its own gold. */
-const AGENT_UNDER_TEST = FROZEN_ASK_CONFIGURATION.agentId;
+const AGENT_UNDER_TEST = "deepseek";
 
 type Args = {
   caseId: string;

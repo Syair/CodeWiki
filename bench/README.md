@@ -52,10 +52,12 @@ changes, and `compareFingerprints` returns `comparable: false`.
 
 A `qa` case's annotation (`kind`, `difficulty`, the adjudicator's `reason`) is
 outside the digest: labelling a question does not change it. A study manifest
-under `bench/experiments/` may `include:` another manifest at the same anchor
-and scorer, rather than copy its cases; the digest covers the resolved cases.
-The analysis scripts read runs from `bench/results`, `bench/local` and a
-study's archived runs in `bench/experiments/<study>/`.
+may `include:` another manifest at the same anchor and scorer, rather than
+copy its cases; the digest covers the resolved cases.
+
+Finished studies are summarized in [DECISIONS.md](DECISIONS.md): what each
+asked, found and decided. Their full reports, manifests and runs are in git at
+commit `f13988f`.
 
 ## Case sets
 
@@ -155,18 +157,16 @@ baseline's.
   as an `evidence-pack` event that has ids, scores, forms, digests and reasons
   but no evidence text. `flow` and `diff` are unaffected. COD-214 found no
   quality gain from the 8k pack, so it stays opt-in for Ask (ADR-0067).
-  `pnpm bench:analyze-ask-default` prints that
-  study's pre-registered gates and, from local traces, a cold-cache cost per
-  question. Repeated trials of one prompt, and concurrent arms that share one,
-  read most of a pack from the provider's cache, so the measured cost
-  understates what a question costs the first time it is asked. See
-  `bench/experiments/cod-214-ask-pack-default.md`.
+  Repeated trials of one prompt, and concurrent arms that share one, read
+  most of a pack from the provider's cache, so the measured cost understates
+  what a question costs the first time it is asked. See COD-214 in
+  [DECISIONS.md](DECISIONS.md).
 - `--retrieval lexical|expanded|hybrid|reranked` (COD-207, with `--evidence`)
   picks the strategy that proposes the pack's candidates. The default is
   `hybrid`. `pnpm bench:retrieval [--budget N]` is the offline half of the
   study. It derives known-answer queries from the anchored wiki and reports
   Recall@K, MRR, pack recall, evidence precision and latency per strategy and
-  query type, with no Agent call. See `bench/experiments/cod-207-retrieval.md`.
+  query type, with no Agent call. See COD-207 in [DECISIONS.md](DECISIONS.md).
 - `--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure|expanded-closure-2|closure-review|closure-2-review`
   (COD-210, the presets in `src/lib/bench/impact-eval.ts`) makes each `diff` case refresh the Pages an impact plan selects
   (ADR-0068), not those the drift check calls stale. It also flags the Pages
@@ -174,18 +174,6 @@ baseline's.
   treatment records the resolved policy. Each trace records the plan as an
   `impact-plan` event, which names Pages by id and carries each Page's reason,
   confidence and evidence-chain digest.
-- `--routing` (COD-208) routes each `qa` trial under the Ask routing policy
-  (ADR-0069): a locate question goes to `deepseek-v4-flash` with thinking off
-  and an 8k EvidencePack, and falls back once to the run's Agent. It needs the
-  frozen Agent (the default; `--effort high` or unset), and refuses any other,
-  on which nothing would route. The routed Agent is built with the run's own
-  options. The treatment records the policy and the routed
-  Agent's runtime overrides. Each trace records an `ask-routing` event with the
-  decision, its features, the pack id (null when no pack was built) and every
-  attempt, but no question text. Both attempts' usage counts toward the trial.
-  `pnpm bench:analyze-routing` compares arms
-  by question kind (each case's `kind` in the study manifest) and, with `--compare`, a routed run against always-fallback,
-  checking the declared quality floor. See `bench/experiments/cod-208-routing.md`.
 
 ### Impact replay (COD-210)
 
@@ -202,10 +190,9 @@ under every policy, and scores the plans against gold:
   the mean cost per Page of one measured diff case.
 
 `--repeat N` plans each case N times and fails if the plan's identity moves.
-`--case ID` runs one case. Gold provenance is in the YAML header and in
-`bench/experiments/cod-210/gold.json`. The same cases, as Agent-run diff cases,
-are in `bench/experiments/cod-210/impact-manifest.yaml`. See
-`bench/experiments/cod-210-impact.md`.
+`--case ID` runs one case. Gold provenance is in the YAML header; the per-Page
+reasons (`bench/experiments/cod-210/gold.json`) are in git at `f13988f`. See
+COD-210 in [DECISIONS.md](DECISIONS.md).
 
 ## Results
 

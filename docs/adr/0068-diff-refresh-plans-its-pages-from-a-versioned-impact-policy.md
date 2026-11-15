@@ -67,7 +67,7 @@ Until now, diff refresh refreshed the Pages that cite a changed file and that th
 
 ## Evidence
 
-`bench/experiments/cod-210-impact.md` holds the study. In short, across 21 replayed commits of this repository, with 9 gold-affected Pages:
+`bench/DECISIONS.md` (COD-210; full report in git at `f13988f`) holds the study. In short, across 21 replayed commits of this repository, with 9 gold-affected Pages:
 
 - Every refresh policy without closure propagation missed the same Page, which only a dependency reaches.
 - Closure propagation catches that Page. As a refresh it selects 31 more Pages than `symbol` (67 against 36), but Refresh turns most of them away before any Agent call, the missed Page among them. It adds about 5 estimated Agent calls (38 against 33), all on Pages gold found unaffected, and fixes nothing.

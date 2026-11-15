@@ -1,6 +1,14 @@
 # ADR-0069: Ask routes locate questions to a cheaper configuration, with one bounded fallback
 
-Status: Accepted (2026-10-07)
+Status: Withdrawn (2026-11-14). Accepted 2026-10-07.
+
+> **Withdrawn (2026-11-14) by COD-215: Ask routing is deleted.** The study is summarized in `bench/DECISIONS.md`; its full report is in git at `f13988f`. A pre-registered re-measure on 43 held-out questions that the policy routes, with cost priced as a first ask, failed this ADR's quality floor:
+>
+> - **Below the floor.** Routed turns succeeded in 38.1% of trials against 47.0% for always-fallback, with a floor of 42.0%. The difference is −8.8 points, 95% CI [−20.9, +3.7].
+> - **No saving, priced cold.** Cold, a routed question costs the same as the fallback (1.00×). The −46% below was measured with the provider's cache warm.
+> - **Faster, with fewer unverified quotes,** but that does not stand in for the floor. p50 was 4.3 s against 9.4 s, and 2.3% of trials had an unverified quote against 16.3%. Routed answers nearly always cite the right Page, but they also cite Pages the gold does not accept.
+>
+> Ask again runs every turn on the configuration the caller chose. The routing policy, the bounded fallback, the `--routing` bench treatment and their analysis scripts are removed. The thinking-off effort (`none`) stays in the catalog as a user choice. A future routed configuration would need its own ADR and a study that passes COD-215's gates. The text below is the decision as it stood, kept as the record.
 
 > **Amends** [ADR-0052](0052-ask-is-a-grounded-synthesis-surface.md): the user still picks Ask's Agent and model, but a routed turn may be answered by a configuration other than the one chosen, and the response names the configuration that answered. **Builds on** ADR-0052 (Ask's grounding checks are the quality gate), [ADR-0066](0066-a-provider-neutral-native-agent-runtime.md) (the DeepSeek adapter's effort parameter and the runtime's per-round retries) and [ADR-0067](0067-evidence-packs-are-deterministic-explainable-selections.md) (the EvidencePack whose retrieval the policy reads). **Changes no default Agent:** routing only ever replaces the frozen configuration a caller already asked for.
 
@@ -57,7 +65,7 @@ A cancellation by the caller never falls back, including one that lands between 
 
 ## Evidence
 
-The study is in `bench/experiments/cod-208-routing.md`: 15 annotated questions (`bench/experiments/cod-208/qa-manifest.yaml`).
+The study is summarized under COD-208 in `bench/DECISIONS.md`; its full report and its 15 annotated questions are in git at `f13988f`.
 
 **Four configurations, 3 trials each:**
 
@@ -98,9 +106,10 @@ The lift is not established: p = 0.08 on routed turns, and 0.35 overall. What th
 ## Consequences
 
 - The Model Setup picker offers DeepSeek's thinking-off effort as "Off (no thinking)".
-- COD-214 re-ran this ADR's floor check with 30 held-out questions (`bench/experiments/cod-214-ask-pack-default.md`).
+- COD-214 re-ran this ADR's floor check with 30 held-out questions (COD-214 in `bench/DECISIONS.md`; full report in git at `f13988f`).
   - **The floor held:** overall success was 63% against 64%, and routed turns had fewer unverified quotes, on the held-out questions too.
   - **The lift did not carry over.** On the 4 held-out questions routing took, routed success matched always-fallback (11/20 against 11/20) and cost 24% more as measured. The lift and the saving came from the 4 questions the thresholds were calibrated on.
   - **The cost claim is in doubt too.** Its −46% was measured the way COD-214 found overstates a pack's cache hits, so it needs a cold-cache re-measure before it stands.
+- COD-215 made that re-measure, on 43 held-out routed questions priced cold. Routing failed the floor and saved nothing, so this ADR is withdrawn (see the note at the top).
 - The thresholds are calibrated on 15 questions from one repository, and the study says so. Widening the routed class, or moving a threshold, takes a new study.
 - Traces of turns routing keeps for a retrieval-free reason carry no retrieval features, since no pack is built for them. Calibrating a threshold on such questions needs a pack run (`--evidence`), as the study did.

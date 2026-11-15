@@ -8,7 +8,6 @@ import { createCliAgent } from "./cli-agent";
 import { effectiveModel, effortArgsFor, missingCredentialMessage, modelArgsFor, validateSelection } from "./catalog";
 import { getProviderCredential } from "@/lib/credentials/store";
 import { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
-import type { NativeRuntimePolicy } from "./runtime/policy";
 import { detectAgents } from "./detect-cache";
 import type { AgentStatus } from "./detect";
 import { capacityLimitedAgent, configuredAgentCapacity } from "./capacity";
@@ -89,12 +88,6 @@ export type ResolveAgentInput = {
   model?: string;
   effort?: string;
   policy: AgentPolicy;
-  /**
-   * Overrides of the native runtime's limits for this Agent, such as Ask
-   * routing's one request per round (ADR-0069). Omitted, the frozen
-   * defaults. Ignored by CLI Agents, which run their own loop.
-   */
-  runtimePolicy?: Partial<NativeRuntimePolicy>;
   /** Injectable for tests; omitted, detection runs (and is memoized). */
   detected?: AgentStatus[];
 };
@@ -115,7 +108,7 @@ export async function resolveAgent(
         message: "No configured Agent is available",
       };
     }
-    return wrap(await bind(first, model, effort, input.runtimePolicy));
+    return wrap(await bind(first, model, effort));
   }
   const status = agents.find((a) => a.id === agentId);
   if (!status) {
@@ -131,7 +124,7 @@ export async function resolveAgent(
           : `Agent "${status.id}" not on PATH`,
     };
   }
-  return wrap(await bind(status, model, effort, input.runtimePolicy));
+  return wrap(await bind(status, model, effort));
 }
 
 /** The native-runtime Agent each API provider's model adapter drives (ADR-0066). */
@@ -147,7 +140,6 @@ async function bind(
   status: AgentStatus,
   model?: string,
   effort?: string,
-  runtimePolicy?: Partial<NativeRuntimePolicy>,
 ): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
     const selectedModel = effectiveModel(status, model).model;
@@ -178,7 +170,6 @@ async function bind(
         api: status.api,
         model: selectedModel,
         effort,
-        ...(runtimePolicy ? { policy: runtimePolicy } : {}),
       }),
     };
   }

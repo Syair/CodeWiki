@@ -25,7 +25,7 @@
  * rate limiting must never be mistaken for a rate-limited invocation.
  */
 
-import type { AgentInvocationTelemetry, AgentResult, AgentTransientCause } from "./agent";
+import type { AgentInvocationTelemetry, AgentResult } from "./agent";
 import { CANCELLED_EXIT_CODE, cancelledResult, isCancellation } from "./cancellation";
 
 /** Reported detail is a diagnostic, not a payload — keep it loggable. */
@@ -46,34 +46,28 @@ const TRANSIENT_PROBE_CHARS = 600;
  * Deliberately absent: an exhausted subscription quota ("usage limit reached").
  * It is a real, reportable failure, but it clears on a schedule rather than in
  * seconds — retrying it inside one run only burns the run's remaining time.
- *
- * Each pattern also names the {@link AgentTransientCause} it reads as, so a
- * CLI failure speaks the API adapters' vocabulary (Ask routing, COD-208,
- * tells an overloaded provider from a broken transport). The first match
- * wins, and the busy-provider patterns come first. A status without a cause
- * of its own (409, 425) reads as the nearest, `unavailable`.
  */
-const TRANSIENT_PATTERNS: readonly (readonly [RegExp, AgentTransientCause])[] = [
-  [/\bapi error:\s*429\b/i, "rate-limit"],
-  [/\bapi error:\s*529\b/i, "capacity"],
-  [/\brate_limit_error\b/, "rate-limit"],
-  [/\boverloaded_error\b/, "capacity"],
-  [/\b(?:http|status)(?:\s*code)?\s*[:=]?\s*429\b/i, "rate-limit"],
-  [/\b(?:http|status)(?:\s*code)?\s*[:=]?\s*529\b/i, "capacity"],
-  [/\btoo many requests\b/i, "rate-limit"],
+const TRANSIENT_PATTERNS: readonly RegExp[] = [
+  /\bapi error:\s*429\b/i,
+  /\bapi error:\s*529\b/i,
+  /\brate_limit_error\b/,
+  /\boverloaded_error\b/,
+  /\b(?:http|status)(?:\s*code)?\s*[:=]?\s*429\b/i,
+  /\b(?:http|status)(?:\s*code)?\s*[:=]?\s*529\b/i,
+  /\btoo many requests\b/i,
   // Codex CLI's refusal when the chosen model has no free capacity. Anchored to
   // its own `ERROR:` line: Codex echoes the whole prompt on stderr, and a Page
   // about capacity must not look like a refused invocation.
-  [/^ERROR: Selected model is at capacity\b/m, "capacity"],
-  [/\bapi error:\s*408\b/i, "network"],
-  [/\bapi error:\s*(?:409|425|5\d\d)\b/i, "unavailable"],
-  [/\b(?:api_error|server_error|service_unavailable)\b/, "unavailable"],
-  [/\b(?:http|status)(?:\s*code)?\s*[:=]?\s*408\b/i, "network"],
-  [/\b(?:http|status)(?:\s*code)?\s*[:=]?\s*(?:500|502|503|504)\b/i, "unavailable"],
-  [/\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE)\b/, "network"],
-  [/\bsocket hang up\b/i, "network"],
-  [/\b(?:service|server) (?:is )?(?:temporarily )?unavailable\b/i, "unavailable"],
-  [/\brequest tim(?:ed out|eout)\b/i, "network"],
+  /^ERROR: Selected model is at capacity\b/m,
+  /\bapi error:\s*408\b/i,
+  /\bapi error:\s*(?:409|425|5\d\d)\b/i,
+  /\b(?:api_error|server_error|service_unavailable)\b/,
+  /\b(?:http|status)(?:\s*code)?\s*[:=]?\s*408\b/i,
+  /\b(?:http|status)(?:\s*code)?\s*[:=]?\s*(?:500|502|503|504)\b/i,
+  /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE)\b/,
+  /\bsocket hang up\b/i,
+  /\b(?:service|server) (?:is )?(?:temporarily )?unavailable\b/i,
+  /\brequest tim(?:ed out|eout)\b/i,
 ];
 
 /** CLI diagnostic lines (`ERROR: …`) — Codex prints these after a long banner and the echoed prompt. */
@@ -126,29 +120,18 @@ export function agentFailureDetail(res: {
  * so reading it as prose would make this layer silently inert for the API
  * transport.
  */
-export function isTransientAgentFailure(res: TransientProbe): boolean {
-  return transientAgentCause(res) !== null;
-}
-
-type TransientProbe = {
+export function isTransientAgentFailure(res: {
   stdout?: string;
   stderr?: string;
   code: number | null;
   invocation?: Pick<AgentInvocationTelemetry, "transport" | "transientCause">;
-};
-
-/**
- * Which transient condition this failure is, or null when it is not one
- * ({@link isTransientAgentFailure} is exactly "not null"). An API invocation
- * names its own; a CLI failure's is read from its text.
- */
-export function transientAgentCause(res: TransientProbe): AgentTransientCause | null {
+}): boolean {
   if (res.code === 0 || res.code === null || res.code === CANCELLED_EXIT_CODE) {
-    return null;
+    return false;
   }
-  if (res.invocation?.transport === "api") return res.invocation.transientCause ?? null;
+  if (res.invocation?.transport === "api") return res.invocation.transientCause !== undefined;
   const haystack = `${res.stderr ?? ""}\n${clampTail(res.stdout ?? "", TRANSIENT_PROBE_CHARS)}`;
-  return TRANSIENT_PATTERNS.find(([pattern]) => pattern.test(haystack))?.[1] ?? null;
+  return TRANSIENT_PATTERNS.some((pattern) => pattern.test(haystack));
 }
 
 /**
@@ -171,11 +154,6 @@ export const TRANSIENT_RETRY_DELAY_MS = 10_000;
 
 export type TransientRetryOptions = {
   signal?: AbortSignal;
-  /**
-   * ADR-0007's one retry, or none for a caller whose own fallback is the
-   * second attempt (Ask routing, ADR-0069). Never more. Default 1.
-   */
-  retries?: 0 | 1;
   /** Pause before the retry. Default {@link TRANSIENT_RETRY_DELAY_MS}. */
   delayMs?: number;
   /** Called before the pause, so a progress UI can say why it waits. */
@@ -214,7 +192,7 @@ export async function invokeWithTransientRetry(
     }
   };
   const first = await attempt();
-  if (options.retries === 0 || signal?.aborted || !isTransientAgentFailure(first)) return first;
+  if (signal?.aborted || !isTransientAgentFailure(first)) return first;
   const delayMs = options.delayMs ?? TRANSIENT_RETRY_DELAY_MS;
   options.onRetry?.({ delayMs, detail: agentFailureDetail(first) });
   await (options.sleep ?? sleepUnlessAborted)(delayMs, signal);

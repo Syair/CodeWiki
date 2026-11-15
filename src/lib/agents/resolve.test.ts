@@ -171,15 +171,6 @@ describe("resolveAgent", () => {
       expect(resolved.agent.effort).toBe("high");
       expect(resolved.agent.runtimePolicy?.roundAttempts).toBe(3);
     }
-
-    // Ask routing's one request per round reaches the native runtime (ADR-0069).
-    const routed = await resolveAgent({
-      agentId: "deepseek",
-      detected: [DEEPSEEK],
-      policy: POLICY,
-      runtimePolicy: { roundAttempts: 1 },
-    });
-    expect(routed.ok && routed.agent.runtimePolicy?.roundAttempts).toBe(1);
   });
 });
 
