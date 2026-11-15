@@ -155,7 +155,7 @@ export function MalformedPageView({
           />
         </button>
         {showSource && (
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
+          <pre className="mt-2 overflow-x-auto rounded-lg border border-border bg-muted/40 p-4 font-mono text-xs leading-relaxed animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-out">
             {source}
           </pre>
         )}

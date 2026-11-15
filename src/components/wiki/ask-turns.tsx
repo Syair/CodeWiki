@@ -131,7 +131,7 @@ function AskAnswerView({
           </button>
 
           {quotesOpen && (
-            <div className="mt-1.5 space-y-2">
+            <div className="mt-1.5 space-y-2 animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-out">
               {answer.quotes.map((quote, i) => (
                 <blockquote
                   key={i}

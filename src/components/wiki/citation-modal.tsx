@@ -8,7 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { readSourceWindow } from "@/lib/source/source-client";
 import { pageUrl } from "@/lib/wiki/page/page-url";
-import { useDialogPanel } from "./modal-shell";
+import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
 
 /**
  * The **Source window** reader adapter (CONTEXT.md): opens the bounded slice of
@@ -64,7 +64,7 @@ export function CitationModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/50"
+        className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
@@ -72,7 +72,7 @@ export function CitationModal({
           ref={panelRef}
           {...dialogProps}
           aria-labelledby={titleId}
-          className="flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl outline-none"
+          className={`flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl outline-none ${PANEL_ENTER}`}
         >
           <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">

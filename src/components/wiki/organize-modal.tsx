@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { PageSummary } from "@/lib/wiki/store/read";
 import { applyConsolidationOps } from "@/lib/wiki/consolidation/consolidate-client";
 import { pageFileLabel } from "@/lib/wiki/store/page-location";
-import { useDialogPanel } from "./modal-shell";
+import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
 
 /**
  * Manual consolidation from the reader. The detection engine only
@@ -147,13 +147,16 @@ export function OrganizeModal({
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/50" onClick={() => !applying && onClose()} />
+      <div
+        className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
+        onClick={() => !applying && onClose()}
+      />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
         <div
           ref={panelRef}
           {...dialogProps}
           aria-labelledby={titleId}
-          className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none"
+          className={`flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none ${PANEL_ENTER}`}
         >
           <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-3">
             {isMerge ? (
