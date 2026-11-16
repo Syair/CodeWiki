@@ -42,6 +42,22 @@ export function mayPersistPolicy(authority: CallerAuthority): boolean {
 }
 
 /**
+ * Mint a wiki's Project id, or replace it for a fork. Every checkout of the
+ * wiki and every link to it carries the id from then on, so an Unattended
+ * run never chooses one: two CI jobs on two branches would each mint their
+ * own.
+ */
+export function mayMintProjectId(authority: CallerAuthority): boolean {
+  return isAttended(authority);
+}
+
+/** Why minting a Project id was refused for its caller, in the one wording every surface prints. */
+export const PROJECT_ID_FORBIDDEN =
+  "An Unattended run cannot mint or replace a Project id: every checkout of the wiki and " +
+  "every link to it carries the id from then on, so a person, or the Agent that changed " +
+  "the code, must ask for it. Nothing was written.";
+
+/**
  * Confirm that absent evidence was never on the trunk (a Missing-evidence
  * confirmation). Human-only authority data; neither the direct
  * change-author nor an Unattended run may vouch for it.

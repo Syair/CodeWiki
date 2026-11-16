@@ -12,6 +12,7 @@
  */
 
 import { randomBytes } from "node:crypto";
+import type { PageId } from "./id-format";
 
 // Crockford base32 — excludes I, L, O, U to avoid transcription ambiguity.
 const ENCODING = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -39,6 +40,14 @@ function encodeRandom(): string {
   return out;
 }
 
-export function newPageId(now: number = Date.now()): string {
+/**
+ * The encoder behind every id CodeWiki mints. Each kind of id wraps it in a
+ * minting function of its own that brands the result, so call that one.
+ */
+export function newUlid(now: number = Date.now()): string {
   return encodeTime(now) + encodeRandom();
+}
+
+export function newPageId(now: number = Date.now()): PageId {
+  return newUlid(now) as PageId;
 }

@@ -1,0 +1,79 @@
+/**
+ * The read side of the Feature map. Every way a read can fail is its own
+ * outcome, because the callers differ on them: "no Feature map" offers to
+ * make one, and a map that is damaged or from a newer CodeWiki must be shown
+ * as such and never overwritten. That is why this does not go through
+ * `versionedArtifact`, whose failed read is a cache miss by design.
+ */
+
+import { readFile } from "node:fs/promises";
+import { zodIssueLines } from "@/lib/outcome";
+import { featureMapPath } from "@/lib/wiki/store/layout";
+import { FEATURE_MAP_SCHEMA_VERSION, FeatureMapSchema, type FeatureMap } from "./schema";
+
+/**
+ * - `ok`: a valid map, every id and cross-reference already checked;
+ * - `corrupt`: not a Feature map of the supported version, with one line per
+ *   thing that is wrong;
+ * - `unsupported-version`: a map whose `schemaVersion` this build cannot read.
+ *   Its content is not judged, since another version may shape it differently.
+ */
+export type FeatureMapParse =
+  | { status: "ok"; map: FeatureMap }
+  | { status: "corrupt"; problems: string[] }
+  | { status: "unsupported-version"; found: number; supported: number };
+
+/**
+ * {@link FeatureMapParse}, plus the two outcomes only a disk read has:
+ * `missing` when there is no file, and `unreadable` when there is one that
+ * could not be read, with the system's reason.
+ */
+export type FeatureMapLoad = { path: string } & (
+  | FeatureMapParse
+  | { status: "missing" }
+  | { status: "unreadable"; reason: string }
+);
+
+/** The text of a `feature-map.json` as a Feature map, or what is wrong with it. */
+export function parseFeatureMap(source: string): FeatureMapParse {
+  let json: unknown;
+  try {
+    // A byte-order mark is what some editors prepend on save; it is not content.
+    json = JSON.parse(source.replace(/^\uFEFF/, ""));
+  } catch (err) {
+    return { status: "corrupt", problems: [`not valid JSON: ${(err as Error).message}`] };
+  }
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    return { status: "corrupt", problems: ["<root>: expected a JSON object"] };
+  }
+
+  // Before the schema: a file of another version need not fit this one's
+  // shape, and reporting that as corruption would misstate what it is.
+  const version: unknown = (json as { schemaVersion?: unknown }).schemaVersion;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
+    const found = version === undefined ? "none" : JSON.stringify(version);
+    return { status: "corrupt", problems: [`schemaVersion: expected a positive integer, found ${found}`] };
+  }
+  if (version !== FEATURE_MAP_SCHEMA_VERSION) {
+    return { status: "unsupported-version", found: version, supported: FEATURE_MAP_SCHEMA_VERSION };
+  }
+
+  const parsed = FeatureMapSchema.safeParse(json);
+  return parsed.success
+    ? { status: "ok", map: parsed.data }
+    : { status: "corrupt", problems: zodIssueLines(parsed.error) };
+}
+
+/** Read the Feature map of the wiki at `wikiDir`. Never writes, never repairs. */
+export async function loadFeatureMap(wikiDir: string): Promise<FeatureMapLoad> {
+  const path = featureMapPath(wikiDir);
+  let source: string;
+  try {
+    source = await readFile(path, "utf8");
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOENT"
+      ? { path, status: "missing" }
+      : { path, status: "unreadable", reason: (err as Error).message };
+  }
+  return { path, ...parseFeatureMap(source) };
+}

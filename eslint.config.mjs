@@ -37,6 +37,10 @@ const LAYERS = [
   { dirs: ["src/lib/runs"] },
   { dirs: ["src/lib/wiki/page"] },
   { dirs: ["src/lib/wiki/store"] },
+  // The Feature map takes the Reference shape and the id encoder from the Page
+  // layer and its file path from the store. Neither reads it back: Map
+  // evidence never reaches a Page or the Routing map.
+  { dirs: ["src/lib/wiki/feature-map"] },
   { dirs: ["src/lib/wiki/placement"] },
   { dirs: ["src/lib/drift"] },
   { dirs: ["src/lib/wiki/code-graph", "src/lib/wiki/publication"] },

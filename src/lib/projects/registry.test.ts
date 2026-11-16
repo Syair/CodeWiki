@@ -77,6 +77,22 @@ describe("registry file handling", () => {
     );
   });
 
+  it("starts a missing registry empty, whatever an earlier missing one went on to hold", async () => {
+    // With no directory to bootstrap on, the first project is pushed onto the
+    // empty registry itself; a second home must not inherit it.
+    const registry = await freshRegistry(join(workspace, "not-a-directory"));
+    await registry.addProject({ path: projectDir });
+
+    const elsewhere = await scratchDir("codewiki-home-");
+    try {
+      process.env.HOME = elsewhere;
+      process.env.USERPROFILE = elsewhere;
+      expect((await registry.loadRegistry()).projects).toEqual([]);
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
   it("refuses an output path CodeWiki could not own outright", async () => {
     const registry = await freshRegistry(projectDir);
     await registry.loadRegistry();

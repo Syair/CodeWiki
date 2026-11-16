@@ -10282,6 +10282,81 @@
       ]
     },
     {
+      "id": "01M7GXN0AY5VKTDC76K7WJZT9R",
+      "slug": "planning-run-user-states",
+      "path": "planning-run-user-states.mdx",
+      "url": "/wiki/planning-run-user-states--01M7GXN0AY5VKTDC76K7WJZT9R",
+      "title": "Planning run user states",
+      "type": "flow",
+      "purpose": "Describe a Planning run by the screens a maintainer sees and the moves between them.",
+      "role": "content",
+      "parent": "01M0K7WKFG9NGJF5B9FQ4SJX3G",
+      "provenance": "direct",
+      "references": [
+        "src/components/wiki/plan/PlanShell.tsx",
+        "src/components/wiki/plan/plan-shell-views.tsx",
+        "src/components/wiki/plan/SurveyView.tsx",
+        "src/components/wiki/plan/ReviewView.tsx",
+        "src/components/wiki/plan/BatchProgressView.tsx",
+        "src/components/wiki/plan/SummaryView.tsx",
+        "src/lib/wiki/planning/planning-ops.ts",
+        "src/lib/wiki/planning/outline-run.ts",
+        "src/components/wiki/plan/ReviewActionBar.tsx",
+        "src/lib/wiki/planning/planning-decision-ops.ts",
+        "src/lib/wiki/planning/outline-phase.ts",
+        "src/lib/wiki/planning/outline-state.ts",
+        "src/lib/wiki/planning/outline-batch.ts",
+        "src/lib/wiki/publication/batch-commit.ts",
+        "src/components/wiki/plan/use-planning-session.ts",
+        "src/components/wiki/sidebar-residents.ts",
+        "src/lib/runs/run-ownership.ts"
+      ],
+      "symbols": [
+        "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView",
+        "src/components/wiki/plan/PlanShell.tsx#PlanShell",
+        "src/components/wiki/plan/ReviewActionBar.tsx#ReviewActionBar",
+        "src/components/wiki/plan/ReviewView.tsx#ReviewView",
+        "src/components/wiki/plan/SummaryView.tsx#SummaryView",
+        "src/components/wiki/plan/SurveyView.tsx#SurveyView",
+        "src/components/wiki/plan/plan-shell-views.tsx#CancelStrip",
+        "src/components/wiki/plan/plan-shell-views.tsx#ErrorView",
+        "src/components/wiki/plan/plan-shell-views.tsx#IdleView",
+        "src/components/wiki/plan/use-planning-session.ts#usePlanningSession",
+        "src/components/wiki/sidebar-residents.ts#useResidentPlanningPhase",
+        "src/lib/runs/run-ownership.ts#createRunOwnership",
+        "src/lib/wiki/planning/outline-batch.ts#reconcileBatchCrossLinks",
+        "src/lib/wiki/planning/outline-batch.ts#retryOnePage",
+        "src/lib/wiki/planning/outline-batch.ts#runBatchEngine",
+        "src/lib/wiki/planning/outline-batch.ts#runOnePage",
+        "src/lib/wiki/planning/outline-phase.ts#isPrePublicationPhase",
+        "src/lib/wiki/planning/outline-run.ts#runBootstrap",
+        "src/lib/wiki/planning/outline-run.ts#runDiscovery",
+        "src/lib/wiki/planning/outline-run.ts#runOutlinePipeline",
+        "src/lib/wiki/planning/outline-run.ts#runScoutBatch",
+        "src/lib/wiki/planning/outline-run.ts#runSurvey",
+        "src/lib/wiki/planning/outline-run.ts#withPlanningRun",
+        "src/lib/wiki/planning/outline-state.ts#cancelledBatchPage",
+        "src/lib/wiki/planning/outline-state.ts#getState",
+        "src/lib/wiki/planning/outline-state.ts#setCancelled",
+        "src/lib/wiki/planning/outline-state.ts#setError",
+        "src/lib/wiki/planning/planning-decision-ops.ts#hidePlanningProposal",
+        "src/lib/wiki/planning/planning-ops.ts#approveOutline",
+        "src/lib/wiki/planning/planning-ops.ts#approveOutlineWithBacklog",
+        "src/lib/wiki/planning/planning-ops.ts#cancelOutline",
+        "src/lib/wiki/planning/planning-ops.ts#cancelOutlineWithThroughput",
+        "src/lib/wiki/planning/planning-ops.ts#editOutline",
+        "src/lib/wiki/planning/planning-ops.ts#reproposePlanning",
+        "src/lib/wiki/planning/planning-ops.ts#resolvePlanningIntent",
+        "src/lib/wiki/planning/planning-ops.ts#retryOutlineCategorization",
+        "src/lib/wiki/planning/planning-ops.ts#retryOutlinePage",
+        "src/lib/wiki/planning/planning-ops.ts#startPlanning",
+        "src/lib/wiki/publication/batch-commit.ts#commitWikiBatch"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": []
+    },
+    {
       "id": "01KXG5JKRW07X1AD5FY6YJV961",
       "slug": "planning-slices-selection-algorithm",
       "path": "planning-slices-selection-algorithm.mdx",
@@ -15334,6 +15409,7 @@
     "src/components/wiki/plan/BatchProgressView.tsx": [
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
     "src/components/wiki/plan/OutlineProgressCard.tsx": [
@@ -15345,10 +15421,12 @@
       "01KXMYMSMH55YZQBJDS1FN5CNV",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KVVYE87WH82JZ5H6F9FZ3025",
-      "01KY309B60DN7PZGCXJF40WC5N"
+      "01KY309B60DN7PZGCXJF40WC5N",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/components/wiki/plan/ReviewActionBar.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
@@ -15364,6 +15442,7 @@
     ],
     "src/components/wiki/plan/ReviewView.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "01KYHDQD38HCSYJZ6RQSWFJ75Z",
@@ -15376,11 +15455,13 @@
     ],
     "src/components/wiki/plan/SummaryView.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
     "src/components/wiki/plan/SurveyView.tsx": [
       "01M074C5XZFQ6WTGQSVYW81AA5",
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
     "src/components/wiki/plan/ThroughputSummary.tsx": [
@@ -15401,6 +15482,7 @@
     ],
     "src/components/wiki/plan/plan-shell-views.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KYHDC0CTHN6GQHQRZXWA086Q"
     ],
     "src/components/wiki/plan/review-state.ts": [
@@ -15416,7 +15498,8 @@
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
     "src/components/wiki/plan/use-planning-session.ts": [
-      "01KVVYE87WH82JZ5H6F9FZ3025"
+      "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/components/wiki/provider-credential-control.tsx": [
       "01KYYC1MGDTN6GT2BDGEH6TQ47"
@@ -15459,7 +15542,8 @@
       "01M06QZPTZ4T9C99QDX94B18FP"
     ],
     "src/components/wiki/sidebar-residents.ts": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/components/wiki/sidebar-selection.ts": [
       "01M06QZPTZ4T9C99QDX94B18FP",
@@ -15882,7 +15966,8 @@
       "01M35YKMZH2K80VWFSRCXHQY67"
     ],
     "src/lib/runs/run-ownership.ts": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9"
+      "01KXG6CNV8A4C5QAS6A7W25KF9",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/runs/run-store.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
@@ -16424,6 +16509,7 @@
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KYHBEB75RR2HTGQJY7GY23RB",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01KXG5Z8MXKP5C73ZDP4061BE7",
       "01M0JND7HY9YBZ067EX7M8RNPG"
@@ -16434,6 +16520,7 @@
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KYHDJSW86YJ7CR1AC3771EY7",
       "01KYHBEB75RR2HTGQJY7GY23RB",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KY3X4EXD1Z5GGSQEPPZQJQKD"
     ],
     "src/lib/wiki/planning/outline-prompts.ts": [
@@ -16447,6 +16534,7 @@
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KYYE4PYJQQW02RPD495492NA",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01M0JNFGGQZHE7GRA6XDXR920G",
       "01M0S6NR4HM7B73QN6SFFT1HKT",
@@ -16472,6 +16560,7 @@
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KY53X8A66XW6YMB3T0HCBCPQ",
       "01KYHBEB75RR2HTGQJY7GY23RB",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KY3WX1ANQG62XQKWNTRCKHCN",
       "01KY3X4EXD1Z5GGSQEPPZQJQKD",
       "01M0S2JHY80D2C0H7CDECD81F6",
@@ -16495,7 +16584,8 @@
     ],
     "src/lib/wiki/planning/planning-decision-ops.ts": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
-      "01KY53X8A66XW6YMB3T0HCBCPQ"
+      "01KY53X8A66XW6YMB3T0HCBCPQ",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/planning-decisions.ts": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
@@ -16509,6 +16599,7 @@
       "01KYYE4PYJQQW02RPD495492NA",
       "01KY309B60DN7PZGCXJF40WC5N",
       "01KYHBEB75RR2HTGQJY7GY23RB",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KXKQA7NBYE51F3R847PF27KR",
@@ -16601,6 +16692,7 @@
     ],
     "src/lib/wiki/publication/batch-commit.ts": [
       "01M06QZPTZ76DZ49KMX5567WM3",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
     "src/lib/wiki/publication/commit.ts": [
@@ -17672,6 +17764,7 @@
     ],
     "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView": [
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
     "src/components/wiki/plan/BatchProgressView.tsx#FocusedPanel": [
@@ -17713,12 +17806,14 @@
     "src/components/wiki/plan/PlanShell.tsx#PlanShell": [
       "01M0JG50KZGH8KVRHRH00067TW",
       "01KWBCK9ZFHGV2359MFCC73SAS",
-      "01KY309B60DN7PZGCXJF40WC5N"
+      "01KY309B60DN7PZGCXJF40WC5N",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/components/wiki/plan/PlanShell.tsx#ScopedPlanLaunch": [
       "01KY309B60DN7PZGCXJF40WC5N"
     ],
     "src/components/wiki/plan/ReviewActionBar.tsx#ReviewActionBar": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
@@ -17744,6 +17839,7 @@
       "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
     "src/components/wiki/plan/ReviewView.tsx#ReviewView": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "01KYHDQD38HCSYJZ6RQSWFJ75Z",
@@ -17760,10 +17856,12 @@
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
     "src/components/wiki/plan/SummaryView.tsx#SummaryView": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
     "src/components/wiki/plan/SurveyView.tsx#SurveyView": [
-      "01M074C5XZFQ6WTGQSVYW81AA5"
+      "01M074C5XZFQ6WTGQSVYW81AA5",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/components/wiki/plan/ThroughputSummary.tsx#ThroughputSummary": [
       "01KYHDJSW86YJ7CR1AC3771EY7",
@@ -17778,7 +17876,14 @@
     "src/components/wiki/plan/edit-trigger.tsx#EditTrigger": [
       "01KYHBPR3EKC4ZPJ29ARVBQW4G"
     ],
+    "src/components/wiki/plan/plan-shell-views.tsx#CancelStrip": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/components/wiki/plan/plan-shell-views.tsx#ErrorView": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
     "src/components/wiki/plan/plan-shell-views.tsx#IdleView": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KYHDC0CTHN6GQHQRZXWA086Q"
     ],
     "src/components/wiki/plan/review-state.ts#ReviewState": [
@@ -17798,6 +17903,9 @@
     ],
     "src/components/wiki/plan/types.ts#isTerminalPhase": [
       "01KYHDJSW86YJ7CR1AC3771EY7"
+    ],
+    "src/components/wiki/plan/use-planning-session.ts#usePlanningSession": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/components/wiki/reader-shell.tsx#ReaderShell": [
       "01M0JG50KZGH8KVRHRH00067TW",
@@ -17824,6 +17932,9 @@
     ],
     "src/components/wiki/selection-toolbar.tsx#SelectionToolbar": [
       "01KY2SYWS3HW2X7M9QV876EN4N"
+    ],
+    "src/components/wiki/sidebar-residents.ts#useResidentPlanningPhase": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/components/wiki/sidebar-selection.ts#activeAncestorSlugs": [
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
@@ -18617,6 +18728,9 @@
     ],
     "src/lib/runs/run-client.ts#isRunTransportError": [
       "01M35YKMZH2K80VWFSRCXHQY67"
+    ],
+    "src/lib/runs/run-ownership.ts#createRunOwnership": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/runs/run-store.ts#createRunStore": [
       "01M35YMKWN4STDQGS2P9XDZP2G",
@@ -19820,11 +19934,13 @@
       "01KYHBEB75RR2HTGQJY7GY23RB"
     ],
     "src/lib/wiki/planning/outline-batch.ts#reconcileBatchCrossLinks": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
     "src/lib/wiki/planning/outline-batch.ts#retryOnePage": [
       "01KY8RQR2F77RVVKAF153RSPEV",
-      "01KYHBEB75RR2HTGQJY7GY23RB"
+      "01KYHBEB75RR2HTGQJY7GY23RB",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/outline-batch.ts#runBatch": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
@@ -19836,8 +19952,12 @@
       "01KXG5Z8MXKP5C73ZDP4061BE7",
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
+    "src/lib/wiki/planning/outline-batch.ts#runBatchEngine": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
     "src/lib/wiki/planning/outline-batch.ts#runOnePage": [
-      "01KY8RQR2F77RVVKAF153RSPEV"
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/outline-phase.ts#ALLOWED": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
@@ -19851,18 +19971,37 @@
     "src/lib/wiki/planning/outline-phase.ts#canTransition": [
       "01KYHDJSW86YJ7CR1AC3771EY7"
     ],
+    "src/lib/wiki/planning/outline-phase.ts#isPrePublicationPhase": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
     "src/lib/wiki/planning/outline-prompts.ts#buildSurveyPrompt": [
       "01KWBCK9ZFHGV2359MFCC73SAS"
+    ],
+    "src/lib/wiki/planning/outline-run.ts#runBootstrap": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/outline-run.ts#runDiscovery": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/outline-run.ts#runOutlinePipeline": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KYYE4PYJQQW02RPD495492NA",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01M0JNFGGQZHE7GRA6XDXR920G",
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/wiki/planning/outline-run.ts#runScoutBatch": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/outline-run.ts#runSurvey": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/outline-run.ts#withPlanningRun": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/outline-run.ts#writeSurveyFile": [
       "01KWBCK9ZFHGV2359MFCC73SAS"
@@ -19930,6 +20069,9 @@
     "src/lib/wiki/planning/outline-state.ts#addDraftPage": [
       "01KYHBEB75RR2HTGQJY7GY23RB"
     ],
+    "src/lib/wiki/planning/outline-state.ts#cancelledBatchPage": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
     "src/lib/wiki/planning/outline-state.ts#currentRunId": [
       "01M0S2JHY80D2C0H7CDECD81F6"
     ],
@@ -19944,6 +20086,7 @@
     "src/lib/wiki/planning/outline-state.ts#getState": [
       "01KY53X8A66XW6YMB3T0HCBCPQ",
       "01KYHBEB75RR2HTGQJY7GY23RB",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KY3WX1ANQG62XQKWNTRCKHCN"
     ],
     "src/lib/wiki/planning/outline-state.ts#newAbortController": [
@@ -19972,9 +20115,13 @@
     "src/lib/wiki/planning/outline-state.ts#resumePlanningRun": [
       "01KY3X4EXD1Z5GGSQEPPZQJQKD"
     ],
+    "src/lib/wiki/planning/outline-state.ts#setCancelled": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
     "src/lib/wiki/planning/outline-state.ts#setError": [
       "01KWBCK9ZFHGV2359MFCC73SAS",
-      "01KYHBEB75RR2HTGQJY7GY23RB"
+      "01KYHBEB75RR2HTGQJY7GY23RB",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/outline-state.ts#terminalPlanningThroughput": [
       "01KY3WX1ANQG62XQKWNTRCKHCN",
@@ -20006,13 +20153,29 @@
       "01KYHBPR3EKC4ZPJ29ARVBQW4G"
     ],
     "src/lib/wiki/planning/planning-decision-ops.ts#hidePlanningProposal": [
-      "01KY53X8A66XW6YMB3T0HCBCPQ"
+      "01KY53X8A66XW6YMB3T0HCBCPQ",
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/planning-decisions.ts#decisionIsActive": [
       "01KY54437TJ6QACMZHWE3CZB0K"
     ],
     "src/lib/wiki/planning/planning-ops.ts#AreaOverviewInfo": [
       "01KY8RM2BXK2XE8Y75Q04P1R3A"
+    ],
+    "src/lib/wiki/planning/planning-ops.ts#approveOutline": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/planning-ops.ts#approveOutlineWithBacklog": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/planning-ops.ts#cancelOutline": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/planning-ops.ts#cancelOutlineWithThroughput": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/planning-ops.ts#editOutline": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/planning-ops.ts#inspectPlanningQueue": [
       "01KY309B60DN7PZGCXJF40WC5N",
@@ -20022,13 +20185,24 @@
       "01KY8RM2BXK2XE8Y75Q04P1R3A"
     ],
     "src/lib/wiki/planning/planning-ops.ts#reproposePlanning": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0S2JHY80D2C0H7CDECD81F6"
+    ],
+    "src/lib/wiki/planning/planning-ops.ts#resolvePlanningIntent": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/planning-ops.ts#retryOutlineCategorization": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
+    ],
+    "src/lib/wiki/planning/planning-ops.ts#retryOutlinePage": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/planning-ops.ts#startPlanning": [
       "01M0JG50KZGH8KVRHRH00067TW",
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KYYE4PYJQQW02RPD495492NA",
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01KXKQA7NBYE51F3R847PF27KR",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
@@ -20271,6 +20445,7 @@
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
     "src/lib/wiki/publication/batch-commit.ts#commitWikiBatch": [
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
     "src/lib/wiki/publication/commit.ts#commitStructuralChange": [

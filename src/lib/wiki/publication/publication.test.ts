@@ -12,10 +12,15 @@ import { withStructuralChange } from "./commit";
 import { _resetPlacementMemoForTests } from "@/lib/wiki/placement/evidence-placement";
 import { fixedPlacement } from "@/test/fixed-placement";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartBody, stateChartPage, VALID_MODEL, withModel } from "@/test/state-chart-page";
+import { checkPageRenderability } from "@/lib/wiki/page/renderability";
+import { validateAuthorableComponents } from "@/lib/wiki/page/validate";
+import { unwrapUnresolvedTitleOnlyCrossLinks } from "@/lib/wiki/store/crosslinks";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 import { PageRevisionConflict } from "./publication-errors";
 import type { RoutingMap } from "@/lib/wiki/store/routing-map";
 import {
+  checkAcceptance,
   checkDraftAcceptance,
   openWikiTransaction,
   prepare,
@@ -119,22 +124,23 @@ describe("Publication", () => {
         verified: string,
         gate: boolean,
         accept: string,
+        renderOnly: AcceptanceRules["renderOnly"],
         rebuild: string,
         stampsLocation: boolean,
       ]
     > = {
-      generate: [true, "lenient", "clear", true, "TCSXW first", "best-effort", false],
-      "regen-in-place": [true, "lenient", "clear", true, "TCSXW first", "best-effort", false],
-      reformat: [true, "lenient", "clear", true, "CSXW first", "best-effort", false],
-      "direct-create": [true, "lenient", "clear", true, "TCSXW accumulate", "best-effort", false],
-      "direct-update": [true, "lenient", "clear", true, "TCSXW accumulate", "best-effort", false],
-      refresh: [true, "strict", "clear", true, "CX accumulate", "best-effort", false],
-      revalidate: [true, "strict", "stamp", true, "CX accumulate", "best-effort", false],
-      "repair-anchor": [false, "none", "preserve", false, "", "awaited", true],
-      "link-rebind": [false, "none", "preserve", true, "", "best-effort", false],
-      "area-jurisdiction": [true, "lenient", "clear", true, "", "awaited", false],
-      "category-create": [true, "none", "clear", true, "", "awaited", false],
-      "structural-move": [false, "none", "preserve", false, "", "awaited", false],
+      generate: [true, "lenient", "clear", true, "TCSXW first", "refuse", "best-effort", false],
+      "regen-in-place": [true, "lenient", "clear", true, "TCSXW first", "refuse", "best-effort", false],
+      reformat: [true, "lenient", "clear", true, "CSXW first", "refuse", "best-effort", false],
+      "direct-create": [true, "lenient", "clear", true, "TCSXW accumulate", "refuse", "best-effort", false],
+      "direct-update": [true, "lenient", "clear", true, "TCSXW accumulate", "refuse", "best-effort", false],
+      refresh: [true, "strict", "clear", true, "CX accumulate", "refuse", "best-effort", false],
+      revalidate: [true, "strict", "stamp", true, "CX accumulate", "keep", "best-effort", false],
+      "repair-anchor": [false, "none", "preserve", false, "", "keep", "awaited", true],
+      "link-rebind": [false, "none", "preserve", true, "", "keep", "best-effort", false],
+      "area-jurisdiction": [true, "lenient", "clear", true, "", "keep", "awaited", false],
+      "category-create": [true, "none", "clear", true, "", "keep", "awaited", false],
+      "structural-move": [false, "none", "preserve", false, "", "keep", "awaited", false],
     };
 
     /** A row's authoring rules, spelled as letters, then its error mode. */
@@ -150,14 +156,15 @@ describe("Publication", () => {
 
     it.each(Object.entries(EXPECTED))(
       "%s",
-      (kind, [capturesAnchor, capture, verified, gate, accept, rebuild, stampsLocation]) => {
+      (kind, [capturesAnchor, capture, verified, gate, accept, renderOnly, rebuild, stampsLocation]) => {
         const { accept: rules, ...policy } = PUBLICATION_POLICY[kind as PublicationIntentKind];
-        expect({ ...policy, accept: rulesOf(rules) }).toEqual({
+        expect({ ...policy, accept: rulesOf(rules), renderOnly: rules.renderOnly }).toEqual({
           capturesAnchor,
           capture,
           verified,
           gate,
           accept,
+          renderOnly,
           rebuild,
           stampsLocation,
         });
@@ -1557,6 +1564,112 @@ describe("Publication", () => {
       ).resolves.toEqual([
         'CrossLink target "Session storage" does not resolve to an existing or approved Page.',
       ]);
+    });
+  });
+
+  describe("a render-only component", () => {
+    const map = { version: 5, pages: [], byFile: {}, bySymbol: {} } as unknown as RoutingMap;
+    const REFUSAL = expect.stringContaining('"<StateChart>" is a render-only component');
+    const CITED =
+      '## Signing in\n\nSigning in starts at <Citation path="src/auth.ts" symbol="login" /> and a session ends at <Citation path="src/auth.ts" symbol="logout" />.\n';
+    const ONE_LINE_MODEL = VALID_MODEL.replace(/\n\s*/g, " ");
+
+    /**
+     * Whether an intent carries a chart the Page on disk already holds. Every
+     * intent is named, so a new one does not compile until it has decided.
+     */
+    const KEEPS: Record<PublicationIntentKind, boolean> = {
+      generate: false,
+      "regen-in-place": false,
+      reformat: false,
+      "direct-create": false,
+      "direct-update": false,
+      refresh: false,
+      revalidate: true,
+      "repair-anchor": true,
+      "link-rebind": true,
+      "area-jurisdiction": true,
+      "category-create": true,
+      "structural-move": true,
+    };
+    const kinds = Object.keys(PUBLICATION_POLICY) as PublicationIntentKind[];
+
+    const refused = async (kind: PublicationIntentKind, source: string, prior: string | null) => {
+      const result = await checkAcceptance(kind, source, { cwd, map, prior });
+      return result.ok ? [] : result.errors;
+    };
+
+    it("decides for every row of the policy table", () => {
+      expect(Object.keys(KEEPS).sort()).toEqual([...kinds].sort());
+    });
+
+    it.each(kinds)("is refused by %s on a Page it creates", async (kind) => {
+      expect(await refused(kind, stateChartPage(), null)).toContainEqual(REFUSAL);
+    });
+
+    it.each(kinds)("is refused by %s when the Page on disk does not hold it", async (kind) => {
+      expect(await refused(kind, stateChartPage(), stateChartPage(CITED))).toContainEqual(REFUSAL);
+    });
+
+    it.each(kinds)("is refused by %s when the Page on disk holds another model under its id", async (kind) => {
+      const prior = stateChartPage(withModel('actor: "Visitor"', 'actor: "Member"'));
+      expect(await refused(kind, stateChartPage(), prior)).toContainEqual(REFUSAL);
+    });
+
+    it.each(Object.entries(KEEPS) as [PublicationIntentKind, boolean][])(
+      "on a Page that already holds it, %s keeps it: %s",
+      async (kind, keeps) => {
+        // The body moved, as a rebound link moves it, and the chart did not.
+        const source = stateChartPage(`${stateChartBody()}\nA sentence the write added.\n`);
+        const errors = await refused(kind, source, stateChartPage());
+        if (keeps) expect(errors).toEqual([]);
+        else expect(errors).toContainEqual(REFUSAL);
+      },
+    );
+
+    // Text hides a tag from the scan: a pair of backticks inside attribute
+    // strings masks everything between them. The tree does not.
+    const HIDDEN = stateChartPage(
+      `${CITED}\n<Note type="info" title="a \` b">\n<StateChart model={${ONE_LINE_MODEL}} />\n<Tabs>\n<Tab id="t" label="c \` d">x</Tab>\n</Tabs>\n</Note>\n`,
+    );
+
+    it.each(kinds)("is refused by %s when the text scan cannot see it", async (kind) => {
+      expect(validateAuthorableComponents(HIDDEN)).toEqual({ ok: true });
+      expect(await refused(kind, HIDDEN, null)).toContainEqual(REFUSAL);
+    });
+
+    it("is refused at prepare when the text scan cannot see it, for an Agent's Page and a Direct one", async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src/auth.ts"), "export function login() {}\nexport function logout() {}\n");
+      for (const intent of [
+        { kind: "generate", identity: IDENTITY },
+        { kind: "direct-create", id: IDENTITY.id, parent: null },
+      ] satisfies PublicationIntent[]) {
+        const result = await prepared(intent, HIDDEN);
+        expect(result).toMatchObject({ ok: false, code: "invalid" });
+        expect(!result.ok && result.errors).toContainEqual(REFUSAL);
+      }
+    });
+
+    it("is refused when a link rebind turns a dangling CrossLink's text into one", async () => {
+      // No chart element before: the tag is the text of a `page` attribute.
+      const model = ONE_LINE_MODEL.replaceAll("->", "to").replaceAll('"', "'");
+      const before = stateChartPage(`${CITED}\n<CrossLink page="<StateChart model={${model}} /" />>\n`);
+      await expect(checkPageRenderability(before)).resolves.toMatchObject({ ok: true, stateCharts: [] });
+
+      const unwrapped = unwrapUnresolvedTitleOnlyCrossLinks(before, map);
+      expect(unwrapped.removed).toBe(1);
+      await expect(checkPageRenderability(unwrapped.body)).resolves.toMatchObject({
+        ok: true,
+        stateCharts: [{ id: "sign-in" }],
+      });
+
+      expect(await refused("link-rebind", unwrapped.body, before)).toContainEqual(REFUSAL);
+    });
+
+    it("names only authorable components in the refusal", async () => {
+      const [error] = await refused("generate", HIDDEN, null);
+      expect(error).not.toMatch(/model|evidenceKeys|version/);
     });
   });
 

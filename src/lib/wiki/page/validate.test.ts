@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { validateComponents } from "./validate";
+import { stateChartPage } from "@/test/state-chart-page";
+import { validateAuthorableComponents, validateComponents } from "./validate";
 
 function page(body: string): string {
   return `---\ntitle: Test\ntype: flow\ngenerated_at_sha: abc123\n---\n\n${body}`;
@@ -37,6 +38,13 @@ describe("validateComponents", () => {
       expect(result.errors[0]).toContain('"<Marquee>"');
       expect(result.errors[0]).toContain("Allowed:");
     }
+  });
+
+  it("accepts a render-only component, and never names one in a refusal an Agent retries on", () => {
+    expect(validateComponents(stateChartPage())).toEqual({ ok: true });
+    const result = validateComponents(page("<Marquee>nope</Marquee>"));
+    expect(!result.ok && result.errors[0]).toContain("Allowed: AtAGlance, Citation,");
+    expect(!result.ok && result.errors[0]).not.toContain("StateChart");
   });
 
   it("reports each disallowed component once", () => {
@@ -78,5 +86,27 @@ describe("validateComponents", () => {
     if (!result.ok) {
       expect(result.errors[0]).toContain("Outside");
     }
+  });
+});
+
+describe("validateAuthorableComponents", () => {
+  it("refuses a render-only component by name", () => {
+    const result = validateAuthorableComponents(stateChartPage());
+    expect(result).toEqual({
+      ok: false,
+      errors: [expect.stringContaining('"<StateChart>" is a render-only component')],
+    });
+  });
+
+  it("accepts a render-only component shown as code", () => {
+    expect(
+      validateAuthorableComponents(page("Charts are written as `<StateChart model={{}} />`.")),
+    ).toEqual({ ok: true });
+  });
+
+  it("leaves the authorable vocabulary and unknown names to the renderability gate", () => {
+    expect(
+      validateAuthorableComponents(page('<Note type="info">fine</Note>\n\n<Marquee />')),
+    ).toEqual({ ok: true });
   });
 });

@@ -14,6 +14,7 @@ import { roleOf } from "@/lib/wiki/page/schema";
 import { validateForest, type ForestNode } from "@/lib/wiki/page/navigation-forest";
 import { applyRebalance } from "./category-write";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartBody } from "@/test/state-chart-page";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
 // Every Page removal goes through the wiki transaction, the one
@@ -390,6 +391,34 @@ describe("applyRebalance cross-link integrity", () => {
       expect(onDisk, slug).not.toBeNull();
       expect(prior, slug).toBe(onDisk);
     }
+  });
+
+  // A Category's body is the purpose line an Agent wrote for it, so a State
+  // chart in that line is an Agent authoring one.
+  it.each([
+    ["seeds", [null, "CAT_B"]],
+    ["rewrites in place", ["CAT_A", "CAT_B"]],
+  ] as const)("refuses a pass that %s a Category from a purpose holding a State chart, writing nothing", async (_how, matches) => {
+    const before = await wikiFiles(wikiDir);
+
+    await expect(
+      applyRebalance({
+        wikiDir,
+        cwd: root,
+        authority: "human",
+        git: testGit,
+        plan: {
+          categories: [
+            { title: "Category A", purpose: stateChartBody(), pageIds: ["AREA_A"] },
+            { title: "Category B", purpose: "The second category.", pageIds: ["AREA_B"] },
+          ],
+        },
+        matches: [...matches],
+        dissolved: matches[0] === null ? ["CAT_A"] : [],
+      }),
+    ).rejects.toThrow(/"<StateChart>" is a render-only component/);
+
+    expect(await wikiFiles(wikiDir)).toEqual(before);
   });
 
   it("judges a Category rewritten in place against its Page on disk, writing nothing when it is newer", async () => {

@@ -25,7 +25,7 @@ import {
  */
 
 import {
-  ALLOWED_COMPONENT_NAMES,
+  AUTHORABLE_COMPONENT_NAMES,
   componentReferenceTable,
 } from "@/lib/wiki/page/component-vocabulary";
 import { TITLE_RULE_PROMPT } from "@/lib/wiki/page/title-rule";
@@ -65,7 +65,7 @@ Output: choose A.
 
 /** The "components you may use" rules — one text for prompts and the guide. */
 export function componentRulesSection(): string {
-  const allowedList = ALLOWED_COMPONENT_NAMES.map((n) => `\`${n}\``).join(", ");
+  const allowedList = AUTHORABLE_COMPONENT_NAMES.map((n) => `\`${n}\``).join(", ");
   return `## Body — components you may use
 
 You may use **only** these components: ${allowedList}.

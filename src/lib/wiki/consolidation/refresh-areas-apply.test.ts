@@ -11,6 +11,7 @@ import { WIKI_DIR } from "@/lib/wiki/store/layout";
 import { applyAreaRefresh } from "./refresh-areas-apply";
 import type { AreaRefreshPlan } from "./refresh-areas";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartBody } from "@/test/state-chart-page";
 
 // Called through, so a test can see which prior each Area write names.
 vi.mock("@/lib/wiki/publication/publication", async (importOriginal) => {
@@ -125,6 +126,71 @@ describe("applyAreaRefresh", () => {
     expect(existing.prior).not.toBeNull();
     expect(existing.prior).toBe(existing.onDisk);
     expect(created).toMatchObject({ prior: null, onDisk: null });
+  });
+
+  describe("a State chart", () => {
+    const plan = (overrides: Partial<AreaRefreshPlan>): AreaRefreshPlan => ({
+      strategy: "assign",
+      beforeUnmapped: 1,
+      afterUnmapped: 0,
+      assignments: [],
+      newAreas: [],
+      reclusteredAreas: [],
+      dissolvedAreas: [],
+      possiblyMisparentedPages: [],
+      ...overrides,
+    });
+
+    it("is refused in the purpose an Agent wrote for a new Area, writing nothing", async () => {
+      root = await seed({
+        alpha: page({ id: "AREA_A", title: "Alpha", role: "area", files: ["src/a.ts"] }),
+      });
+      const wikiDir = join(root, WIKI_DIR);
+      const before = await snapshot(wikiDir);
+
+      await expect(
+        applyAreaRefresh({
+          authority: "human",
+          wikiDir,
+          plan: plan({ newAreas: [{ key: "new-0", files: ["src/fresh.ts"] }] }),
+          names: [
+            { key: "new-0", title: "Fresh subsystem", purpose: stateChartBody(), files: ["src/fresh.ts"] },
+          ],
+          cwd: root,
+          git: testGit(root),
+        }),
+      ).rejects.toThrow(/"<StateChart>" is a render-only component/);
+
+      expect(await snapshot(wikiDir)).toEqual(before);
+    });
+
+    it("stays in an Area written by hand whose jurisdiction is rewritten", async () => {
+      root = await seed({
+        alpha: page({
+          id: "AREA_A",
+          title: "Alpha",
+          role: "area",
+          files: ["src/a.ts"],
+          body: stateChartBody(),
+        }),
+      });
+      const wikiDir = join(root, WIKI_DIR);
+
+      const result = await applyAreaRefresh({
+        authority: "human",
+        wikiDir,
+        plan: plan({
+          assignments: [{ path: "src/new.ts", areaId: "AREA_A", areaTitle: "Alpha", weight: 4 }],
+        }),
+        names: [],
+        cwd: root,
+        git: testGit(root),
+      });
+
+      expect(result.assigned).toBe(1);
+      expect(result.map.byFile["src/new.ts"]).toEqual(["AREA_A"]);
+      expect((await readPage("alpha", wikiDir))?.source).toContain(stateChartBody().trim());
+    });
   });
 
   it("applies a re-cluster as one write, preserving the survivor and rewriting the dissolved id", async () => {

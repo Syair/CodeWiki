@@ -42,6 +42,15 @@ export function wikiPolicyPath(wikiDir: string): string {
   return join(wikiDir, WIKI_POLICY_FILE);
 }
 
+/**
+ * The Feature map: the authored artifact that owns the app's Features. Wiki
+ * truth like the Pages, and never a Page: the Page walk reads `.mdx` only.
+ */
+const FEATURE_MAP_FILE = "feature-map.json";
+export function featureMapPath(wikiDir: string): string {
+  return join(wikiDir, FEATURE_MAP_FILE);
+}
+
 /** The committed Survey artifact, overwritten on each outline run. */
 const SURVEY_FILE = ".survey.md";
 export function surveyPath(wikiDir: string): string {
@@ -100,6 +109,7 @@ export const WIKI_ARTIFACTS: readonly WikiArtifact[] = [
   { kind: "suffix", suffix: PAGE_FILE_EXTENSION, committed: true },
   { kind: "file", name: ROUTING_MAP_FILE, committed: true },
   { kind: "file", name: WIKI_POLICY_FILE, committed: true },
+  { kind: "file", name: FEATURE_MAP_FILE, committed: true },
   { kind: "file", name: WIKI_GITIGNORE_FILE, committed: true },
   { kind: "file", name: WIKI_GITATTRIBUTES_FILE, committed: true },
   // Committed audit trails, never ignored.

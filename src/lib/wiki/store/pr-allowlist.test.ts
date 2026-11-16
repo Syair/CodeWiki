@@ -6,6 +6,7 @@ describe("the codewiki pr allowlist", () => {
     "alpha.mdx",
     "index.json",
     "policy.json",
+    "feature-map.json",
     ".gitignore",
     ".gitattributes",
     ".survey.md",
@@ -23,6 +24,8 @@ describe("the codewiki pr allowlist", () => {
     "alpha.mdx.tmp",
     "-alpha.mdx",
     "index.json.bak",
+    "feature-map.json.tmp",
+    "drafts/feature-map.json",
   ])("leaves %s unstaged", (rel) => {
     expect(isPrAllowlisted(rel)).toBe(false);
   });
@@ -30,6 +33,7 @@ describe("the codewiki pr allowlist", () => {
   it("names the Page a path holds", () => {
     expect(pageSlugOf("alpha.mdx")).toBe("alpha");
     expect(pageSlugOf("index.json")).toBeNull();
+    expect(pageSlugOf("feature-map.json")).toBeNull();
     expect(pageSlugOf("drafts/alpha.mdx")).toBeNull();
   });
 });

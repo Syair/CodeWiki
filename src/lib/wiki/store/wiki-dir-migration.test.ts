@@ -97,6 +97,21 @@ describe("wiki directory migration", () => {
     expect((await readdir(dest)).sort()).toEqual(["auth-flow.mdx", "policy.json"]);
   });
 
+  it("migrates a wiki holding a Feature map but no routing map yet", async () => {
+    // Ownership is read from the contents, and one name CodeWiki does not
+    // write makes the directory someone else's. The Feature map is CodeWiki's.
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "auth-flow.mdx"), "# Auth flow\n", "utf8");
+    await writeFile(join(wiki, "feature-map.json"), "{}", "utf8");
+
+    const dest = join(workspace, "wikis", "repo");
+    expect((await migrateOutput(projectDir, dest)).outputPath).toBe(dest);
+    expect((await readdir(dest)).sort()).toEqual(["auth-flow.mdx", "feature-map.json"]);
+  });
+
   it("allows an existing empty destination without merging into it", async () => {
     const registry = await freshRegistry(projectDir);
     await registry.loadRegistry();

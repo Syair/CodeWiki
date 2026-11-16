@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
@@ -11,7 +11,9 @@ import {
   applyPolicyWrites,
   DEFAULT_FRESHNESS_THRESHOLDS,
   readCodeRoot,
+  readProjectId,
   readWikiPolicy,
+  readWikiProjectId,
   resolveFreshnessThresholds,
   resolveTrunk,
 } from "./policy";
@@ -530,6 +532,70 @@ describe("wiki policy", () => {
       expect(await readWikiPolicy(wikiDir)).toBeNull();
       await writeFile(policyFile(), "[]");
       await expect(readWikiPolicy(wikiDir)).rejects.toThrow(/JSON object/);
+    });
+  });
+
+  /**
+   * The Project id's read half: three-way like `code.root`, with a policy
+   * file that cannot be read kept apart from one that holds no id. Minting
+   * is `establishProjectId`'s (wiki/publication/project-id.test.ts).
+   */
+  describe("project.id", () => {
+    const id = "01J0000000000000000000ABCD";
+
+    it("reads a ULID as valid, and anything else as absent or invalid", () => {
+      expect(readProjectId(null)).toEqual({ kind: "absent" });
+      expect(readProjectId({ trunk: "main" })).toEqual({ kind: "absent" });
+      expect(readProjectId({ project: {} as { id: string } })).toEqual({ kind: "absent" });
+      expect(readProjectId({ project: { id } })).toEqual({ kind: "valid", id });
+      for (const raw of [id.toLowerCase(), id.slice(0, 12), ` ${id}`, `${id}0`, "I".repeat(26), 42, null]) {
+        expect(readProjectId({ project: { id: raw as string } }), String(raw)).toEqual({
+          kind: "invalid",
+          raw,
+        });
+      }
+      for (const project of [id, [], null]) {
+        expect(readProjectId({ project: project as unknown as { id: string } })).toEqual({
+          kind: "invalid",
+          raw: project,
+        });
+      }
+    });
+
+    it("reads a wiki with no id as absent and leaves it exactly as it was", async () => {
+      expect(await readWikiProjectId(join(cwd, "no-wiki-here"))).toEqual({ kind: "absent" });
+      expect(await readdir(cwd)).toEqual([".codewiki"]);
+
+      expect(await readWikiProjectId(wikiDir)).toEqual({ kind: "absent" });
+      expect(await readdir(wikiDir)).toEqual([]);
+
+      const recorded = '{"trunk":"main","project":{}}';
+      await writeFile(policyFile(), recorded);
+      expect(await readWikiProjectId(wikiDir)).toEqual({ kind: "absent" });
+      expect(await readFile(policyFile(), "utf8")).toBe(recorded);
+    });
+
+    it("reads the id a wiki holds", async () => {
+      await writeFile(policyFile(), JSON.stringify({ trunk: "main", project: { id } }));
+      expect(await readWikiProjectId(wikiDir)).toEqual({ kind: "valid", id });
+    });
+
+    it("keeps a corrupt policy file apart from an unreadable one, and from no id", async () => {
+      for (const corrupt of ['{ "project": ', "[]"]) {
+        await writeFile(policyFile(), corrupt);
+        expect((await readWikiProjectId(wikiDir)).kind, corrupt).toBe("corrupt");
+        expect(await readFile(policyFile(), "utf8")).toBe(corrupt);
+      }
+
+      await rm(policyFile());
+      await mkdir(policyFile());
+      expect((await readWikiProjectId(wikiDir)).kind).toBe("unreadable");
+    });
+
+    it("is never minted by a stamping write's policy additions", async () => {
+      await applyPolicyWrites(wikiDir, { trunk: "main", codeRoot: "ab".repeat(20) });
+
+      expect(await readWikiProjectId(wikiDir)).toEqual({ kind: "absent" });
     });
   });
 

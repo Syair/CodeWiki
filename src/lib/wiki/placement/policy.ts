@@ -23,6 +23,8 @@ import {
   type GitPort,
 } from "@/lib/git";
 import { atomicReplace } from "@/lib/fs/atomic-file";
+import { newUlid } from "@/lib/wiki/page/id";
+import { hasMintedIdFormat, type MintedId } from "@/lib/wiki/page/id-format";
 import { WIKI_POLICY_FILE, wikiPolicyPath as policyPath } from "@/lib/wiki/store/layout";
 
 type WikiPolicy = {
@@ -39,6 +41,14 @@ type WikiPolicy = {
    * in-repo wiki cannot be mis-pointed, and never reads or gains the key.
    */
   code?: { root: string };
+  /**
+   * The **Project id** (CONTEXT.md): `id` names the documented project in
+   * every checkout of this wiki, on every machine. Policy by the dividing
+   * rule, since two developers sharing one wiki cannot disagree about which
+   * project it documents. Written only by {@link changeProjectId}, never by
+   * a read or a Page write.
+   */
+  project?: { id: string };
 };
 
 /**
@@ -69,6 +79,47 @@ export function readCodeRoot(policy: Partial<WikiPolicy> | null): CodeRootReadin
   return typeof root === "string" && FULL_SHA_PATTERN.test(root)
     ? { kind: "valid", value: root }
     : { kind: "invalid", raw: root };
+}
+
+/** A **Project id**: a minted id, as {@link parseProjectId} accepted it. */
+export type ProjectId = MintedId<"project">;
+
+/**
+ * Where a stored or typed value becomes a {@link ProjectId}; null for anything
+ * else. A reader URL's project segment is read in `reader-url.ts` instead,
+ * which a browser loads and so cannot import this file.
+ */
+export function parseProjectId(raw: unknown): ProjectId | null {
+  return typeof raw === "string" && hasMintedIdFormat(raw) ? (raw as ProjectId) : null;
+}
+
+/**
+ * What a policy says about `project.id` ({@link readProjectId}), read as
+ * `code.root` is: nothing (`absent`), a ULID (`valid`), or something no
+ * link could carry (`invalid`, with what was found), which is a
+ * configuration error to correct rather than a key to overwrite.
+ */
+export type ProjectIdReading =
+  | { kind: "absent" }
+  | { kind: "valid"; id: ProjectId }
+  | { kind: "invalid"; raw: unknown };
+
+/**
+ * Read `project.id` from a policy already read from disk. A `project` that
+ * is not an object, or an `id` that is not a ULID in its one spelling, is
+ * `invalid`: a lowercase or truncated id would be a second name for the
+ * project, and links minted from either spelling would not match.
+ */
+export function readProjectId(policy: Partial<WikiPolicy> | null): ProjectIdReading {
+  const project: unknown = policy?.project;
+  if (project === undefined) return { kind: "absent" };
+  if (project === null || typeof project !== "object" || Array.isArray(project)) {
+    return { kind: "invalid", raw: project };
+  }
+  const raw: unknown = (project as { id?: unknown }).id;
+  if (raw === undefined) return { kind: "absent" };
+  const id = parseProjectId(raw);
+  return id ? { kind: "valid", id } : { kind: "invalid", raw };
 }
 
 /**
@@ -169,6 +220,39 @@ export type PolicyWrites = {
 const TRUNK_PROBES = ["main", "master"] as const;
 
 /**
+ * `policy.json` as it is on disk. The four states stay apart because their
+ * remedies differ: a `missing` file is no policy yet, a `corrupt` one is a
+ * person's to repair, and an `unreadable` one (permissions, a directory in
+ * its place) says nothing about what it holds.
+ */
+type PolicyFile =
+  | { kind: "missing" }
+  | { kind: "read"; policy: Partial<WikiPolicy> }
+  | { kind: "corrupt"; why: "not-json" | "not-object" }
+  | { kind: "unreadable"; error: unknown };
+
+async function readPolicyFile(wikiDir: string): Promise<PolicyFile> {
+  let raw: string;
+  try {
+    raw = await readFile(policyPath(wikiDir), "utf8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
+      ? { kind: "missing" }
+      : { kind: "unreadable", error };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { kind: "corrupt", why: "not-json" };
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { kind: "corrupt", why: "not-object" };
+  }
+  return { kind: "read", policy: parsed as Partial<WikiPolicy> };
+}
+
+/**
  * Read `policy.json`. A missing file is "no policy yet" (null); a corrupt one
  * is *not* silently treated as missing — a policy file nobody can parse must
  * not quietly become an auto-detected Trunk, because the whole point of
@@ -177,26 +261,60 @@ const TRUNK_PROBES = ["main", "master"] as const;
 export async function readWikiPolicy(
   wikiDir: string,
 ): Promise<Partial<WikiPolicy> | null> {
-  let raw: string;
-  try {
-    raw = await readFile(policyPath(wikiDir), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
+  const file = await readPolicyFile(wikiDir);
+  switch (file.kind) {
+    case "missing":
+      return null;
+    case "read":
+      return file.policy;
+    case "unreadable":
+      throw file.error;
+    case "corrupt":
+      throw new Error(
+        file.why === "not-json"
+          ? `${policyPath(wikiDir)} is not valid JSON. Repair or delete it — CodeWiki will not ` +
+            `guess a Trunk while a policy file exists.`
+          : `${policyPath(wikiDir)} must contain a JSON object.`,
+      );
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(
-      `${policyPath(wikiDir)} is not valid JSON. Repair or delete it — CodeWiki will not ` +
-        `guess a Trunk while a policy file exists.`,
-    );
+}
+
+/** Why a policy file gave no Project id, worded for the person who must repair it. */
+function policyFileProblem(
+  wikiDir: string,
+  file: Extract<PolicyFile, { kind: "corrupt" | "unreadable" }>,
+): string {
+  if (file.kind === "unreadable") {
+    const cause = file.error instanceof Error ? file.error.message : String(file.error);
+    return `${policyPath(wikiDir)} could not be read (${cause}).`;
   }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`${policyPath(wikiDir)} must contain a JSON object.`);
+  return file.why === "not-json"
+    ? `${policyPath(wikiDir)} is not valid JSON.`
+    : `${policyPath(wikiDir)} must contain a JSON object.`;
+}
+
+/**
+ * What a wiki dir says about its **Project id**: a {@link ProjectIdReading},
+ * or why its policy file gave none. A wiki dir or `policy.json` that does not
+ * exist reads `absent`. `corrupt` and `unreadable` are neither absent nor
+ * invalid: the file may well hold an id, so nothing may mint over it.
+ */
+export type WikiProjectIdReading =
+  | ProjectIdReading
+  | { kind: "corrupt"; problem: string }
+  | { kind: "unreadable"; problem: string };
+
+/**
+ * Read a wiki dir's Project id. Never throws and never writes: a reader asks
+ * this to resolve a link, and a read that minted would hand two checkouts of
+ * one unmigrated wiki two different ids.
+ */
+export async function readWikiProjectId(wikiDir: string): Promise<WikiProjectIdReading> {
+  const file = await readPolicyFile(wikiDir);
+  if (file.kind === "corrupt" || file.kind === "unreadable") {
+    return { kind: file.kind, problem: policyFileProblem(wikiDir, file) };
   }
-  return parsed as Partial<WikiPolicy>;
+  return readProjectId(file.kind === "read" ? file.policy : null);
 }
 
 /**
@@ -261,6 +379,72 @@ export async function applyPolicyWrites(
     changed = true;
   }
   if (changed) await writePolicy(wikiDir, next);
+}
+
+/**
+ * The two explicit actions that write a Project id. `init` gives a wiki its
+ * first one. `fork` declares this wiki an independent project and replaces
+ * the id it was copied with; it names that id, so a retry, or a run against
+ * the wrong wiki, finds another id and changes nothing.
+ */
+export type ProjectIdRequest = { kind: "init" } | { kind: "fork"; from: ProjectId };
+
+/** What {@link changeProjectId} did. Only `minted` and `forked` wrote. */
+export type ProjectIdChange =
+  | { status: "kept"; id: ProjectId }
+  | { status: "minted"; id: ProjectId }
+  | { status: "forked"; id: ProjectId; from: ProjectId }
+  /** A fork named an id this wiki does not hold: `found` is what it holds, null for none. */
+  | { status: "fork-mismatch"; found: ProjectId | null }
+  | { status: "invalid"; raw: unknown }
+  | { status: "corrupt" | "unreadable" | "unwritable"; problem: string }
+  /** The wiki dir does not exist: an id is never what creates one. */
+  | { status: "no-wiki" };
+
+/**
+ * Give a wiki its Project id, or replace it for a fork. The caller holds the
+ * wiki lock and has checked its authority (`establishProjectId` in
+ * `wiki/publication/project-id.ts` does both), so the read this decides from
+ * is the state it writes over.
+ *
+ * It converges: the answer is derived from what `policy.json` holds now, so a
+ * second `init` keeps the id the first minted, and a second `fork` no longer
+ * finds the id it names. A value that reads `invalid`, and a file nobody can
+ * parse, are reported and left byte for byte as they are, as
+ * {@link applyPolicyWrites} leaves an unusable `code.root`. Every key
+ * CodeWiki does not own is preserved, inside `project` too.
+ */
+export async function changeProjectId(
+  wikiDir: string,
+  request: ProjectIdRequest,
+): Promise<ProjectIdChange> {
+  if (!(await wikiDirExists(wikiDir))) return { status: "no-wiki" };
+  const file = await readPolicyFile(wikiDir);
+  if (file.kind === "corrupt" || file.kind === "unreadable") {
+    return { status: file.kind, problem: policyFileProblem(wikiDir, file) };
+  }
+  const policy = file.kind === "read" ? file.policy : {};
+  const reading = readProjectId(policy);
+  if (reading.kind === "invalid") return { status: "invalid", raw: reading.raw };
+  const held = reading.kind === "valid" ? reading.id : null;
+  if (request.kind === "init" && held) return { status: "kept", id: held };
+  if (request.kind === "fork" && held !== request.from) {
+    return { status: "fork-mismatch", found: held };
+  }
+
+  const id = newUlid() as ProjectId;
+  try {
+    await writePolicy(wikiDir, { ...policy, project: { ...policy.project, id } });
+  } catch (error) {
+    const cause = error instanceof Error ? error.message : String(error);
+    return {
+      status: "unwritable",
+      problem: `${policyPath(wikiDir)} could not be written (${cause}).`,
+    };
+  }
+  return request.kind === "fork"
+    ? { status: "forked", id, from: request.from }
+    : { status: "minted", id };
 }
 
 type ResolveTrunkInput = {

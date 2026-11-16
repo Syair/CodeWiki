@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { ALLOWED_COMPONENT_NAMES } from "@/lib/wiki/page/component-vocabulary";
+import { AUTHORABLE_COMPONENT_NAMES } from "@/lib/wiki/page/component-vocabulary";
 import { buildAuthoringGuide, componentRulesSection } from "./authoring-guide";
-import { buildPagePrompt } from "./prompts";
+import { buildPagePrompt, buildReformatPrompt } from "./prompts";
 import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 
 describe("buildAuthoringGuide", () => {
@@ -27,10 +27,15 @@ describe("buildAuthoringGuide", () => {
     expect(guide).toContain("never invent one");
   });
 
-  it("names every allowed component", () => {
-    for (const name of ALLOWED_COMPONENT_NAMES) {
+  it("names every component a writer may produce", () => {
+    for (const name of AUTHORABLE_COMPONENT_NAMES) {
       expect(guide).toContain(name);
     }
+  });
+
+  it("says nothing of a render-only component, under either authority", () => {
+    expect(guide).not.toContain("StateChart");
+    expect(buildAuthoringGuide("unattended")).not.toContain("StateChart");
   });
 
   it("teaches the Direct-authoring ownership boundary, not frontmatter authoring", () => {
@@ -78,5 +83,13 @@ describe("one contract text for both flows", () => {
     expect(prompt).toContain("keep the body thin");
     expect(prompt).toContain("WorkedExample");
     expect(prompt).toContain("Pre-submit self-review");
+  });
+
+  it("keeps a render-only component out of every spawned-Agent prompt", () => {
+    expect(componentRulesSection()).not.toContain("StateChart");
+    expect(buildPagePrompt({ topic: "X" })).not.toContain("StateChart");
+    expect(buildReformatPrompt({ brokenSource: "---\n---\n", errors: [] })).not.toContain(
+      "StateChart",
+    );
   });
 });

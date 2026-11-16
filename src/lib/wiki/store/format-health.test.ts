@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartPage, withModel } from "@/test/state-chart-page";
 import {
   _clearFormatCheckCache,
   checkAllPagesFormat,
@@ -43,6 +44,20 @@ describe("checkPageFormat", () => {
     expect(check.ok).toBe(false);
     if (!check.ok) {
       expect(check.errors.join("\n")).toContain('Disallowed component "<Bogus>"');
+    }
+  });
+
+  it("passes a Page written by hand around a valid State chart", async () => {
+    expect(await checkPageFormat(stateChartPage())).toEqual({ ok: true });
+  });
+
+  it("flags a State chart that is not valid static data", async () => {
+    const check = await checkPageFormat(
+      stateChartPage(withModel('to: "signed-in"', 'to: "dashboard"')),
+    );
+    expect(check.ok).toBe(false);
+    if (!check.ok) {
+      expect(check.errors.join("\n")).toContain('no state has the id "dashboard"');
     }
   });
 
