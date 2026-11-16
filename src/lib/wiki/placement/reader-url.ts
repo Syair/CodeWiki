@@ -18,7 +18,12 @@
  * rather than through `parseProjectId`, whose file reaches `node:fs`.
  */
 
-import { hasMintedIdFormat, type MintedId, type PageId } from "@/lib/wiki/page/id-format";
+import {
+  hasMintedIdFormat,
+  hasStateChartIdFormat,
+  type MintedId,
+  type PageId,
+} from "@/lib/wiki/page/id-format";
 import {
   canonicalPageUrl,
   parseCanonicalPageSegment,
@@ -78,18 +83,13 @@ export type ReaderSearchParams = PageSearchParams | URLSearchParams;
 const NOT_CANONICAL: ReaderUrl = { kind: "not-canonical" };
 
 /**
- * Chart ids, state ids and transition ids are opaque here: any non-empty
- * string. The State chart model owns their format, and this is the one place
- * to tighten when it fixes one. A dot segment is refused already because no
- * URL path can carry it: a browser resolves `chart/..` before any route sees
- * it, percent-encoded or not.
+ * Chart ids, state ids and transition ids take the format the State chart
+ * model requires of them, so a URL can only name an id a chart could hold.
  */
-function isOpaqueChartScopedId(id: string): boolean {
-  return id !== "" && id !== "." && id !== "..";
-}
+const isChartScopedId = hasStateChartIdFormat;
 
-function requireOpaqueChartScopedId(id: string, what: string): string {
-  if (!isOpaqueChartScopedId(id)) {
+function requireChartScopedId(id: string, what: string): string {
+  if (!isChartScopedId(id)) {
     throw new Error(`${JSON.stringify(id)} is not a ${what} a reader URL can carry`);
   }
   return id;
@@ -140,13 +140,13 @@ export function stateChartUrl(
   chartId: string,
   opts: { focus?: ChartFocus; returnTo?: FeatureId } = {},
 ): string {
-  const chart = encodeURIComponent(requireOpaqueChartScopedId(chartId, "chart id"));
+  const chart = encodeURIComponent(requireChartScopedId(chartId, "chart id"));
   const { focus } = opts;
   return inProject(
     projectId,
     withSearchParams(`${canonicalPageUrl(page)}/${CHART_SEGMENT}/${chart}`, {
       // The focus kind is the query parameter's name.
-      ...(focus ? { [focus.kind]: requireOpaqueChartScopedId(focus.id, `${focus.kind} id`) } : {}),
+      ...(focus ? { [focus.kind]: requireChartScopedId(focus.id, `${focus.kind} id`) } : {}),
       feature: opts.returnTo,
     }),
   );
@@ -202,7 +202,7 @@ function readTarget(path: readonly string[], params: ReaderSearchParams): Reader
     }
     case 3: {
       const [segment, chart, chartId] = path;
-      if (chart !== CHART_SEGMENT || !isOpaqueChartScopedId(chartId)) return null;
+      if (chart !== CHART_SEGMENT || !isChartScopedId(chartId)) return null;
       const pageId = labelledId<PageId>(segment);
       if (!pageId) return null;
       return {
@@ -229,7 +229,7 @@ function chartFocus(params: ReaderSearchParams): ChartFocus | null {
       : transition !== null
         ? { kind: "transition", id: transition }
         : null;
-  return focus && isOpaqueChartScopedId(focus.id) ? focus : null;
+  return focus && isChartScopedId(focus.id) ? focus : null;
 }
 
 function returnContext(params: ReaderSearchParams): FeatureId | null {

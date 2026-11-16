@@ -18,7 +18,12 @@
  */
 
 import { z } from "zod";
-import { hasMintedIdFormat, type MintedId, type PageId } from "@/lib/wiki/page/id-format";
+import {
+  hasMintedIdFormat,
+  hasStateChartIdFormat,
+  type MintedId,
+  type PageId,
+} from "@/lib/wiki/page/id-format";
 import { ReferenceAnchorSchema, referenceUnitKey } from "@/lib/wiki/page/schema";
 import type { FeatureDomainId, FeatureId, FeatureMapId } from "./id";
 
@@ -42,6 +47,12 @@ const featureId = mintedId<FeatureId>("a Feature id");
 const pageId = mintedId<PageId>("a Page id");
 
 const text = z.string().regex(/\S/, "must not be blank");
+
+// The format a State chart's own model requires of its id, so a link can
+// only name a chart that could exist.
+const chartId = z
+  .string()
+  .refine(hasStateChartIdFormat, "is not a chart id: expected lowercase words joined by hyphens");
 
 /**
  * The source snapshot a piece of Map evidence was verified against: the commit,
@@ -92,7 +103,7 @@ const FeaturePageLinkSchema = z.discriminatedUnion("state", [
 ]);
 
 const StateChartLinkSchema = z.discriminatedUnion("state", [
-  z.strictObject({ state: z.literal("linked"), ownerPageId: pageId, chartId: z.string().min(1) }),
+  z.strictObject({ state: z.literal("linked"), ownerPageId: pageId, chartId }),
   pendingLink,
 ]);
 

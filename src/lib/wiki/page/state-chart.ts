@@ -11,6 +11,7 @@
  */
 
 import { z } from "zod";
+import { hasStateChartIdFormat } from "./id-format";
 
 /**
  * The model version this build reads. A chart of another version is refused
@@ -31,8 +32,8 @@ const STATE_KINDS = ["ready", "waiting", "final"] as const;
  */
 const id = z
   .string()
-  .regex(
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+  .refine(
+    hasStateChartIdFormat,
     'must be a lowercase id such as "awaiting-review": letters and digits, joined by single hyphens.',
   );
 

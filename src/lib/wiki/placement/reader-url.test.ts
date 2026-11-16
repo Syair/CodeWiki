@@ -88,28 +88,49 @@ describe("canonical reader URLs", () => {
     );
   });
 
-  it.each([
-    "checkout flow/v2",
-    "a?b#c&d=e",
-    "100%",
-    "état-initial",
-    "...",
-  ])("carries the opaque id %j as a chart, a state and a transition", (id) => {
-    for (const kind of ["state", "transition"] as const) {
-      const url = stateChartUrl(PROJECT, page, id, { focus: { kind, id } });
+  it.each(["sign-in", "step-2", "a"])(
+    "carries %j as a chart, a state and a transition",
+    (id) => {
+      for (const kind of ["state", "transition"] as const) {
+        const url = stateChartUrl(PROJECT, page, id, { focus: { kind, id } });
 
-      expect(new URL(url, "http://reader.test").pathname.split("/")).toHaveLength(7);
-      expect(parse(url)).toEqual(
+        expect(parse(url)).toEqual(
+          canonical({
+            kind: "state-chart",
+            pageId: PAGE,
+            chartId: id,
+            focus: { kind, id },
+            returnTo: null,
+          }),
+        );
+      }
+    },
+  );
+
+  it.each(["checkout flow/v2", "a?b#c&d=e", "100%", "état-initial", "...", "Sign-In", "a--b", ""])(
+    "refuses %j, which no State chart could hold as an id",
+    (id) => {
+      expect(() => stateChartUrl(PROJECT, page, id)).toThrow(/chart id/);
+      expect(() =>
+        stateChartUrl(PROJECT, page, "sign-in", { focus: { kind: "state", id } }),
+      ).toThrow(/state id/);
+
+      const chart = stateChartUrl(PROJECT, page, "sign-in");
+      const handWritten = chart.replace(/sign-in$/, encodeURIComponent(id));
+      expect(parse(handWritten).kind).toBe("not-canonical");
+
+      // The query is lenient: a focus no chart could hold reads as no focus.
+      expect(parse(`${chart}?state=${encodeURIComponent(id)}`)).toEqual(
         canonical({
           kind: "state-chart",
           pageId: PAGE,
-          chartId: id,
-          focus: { kind, id },
+          chartId: "sign-in",
+          focus: null,
           returnTo: null,
         }),
       );
-    }
-  });
+    },
+  );
 
   it("carries the Feature a reader came from on a Page and on a State chart", () => {
     expect(parse(readerPageUrl(PROJECT, page, { section: "Details", returnTo: FEATURE }))).toEqual(
