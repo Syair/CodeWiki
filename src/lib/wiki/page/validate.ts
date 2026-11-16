@@ -1,15 +1,18 @@
-import { ALLOWED_COMPONENT_NAMES } from "./component-vocabulary";
+import {
+  AUTHORABLE_COMPONENT_NAMES,
+  READABLE_COMPONENT_NAMES,
+} from "./component-vocabulary";
 import { scannableBody } from "./body-view";
 
 export type ValidationResult =
   | { ok: true }
   | { ok: false; errors: string[] };
 
-const ALLOWED = new Set<string>(ALLOWED_COMPONENT_NAMES);
+const READABLE = new Set<string>(READABLE_COMPONENT_NAMES);
+const AUTHORABLE = new Set<string>(AUTHORABLE_COMPONENT_NAMES);
 
 /**
- * Walk the MDX body for PascalCase JSX tag names and verify each is in the
- * locked component allowlist. This is the post-generation validation gate.
+ * The PascalCase JSX tag names in the body's prose.
  *
  * Implementation note: this is regex-based scanning, not AST parsing. False
  * positives could happen inside JSX expressions containing string literals
@@ -17,23 +20,49 @@ const ALLOWED = new Set<string>(ALLOWED_COMPONENT_NAMES);
  * code and template literals, which covers the common cases, and the cost of
  * a false positive is a single validation retry, not a wrong page.
  */
-export function validateComponents(source: string): ValidationResult {
-  const body = scannableBody(source);
-
-  const tagPattern = /<([A-Z][A-Za-z0-9]*)\b/g;
+function componentNames(source: string): string[] {
   const found = new Set<string>();
-  for (const match of body.matchAll(tagPattern)) {
+  for (const match of scannableBody(source).matchAll(/<([A-Z][A-Za-z0-9]*)\b/g)) {
     found.add(match[1]);
   }
+  return [...found];
+}
 
-  const disallowed = [...found].filter((name) => !ALLOWED.has(name));
-  if (disallowed.length === 0) return { ok: true };
+function verdict(errors: string[]): ValidationResult {
+  return errors.length === 0 ? { ok: true } : { ok: false, errors };
+}
 
-  return {
-    ok: false,
-    errors: disallowed.map(
-      (name) =>
-        `Disallowed component "<${name}>". Allowed: ${[...ALLOWED].sort().join(", ")}.`,
-    ),
-  };
+/**
+ * Verify every component in the body is one a Page may hold. This is the
+ * vocabulary half of the renderability gate, for a Page being read as much as
+ * for one being written.
+ *
+ * The error lists the authorable names only: an Agent retries on it, and must
+ * not learn a render-only component from the refusal of another.
+ */
+export function validateComponents(source: string): ValidationResult {
+  return verdict(
+    componentNames(source)
+      .filter((name) => !READABLE.has(name))
+      .map(
+        (name) =>
+          `Disallowed component "<${name}>". Allowed: ${AUTHORABLE_COMPONENT_NAMES.join(", ")}.`,
+      ),
+  );
+}
+
+/**
+ * Refuse a render-only component: one a Page on disk may hold, written by
+ * hand, that no writer may produce yet. The write-side rule beside
+ * {@link validateComponents}, which accepts it so the Page stays readable.
+ */
+export function validateAuthorableComponents(source: string): ValidationResult {
+  return verdict(
+    componentNames(source)
+      .filter((name) => READABLE.has(name) && !AUTHORABLE.has(name))
+      .map(
+        (name) =>
+          `"<${name}>" is a render-only component: CodeWiki reads and renders it in a Page written by hand, and no write path accepts it yet. Leave it out.`,
+      ),
+  );
 }

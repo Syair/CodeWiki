@@ -18,7 +18,7 @@ import {
 } from "react";
 import type { Frontmatter } from "./schema";
 import {
-  ALLOWED_COMPONENT_NAMES,
+  READABLE_COMPONENT_NAMES,
   validateComponentProps,
 } from "./component-vocabulary";
 import { compilePageWithComponents } from "./compile-core";
@@ -52,7 +52,7 @@ function validationComponents(charts: CapturedMermaid[]) {
   };
 
   return Object.fromEntries(
-    ALLOWED_COMPONENT_NAMES.map((name) => [
+    READABLE_COMPONENT_NAMES.map((name) => [
       name,
       (props: Record<string, unknown>) => validationComponent(name, props),
     ]),

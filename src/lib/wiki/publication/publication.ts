@@ -79,7 +79,7 @@ import {
 import type { Provenance, Role } from "@/lib/wiki/page/schema";
 import { readSourceCleanliness, subject, uncleanSource } from "@/lib/wiki/placement/source-cleanliness";
 import { validateTitle } from "@/lib/wiki/page/title-rule";
-import { validateComponents } from "@/lib/wiki/page/validate";
+import { validateAuthorableComponents, validateComponents } from "@/lib/wiki/page/validate";
 import { ensureWikiDirHygieneBestEffort } from "@/lib/wiki/store/wiki-dir-hygiene";
 import { resolveSlug } from "@/lib/wiki/store/write";
 
@@ -149,6 +149,12 @@ export type AcceptanceRules = {
   /** No Citation of a real file hidden in inline code, citing nothing. */
   codeWrappedCitations: boolean;
   /**
+   * No render-only component (`<StateChart>` until Feature map M3): the
+   * renderability gate accepts one so a Page written by hand stays readable,
+   * and a writer that produces the body may not.
+   */
+  renderOnlyComponents: boolean;
+  /**
    * `first` stops at the first rule that fails, for a writer that feeds the
    * errors to one Agent retry and wants it to fix one thing;
    * `accumulate` names every failure, for a caller that fixes all at once.
@@ -189,6 +195,7 @@ const GENERATED: AcceptanceRules = {
   structure: true,
   crossLinks: true,
   codeWrappedCitations: true,
+  renderOnlyComponents: true,
   errors: "first",
 };
 /** A reformat repairs a Page that may predate the title rule; a retitle would dangle its title-form links. */
@@ -204,8 +211,14 @@ const LOCALIZED: AcceptanceRules = {
   structure: false,
   crossLinks: true,
   codeWrappedCitations: false,
+  renderOnlyComponents: true,
   errors: "accumulate",
 };
+/**
+ * A Revalidation attests evidence and writes no prose, so a Page written by
+ * hand keeps the render-only components it holds.
+ */
+const ATTESTED: AcceptanceRules = { ...LOCALIZED, renderOnlyComponents: false };
 /** Writes whose prose is CodeWiki's own or untouched by the write. */
 const NO_RULES: AcceptanceRules = {
   title: false,
@@ -213,6 +226,7 @@ const NO_RULES: AcceptanceRules = {
   structure: false,
   crossLinks: false,
   codeWrappedCitations: false,
+  renderOnlyComponents: false,
   errors: "accumulate",
 };
 
@@ -237,7 +251,7 @@ export const PUBLICATION_POLICY: Record<
   "direct-create": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: DIRECT, rebuild: "best-effort", stampsLocation: false },
   "direct-update": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: DIRECT, rebuild: "best-effort", stampsLocation: false },
   refresh: { capturesAnchor: true, capture: "strict", verified: "clear", gate: true, accept: LOCALIZED, rebuild: "best-effort", stampsLocation: false },
-  revalidate: { capturesAnchor: true, capture: "strict", verified: "stamp", gate: true, accept: LOCALIZED, rebuild: "best-effort", stampsLocation: false },
+  revalidate: { capturesAnchor: true, capture: "strict", verified: "stamp", gate: true, accept: ATTESTED, rebuild: "best-effort", stampsLocation: false },
   "repair-anchor": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, accept: NO_RULES, rebuild: "awaited", stampsLocation: true },
   "link-rebind": { capturesAnchor: false, capture: "none", verified: "preserve", gate: true, accept: NO_RULES, rebuild: "best-effort", stampsLocation: false },
   "area-jurisdiction": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: NO_RULES, rebuild: "awaited", stampsLocation: false },
@@ -1230,9 +1244,10 @@ export async function checkDraftAcceptance(
 /**
  * The one chain both entry points run. A backticked Citation comes first: it
  * explains why a Page cites less than its prose says, which nothing after it
- * can. Then the gate, the title, completeness, structure, and CrossLink
- * targets last, since a link is the cheapest thing to fix once the Page is
- * otherwise sound.
+ * can. Then a render-only component, which the gate after it would accept.
+ * Then the gate, the title, completeness, structure, and CrossLink targets
+ * last, since a link is the cheapest thing to fix once the Page is otherwise
+ * sound.
  */
 async function runRules(
   rules: AcceptanceRules,
@@ -1255,6 +1270,7 @@ async function runRules(
       codeWrappedCitationErrors(bodyAfterFrontmatter(text), context.cwd, getResolver),
     );
   }
+  if (rules.renderOnlyComponents) steps.push(() => verdict(validateAuthorableComponents(text)));
   steps.push(context.gate);
   if (rules.title) steps.push(() => verdict(validateTitle(context.title() ?? "")));
   if (rules.completeness) steps.push(() => verdict(validatePageCompleteness(text)));

@@ -2,16 +2,19 @@
  * The locked MDX component vocabulary, declared once.
  *
  * Each component's authored-prop contract is one descriptor below. From it
- * derive: the names validation allows, `validateComponentProps` (the
- * renderability gate, generation, the drift sweep and the reader preflight),
- * the React prop types of `@/components/mdx` (`AuthoredProps`), and the
- * authoring guide's component table. Changing a contract here is changing
- * the page-format API every generated Page already relies on.
+ * derive: the names a Page may hold and the names a writer may produce,
+ * `validateComponentProps` (the renderability gate, generation, the drift
+ * sweep and the reader preflight), the React prop types of `@/components/mdx`
+ * (`AuthoredProps`), and the authoring guide's component table. Changing a
+ * contract here is changing the page-format API every generated Page already
+ * relies on.
  *
- * Keep this module import-free: the headless MCP server needs the vocabulary
- * for validation, but must not pull React or browser-only UI libraries
- * (Mermaid, Lucide, etc.) into its startup bundle.
+ * Keep this module free of runtime imports: the headless MCP server needs the
+ * vocabulary for validation, but must not pull React or browser-only UI
+ * libraries (Mermaid, Lucide, etc.) into its startup bundle.
  */
+
+import type { StateChartModel } from "./state-chart";
 
 /** How a finite number is further constrained, each with its own wording. */
 type NumberConstraint =
@@ -38,13 +41,28 @@ type PropRule<Name extends string = string> =
       readonly required: false;
       readonly of: Name;
       readonly item: string;
-    };
+    }
+  /**
+   * A State chart model. It is read from the MDX tree and judged before the
+   * Page compiles (`state-chart-gate.ts`), because its rules reach other
+   * components on the Page; no prop is checked a second time here.
+   */
+  | { readonly kind: "state chart"; readonly required: true };
 
-/** The guide's table row: a component shows its own form, or shares the row of
- * the component it is written inside (Step in StepList's). */
+/**
+ * The guide's table row: a component shows its own form, or shares the row of
+ * the component it is written inside (Step in StepList's), or is withheld.
+ *
+ * A withheld component is render-only: a Page on disk may hold it and the
+ * reader renders it, but no Agent is told it exists and no write path accepts
+ * it. The two go together, since a writer taught a component must be able to
+ * publish it, so the one field decides both and neither can be set without the
+ * other.
+ */
 type GuideRow<Name extends string = string> =
   | { readonly form: string }
-  | { readonly shownWith: Name };
+  | { readonly shownWith: Name }
+  | { readonly withheld: true };
 
 type ComponentContract<Name extends string = string> = {
   readonly props: Readonly<Record<string, PropRule<Name>>>;
@@ -72,8 +90,8 @@ export const NOTE_TYPES = ["info", "warning", "tip", "danger"] as const;
 export type NoteType = (typeof NOTE_TYPES)[number];
 
 /**
- * Declaration order is the authoring guide's table order; the names a page may
- * use are listed sorted (`ALLOWED_COMPONENT_NAMES`).
+ * Declaration order is the authoring guide's table order; the names are
+ * listed sorted (`READABLE_COMPONENT_NAMES`, `AUTHORABLE_COMPONENT_NAMES`).
  */
 const CONTRACTS = defineVocabulary({
   AtAGlance: {
@@ -217,14 +235,32 @@ const CONTRACTS = defineVocabulary({
       form: `\`<WorkedExample title="..." takeaway="...">markdown walkthrough</WorkedExample>\``,
     },
   },
+  StateChart: {
+    props: { model: { kind: "state chart", required: true } },
+    // Withheld until every write path that can carry a State chart runs the
+    // State chart gate (Feature map M3). Opening it is replacing this with a
+    // `form`, which teaches Agents the component and lifts the write refusal.
+    guide: { withheld: true },
+  },
 });
 
 type ComponentName = keyof typeof CONTRACTS;
 export type VocabularyComponentName = ComponentName;
 
-export const ALLOWED_COMPONENT_NAMES: readonly VocabularyComponentName[] = (
+/** Every component a Page on disk may hold, which the reader renders. */
+export const READABLE_COMPONENT_NAMES: readonly VocabularyComponentName[] = (
   Object.keys(CONTRACTS) as VocabularyComponentName[]
 ).sort();
+
+/**
+ * The components a writer may produce: what an Agent is told about and the
+ * only ones a write path accepts. Anything an Agent reads (a prompt, the
+ * guide, an error it retries on) lists these and never the readable set.
+ */
+export const AUTHORABLE_COMPONENT_NAMES: readonly VocabularyComponentName[] =
+  READABLE_COMPONENT_NAMES.filter(
+    (name) => !("withheld" in (CONTRACTS[name] as ComponentContract).guide),
+  );
 
 type Contract<N extends ComponentName> = (typeof CONTRACTS)[N];
 type Rules<N extends ComponentName> = Contract<N>["props"];
@@ -241,7 +277,9 @@ type RuleValue<R> = R extends { kind: "text" }
           ? number[]
           : R extends { kind: "list"; of: infer Of extends ComponentName }
             ? AuthoredProps<Of>[]
-            : never;
+            : R extends { kind: "state chart" }
+              ? StateChartModel
+              : never;
 
 type Simplify<T> = { [K in keyof T]: T[K] };
 
@@ -356,6 +394,8 @@ function checkProp(
           : [`${at}: ${item} must be an object.`];
       });
     }
+    case "state chart":
+      return [];
   }
 }
 
@@ -396,7 +436,8 @@ export function validateComponentProps(
 }
 
 /** The authoring guide's component table, one row per component written on
- * its own (a component written inside another shares that one's row). */
+ * its own (a component written inside another shares that one's row, and a
+ * withheld one has none). */
 export function componentReferenceTable(): string {
   const entries = Object.entries(CONTRACTS) as [ComponentName, ComponentContract][];
   const rows = entries.flatMap(([name, contract]) => {

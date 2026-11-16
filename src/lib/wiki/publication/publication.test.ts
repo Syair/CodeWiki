@@ -12,10 +12,12 @@ import { withStructuralChange } from "./commit";
 import { _resetPlacementMemoForTests } from "@/lib/wiki/placement/evidence-placement";
 import { fixedPlacement } from "@/test/fixed-placement";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartPage } from "@/test/state-chart-page";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 import { PageRevisionConflict } from "./publication-errors";
 import type { RoutingMap } from "@/lib/wiki/store/routing-map";
 import {
+  checkAcceptance,
   checkDraftAcceptance,
   openWikiTransaction,
   prepare,
@@ -123,12 +125,12 @@ describe("Publication", () => {
         stampsLocation: boolean,
       ]
     > = {
-      generate: [true, "lenient", "clear", true, "TCSXW first", "best-effort", false],
-      "regen-in-place": [true, "lenient", "clear", true, "TCSXW first", "best-effort", false],
-      reformat: [true, "lenient", "clear", true, "CSXW first", "best-effort", false],
-      "direct-create": [true, "lenient", "clear", true, "TCSXW accumulate", "best-effort", false],
-      "direct-update": [true, "lenient", "clear", true, "TCSXW accumulate", "best-effort", false],
-      refresh: [true, "strict", "clear", true, "CX accumulate", "best-effort", false],
+      generate: [true, "lenient", "clear", true, "TCSXWR first", "best-effort", false],
+      "regen-in-place": [true, "lenient", "clear", true, "TCSXWR first", "best-effort", false],
+      reformat: [true, "lenient", "clear", true, "CSXWR first", "best-effort", false],
+      "direct-create": [true, "lenient", "clear", true, "TCSXWR accumulate", "best-effort", false],
+      "direct-update": [true, "lenient", "clear", true, "TCSXWR accumulate", "best-effort", false],
+      refresh: [true, "strict", "clear", true, "CXR accumulate", "best-effort", false],
       revalidate: [true, "strict", "stamp", true, "CX accumulate", "best-effort", false],
       "repair-anchor": [false, "none", "preserve", false, "", "awaited", true],
       "link-rebind": [false, "none", "preserve", true, "", "best-effort", false],
@@ -144,7 +146,8 @@ describe("Publication", () => {
         (rules.completeness ? "C" : "") +
         (rules.structure ? "S" : "") +
         (rules.crossLinks ? "X" : "") +
-        (rules.codeWrappedCitations ? "W" : "");
+        (rules.codeWrappedCitations ? "W" : "") +
+        (rules.renderOnlyComponents ? "R" : "");
       return letters ? `${letters} ${rules.errors}` : "";
     };
 
@@ -1557,6 +1560,37 @@ describe("Publication", () => {
       ).resolves.toEqual([
         'CrossLink target "Session storage" does not resolve to an existing or approved Page.',
       ]);
+    });
+  });
+
+  describe("a render-only component", () => {
+    const map = { version: 5, pages: [], byFile: {}, bySymbol: {} } as unknown as RoutingMap;
+    const accepted = (kind: PublicationIntentKind) =>
+      checkAcceptance(kind, stateChartPage(), { cwd, map });
+
+    it.each([
+      "generate",
+      "regen-in-place",
+      "reformat",
+      "direct-create",
+      "direct-update",
+      "refresh",
+    ] as const)("is refused by %s, which produces the body", async (kind) => {
+      const result = await accepted(kind);
+      expect(!result.ok && result.errors).toContainEqual(
+        expect.stringContaining('"<StateChart>" is a render-only component'),
+      );
+    });
+
+    it.each([
+      "revalidate",
+      "link-rebind",
+      "area-jurisdiction",
+      "category-create",
+      "repair-anchor",
+      "structural-move",
+    ] as const)("is kept by %s, which writes no prose of its own", async (kind) => {
+      await expect(accepted(kind)).resolves.toMatchObject({ ok: true });
     });
   });
 

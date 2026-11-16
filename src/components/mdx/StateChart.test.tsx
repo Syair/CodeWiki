@@ -1,0 +1,86 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { compilePageWithComponents } from "@/lib/wiki/page/compile-core";
+import { stateChartBody, stateChartPage, VALID_MODEL } from "@/test/state-chart-page";
+import { MDX_COMPONENTS } from "./index";
+
+/** The Page as the reader compiles it: the real components, the one compile. */
+const compiled = (body?: string) => compilePageWithComponents(stateChartPage(body), MDX_COMPONENTS);
+
+describe("StateChart in the reader", () => {
+  it("renders the chart's states, transition table and limits from the one model", async () => {
+    render((await compiled()).content);
+
+    const chart = screen.getByRole("region", { name: "Sign in to the app" });
+    expect(within(chart).getByText("Visitor")).toBeInTheDocument();
+
+    const states = within(chart).getAllByRole("list")[0];
+    expect(within(states).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "The sign-in form is shownInitial",
+      "A spinner replaces the buttonWaiting",
+      "The dashboard is shownFinal",
+    ]);
+
+    const table = within(chart).getByRole("table", { name: "Transitions of Sign in to the app" });
+    expect(
+      within(table).getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["From", "Event", "Guard", "To", "Visible effect", "Evidence"]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(
+      rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent)),
+    ).toEqual([
+      [
+        "The sign-in form is shown",
+        "Submits the form",
+        "Both fields are filled",
+        "A spinner replaces the button",
+        "Button -> spinner, and the fields lock",
+        "src/auth.ts#login",
+      ],
+      [
+        "A spinner replaces the button",
+        "The app accepts the credentials",
+        "None",
+        "The dashboard is shown",
+        "The dashboard replaces the form",
+        "src/auth.ts#loginsrc/auth.ts#logout",
+      ],
+      [
+        "A spinner replaces the button",
+        "The app rejects the credentials",
+        "None",
+        "The sign-in form is shown",
+        "An error appears above the form",
+        "src/auth.ts#login",
+      ],
+    ]);
+
+    expect(
+      within(chart).getByText("What the visitor sees when the network drops mid-check."),
+    ).toBeInTheDocument();
+    expect(within(chart).getByText("Single sign-on.")).toBeInTheDocument();
+    expect(within(chart).getByText("None recorded.")).toBeInTheDocument();
+  });
+
+  describe("an executable expression", () => {
+    const PROBE = "__stateChartReaderProbe";
+    afterEach(() => {
+      delete (globalThis as Record<string, unknown>)[PROBE];
+    });
+
+    it("is refused before anything renders, and never runs", async () => {
+      let calls = 0;
+      (globalThis as Record<string, unknown>)[PROBE] = () => {
+        calls += 1;
+        return "Visitor";
+      };
+
+      render((await compiled(`<Note title={${PROBE}()}>Checked.</Note>\n`)).content);
+      expect(calls).toBe(1);
+
+      const body = stateChartBody(`model={${VALID_MODEL.replace('"Visitor"', `${PROBE}()`)}}`);
+      await expect(compiled(body)).rejects.toThrow(/model\.actor holds a function call/);
+      expect(calls).toBe(1);
+    });
+  });
+});

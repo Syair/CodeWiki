@@ -15,6 +15,7 @@ import { wikiWriteLockDir } from "@/lib/wiki/store/layout";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { checkDriftForPaths } from "@/lib/wiki/freshness/affected";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartBody } from "@/test/state-chart-page";
 import { savePage, SavePageError } from "./save-page";
 
 const TS_FILE = `export function login(user: string): boolean {
@@ -286,6 +287,26 @@ describe("savePage (create)", () => {
     if (outcome.status === "invalid") {
       expect(outcome.errors[0]).toContain("Marquee");
     }
+  });
+
+  it("refuses a render-only component on create and on update, and writes nothing", async () => {
+    // The chart is valid and its evidence resolves, so the tier is the only reason.
+    const refusal = {
+      status: "invalid",
+      errors: [expect.stringContaining('"<StateChart>" is a render-only component')],
+    };
+    const chart = input({ body: stateChartBody() });
+
+    expect(await savePage(chart, { cwd, wikiDir, authority: "direct", git })).toEqual(refusal);
+    expect((await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"))).toEqual([]);
+
+    const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
+    if (created.status !== "created") throw new Error(created.status);
+    const treeBefore = await snapshotTree(wikiDir);
+    expect(
+      await savePage({ ...chart, id: created.page.id }, { cwd, wikiDir, authority: "direct", git }),
+    ).toEqual(refusal);
+    expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
   });
 
   it("rejects Mermaid syntax errors and writes nothing", async () => {

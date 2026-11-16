@@ -3,6 +3,7 @@ import remarkGfm from "remark-gfm";
 import type { ReactNode } from "react";
 import { requoteFrontmatter } from "./frontmatter";
 import { FrontmatterSchema, type Frontmatter } from "./schema";
+import { assertStateCharts, type MdxTreeNode } from "./state-chart-gate";
 
 type MdxNode = {
   type?: string;
@@ -15,9 +16,11 @@ type MdxNode = {
 /**
  * A Page is prose plus the locked component vocabulary, not an arbitrary JS
  * module. Expression-valued component attributes remain supported (Mermaid
- * templates, Citation line arrays, Screenshot annotations), but a bare
- * expression in prose is almost always an unescaped literal such as `{n}`.
- * It otherwise compiles successfully and throws only when React renders it.
+ * templates, Citation line arrays, Screenshot annotations) and run when the
+ * Page renders; `<StateChart>` alone has its attribute read as static data
+ * first (`state-chart-gate.ts`). A bare expression in prose is almost always
+ * an unescaped literal such as `{n}`. It otherwise compiles successfully and
+ * throws only when React renders it.
  */
 function rejectBareMdxExpressions() {
   return (tree: MdxNode): void => {
@@ -70,7 +73,17 @@ export async function compilePageWithComponents(
       parseFrontmatter: true,
       blockJS: false,
       blockDangerousJS: true,
-      mdxOptions: { remarkPlugins: [remarkGfm, rejectBareMdxExpressions] },
+      mdxOptions: {
+        remarkPlugins: [
+          remarkGfm,
+          rejectBareMdxExpressions,
+          // The State chart gate sits here because this is the one compile
+          // the reader, renderability and format health all go through, and a
+          // remark plugin sees the parsed tree before any code is generated
+          // from it: a chart it refuses has no expression left to run.
+          () => (tree: MdxTreeNode) => assertStateCharts(tree, source),
+        ],
+      },
     },
   });
 
