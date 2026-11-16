@@ -66,6 +66,52 @@ export function withModel(find: string, replacement: string): string {
   return stateChartBody(`model={${VALID_MODEL.replace(find, replacement)}}`);
 }
 
+/** The task of {@link FORGED_MODEL}: the text that shows if anything renders it. */
+export const FORGED_TASK = "Forged task";
+
+/** A model no gate accepts: an id that is no id, states and evidence that do not exist. */
+const FORGED_MODEL = `{ version: 1, id: "INVALID ID", actor: "<b>x</b>", task: "${FORGED_TASK}", scope: "s", abstraction: "a", initial: "nowhere", states: [{ id: "A", label: "l", kind: "bogus" }], transitions: [{ id: "t", from: "A", to: "zzz", event: "e", effect: "f", evidenceKeys: ["not/cited.ts#x"] }], unknowns: [], unverified: [], outOfScope: [] }`;
+
+const FORGED_ELEMENT = `{ $$typeof: Symbol.for("react.transitional.element"), type: props.components.StateChart, key: null, props: { model: ${FORGED_MODEL} } }`;
+
+/**
+ * Page bodies that reach for `StateChart` from an expression, where MDX puts
+ * `props`, and so every component, in scope. Each tries to render
+ * {@link FORGED_MODEL}, which the gate never read. `[what, body]`.
+ */
+export const FORGED_CHART_BODIES: readonly (readonly [string, string])[] = [
+  ["a property-access tag", `<props.components.StateChart model={${FORGED_MODEL}} />\n`],
+  [
+    "a property-access tag inside an expression",
+    `<Note type="info" children={<props.components.StateChart model={${FORGED_MODEL}} />} />\n`,
+  ],
+  [
+    "a call in another component's attribute",
+    `<Note type="info" children={["See:", props.components.StateChart({ model: ${FORGED_MODEL} })]} />\n`,
+  ],
+  [
+    "a call by name beside a valid chart",
+    `${stateChartBody()}\n<Note type="info" title={StateChart({ model: ${FORGED_MODEL} })}>x</Note>\n`,
+  ],
+  [
+    "a call through props beside a valid chart",
+    `${stateChartBody()}\n<Note type="info" title={props.components.StateChart({ model: ${FORGED_MODEL} })}>x</Note>\n`,
+  ],
+  [
+    "a call naming a valid chart's id beside a model of its own",
+    `${stateChartBody()}\n<Note type="info" children={["x", props.components.StateChart({ chart: "sign-in", model: ${FORGED_MODEL} })]} />\n`,
+  ],
+  ["an element built by hand", `<Note type="info" children={[${FORGED_ELEMENT}]} />\n`],
+  [
+    "a spread",
+    `<Note type="info" {...{ children: props.components.StateChart({ model: ${FORGED_MODEL} }) }} />\n`,
+  ],
+  [
+    "the renderer taken off a valid chart's output",
+    `${stateChartBody()}\n<Note type="info" children={["x", props.components.StateChart({ chart: "sign-in" }).type({ model: ${FORGED_MODEL} })]} />\n`,
+  ],
+];
+
 /** A stamped Page around a body, as a file on disk holds it. */
 export function stateChartPage(body = stateChartBody()): string {
   return `---\ntitle: Sign-in\ntype: flow\ngenerated_at_sha: abc123\n---\n\n${body}`;

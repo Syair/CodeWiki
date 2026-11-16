@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { compilePageWithComponents } from "@/lib/wiki/page/compile-core";
-import { stateChartBody, stateChartPage, VALID_MODEL } from "@/test/state-chart-page";
+import {
+  FORGED_CHART_BODIES,
+  FORGED_TASK,
+  stateChartBody,
+  stateChartPage,
+  VALID_MODEL,
+} from "@/test/state-chart-page";
 import { MDX_COMPONENTS } from "./index";
+import { StateChart } from "./StateChart";
 
 /** The Page as the reader compiles it: the real components, the one compile. */
 const compiled = (body?: string) => compilePageWithComponents(stateChartPage(body), MDX_COMPONENTS);
@@ -60,6 +68,33 @@ describe("StateChart in the reader", () => {
     ).toBeInTheDocument();
     expect(within(chart).getByText("Single sign-on.")).toBeInTheDocument();
     expect(within(chart).getByText("None recorded.")).toBeInTheDocument();
+  });
+
+  it("renders exactly what the component renders for the model the gate read", async () => {
+    const page = await compiled();
+    expect(page.stateCharts).toHaveLength(1);
+    expect(renderToStaticMarkup(page.content)).toContain(
+      renderToStaticMarkup(<StateChart model={page.stateCharts[0]} />),
+    );
+  });
+
+  describe("a model the gate did not read", () => {
+    it.each(FORGED_CHART_BODIES)("is never rendered: %s", async (_what, body) => {
+      let html = "";
+      const rendering = compiled(body).then(({ content }) => {
+        html = renderToStaticMarkup(content);
+      });
+      await expect(rendering).rejects.toThrow();
+      expect(html).not.toContain(FORGED_TASK);
+    });
+
+    it("leaves the shared component map as it was", async () => {
+      const body = `<Note type="info" title={String(props.components.StateChart = () => "replaced")}>x</Note>\n\n${stateChartBody()}`;
+      const html = renderToStaticMarkup((await compiled(body)).content);
+
+      expect(html).toContain("Sign in to the app");
+      expect(MDX_COMPONENTS.StateChart).toBe(StateChart);
+    });
   });
 
   describe("an executable expression", () => {

@@ -1,6 +1,17 @@
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stateChartBody, stateChartPage, VALID_MODEL, withModel } from "@/test/state-chart-page";
+import {
+  FORGED_CHART_BODIES,
+  stateChartBody,
+  stateChartPage,
+  VALID_MODEL,
+  withModel,
+} from "@/test/state-chart-page";
+import { compilePageWithComponents } from "./compile-core";
+import { READABLE_COMPONENT_NAMES } from "./component-vocabulary";
 import { checkPageRenderability } from "./renderability";
+import type { StateChartModel } from "./state-chart";
 
 /** The errors the renderability gate reports for a Page with this body, joined. */
 async function refusal(body: string): Promise<string> {
@@ -152,6 +163,82 @@ describe("the State chart gate", () => {
   it("refuses a chart written inside another component's attribute, which no tree element holds", async () => {
     const body = "<Note title={<StateChart model={{ version: 1 }} />}>Checked.</Note>\n";
     expect(await refusal(body)).toContain("<StateChart>: it sits inside an expression");
+  });
+
+  it("refuses the id-only form the gate leaves behind, when an author writes it", async () => {
+    const message = await refusal(`${stateChartBody()}\n<StateChart chart="sign-in" />\n`);
+    expect(message).toContain("<StateChart> #2: it takes exactly one attribute, `model`");
+  });
+
+  it("reports the State charts a Page holds, read from the tree", async () => {
+    const one = await checkPageRenderability(stateChartPage());
+    expect(one.ok && one.stateCharts.map((chart) => chart.id)).toEqual(["sign-in"]);
+
+    // A tag shown as code is text, and no chart.
+    const none = await checkPageRenderability(
+      stateChartPage("Charts are written as `<StateChart model={{}} />`.\n"),
+    );
+    expect(none.ok && none.stateCharts).toEqual([]);
+  });
+
+  describe("a model the gate did not read", () => {
+    it.each(FORGED_CHART_BODIES)("makes the Page Malformed: %s", async (_what, body) => {
+      await expect(checkPageRenderability(stateChartPage(body))).resolves.toMatchObject({ ok: false });
+    });
+
+    it.each([
+      ["a property-access tag", 0, "<props.components.StateChart> is not a component name"],
+      ["a call in another component's attribute", 2, "<StateChart>: it was called from an expression"],
+    ] as const)("names what is wrong with %s", async (_what, index, named) => {
+      expect(await refusal(FORGED_CHART_BODIES[index][1])).toContain(named);
+    });
+  });
+
+  describe("the model a renderer is handed", () => {
+    type Handed = { model: StateChartModel };
+    const stubs = (StateChart: (props: Handed) => ReactNode) => ({
+      ...Object.fromEntries(
+        READABLE_COMPONENT_NAMES.map((name) => [
+          name,
+          (props: { children?: ReactNode }) => props.children,
+        ]),
+      ),
+      StateChart,
+    });
+
+    it("is the one the gate read, so none of the chart's expression ran", async () => {
+      const handed: Handed[] = [];
+      const compiled = await compilePageWithComponents(
+        stateChartPage(),
+        stubs((props) => {
+          handed.push(props);
+          return null;
+        }),
+      );
+      renderToStaticMarkup(compiled.content);
+
+      // Running the attribute would build a second object, and pass it
+      // under `model` to a binding that takes a chart id alone.
+      expect(handed).toHaveLength(1);
+      expect(Object.keys(handed[0])).toEqual(["model"]);
+      expect(handed[0].model).toBe(compiled.stateCharts[0]);
+      expect(handed[0].model.id).toBe("sign-in");
+    });
+
+    it("cannot be changed by an expression that gets hold of a part of it", async () => {
+      const body =
+        `${stateChartBody()}\n` +
+        '<Note type="info" title={String(props.components.StateChart({ chart: "sign-in" }).props.leak.unknowns.push("forged"))}>x</Note>\n';
+      const compiled = await compilePageWithComponents(
+        stateChartPage(body),
+        stubs(({ model }) => createElement("i", { leak: model })),
+      );
+
+      expect(() => renderToStaticMarkup(compiled.content)).toThrow(TypeError);
+      expect(compiled.stateCharts[0].unknowns).toEqual([
+        "What the visitor sees when the network drops mid-check.",
+      ]);
+    });
   });
 
   it.each([

@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Frontmatter } from "./schema";
+import type { StateChartModel } from "./state-chart";
 import {
   READABLE_COMPONENT_NAMES,
   validateComponentProps,
@@ -34,6 +35,12 @@ type PageRenderabilityCheck =
       ok: true;
       frontmatter: Frontmatter;
       mermaidCharts: number;
+      /**
+       * The State charts the Page holds, as the compile's gate read them from
+       * the MDX tree. A write rule about a chart is decided from this, never
+       * from a scan of the body's text.
+       */
+      stateCharts: readonly StateChartModel[];
     }
   | { ok: false; errors: string[] };
 
@@ -242,5 +249,6 @@ export async function checkPageRenderability(
         ok: true,
         frontmatter: compiled.frontmatter,
         mermaidCharts: charts.length,
+        stateCharts: compiled.stateCharts,
       };
 }

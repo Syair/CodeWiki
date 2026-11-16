@@ -45,7 +45,8 @@ type PropRule<Name extends string = string> =
   /**
    * A State chart model. It is read from the MDX tree and judged before the
    * Page compiles (`state-chart-gate.ts`), because its rules reach other
-   * components on the Page; no prop is checked a second time here.
+   * components on the Page, and the compile hands a renderer no other model
+   * (`compile-core.tsx`); no prop is checked a second time here.
    */
   | { readonly kind: "state chart"; readonly required: true };
 

@@ -36,9 +36,12 @@ function Limits({ title, items }: { title: string; items: readonly string[] }) {
 
 /**
  * A State chart read as text: its states, its transition table and what it
- * leaves open. Everything shown is derived from the one `model`, which the
- * State chart gate accepted before the Page compiled, so nothing is checked
- * again here. The diagram is a later view of the same model.
+ * leaves open. Everything shown is derived from the one `model`. A Page
+ * reaches this component only through its compile, which calls it with a
+ * model the State chart gate read and with no other (`compile-core.tsx`), so
+ * nothing is checked again here. It is called as a function there, so it
+ * must stay a plain one: no hook, and no `"use client"`. The diagram is a
+ * later view of the same model.
  */
 export function StateChart({ model }: MdxProps<"StateChart">) {
   const headingId = `state-chart-${model.id}`;

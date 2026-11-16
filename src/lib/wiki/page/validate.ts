@@ -51,18 +51,24 @@ export function validateComponents(source: string): ValidationResult {
   );
 }
 
+/** What a writer is told when its Page holds the render-only component `name`. */
+export function renderOnlyRefusal(name: string): string {
+  return `"<${name}>" is a render-only component: CodeWiki reads and renders it in a Page written by hand, and no write path accepts it yet. Leave it out.`;
+}
+
 /**
- * Refuse a render-only component: one a Page on disk may hold, written by
- * hand, that no writer may produce yet. The write-side rule beside
- * {@link validateComponents}, which accepts it so the Page stays readable.
+ * Name each render-only component the body's text shows: one a Page on disk
+ * may hold, written by hand, that no writer may produce yet.
+ *
+ * An early answer for a writer, and never the rule: text can hide a tag from
+ * this scan (a pair of backticks inside attribute strings masks what sits
+ * between them). Publication decides from the MDX tree the compile parsed
+ * (`AcceptanceRules.renderOnly`).
  */
 export function validateAuthorableComponents(source: string): ValidationResult {
   return verdict(
     componentNames(source)
       .filter((name) => READABLE.has(name) && !AUTHORABLE.has(name))
-      .map(
-        (name) =>
-          `"<${name}>" is a render-only component: CodeWiki reads and renders it in a Page written by hand, and no write path accepts it yet. Leave it out.`,
-      ),
+      .map(renderOnlyRefusal),
   );
 }
