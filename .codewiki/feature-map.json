@@ -1,0 +1,2114 @@
+{
+  "schemaVersion": 1,
+  "mapId": "01M7GY2WATX7M1C31N8GYAN4CK",
+  "appScope": "CodeWiki documenting its own repository: the web app a person opens on a local codebase, the headless `codewiki` commands, the `codewiki-drift-nudge` hook, and the Live endpoint an external Agent reads and writes through.",
+  "checkedScope": [
+    "Every reader route under src/app/(app)/wiki/ and the redirect in src/app/page.tsx.",
+    "The route handlers under src/app/api/ that each Feature names as Map evidence, read at their entry symbol and doc comment.",
+    "The Plan page components and the Planning operations behind them, read in full for the Planning run State chart.",
+    "The command table in src/cli/main.ts and the usage text and entry symbol of every command file under src/cli/.",
+    "The Live endpoint's tool names in src/lib/mcp/tool-names.ts and the registration sites under src/lib/mcp/tools/.",
+    "The launcher bin/codewiki.mjs and the hook bin/codewiki-drift-nudge.mjs, read at their header comments and entry functions.",
+    "The Routing map (.codewiki/index.json), to find the Pages that cite each Feature's files. Page bodies were spot-checked, not read in full."
+  ],
+  "unknowns": [
+    "The decision provider switches on the Model setup screen (src/app/api/decisions/route.ts) exist and are not asserted as a Feature here: their outcomes were read from README.md only.",
+    "Moving one Page by hand through the organize dialog (src/components/wiki/organize-modal.tsx) may be a Feature of its own. It was not examined.",
+    "Whether discarding a Page left over from a regeneration is an action a reader can take was not examined.",
+    "The shipped skills under skills/ are installed outside the app. Whether installing them is a Feature was not judged.",
+    "Component internals of the Consolidate, Drift, Coverage, Workspace and Model setup screens were not read, so the outcomes of those Features rest on their routes and entry components.",
+    "Linked Pages were chosen from the files they cite, their titles and their purposes. A linked Page may explain less of its Feature than its purpose says, and about a quarter of the wiki's Pages cite at least one file that no longer exists.",
+    "No Map evidence is captured yet, so no Feature here is known to be Fresh."
+  ],
+  "featureDomains": [
+    {
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "name": "Project and Agent setup",
+      "parentDomainId": null
+    },
+    {
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "name": "Reading and finding",
+      "parentDomainId": null
+    },
+    {
+      "domainId": "01M7GY2WATPWRC0SRT6RJXZHFQ",
+      "name": "Coverage",
+      "parentDomainId": null
+    },
+    {
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "name": "Growing the wiki",
+      "parentDomainId": null
+    },
+    {
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "name": "Keeping Pages fresh",
+      "parentDomainId": null
+    },
+    {
+      "domainId": "01M7GY2WATRM0SFNG6Y99S69YT",
+      "name": "Organizing the wiki",
+      "parentDomainId": null
+    },
+    {
+      "domainId": "01M7GY2WAT7G3CYV3MBFCWC3QG",
+      "name": "Terminal and CI",
+      "parentDomainId": null
+    },
+    {
+      "domainId": "01M7GY2WATF3E67CQGVRHTBJ35",
+      "name": "External Agent access",
+      "parentDomainId": null
+    }
+  ],
+  "features": [
+    {
+      "featureId": "01M7GY2WATNX0BQY4JGB736BC7",
+      "name": "Open a codebase in CodeWiki",
+      "userGoal": "Start CodeWiki on a local repository and land in the app.",
+      "actor": "Maintainer at a terminal",
+      "expectedOutcome": "A local server starts on a free port, a path given on the command line becomes the selected project, and the browser opens on the Plan page.",
+      "boundary": "Launching the web app and selecting its target. The headless commands run from the same binary and are separate Features.",
+      "nonGoals": [
+        "Managing the list of registered projects.",
+        "Running a headless command."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "bin/codewiki.mjs",
+            "symbol": "findFreePort"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "bin/codewiki.mjs",
+            "symbol": "selectTarget"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "bin/codewiki.mjs",
+            "symbol": "openBrowser"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/page.tsx",
+            "symbol": "Home"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KYHBG4J7XYM70V9GFY6YDTBK"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0JG2QGHZKQJF8FDHPFHWZ22"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0JGWN5T40CCWZJJN2GEYVAK"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Launching has visible steps and failure messages, but whether a person follows them as states was not examined."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATFJZR0TDVY0ZC4649",
+      "name": "Switch the app to another registered project",
+      "userGoal": "Point the running app at a different codebase.",
+      "actor": "Reader or maintainer in the web app",
+      "expectedOutcome": "The chosen project becomes the current one, and every view reads that project's wiki.",
+      "boundary": "The current-project pointer in the machine-local registry.",
+      "nonGoals": [
+        "Moving a wiki to another location.",
+        "Grouping projects into a Workspace."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/projects/current/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/project-switcher.tsx",
+            "symbol": "ProjectSwitcher"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KXKNXBJ6VT1H3TEFB8QDYNHS"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KXKNXXSR0B2AQ5E1JKSD7QA4"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The switch is one request, but the switcher also adds and removes projects, and those were not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT0APA67B2G3XKNYER",
+      "name": "Keep a project's wiki in a separate location",
+      "userGoal": "Store a project's wiki somewhere other than the repository's own .codewiki directory.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "The project's wiki output location is repointed, or the existing wiki is moved and then repointed. A refusal names its reason: a bad path, an unregistered project, a collision or a generation in progress.",
+      "boundary": "The registry's output location for one project, and the move of an existing wiki dir.",
+      "nonGoals": [
+        "The stamping rules a Wiki repository then follows.",
+        "Creating the destination repository."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/projects/route.ts",
+            "symbol": "PATCH"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/store/wiki-dir-migration.ts",
+            "symbol": "migrateOutput"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KXKNXXSR0B2AQ5E1JKSD7QA4"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "A migration can be refused for several reasons and may have intermediate states. The switcher's migrate dialog was not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT15C42CFFQ0VZD4FZ",
+      "name": "Group projects into a Workspace and search them together",
+      "userGoal": "Name a group of registered projects and search all their wikis at once.",
+      "actor": "Reader working across several repositories",
+      "expectedOutcome": "Each member's status is read at render time. Search results come back grouped by member and are never merged. A member with no wiki is a gap in the list, and nothing is created for it.",
+      "boundary": "The web app only. A Workspace groups projects; it has no wiki and no Feature map of its own.",
+      "nonGoals": [
+        "Reading a Workspace through the Live endpoint or the CLI.",
+        "Merging members' wikis."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/workspace/page.tsx",
+            "symbol": "WorkspacePage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/workspaces/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/workspaces/search/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/workspace/workspace-search.ts",
+            "symbol": "searchWorkspace"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page on Workspaces: how members are resolved through the registry, how each member is read on its own, and how search is grouped by member. No Page explains this yet."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The Workspace view component was not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATWTKSBR9AW5W7CK6Z",
+      "name": "Choose Agents, models and effort for each job",
+      "userGoal": "Pick which Agent and model plan, write Pages and run maintenance, and make the DeepSeek API Agent available with a key.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "The choices are saved as profiles that later runs read. Saving or removing a DeepSeek key makes Agent detection probe again.",
+      "boundary": "Agent detection, the saved profiles and the DeepSeek credential.",
+      "nonGoals": [
+        "The decision provider switches on the same screen, which this map does not assert as a Feature.",
+        "Running an Agent."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/models/page.tsx",
+            "symbol": "ModelSetupPage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/model-setup.tsx",
+            "symbol": "ModelSetup"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/agents/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "file",
+            "path": "src/app/api/agents/deepseek-credential/route.ts"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KYY5NA63RYB88VVH0D260MRK"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KY3W7ERDJ41J7TE05HR656M9"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KYY6ACZ91J19E5S54F8GMYC1"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The Model setup component was not read beyond its entry."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT49E667MDGKBW6SG8",
+      "name": "Read a Page and move through the wiki",
+      "userGoal": "Read a Page, follow its CrossLinks, see related Pages, and browse or filter the navigation tree.",
+      "actor": "Reader in the web app",
+      "expectedOutcome": "The Page renders with its Citations and CrossLinks, a rail of related Pages, a freshness banner, and the sidebar tree. A Page that is no longer valid wiki MDX does not crash the reader.",
+      "boundary": "Reading one Page and navigating between Pages of one project.",
+      "nonGoals": [
+        "Searching the wiki.",
+        "Opening the source a Citation points to."
+      ],
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/[slug]/page.tsx",
+            "symbol": "WikiPage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/reader-shell.tsx",
+            "symbol": "ReaderShell"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/sidebar.tsx",
+            "symbol": "WikiSidebar"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/related-rail.tsx",
+            "symbol": "RelatedRail"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KY541EPBQXTEFPWR5PKE9QN9"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KXMX7E24D5ZV4NWAYBZPF12S"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KY2T24Z5Z8R30J8JFJWNG85R"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KY3VYSTGXNTGV4BRTSQSSHWD"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. Reading is mostly navigation, but the reader also shows a malformed Page and a missing Page, and those states were not mapped."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATEXCKQBDXTVH8KZ9T",
+      "name": "Open the source a Citation points to",
+      "userGoal": "Check a claim on a Page against the current code.",
+      "actor": "Reader in the web app",
+      "expectedOutcome": "A bounded window of the cited source opens, highlighted, with the Pages that cite it and a link to open the file in an editor.",
+      "boundary": "A read-only source window for one Citation.",
+      "nonGoals": [
+        "Repairing a Reference that no longer resolves."
+      ],
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/source/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/citation-modal.tsx",
+            "symbol": "CitationModal"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KX7P7BH0MM7NP7BXM9SYFNJA"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KXMX7E24D5ZV4NWAYBZPF12S"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The modal's loading and refusal states were not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATEGJSHSBTAX3Y6MNV",
+      "name": "Search the wiki",
+      "userGoal": "Jump to a Page by its title, a heading, a cited Reference or its prose.",
+      "actor": "Reader in the web app",
+      "expectedOutcome": "A palette that matches titles, headings and cited References in the browser as the reader types, and asks the server for prose matches one query at a time.",
+      "boundary": "One project's wiki.",
+      "nonGoals": [
+        "Searching across a Workspace.",
+        "Asking a question that spans several Pages."
+      ],
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/command-palette.tsx",
+            "symbol": "CommandPalette"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/search-index/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/search-body/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KY3W0MQ3AHT9690ES01CPEYA"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0RW0Y682TDS5V4ZX965STVX"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The palette's own states (empty, matching, no result) were not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATZ18YYWYB26Y9K3ZV",
+      "name": "Find Pages related to selected text",
+      "userGoal": "Learn whether something being read is already covered elsewhere in the wiki.",
+      "actor": "Reader in the web app",
+      "expectedOutcome": "The top related Pages from the Routing map, as links. No Agent runs and nothing is written.",
+      "boundary": "Retrieval over the Routing map for one selection.",
+      "nonGoals": [
+        "Expanding the selection into a new Page."
+      ],
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/selection-toolbar.tsx",
+            "symbol": "SelectionToolbar"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/find-related/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KY2SYWS3HW2X7M9QV876EN4N"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "One read-only request answers it. The reader takes no further step, and nothing the reader does changes what the server holds, so there is no task with distinct states to chart."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT8PF8A0GX7M70JFJB",
+      "name": "Ask a question answered across several Pages",
+      "userGoal": "Get an answer that spans Pages, with quotes and links back to them.",
+      "actor": "Reader in the web app",
+      "expectedOutcome": "An answer whose Page links resolve against the Routing map and whose quotes are checked word for word against Page prose. The conversation is not stored.",
+      "boundary": "A read-only exchange, in the overlay or on the full-page route.",
+      "nonGoals": [
+        "Writing or changing a Page.",
+        "Ranking search results."
+      ],
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/ask/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/ask-overlay.tsx",
+            "symbol": "AskOverlay"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/ask/page.tsx",
+            "symbol": "Page"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M35YN56APBKZPDH29FSPEM7M"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M35YJSRXN0RWV4YE0MC13QDK"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "An exchange has at least asking, answered and failed states, but the overlay component was not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATGTCP3ZQFY42W2Y6J",
+      "name": "See what the wiki documents and the ranked Gap list",
+      "userGoal": "Know which source files are Documented, Mapped or Unmapped, and what to explain next.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "Live totals, progress per Area, the Gap list, and links that start a Planning run for the remaining gaps.",
+      "boundary": "Measuring Coverage and linking to Planning.",
+      "nonGoals": [
+        "The Planning run those links start."
+      ],
+      "domainId": "01M7GY2WATPWRC0SRT6RJXZHFQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/coverage/page.tsx",
+            "symbol": "CoveragePage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/coverage-dashboard.tsx",
+            "symbol": "CoverageDashboard"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/coverage/coverage.ts",
+            "symbol": "computeCoverage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KXG5JWPMK74B78PK47CX4SM2"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KXG61QA0GZBG2JS340YQEJ8B"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KXG6CNV8A4C5QAS6A7W25KF9"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "The dashboard is one computed view. The reader does not move it through states; the links on it start a Planning run, which has its own State chart."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATTGYNDS08XSC6GAM3",
+      "name": "Explore Coverage as a zoomable file map",
+      "userGoal": "See Coverage spatially and drill from Areas down to files.",
+      "actor": "Maintainer or reader in the web app",
+      "expectedOutcome": "Each zoom step loads one bounded child level, never the whole file topology.",
+      "boundary": "A drawing of Coverage for one project.",
+      "nonGoals": [
+        "A drawing of Pages and their links."
+      ],
+      "domainId": "01M7GY2WATPWRC0SRT6RJXZHFQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/coverage/map/page.tsx",
+            "symbol": "CoverageMapPage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/coverage-map/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KY53WYP1NDT02332VC8SVJDS"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KY5442S38PBWMPMHPK5PBA85"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. Zoom levels and selection may form states, but the map viewer was not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATVTT5F3D6SK053M5Z",
+      "name": "Build the initial wiki",
+      "userGoal": "Get a first wiki with Areas and Categories, after reviewing what will be written.",
+      "actor": "Maintainer in the web app, on a project with no Pages",
+      "expectedOutcome": "A Survey pass, Area proposals to review, generation of the approved proposals, Categorization of the new Pages, and a Summary.",
+      "boundary": "The first Planning run on a wiki with no Pages.",
+      "nonGoals": [
+        "Area and Discovery planning, which are refused until Pages exist.",
+        "Writing one Page outside a Planning run."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/plan/plan-shell-views.tsx",
+            "symbol": "IdleView"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-ops.ts",
+            "symbol": "resolvePlanningIntent"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/outline-run.ts",
+            "symbol": "runBootstrap"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/outline-batch.ts",
+            "symbol": "runBatchEngine"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M7GXN0AY5VKTDC76K7WJZT9R"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KWBCK9ZFHGV2359MFCC73SAS"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KVVYDKKCYH7BVQH2V7XA6S04"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KY2T7JP62TFCGTYB7DFK77YF"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KVVYE87WH82JZ5H6F9FZ3025"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "A Planning run moves the maintainer through distinct screens with different actions on each, and it can be cancelled, fail in part and be retried.",
+        "links": [
+          {
+            "state": "linked",
+            "ownerPageId": "01M7GXN0AY5VKTDC76K7WJZT9R",
+            "chartId": "planning-run"
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7GY2WATKGMAB02M7Z2T1DJ6",
+      "name": "Plan the next batch of Pages",
+      "userGoal": "Close the next Coverage gaps with a batch of Pages that is reviewed before it is written.",
+      "actor": "Maintainer in the web app, on a wiki that has Pages",
+      "expectedOutcome": "Proposals drafted from scouted Planning slices, or reused from the Proposal queue, then review, a freshness recheck at approval, generation, Categorization when a new Page has no parent, and a Summary with the measured Coverage change.",
+      "boundary": "One Planning batch, started from the Plan page, the Coverage view or an Area overview.",
+      "nonGoals": [
+        "Discovery of concepts that are not Coverage gaps.",
+        "Writing one Page outside a Planning run."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/plan/plan-shell-views.tsx",
+            "symbol": "IdleView"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-ops.ts",
+            "symbol": "startPlanning"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/outline-run.ts",
+            "symbol": "runScoutBatch"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-ops.ts",
+            "symbol": "approveOutlineWithBacklog"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/plan/SummaryView.tsx",
+            "symbol": "SummaryView"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M7GXN0AY5VKTDC76K7WJZT9R"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KXGRDZGE2831C4M2ZA7GYSK4"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KWBCK9ZFHGV2359MFCC73SAS"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0JG50KZGH8KVRHRH00067TW"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KVVYE87WH82JZ5H6F9FZ3025"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "A Planning run moves the maintainer through distinct screens with different actions on each, and it can be cancelled, fail in part and be retried.",
+        "links": [
+          {
+            "state": "linked",
+            "ownerPageId": "01M7GXN0AY5VKTDC76K7WJZT9R",
+            "chartId": "planning-run"
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT0C6QDJJSPKHV1MX7",
+      "name": "Discover emerging concepts beyond Coverage gaps",
+      "userGoal": "Find important concepts the wiki does not own yet, even where the files are already Documented.",
+      "actor": "Maintainer in the web app, on a wiki that has Pages",
+      "expectedOutcome": "A Survey pass, one outline pass, candidates filtered against existing Page titles and the maintainer's Planning decisions, then the same review and generation as any Planning run.",
+      "boundary": "The Discovery intent of Planning.",
+      "nonGoals": [
+        "Closing Coverage gaps file by file."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/plan/plan-shell-views.tsx",
+            "symbol": "IdleView"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-ops.ts",
+            "symbol": "resolvePlanningIntent"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/outline-run.ts",
+            "symbol": "runDiscovery"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M7GXN0AY5VKTDC76K7WJZT9R"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KWBCK9ZFHGV2359MFCC73SAS"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "A Discovery run goes through the same screens as any Planning run, starting with the Survey pass.",
+        "links": [
+          {
+            "state": "linked",
+            "ownerPageId": "01M7GXN0AY5VKTDC76K7WJZT9R",
+            "chartId": "planning-run"
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT1RVDN2P5Q4ABME72",
+      "name": "Create one Page for a concept",
+      "userGoal": "Add a single Page now, from the New page action or by expanding selected text, without a Planning run.",
+      "actor": "Reader or maintainer in the web app",
+      "expectedOutcome": "A generation run that keeps going when the person leaves the page and can be cancelled. The new Page is filed into the forest automatically, or under the Page the selection came from.",
+      "boundary": "One new Page, with no review gate.",
+      "nonGoals": [
+        "Rewriting an existing Page.",
+        "A reviewed batch of Pages."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/header-actions.tsx",
+            "symbol": "HeaderActions"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/selection-toolbar.tsx",
+            "symbol": "SelectionToolbar"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/generation/gen-run.ts",
+            "symbol": "startGenRun"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "file",
+            "path": "src/app/api/generate/run/route.ts"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M35YMKWN4STDQGS2P9XDZP2G"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "A generation run outlives the request that started it, shows progress, and ends done, failed or cancelled.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "A State chart of one Page generation run as the person sees it: running, done, failed and cancelled. It needs the generation progress component read first."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT2QXFRJRGQ4RPTNQ0",
+      "name": "Regenerate a Page in place",
+      "userGoal": "Rewrite a Page whose content is wrong or malformed while keeping its identity.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "The same Page id with new content, written by the regenerate operation and not by a fresh generation.",
+      "boundary": "A full rewrite of one existing Page.",
+      "nonGoals": [
+        "A localized refresh of the passages whose code changed.",
+        "Changing the Page's parent."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/regenerate-modal.tsx",
+            "symbol": "RegenerateModal"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/generation/gen-run.ts",
+            "symbol": "executeWith"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M0S2X74W8XRYEVEP9RPYZ2CG"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "The dialog offers several repair actions and shows run progress, so a chart probably suits it. Its states were not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATXCA59Z7RTZRG16QK",
+      "name": "Hide a proposal and restore it later",
+      "userGoal": "Stop seeing a proposal that is already covered, deferred or not useful in later Planning runs, and undo that later.",
+      "actor": "Maintainer reviewing proposals in the web app",
+      "expectedOutcome": "The Planning decision is remembered and applied to later runs. A list of hidden decisions offers Restore and Clear all.",
+      "boundary": "Decisions taken while a Planning run is in review.",
+      "nonGoals": [
+        "Editing a proposal's title or purpose."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/outline/decision/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-decision-ops.ts",
+            "symbol": "hidePlanningProposal"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-decision-ops.ts",
+            "symbol": "restorePlanningDecision"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/plan/ReviewActionBar.tsx",
+            "symbol": "ReviewActionBar"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KY53X8A66XW6YMB3T0HCBCPQ"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "Hiding or restoring is one action inside review that leaves the maintainer on the same screen. The Planning run State chart shows it as a self-loop, and it has no states of its own."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT3T4M9ZAJ8C3890E3",
+      "name": "See which Pages drifted and what each needs",
+      "userGoal": "Know which Pages are Stale or Broken, how far they Lag, and which action is recommended for each.",
+      "actor": "Maintainer in the web app, and a reader through the banner on a Page",
+      "expectedOutcome": "A wiki-wide list and a banner on each Page, both read from the one Freshness verdict.",
+      "boundary": "Diagnosis, and routing to an action.",
+      "nonGoals": [
+        "The repair actions themselves, which are separate Features."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/drift/page.tsx",
+            "symbol": "DriftPage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/drift-dashboard.tsx",
+            "symbol": "DriftDashboard"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/drift/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/drift-banner.tsx",
+            "symbol": "DriftBanner"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KXMSHZZGG5GQJE6D3QJYXHSN"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0RVYP73QWQ8T770ZEESBN3H"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0RVRHHH7548MG9W9SKYR5KD"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The dashboard component was not read beyond its entry."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT7JGNZ2RD9E0F15Y2",
+      "name": "Refresh one Stale Page",
+      "userGoal": "Bring a Stale Page up to date without regenerating it.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "A localized refresh published under the person's authority. A refusal for missing evidence can be answered with a confirmation and sent again.",
+      "boundary": "One Page.",
+      "nonGoals": [
+        "Attesting that an unchanged Page is still accurate.",
+        "A full rewrite of the Page."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/refresh/page/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/refresh/page-refresh-client.ts",
+            "symbol": "runPageRefresh"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KYHB003TTJ4GDXGDAACGH3GS"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "A refresh can succeed, be refused pending a confirmation, or need a full repair. Whether those read as states to the person was not examined."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATADSB1FKY73KRG5RP",
+      "name": "Refresh every Stale Page at once",
+      "userGoal": "Clear the Drift dashboard's Stale list in one action.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "One refresh run over the Stale Pages the dashboard sends, which outlives the request and can be cancelled.",
+      "boundary": "The Pages the Drift dashboard lists as Stale.",
+      "nonGoals": [
+        "The headless sweep.",
+        "Pages whose verdict recommends another action."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "file",
+            "path": "src/app/api/refresh/pages/route.ts"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/refresh/page-refresh-client.ts",
+            "symbol": "pageBatchRefreshClient"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/drift-dashboard.tsx",
+            "symbol": "RefreshRunProgress"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KYHB003TTJ4GDXGDAACGH3GS"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "The run shows progress on the dashboard, so a chart probably suits it. The progress component was not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATMWMN50KJSAABY2B9",
+      "name": "Revalidate a Page",
+      "userGoal": "Attest that a Page whose code changed is still accurate, without rewriting it.",
+      "actor": "A person in the web app or at a terminal, or an external Agent with direct authority",
+      "expectedOutcome": "The Page's evidence is recaptured at this checkout and its prose is left as it was. The command is refused in a pipe and with --unattended, and an Unattended Live endpoint does not offer the tool.",
+      "boundary": "An attestation for one Page.",
+      "nonGoals": [
+        "Changing the Page's prose."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/revalidate/page/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/revalidate.ts",
+            "symbol": "revalidateCommand"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/write-tools.ts",
+            "symbol": "registerWriteTools"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KYHB003TTJ4GDXGDAACGH3GS"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The refusal for missing evidence and its confirmation may form states."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATVJ1AXHKMPR1RQT19",
+      "name": "Repair a Broken Reference",
+      "userGoal": "Re-point a Citation whose symbol or lines moved.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "Proposed anchors from a read-only search of the source tree. Accepting one rewrites that Reference, and a proposal made before the Page changed is rejected.",
+      "boundary": "One Reference per accepted repair.",
+      "nonGoals": [
+        "Fixing a CrossLink.",
+        "Rewriting the Page's prose."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/repair/propose/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/repair/apply/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/repair-panel.tsx",
+            "symbol": "RepairPanel"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KXMSHJRAGH2W6CBJQZMQPT8G"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Proposing, choosing and applying look like states, but the repair panel was not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATT70M69H527E2RAZ3",
+      "name": "Fix a dangling CrossLink",
+      "userGoal": "Re-point one CrossLink whose target is gone, or turn it back into plain text.",
+      "actor": "Maintainer in the web app, or an external Agent through the Live endpoint",
+      "expectedOutcome": "The Page is published again with that link fixed. Nothing is committed to git.",
+      "boundary": "One CrossLink on one Page.",
+      "nonGoals": [
+        "Repairing a Reference to code."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/repair/crosslink/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/write-tools.ts",
+            "symbol": "registerWriteTools"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M073JHQ9J6V63TWGYFPBSHSP"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The dashboard's link-repair control was not read."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATAT4N1MD7MGX7XJ5A",
+      "name": "Consolidate the wiki's structure",
+      "userGoal": "Merge near-duplicate Pages, give parentless Pages a parent, and refresh Areas once the wiki has grown.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "A proposal to review. Only the approved operations are applied, the marker that says Consolidation is due advances, and nothing is committed to git.",
+      "boundary": "Structural changes to the wiki.",
+      "nonGoals": [
+        "Refreshing a Page's content."
+      ],
+      "domainId": "01M7GY2WATRM0SFNG6Y99S69YT",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/consolidate/page.tsx",
+            "symbol": "ConsolidatePage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/consolidate-view.tsx",
+            "symbol": "ConsolidateView"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/consolidate/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KWBCRCMDE2QMZME7FGCYFB0D"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KY3ZVYEA97ZTMSGQ36ZS0S32"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KXG64HG00VVK6Z5PQ1HM99AV"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "The task plausibly has states: due, reviewing a proposal, judging, applying, and a Refresh Areas preview. One endpoint carries five operations and the review screen was not read, so whether this is one chart or two is open."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATN4SMFY5YPHBQ4ZSE",
+      "name": "Organize top-level Pages into Categories",
+      "userGoal": "File top-level Pages into Categories outside a Planning run.",
+      "actor": "Maintainer in the web app",
+      "expectedOutcome": "A Categorization run that keeps going when the person navigates away and can be cancelled. It writes Pages and the Routing map directly, and git is the way to undo it.",
+      "boundary": "The wiki-wide Categorization operation.",
+      "nonGoals": [
+        "The Categorization step inside a Planning run, which the Planning run State chart covers."
+      ],
+      "domainId": "01M7GY2WATRM0SFNG6Y99S69YT",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "file",
+            "path": "src/app/api/categorize/route.ts"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/categorize-wiki-control.tsx",
+            "symbol": "CategorizeWikiControl"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/categories/categorize-run.ts",
+            "symbol": "runCategorization"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M0S32ZMWDJ6YB226G3ZBHBK4"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KYYEX1MDYJMHRFA2Q4W18TZK"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KYYE93TFRK779Z21AE6E1PJV"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "The run outlives the request that started it, the control reattaches to it, and it ends done, failed or cancelled.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "A State chart of the wiki-wide Categorization run as the control shows it. It needs the control's snapshot states read first."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7GY2WATGD6EAS8XS0EB9WKR",
+      "name": "Check wiki freshness from a terminal or CI",
+      "userGoal": "See the freshness the Drift dashboard shows, as text or JSON, without starting the web app.",
+      "actor": "Maintainer at a terminal, or a CI job",
+      "expectedOutcome": "A report of which Pages need attention, Lag on the Trunk basis, and the clone facts that qualify both. It never fetches and never writes.",
+      "boundary": "A read-only report for one WikiTarget.",
+      "nonGoals": [
+        "Refreshing a Page."
+      ],
+      "domainId": "01M7GY2WAT7G3CYV3MBFCWC3QG",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/status.ts",
+            "symbol": "statusCommand"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/status.ts",
+            "symbol": "STATUS_USAGE"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "One invocation prints one report and exits. There is no intermediate state a person observes or acts on."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATR6ZGH5GAY022FP82",
+      "name": "Refresh drifted Pages headlessly",
+      "userGoal": "Refresh exactly the Pages whose Freshness verdict recommends a refresh, optionally only those a range of commits reaches, within explicit limits.",
+      "actor": "Maintainer at a terminal, or a CI job",
+      "expectedOutcome": "A selection of Pages, or with --refresh a bounded Agent run and a JSON record. The exit status says whether every selected Page was refreshed, the run was refused, or some Pages were left.",
+      "boundary": "Pages whose verdict recommends refresh. A Page sent to regenerate, revalidate or investigate is never refreshed by a sweep.",
+      "nonGoals": [
+        "Opening a pull request for the result.",
+        "Regenerating or revalidating a Page."
+      ],
+      "domainId": "01M7GY2WAT7G3CYV3MBFCWC3QG",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/sweep.ts",
+            "symbol": "sweepCommand"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/sweep.ts",
+            "symbol": "SWEEP_USAGE"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/freshness/impact.ts",
+            "symbol": "planImpact"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M0RVW1QWK4DH3BD6JWRTXZFK"
+        },
+        {
+          "state": "pending",
+          "description": "A Page on the headless sweep: its limits, its exit statuses, what an Unattended run may do, and how --since scopes it by impact. The linked Page explains only how Pages are selected."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "A sweep with --refresh has a selection, a run and several ends. Whether a person at a terminal follows those as states was not judged."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATHS9K8YCARF174X3R",
+      "name": "Open a wiki pull request",
+      "userGoal": "Put the wiki dir's changes up for review on a codewiki/* branch.",
+      "actor": "Maintainer at a terminal, or a CI job after a sweep",
+      "expectedOutcome": "Only the files CodeWiki owns in the wiki dir are staged and committed with a CodeWiki-Anchor trailer, the branch is pushed, and a pull request is opened with gh or its commands are printed. `codewiki pr-body` prints the description alone.",
+      "boundary": "The repository that holds the wiki dir.",
+      "nonGoals": [
+        "Refreshing Pages.",
+        "Merging the pull request."
+      ],
+      "domainId": "01M7GY2WAT7G3CYV3MBFCWC3QG",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/pr.ts",
+            "symbol": "prCommand"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/pr.ts",
+            "symbol": "PR_USAGE"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/pr-body.ts",
+            "symbol": "prBodyCommand"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. The command has several refusals and a dry run, and they were read from its usage text only."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT8FX0HAB1F2NDQ1MW",
+      "name": "Check or rebuild the Routing map",
+      "userGoal": "Confirm that the committed Routing map matches its Pages, or rebuild it after a merge conflict.",
+      "actor": "Maintainer at a terminal, or a CI job",
+      "expectedOutcome": "With --check, exit status 1 when the committed map is not the one its Pages build, and nothing written. `rebuild` writes only when the map changes.",
+      "boundary": "The derived Routing map of one wiki dir.",
+      "nonGoals": [
+        "Merging index.json by hand.",
+        "Changing a Page."
+      ],
+      "domainId": "01M7GY2WAT7G3CYV3MBFCWC3QG",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/index-command.ts",
+            "symbol": "indexCommand"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/index-command.ts",
+            "symbol": "INDEX_USAGE"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "One invocation gives one exit status. There is no intermediate state a person observes or acts on."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATCVR7NNNBMNZ75CVD",
+      "name": "Get a reminder of Pages that cite changed files",
+      "userGoal": "Be reminded, when work is committed or a session ends, which Pages cite the files just changed.",
+      "actor": "Maintainer, through a git pre-commit hook or an Agent session's stop hook",
+      "expectedOutcome": "A printed list of the Pages that cite the files that differ from HEAD. The hook always exits 0, also when it is misconfigured.",
+      "boundary": "A reminder that reads git and the Routing map only.",
+      "nonGoals": [
+        "Blocking a commit.",
+        "Telling whether a Freshness anchor can be captured."
+      ],
+      "domainId": "01M7GY2WAT7G3CYV3MBFCWC3QG",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "file",
+            "path": "bin/codewiki-drift-nudge.mjs"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KX7P6G7Y1PB2GNNT7P5K5CAD"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "The hook prints once and exits 0. A person does not move through states."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT67W9E6TY7GWSNSV4",
+      "name": "Give a project a stable Project id",
+      "userGoal": "Give the documented project an identifier that every checkout on every machine shares.",
+      "actor": "A person at an interactive terminal",
+      "expectedOutcome": "`codewiki project-id` prints the id and never writes. --init mints one only when the wiki has none, and --fork replaces the id of an independent copy. Both are refused in a pipe and with --unattended.",
+      "boundary": "The Project id kept in the wiki dir's Wiki policy.",
+      "nonGoals": [
+        "Registering the project on a machine.",
+        "Serving the reader URLs that carry the id."
+      ],
+      "domainId": "01M7GY2WAT7G3CYV3MBFCWC3QG",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/project-id.ts",
+            "symbol": "projectIdCommand"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/project-id.ts",
+            "symbol": "PROJECT_ID_USAGE"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "Not assessed. A wiki can hold no id, a valid id or an unreadable policy, and whether a person follows those as states was not judged."
+      }
+    },
+    {
+      "featureId": "01M7GY2WAT82H4CZJCPP6FQQ2W",
+      "name": "Let an external Agent read the wiki and its code graph",
+      "userGoal": "Read the Routing map, Pages, source windows, related Pages and import-graph facts while working in the repository.",
+      "actor": "External Agent through the Live endpoint",
+      "expectedOutcome": "Read tools that answer from the wiki and the source tree and write nothing.",
+      "boundary": "The Live endpoint's read tools.",
+      "nonGoals": [
+        "Writing or revalidating a Page."
+      ],
+      "domainId": "01M7GY2WATF3E67CQGVRHTBJ35",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tool-names.ts",
+            "symbol": "MCP_READ_TOOL_NAMES"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/read-tools.ts",
+            "symbol": "registerReadTools"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/operations/wiki-read-tools.ts",
+            "symbol": "getPageTool"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KWBCYTBC6TSZMDKT09NVWG6F"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0K7ZDFV096FVD6FHJY4QCWK"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0K6MN6WTYMWQAKQ4YSVMY3H"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "Each tool call is one request that keeps no state between calls."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATRVMFSFWDHJTJ4V9W",
+      "name": "Let an external Agent find reusable code before writing",
+      "userGoal": "Find an existing Capability instead of writing a duplicate helper.",
+      "actor": "External Agent through the Live endpoint",
+      "expectedOutcome": "Ranked Capability hits from the wiki, checked against the current source so that a Broken one is dropped.",
+      "boundary": "Search over the Capabilities that Pages declare.",
+      "nonGoals": [
+        "Searching raw source code."
+      ],
+      "domainId": "01M7GY2WATF3E67CQGVRHTBJ35",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/operations/wiki-read-tools.ts",
+            "symbol": "capabilitySearchTool"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/search/capability-search.ts",
+            "symbol": "searchCapabilities"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/search/capability-search.ts",
+            "symbol": "capabilitySearchHits"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KX7P5V6ZNAXH4YGWJHY0R1HE"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "One search request that keeps no state between calls."
+      }
+    },
+    {
+      "featureId": "01M7GY2WATY3TAK7Q7GVGX0K2K",
+      "name": "Let an external Agent author a validated Page",
+      "userGoal": "Write a Page for a real gap and have CodeWiki check it.",
+      "actor": "External Agent through the Live endpoint, with direct or Unattended authority",
+      "expectedOutcome": "A duplicate check before authoring. `save_page` validates every Citation, stamps the Page id, Provenance and Drift hashes itself, and refuses a duplicate. An Unattended endpoint creates Pages and never updates one.",
+      "boundary": "Direct authoring of one Page.",
+      "nonGoals": [
+        "Generation by an Agent that CodeWiki spawns.",
+        "Re-parenting, merging or deleting Pages."
+      ],
+      "domainId": "01M7GY2WATF3E67CQGVRHTBJ35",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/write-tools.ts",
+            "symbol": "registerWriteTools"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/health-tools.ts",
+            "symbol": "registerHealthTools"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/generation/save-page.ts",
+            "symbol": "savePage"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tool-names.ts",
+            "symbol": "MCP_UNATTENDED_TOOL_NAMES"
+          },
+          "capture": {
+            "state": "uncaptured"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KX7P4V30NTK9VN6P590NX758"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KX7PCYY8QTWB5N5RB4PSKZYM"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M0K71N5H1K8J8XTGBPF077M8"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "A save can come back created, invalid, duplicate, forbidden, busy or needing a checkout remedy, and the Agent retries on some of them. Whether that is a State chart of a user task was not judged."
+      }
+    }
+  ]
+}

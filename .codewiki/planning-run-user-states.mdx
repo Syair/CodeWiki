@@ -1,0 +1,708 @@
+---
+title: Planning run user states
+type: flow
+references:
+  - kind: symbol
+    path: src/components/wiki/plan/PlanShell.tsx
+    symbol: PlanShell
+    body_hash: 63d1aa8605205667
+    signature_hash: 6a729432c926140d
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: IdleView
+    body_hash: 5e0624f3fe73c65f
+    signature_hash: 9b17449afbd4a2bd
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: CancelStrip
+    body_hash: a2dc31695d080d5b
+    signature_hash: 4928bd72c58ee984
+  - kind: symbol
+    path: src/components/wiki/plan/SurveyView.tsx
+    symbol: SurveyView
+    body_hash: 87e3282356a38f81
+    signature_hash: 7217692c068fcc72
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewView.tsx
+    symbol: ReviewView
+    body_hash: ab55d56f55da8e53
+    signature_hash: 7e1d30afc7bcf237
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: BatchProgressView
+    body_hash: bf522692e0ed076a
+    signature_hash: dfc0c84cc72e37c9
+  - kind: symbol
+    path: src/components/wiki/plan/SummaryView.tsx
+    symbol: SummaryView
+    body_hash: 97b8012572ca0e3d
+    signature_hash: 3785024d7c914ecc
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: ErrorView
+    body_hash: 3ab9bfb77ad88bf2
+    signature_hash: 172645d26a74408a
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: startPlanning
+    body_hash: 3f751d81c6ffd2cf
+    signature_hash: e9bc2139e0fef0c3
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: resolvePlanningIntent
+    body_hash: 584de0a58622cf61
+    signature_hash: ff45c163f6b2e9b3
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: 6f736f8f2a8be753
+    signature_hash: 040b314e105400d5
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-run.ts
+    symbol: runSurvey
+    body_hash: 20b2b89569f1e029
+    signature_hash: 86405af3561586bb
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-run.ts
+    symbol: runScoutBatch
+    body_hash: e161a3e87dc67702
+    signature_hash: d8afc9feebae6fd8
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-run.ts
+    symbol: runBootstrap
+    body_hash: 59c9d0a92b16412e
+    signature_hash: b34353de66d939f3
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-run.ts
+    symbol: runDiscovery
+    body_hash: cecdc94ff6c2d491
+    signature_hash: 91febd45ca327814
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-run.ts
+    symbol: withPlanningRun
+    body_hash: f390e7b636c81353
+    signature_hash: 84b62fca6ae31c5c
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewActionBar.tsx
+    symbol: ReviewActionBar
+    body_hash: cf416f44c899cbe5
+    signature_hash: 9d8deec6f2a7d057
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: editOutline
+    body_hash: 8739aabb185850aa
+    signature_hash: b297d9350ab64228
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-decision-ops.ts
+    symbol: hidePlanningProposal
+    body_hash: f9b0bb56d8f2260d
+    signature_hash: 24ee756ac4e7e873
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: approveOutlineWithBacklog
+    body_hash: e17bf0bba3dc719d
+    signature_hash: 9d3d8bbd4fcf7061
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: approveOutline
+    body_hash: 6097a04b8cd681f7
+    signature_hash: b597c0f00ef4cfa3
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: reproposePlanning
+    body_hash: 0b3912bf2510bbbb
+    signature_hash: 344f828363e31f98
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-phase.ts
+    symbol: isPrePublicationPhase
+    body_hash: 707e4c8ab483bd85
+    signature_hash: 0eddb9f952f4ad85
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: cancelOutlineWithThroughput
+    body_hash: 1c4d97606d9f1255
+    signature_hash: eb2dc0ef19543dc2
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: cancelOutline
+    body_hash: b375400a71f71588
+    signature_hash: d8267a42a5b15668
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-state.ts
+    symbol: setCancelled
+    body_hash: f841daf6153511c9
+    signature_hash: 7e7a4e8e11ae0cdd
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-state.ts
+    symbol: cancelledBatchPage
+    body_hash: 41461bcdd901380d
+    signature_hash: 377e1f9732239d41
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-batch.ts
+    symbol: runBatchEngine
+    body_hash: ec29c791ebbe96ac
+    signature_hash: 904249ab1fc5153d
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-batch.ts
+    symbol: runOnePage
+    body_hash: 30db0332fad67739
+    signature_hash: 46746d3059c4a86e
+  - kind: symbol
+    path: src/lib/wiki/publication/batch-commit.ts
+    symbol: commitWikiBatch
+    body_hash: f7fc4604fa757acb
+    signature_hash: 0ef0359a4449ff58
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-batch.ts
+    symbol: reconcileBatchCrossLinks
+    body_hash: bb0abefdb2d22645
+    signature_hash: 459e5450f3a41dc6
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: retryOutlineCategorization
+    body_hash: 95333b60b10194aa
+    signature_hash: 9ba39c20e8443096
+  - kind: symbol
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: retryOutlinePage
+    body_hash: 9cffed3ee71bd443
+    signature_hash: 789f1b66ad27dc92
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-batch.ts
+    symbol: retryOnePage
+    body_hash: a98bb5236974a11c
+    signature_hash: a037ffcda4fbc511
+  - kind: symbol
+    path: src/components/wiki/plan/use-planning-session.ts
+    symbol: usePlanningSession
+    body_hash: 0277fb0c45202551
+    signature_hash: bfc147d9a5bda6f5
+  - kind: symbol
+    path: src/components/wiki/sidebar-residents.ts
+    symbol: useResidentPlanningPhase
+    body_hash: 0ae21113b5fa0899
+    signature_hash: 01bd19adc30492d6
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-state.ts
+    symbol: setError
+    body_hash: cb8af412c4307b52
+    signature_hash: 6b5a5e21e8d65199
+  - kind: symbol
+    path: src/lib/runs/run-ownership.ts
+    symbol: createRunOwnership
+    body_hash: 23dba52d628130ff
+    signature_hash: f0f2887384b20ec5
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-state.ts
+    symbol: getState
+    body_hash: 75d525f3d7493ed3
+    signature_hash: dc09d69a832aa544
+id: 01M7GXN0AY5VKTDC76K7WJZT9R
+provenance: direct
+parent: 01M0K7WKFG9NGJF5B9FQ4SJX3G
+generated_by:
+  agent_id: direct
+  version: null
+generated_at_sha: dbc170423760
+generated_at: 2026-11-16T02:51:50.109Z
+---
+
+A Planning run is what a maintainer drives on the Plan page, from the first click to the reader opening a newly written Page. This Page follows the run as that person sees it: which screen is up, what they can do there, and what each action or outcome changes. The server tracks eight internal phases, and the screens do not map onto them one to one.
+
+<AtAGlance
+  purpose="Describe a Planning run by the screens a maintainer sees and the moves between them."
+  inputs="A click on the Plan page: build the initial wiki, plan the next batch, or discover emerging concepts."
+  outputs="New Pages in the wiki, a Summary of what was written and what failed, or a screen that says why nothing was written."
+  guarantees="No Page is written before the maintainer approves proposals. After Cancel remaining, a Page that had passed validation still publishes unless the run is cleared first or the batch commit fails."
+  boundary="The Plan page only. Scout internals, the Proposal queue's bookkeeping and single-Page generation outside a batch are left to other Pages."
+/>
+
+## The run as a State chart
+
+The chart below is the same run as data. It has eleven states a maintainer can tell apart, and the moves between them. Each transition names the Citations on this Page that show it.
+
+<StateChart
+  model={{
+    version: 1,
+    id: "planning-run",
+    actor: "Maintainer in the web app",
+    task: "Plan and generate new Pages on the Plan page",
+    scope: "From the idle Plan page to the reader opening the run's landing Page. Covers the initial build, a Planning batch for the whole wiki or one Area, and Discovery. Generating one Page outside a Planning run is not part of it.",
+    abstraction: "Eight server phases read as eleven states. The Summary phase is three states: a finished batch, a single-Page retry in progress and a no-work screen. A finished batch's failed rows and amber notice are properties of one state. The error phase is one state whose Re-propose offer is a guard. The four waiting states before the Summary can be cancelled, and a single-Page retry cannot. The idle screen's button labels and queue counts are computed when the page loads and do not update after Plan new pages or Discard. Client-only moments such as the loading spinner and the start skeleton are left out.",
+    initial: "ready-to-plan",
+    states: [
+      { id: "ready-to-plan", label: "The Plan page offers Build initial wiki, or Scout next batch or Review up to N proposals, and Discover emerging concepts", kind: "ready" },
+      { id: "surveying", label: "A strip reads Surveying codebase… with Cancel, and the Survey streams in", kind: "waiting" },
+      { id: "proposing", label: "A strip reads Drafting page proposals… with Cancel, above a progress card", kind: "waiting" },
+      { id: "reviewing", label: "The proposal tree with an editor pane, Re-propose, Discard and Approve N pages", kind: "ready" },
+      { id: "generating", label: "Generating wiki, with a progress bar, one row per approved Page and Cancel remaining", kind: "waiting" },
+      { id: "organizing", label: "Organizing wiki and Organizing Categories…, with Cancel organizing", kind: "waiting" },
+      { id: "batch-summary", label: "Generation complete: each row Done or Failed, an amber notice when the Pages were not filed into Categories, Plan new pages and Done — back to wiki", kind: "ready" },
+      { id: "retrying-page", label: "The Summary stays up while one retried row shows Running", kind: "waiting" },
+      { id: "nothing-to-plan", label: "Coverage is caught up, or No coherent new Pages found, each with Back to Planning", kind: "ready" },
+      { id: "run-failed", label: "Outline run failed, with the failed phase, the message, Start over and sometimes Re-propose pages", kind: "ready" },
+      { id: "wiki-opened", label: "The reader shows the run's landing Page", kind: "final" },
+    ],
+    transitions: [
+      {
+        id: "start-survey",
+        from: "ready-to-plan",
+        event: "Clicks Build initial wiki, or Discover emerging concepts",
+        guard: "The wiki has no Pages, or the click is Discover emerging concepts on a wiki that has Pages",
+        to: "surveying",
+        effect: "The strip reads Surveying codebase… and the Survey streams in",
+        evidenceKeys: ["src/components/wiki/plan/plan-shell-views.tsx#IdleView", "src/lib/wiki/planning/planning-ops.ts#resolvePlanningIntent", "src/lib/wiki/planning/outline-run.ts#runOutlinePipeline"],
+      },
+      {
+        id: "start-batch",
+        from: "ready-to-plan",
+        event: "Clicks Scout next batch",
+        guard: "The wiki has Pages, the start is not Discovery, live gaps remain, and the Proposal queue has no ready proposal to reuse",
+        to: "proposing",
+        effect: "The strip reads Drafting page proposals…, with no Survey pass first",
+        evidenceKeys: ["src/components/wiki/plan/plan-shell-views.tsx#IdleView", "src/lib/wiki/planning/planning-ops.ts#resolvePlanningIntent", "src/lib/wiki/planning/outline-run.ts#runOutlinePipeline", "src/lib/wiki/planning/outline-run.ts#runScoutBatch"],
+      },
+      {
+        id: "start-warm",
+        from: "ready-to-plan",
+        event: "Clicks Scout next batch or Review up to N proposals",
+        guard: "The Proposal queue holds ready proposals when the server resolves the start, whatever the button label said",
+        to: "reviewing",
+        effect: "Review opens at once with the reused proposals",
+        evidenceKeys: ["src/components/wiki/plan/plan-shell-views.tsx#IdleView", "src/lib/wiki/planning/planning-ops.ts#startPlanning"],
+      },
+      {
+        id: "start-no-gaps",
+        from: "ready-to-plan",
+        event: "Clicks Scout next batch or Review up to N proposals, or starts from a Coverage or Area link",
+        guard: "The wiki has Pages, the start is not Discovery, and no target gap remains, in that Area for an Area start",
+        to: "nothing-to-plan",
+        effect: "Coverage is caught up, with the count of source files and of Documented files",
+        evidenceKeys: ["src/lib/wiki/planning/planning-ops.ts#resolvePlanningIntent", "src/lib/wiki/planning/planning-ops.ts#startPlanning", "src/components/wiki/plan/SummaryView.tsx#SummaryView"],
+      },
+      {
+        id: "survey-done",
+        from: "surveying",
+        event: "The Survey pass finishes, or a cached Survey loads",
+        to: "proposing",
+        effect: "The strip changes to Drafting page proposals… and a progress card appears",
+        evidenceKeys: ["src/lib/wiki/planning/outline-run.ts#runSurvey", "src/lib/wiki/planning/outline-run.ts#runOutlinePipeline", "src/lib/wiki/planning/outline-run.ts#runBootstrap", "src/lib/wiki/planning/outline-run.ts#runDiscovery", "src/components/wiki/plan/SurveyView.tsx#SurveyView"],
+      },
+      {
+        id: "survey-failed",
+        from: "surveying",
+        event: "The Survey Agent fails or writes nothing",
+        to: "run-failed",
+        effect: "Outline run failed, during phase: surveying, with the message and Start over; Re-propose pages is offered when any part of the Survey had streamed in",
+        evidenceKeys: ["src/lib/wiki/planning/outline-run.ts#runSurvey", "src/lib/wiki/planning/outline-state.ts#setError", "src/components/wiki/plan/plan-shell-views.tsx#ErrorView", "src/components/wiki/plan/PlanShell.tsx#PlanShell"],
+      },
+      {
+        id: "cancel-survey",
+        from: "surveying",
+        event: "Clicks Cancel",
+        to: "run-failed",
+        effect: "Outline run failed, during phase: surveying, with the message Cancelled; Re-propose pages is offered when any part of the Survey had streamed in",
+        evidenceKeys: ["src/components/wiki/plan/plan-shell-views.tsx#CancelStrip", "src/lib/wiki/planning/planning-ops.ts#cancelOutline", "src/lib/wiki/planning/outline-state.ts#setCancelled", "src/components/wiki/plan/PlanShell.tsx#PlanShell"],
+      },
+      {
+        id: "proposals-ready",
+        from: "proposing",
+        event: "Drafting lands at least one proposal",
+        to: "reviewing",
+        effect: "The proposal tree appears; on a wiki that has Pages a banner counts the new proposals and the existing Pages",
+        evidenceKeys: ["src/lib/wiki/planning/outline-run.ts#withPlanningRun", "src/lib/wiki/planning/outline-run.ts#runBootstrap", "src/components/wiki/plan/ReviewView.tsx#ReviewView"],
+      },
+      {
+        id: "no-proposals",
+        from: "proposing",
+        event: "Drafting lands no proposal",
+        guard: "The run is a Planning batch or a Discovery run",
+        to: "nothing-to-plan",
+        effect: "No coherent new Pages found, with the gaps considered and the count hidden by Planning decisions",
+        evidenceKeys: ["src/lib/wiki/planning/outline-run.ts#withPlanningRun", "src/components/wiki/plan/SummaryView.tsx#SummaryView"],
+      },
+      {
+        id: "proposing-failed",
+        from: "proposing",
+        event: "Merging, outline validation or the initial Area proposal fails, or the run throws",
+        to: "run-failed",
+        effect: "Outline run failed, during phase: outlining, with the cause; the tail of the Agent output shows only for an initial or Discovery run; Re-propose pages is offered when a Survey exists or the run is a Planning batch",
+        evidenceKeys: ["src/components/wiki/plan/PlanShell.tsx#PlanShell", "src/lib/wiki/planning/outline-run.ts#runScoutBatch", "src/lib/wiki/planning/outline-run.ts#runBootstrap", "src/lib/wiki/planning/outline-run.ts#runDiscovery", "src/lib/wiki/planning/outline-run.ts#withPlanningRun", "src/components/wiki/plan/plan-shell-views.tsx#ErrorView"],
+      },
+      {
+        id: "cancel-proposing",
+        from: "proposing",
+        event: "Clicks Cancel",
+        to: "run-failed",
+        effect: "Outline run failed, during phase: outlining, with the message Cancelled; Re-propose pages is offered when a Survey exists or the run is a Planning batch",
+        evidenceKeys: ["src/components/wiki/plan/plan-shell-views.tsx#CancelStrip", "src/lib/wiki/planning/planning-ops.ts#cancelOutline", "src/lib/wiki/planning/outline-state.ts#setCancelled", "src/components/wiki/plan/PlanShell.tsx#PlanShell"],
+      },
+      {
+        id: "edit-proposals",
+        from: "reviewing",
+        event: "Renames, edits, deletes, adds, hides or restores a proposal",
+        to: "reviewing",
+        effect: "The tree, the Approve count and the hidden decisions list update",
+        evidenceKeys: ["src/components/wiki/plan/ReviewView.tsx#ReviewView", "src/components/wiki/plan/ReviewActionBar.tsx#ReviewActionBar", "src/lib/wiki/planning/planning-ops.ts#editOutline", "src/lib/wiki/planning/planning-decision-ops.ts#hidePlanningProposal"],
+      },
+      {
+        id: "repropose",
+        from: "reviewing",
+        event: "Clicks Re-propose",
+        guard: "The run kept its frozen scope and, for an initial or Discovery run, a Survey",
+        to: "proposing",
+        effect: "The proposals clear and the strip reads Drafting page proposals…, reusing the Survey",
+        evidenceKeys: ["src/components/wiki/plan/ReviewActionBar.tsx#ReviewActionBar", "src/lib/wiki/planning/planning-ops.ts#reproposePlanning"],
+      },
+      {
+        id: "discard",
+        from: "reviewing",
+        event: "Clicks Discard and confirms",
+        to: "ready-to-plan",
+        effect: "The proposals are dropped and the Plan page offers a new start",
+        evidenceKeys: ["src/components/wiki/plan/ReviewView.tsx#ReviewView", "src/lib/wiki/planning/planning-ops.ts#cancelOutlineWithThroughput", "src/lib/wiki/planning/planning-ops.ts#cancelOutline"],
+      },
+      {
+        id: "approve-stale",
+        from: "reviewing",
+        event: "Clicks Approve N pages",
+        guard: "The run is a Planning batch, and a selected proposal is no longer ready once live Coverage is rechecked, or the recheck itself fails",
+        to: "reviewing",
+        effect: "A banner says the proposals are no longer fresh, or that Planning evidence could not be refreshed; the proposal tree does not mark which proposals went stale, and nothing is generated",
+        evidenceKeys: ["src/lib/wiki/planning/planning-ops.ts#approveOutlineWithBacklog", "src/components/wiki/plan/PlanShell.tsx#PlanShell"],
+      },
+      {
+        id: "approve",
+        from: "reviewing",
+        event: "Clicks Approve N pages",
+        guard: "At least one proposal is kept, and the freshness recheck passes or does not apply",
+        to: "generating",
+        effect: "Generating wiki appears; the first rows turn Running and the rest read Queued",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runOnePage", "src/lib/wiki/planning/outline-batch.ts#runBatchEngine", "src/components/wiki/plan/ReviewActionBar.tsx#ReviewActionBar", "src/lib/wiki/planning/planning-ops.ts#approveOutlineWithBacklog", "src/lib/wiki/planning/planning-ops.ts#approveOutline"],
+      },
+      {
+        id: "batch-to-organizing",
+        from: "generating",
+        event: "The last row settles and the batch commits",
+        guard: "The batch was not cancelled, and the run is the initial build or a written Page has no parent",
+        to: "organizing",
+        effect: "The header reads Organizing wiki and a strip reads Organizing Categories…",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runBatchEngine", "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView"],
+      },
+      {
+        id: "batch-all-done",
+        from: "generating",
+        event: "The last row settles and the batch commits",
+        guard: "Every row is Done and no Categorization is needed",
+        to: "batch-summary",
+        effect: "Rows whose output had validated read Running until this commit; then Generation complete, with every row Done",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runBatchEngine", "src/lib/wiki/publication/batch-commit.ts#commitWikiBatch", "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView"],
+      },
+      {
+        id: "batch-partial",
+        from: "generating",
+        event: "The last row settles and the batch commits",
+        guard: "At least one row failed and no Categorization is needed",
+        to: "batch-summary",
+        effect: "Generation complete, with a failed count; failed rows stay red with their reason and Done rows open their Pages",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runOnePage", "src/lib/wiki/planning/outline-batch.ts#runBatchEngine", "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView"],
+      },
+      {
+        id: "crosslink-rollback",
+        from: "generating",
+        event: "CrossLink reconciliation throws after the batch's Pages landed",
+        guard: "The run is not the initial build",
+        to: "batch-summary",
+        effect: "The batch's new Pages are deleted again and each validated row reads Failed with Wiki batch reconciliation failed; if the delete also fails the message adds Rollback also failed and some Pages may remain; no Categorization runs",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#reconcileBatchCrossLinks", "src/lib/wiki/publication/batch-commit.ts#commitWikiBatch", "src/lib/wiki/planning/outline-batch.ts#runBatchEngine"],
+      },
+      {
+        id: "cancel-generating",
+        from: "generating",
+        event: "Clicks Cancel remaining",
+        to: "batch-summary",
+        effect: "The Summary appears at once and unfinished rows read Cancelled by user; a Page that had passed validation still publishes when the in-flight rows finish, unless the maintainer clicks Plan new pages first or the batch commit fails, and its row turns from Cancelled by user to Done on a later read; no Categorization runs",
+        evidenceKeys: ["src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView", "src/lib/wiki/planning/planning-ops.ts#cancelOutline", "src/lib/wiki/planning/outline-state.ts#cancelledBatchPage", "src/lib/wiki/planning/outline-batch.ts#runBatchEngine"],
+      },
+      {
+        id: "batch-runner-crash",
+        from: "generating",
+        event: "The batch runner throws",
+        to: "run-failed",
+        effect: "Outline run failed, during phase: batching, with Start over only and no Agent output tail; Pages that had already landed are not removed",
+        evidenceKeys: ["src/lib/wiki/planning/planning-ops.ts#approveOutline", "src/lib/wiki/planning/outline-state.ts#setError", "src/components/wiki/plan/PlanShell.tsx#PlanShell"],
+      },
+      {
+        id: "organize-done",
+        from: "organizing",
+        event: "Categorization lands",
+        to: "batch-summary",
+        effect: "Generation complete; rows that failed earlier stay red, and Done — back to wiki targets a new Category when the pass created one",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runBatchEngine", "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView"],
+      },
+      {
+        id: "organize-failed",
+        from: "organizing",
+        event: "Categorization fails",
+        guard: "At least one Page was written",
+        to: "batch-summary",
+        effect: "Generation complete, with an amber notice: Pages are written, but not filed into Categories, the reason, and Organize Categories",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runBatchEngine", "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView"],
+      },
+      {
+        id: "organize-failed-empty",
+        from: "organizing",
+        event: "Categorization fails",
+        guard: "No Page was written",
+        to: "run-failed",
+        effect: "Outline run failed, during phase: categorizing, with Start over and no Re-propose pages",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runBatchEngine", "src/lib/wiki/planning/outline-state.ts#setError", "src/components/wiki/plan/PlanShell.tsx#PlanShell"],
+      },
+      {
+        id: "cancel-organizing",
+        from: "organizing",
+        event: "Clicks Cancel organizing",
+        to: "batch-summary",
+        effect: "The Summary appears at once with the written Pages and no amber notice",
+        evidenceKeys: ["src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView", "src/lib/wiki/planning/planning-ops.ts#cancelOutline", "src/lib/wiki/planning/outline-batch.ts#runBatchEngine"],
+      },
+      {
+        id: "retry-page",
+        from: "batch-summary",
+        event: "Clicks Retry just this one on a failed row",
+        guard: "The row is Failed, which includes a row that reads Cancelled by user",
+        to: "retrying-page",
+        effect: "That row shows Running while the Summary stays up; its output and result refresh only on the next state read, about every 30 seconds while the tab is visible",
+        evidenceKeys: ["src/components/wiki/plan/use-planning-session.ts#usePlanningSession", "src/components/wiki/sidebar-residents.ts#useResidentPlanningPhase", "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView", "src/lib/wiki/planning/planning-ops.ts#retryOutlinePage", "src/lib/wiki/planning/outline-batch.ts#retryOnePage"],
+      },
+      {
+        id: "retry-settled",
+        from: "retrying-page",
+        event: "The retried Page publishes or fails again, or the retry itself throws",
+        to: "batch-summary",
+        effect: "The row reads Done once its Page is published on its own, or turns red again with the new reason; the result can show up to about 30 seconds late",
+        evidenceKeys: ["src/lib/wiki/planning/planning-ops.ts#retryOutlinePage", "src/components/wiki/sidebar-residents.ts#useResidentPlanningPhase", "src/lib/wiki/planning/outline-batch.ts#retryOnePage", "src/lib/wiki/planning/outline-batch.ts#runOnePage"],
+      },
+      {
+        id: "organize-retry-ok",
+        from: "batch-summary",
+        event: "Clicks Organize Categories",
+        guard: "The amber notice is shown and Categorization lands this time",
+        to: "batch-summary",
+        effect: "The button reads Organizing… while the pass runs, then the notice clears",
+        evidenceKeys: ["src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView", "src/lib/wiki/planning/planning-ops.ts#retryOutlineCategorization"],
+      },
+      {
+        id: "organize-retry-failed",
+        from: "batch-summary",
+        event: "Clicks Organize Categories",
+        guard: "The amber notice is shown and Categorization fails again",
+        to: "batch-summary",
+        effect: "The notice shows the new reason and a banner repeats it",
+        evidenceKeys: ["src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView", "src/lib/wiki/planning/planning-ops.ts#retryOutlineCategorization"],
+      },
+      {
+        id: "plan-new",
+        from: "batch-summary",
+        event: "Clicks Plan new pages",
+        to: "ready-to-plan",
+        effect: "The finished run is cleared; failed rows are not retried",
+        evidenceKeys: ["src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView", "src/lib/wiki/planning/planning-ops.ts#cancelOutline"],
+      },
+      {
+        id: "done",
+        from: "batch-summary",
+        event: "Clicks Done — back to wiki",
+        guard: "The run recorded a landing Page when the batch or a Categorization retry finished; a row made Done later by Retry just this one does not count",
+        to: "wiki-opened",
+        effect: "The reader opens a Category the run created, else a generated overview, else the first generated Page by file name",
+        evidenceKeys: ["src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView", "src/lib/wiki/planning/outline-batch.ts#runBatchEngine"],
+      },
+      {
+        id: "back-to-planning",
+        from: "nothing-to-plan",
+        event: "Clicks Back to Planning",
+        to: "ready-to-plan",
+        effect: "The Plan page offers a new start",
+        evidenceKeys: ["src/components/wiki/plan/SummaryView.tsx#SummaryView", "src/lib/wiki/planning/planning-ops.ts#cancelOutline"],
+      },
+      {
+        id: "start-over",
+        from: "run-failed",
+        event: "Clicks Start over",
+        to: "ready-to-plan",
+        effect: "The failed run is cleared and the Plan page offers a new start",
+        evidenceKeys: ["src/components/wiki/plan/plan-shell-views.tsx#ErrorView", "src/lib/wiki/planning/planning-ops.ts#cancelOutline"],
+      },
+      {
+        id: "repropose-after-error",
+        from: "run-failed",
+        event: "Clicks Re-propose pages",
+        guard: "The run failed before approval, and it has a Survey or is a Planning batch",
+        to: "proposing",
+        effect: "The strip reads Drafting page proposals… with the same frozen scope",
+        evidenceKeys: ["src/components/wiki/plan/plan-shell-views.tsx#ErrorView", "src/components/wiki/plan/PlanShell.tsx#PlanShell", "src/lib/wiki/planning/planning-ops.ts#reproposePlanning", "src/lib/wiki/planning/outline-phase.ts#isPrePublicationPhase"],
+      },
+      {
+        id: "repropose-refused",
+        from: "run-failed",
+        event: "Asks to re-propose",
+        guard: "The run failed while generating or organizing",
+        to: "run-failed",
+        effect: "Re-propose pages is not offered; a request from a stale view is answered with a banner that the approved Pages were already written",
+        evidenceKeys: ["src/components/wiki/plan/PlanShell.tsx#PlanShell", "src/lib/wiki/planning/planning-ops.ts#reproposePlanning", "src/lib/wiki/planning/outline-phase.ts#isPrePublicationPhase"],
+      },
+      {
+        id: "summary-expires",
+        from: "batch-summary",
+        event: "30 minutes pass after the run last changed, then the page reads state again",
+        to: "ready-to-plan",
+        effect: "The finished run is gone and the Plan page shows the idle screen",
+        evidenceKeys: ["src/lib/runs/run-ownership.ts#createRunOwnership", "src/lib/wiki/planning/outline-state.ts#getState"],
+      },
+      {
+        id: "no-work-expires",
+        from: "nothing-to-plan",
+        event: "30 minutes pass after the run last changed, then the page reads state again",
+        to: "ready-to-plan",
+        effect: "The finished run is gone and the Plan page shows the idle screen",
+        evidenceKeys: ["src/lib/runs/run-ownership.ts#createRunOwnership", "src/lib/wiki/planning/outline-state.ts#getState"],
+      },
+      {
+        id: "failure-expires",
+        from: "run-failed",
+        event: "30 minutes pass after the run last changed, then the page reads state again",
+        to: "ready-to-plan",
+        effect: "The finished run is gone and the Plan page shows the idle screen",
+        evidenceKeys: ["src/lib/runs/run-ownership.ts#createRunOwnership", "src/lib/wiki/planning/outline-state.ts#getState"],
+      },
+    ],
+    unknowns: [
+      "What happens to running Agent processes when the server restarts in the middle of a run. Run state lives in process memory, so the Plan page then shows the idle screen and Pages already written stay.",
+      "Which Pages remain on disk when the rollback after a failed CrossLink reconciliation also fails.",
+      "Whether a Page published by a single-Page retry is ever filed into a Category. This run never categorizes it.",
+      "How far a cancelled Categorization got before it stopped. The Summary shows no notice for it.",
+    ],
+    unverified: [],
+    outOfScope: [
+      "Opening the Plan page: the loading spinner, a failed first load and its Retry, and arriving on a run already in flight.",
+      "The skeleton shown while a start from a Coverage or Area link, or a Discovery start, is being prepared.",
+      "Start and approval refusals for an Agent that cannot run, a run already in flight, or an Area or Discovery start on a wiki with no Pages.",
+      "The batch commit that cannot take the wiki write lock, which fails every validated row with Wiki is busy.",
+      "Retry just this one on a failed row while the batch is still generating.",
+      "Done — back to wiki when the run recorded no landing Page, which leaves for the app's start page.",
+      "Plan N remaining gaps on the Coverage impact panel, which starts a new run.",
+      "Scout-ahead, Proposal queue status changes, the progress stages inside drafting, the token and model badges, and Planning throughput history.",
+    ],
+  }}
+/>
+
+## One screen per phase, with exceptions
+
+<Citation path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell" /> reads the run's phase and shows one view for it. The idle phase shows <Citation path="src/components/wiki/plan/plan-shell-views.tsx" symbol="IdleView" />. The two working phases before review share <Citation path="src/components/wiki/plan/plan-shell-views.tsx" symbol="CancelStrip" /> above <Citation path="src/components/wiki/plan/SurveyView.tsx" symbol="SurveyView" />. The strip's label, the pill ("Survey pass" or "Outline pass"), the heading and the subtitle tell them apart, and a progress card shows only while drafting.
+
+Review shows <Citation path="src/components/wiki/plan/ReviewView.tsx" symbol="ReviewView" />. Generation and Categorization share <Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="BatchProgressView" />, which <Citation path="src/components/wiki/plan/SummaryView.tsx" symbol="SummaryView" /> reuses for a finished batch. A failed run shows <Citation path="src/components/wiki/plan/plan-shell-views.tsx" symbol="ErrorView" />.
+
+The exceptions are why a phase list is not a list of user states. The Summary phase is three different screens: a finished batch, "Coverage is caught up", and "No coherent new Pages found". A finished batch can also carry failed rows and an amber notice at once. The error phase offers Re-propose only for some failures.
+
+## Starting a run
+
+The idle screen has one main button, and its label says what will happen. With no Pages it reads "Build initial wiki". With Pages it reads "Scout next batch", or "Review up to N proposals" when the Proposal queue already holds ready proposals. A separate link starts Discovery.
+
+The label is computed when the page loads, and the server decides again at the click, so either label can lead to drafting or to review. The labels and the queue counts are not refreshed after "Plan new pages" or Discard.
+
+<Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" /> accepts a start only when no run is in flight or being prepared. It asks <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="resolvePlanningIntent" /> what the click means for this wiki, and that answer picks the first screen:
+
+- A wiki with no Pages, or a Discovery run, begins with the Survey pass.
+- An established wiki with live gaps and nothing reusable goes straight to drafting proposals.
+- Ready proposals in the Proposal queue open review at once, without waiting for an Agent.
+- No target gaps lands on "Coverage is caught up".
+
+<Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" /> is where Coverage and Area planning skip the Survey pass. Such a run has an explicit target set, so it proceeds directly to scouts.
+
+## Survey and proposals
+
+While the Survey pass runs, the strip reads "Surveying codebase…" and the Survey streams in under "Surveying your codebase". <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runSurvey" /> ends it in one of three ways: the Survey is complete, the Agent failed or wrote nothing, or the maintainer cancelled. A cached Survey for unchanged repository content counts as complete without an Agent call.
+
+Drafting shows "Drafting page proposals…" over "Proposing pages". Three bodies can run here, one per kind of run: <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runScoutBatch" /> for a Planning batch, <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runBootstrap" /> for the initial wiki, and <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runDiscovery" /> for Discovery. The maintainer sees the same screen for all three.
+
+<Citation path="src/lib/wiki/planning/outline-run.ts" symbol="withPlanningRun" /> decides where drafting lands. At least one surviving proposal opens review. Zero proposals from a Planning batch, whole-wiki or scoped to one Area, or from a Discovery run land on "No coherent new Pages found", which also counts the candidates hidden by Planning decisions. A failure, or anything the body throws, becomes the error screen.
+
+## Review
+
+Review is the one phase that waits on a person. <Citation path="src/components/wiki/plan/ReviewActionBar.tsx" symbol="ReviewActionBar" /> holds its exits: Re-propose, Discard, and "Approve N pages". Before leaving, the maintainer can reshape the plan as often as they like.
+
+Renaming, retyping, deleting or adding a proposal goes through <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="editOutline" />. Hiding a proposal as already covered, deferred or not useful goes through <Citation path="src/lib/wiki/planning/planning-decision-ops.ts" symbol="hidePlanningProposal" />, and the hidden decisions list offers Restore and Clear all. Both are refused outside review, and both leave the maintainer on the same screen.
+
+### Approval and its freshness check
+
+"Approve N pages" reaches <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="approveOutlineWithBacklog" />. For a Planning batch it first recomputes live Coverage and refreshes the Proposal queue. If any selected proposal is no longer ready, approval is refused with "N proposals are no longer fresh. Replan before generation." and nothing is generated. An initial or Discovery run has no such check.
+
+When the check passes, <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="approveOutline" /> seeds one batch row per kept proposal and the screen changes to "Generating wiki" with every row queued.
+
+### Re-propose
+
+<Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="reproposePlanning" /> clears the proposals and drafts them again from the run's frozen scope, reusing the Survey. It is valid from review and from the error screen. From the error screen it is refused when the run failed while generating or organizing, because approved Pages may already be in the wiki and a second approval would write them again.
+
+<Citation path="src/lib/wiki/planning/outline-phase.ts" symbol="isPrePublicationPhase" /> is the rule both sides share. The error screen hides "Re-propose pages" when the failed phase is not before publication, and the server answers a request from a stale view with a refusal that says the approved Pages were already written.
+
+## Cancelling
+
+The same Cancel request means something different on each screen. <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="cancelOutlineWithThroughput" /> records the cancellation and <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="cancelOutline" /> applies it by phase.
+
+- During the Survey pass or drafting, the Agent is stopped and <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="setCancelled" /> ends the run on the error screen with the message "Cancelled".
+- In review, Discard asks for confirmation, drops the proposals and returns to the idle screen.
+- While generating or organizing, in-flight work is stopped and the Summary appears at once. Rows that had not finished read "Cancelled by user", which is the text <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="cancelledBatchPage" /> writes.
+- On the Summary, on a no-work screen and on the error screen, the same request clears the finished run. It is what "Plan new pages", "Back to Planning" and "Start over" send.
+
+<Note type="warning" title="A cancel before approval reads as a failure">
+The error screen is headed "Outline run failed" for a cancelled run too. Only the message, "Cancelled", says the maintainer stopped it.
+</Note>
+
+## Generation and the batch commit
+
+<Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runBatchEngine" /> runs the approved rows with bounded concurrency. <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runOnePage" /> turns a row red as soon as its generation fails. A row whose output passed validation keeps reading Running. Every validated Page of the batch lands in one commit after the last row settles.
+
+That commit is <Citation path="src/lib/wiki/publication/batch-commit.ts" symbol="commitWikiBatch" />. Each Page lands on its own, so one refused Page does not keep its siblings out. The rows then read Done, in approved order. A cancel does not skip this step. After "Cancel remaining", a Page that had passed validation still publishes once the in-flight rows finish, unless the maintainer clicks "Plan new pages" first or the commit fails. Its row changes from "Cancelled by user" to Done on a later read of the state.
+
+### When the commit fails as a whole
+
+After the Pages land, <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="reconcileBatchCrossLinks" /> unwraps title-only CrossLinks whose target Page does not exist once the batch has landed. If that step throws, for example because the Pages or the Routing map cannot be read, it deletes every Page this batch wrote and the batch reports a failure. Each of those rows then reads Failed with "Wiki batch reconciliation failed". If the delete fails too, the message adds "Rollback also failed", and some of those Pages may remain.
+
+One Page whose rewritten body fails validation does not trigger the rollback. It keeps its unresolved link, and the rest of the batch stands.
+
+## Categorization after the batch
+
+The engine runs Categorization when the run is the initial build, or when at least one written Page has no parent. An Area plan gives every Page a parent, so it skips this step. A cancelled batch skips it too. The screen reads "Organizing wiki" with "Organizing Categories…" until it ends.
+
+A pass that lands leads to the Summary. A pass that fails does not hide the batch. The Summary shows an amber notice, "Pages are written, but not filed into Categories", with the reason and an "Organize Categories" button. The run ends on the error screen instead when the pass fails with no Page written, or when the batch runner itself throws.
+
+"Organize Categories" calls <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="retryOutlineCategorization" />, which runs the whole operation again inside the request and keeps the run on the Summary. Success clears the notice. A second failure replaces the reason and shows a banner.
+
+<Note type="info" title="Cancel organizing leaves no notice">
+A cancelled pass records no failure, so the Summary shows neither the amber notice nor "Organize Categories", although the pass did not finish.
+</Note>
+
+## The Summary and single-Page retry
+
+The Summary is headed "Generation complete" whether or not every row succeeded. A failed row keeps its reason and offers "Retry just this one". <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="retryOutlinePage" /> accepts the retry only for a row that is failed, and a cancelled row counts as failed.
+
+<Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="retryOnePage" /> sets the row back to running and generates that one Page again while the run stays on the Summary. The Page publishes on its own when it validates, with no batch commit. The row then reads Done, or Failed with the new reason.
+
+The Summary is a resting phase, so <Citation path="src/components/wiki/plan/use-planning-session.ts" symbol="usePlanningSession" /> does not poll it. The row's output and result arrive with the sidebar's read of the state, which <Citation path="src/components/wiki/sidebar-residents.ts" symbol="useResidentPlanningPhase" /> makes about every 30 seconds while the tab is visible. A retry has no Cancel.
+
+"Done — back to wiki" opens the run's landing Page. That is a Category the pass just created, else a generated overview, else the first generated Page by file name. The run records that Page when the batch or a retried Categorization finishes. A row that a retry makes Done later does not change it, and with no landing Page the button leaves for the app's start page.
+
+"Plan new pages" clears the run and returns to the idle screen.
+
+## Run-level errors
+
+<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="setError" /> ends a run from any phase and records the phase that failed. The error screen prints that phase, the message and the tail of the Agent's output. "Start over" is always offered. "Re-propose pages" is offered only under the rule above, and only when a Survey exists or the run is a Planning batch. A Survey that failed partway still counts, and the new drafting pass works from that partial Survey.
+
+A batch runner that throws ends the run here too. The screen names the phase batching, shows no Agent output and offers only "Start over". Nothing removes the Pages that had already landed.
+
+## When a finished run is forgotten
+
+<Citation path="src/lib/runs/run-ownership.ts" symbol="createRunOwnership" /> keeps a run that rests on the Summary, a no-work screen or the error screen for 30 minutes after its last change. The next read of the state after that evicts the run, and <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="getState" /> installs a fresh idle state, so the Plan page shows the idle screen again. Review is not a resting phase, so proposals under review are not evicted.
+
+Run state lives only in the server process. After a restart the Plan page also shows the idle screen, and Pages already written stay in the wiki.
