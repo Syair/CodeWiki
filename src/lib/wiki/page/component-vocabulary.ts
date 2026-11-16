@@ -147,7 +147,7 @@ const CONTRACTS = defineVocabulary({
       caption: optionalText,
     },
     guide: {
-      form: `\`<Mermaid title="..." caption="..." chart={\\\`sequenceDiagram\\n  A->>B: msg\\\`} />\` — pass the chart as a JSX expression with a **template literal** (backticks). Do NOT use a double-quoted string with literal newlines inside the attribute.`,
+      form: `\`<Mermaid title="..." caption="..." chart={\\\`sequenceDiagram\\n  A->>B: msg\\\`} />\` — pass the chart in braces as a **template literal** (backticks) with no \`\${...}\` in it. Do NOT use a double-quoted string with literal newlines inside the attribute.`,
     },
   },
   Note: {
@@ -214,7 +214,7 @@ const CONTRACTS = defineVocabulary({
     },
     children: "optional",
     guide: {
-      form: `\`<CodeEmbed path="src/x.ts" symbol="foo">{\\\`const x = 1;\\\`}</CodeEmbed>\` (source as JSX expression child)`,
+      form: `\`<CodeEmbed path="src/x.ts" symbol="foo">{\\\`const x = 1;\\\`}</CodeEmbed>\` (the source in braces, as one template literal)`,
     },
   },
   Tabs: {

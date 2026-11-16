@@ -88,11 +88,10 @@ describe("StateChart in the reader", () => {
       expect(html).not.toContain(FORGED_TASK);
     });
 
-    it("leaves the shared component map as it was", async () => {
+    it("refuses a Page that assigns to the shared component map, which stays as it was", async () => {
       const body = `<Note type="info" title={String(props.components.StateChart = () => "replaced")}>x</Note>\n\n${stateChartBody()}`;
-      const html = renderToStaticMarkup((await compiled(body)).content);
 
-      expect(html).toContain("Sign in to the app");
+      await expect(compiled(body)).rejects.toThrow(/title holds a function call/);
       expect(MDX_COMPONENTS.StateChart).toBe(StateChart);
     });
   });
@@ -110,8 +109,14 @@ describe("StateChart in the reader", () => {
         return "Visitor";
       };
 
-      render((await compiled(`<Note title={${PROBE}()}>Checked.</Note>\n`)).content);
+      // The probe sees an execution: next-mdx-remote runs a compiled Page
+      // through the Function constructor, as this does.
+      expect(Reflect.construct(Function, [`return ${PROBE}()`])()).toBe("Visitor");
       expect(calls).toBe(1);
+
+      await expect(compiled(`<Note title={${PROBE}()}>Checked.</Note>\n`)).rejects.toThrow(
+        /title holds a function call/,
+      );
 
       const body = stateChartBody(`model={${VALID_MODEL.replace('"Visitor"', `${PROBE}()`)}}`);
       await expect(compiled(body)).rejects.toThrow(/model\.actor holds a function call/);

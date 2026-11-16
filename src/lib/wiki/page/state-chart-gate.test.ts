@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -53,12 +53,18 @@ describe("the State chart gate", () => {
       delete (globalThis as Record<string, unknown>)[PROBE];
     });
 
-    it("runs in another component's attribute, so the probe can see an execution", async () => {
+    it("would be seen by the probe: code built the way a compiled Page is reaches it", () => {
+      // next-mdx-remote runs a compiled Page through the Function constructor.
+      expect(Reflect.construct(Function, [`return ${PROBE}()`])()).toBe("probed");
+      expect(calls).toBe(1);
+    });
+
+    it("is refused and never runs in another component's attribute", async () => {
       const result = await checkPageRenderability(
         stateChartPage(`<Note title={${PROBE}()}>Checked.</Note>\n`),
       );
-      expect(result.ok).toBe(true);
-      expect(calls).toBe(1);
+      expect(result.ok).toBe(false);
+      expect(calls).toBe(0);
     });
 
     it.each([
@@ -188,7 +194,7 @@ describe("the State chart gate", () => {
 
     it.each([
       ["a property-access tag", 0, "<props.components.StateChart> is not a component name"],
-      ["a call in another component's attribute", 2, "<StateChart>: it was called from an expression"],
+      ["a call in another component's attribute", 2, "children[1] holds a function call"],
     ] as const)("names what is wrong with %s", async (_what, index, named) => {
       expect(await refusal(FORGED_CHART_BODIES[index][1])).toContain(named);
     });
@@ -225,19 +231,15 @@ describe("the State chart gate", () => {
       expect(handed[0].model.id).toBe("sign-in");
     });
 
-    it("cannot be changed by an expression that gets hold of a part of it", async () => {
-      const body =
-        `${stateChartBody()}\n` +
-        '<Note type="info" title={String(props.components.StateChart({ chart: "sign-in" }).props.leak.unknowns.push("forged"))}>x</Note>\n';
-      const compiled = await compilePageWithComponents(
-        stateChartPage(body),
-        stubs(({ model }) => createElement("i", { leak: model })),
-      );
+    it("is frozen, so the model that was judged stays the model that renders", async () => {
+      const compiled = await compilePageWithComponents(stateChartPage(), stubs(() => null));
+      const [model] = compiled.stateCharts as StateChartModel[];
 
-      expect(() => renderToStaticMarkup(compiled.content)).toThrow(TypeError);
-      expect(compiled.stateCharts[0].unknowns).toEqual([
-        "What the visitor sees when the network drops mid-check.",
-      ]);
+      expect(() => model.unknowns.push("forged")).toThrow(TypeError);
+      expect(() => {
+        model.states[0].label = "forged";
+      }).toThrow(TypeError);
+      expect(model.unknowns).toEqual(["What the visitor sees when the network drops mid-check."]);
     });
   });
 
