@@ -84,7 +84,11 @@ export function readCodeRoot(policy: Partial<WikiPolicy> | null): CodeRootReadin
 /** A **Project id**: a minted id, as {@link parseProjectId} accepted it. */
 export type ProjectId = MintedId<"project">;
 
-/** The one place a string becomes a {@link ProjectId}; null for anything else. */
+/**
+ * Where a stored or typed value becomes a {@link ProjectId}; null for anything
+ * else. A reader URL's project segment is read in `reader-url.ts` instead,
+ * which a browser loads and so cannot import this file.
+ */
 export function parseProjectId(raw: unknown): ProjectId | null {
   return typeof raw === "string" && hasMintedIdFormat(raw) ? (raw as ProjectId) : null;
 }
