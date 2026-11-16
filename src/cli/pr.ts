@@ -25,10 +25,10 @@ export const PR_USAGE = `Usage: codewiki pr [--from <sweep.json>] [--topic <name
                    [--remote <name>] [--no-push] [--dry-run] [--source <dir>] [--wiki <dir>]
 
 Commit the wiki dir's changes for review: stage only the files
-CodeWiki owns there (Pages, index.json, policy.json, the hygiene files and the
-committed audit trails), commit them on a new branch codewiki/<topic>-<sha12>
-with a CodeWiki-Anchor trailer, push it, and open a pull request with gh (or
-print the commands when gh is not installed).
+CodeWiki owns there (Pages, index.json, policy.json, feature-map.json, the
+hygiene files and the committed audit trails), commit them on a new branch
+codewiki/<topic>-<sha12> with a CodeWiki-Anchor trailer, push it, and open a
+pull request with gh (or print the commands when gh is not installed).
 
 The wiki dir's own repository takes the commit. In the in-repo shape that is
 the code repository, which must be on its trunk with nothing dirty outside the

@@ -4,8 +4,8 @@ import { isValidSlug } from "./read";
 /**
  * Is `rel`, a wiki-dir-relative posix path, one `codewiki pr` stages?
  * Exactly the committed artifacts of the wiki-dir manifest
- * (layout.ts): the Pages, the Routing map, `policy.json`, the hygiene files
- * and the committed audit trails. Everything else in the wiki dir (the
+ * (layout.ts): the Pages, the Routing map, `policy.json`, the Feature map, the
+ * hygiene files and the committed audit trails. Everything else in the wiki dir (the
  * ignored `.cache/` and `.locks/`, a stray draft, a file another tool left) is
  * left unstaged and reported, so a review PR carries only what CodeWiki itself
  * owns.

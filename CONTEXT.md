@@ -407,7 +407,7 @@ _Avoid_: Continuous mode (describes scheduling, not authority), goal (a Coverage
 
 ## Feature map
 
-Planned vocabulary for the Feature map project (Linear P-COD-19), whose architecture decisions are recorded there. Nothing in this section is built yet. The entries fix what each name means, so that issues, code and Pages use one word for one thing from the first commit.
+Planned vocabulary for the Feature map project (Linear P-COD-19), whose architecture decisions are recorded there. Only the Feature map's file format and its read-only loader are built (`src/lib/wiki/feature-map/`); nothing writes a Feature map yet. The entries fix what each name means, so that issues, code and Pages use one word for one thing from the first commit.
 
 **Feature**:
 Something a user can do with the documented app, stated as a user goal with an actor, an expected outcome and a boundary. Not a **Page** and not derived from one: a Feature can exist with no Page that explains it, one Feature can link to many Pages, and one Page can explain many Features. Not an **Area** or a **Category** either, since import topology and reader shelves say nothing about what a user can do. Identified by a **Feature id**. A Feature is asserted only on **Map evidence**; an unverified candidate is not a Feature.
@@ -418,7 +418,7 @@ The immutable identifier of a **Feature**, independent of every **Page id**. Cod
 _Avoid_: Feature slug, name-as-identity
 
 **Feature map**:
-The one authored artifact per **WikiTarget** that owns the app's **Feature**s, their **Feature domain**s, their **Map evidence** and their links to Pages and **State chart**s (`feature-map.json` in the wiki dir, name provisional). Committed with the Pages and the source of truth for what it owns: not a Page, not a cache, and never rebuilt from Page titles or the **Navigation forest**. Also the reader view that draws it, which is the default entry when a request names no Page, Feature or State chart. A **Workspace** has no Feature map of the whole; each member keeps its own. Every index built from it, the Page-to-Feature reverse links included, is derived and rebuildable. A file that is corrupt or of an unsupported version is reported as such and never read as "no Feature map".
+The one authored artifact per **WikiTarget** that owns the app's **Feature**s, their **Feature domain**s, their **Map evidence** and their links to Pages and **State chart**s (`feature-map.json` in the wiki dir). Committed with the Pages and the source of truth for what it owns: not a Page, not a cache, and never rebuilt from Page titles or the **Navigation forest**. Also the reader view that draws it, which is the default entry when a request names no Page, Feature or State chart. A **Workspace** has no Feature map of the whole; each member keeps its own. Every index built from it, the Page-to-Feature reverse links included, is derived and rebuildable. A file that is corrupt or of an unsupported version is reported as such and never read as "no Feature map".
 _Avoid_: map (alone; see Flagged ambiguities), Knowledge graph (the removed view, which drew Pages), **Page graph**, Overview (a Page type), sitemap
 
 **Feature domain**:
@@ -438,7 +438,7 @@ The write path that validates and commits a change to the **Feature map**. A flo
 _Avoid_: Map adapter, map publication (**Publication** is the Page flow), save
 
 **Map evidence**:
-The **Reference**s a **Feature** cites directly, stored in the **Feature map** with their own captured hash and the source snapshot they were verified against. The Feature map is therefore a second owner of **Drift** evidence beside the Pages: a Feature's evidence never borrows a linked Page's **Freshness anchor**, and verifying one Feature never makes another **Fresh**. It never reaches the **Routing map**, so it never moves a file's **Coverage** tier. A **State chart**'s evidence is not Map evidence; it belongs to the owner Page.
+The **Reference**s a **Feature** cites directly, stored in the **Feature map** with their own captured hash and the source snapshot they were verified against. Until the **Map integrator** captures those, an entry is explicitly `uncaptured`: it names the Reference and claims nothing about it, so it is never read as **Fresh**. The Feature map is therefore a second owner of **Drift** evidence beside the Pages: a Feature's evidence never borrows a linked Page's **Freshness anchor**, and verifying one Feature never makes another **Fresh**. It never reaches the **Routing map**, so it never moves a file's **Coverage** tier. A **State chart**'s evidence is not Map evidence; it belongs to the owner Page.
 _Avoid_: Feature references (a Page's `references:` are not these), map coverage, behavior coverage (a count of Features says nothing about completeness)
 
 ## Example dialogue

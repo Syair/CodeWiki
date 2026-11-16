@@ -66,25 +66,43 @@ export type Provenance = (typeof PROVENANCE)[number];
  */
 const locatedAt = z.string().min(1).optional();
 
+const symbolAnchor = z.object({
+  kind: z.literal("symbol"),
+  path: z.string().min(1),
+  symbol: z.string().min(1),
+});
+const linesAnchor = z.object({
+  kind: z.literal("lines"),
+  path: z.string().min(1),
+  lines: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]),
+});
+const fileAnchor = z.object({ kind: z.literal("file"), path: z.string().min(1) });
+
+/**
+ * A Reference with no evidence: the citation it names and nothing else. The
+ * shape an owner stores when it keeps the evidence somewhere other than on the
+ * Reference, as the Feature map does. Strict, so a hash written beside the
+ * anchor is refused where stripping it would hide that a caller supplied one.
+ */
+export const ReferenceAnchorSchema = z.discriminatedUnion("kind", [
+  symbolAnchor.strict(),
+  linesAnchor.strict(),
+  fileAnchor.strict(),
+]);
+
+export type ReferenceAnchor = z.infer<typeof ReferenceAnchorSchema>;
+
 export const ReferenceSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("symbol"),
-    path: z.string().min(1),
-    symbol: z.string().min(1),
+  symbolAnchor.extend({
     body_hash: z.string().optional(),
     signature_hash: z.string().optional(),
     located_at: locatedAt,
   }),
-  z.object({
-    kind: z.literal("lines"),
-    path: z.string().min(1),
-    lines: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]),
+  linesAnchor.extend({
     body_hash: z.string().optional(),
     located_at: locatedAt,
   }),
-  z.object({
-    kind: z.literal("file"),
-    path: z.string().min(1),
+  fileAnchor.extend({
     /** Whole-file hash used by explicit Revalidation and as drift truth when
      * the verified source snapshot included uncommitted work. */
     body_hash: z.string().optional(),
@@ -124,12 +142,6 @@ export function symbolUnit(path: string, symbol: string): string {
 export function linesUnit(path: string, lines: readonly [number, number]): string {
   return `${path}#L${lines[0]}-${lines[1]}`;
 }
-
-/** A Reference with no evidence: the citation it names and nothing else. */
-type ReferenceAnchor =
-  | { kind: "symbol"; path: string; symbol: string }
-  | { kind: "lines"; path: string; lines: [number, number] }
-  | { kind: "file"; path: string };
 
 /**
  * A Reference's anchor alone, every evidence field (`body_hash`,
