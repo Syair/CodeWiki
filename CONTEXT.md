@@ -173,7 +173,7 @@ The **Live endpoint**'s read-only "would this page duplicate an existing one?" q
 _Avoid_: Coverage check (former name), expand (its old carrier), existence check
 
 **Selection**:
-A range of text a reader highlights in a rendered page, the anchor for the two Feature-1 actions — *find related* (read-only retrieval over the **Routing map**) and *expand* (generate a deepening **Sub-page**).
+A range of text a reader highlights in a rendered page, the anchor for the reader's two selection actions — *find related* (read-only retrieval over the **Routing map**) and *expand* (generate a deepening **Sub-page**).
 _Avoid_: Highlight, span
 
 **Consolidation**:
@@ -359,7 +359,7 @@ The unit of Coverage-driven planning: a mechanically-built candidate scope hande
 _Avoid_: Workflow (informal prose only, never the defined unit — the glossary owns **Flow** for the behavior a slice documents), batch (a batch is a set of slices planned together), cluster
 
 **Area slice**:
-A **Planning slice** whose seed is one under-documented **Area** (or a gap community within it): the Area's non-**Documented** files plus their one-hop context. Scouted to propose the Flows/Modules that deepen that Area. The lane that guarantees every gap-bearing Area is *eligible* for planning, so high-degree hubs cannot crowd out low-degree boundary files (the top-N bias this feature exists to cure).
+A **Planning slice** whose seed is one under-documented **Area** (or a gap community within it): the Area's non-**Documented** files plus their one-hop context. Scouted to propose the Flows/Modules that deepen that Area. The lane that guarantees every gap-bearing Area is *eligible* for planning, so high-degree hubs cannot crowd out low-degree boundary files (the top-N bias this lane exists to cure).
 _Avoid_: Area plan (the older whole-Area deepen, COD-71), community
 
 **Boundary slice**:
@@ -405,6 +405,42 @@ _Avoid_: Review queue (a former surface for ungated additive growth; retired), b
 A durable, explicit permission to generate a finite set of reviewed **Proposal queue** ids at their reviewed evidence hashes. It carries hard Page, Agent-call, estimated-token, elapsed-time, scope, concurrency, and failure bounds. Future scout output is never included; it pauses for review. Cancellation revokes unused approvals, restart never auto-resumes, and generated validated Pages survive both.
 _Avoid_: Continuous mode (describes scheduling, not authority), goal (a Coverage goal may stop work but never authorize unknown Pages), auto-approve
 
+## Feature map
+
+Planned vocabulary for the Feature map project (Linear P-COD-19), whose architecture decisions are recorded there. Nothing in this section is built yet. The entries fix what each name means, so that issues, code and Pages use one word for one thing from the first commit.
+
+**Feature**:
+Something a user can do with the documented app, stated as a user goal with an actor, an expected outcome and a boundary. Not a **Page** and not derived from one: a Feature can exist with no Page that explains it, one Feature can link to many Pages, and one Page can explain many Features. Not an **Area** or a **Category** either, since import topology and reader shelves say nothing about what a user can do. Identified by a **Feature id**. A Feature is asserted only on **Map evidence**; an unverified candidate is not a Feature.
+_Avoid_: Capability (reusable code, owned by **Capability**), Flow (a Page type), use case, user story, function; "feature" for a part of CodeWiki itself
+
+**Feature id**:
+The immutable identifier of a **Feature**, independent of every **Page id**. CodeWiki mints it and never takes it from an **Agent** or a caller, as with a Page id. Renaming a Feature, moving it to another **Feature domain**, or moving, retitling or deleting a linked Page leaves it unchanged. Splitting, merging or removing a Feature is an explicit change, and an old link then says that the Feature moved or was removed. A link is never reattached to another Feature by name.
+_Avoid_: Feature slug, name-as-identity
+
+**Feature map**:
+The one authored artifact per **WikiTarget** that owns the app's **Feature**s, their **Feature domain**s, their **Map evidence** and their links to Pages and **State chart**s (`feature-map.json` in the wiki dir, name provisional). Committed with the Pages and the source of truth for what it owns: not a Page, not a cache, and never rebuilt from Page titles or the **Navigation forest**. Also the reader view that draws it, which is the default entry when a request names no Page, Feature or State chart. A **Workspace** has no Feature map of the whole; each member keeps its own. Every index built from it, the Page-to-Feature reverse links included, is derived and rebuildable. A file that is corrupt or of an unsupported version is reported as such and never read as "no Feature map".
+_Avoid_: map (alone; see Flagged ambiguities), Knowledge graph (the removed view, which drew Pages), **Page graph**, Overview (a Page type), sitemap
+
+**Feature domain**:
+An editorial grouping of **Feature**s inside the **Feature map**, named for one part of what users do with the app and carrying its own stable id, which CodeWiki mints. Feature domains nest and never form a cycle. A grouping is a reading aid and carries no **Map evidence**. It never borrows a Page's **Parent**, an **Area** or a **Category**, so moving Pages never regroups Features.
+_Avoid_: Feature group, Category, Area (both are Page **Role**s), section, cluster; domain (alone, since this file also says "domain term" for vocabulary)
+
+**State chart**:
+A user-perspective model of one task: the states a user can observe, the transitions between them, and for each transition its event, guard, visible effect and evidence. Owned by a content **Page** and stored in that Page's body as static data in a planned `<StateChart>` **Component**, which is not in the locked vocabulary yet. Identified by the owner's **Page id** plus a chart id, with a stable id for each state and transition. A **Feature id** is optional context for returning to the **Feature map** and never part of the identity, so one State chart can serve several Features. Ownership does not depend on **Type**: a **Direct authoring** update can change a Page's `type: flow`. Its evidence is the owner Page's, since each transition names **Reference**s derived from that Page's visible Citations. The diagram, the transition table and the search text all derive from the one model. An internal phase enum is not a set of user states: several phases can read as one state, and one phase can read as two.
+_Avoid_: State machine (nothing executes it), Flow (a Page type, though a Flow often owns one), Mermaid diagram (a possible rendering, never the model), model id (see Flagged ambiguities)
+
+**Project id**:
+The stable identifier of one documented project, carried by every canonical reader URL, so that a link names its project and never falls back to the app's current one. CodeWiki mints it once, at explicit initialisation or migration, and stores it in committed wiki metadata. It therefore exists with no **Feature map** and no Pages, and survives a clone, a moved directory and registration on another machine. The machine-local registry only maps it to a checkout. When one Project id has several checkouts the user binds or chooses one, and nothing guesses. An independent fork takes a new id through an explicit action. Missing or corrupt metadata is reported and never rebuilt by a read.
+_Avoid_: Project identity (alone; see Flagged ambiguities), project path, project name, repo id
+
+**Map integrator**:
+The write path that validates and commits a change to the **Feature map**. A flow of its own, separate from **Publication**, whose closed intent set writes Pages only. It reuses the wiki write lock, the caller's authority, atomic replacement and Reference resolution, and it alone mints **Feature id**s and captures the hashes and anchors of **Map evidence**. It binds a link to a Page or a **State chart** only after that Page's own Publication has succeeded.
+_Avoid_: Map adapter, map publication (**Publication** is the Page flow), save
+
+**Map evidence**:
+The **Reference**s a **Feature** cites directly, stored in the **Feature map** with their own captured hash and the source snapshot they were verified against. The Feature map is therefore a second owner of **Drift** evidence beside the Pages: a Feature's evidence never borrows a linked Page's **Freshness anchor**, and verifying one Feature never makes another **Fresh**. It never reaches the **Routing map**, so it never moves a file's **Coverage** tier. A **State chart**'s evidence is not Map evidence; it belongs to the owner Page.
+_Avoid_: Feature references (a Page's `references:` are not these), map coverage, behavior coverage (a count of Features says nothing about completeness)
+
 ## Example dialogue
 
 > **Dev**: A one-line implementation change made ten Pages Stale, but their explanations are still true. Should the refresh Agent rewrite them?
@@ -427,3 +463,7 @@ _Avoid_: Continuous mode (describes scheduling, not authority), goal (a Coverage
 
 - "orphan" was used for two independent conditions — parentless in the **Navigation forest** (the Consolidation sense) and no inbound cross-link in the **Page graph** (the `isOrphan`/`OrphanPage` sense in code) — resolved in the vocabulary: **Orphan** keeps the forest meaning, the link-graph condition is **Unlinked**. `checkPageGraph` still uses `orphans`/`OrphanPage` for the link-graph condition; the rename to match is decided but unimplemented.
 - "behind" is used for two independent relations — a *Page* behind the **Trunk** (its **Lag**, which is why Lag's _Avoid_ list excludes "commits behind") and a *checkout* behind a Page's evidence (**Checkout behind**) — resolved in the vocabulary: "behind" alone names neither. **Checkout behind** is always a checkout relative to a Page's evidence values, never a Page relative to the Trunk, and a Page's distance from the Trunk is its **Lag**. A Page can hold Checkout-behind References at Lag 0, and lag far behind the Trunk in a checkout that holds all of its evidence.
+- "map" names three things: the **Routing map** (the derived index), the **Coverage map** (a drawing of Coverage) and the **Feature map** (the authored artifact and its view). "map" alone names none of them. In the compounds **Map integrator** and **Map evidence** it always means the Feature map.
+- "capability" is used for two things: reusable code an Agent could call, and what a user can do with the app. Resolved in the vocabulary: the first is a **Capability**, the second is a **Feature**.
+- "model" is what an **Agent** talks to (**Agent**, **Model Setup**). The Feature map design document calls a **State chart**'s identifier its "model id". The vocabulary says chart id, so that "model" keeps one meaning. A State chart's content is still its model, in the plain sense of the word.
+- "project identity" is used for two things: the registry's canonical path, which identifies one checkout on one machine and is what a **Workspace** member is today, and the planned **Project id**, which identifies the project across checkouts and machines. "project identity" alone names neither.
