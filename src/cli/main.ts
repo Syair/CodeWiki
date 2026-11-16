@@ -15,6 +15,7 @@ import { classifyError } from "@/lib/outcome";
 import { CliError, EXIT, EXIT_FOR_OUTCOME, processIo, type CliIo, type ExitCode } from "./io";
 import { prCommand, PR_USAGE } from "./pr";
 import { prBodyCommand, PR_BODY_USAGE } from "./pr-body";
+import { projectIdCommand, PROJECT_ID_USAGE } from "./project-id";
 import { revalidateCommand, REVALIDATE_USAGE } from "./revalidate";
 import { statusCommand, STATUS_USAGE } from "./status";
 import { sweepCommand, SWEEP_USAGE } from "./sweep";
@@ -61,6 +62,11 @@ const RESERVED_COMMANDS = {
     run: (argv, io) => revalidateCommand(argv, io),
     summary: "attest that a Page is still accurate (a person, at a terminal)",
     usage: REVALIDATE_USAGE,
+  },
+  "project-id": {
+    run: projectIdCommand,
+    summary: "print the wiki's Project id, or mint it with --init",
+    usage: PROJECT_ID_USAGE,
   },
   serve: null,
 } satisfies Record<ReservedCommand, Command | null>;

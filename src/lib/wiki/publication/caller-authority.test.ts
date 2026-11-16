@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   mayConfirmMissingEvidence,
   mayFoldUpdateExisting,
+  mayMintProjectId,
   mayPersistPolicy,
   mayRepairAnchor,
   mayRevalidate,
@@ -17,6 +18,7 @@ import {
 const TABLE: ReadonlyArray<{
   authority: CallerAuthority;
   persistPolicy: boolean;
+  mintProjectId: boolean;
   confirmMissing: boolean;
   foldUpdate: boolean;
   revalidate: boolean;
@@ -26,6 +28,7 @@ const TABLE: ReadonlyArray<{
   {
     authority: "human",
     persistPolicy: true,
+    mintProjectId: true,
     confirmMissing: true,
     foldUpdate: true,
     revalidate: true,
@@ -35,6 +38,7 @@ const TABLE: ReadonlyArray<{
   {
     authority: "direct",
     persistPolicy: true,
+    mintProjectId: true,
     confirmMissing: false,
     foldUpdate: true,
     revalidate: true,
@@ -44,6 +48,7 @@ const TABLE: ReadonlyArray<{
   {
     authority: "unattended",
     persistPolicy: false,
+    mintProjectId: false,
     confirmMissing: false,
     foldUpdate: false,
     revalidate: false,
@@ -53,6 +58,7 @@ const TABLE: ReadonlyArray<{
   {
     authority: "spawned" as CallerAuthority,
     persistPolicy: false,
+    mintProjectId: false,
     confirmMissing: false,
     foldUpdate: false,
     revalidate: false,
@@ -66,6 +72,7 @@ describe("caller authority predicates", () => {
     expect({
       authority: row.authority,
       persistPolicy: mayPersistPolicy(row.authority),
+      mintProjectId: mayMintProjectId(row.authority),
       confirmMissing: mayConfirmMissingEvidence(row.authority),
       foldUpdate: mayFoldUpdateExisting(row.authority),
       revalidate: mayRevalidate(row.authority),

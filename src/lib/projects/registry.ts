@@ -98,7 +98,9 @@ export type EnrichedRegistry = {
 const configPath = () => join(userStateDir(), "config.json");
 const registryLockDir = () => userStateLockDir("registry");
 
-const EMPTY: Registry = { projects: [], currentPath: null };
+// A fresh array each time: mutators push onto `projects`, and a shared one
+// would carry a project from one missing registry file into the next.
+const emptyRegistry = (): Registry => ({ projects: [], currentPath: null });
 
 async function pathIsDirectory(p: string): Promise<boolean> {
   try {
@@ -121,7 +123,7 @@ async function readRaw(): Promise<ReadRegistryResult> {
     text = await readFile(configPath(), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return { registry: { ...EMPTY }, needsWrite: false };
+      return { registry: emptyRegistry(), needsWrite: false };
     }
     throw err;
   }
@@ -169,7 +171,7 @@ async function readRaw(): Promise<ReadRegistryResult> {
     console.warn(
       `codewiki: ${configPath()} was not valid JSON; backed it up and started a fresh registry`,
     );
-    return { registry: { ...EMPTY }, needsWrite: false };
+    return { registry: emptyRegistry(), needsWrite: false };
   }
 }
 

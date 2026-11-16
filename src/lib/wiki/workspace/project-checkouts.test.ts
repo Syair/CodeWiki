@@ -1,0 +1,168 @@
+import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { join, sep } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addProject, setCurrentProject } from "@/lib/projects/registry";
+import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
+import {
+  parseProjectId,
+  readWikiProjectId,
+  type ProjectId,
+} from "@/lib/wiki/placement/policy";
+import { establishProjectId } from "@/lib/wiki/publication/project-id";
+import { WIKI_DIR, WIKI_POLICY_FILE } from "@/lib/wiki/store/layout";
+import { resolveAgentWikiTarget, resolveAppWikiTarget } from "@/lib/wiki/store/target";
+import { scratchDir } from "@/test/scratch-dir";
+import { readProjectCheckouts, resolveRegisteredProjectId } from "./project-checkouts";
+
+/**
+ * A real registry in a scratch home, and real wiki dirs: the subject is what
+ * a Project id resolves to once directories are moved, copied and registered
+ * under other spellings. `home`, `work` and `wikis` are siblings, so an
+ * external wiki dir is neither the home nor inside a source root.
+ */
+describe("Project id across registered checkouts", () => {
+  let scratch: string;
+  let work: string;
+
+  beforeEach(async () => {
+    scratch = await scratchDir("codewiki-checkouts-");
+    const home = join(scratch, "home");
+    work = join(scratch, "work");
+    await mkdir(home);
+    await mkdir(work);
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    // The registry bootstraps itself on CODEWIKI_TARGET or the process cwd;
+    // a path that is no directory keeps it to the projects a test adds.
+    vi.stubEnv("CODEWIKI_TARGET", join(scratch, "no-such-project"));
+    vi.stubEnv("CODEWIKI_WIKI_DIR", undefined);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(scratch, { recursive: true, force: true });
+  });
+
+  /** A source root with an empty wiki dir: in-repo, or external when `external` names one. */
+  async function checkout(name: string, opts: { external?: boolean } = {}) {
+    const path = join(work, name);
+    const wikiDir = opts.external ? join(scratch, "wikis", name) : join(path, WIKI_DIR);
+    await mkdir(path, { recursive: true });
+    await mkdir(wikiDir, { recursive: true });
+    return { path, wikiDir };
+  }
+
+  async function mint(wikiDir: string): Promise<ProjectId> {
+    const result = await establishProjectId(wikiDir, {
+      authority: "human",
+      request: { kind: "init" },
+    });
+    if (result.status !== "minted") throw new Error(`expected a mint, got ${result.status}`);
+    return result.id;
+  }
+
+  it("reads and resolves an id through both adapters, for an in-repo and an external wiki dir", async () => {
+    const inRepo = await checkout("in-repo");
+    const external = await checkout("external", { external: true });
+    await addProject({ path: inRepo.path });
+    await addProject({ path: external.path, outputPath: external.wikiDir });
+    const inRepoId = await mint(inRepo.wikiDir);
+    const externalId = await mint(external.wikiDir);
+    expect(externalId).not.toBe(inRepoId);
+
+    for (const [at, id] of [
+      [inRepo, inRepoId],
+      [external, externalId],
+    ] as const) {
+      await setCurrentProject(at.path);
+      const app = await resolveAppWikiTarget();
+      expect(await readWikiProjectId(app.wikiDir)).toEqual({ kind: "valid", id });
+
+      const agent = await resolveAgentWikiTarget(undefined, {
+        target: at.path,
+        ...(at === external ? { wikiDir: at.wikiDir } : {}),
+      });
+      expect(await readWikiProjectId(agent.wikiDir)).toEqual({ kind: "valid", id });
+
+      const resolution = await resolveRegisteredProjectId(id);
+      expect(resolution).toMatchObject({
+        kind: "resolved",
+        checkout: { project: { path: at.path }, wikiDir: at.wikiDir },
+      });
+    }
+  });
+
+  it("keeps the id when the directory moves and is registered again", async () => {
+    const before = await checkout("before");
+    await addProject({ path: before.path });
+    const id = await mint(before.wikiDir);
+
+    const moved = join(work, "after");
+    await rename(before.path, moved);
+    await addProject({ path: moved });
+
+    expect(await readWikiProjectId(join(moved, WIKI_DIR))).toEqual({ kind: "valid", id });
+    expect(await resolveRegisteredProjectId(id)).toMatchObject({
+      kind: "resolved",
+      checkout: { project: { path: moved } },
+    });
+  });
+
+  it("answers ambiguous for two checkouts that hold one id, whichever is current", async () => {
+    const first = await checkout("first");
+    const id = await mint(first.wikiDir);
+    const second = join(work, "second");
+    await cp(first.path, second, { recursive: true });
+    await addProject({ path: first.path });
+    await addProject({ path: second });
+
+    for (const current of [first.path, second]) {
+      await setCurrentProject(current);
+      const resolution = await resolveRegisteredProjectId(id);
+
+      expect(resolution.kind).toBe("ambiguous");
+      if (resolution.kind !== "ambiguous") return;
+      expect(resolution.checkouts.map(({ project }) => project.path).sort()).toEqual(
+        [first.path, second].sort(),
+      );
+    }
+  });
+
+  it("counts one directory registered under several spellings as one checkout", async () => {
+    const { path, wikiDir } = await checkout("Spelled");
+    const id = await mint(wikiDir);
+    const spellings = [
+      path,
+      path + sep,
+      join(path, "sub", ".."),
+      path.split(sep).join("/"),
+      ...(CASE_INSENSITIVE_FS ? [path.toUpperCase(), path.toLowerCase()] : []),
+    ];
+
+    for (const spelling of spellings) await addProject({ path: spelling });
+
+    expect(await readProjectCheckouts()).toHaveLength(1);
+    expect(await resolveRegisteredProjectId(id)).toMatchObject({
+      kind: "resolved",
+      checkout: { project: { path } },
+    });
+  });
+
+  it("answers unknown for an id no registered wiki can vouch for, and lists why", async () => {
+    const empty = await checkout("empty");
+    const corrupt = await checkout("corrupt");
+    await writeFile(join(corrupt.wikiDir, WIKI_POLICY_FILE), '{ "project": ');
+    await addProject({ path: empty.path });
+    await addProject({ path: corrupt.path });
+
+    expect(
+      await resolveRegisteredProjectId(parseProjectId("01J0000000000000000000ABCD")!),
+    ).toEqual({ kind: "unknown" });
+    expect(
+      (await readProjectCheckouts()).map(({ project, reading }) => [project.name, reading.kind]),
+    ).toEqual([
+      ["empty", "absent"],
+      ["corrupt", "corrupt"],
+    ]);
+  });
+});

@@ -16,5 +16,6 @@ export const RESERVED_COMMAND_NAMES = /** @type {const} */ ([
   "pr-body",
   "pr",
   "revalidate",
+  "project-id",
   "serve",
 ]);
