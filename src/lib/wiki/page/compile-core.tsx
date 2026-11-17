@@ -1,6 +1,7 @@
 import { compileMDX } from "next-mdx-remote/rsc";
 import remarkGfm from "remark-gfm";
 import type { ReactNode } from "react";
+import { readExpressionsAsData } from "./expression-gate";
 import { requoteFrontmatter } from "./frontmatter";
 import { expressionsOf, isJsxElement, someSyntax, type MdxTreeNode } from "./mdx-tree";
 import { FrontmatterSchema, type Frontmatter } from "./schema";
@@ -9,12 +10,11 @@ import { readStateCharts } from "./state-chart-gate";
 
 /**
  * A Page is prose plus the locked component vocabulary, not an arbitrary JS
- * module. Expression-valued component attributes remain supported (Mermaid
- * templates, Citation line arrays, Screenshot annotations) and run when the
- * Page renders; `<StateChart>` alone has its attribute read as static data
- * and taken out of the tree (`state-chart-gate.ts`). A bare expression in
- * prose is almost always an unescaped literal such as `{n}`. It otherwise
- * compiles successfully and throws only when React renders it.
+ * module. A component attribute in braces is literal data (a Mermaid
+ * template, a Citation line array, a Step number), which the expression gate
+ * reads without evaluating it (`expression-gate.ts`). A bare expression in
+ * prose is almost always an unescaped literal such as `{n}`, so it is refused
+ * here with the way to write a brace.
  */
 function rejectBareMdxExpressions() {
   return (tree: MdxTreeNode): void => {
@@ -78,12 +78,13 @@ type MdxComponentMap = Exclude<
  * `StateChart` as one compile binds it: it renders a model this compile's
  * gate read, named by its chart id, and nothing else. The tree reaches it
  * only as `<StateChart chart="id" />`, the form the gate leaves behind, so a
- * call with any other props comes from a Page expression (which has `props`,
- * and so every component, in scope) and is refused.
+ * call with any other props did not come from the tree and is refused. No
+ * Page expression runs to make one (`expression-gate.ts`); this holds if one
+ * ever does.
  *
  * `render` is called, never returned as an element: an element would carry
- * the renderer as its `type`, which a Page expression could then call with a
- * model of its own.
+ * the renderer as its `type`, which code that got hold of the element could
+ * call with a model of its own.
  */
 function bindStateChart(render: unknown, charts: ReadonlyMap<string, StateChartModel>) {
   return function StateChart(props: unknown): ReactNode {
@@ -126,6 +127,11 @@ export async function compilePageWithComponents(
     components: { ...components, StateChart: bindStateChart(components.StateChart, charts) },
     options: {
       parseFrontmatter: true,
+      // `blockJS` deletes every expression, the literal ones a component
+      // needs included (`number={1}`, `chart={`…`}`), so it stays off and the
+      // expression gate below is what keeps code out. `blockDangerousJS`
+      // matches names, which a computed name gets past; it is left on as a
+      // second check and is not what the compile relies on.
       blockJS: false,
       blockDangerousJS: true,
       mdxOptions: {
@@ -133,14 +139,17 @@ export async function compilePageWithComponents(
           remarkGfm,
           rejectBareMdxExpressions,
           rejectMemberComponentNames,
-          // The State chart gate sits here because this is the one compile
-          // the reader, renderability and format health all go through, and a
+          // The two gates sit here because this is the one compile the
+          // reader, renderability and format health all go through, and a
           // remark plugin sees the parsed tree before any code is generated
-          // from it: a chart it refuses has no expression left to run, and a
-          // chart it accepts has none either.
+          // from it: a chart or an expression a gate refuses is never turned
+          // into code, and what a gate accepts is data it read.
           () => (tree: MdxTreeNode) => {
             for (const model of readStateCharts(tree, source)) charts.set(model.id, model);
           },
+          // Last of the passes that change the tree, so that it reads the
+          // tree as it will be compiled.
+          () => readExpressionsAsData,
         ],
       },
     },
