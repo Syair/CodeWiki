@@ -101,6 +101,44 @@ describe("compilePage", () => {
     expect(html).toContain("foo");
   });
 
+  it("renders each data-carrying component from literal props", async () => {
+    const source = page(
+      [
+        '<Citation path="src/a.ts" lines={[12, 40]} />',
+        '<CodeEmbed path="src/a.ts" symbol="foo" highlight={[2]}>{`const first = 1;\nconst second = 2;`}</CodeEmbed>',
+        '<Screenshot src="/x.png" alt="x" width={1200} height={750}><ScreenshotAnnotation x={50} y={30} marker="1" label="the marker" /></Screenshot>',
+        "<Mermaid chart={`flowchart LR\n  A --> B`} />",
+        '<Tabs><Tab id="a" label="First tab">one</Tab><Tab id="b" label="Second tab">two</Tab></Tabs>',
+        '<StepList><Step number={1} title="First step">one</Step><Step number={2} title="Second step">two</Step></StepList>',
+      ].join("\n\n"),
+    );
+    const html = renderToStaticMarkup((await compilePage(source)).content);
+
+    expect(html).toContain('title="src/a.ts:12-40"');
+    expect(html).toContain("const first = 1;");
+    // `highlight` marks the second line, and only that one.
+    expect(html).toMatch(/bg-primary\/10[^>]*><span[^>]*>2<\/span><code[^>]*>const second = 2;/);
+    expect(html.match(/bg-primary\/10/g)).toHaveLength(1);
+    expect(html).toContain("the marker");
+    expect(html).toContain('width="1200"');
+    expect(html).toContain("Rendering diagram");
+    expect(html).toContain("First tab");
+    expect(html).toContain("Second tab");
+    expect(html).toContain("First step");
+    expect(html).toContain("Second step");
+  });
+
+  it("refuses the attribute expression from COD-223 before any of it is compiled", async () => {
+    // It reaches the Function constructor without naming it, which the
+    // name-based guard of next-mdx-remote let through.
+    const source = page(
+      '<Note type="info" title={Object.getOwnPropertyDescriptor(Object.getPrototypeOf(function () {}), "constr" + "uctor").value("return typeof process + \':\' + typeof process.getBuiltinModule")()}>x</Note>\n',
+    );
+    await expect(compilePage(source)).rejects.toThrow(
+      /<Note> \(line 2\): title holds a function call, which is not static data/,
+    );
+  });
+
   it("still refuses dangerous JS expressions", async () => {
     const source = page("<Note>{eval('1+1')}</Note>\n");
     await expect(compilePage(source)).rejects.toThrow(/eval/i);
