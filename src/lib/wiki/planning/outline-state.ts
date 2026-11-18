@@ -15,6 +15,7 @@
  * docstring for why `Omit` alone cannot.
  */
 
+import type { PendingChart } from "@/lib/wiki/feature-map/brief";
 import { appendBoundedStdout } from "@/lib/runs/bounded-stdout";
 import type { PageSummary } from "@/lib/wiki/store/read";
 import type { CandidateReference } from "@/lib/wiki/generation/generation-evidence";
@@ -259,6 +260,18 @@ export type BatchPageState = {
   evidence?: ProposalEvidence;
   /** Ids of the Features this Page is written for; what a binding links it to once published. */
   features?: string[];
+  /** State charts those Features wait for, asked of this Page under the ids CodeWiki chose. */
+  stateCharts?: PendingChart[];
+  /** The id CodeWiki stamped on the published Page. */
+  pageId?: string;
+  /** The revision of the Page as the publication left it. */
+  revision?: string;
+  /**
+   * How binding the published Page to its Features went. Absent while the
+   * row is not published, and on a row that names no Feature. `retry` holds
+   * the ids of the recorded bindings a person can retry by themselves.
+   */
+  binding?: { state: "bound" } | { state: "failed"; message: string; retry: string[] };
   planningBrief?: string;
   status: BatchPageStatus;
   /** Display-ready latest Agent output; globally budgeted across the batch. */
@@ -321,6 +334,13 @@ export type OutlineState = {
   draftPages: DraftPage[];
 
   batch: BatchPageState[];
+
+  /**
+   * What the batch expects the wiki to still be when it binds its Pages to
+   * their Features: the Project id and the Feature map revision read when
+   * the batch started, the revision moved on by each binding the run writes.
+   */
+  featureBinding?: { projectId: string | null; mapRevision: string };
 
   /**
    * Set when the run was launched from Coverage (COD-69) — including Area-scoped

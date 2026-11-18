@@ -34,7 +34,29 @@ type PagePromptInput = {
    * refuses a body that leaves one of these out, so they are shown here.
    */
   ownedStateCharts?: readonly StateChartModel[];
+  /**
+   * State charts a Feature this Page documents is waiting for, each under the
+   * id CodeWiki chose: the id a binding looks for once the Page is published.
+   */
+  stateChartRequests?: readonly { chartId: string; task: string }[];
 };
+
+/**
+ * The charts the Feature map is waiting for from this Page. A request, not a
+ * requirement: a chart is written only where the source shows the behaviour,
+ * and a Page without it is still a valid Page.
+ */
+function stateChartRequestsSection(requests: readonly { chartId: string; task: string }[]): string {
+  if (requests.length === 0) return "";
+  const lines = requests.map((request) => `- id \`${request.chartId}\`: ${request.task}`).join("\n");
+  return `
+## State charts the Feature map is waiting for
+
+This Page documents a Feature whose map entry is waiting for ${requests.length === 1 ? "this State chart" : "these State charts"}. If the source you read shows the behaviour, write ${requests.length === 1 ? "it" : "each one"} as a \`<StateChart>\` in this Page, with exactly the \`id\` given: the Feature map links the chart by that id once the Page is published. Follow the State chart rules above. Write what a user can observe, never invent a state or a transition to fill the chart, and leave a chart out when the source does not show its behaviour.
+
+${lines}
+`;
+}
 
 /**
  * The charts a regenerated Page must still hold, each as the element to write
@@ -255,6 +277,7 @@ ${SELF_REVIEW_GUIDANCE}
 ${existingPagesSection(input.existingPages ?? [])}
 
 ${ownedStateChartsSection(input.ownedStateCharts ?? [])}
+${stateChartRequestsSection(input.stateChartRequests ?? [])}
 
 ${planningContext}${input.sourceEvidence ? `
 

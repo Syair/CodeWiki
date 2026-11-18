@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HTTP_STATUS, handle, jsonError, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 import type { FailureOutcome } from "@/lib/outcome";
+import { bindingId } from "@/lib/wiki/map-integrator/binding-store";
 import {
   approveChartEnhancement,
   discardChartEnhancement,
@@ -29,7 +30,7 @@ const STATUS: Record<string, FailureOutcome> = {
  *
  * What the reviewer decided about the State chart an enhancement proposes.
  * `approve` writes the one Page, as a Direct authoring update refused if the
- * Page changed since the proposal. `discard` drops the proposal. Neither
+ * Page changed since the proposal, and then binds the chart to its Feature. `discard` drops the proposal. Neither
  * calls an Agent, and the body names the run, never the Page body.
  */
 export async function POST(req: Request) {
@@ -47,6 +48,16 @@ export async function POST(req: Request) {
       runId,
     });
     if (!result.ok) return jsonError(result.message, HTTP_STATUS[STATUS[result.code] ?? "conflict"]);
-    return NextResponse.json({ page: result.page, target: result.target });
+    // The Page is written either way. A binding that was refused is said
+    // here, with the record to retry it by.
+    const { binding } = result;
+    return NextResponse.json({
+      page: result.page,
+      target: result.target,
+      binding:
+        binding.state === "refused"
+          ? { state: "failed", message: binding.message, retry: bindingId(binding.target) }
+          : { state: "bound" },
+    });
   }, "api/feature-map/enhance/decision");
 }

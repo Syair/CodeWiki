@@ -59,6 +59,8 @@ import type { GenEvent } from "./gen-events";
 import { mayFoldUpdateExisting, type CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import { systemGit, type GitPort } from "@/lib/git";
 import { canonicalPageUrl } from "@/lib/wiki/page/page-url";
+import type { PendingChart } from "@/lib/wiki/feature-map/brief";
+import { pageRevision } from "@/lib/wiki/map-integrator/binding";
 import {
   createRepositoryPathResolver,
   type RepositoryPathResolver,
@@ -90,7 +92,17 @@ function existingReferences(source: string): Reference[] {
 }
 
 export type GenerateResult =
-  | { ok: true; slug: string; path: string; url: string; attempts: number }
+  | {
+      ok: true;
+      slug: string;
+      path: string;
+      url: string;
+      attempts: number;
+      /** The id CodeWiki stamped on the Page it wrote. */
+      id?: string;
+      /** The revision of the Page as this publication wrote it (`pageRevision`). */
+      revision?: string;
+    }
   | {
       ok: false;
       phase: string;
@@ -182,6 +194,12 @@ export type GenerateOptions = {
   initialOutput?: { source: string | null; complete: boolean };
   /** Titles approved in the same batch, allowed before concurrent writes land. */
   knownPageTitles?: string[];
+  /**
+   * State charts a Feature this Page documents is waiting for, each under the
+   * id CodeWiki chose for it. Asked for, not required: a Page whose source
+   * shows no such behaviour leaves the chart out, and the link stays pending.
+   */
+  stateChartRequests?: readonly PendingChart[];
   /**
    * Full Louvain community for a bootstrap Area overview. This is a
    * code-owned jurisdiction ledger, not an Agent hint; ordinary overview and
@@ -631,6 +649,7 @@ async function runGenerationEngine(
       planningBrief: opts.planningBrief,
       sourceEvidence: evidence.prompt,
       ownedStateCharts: owned?.ok ? owned.charts : [],
+      stateChartRequests: target ? [] : opts.stateChartRequests,
     });
   }
 
@@ -966,6 +985,8 @@ async function runGenerationEngine(
       path: written.path,
       url,
       attempts: attempt,
+      id: pageId,
+      revision: pageRevision(prepared.page.source),
     };
   };
   const evidenceStillCurrent = async (): Promise<void> => {

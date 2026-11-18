@@ -3,9 +3,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { isRunInFlight } from "@/lib/runs/run-model";
-import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
+import { loadFeatureMap, readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { NO_FEATURE_MAP } from "@/lib/wiki/feature-map/revision";
 import { savePage } from "@/lib/wiki/generation/save-page";
+import { retryBinding } from "@/lib/wiki/map-integrator/binding";
+import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
+import { draftOfMap } from "@/lib/wiki/map-integrator/draft";
 import { integrateFeatureMap } from "@/lib/wiki/map-integrator/integrate";
 import { CODEWIKI_PAGE_COMPLETE } from "@/lib/wiki/page/page-completeness";
 import { checkPageRenderability } from "@/lib/wiki/page/renderability";
@@ -175,11 +178,47 @@ describe("the State chart enhancement", () => {
     const read = await checkPageRenderability(await pageFile());
     expect(read).toMatchObject({ ok: true, frontmatter: { id: pageId, title: "Sign-in" }, stateCharts: [{ id: CHART_ID }] });
     expect(getChartEnhancement(root)).toBeNull();
-    // The enhancement writes the Page only. Binding the link is a step of its own.
+    // Once the update is published the chart is read from the Page and bound.
+    expect(result).toMatchObject({ binding: { state: "bound", page: false, charts: [CHART_ID] } });
+    const map = await loadFeatureMap(wikiDir);
+    expect(map.status === "ok" && map.map.features[0].stateCharts).toMatchObject({
+      links: [{ state: "linked", ownerPageId: pageId, chartId: CHART_ID }],
+    });
+    expect(await readFailedBindings(wikiDir)).toEqual([]);
+  });
+
+  it("keeps the updated Page and the pending link when the map changed since the run started", async () => {
+    const snapshot = await run(createFakeAgent({ respond: await answered(chart(CHART_ID)) }));
+    // Another writer changes the map while the proposal waits for its review.
+    const load = await readFeatureMap(wikiDir);
+    if (load.load.status !== "ok" || load.revision === null) throw new Error("no map");
+    const moved = await integrateFeatureMap({
+      cwd: root,
+      wikiDir,
+      authority: "human",
+      baseRevision: load.revision,
+      git: git.git,
+      draft: { ...draftOfMap(load.load.map), unknowns: ["Whether there is single sign-on."] },
+    });
+    if (!moved.ok) throw new Error(moved.message);
+
+    const result = await approve(snapshot);
+
+    // The Page write held, and it stays: a refused binding removes nothing.
+    expect(result).toMatchObject({ ok: true, binding: { state: "refused", code: "map-changed" } });
+    expect(await checkPageRenderability(await pageFile())).toMatchObject({ ok: true, stateCharts: [{ id: CHART_ID }] });
     const map = await loadFeatureMap(wikiDir);
     expect(map.status === "ok" && map.map.features[0].stateCharts).toMatchObject({
       links: [{ state: "pending", description: DESCRIPTION }],
     });
+
+    // The binding is retried by itself: no run, no Agent, no second Page write.
+    const [failed] = await readFailedBindings(wikiDir);
+    const page = await pageFile();
+    const retried = await retryBinding({ cwd: root, wikiDir, authority: "human", failed, git: git.git });
+    expect(retried).toMatchObject({ state: "bound", charts: [CHART_ID] });
+    expect(await pageFile()).toBe(page);
+    expect(await readFailedBindings(wikiDir)).toEqual([]);
   });
 
   it("sends back a chart written under another id, and one the gate refuses, for the one retry", async () => {

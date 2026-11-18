@@ -31,6 +31,12 @@ import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import { findFeature } from "@/lib/wiki/feature-map/outline";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import { componentRulesSection } from "@/lib/wiki/generation/authoring-guide";
+import {
+  bindPublished,
+  readBindingExpectation,
+  type BindingExpectation,
+  type BindingOutcome,
+} from "@/lib/wiki/map-integrator/binding";
 import { savePage, type SavePageOutcome } from "@/lib/wiki/generation/save-page";
 import { extractMdx } from "@/lib/wiki/page/extract";
 import { joinPage, splitPage } from "@/lib/wiki/page/frontmatter";
@@ -71,6 +77,8 @@ type ChartEnhancementDetail = {
   failedStep?: ChartEnhancementStep;
   usage: TokenBucket;
   proposal: ChartEnhancementProposal | null;
+  /** What the binding that follows an approval expects of the wiki: read when the run started. */
+  expectation: Required<BindingExpectation> | null;
 };
 
 export type ChartEnhancementSnapshot = RunSnapshot<ChartEnhancementDetail>;
@@ -199,6 +207,8 @@ async function executeEnhancement(
   if (!resolved.ok) throw new Error(resolved.message);
   const split = splitPage(resolved.page.source);
   if (!split) throw new Error(`"${resolved.page.slug}" has frontmatter that does not parse. Repair its format first.`);
+  const expectation = await readBindingExpectation(input.wikiDir);
+  ctx.update((snapshot) => void (snapshot.expectation = expectation));
   if (ctx.signal.aborted) return;
 
   enter("writing");
@@ -274,6 +284,7 @@ const store = createRunStore<ChartEnhancementDetail, ChartEnhancementInput>({
     step: "reading",
     usage: emptyBucket(),
     proposal: null,
+    expectation: null,
   }),
   execute: executeEnhancement,
   onTerminal: (snapshot) => {
@@ -304,7 +315,17 @@ export function clearChartEnhancements(projectPath?: string): void {
 }
 
 export type ChartEnhancementApproval =
-  | { ok: true; page: { id: string; slug: string; title: string; url: string }; target: ChartEnhancementTarget }
+  | {
+      ok: true;
+      page: { id: string; slug: string; title: string; url: string };
+      target: ChartEnhancementTarget;
+      /**
+       * How linking the chart to its Feature went. The Page is updated either
+       * way: a binding that was refused leaves the link pending and can be
+       * retried by itself.
+       */
+      binding: BindingOutcome;
+    }
   | { ok: false; code: "no-proposal" | "invalid" | "busy" | "forbidden" | "conflict"; message: string; errors?: string[] };
 
 function refusalOf(outcome: Exclude<SavePageOutcome, { status: "updated" }>): ChartEnhancementApproval {
@@ -326,6 +347,9 @@ function refusalOf(outcome: Exclude<SavePageOutcome, { status: "updated" }>): Ch
  * Write the reviewed enhancement: a Direct authoring update of the one Page,
  * refused if the Page is no longer the one the proposal was built from. A
  * refused write keeps the run, so the reviewer still sees the proposal.
+ *
+ * Once the update is published the chart is bound: the Page is read again,
+ * and the pending link becomes a real one only if the chart is really there.
  */
 export async function approveChartEnhancement(input: {
   cwd: string;
@@ -376,8 +400,18 @@ export async function approveChartEnhancement(input: {
     },
   );
   if (outcome.status !== "updated") return refusalOf(outcome);
+  const { target, expectation } = run;
   store.release(input.cwd);
-  return { ok: true, page: outcome.page, target: run.target };
+  const bound = await bindPublished({
+    cwd: input.cwd,
+    wikiDir: input.wikiDir,
+    authority: input.authority,
+    expectation: expectation ?? (await readBindingExpectation(input.wikiDir)),
+    targets: [{ featureId: target.featureId, slug: outcome.page.slug, pageId: outcome.page.id, linkPage: false }],
+    ...(input.git ? { git: input.git } : {}),
+    ...(input.now ? { now: input.now } : {}),
+  });
+  return { ok: true, page: outcome.page, target, binding: bound.outcomes[0] };
 }
 
 /** Drop the proposal a run rests on. The Page is as it was: nothing had written it. */

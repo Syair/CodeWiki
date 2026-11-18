@@ -45,6 +45,15 @@ import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import type { ProjectAgentTelemetry } from "./agent-telemetry";
 import { categorizationOutcome, runCategorization } from "@/lib/wiki/categories/categorize-run";
 import { loadPageDocs } from "@/lib/wiki/store/wiki-pages";
+import { pendingChartsOf } from "@/lib/wiki/feature-map/brief";
+import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
+import {
+  bindPublished,
+  pageRevision,
+  readBindingExpectation,
+  type BindingTarget,
+} from "@/lib/wiki/map-integrator/binding";
+import { bindingId } from "@/lib/wiki/map-integrator/binding-store";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { buildRoutingMap, pageInputsFromDisk } from "@/lib/wiki/store/routing-map";
 import { unwrapUnresolvedTitleOnlyCrossLinks } from "@/lib/wiki/store/crosslinks";
@@ -135,6 +144,8 @@ async function reconcileBatchCrossLinks(
     results: readonly WikiBatchMemberResult<PublishedPage>[];
     transaction: WikiTransaction;
   },
+  /** Filled with the revision of each Page the reconciliation rewrote, by slug. */
+  rewritten: Map<string, string>,
 ): Promise<void> {
   const { transaction } = context;
   const committed = context.results.flatMap((result, index) => {
@@ -198,6 +209,9 @@ async function reconcileBatchCrossLinks(
     }
     for (const page of rebinds) transaction.write(page);
     await transaction.flush();
+    for (const page of rebinds) {
+      if (page.slug !== null) rewritten.set(page.slug, pageRevision(page.source));
+    }
     for (const { pageId, line } of reports) appendBatchStdout(projectPath, pageId, line);
   } catch (error) {
     // Outline generation only creates fresh Pages. Remove every successful
@@ -297,6 +311,7 @@ async function runOnePage(
           ? page.area_files
           : undefined,
       knownPageTitles: getState(projectPath).batch.map((candidate) => candidate.title),
+      stateChartRequests: page.stateCharts,
       initialOutput,
       anchor,
       deferPublish,
@@ -343,6 +358,11 @@ async function runOnePage(
         path: result.path,
         url: result.url,
         attempts: result.attempts,
+        pageId: result.id,
+        revision: result.revision,
+        // A retry publishes a new Page: what an earlier attempt bound, or
+        // failed to bind, says nothing about this one.
+        binding: undefined,
         finishedAt: new Date().toISOString(),
       });
       await moveBacklog(wikiDir, page.id, "complete", updateBacklogStatus);
@@ -404,7 +424,110 @@ export type StartBatchOptions = {
   updateBacklogStatus?: UpdateBacklogStatusFn;
   /** The sink the resolved Agent reports through, so this run can claim it. */
   telemetry?: ProjectAgentTelemetry;
+  /** Binding seam; defaults to the real `bindPublished`. */
+  bind?: typeof bindPublished;
 };
+
+/**
+ * Before a batch generates: record what its bindings will expect of the
+ * wiki, and hand each State chart a Feature is waiting for to the first row
+ * written for that Feature. Does nothing for a batch that names no Feature.
+ */
+async function prepareFeatureBinding(projectPath: string, wikiDir: string): Promise<void> {
+  const rows = getState(projectPath).batch.filter(
+    (page) => page.status === "queued" && (page.features?.length ?? 0) > 0,
+  );
+  if (rows.length === 0) return;
+  patchState(projectPath, { featureBinding: await readBindingExpectation(wikiDir) });
+
+  const load = await loadFeatureMap(wikiDir).catch(() => null);
+  if (load?.status !== "ok") return;
+  const asked = new Set<string>();
+  for (const row of rows) {
+    // A row a person retries keeps the charts it was first asked for.
+    if (row.stateCharts) continue;
+    const charts = (row.features ?? []).flatMap((featureId) => {
+      const feature = load.map.features.find((entry) => entry.featureId === featureId);
+      return feature ? pendingChartsOf(feature) : [];
+    });
+    const mine = charts.filter((chart) => !asked.has(chart.chartId));
+    for (const chart of mine) asked.add(chart.chartId);
+    if (mine.length > 0) patchBatchPage(projectPath, row.id, { stateCharts: mine });
+  }
+}
+
+/**
+ * Bind the published rows among `rowIds` to the Features they were written
+ * for, in one Feature map write. Only a row that is done and not yet bound
+ * is a target, and whether its Page is really there is the binding's own
+ * question: it reads the wiki, and takes neither this row's status nor a
+ * function's return as the answer.
+ *
+ * A binding that is refused is reported on its row and recorded for a retry.
+ * It never fails the batch and never removes a Page.
+ */
+async function bindPublishedRows(input: {
+  projectPath: string;
+  cwd: string;
+  wikiDir: string;
+  authority: CallerAuthority;
+  rowIds: readonly string[];
+  bind?: typeof bindPublished;
+}): Promise<void> {
+  const { projectPath, cwd, wikiDir, authority, bind = bindPublished } = input;
+  const state = getState(projectPath);
+  const rows = state.batch.filter(
+    (page) =>
+      input.rowIds.includes(page.id) &&
+      page.status === "done" &&
+      page.slug !== undefined &&
+      page.binding === undefined &&
+      (page.features?.length ?? 0) > 0,
+  );
+  if (rows.length === 0) return;
+
+  const targets = rows.flatMap((row) =>
+    (row.features ?? []).map(
+      (featureId): BindingTarget => ({
+        featureId,
+        slug: row.slug!,
+        ...(row.pageId ? { pageId: row.pageId } : {}),
+        ...(row.revision ? { revision: row.revision } : {}),
+        linkPage: true,
+      }),
+    ),
+  );
+  try {
+    const expectation = state.featureBinding ?? (await readBindingExpectation(wikiDir));
+    const result = await bind({ cwd, wikiDir, authority, expectation, targets });
+    for (const row of rows) {
+      const refused = result.outcomes.flatMap((outcome) =>
+        outcome.target.slug === row.slug && outcome.state === "refused" ? [outcome] : [],
+      );
+      patchBatchPage(projectPath, row.id, {
+        binding:
+          refused.length === 0
+            ? { state: "bound" }
+            : {
+                state: "failed",
+                message: [...new Set(refused.map((outcome) => outcome.message))].join(" "),
+                retry: refused.map((outcome) => bindingId(outcome.target)),
+              },
+      });
+    }
+    // The run wrote the map, so what it expects next is the map it left.
+    if (result.mapRevision !== null && result.outcomes.some((outcome) => outcome.state === "bound")) {
+      patchState(projectPath, {
+        featureBinding: { projectId: expectation.projectId, mapRevision: result.mapRevision },
+      });
+    }
+  } catch (err) {
+    const message = `The Feature map was not updated: ${err instanceof Error ? err.message : String(err)}`;
+    for (const row of rows) {
+      patchBatchPage(projectPath, row.id, { binding: { state: "failed", message, retry: [] } });
+    }
+  }
+}
 
 async function runGroupedPages(input: {
   projectPath: string;
@@ -581,6 +704,8 @@ async function runBatchEngine(
   // cost without this pump supplying a fallback stage.
   opts.telemetry?.ownedBy(runId);
 
+  await prepareFeatureBinding(projectPath, wikiDir);
+
   const state = getState(projectPath);
   const queuedPages = state.batch.filter((page) => page.status === "queued");
   const planned = groupedGeneration
@@ -663,6 +788,7 @@ async function runBatchEngine(
     // policy the batch had when each Page wrote immediately.
     // Agent calls finish out of order; disk publication follows approved batch
     // order so slug suffixes and routing-map diffs stay deterministic.
+    const rewritten = new Map<string, string>();
     const pageOrder = new Map(
       getState(projectPath).batch.map((page, index) => [page.id, index]),
     );
@@ -676,7 +802,7 @@ async function runBatchEngine(
       deferred.map(({ prepared }) => prepared.publication),
       {
         afterMembers: (context) =>
-          reconcileBatchCrossLinks(projectPath, cwd, wikiDir, authority, deferred, context),
+          reconcileBatchCrossLinks(projectPath, cwd, wikiDir, authority, deferred, context, rewritten),
       },
     ));
     if (!committed.ok) {
@@ -719,11 +845,29 @@ async function runBatchEngine(
           path: generated.path,
           url: generated.url,
           attempts: generated.attempts,
+          pageId: generated.id,
+          // Reconciliation may have rewritten the Page after its member wrote it.
+          revision: rewritten.get(generated.slug) ?? generated.revision,
           finishedAt: new Date().toISOString(),
         });
         await moveBacklog(wikiDir, page.id, "complete", updateBacklogStatus);
       }
     }
+  }
+
+  // Binding comes last: the batch is published and its CrossLinks are
+  // reconciled, so the rows marked done are the Pages the batch kept. A batch
+  // whose reconciliation failed deleted its Pages and marked every row
+  // failed, and binds nothing.
+  if (stillOurs()) {
+    await bindPublishedRows({
+      projectPath,
+      cwd,
+      wikiDir,
+      authority,
+      rowIds: getState(projectPath).batch.map((page) => page.id),
+      bind: opts.bind,
+    });
   }
 
   // A superseded runner stops here: everything below writes run-level state,
@@ -822,6 +966,20 @@ async function runBatchEngine(
 }
 
 /**
+ * A recorded binding was retried and held: clear it from the row that shows
+ * it, and call the row bound once none of its bindings is left to retry.
+ */
+export function settleRowBinding(projectPath: string, bindingId: string): void {
+  for (const row of getState(projectPath).batch) {
+    if (row.binding?.state !== "failed" || !row.binding.retry.includes(bindingId)) continue;
+    const retry = row.binding.retry.filter((id) => id !== bindingId);
+    patchBatchPage(projectPath, row.id, {
+      binding: retry.length === 0 ? { state: "bound" } : { ...row.binding, retry },
+    });
+  }
+}
+
+/**
  * Re-run a single failed page in place. Used by the Summary view's
  * "Retry just this one" button.
  */
@@ -834,6 +992,8 @@ export async function retryOnePage(opts: {
   /** Who the retried Page's writes act for, as for the batch. */
   authority: CallerAuthority;
   generate?: GenerateFn;
+  /** Binding seam; defaults to the real `bindPublished`. */
+  bind?: typeof bindPublished;
 }): Promise<void> {
   const { projectPath, pageId, agent, cwd, wikiDir, authority, generate = generatePage } = opts;
   const controller = getAbortController(projectPath);
@@ -862,5 +1022,9 @@ export async function retryOnePage(opts: {
     abortSignal: controller.signal,
     generate,
   });
+  // A single-Page retry goes through no batch reconciliation, so no batch
+  // event will bind it. The binding runs here, and reads the wiki to find out
+  // whether this retry really published the Page.
+  await bindPublishedRows({ projectPath, cwd, wikiDir, authority, rowIds: [pageId], bind: opts.bind });
   await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-batch" });
 }
