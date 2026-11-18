@@ -73,7 +73,7 @@ const stray = feature("Check freshness from a terminal", null, {
 
 /** Parsed through the schema, so the fixture is a map the loader would accept. */
 const map: FeatureMap = FeatureMapSchema.parse({
-  schemaVersion: 1,
+  schemaVersion: 2,
   mapId: newFeatureMapId(),
   appScope: "An app.",
   checkedScope: [],

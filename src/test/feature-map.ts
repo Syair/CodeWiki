@@ -84,6 +84,7 @@ export function featureMapFixture(): FeatureMapFixture {
             state: "captured",
             contentHash: "sha256:abc",
             snapshot: { commit: "0123456789abcdef0123456789abcdef01234567", clean: false },
+            capturedAt: "2026-11-01T08:00:00.000Z",
           },
         },
       ],
@@ -103,7 +104,7 @@ export function featureMapFixture(): FeatureMapFixture {
   };
 
   const map = FeatureMapSchema.parse({
-    schemaVersion: 1,
+    schemaVersion: 2,
     mapId: newFeatureMapId(),
     appScope: "An app that documents a codebase.",
     checkedScope: ["Every route under src/app."],

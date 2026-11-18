@@ -27,8 +27,13 @@ import {
 import { ReferenceAnchorSchema, referenceUnitKey } from "@/lib/wiki/page/schema";
 import type { FeatureDomainId, FeatureId, FeatureMapId } from "./id";
 
-/** The only `schemaVersion` this build reads. */
-export const FEATURE_MAP_SCHEMA_VERSION = 1;
+/**
+ * The `schemaVersion` this build writes. Version 2 records when a piece of
+ * Map evidence was captured, and lets an entry that is not captured say why.
+ * An older file is still read (`migrate.ts`), and is rewritten only by an
+ * explicit write.
+ */
+export const FEATURE_MAP_SCHEMA_VERSION = 2;
 
 function mintedId<Id extends MintedId<string>>(name: string) {
   return z.string().transform((value, ctx): Id => {
@@ -65,20 +70,29 @@ const chartId = z
  */
 const SourceSnapshotSchema = z.strictObject({
   commit: z.string().min(1),
+  /**
+   * Whether the cited file was committed and unchanged at `commit` when the
+   * hash was taken. It speaks for that one file: a change elsewhere in the
+   * working tree is no part of what this Reference hashed.
+   */
   clean: z.boolean(),
 });
 
 /**
  * Whether CodeWiki has captured this evidence. A hash never exists without the
  * snapshot it was taken from, and an entry nobody has verified says so instead
- * of carrying a placeholder hash that a verdict could read as Fresh.
+ * of carrying a placeholder hash that a verdict could read as Fresh. Such an
+ * entry may say why it holds no capture; it still claims nothing about the
+ * code.
  */
 const MapEvidenceCaptureSchema = z.discriminatedUnion("state", [
-  z.strictObject({ state: z.literal("uncaptured") }),
+  z.strictObject({ state: z.literal("uncaptured"), reason: text.optional() }),
   z.strictObject({
     state: z.literal("captured"),
     contentHash: z.string().min(1),
     snapshot: SourceSnapshotSchema,
+    /** When the hash was taken, as an ISO 8601 instant. */
+    capturedAt: z.iso.datetime(),
   }),
 ]);
 
@@ -266,6 +280,7 @@ export type Feature = z.infer<typeof FeatureSchema>;
 export type FeatureDomain = z.infer<typeof FeatureDomainSchema>;
 export type MapEvidence = z.infer<typeof MapEvidenceSchema>;
 export type MapEvidenceCapture = z.infer<typeof MapEvidenceCaptureSchema>;
+export type SourceSnapshot = z.infer<typeof SourceSnapshotSchema>;
 export type FeaturePageLink = z.infer<typeof FeaturePageLinkSchema>;
 export type StateChartLink = z.infer<typeof StateChartLinkSchema>;
 export type FeatureStateCharts = z.infer<typeof FeatureStateChartsSchema>;

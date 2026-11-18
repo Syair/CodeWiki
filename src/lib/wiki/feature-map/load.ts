@@ -9,17 +9,21 @@
 import { readFile } from "node:fs/promises";
 import { zodIssueLines } from "@/lib/outcome";
 import { featureMapPath } from "@/lib/wiki/store/layout";
+import { canReadVersion, upgradeToCurrent } from "./migrate";
 import { FEATURE_MAP_SCHEMA_VERSION, FeatureMapSchema, type FeatureMap } from "./schema";
 
 /**
- * - `ok`: a valid map, every id and cross-reference already checked;
+ * - `ok`: a valid map, every id and cross-reference already checked.
+ *   `storedVersion` is the `schemaVersion` the file holds: when it is older
+ *   than this build's, `map` is the file as the current version reads it, and
+ *   the file itself is unchanged until the Map integrator next writes it;
  * - `corrupt`: not a Feature map of the supported version, with one line per
  *   thing that is wrong;
  * - `unsupported-version`: a map whose `schemaVersion` this build cannot read.
  *   Its content is not judged, since another version may shape it differently.
  */
 export type FeatureMapParse =
-  | { status: "ok"; map: FeatureMap }
+  | { status: "ok"; map: FeatureMap; storedVersion: number }
   | { status: "corrupt"; problems: string[] }
   | { status: "unsupported-version"; found: number; supported: number };
 
@@ -54,13 +58,13 @@ export function parseFeatureMap(source: string): FeatureMapParse {
     const found = version === undefined ? "none" : JSON.stringify(version);
     return { status: "corrupt", problems: [`schemaVersion: expected a positive integer, found ${found}`] };
   }
-  if (version !== FEATURE_MAP_SCHEMA_VERSION) {
+  if (!canReadVersion(version)) {
     return { status: "unsupported-version", found: version, supported: FEATURE_MAP_SCHEMA_VERSION };
   }
 
-  const parsed = FeatureMapSchema.safeParse(json);
+  const parsed = FeatureMapSchema.safeParse(upgradeToCurrent(json as Record<string, unknown>, version));
   return parsed.success
-    ? { status: "ok", map: parsed.data }
+    ? { status: "ok", map: parsed.data, storedVersion: version }
     : { status: "corrupt", problems: zodIssueLines(parsed.error) };
 }
 

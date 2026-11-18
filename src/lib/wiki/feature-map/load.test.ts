@@ -1,10 +1,11 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { newPageId } from "@/lib/wiki/page/id";
 import { scratchDir } from "@/test/scratch-dir";
 import { newFeatureDomainId, newFeatureId, newFeatureMapId } from "./id";
 import { loadFeatureMap, parseFeatureMap } from "./load";
+import { V1_CAPTURE_REASON } from "./migrate";
 import type { FeatureMap } from "./schema";
 
 /**
@@ -16,7 +17,7 @@ function sampleMap(): FeatureMap {
   const searching = newFeatureDomainId();
   const searchPage = newPageId();
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     mapId: newFeatureMapId(),
     appScope: "The CodeWiki reader app and its CLI.",
     checkedScope: ["Reader routes under src/app/(app)/wiki", "CLI commands in src/cli"],
@@ -71,6 +72,7 @@ function sampleMap(): FeatureMap {
               state: "captured",
               contentHash: "sha256:9f2c",
               snapshot: { commit: "ec625798", clean: true },
+              capturedAt: "2026-11-18T09:30:00.000Z",
             },
           },
         ],
@@ -109,7 +111,7 @@ describe("reading a Feature map file", () => {
 
     const loaded = await loadFeatureMap(wikiDir);
 
-    expect(loaded).toEqual({ status: "ok", path: mapFile(), map: sample });
+    expect(loaded).toEqual({ status: "ok", path: mapFile(), map: sample, storedVersion: 2 });
   });
 
   it("reads a file saved with CRLF line endings and a byte-order mark", async () => {
@@ -135,11 +137,11 @@ describe("reading a Feature map file", () => {
   });
 
   it.each([
-    ["truncated JSON", '{"schemaVersion": 1, "mapId": '],
+    ["truncated JSON", '{"schemaVersion": 2, "mapId": '],
     ["an empty file", ""],
     ["a JSON array", "[]"],
     ["no schemaVersion", edited((map) => ({ ...map, schemaVersion: undefined }))],
-    ["a schemaVersion that is not a version", edited((map) => ({ ...map, schemaVersion: "1" }))],
+    ["a schemaVersion that is not a version", edited((map) => ({ ...map, schemaVersion: "2" }))],
   ])("reports %s as corrupt, never as missing", async (_name, text) => {
     await writeFile(mapFile(), text, "utf8");
 
@@ -150,13 +152,68 @@ describe("reading a Feature map file", () => {
   });
 
   it("reports a map of another version as unsupported without judging its content", async () => {
-    await writeFile(mapFile(), JSON.stringify({ schemaVersion: 2, shapeOfTheFuture: true }), "utf8");
+    await writeFile(mapFile(), JSON.stringify({ schemaVersion: 3, shapeOfTheFuture: true }), "utf8");
 
     expect(await loadFeatureMap(wikiDir)).toEqual({
       status: "unsupported-version",
       path: mapFile(),
-      found: 2,
-      supported: 1,
+      found: 3,
+      supported: 2,
+    });
+  });
+
+  describe("a map of version 1", () => {
+    /** The sample as version 1 wrote it: no capture time, and no reason on an uncaptured entry. */
+    function version1(): Record<string, unknown> {
+      const map = JSON.parse(JSON.stringify(sampleMap()));
+      map.schemaVersion = 1;
+      delete map.features[1].evidence[0].capture.capturedAt;
+      return map;
+    }
+
+    it("is read as the current version reads it, and says which version the file holds", async () => {
+      const text = JSON.stringify(version1(), null, 2);
+      await writeFile(mapFile(), text, "utf8");
+
+      const loaded = await loadFeatureMap(wikiDir);
+
+      const sample = sampleMap();
+      expect(loaded).toMatchObject({ status: "ok", storedVersion: 1 });
+      if (loaded.status !== "ok") return;
+      expect(loaded.map.schemaVersion).toBe(2);
+      expect(loaded.map.features.map((feature) => feature.name)).toEqual(
+        sample.features.map((feature) => feature.name),
+      );
+    });
+
+    it("is not rewritten by a read", async () => {
+      const text = JSON.stringify(version1(), null, 2);
+      await writeFile(mapFile(), text, "utf8");
+
+      await loadFeatureMap(wikiDir);
+
+      expect(await readFile(mapFile(), "utf8")).toBe(text);
+    });
+
+    it("holds no capture CodeWiki took: a hash typed by hand reads as not captured, with the reason", () => {
+      const parsed = parseFeatureMap(JSON.stringify(version1()));
+
+      expect(parsed.status).toBe("ok");
+      if (parsed.status !== "ok") return;
+      expect(parsed.map.features[1].evidence[0]).toEqual({
+        reference: { kind: "file", path: "src/lib/wiki/page/page-url.ts" },
+        capture: { state: "uncaptured", reason: V1_CAPTURE_REASON },
+      });
+      expect(parsed.map.features[0].evidence[0].capture).toEqual({ state: "uncaptured" });
+    });
+
+    it("is still judged: what was wrong in version 1 is reported at its place in the file", () => {
+      const map = version1() as { featureDomains: { parentDomainId: string }[] };
+      map.featureDomains[0].parentDomainId = map.featureDomains[1].parentDomainId;
+      const parsed = parseFeatureMap(JSON.stringify({ ...map, features: "none" }));
+
+      expect(parsed).toMatchObject({ status: "corrupt" });
+      if (parsed.status === "corrupt") expect(parsed.problems.join(" ")).toContain("features:");
     });
   });
 });
@@ -292,7 +349,38 @@ describe("what a Feature map may not say", () => {
     [
       "a captured hash with no source snapshot",
       (map) => {
-        map.features[0].evidence[0].capture = { state: "captured", contentHash: "sha256:1" } as never;
+        map.features[0].evidence[0].capture = {
+          state: "captured",
+          contentHash: "sha256:1",
+          capturedAt: "2026-11-18T09:30:00.000Z",
+        } as never;
+      },
+    ],
+    [
+      "a captured hash with no capture time",
+      (map) => {
+        map.features[0].evidence[0].capture = {
+          state: "captured",
+          contentHash: "sha256:1",
+          snapshot: { commit: "ec625798", clean: true },
+        } as never;
+      },
+    ],
+    [
+      "a capture time that is not an instant",
+      (map) => {
+        map.features[0].evidence[0].capture = {
+          state: "captured",
+          contentHash: "sha256:1",
+          snapshot: { commit: "ec625798", clean: true },
+          capturedAt: "yesterday",
+        } as never;
+      },
+    ],
+    [
+      "a blank reason on evidence that is not captured",
+      (map) => {
+        map.features[0].evidence[0].capture = { state: "uncaptured", reason: " " };
       },
     ],
     [
