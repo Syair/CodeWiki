@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
@@ -58,6 +56,7 @@ import { useProcessRun } from "./use-process-run";
 import { refreshFailureMessage } from "@/lib/wiki/refresh/refresh-failure";
 import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
 import { actionButtonVariants } from "@/components/ui/button";
+import { Link, useRouter } from "@/components/wiki/project-link";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus =

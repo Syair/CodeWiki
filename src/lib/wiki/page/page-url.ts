@@ -3,6 +3,13 @@ import { slugify } from "./slug";
 
 const WIKI_BASE = "/wiki";
 
+/**
+ * Where a project's reader opens when a link names nothing inside it: the
+ * Feature map. Not `/`: that URL names no project and opens the app's
+ * default one.
+ */
+export const PROJECT_HOME_URL = `${WIKI_BASE}/features`;
+
 type IdentifiedPage = {
   id: string;
   title: string;

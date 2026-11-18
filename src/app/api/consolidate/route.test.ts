@@ -72,14 +72,14 @@ describe("GET /api/consolidate", () => {
     // be computed through the load-or-build routing map, whose rebuild branch
     // mkdirs `.codewiki/` and writes index.json — a filesystem side effect from
     // a safe method, in the user's source tree.
-    const res = await GET();
+    const res = await GET(new Request("http://localhost/"));
 
     expect(res.status).toBe(200);
     expect(existsSync(wikiDir)).toBe(false);
   });
 
   it("still answers with a status and a proposal over the empty corpus", async () => {
-    const res = await GET();
+    const res = await GET(new Request("http://localhost/"));
     const body = (await res.json()) as { status: unknown; proposal: unknown };
 
     expect(body.status).toMatchObject({ currentCount: 0, baseline: null });
@@ -111,7 +111,7 @@ describe("GET /api/consolidate", () => {
       return { cwd: root, wikiDir, project: projectA };
     });
 
-    const res = await GET();
+    const res = await GET(new Request("http://localhost/"));
     const body = (await res.json()) as {
       status: { currentCount: number; baseline: number | null };
       proposal: unknown;
@@ -133,7 +133,7 @@ describe("GET /api/consolidate", () => {
     const before = await readFile(routingMapPath(wikiDir), "utf8");
     await writeFile(join(wikiDir, "two.mdx"), page("PAGE_TWO", "Two"));
 
-    const body = (await (await GET()).json()) as {
+    const body = (await (await GET(new Request("http://localhost/"))).json()) as {
       status: { currentCount: number };
     };
 
@@ -147,7 +147,7 @@ describe("GET /api/consolidate", () => {
     await writeRoutingMap(wikiDir);
     const before = await readFile(routingMapPath(wikiDir), "utf8");
 
-    const body = (await (await GET()).json()) as {
+    const body = (await (await GET(new Request("http://localhost/"))).json()) as {
       status: { currentCount: number };
     };
 

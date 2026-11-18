@@ -22,7 +22,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   return handle(async () => {
     const { agentId, model, effort, pageIds } = await parseBody(req, Body);
-    const { cwd, wikiDir } = await requireProjectTarget();
+    const { cwd, wikiDir } = await requireProjectTarget(req);
     return opResponse(
       await approveOutlineWithBacklog({
         cwd,

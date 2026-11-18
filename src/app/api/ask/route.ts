@@ -40,7 +40,7 @@ const BodySchema = z.object({
 export async function POST(req: Request) {
   return handle(async () => {
     const { question, transcript, ...selection } = await parseBody(req, BodySchema);
-    const target = await requireProjectTarget();
+    const target = await requireProjectTarget(req);
     const { cwd, wikiDir } = target;
     const agent = await requireProjectAgent(target, selection);
 

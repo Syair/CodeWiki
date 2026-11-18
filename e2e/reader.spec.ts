@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openFirstPageWhere, pageHrefs, urlEnding } from "./helpers";
+import { openFirstPageWhere, pageHrefs, urlEnding, projectUrl, WIKI_LINK } from "./helpers";
 
 /**
  * Journey 1 — read the wiki. The thing the product is for: arrive, find a page
@@ -28,7 +28,7 @@ test("every wiki route names itself with an h1", async ({ page }) => {
   // renders its title only after hydration looks fine in a browser while
   // being nameless to anything that reads the document.
   for (const route of ["/wiki/plan", "/wiki/consolidate"]) {
-    await page.goto(route);
+    await page.goto(await projectUrl(page, route));
     await expect(page.locator("h1").first()).toBeAttached();
   }
 });
@@ -48,13 +48,13 @@ test("navigation in the reader is links, not buttons that navigate", async ({ pa
   await openFirstPageWhere(
     page,
     async (candidate) =>
-      (await candidate.locator("a[href^='/wiki/']").count()) > 0 &&
+      (await candidate.locator(WIKI_LINK).count()) > 0 &&
       (await page.locator("aside a[href^='#']").count()) > 0,
   );
   const article = page.locator("article");
 
   // A cross-link inside prose points at a real page URL.
-  const crossLink = article.locator("a[href^='/wiki/']").first();
+  const crossLink = article.locator(WIKI_LINK).first();
   await expect(crossLink).toHaveAttribute("href", /\/wiki\/.+/);
 
   // Every "On this page" entry is a fragment link, and its target exists —
@@ -71,7 +71,7 @@ test("navigation in the reader is links, not buttons that navigate", async ({ pa
 });
 
 test("skip link jumps past the header and the whole page forest", async ({ page }) => {
-  await page.goto("/wiki/plan");
+  await page.goto(await projectUrl(page, "/wiki/plan"));
 
   const skip = page.getByRole("link", { name: "Skip to main content" });
   // Clipped to a pixel until focused: it is not chrome, it is an escape hatch.

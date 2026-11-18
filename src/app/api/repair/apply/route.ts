@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, BodySchema);
     const { confirmation } = body;
-    const target = await requireProjectTarget();
+    const target = await requireProjectTarget(req);
     const result = await applyRepair(
       body.slug,
       body.refIndex,

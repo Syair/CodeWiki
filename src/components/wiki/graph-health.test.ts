@@ -6,6 +6,7 @@ import { stubAgentChoice } from "@/test/agent-choice";
 import { GraphHealthSection } from "./graph-health";
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/wiki",
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 

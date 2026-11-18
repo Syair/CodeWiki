@@ -1,12 +1,14 @@
 import { CoverageMapPreview } from "@/components/wiki/coverage-map/coverage-map-preview";
 import { coverageMapLevel } from "@/lib/wiki/coverage/coverage-map";
-import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
+import { servedScope, type ReaderParams } from "../../scope";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Coverage Map" };
 
-export default async function CoverageMapPage() {
-  const initialView = await coverageMapLevel(await resolveAppWikiTarget(), null, null);
+export default async function CoverageMapPage({ params }: { params: ReaderParams }) {
+  const scope = await servedScope(params, { wikiUrl: "/wiki/coverage/map" });
+  if (!scope) return null;
+  const initialView = await coverageMapLevel(scope.target, null, null);
   return <CoverageMapPreview initialView={initialView} />;
 }

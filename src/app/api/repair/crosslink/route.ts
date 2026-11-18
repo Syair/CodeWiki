@@ -27,7 +27,7 @@ const BodySchema = z.object({
 export async function POST(req: Request) {
   return handle(async () => {
     const input = await parseBody(req, BodySchema);
-    const target = await requireProjectTarget();
+    const target = await requireProjectTarget(req);
     // The web app acts for the person using it.
     const result = await repairCrossLinkOp(target, input, "human");
     return outcomeResponse(

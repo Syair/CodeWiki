@@ -59,9 +59,9 @@ import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
   return handle(async () => {
-    const { cwd, wikiDir } = await requireProjectTarget();
+    const { cwd, wikiDir } = await requireProjectTarget(req);
     // Read-only seam, not load-or-build: a safe method must not `mkdir` a
     // `.codewiki/` into a repo whose wiki was never generated just because
     // someone opened the Consolidate tab. Going through the named seam also
@@ -112,7 +112,7 @@ const BodySchema = z.discriminatedUnion("op", [
 export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, BodySchema);
-    const target = await requireProjectTarget();
+    const target = await requireProjectTarget(req);
     const { cwd, wikiDir } = target;
 
     switch (body.op) {

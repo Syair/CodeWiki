@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import {
   Maximize2,
   MessageCircleQuestion,
@@ -18,6 +17,7 @@ import {
 } from "./ask-store";
 import { AskExchangeView } from "./ask-turns";
 import { useAgents } from "./use-agents";
+import { useRouter, useWikiPathname } from "@/components/wiki/project-link";
 
 /**
  * The **Ask** overlay: a read-only conversational surface over every reader
@@ -44,7 +44,7 @@ export function AskOverlay() {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = useWikiPathname();
   // Agents are only detected once the reader actually opens Ask — the panel is
   // collapsed on most page views and the scan is not free.
   const { selection } = useAgents({ profile: "ask", enabled: open });

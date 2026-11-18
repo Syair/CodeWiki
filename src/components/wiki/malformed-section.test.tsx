@@ -18,7 +18,7 @@ const generationRoute = vi.hoisted(() => ({
   starts: [] as Record<string, unknown>[],
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => router }));
 vi.mock("./agent-model-control", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-model-control")>()),
   AgentModelBadge: () => null,

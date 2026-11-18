@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Combine, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import type { CandidateVerdict } from "@/lib/wiki/consolidation/consolidate-judge";
 import {
@@ -24,6 +22,8 @@ import {
 } from "./standard-proposal";
 import { LoadedView } from "./standard-rows";
 import { DoneView, JudgeBar } from "./standard-terminal";
+import { Link, useRouter } from "@/components/wiki/project-link";
+import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
 
 /**
  * Standard Consolidation — one of the two workflows the
@@ -145,7 +145,7 @@ export function StandardConsolidateView() {
       await load();
       return;
     }
-    router.push("/");
+    router.push(PROJECT_HOME_URL);
     router.refresh();
   };
 
@@ -203,7 +203,7 @@ export function StandardConsolidateView() {
         </div>
       )}
 
-      {state.kind === "done" && <DoneView result={state.result} onBack={() => router.push("/")} />}
+      {state.kind === "done" && <DoneView result={state.result} onBack={() => router.push(PROJECT_HOME_URL)} />}
 
       {state.kind === "loaded" && (
         <LoadedView

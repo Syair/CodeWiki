@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   return handle(async () => {
     if (new URL(req.url).searchParams.get("all") !== "1") return jsonError("Expected ?all=1", 400);
-    const target = await requireProjectTarget();
+    const target = await requireProjectTarget(req);
     // The cached sweep is what makes the repeat case cheap on the *compute*
     // side: the full tree-sitter sweep re-runs only when the repo or a page
     // actually changed, and concurrent callers (sidebar + drift page on a hard

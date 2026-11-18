@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AskPage } from "@/components/wiki/ask-page";
+import { servedScope, type ReaderParams } from "../scope";
 
 export const metadata: Metadata = { title: "Ask" };
 
@@ -9,6 +10,7 @@ export const metadata: Metadata = { title: "Ask" };
  * conversation the overlay holds, at reading width. The slug is reserved in
  * `static-routes.ts` so no generated page can shadow this route.
  */
-export default function Page() {
+export default async function Page({ params }: { params: ReaderParams }) {
+  if (!(await servedScope(params, { wikiUrl: "/wiki/ask" }))) return null;
   return <AskPage />;
 }

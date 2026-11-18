@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   List,
   FileCode2,
@@ -36,6 +35,7 @@ import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl, slugPageUrl } from "@/lib/wiki/page/page-url";
 import { headingSlug } from "@/lib/wiki/page/heading-anchor";
+import { useRouter } from "@/components/wiki/project-link";
 
 type Props = {
   slug: string;
@@ -57,6 +57,11 @@ type Props = {
   /** Top related pages by source overlap + cross-link (COD-18). */
   related: RelatedPageView[];
   wikiLocationBase: string;
+  /**
+   * The Features this Page explains, already rendered (`RelatedFeatures`).
+   * A slot, so the reader shell learns nothing about the Feature map.
+   */
+  relatedFeatures?: React.ReactNode;
   children: React.ReactNode;
 };
 
@@ -69,6 +74,7 @@ export function ReaderShell({
   read,
   related,
   wikiLocationBase,
+  relatedFeatures,
   children,
 }: Props) {
   const drift = read?.drift ?? null;
@@ -279,6 +285,7 @@ export function ReaderShell({
                   </span>
                 )}
               </div>
+              {relatedFeatures}
               {/* A Category lists every direct child Page (reference-less shelf);
                   an Area keeps its coverage/deepen affordance. */}
               {roleOf(frontmatter) === "category" ? (

@@ -14,9 +14,9 @@ export const dynamic = "force-dynamic";
  * the draft → idle; batching aborts in-flight + drops queued → summary;
  * summary/error clear the finished run → idle. Never errors.
  */
-export async function POST() {
+export async function POST(req: Request) {
   return handle(async () => {
-    const { cwd, wikiDir } = await requireProjectTarget();
+    const { cwd, wikiDir } = await requireProjectTarget(req);
     return opResponse(await cancelOutlineWithThroughput({ cwd, wikiDir }));
   });
 }

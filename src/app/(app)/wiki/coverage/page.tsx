@@ -1,6 +1,6 @@
 import { buildCoverageReport } from "@/lib/wiki/coverage/coverage";
-import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
 import { CoverageDashboard } from "@/components/wiki/coverage-dashboard";
+import { servedScope, type ReaderParams } from "../scope";
 
 // Coverage is a live computation: the denominator moves with every
 // code commit, so this page is never statically cached.
@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Coverage" };
 
-export default async function CoveragePage() {
-  const target = await resolveAppWikiTarget();
-  const report = await buildCoverageReport(target);
+export default async function CoveragePage({ params }: { params: ReaderParams }) {
+  const scope = await servedScope(params, { wikiUrl: "/wiki/coverage" });
+  if (!scope) return null;
+  const report = await buildCoverageReport(scope.target);
   return <CoverageDashboard report={report} />;
 }

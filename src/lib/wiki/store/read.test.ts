@@ -1,8 +1,15 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isValidSlug, listPageFiles, listSlugs, readPage, RESERVED_SLUGS } from "./read";
-import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
+import {
+  isMintableSlug,
+  isValidSlug,
+  listPageFiles,
+  listSlugs,
+  readPage,
+  RESERVED_SLUGS,
+} from "./read";
+import { GRANDFATHERED_ROUTE_SLUGS, STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("isValidSlug", () => {
@@ -35,11 +42,27 @@ describe("isValidSlug", () => {
 
   it("rejects reserved slugs so a page cannot shadow a non-page route", () => {
     for (const slug of RESERVED_SLUGS) {
+      if (GRANDFATHERED_ROUTE_SLUGS.includes(slug)) continue;
       expect(isValidSlug(slug)).toBe(false);
       // Case-insensitively — the filesystem is case-insensitive on Windows and
       // macOS, so `Plan.mdx` would resolve to the same file as `plan.mdx`.
       expect(isValidSlug(slug.toUpperCase())).toBe(false);
     }
+  });
+
+  it("keeps a Page readable whose slug became a route after it was written", () => {
+    // `features` became the Feature map's route when wikis could already hold
+    // a `features.mdx`. That Page is user-owned: it stays readable, and no
+    // new Page is given the slug.
+    expect(GRANDFATHERED_ROUTE_SLUGS).toEqual(["features"]);
+    for (const slug of GRANDFATHERED_ROUTE_SLUGS) {
+      expect(RESERVED_SLUGS.has(slug)).toBe(true);
+      expect(isValidSlug(slug)).toBe(true);
+      expect(isMintableSlug(slug)).toBe(false);
+      expect(isMintableSlug(slug.toUpperCase())).toBe(false);
+    }
+    expect(isMintableSlug("auth-flow")).toBe(true);
+    expect(isMintableSlug("plan")).toBe(false);
   });
 
   it("keeps reserved slugs synchronized with first-level static wiki routes", async () => {
@@ -77,6 +100,7 @@ describe("listPageFiles", () => {
     await expect(listPageFiles(join(wikiDir, "nope"))).resolves.toEqual({
       slugs: [],
       skipped: [],
+      shadowed: [],
     });
   });
 
@@ -87,9 +111,21 @@ describe("listPageFiles", () => {
     await write(".draft.mdx");
     await mkdir(join(wikiDir, ".locks"), { recursive: true });
 
-    const { slugs, skipped } = await listPageFiles(wikiDir);
+    const { slugs, skipped, shadowed } = await listPageFiles(wikiDir);
     expect(slugs).toEqual(["alpha", "beta"]);
     expect(skipped).toEqual([]);
+    expect(shadowed).toEqual([]);
+  });
+
+  it("lists a Page whose legacy URL a route took, and names it as shadowed", async () => {
+    await write("ok.mdx");
+    await write("features.mdx");
+
+    const { slugs, skipped, shadowed } = await listPageFiles(wikiDir);
+    expect(slugs).toEqual(["features", "ok"]);
+    expect(skipped).toEqual([]);
+    expect(shadowed).toEqual(["features"]);
+    expect((await readPage("features", wikiDir))?.slug).toBe("features");
   });
 
   it("reports an unreadable .mdx instead of dropping it silently", async () => {

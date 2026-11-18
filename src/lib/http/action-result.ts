@@ -13,6 +13,8 @@
  * rather than throwing.
  */
 
+import { PROJECT_ID_HEADER, projectSegmentOfPath } from "./project-header";
+
 export type ActionFailure = {
   ok: false;
   error: string;
@@ -155,16 +157,30 @@ export function sharedRead<T>(load: () => Promise<T>): () => Promise<T> {
 }
 
 function send(input: string, init: JsonInit): Promise<Response> {
-  const { body, headers, ...rest } = init;
+  const { body, headers: given, ...rest } = init;
+  const headers = { ...tabProjectHeader(), ...given };
   return fetch(input, {
     ...rest,
     ...(body === undefined
-      ? { ...(headers ? { headers } : {}) }
+      ? { ...(Object.keys(headers).length > 0 ? { headers } : {}) }
       : {
           headers: { "Content-Type": "application/json", ...headers },
           body: JSON.stringify(body),
         }),
   });
+}
+
+/**
+ * The project of the tab's own URL, as the header every request carries. The
+ * URL is the one thing two tabs of one browser do not share, so it is what
+ * says which project a tab's requests are about; the registry's current
+ * project is machine-wide and changes under a tab that did not ask. A legacy
+ * `/wiki/...` URL names no project and sends no header.
+ */
+function tabProjectHeader(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  const segment = projectSegmentOfPath(window.location.pathname);
+  return segment === null ? {} : { [PROJECT_ID_HEADER]: segment };
 }
 
 function transportFailure(err: unknown): ActionFailure {

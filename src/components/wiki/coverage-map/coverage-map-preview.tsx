@@ -10,7 +10,6 @@
  * tier palette is `TIER_STYLE` in `vocab.ts`.
  */
 
-import Link from "next/link";
 import {
   ArrowLeft,
   ChevronRight,
@@ -27,6 +26,7 @@ import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wi
 import { MapCanvas } from "./coverage-map-canvas";
 import { FileInspector, Stat } from "./coverage-map-panels";
 import { TIER_ORDER, TIER_STYLE as TIER } from "../vocab";
+import { Link } from "@/components/wiki/project-link";
 
 type TierFilter = CoverageMapTier | "all";
 type TransitionPhase = "idle" | "out" | "in";

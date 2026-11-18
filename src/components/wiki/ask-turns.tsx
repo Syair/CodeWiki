@@ -11,7 +11,6 @@
  */
 
 import { useState } from "react";
-import Link from "next/link";
 import {
   BadgeCheck,
   Check,
@@ -22,6 +21,7 @@ import {
 import { AskMarkdown, renderAskInline } from "./ask-markdown";
 import type { AskResponse } from "@/lib/wiki/ask/ask";
 import type { AskExchange } from "./ask-store";
+import { Link } from "@/components/wiki/project-link";
 
 export function AskExchangeView({
   exchange,

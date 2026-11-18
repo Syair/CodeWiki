@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import {
   ChevronsUpDown,
   Check,
@@ -13,6 +12,7 @@ import {
 import type { Project, ProjectWikiState, Registry } from "@/lib/projects/registry";
 import {
   addProject,
+  createProjectId,
   readProjects,
   removeProject,
   setProjectOutput,
@@ -24,10 +24,16 @@ import {
   useDialogPanel,
 } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
+import { useProjectScope, useRouter } from "@/components/wiki/project-link";
+import { describeFailure } from "@/lib/http/action-result";
 
 type Props = {
-  /** The bare registry; enriched fields populate on the first refresh. */
-  initial: Registry;
+  /**
+   * The registry with each project's Project id, which the first paint needs
+   * to name the project the URL shows. The other enriched fields populate on
+   * the first refresh.
+   */
+  initial: Registry & { projects: (Project & Pick<ProjectWikiState, "projectId">)[] };
 };
 
 /**
@@ -39,8 +45,19 @@ type ShownRegistry = {
   currentPath: string | null;
 };
 
+/**
+ * Leave for the default project with a full page load. A tab's client state
+ * (the Planning feed, the Ask transcript, every module-level cache) belongs
+ * to the project it was loaded for, and a full load is what resets all of it
+ * at once.
+ */
+function openDefaultProject(): void {
+  window.location.assign("/");
+}
+
 export function ProjectSwitcher({ initial }: Props) {
   const router = useRouter();
+  const scope = useProjectScope();
   const [registry, setRegistry] = useState<ShownRegistry>(initial);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -68,10 +85,24 @@ export function ProjectSwitcher({ initial }: Props) {
   const outputHelpId = `${fieldId}-managed-output-help`;
   const outputErrorId = `${fieldId}-managed-output-error`;
 
+  // The project this tab shows. A canonical URL names it, and the app's
+  // default project (`currentPath`) says nothing about such a tab: another
+  // tab may have changed the default since. Only a legacy URL, which names no
+  // project, shows the default one. A Project id that several projects hold,
+  // or none, shows no project here; the page says why.
+  const named =
+    scope.projectId === null
+      ? null
+      : registry.projects.filter((p) => p.projectId === scope.projectId);
   const current =
-    registry.projects.find((p) => p.path === registry.currentPath) ??
-    registry.projects[0] ??
-    null;
+    named === null
+      ? (registry.projects.find((p) => p.path === registry.currentPath) ??
+        registry.projects[0] ??
+        null)
+      : named.length === 1
+        ? (named[0] ?? null)
+        : null;
+  const [idError, setIdError] = useState<string | null>(null);
 
   const refresh = async () => {
     const result = await readProjects();
@@ -107,15 +138,22 @@ export function ProjectSwitcher({ initial }: Props) {
       setError(result.error);
       return;
     }
-    await refresh();
     setOpen(false);
-    // Land on / — it resolves to the *new* project's overview/first page.
-    // Staying on the current URL would 404: the old project's slug almost
-    // never exists in the new project's wiki.
-    startTransition(() => {
-      router.push("/");
-      router.refresh();
-    });
+    // Land on `/`, which opens the new default project. Staying on the
+    // current URL would keep showing the project it names.
+    openDefaultProject();
+  };
+
+  const giveProjectId = async (path: string) => {
+    setIdError(null);
+    const result = await createProjectId(path);
+    if (!result.ok) {
+      setIdError(describeFailure(result, "Creating the Project id"));
+      return;
+    }
+    await refresh();
+    // The project this tab shows now has a canonical URL: go to it.
+    if (path === current?.path) openDefaultProject();
   };
 
   const addAndSwitch = async () => {
@@ -143,19 +181,19 @@ export function ProjectSwitcher({ initial }: Props) {
   const remove = async (path: string) => {
     setError(null);
     setPendingRemoval(null);
-    const wasCurrent = path === registry.currentPath;
+    const wasShown = path === current?.path;
     const result = await removeProject(path);
     if (!result.ok) {
       setError(result.error);
       return;
     }
+    // The project this tab shows is gone: open the default project instead.
+    if (wasShown) {
+      openDefaultProject();
+      return;
+    }
     await refresh();
-    startTransition(() => {
-      // Removing the current project silently switches to another one —
-      // same stale-slug problem as switchTo, so re-land on /.
-      if (wasCurrent) router.push("/");
-      router.refresh();
-    });
+    startTransition(() => router.refresh());
   };
 
   const openOutputEditor = (p: Project) => {
@@ -203,7 +241,7 @@ export function ProjectSwitcher({ initial }: Props) {
             </p>
             <ul className="space-y-0.5">
               {registry.projects.map((p) => {
-                const isCurrent = p.path === registry.currentPath;
+                const isCurrent = p.path === current?.path;
                 const isManaging = managingPath === p.path;
                 return (
                   <li
@@ -258,6 +296,32 @@ export function ProjectSwitcher({ initial }: Props) {
 
                     {isManaging && (
                       <div className="space-y-2 px-2 pb-2 pt-1">
+                        {p.projectId ? (
+                          <p className="text-[10px] text-muted-foreground">
+                            Project id{" "}
+                            <code className="break-all font-mono text-foreground">
+                              {p.projectId}
+                            </code>
+                          </p>
+                        ) : p.projectId === null ? (
+                          <div className="space-y-1">
+                            <p className="text-[10px] text-muted-foreground">
+                              This wiki has no Project id, so a link to it cannot name the
+                              project and opens whichever project is the default. Creating
+                              one writes it to the wiki&apos;s <code className="font-mono">policy.json</code>,
+                              to commit with the wiki.
+                            </p>
+                            <button
+                              onClick={() => void giveProjectId(p.path)}
+                              className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
+                            >
+                              Create Project id
+                            </button>
+                            <p role="alert" className="text-[11px] text-destructive empty:hidden">
+                              {idError}
+                            </p>
+                          </div>
+                        ) : null}
                         <p
                           id={outputHelpId}
                           className="text-[10px] text-muted-foreground"

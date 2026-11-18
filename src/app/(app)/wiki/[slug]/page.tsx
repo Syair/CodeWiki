@@ -7,18 +7,23 @@ import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import type { CompiledPage } from "@/lib/wiki/page/compile-core";
 import { compilePageCached } from "./compile-cache";
 import { checkPageFormat } from "@/lib/wiki/store/format-health";
-import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
 import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { readPageFreshness } from "@/lib/wiki/freshness/page-freshness";
 import { relatedPagesForReader } from "@/lib/wiki/reader/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
+import { RelatedFeatures } from "@/components/wiki/feature-map/related-features";
+import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
+import { featuresLinkingPage, findFeature } from "@/lib/wiki/feature-map/outline";
+import type { PageId } from "@/lib/wiki/page/id-format";
 import { MalformedPageView } from "@/components/wiki/malformed-page";
-import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page/page-url";
+import { slugPageUrl, withSearchParams, type PageSearchParams } from "@/lib/wiki/page/page-url";
+import { readReturnContext, scopedWikiUrl } from "@/lib/wiki/placement/reader-url";
 import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
+import { readerScope, servedScope, type ReaderParams } from "../scope";
 
-type Params = Promise<{ slug: string }>;
+type Params = ReaderParams<{ slug: string }>;
 type SearchParams = Promise<PageSearchParams>;
 
 const resolveRequestedPage = cache(resolvePageRequest);
@@ -31,13 +36,16 @@ export default async function WikiPage({
   searchParams: SearchParams;
 }) {
   const { slug } = await params;
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
+  const query = await searchParams;
+  const scope = await servedScope(params, { wikiUrl: slugPageUrl(slug), searchParams: query });
+  if (!scope) return null;
+  const { cwd, wikiDir } = scope.target;
   const resolved = await resolveRequestedPage(slug, wikiDir);
   if (!resolved) notFound();
   const { page: raw, id, canonicalUrl, isCanonical } = resolved;
 
   if (id && !isCanonical) {
-    redirect(withSearchParams(canonicalUrl, await searchParams));
+    redirect(scopedWikiUrl(scope.projectId, withSearchParams(canonicalUrl, query)));
   }
 
   // An externally-edited page can stop being valid wiki MDX; that must never
@@ -96,6 +104,12 @@ export default async function WikiPage({
     return <MalformedPageView slug={raw.slug} errors={errors} source={raw.source} />;
   }
   const { content, frontmatter } = compiled;
+  // The Page's Features are the Feature map's to say, read on the request
+  // and stored nowhere. A map that is absent, damaged or unreadable leaves
+  // the Page as it is without the block.
+  const featureMapPromise = loadFeatureMap(wikiDir).catch(
+    degrade("could not read the Feature map", null),
+  );
   const [loaded, currentHeadSha, read] = await Promise.all([
     loadedPromise,
     currentHeadShaPromise,
@@ -121,6 +135,18 @@ export default async function WikiPage({
       : Promise.resolve([]),
   ]);
   const tocEntries = extractH2Headings(raw.source);
+  const featureMap = await featureMapPromise;
+  const pageId = (frontmatter.id ?? null) as PageId | null;
+  const returnId = readReturnContext(query);
+  const relatedFeatures =
+    featureMap?.status === "ok" && pageId ? (
+      <RelatedFeatures
+        page={{ id: pageId, title: frontmatter.title }}
+        links={featuresLinkingPage(featureMap.map, pageId)}
+        returnTo={returnId ? findFeature(featureMap.map, returnId) : null}
+        returnGone={returnId && !findFeature(featureMap.map, returnId) ? returnId : null}
+      />
+    ) : null;
 
   return (
     <ReaderShell
@@ -132,6 +158,7 @@ export default async function WikiPage({
       read={read}
       related={related}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
+      relatedFeatures={relatedFeatures}
     >
       {content}
     </ReaderShell>
@@ -139,9 +166,10 @@ export default async function WikiPage({
 }
 
 export async function generateMetadata({ params }: { params: Params }) {
-  const { slug } = await params;
-  const { wikiDir } = await resolveAppWikiTarget();
-  const resolved = await resolveRequestedPage(slug, wikiDir);
+  const { slug, projectId } = await params;
+  const scope = await readerScope(projectId);
+  if (scope.kind !== "served") return {};
+  const resolved = await resolveRequestedPage(slug, scope.target.wikiDir);
   if (!resolved) return { title: "Not found" };
   const raw = resolved.page;
   try {

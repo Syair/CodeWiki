@@ -1,23 +1,36 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   FileCode2,
   FileText,
   Hash,
+  LayoutGrid,
   Loader2,
   MessageCircleQuestion,
   Search,
   TextSearch,
+  Waypoints,
 } from "lucide-react";
 import { type SearchEntry, unpackSearchIndex } from "@/lib/wiki/search/search-payload";
 import type { BodyHit } from "@/lib/wiki/search/body-search";
-import { readSearchIndex, searchBodies } from "@/lib/wiki/search/search-client";
+import {
+  readMapSearchIndex,
+  readSearchIndex,
+  searchBodies,
+} from "@/lib/wiki/search/search-client";
+import {
+  EMPTY_MAP_SEARCH_INDEX,
+  searchMap,
+  type ChartHit,
+  type FeatureHit,
+  type MapSearchIndex,
+} from "@/lib/wiki/search/map-search";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { highlightParts } from "./highlight";
 import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";
+import { useRouter } from "@/components/wiki/project-link";
 
 /** Event other chrome (the sidebar's search button) fires to open us. */
 export const OPEN_SEARCH_EVENT = "codewiki:open-search";
@@ -54,6 +67,25 @@ const GROUP_LABEL: Record<SearchEntry["kind"], string> = {
 };
 const BODY_GROUP_LABEL = "In page text";
 const COMMAND_GROUP_LABEL = "Commands";
+const FEATURE_GROUP_LABEL = "Features";
+const CHART_GROUP_LABEL = "State charts";
+/** Feature and State chart rows shown while every kind is listed. */
+const MAX_FEATURE_ROWS = 5;
+const MAX_CHART_ROWS = 3;
+/** Rows of the one kind a reader narrowed the list to. */
+const MAX_FILTERED_ROWS = 20;
+
+/**
+ * What the list is narrowed to. `page` is everything a Page result can be:
+ * its title, a heading, cited code and its text.
+ */
+type KindFilter = "all" | "feature" | "state-chart" | "page";
+const KIND_FILTERS: readonly { kind: KindFilter; label: string }[] = [
+  { kind: "all", label: "All" },
+  { kind: "feature", label: "Features" },
+  { kind: "state-chart", label: "State charts" },
+  { kind: "page", label: "Pages" },
+];
 
 /**
  * Non-search destinations the palette offers.
@@ -89,6 +121,8 @@ type PaletteCommand = (typeof COMMANDS)[number];
  */
 type PaletteRow =
   | { kind: "command"; command: PaletteCommand }
+  | { kind: "feature"; hit: FeatureHit }
+  | { kind: "state-chart"; hit: ChartHit }
   | { kind: "entry"; entry: SearchEntry }
   | { kind: "body"; hit: BodyHit };
 
@@ -105,11 +139,16 @@ function contextText(e: SearchEntry): string {
 
 function groupLabel(row: PaletteRow): string {
   if (row.kind === "command") return COMMAND_GROUP_LABEL;
+  if (row.kind === "feature") return FEATURE_GROUP_LABEL;
+  if (row.kind === "state-chart") return CHART_GROUP_LABEL;
   return row.kind === "body" ? BODY_GROUP_LABEL : GROUP_LABEL[row.entry.kind];
 }
 
 function rowKey(row: PaletteRow): string {
   if (row.kind === "command") return `command-${row.command.id}`;
+  if (row.kind === "feature") return `feature-${row.hit.featureId}`;
+  // A chart is its owner Page id and its chart id, so one chart is one row.
+  if (row.kind === "state-chart") return `chart-${row.hit.ownerPageId}-${row.hit.chartId}`;
   if (row.kind === "body") {
     return `body-${row.hit.slug}-${row.hit.heading ?? ""}`;
   }
@@ -152,6 +191,11 @@ function matchScore(e: SearchEntry, tokens: string[]): number | null {
  *
  * A page already listed by title is not repeated as a prose hit — the row would
  * point at the same place the reader can already see.
+ *
+ * *Features* and *State charts* are a third source (`map-search.ts`), fetched
+ * once per open like the metadata. They are a term match listed under their
+ * own headings, in the Feature map's order: nothing scores them against the
+ * Page results, so they are never interleaved with them.
  */
 export function CommandPalette() {
   const router = useRouter();
@@ -159,6 +203,9 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
+  /** The Feature map's corpus. Empty for a wiki with no readable Feature map. */
+  const [mapIndex, setMapIndex] = useState<MapSearchIndex>(EMPTY_MAP_SEARCH_INDEX);
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   /** The route shed part of the corpus to stay under its ceilings. */
   const [truncated, setTruncated] = useState(false);
   /**
@@ -206,10 +253,21 @@ export function CommandPalette() {
     setQuery("");
     setSelected(0);
     setBodyResult(null);
+    setMapIndex(EMPTY_MAP_SEARCH_INDEX);
+    setKindFilter("all");
     void readSearchIndex().then((result) => {
       if (cancelled) return;
       setEntries(result.ok ? unpackSearchIndex(result.data.index) : []);
       setTruncated(result.ok && result.data.truncated);
+    });
+    // Beside the Page index and never ahead of it: a Feature map that fails
+    // to load leaves this empty, and Page search is what it always was.
+    void readMapSearchIndex().then((result) => {
+      if (cancelled || !result.ok) return;
+      setMapIndex({
+        features: result.data.features ?? [],
+        charts: result.data.charts ?? [],
+      });
     });
     // Focus is placed by useDialogPanel, which also has to restore it on close.
     return () => {
@@ -255,21 +313,39 @@ export function CommandPalette() {
 
   const results = useMemo<PaletteRow[]>(() => {
     if (!entries) return [];
+    const wants = (kind: Exclude<KindFilter, "all">) =>
+      kindFilter === "all" || kindFilter === kind;
     // Commands lead: they are a short fixed list, so they neither crowd the
-    // matches nor move as a query narrows.
-    const commandRows = matchCommands(tokens).map(
-      (command): PaletteRow => ({ kind: "command", command }),
-    );
+    // matches nor move as a query narrows. They are not a kind of result, so
+    // a narrowed list leaves them out.
+    const commandRows =
+      kindFilter === "all"
+        ? matchCommands(tokens).map((command): PaletteRow => ({ kind: "command", command }))
+        : [];
     if (tokens.length === 0) {
       // Browse mode: the commands, then just the pages in sidebar order.
       return [
         ...commandRows,
-        ...entries
+        ...(wants("page") ? entries : [])
           .filter((e) => e.kind === "page")
           .slice(0, BROWSE_LIMIT)
           .map((entry): PaletteRow => ({ kind: "entry", entry })),
       ];
     }
+
+    // Features, then State charts, each under its own heading and in the
+    // map's order. They sit above the Page results and are not ranked
+    // against them.
+    const mapHits = searchMap(mapIndex, query);
+    const mapRows: PaletteRow[] = [
+      ...(wants("feature") ? mapHits.features : [])
+        .slice(0, kindFilter === "all" ? MAX_FEATURE_ROWS : MAX_FILTERED_ROWS)
+        .map((hit): PaletteRow => ({ kind: "feature", hit })),
+      ...(wants("state-chart") ? mapHits.charts : [])
+        .slice(0, kindFilter === "all" ? MAX_CHART_ROWS : MAX_FILTERED_ROWS)
+        .map((hit): PaletteRow => ({ kind: "state-chart", hit })),
+    ];
+    if (!wants("page")) return [...commandRows, ...mapRows];
 
     const matched = entries
       .map((entry) => ({ entry, score: matchScore(entry, tokens) }))
@@ -292,10 +368,11 @@ export function CommandPalette() {
 
     return [
       ...commandRows,
+      ...mapRows,
       ...matched.map((entry): PaletteRow => ({ kind: "entry", entry })),
       ...proseRows.map((hit): PaletteRow => ({ kind: "body", hit })),
     ];
-  }, [entries, tokens, prose]);
+  }, [entries, tokens, prose, mapIndex, query, kindFilter]);
 
   // Results shrink as a query narrows; clamp rather than tracking the cursor
   // with an effect, so the highlighted row is always one that exists.
@@ -305,6 +382,12 @@ export function CommandPalette() {
     setOpen(false);
     if (row.kind === "command") {
       router.push(row.command.href);
+      return;
+    }
+    if (row.kind === "feature" || row.kind === "state-chart") {
+      // The hit's URL already names the Feature, or the chart at the state
+      // or transition that matched.
+      router.push(row.hit.url);
       return;
     }
     if (row.kind === "body") {
@@ -360,7 +443,19 @@ export function CommandPalette() {
 
   // Unresolved covers both the debounce gap and the request itself, so the
   // "no matches" line can never flash in the window before the spinner.
-  const searchingProse = tokens.length > 0 && prose === null;
+  const searchingProse =
+    tokens.length > 0 && prose === null && (kindFilter === "all" || kindFilter === "page");
+  /** A snippet with the typed terms emphasized, as a prose row draws its passage. */
+  const emphasized = (text: string) =>
+    highlightParts(text, tokens).map((part, index) =>
+      part.match ? (
+        <mark key={index} className="bg-transparent font-semibold text-foreground">
+          {part.text}
+        </mark>
+      ) : (
+        <span key={index}>{part.text}</span>
+      ),
+    );
 
   return (
     <>
@@ -386,12 +481,40 @@ export function CommandPalette() {
               }}
               onKeyDown={onInputKey}
               aria-label="Search or run a command"
-              placeholder="Search pages, headings, cited code, page text…"
+              placeholder="Search Features, State charts, pages, cited code…"
               className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
             <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
               esc
             </kbd>
+          </div>
+
+          {/* Narrows the list to one kind. Buttons and not tabs: the list
+              below is one list either way, and the arrow keys stay its. */}
+          <div
+            role="group"
+            aria-label="Show results of kind"
+            className="flex flex-wrap gap-1 border-b border-border px-3 py-1.5"
+          >
+            {KIND_FILTERS.map(({ kind, label }) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={kindFilter === kind}
+                onClick={() => {
+                  setKindFilter(kind);
+                  setSelected(0);
+                  inputRef.current?.focus();
+                }}
+                className={`rounded-md px-2 py-1 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  kindFilter === kind
+                    ? "bg-primary/15 text-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {entries === null ? (
@@ -401,7 +524,13 @@ export function CommandPalette() {
             </div>
           ) : results.length === 0 && !searchingProse ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-              {query ? <>No matches for &ldquo;{query}&rdquo;.</> : "No pages yet."}
+              {query ? (
+                <>No matches for &ldquo;{query}&rdquo;.</>
+              ) : kindFilter === "feature" || kindFilter === "state-chart" ? (
+                "Type to search."
+              ) : (
+                "No pages yet."
+              )}
             </p>
           ) : (
             <ul ref={listRef} className="max-h-[50vh] overflow-y-auto py-1">
@@ -420,6 +549,7 @@ export function CommandPalette() {
                     <button
                       type="button"
                       data-selected={i === active}
+                      data-row-kind={row.kind}
                       onClick={() => navigate(row)}
                       onMouseMove={() => setSelected(i)}
                       className={`w-full px-4 py-2 text-left text-sm ${
@@ -441,6 +571,31 @@ export function CommandPalette() {
                             {row.command.keys}
                           </kbd>
                         </span>
+                      ) : row.kind === "feature" || row.kind === "state-chart" ? (
+                        <>
+                          <span className="flex items-center gap-2.5">
+                            {row.kind === "feature" ? (
+                              <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" />
+                            ) : (
+                              <Waypoints className="size-3.5 shrink-0 text-muted-foreground" />
+                            )}
+                            <span className="min-w-0 flex-1 truncate">{row.hit.title}</span>
+                            {/* The kind is written on every row, so a result
+                                is never mistaken for a Page. */}
+                            <span className="shrink-0 text-[11px] text-muted-foreground">
+                              {row.kind === "feature"
+                                ? "Feature"
+                                : row.hit.focus
+                                  ? `State chart · ${row.hit.focus.kind} ${row.hit.focus.id}`
+                                  : "State chart"}
+                            </span>
+                          </span>
+                          {row.hit.snippet && (
+                            <span className="mt-0.5 line-clamp-2 block pl-6 text-xs leading-snug text-muted-foreground">
+                              {emphasized(row.hit.snippet)}
+                            </span>
+                          )}
+                        </>
                       ) : row.kind === "body" ? (
                         <>
                           <span className="flex items-center gap-2.5">
@@ -455,19 +610,7 @@ export function CommandPalette() {
                             )}
                           </span>
                           <span className="mt-0.5 block pl-6 text-xs leading-snug text-muted-foreground">
-                            {highlightParts(row.hit.passage, tokens).map(
-                              (part, index) =>
-                                part.match ? (
-                                  <mark
-                                    key={index}
-                                    className="bg-transparent font-semibold text-foreground"
-                                  >
-                                    {part.text}
-                                  </mark>
-                                ) : (
-                                  <span key={index}>{part.text}</span>
-                                ),
-                            )}
+                            {emphasized(row.hit.passage)}
                           </span>
                         </>
                       ) : (

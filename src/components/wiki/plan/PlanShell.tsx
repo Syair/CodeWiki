@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { Loader2 } from "lucide-react";
 // Pure rule, no runtime state — safe to pull into the client bundle.
 import { isPrePublicationPhase } from "@/lib/wiki/planning/outline-phase";
@@ -28,6 +27,7 @@ import {
 import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 import type { PlanningIntent, ScopedPlanIntent } from "@/lib/wiki/page/page-url";
+import { Link } from "@/components/wiki/project-link";
 
 export function PlanShell({
   initialScopedLaunch = null,

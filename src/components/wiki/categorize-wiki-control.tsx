@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { AlertCircle, CheckCircle2, FolderTree, Loader2 } from "lucide-react";
 import type {
@@ -14,6 +12,7 @@ import { isRunInFlight } from "@/lib/runs/run-model";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgents } from "./use-agents";
 import { useProcessRun } from "./use-process-run";
+import { Link, useRouter } from "@/components/wiki/project-link";
 
 type CategorizeResult = CategorizeRunResult;
 

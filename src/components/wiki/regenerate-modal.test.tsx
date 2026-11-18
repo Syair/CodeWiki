@@ -70,7 +70,7 @@ function refusedRebuild(refusal: CheckoutRemedyRefusal): GenRunSnapshot {
   };
 }
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/wiki/refresh/page-refresh-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki/refresh/page-refresh-client")>()),
   runPageRefresh: refreshClient.runPageRefresh,

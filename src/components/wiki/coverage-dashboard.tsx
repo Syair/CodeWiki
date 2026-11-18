@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { consolidateUrl, planUrl } from "@/lib/wiki/page/page-url";
 import { pct } from "@/lib/format";
 import { BRIDGE_STYLE, TIER_STYLE } from "./vocab";
@@ -9,6 +8,7 @@ import type {
   CoverageReport,
   CoverageTier,
 } from "@/lib/wiki/coverage/coverage";
+import { Link } from "@/components/wiki/project-link";
 
 /** Gap rows shown before the rest collapse behind a <details> fold. */
 const GAPS_ABOVE_FOLD = 30;

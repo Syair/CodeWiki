@@ -1,3 +1,4 @@
+import { projectUrl } from "./helpers";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -20,7 +21,7 @@ test("configures the decision pilot, preserves selection on reload, and has acce
     credential = { configured: true, source: "stored" };
     await route.fulfill({ json: { credential } });
   });
-  await page.goto("/wiki/models");
+  await page.goto(await projectUrl(page, "/wiki/models"));
   const panel = page.getByRole("region", { name: "Decision acceleration", exact: true });
   const frontier = panel.getByLabel("Planning · Handoff matching", { exact: true });
   const scout = panel.getByLabel("Planning · Scout context", { exact: true });
@@ -65,7 +66,7 @@ test("accelerated review still waits for explicit structural approval", async ({
         proposal: { merges: [{ keep: ref("Parent"), dissolve: ref("Child"), crossCategory: false, score: 0.8, sharedRefs: ["source.ts"], keepCategory: null, dissolveCategory: null }], reparents: [] } } });
     }
   });
-  await page.goto("/wiki/consolidate");
+  await page.goto(await projectUrl(page, "/wiki/consolidate"));
   await page.getByRole("button", { name: "Review candidates" }).click();
   await expect(page.getByText(/jev-1.13.0 supplied all verdicts/)).toBeVisible();
   await expect(page.getByText(/The destination is narrower/)).toBeVisible();

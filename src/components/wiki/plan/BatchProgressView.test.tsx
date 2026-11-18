@@ -6,6 +6,7 @@ import { BatchProgressView } from "./BatchProgressView";
 import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/wiki",
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 

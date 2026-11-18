@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
   Gauge,
   ArrowRight,
@@ -17,6 +16,7 @@ import { BatchProgressView } from "./BatchProgressView";
 import type { CoveragePlanResult } from "@/lib/wiki/planning/coverage-result";
 import { ThroughputSummary } from "./ThroughputSummary";
 import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import { Link } from "@/components/wiki/project-link";
 
 /**
  * The summary state reuses the batch two-pane shell (BatchProgressView). For a

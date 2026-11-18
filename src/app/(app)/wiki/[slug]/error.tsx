@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { FileWarning, RotateCcw } from "lucide-react";
 import { actionButtonVariants } from "@/components/ui/button";
+import { Link } from "@/components/wiki/project-link";
+import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
 
 /**
  * The reader's render-time safety net. `page.tsx` already gates *compile*
@@ -64,7 +65,7 @@ export default function WikiPageError({
               See all malformed pages
             </Link>
             <Link
-              href="/"
+              href={PROJECT_HOME_URL}
               className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               Back to the wiki

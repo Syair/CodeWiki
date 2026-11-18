@@ -1,17 +1,31 @@
-import Link from "next/link";
 import Image from "next/image";
 import { loadRegistry } from "@/lib/projects/registry";
+import { readProjectCheckouts } from "@/lib/wiki/workspace/project-checkouts";
 import { ProjectSwitcher } from "@/components/project-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderActions } from "@/components/wiki/header-actions";
 import { GlobalAgentControl } from "@/components/wiki/agent-model-control";
+import { Link } from "@/components/wiki/project-link";
+import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
 
 export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const registry = await loadRegistry();
+  const [registry, checkouts] = await Promise.all([loadRegistry(), readProjectCheckouts()]);
+  // The switcher names the project a canonical URL shows by its Project id,
+  // so its first paint needs each project's id beside the registry.
+  const idByPath = new Map(
+    checkouts.map(({ project, reading }) => [
+      project.path,
+      reading.kind === "valid" ? reading.id : null,
+    ]),
+  );
+  const projects = registry.projects.map((project) => ({
+    ...project,
+    projectId: idByPath.get(project.path) ?? null,
+  }));
 
   return (
     <div className="flex h-screen flex-col">
@@ -27,7 +41,7 @@ export default async function AppLayout({
       </a>
       <header className="z-30 flex shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur sm:gap-3 sm:px-5">
         <Link
-          href="/"
+          href={PROJECT_HOME_URL}
           className="flex shrink-0 items-center gap-2 text-sm font-semibold"
         >
           <Image
@@ -43,7 +57,7 @@ export default async function AppLayout({
         <HeaderActions />
         <GlobalAgentControl />
         <ThemeToggle />
-        <ProjectSwitcher initial={registry} />
+        <ProjectSwitcher initial={{ ...registry, projects }} />
       </header>
       {/* tabIndex so the skip link actually moves focus here, not just the
           viewport — a container with no tabindex is not a focus target. */}

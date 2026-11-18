@@ -45,7 +45,7 @@ true satisfies Same<z.infer<typeof EditAction>, EditActionType>;
 export async function POST(req: Request) {
   return handle(async () => {
     const action = await parseBody(req, EditAction);
-    const { cwd } = await requireProjectTarget();
+    const { cwd } = await requireProjectTarget(req);
     return opResponse(editOutline({ cwd, action }));
   });
 }

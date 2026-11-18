@@ -11,8 +11,15 @@
  * the CLI read their one wiki's id through `readWikiProjectId`.
  */
 
+import { OperationError } from "@/lib/outcome";
+import {
+  readProjectState,
+  updateProjectState,
+  type ProjectStateSlot,
+} from "@/lib/projects/project-state";
 import { effectiveWikiDir, loadRegistry, type Project } from "@/lib/projects/registry";
 import {
+  parseProjectId,
   readWikiProjectId,
   type ProjectId,
   type WikiProjectIdReading,
@@ -46,7 +53,7 @@ export async function readProjectCheckouts(): Promise<ProjectCheckout[]> {
  * papered over: a copy that kept its id is another checkout of the same
  * project, and only the user knows which one a link meant. It lists every
  * holder so the caller can ask, and it is the one place a stored choice may
- * later narrow to `resolved` (the explicit binding, M2).
+ * narrow to `resolved` ({@link bindProjectCheckout}).
  */
 export type ProjectIdResolution =
   | { kind: "resolved"; checkout: ProjectCheckout }
@@ -72,7 +79,72 @@ export function resolveProjectId(
     : { kind: "ambiguous", checkouts: holders };
 }
 
-/** {@link resolveProjectId} over the registry as it is now. */
+/**
+ * The user's answer to an `ambiguous` resolution: "on this machine, links to
+ * this Project id open this checkout". Machine-local and per-user, so it is
+ * project state and never **Wiki policy**. It records the id it was given
+ * for: a checkout whose wiki later takes another id (a fork) is not bound to
+ * the new one by an old answer.
+ */
+type CheckoutBinding = { projectId: ProjectId | null };
+
+const BINDING: ProjectStateSlot<CheckoutBinding> = {
+  name: "projectIdBinding",
+  parse: (raw) => {
+    if (raw === null || typeof raw !== "object") return undefined;
+    const stored: unknown = (raw as { projectId?: unknown }).projectId;
+    if (stored === null) return { projectId: null };
+    const projectId = parseProjectId(stored);
+    return projectId ? { projectId } : undefined;
+  },
+};
+
+async function isBoundTo(id: ProjectId, checkout: ProjectCheckout): Promise<boolean> {
+  return (await readProjectState(checkout.project.path, BINDING))?.projectId === id;
+}
+
+/**
+ * {@link resolveProjectId} over the registry as it is now, narrowed by the
+ * user's binding where several checkouts hold `id`. A binding narrows only to
+ * a checkout that still holds the id, and only when exactly one is bound: two
+ * bound checkouts are as ambiguous as none.
+ */
 export async function resolveRegisteredProjectId(id: ProjectId): Promise<ProjectIdResolution> {
-  return resolveProjectId(id, await readProjectCheckouts());
+  const resolution = resolveProjectId(id, await readProjectCheckouts());
+  if (resolution.kind !== "ambiguous") return resolution;
+  const flags = await Promise.all(resolution.checkouts.map((checkout) => isBoundTo(id, checkout)));
+  const bound = resolution.checkouts.filter((_, index) => flags[index]);
+  const [only] = bound;
+  return only !== undefined && bound.length === 1 ? { kind: "resolved", checkout: only } : resolution;
+}
+
+/**
+ * Bind `id` to the registered checkout at `path`, releasing any other
+ * checkout bound to it. Refused when that checkout's wiki does not hold `id`:
+ * a binding answers "which of the holders", and never makes a holder.
+ *
+ * The chosen checkout is written first. A failure in between leaves two
+ * bound, which reads as ambiguous again and never as the wrong checkout.
+ */
+export async function bindProjectCheckout(id: ProjectId, path: string): Promise<ProjectCheckout> {
+  const resolution = resolveProjectId(id, await readProjectCheckouts());
+  const holders =
+    resolution.kind === "resolved"
+      ? [resolution.checkout]
+      : resolution.kind === "ambiguous"
+        ? resolution.checkouts
+        : [];
+  const chosen = holders.find((checkout) => checkout.project.path === path);
+  if (!chosen) {
+    throw new OperationError(
+      "not-found",
+      `No registered project at ${path} holds Project id ${id}.`,
+    );
+  }
+  await updateProjectState(chosen.project.path, BINDING, () => ({ projectId: id }));
+  for (const other of holders) {
+    if (other === chosen || !(await isBoundTo(id, other))) continue;
+    await updateProjectState(other.project.path, BINDING, () => ({ projectId: null }));
+  }
+  return chosen;
 }

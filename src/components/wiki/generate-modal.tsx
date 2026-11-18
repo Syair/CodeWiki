@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Sparkles, RefreshCw } from "lucide-react";
 import { PAGE_TYPES, type PageType } from "@/lib/wiki/page/schema";
 import { GEN_PHASE_LABEL, PAGE_TYPE_LABEL } from "./vocab";
@@ -11,6 +10,7 @@ import { GenerationProgress } from "./generation-progress";
 import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
 import { actionButtonVariants } from "@/components/ui/button";
+import { useRouter } from "@/components/wiki/project-link";
 
 export function GenerateModal({
   open,

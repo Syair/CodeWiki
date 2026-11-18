@@ -32,7 +32,7 @@ import {
 } from "@/lib/wiki/page/page-url";
 import { slugify } from "@/lib/wiki/page/slug";
 import { STATIC_WIKI_ROUTE_SLUGS } from "@/lib/wiki/store/static-routes";
-import type { FeatureId } from "@/lib/wiki/feature-map/id";
+import type { FeatureDomainId, FeatureId } from "@/lib/wiki/feature-map/id";
 import type { ProjectId } from "./policy";
 
 const PROJECT_SEGMENT = "p";
@@ -43,7 +43,8 @@ const CHART_SEGMENT = "chart";
 /** A project-relative reader URL: `/wiki` itself or anything under it, and not `/wikis`. */
 const WIKI_URL = /^\/wiki(?=$|[/?#])/;
 
-type StaticWikiRoute = (typeof STATIC_WIKI_ROUTE_SLUGS)[number];
+/** Every static route but the Feature map, which is a target of its own. */
+type StaticWikiRoute = Exclude<(typeof STATIC_WIKI_ROUTE_SLUGS)[number], typeof FEATURES_SEGMENT>;
 
 /** The state or the transition a State chart URL points at. One object, so a URL names at most one. */
 export type ChartFocus = { kind: "state" | "transition"; id: string };
@@ -107,49 +108,159 @@ export function inProject(projectId: ProjectId, wikiUrl: string): string {
   return `/${PROJECT_SEGMENT}/${projectId}${wikiUrl}`;
 }
 
+/**
+ * `wikiUrl` as a link inside the reader that serves `projectId`: prefixed for
+ * a project that has a Project id, and unchanged for one that has none, whose
+ * reader is still the legacy `/wiki/...` tree.
+ */
+export function scopedWikiUrl(projectId: ProjectId | null, wikiUrl: string): string {
+  return projectId ? inProject(projectId, wikiUrl) : wikiUrl;
+}
+
+/**
+ * The project a URL path names and the project-relative `/wiki/...` path
+ * under it, whatever that path targets. Looser than {@link parseReaderUrl} on
+ * purpose: a link builder and the API transport need the tab's project on
+ * every route under it, a 404 included. A legacy path names no project and is
+ * returned as it is.
+ */
+export function splitProjectPath(pathname: string): { projectId: ProjectId | null; wikiPath: string } {
+  const match = /^\/p\/([^/]+)(\/wiki(?:\/.*)?)$/.exec(pathname);
+  const projectId = match ? parseProjectSegment(match[1]) : null;
+  return match && projectId ? { projectId, wikiPath: match[2] } : { projectId: null, wikiPath: pathname };
+}
+
+/** The Project id a `/p/<segment>` path segment spells, or null when it spells none. */
+export function parseProjectSegment(segment: string): ProjectId | null {
+  try {
+    return mintedId<ProjectId>(decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+}
+
+/*
+ * Each target has two builders. The `...WikiUrl` form is project-relative,
+ * which is what the reader's link layer takes and what a redirect inside one
+ * project compares. The other form names the project, for a link that leaves
+ * the app or crosses projects.
+ */
+
+type PageLinkOptions = { section?: string; returnTo?: FeatureId };
+type ChartLinkOptions = { focus?: ChartFocus; returnTo?: FeatureId };
+
 /** A Page, optionally at one of its H2 sections (`?h=<heading text>`). */
+export function pageWikiUrl(
+  page: { id: PageId; title: string },
+  opts: PageLinkOptions = {},
+): string {
+  return withSearchParams(canonicalPageUrl(page), {
+    h: opts.section || undefined,
+    feature: opts.returnTo,
+  });
+}
+
 export function readerPageUrl(
   projectId: ProjectId,
   page: { id: PageId; title: string },
-  opts: { section?: string; returnTo?: FeatureId } = {},
+  opts: PageLinkOptions = {},
 ): string {
-  return inProject(
-    projectId,
-    withSearchParams(canonicalPageUrl(page), {
-      h: opts.section || undefined,
-      feature: opts.returnTo,
-    }),
-  );
+  return inProject(projectId, pageWikiUrl(page, opts));
+}
+
+/**
+ * The Feature map. `open` is view state and no part of what the URL names:
+ * the nested Feature domains a reader expanded, kept in the URL so the
+ * browser's back button and a copied link restore them.
+ */
+export function featureMapWikiUrl(open: readonly FeatureDomainId[] = []): string {
+  return withOpenDomains(`/${WIKI_SEGMENT}/${FEATURES_SEGMENT}`, open);
 }
 
 export function featureMapUrl(projectId: ProjectId): string {
-  return inProject(projectId, `/${WIKI_SEGMENT}/${FEATURES_SEGMENT}`);
+  return inProject(projectId, featureMapWikiUrl());
+}
+
+/** A Feature on the map, with the nested Feature domains that stay open around it. */
+export function featureWikiUrl(
+  feature: { featureId: FeatureId; name: string },
+  open: readonly FeatureDomainId[] = [],
+): string {
+  return withOpenDomains(
+    `/${WIKI_SEGMENT}/${FEATURES_SEGMENT}/${slugify(feature.name)}--${feature.featureId}`,
+    open,
+  );
 }
 
 export function featureUrl(
   projectId: ProjectId,
   feature: { featureId: FeatureId; name: string },
 ): string {
-  return `${featureMapUrl(projectId)}/${slugify(feature.name)}--${feature.featureId}`;
+  return inProject(projectId, featureWikiUrl(feature));
+}
+
+const OPEN_PARAM = "open";
+/** Not a character of a minted id, and one a query string carries unescaped. */
+const OPEN_SEPARATOR = ".";
+
+function withOpenDomains(url: string, open: readonly FeatureDomainId[]): string {
+  return withSearchParams(url, {
+    [OPEN_PARAM]: open.length > 0 ? open.join(OPEN_SEPARATOR) : undefined,
+  });
+}
+
+/**
+ * The Feature domains a Feature map URL keeps open, each once, in the URL's
+ * order. Anything that is not a minted id is dropped: the view opens only
+ * Feature domains its map holds, so a stale id costs nothing either.
+ */
+export function readOpenDomains(params: ReaderSearchParams): FeatureDomainId[] {
+  const ids = (param(params, OPEN_PARAM) ?? "")
+    .split(OPEN_SEPARATOR)
+    .flatMap((raw) => mintedId<FeatureDomainId>(raw) ?? []);
+  return [...new Set(ids)];
+}
+
+/** The Feature a reader came from, when the URL carries one (`?feature=<featureId>`). */
+export function readReturnContext(params: ReaderSearchParams): FeatureId | null {
+  return returnContext(params);
 }
 
 /** A State chart of its owner Page, optionally at one state or one transition. */
+export function stateChartWikiUrl(
+  page: { id: PageId; title: string },
+  chartId: string,
+  opts: ChartLinkOptions = {},
+): string {
+  const chart = encodeURIComponent(requireChartScopedId(chartId, "chart id"));
+  const { focus } = opts;
+  return withSearchParams(`${canonicalPageUrl(page)}/${CHART_SEGMENT}/${chart}`, {
+    // The focus kind is the query parameter's name.
+    ...(focus ? { [focus.kind]: requireChartScopedId(focus.id, `${focus.kind} id`) } : {}),
+    feature: opts.returnTo,
+  });
+}
+
 export function stateChartUrl(
   projectId: ProjectId,
   page: { id: PageId; title: string },
   chartId: string,
-  opts: { focus?: ChartFocus; returnTo?: FeatureId } = {},
+  opts: ChartLinkOptions = {},
 ): string {
-  const chart = encodeURIComponent(requireChartScopedId(chartId, "chart id"));
-  const { focus } = opts;
-  return inProject(
-    projectId,
-    withSearchParams(`${canonicalPageUrl(page)}/${CHART_SEGMENT}/${chart}`, {
-      // The focus kind is the query parameter's name.
-      ...(focus ? { [focus.kind]: requireChartScopedId(focus.id, `${focus.kind} id`) } : {}),
-      feature: opts.returnTo,
-    }),
-  );
+  return inProject(projectId, stateChartWikiUrl(page, chartId, opts));
+}
+
+/** The state or the transition a State chart URL points at, when it names exactly one. */
+export function readChartFocus(params: ReaderSearchParams): ChartFocus | null {
+  return chartFocus(params);
+}
+
+/**
+ * The id a Feature segment (`<name-slug>--<featureId>`) names, whatever its
+ * slug says, or null when the segment is not one.
+ */
+export function parseFeatureSegment(segment: string): FeatureId | null {
+  return labelledId<FeatureId>(segment);
 }
 
 /**
@@ -238,7 +349,7 @@ function returnContext(params: ReaderSearchParams): FeatureId | null {
 }
 
 function isStaticWikiRoute(segment: string): segment is StaticWikiRoute {
-  return (STATIC_WIKI_ROUTE_SLUGS as readonly string[]).includes(segment);
+  return segment !== FEATURES_SEGMENT && (STATIC_WIKI_ROUTE_SLUGS as readonly string[]).includes(segment);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openFirstPageWhere } from "./helpers";
+import { openFirstPageWhere, projectUrl, WIKI_LINK } from "./helpers";
 
 /**
  * Screenshots of the surfaces this branch changed, for visual review.
@@ -38,7 +38,7 @@ test("320px: header does not overflow", async ({ page }) => {
 });
 
 test("desktop: reader with the skip link focused", async ({ page }) => {
-  await page.goto("/wiki/plan");
+  await page.goto(await projectUrl(page, "/wiki/plan"));
   const skip = page.getByRole("link", { name: "Skip to main content" });
   // Retry the Tab until it lands: pressing it the instant a route paints races
   // hydration, and this spec only needs the focused state on screen.
@@ -57,7 +57,7 @@ test("desktop: reader, cross-links and the On this page rail", async ({ page }) 
   await openFirstPageWhere(
     page,
     async (article) =>
-      (await article.locator("a[href^='/wiki/']").count()) > 0 &&
+      (await article.locator(WIKI_LINK).count()) > 0 &&
       (await page.locator("aside a[href^='#']").count()) > 0,
   );
   await expect(page.locator("main h1").first()).toBeVisible();
@@ -73,7 +73,7 @@ test("desktop: project switcher add-project form", async ({ page }) => {
 });
 
 test("desktop: coverage map node with a focus ring", async ({ page }) => {
-  await page.goto("/wiki/coverage/map");
+  await page.goto(await projectUrl(page, "/wiki/coverage/map"));
   const node = page.locator("svg g[role=button]").first();
   await expect(node).toBeVisible({ timeout: 60_000 });
   await node.focus();
@@ -93,4 +93,66 @@ test("desktop: palette with prose matches", async ({ page }) => {
     path: shot("desktop-06-palette-prose"),
     clip: { x: 320, y: 90, width: 640, height: 420 },
   });
+});
+
+/** The first Feature on the map that links a State chart, opened in place. */
+async function openFeatureWithChart(page: import("@playwright/test").Page) {
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  const map = page.getByRole("region", { name: "Feature map" });
+  await map.locator("a[href*='/wiki/features/']", { hasText: "State chart" }).first().click();
+  await expect(map.locator("[data-selected-feature]").getByRole("heading", { level: 3 })).toBeVisible();
+  return map;
+}
+
+test("desktop: the Feature map", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  await expect(page.getByRole("heading", { level: 1, name: "Feature map" })).toBeVisible();
+  await page.screenshot({ path: shot("desktop-07-feature-map") });
+});
+
+test("desktop: a Feature read in place on the map", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openFeatureWithChart(page);
+  await page.screenshot({ path: shot("desktop-08-feature") });
+});
+
+test("desktop: a State chart with a focused state", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  const map = await openFeatureWithChart(page);
+  await map.locator("[data-selected-feature] a[href*='/chart/']").first().click();
+  const chart = page.getByRole("region", { name: "State chart" });
+  await expect(chart.locator("figure svg").first()).toBeVisible({ timeout: 60_000 });
+  await page.screenshot({ path: shot("desktop-09-state-chart") });
+
+  const stateId = (await chart.locator("li[id^='state-']").nth(3).getAttribute("id"))!.replace(/^state-/, "");
+  await page.goto(`${page.url().replace(/\?.*$/, "")}?state=${stateId}`);
+  await expect(chart.locator("li[aria-current='true']")).toBeInViewport({ timeout: 60_000 });
+  await page.screenshot({ path: shot("desktop-10-state-chart-focus") });
+});
+
+test("desktop: a Page's Related Features", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const map = await openFeatureWithChart(page);
+  await map.locator("[data-selected-feature] a[href*='?feature=']:not([href*='/chart/'])").first().click();
+  await expect(page.getByRole("region", { name: "Related Features" })).toBeVisible({ timeout: 60_000 });
+  await page.screenshot({ path: shot("desktop-11-related-features") });
+});
+
+test("desktop: palette with a Feature and a State chart", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  await page.getByRole("button", { name: "Search wiki" }).click();
+  const palette = page.locator("[role=dialog][aria-label='Search the wiki']");
+  await palette.locator("input").fill("cancel");
+  await expect(palette.locator("button[data-row-kind='state-chart']").first()).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: shot("desktop-12-palette-kinds"), clip: { x: 320, y: 90, width: 640, height: 600 } });
+});
+
+test("phone: a Feature at 320px, dark", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await openFeatureWithChart(page);
+  await page.screenshot({ path: shot("phone-04-feature-320-dark") });
 });

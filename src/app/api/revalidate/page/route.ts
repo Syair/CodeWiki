@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, BodySchema);
     const { confirmation } = body;
-    const target = await requireProjectTarget();
+    const target = await requireProjectTarget(req);
     const result = await revalidatePageOp(target, body.slug, {
       // The web app acts for the person using it, the only
       // authority a Missing-evidence confirmation may come from.

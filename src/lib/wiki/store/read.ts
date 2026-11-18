@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { extname, basename } from "node:path";
 import type { PageType, Role } from "@/lib/wiki/page/schema";
-import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
+import { GRANDFATHERED_ROUTE_SLUGS, STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
 import { scannableBodyLines } from "@/lib/wiki/page/body-view";
 import { PAGE_FILE_EXTENSION, pagePath } from "./layout";
 
@@ -48,7 +48,8 @@ type SkippedPageFile = {
  * `auth_flow.mdx` or `graph.mdx` would otherwise be *listed* and then silently
  * dropped by every sweep — invisible in the sidebar, the routing map, coverage
  * and the format-health scan alike, with nothing naming the file. Callers get
- * the slugs they can actually read plus the list they should report.
+ * the slugs they can actually read plus the list they should report, and
+ * `shadowed`: the readable slugs whose legacy URL a route has since taken.
  *
  * `wikiDir` is the resolved wiki directory — the `wikiDir` half of a
  * resolved `WikiTarget` (`resolveAppWikiTarget` / `resolveAgentWikiTarget`), not
@@ -56,12 +57,14 @@ type SkippedPageFile = {
  */
 export async function listPageFiles(
   wikiDir: string,
-): Promise<{ slugs: string[]; skipped: SkippedPageFile[] }> {
+): Promise<{ slugs: string[]; skipped: SkippedPageFile[]; shadowed: string[] }> {
   let entries: string[];
   try {
     entries = await readdir(wikiDir);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { slugs: [], skipped: [] };
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return { slugs: [], skipped: [], shadowed: [] };
+    }
     throw err;
   }
   const slugs: string[] = [];
@@ -87,7 +90,13 @@ export async function listPageFiles(
       reason: RESERVED_SLUGS.has(slug.toLowerCase()) ? "reserved-slug" : "invalid-characters",
     });
   }
-  return { slugs: slugs.sort(), skipped: skipped.sort((a, b) => a.name.localeCompare(b.name)) };
+  return {
+    slugs: slugs.sort(),
+    skipped: skipped.sort((a, b) => a.name.localeCompare(b.name)),
+    // Readable, so not skipped, and still worth naming: a route now answers
+    // the legacy URL each of these Pages had (`GRANDFATHERED_ROUTE_SLUGS`).
+    shadowed: slugs.filter(isRouteShadowedSlug),
+  };
 }
 
 /**
@@ -130,8 +139,26 @@ export const RESERVED_SLUGS = new Set<string>(STATIC_WIKI_ROUTE_SLUGS);
  * non-page routes like `/wiki/plan`.
  */
 export function isValidSlug(slug: string): boolean {
-  if (RESERVED_SLUGS.has(slug.toLowerCase())) return false;
+  if (RESERVED_SLUGS.has(slug.toLowerCase()) && !isRouteShadowedSlug(slug)) return false;
   return /^[a-z0-9][a-z0-9-]*$/i.test(slug);
+}
+
+/**
+ * A storage slug an existing Page may keep although a route took its legacy
+ * URL. The Page file is read and written as before; see
+ * `GRANDFATHERED_ROUTE_SLUGS`.
+ */
+export function isRouteShadowedSlug(slug: string): boolean {
+  return GRANDFATHERED_ROUTE_SLUGS.includes(slug.toLowerCase());
+}
+
+/**
+ * Whether a new Page may be given `slug`. Stricter than {@link isValidSlug}:
+ * every route word is refused, the grandfathered ones included, so the set of
+ * Pages a route shadows never grows.
+ */
+export function isMintableSlug(slug: string): boolean {
+  return isValidSlug(slug) && !RESERVED_SLUGS.has(slug.toLowerCase());
 }
 
 /**

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Check, Loader2, SearchX, Wrench } from "lucide-react";
 import type { RepairCandidate, RefRepair } from "@/lib/drift/repair";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
@@ -9,6 +8,7 @@ import { applyRepair, proposeRepairs } from "@/lib/wiki/refresh/repair-client";
 import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
 import { MissingEvidenceConfirm } from "./missing-evidence-step";
 import { useConfirmableAction } from "./use-confirmable-action";
+import { useRouter } from "@/components/wiki/project-link";
 
 const CONFIDENCE_BADGE: Record<RepairCandidate["confidence"], { label: string; cls: string }> = {
   exact: {

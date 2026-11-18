@@ -8,6 +8,7 @@ import {
   setOutputPath,
   type EnrichedRegistry,
 } from "@/lib/projects/registry";
+import { readWikiProjectId } from "@/lib/wiki/placement/policy";
 import { migrateOutput, wikiDirMigratable } from "@/lib/wiki/store/wiki-dir-migration";
 import { handle, parseBody } from "@/app/api/http-errors";
 
@@ -19,8 +20,10 @@ const ProjectPath = z.string().min(1);
 
 /**
  * The registry, with each project enriched by its resolved wiki
- * directory and whether the migration would move it — the switcher uses
- * `wikiMigratable` to disable "Migrate now" when the move would be refused.
+ * directory, whether the migration would move it — the switcher uses
+ * `wikiMigratable` to disable "Migrate now" when the move would be refused —
+ * and its Project id, which is how the switcher tells which project a
+ * canonical URL shows.
  */
 export async function GET() {
   return handle(async () => {
@@ -28,7 +31,16 @@ export async function GET() {
     const projects = await Promise.all(
       reg.projects.map(async (p) => {
         const dir = effectiveWikiDir(p);
-        return { ...p, effectiveWikiDir: dir, wikiMigratable: await wikiDirMigratable(dir) };
+        const [wikiMigratable, reading] = await Promise.all([
+          wikiDirMigratable(dir),
+          readWikiProjectId(dir),
+        ]);
+        return {
+          ...p,
+          effectiveWikiDir: dir,
+          wikiMigratable,
+          projectId: reading.kind === "valid" ? reading.id : null,
+        };
       }),
     );
     return NextResponse.json({ projects, currentPath: reg.currentPath } satisfies EnrichedRegistry);

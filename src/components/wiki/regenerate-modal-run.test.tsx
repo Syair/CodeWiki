@@ -31,7 +31,7 @@ vi.mock("@/lib/wiki/generation/gen-run-client", async (importOriginal) => ({
     },
   },
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("./use-agents", async (importOriginal) => {
   const { stubAgentChoice } = await import("@/test/agent-choice");
   return {

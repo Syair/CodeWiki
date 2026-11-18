@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { FileWarning, Loader2, Wrench } from "lucide-react";
 import type { MalformedPage } from "@/lib/wiki/store/format-health";
 import type { AgentChoice } from "./use-agents";
@@ -10,6 +8,7 @@ import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { MissingEvidenceConfirm } from "./missing-evidence-step";
 import { useReformat } from "./use-reformat";
+import { Link, useRouter } from "@/components/wiki/project-link";
 
 /**
  * "Malformed pages" section of the drift dashboard. Drift covers page→code

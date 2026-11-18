@@ -9,12 +9,12 @@
  * gap, so its footer is Plan / Open Area / Refresh Areas, not a dead end.
  */
 
-import Link from "next/link";
 import { ExternalLink, FileCode2, RefreshCw, Sparkles, X } from "lucide-react";
 import type { CoverageMapNode, CoverageMapTier } from "@/lib/wiki/coverage/coverage-map";
 import { pct } from "@/lib/format";
 import { tierOf } from "./coverage-map-theme";
 import { TIER_STYLE as TIER } from "../vocab";
+import { Link } from "@/components/wiki/project-link";
 
 export function Stat({
   tier,

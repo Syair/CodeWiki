@@ -3,7 +3,7 @@ import { cp, mkdir, rm } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addProject, getCurrentProject, setCurrentProject } from "@/lib/projects/registry";
-import type { FeatureId } from "@/lib/wiki/feature-map/id";
+import type { FeatureDomainId, FeatureId } from "@/lib/wiki/feature-map/id";
 import type { PageId } from "@/lib/wiki/page/id-format";
 import { canonicalPageUrl, consolidateUrl, planUrl } from "@/lib/wiki/page/page-url";
 import { establishProjectId } from "@/lib/wiki/publication/project-id";
@@ -14,11 +14,22 @@ import { scratchDir } from "@/test/scratch-dir";
 import type { ProjectId } from "./policy";
 import {
   featureMapUrl,
+  featureMapWikiUrl,
   featureUrl,
+  featureWikiUrl,
   inProject,
+  pageWikiUrl,
+  parseFeatureSegment,
+  parseProjectSegment,
   parseReaderUrl,
+  readChartFocus,
   readerPageUrl,
+  readOpenDomains,
+  readReturnContext,
+  scopedWikiUrl,
+  splitProjectPath,
   stateChartUrl,
+  stateChartWikiUrl,
   type ReaderUrl,
 } from "./reader-url";
 
@@ -36,6 +47,41 @@ function parse(url: string): ReaderUrl {
 }
 
 const canonical = (target: object, projectId = PROJECT) => ({ kind: "canonical", projectId, target });
+
+describe("the project a path names", () => {
+  it("splits a canonical path into its project and the project-relative path, whatever the target", () => {
+    expect(splitProjectPath(`/p/${PROJECT}/wiki/plan`)).toEqual({
+      projectId: PROJECT,
+      wikiPath: "/wiki/plan",
+    });
+    // Looser than parseReaderUrl: a route that does not exist still has a project.
+    expect(splitProjectPath(`/p/${PROJECT}/wiki/no/such/route`)).toEqual({
+      projectId: PROJECT,
+      wikiPath: "/wiki/no/such/route",
+    });
+    expect(splitProjectPath(`/p/${PROJECT}/wiki`)).toEqual({ projectId: PROJECT, wikiPath: "/wiki" });
+  });
+
+  it("folds the case of the project segment, as a Page id in a URL is folded", () => {
+    expect(splitProjectPath(`/p/${PROJECT.toLowerCase()}/wiki/plan`).projectId).toBe(PROJECT);
+    expect(parseProjectSegment(PROJECT.toLowerCase())).toBe(PROJECT);
+  });
+
+  it("names no project for a legacy path, another route, or a segment that is no id", () => {
+    for (const path of ["/wiki/plan", "/", "/api/drift", "/p/nonsense/wiki/plan", `/p/${PROJECT}/other`]) {
+      expect(splitProjectPath(path)).toEqual({ projectId: null, wikiPath: path });
+    }
+    expect(parseProjectSegment("nonsense")).toBeNull();
+    expect(parseProjectSegment("%")).toBeNull();
+  });
+
+  it("prefixes a link for a project that has an id and leaves it alone for one that has none", () => {
+    expect(scopedWikiUrl(PROJECT, "/wiki/plan?scope=coverage")).toBe(
+      `/p/${PROJECT}/wiki/plan?scope=coverage`,
+    );
+    expect(scopedWikiUrl(null, "/wiki/plan?scope=coverage")).toBe("/wiki/plan?scope=coverage");
+  });
+});
 const NOT_CANONICAL = { kind: "not-canonical" };
 const LEGACY = { kind: "legacy" };
 
@@ -156,6 +202,8 @@ describe("canonical reader URLs", () => {
 
   it("names an application route under its project", () => {
     for (const route of STATIC_WIKI_ROUTE_SLUGS) {
+      // The Feature map is a route too, and a target of its own.
+      if (route === "features") continue;
       expect(parse(inProject(PROJECT, `/wiki/${route}`))).toEqual(
         canonical({ kind: "static-route", route }),
       );
@@ -189,6 +237,64 @@ describe("canonical reader URLs", () => {
       expect(() => stateChartUrl(PROJECT, page, id)).toThrow();
       expect(() => stateChartUrl(PROJECT, page, "sign-in", { focus: { kind: "state", id } })).toThrow();
     }
+  });
+});
+
+describe("project-relative reader URLs", () => {
+  const DOMAIN_A = "01KVVYDKKCYH7BVQH2V7XA6S07" as FeatureDomainId;
+  const DOMAIN_B = "01KVVYDKKCYH7BVQH2V7XA6S08" as FeatureDomainId;
+
+  it("are the canonical URLs without their project", () => {
+    const chart = { focus: { kind: "state", id: "awaiting-review" }, returnTo: FEATURE } as const;
+    for (const [relative, canonical] of [
+      [featureMapWikiUrl(), featureMapUrl(PROJECT)],
+      [featureWikiUrl(feature), featureUrl(PROJECT, feature)],
+      [pageWikiUrl(page, { section: "How it works" }), readerPageUrl(PROJECT, page, { section: "How it works" })],
+      [stateChartWikiUrl(page, "planning-run", chart), stateChartUrl(PROJECT, page, "planning-run", chart)],
+    ]) {
+      expect(relative.startsWith("/wiki/")).toBe(true);
+      expect(inProject(PROJECT, relative)).toBe(canonical);
+    }
+  });
+
+  it("keep the open Feature domains in the query and read them back", () => {
+    const url = featureWikiUrl(feature, [DOMAIN_A, DOMAIN_B]);
+    expect(url).toBe(
+      `/wiki/features/repair-a-drifted-page--${FEATURE}?open=${DOMAIN_A}.${DOMAIN_B}`,
+    );
+    expect(readOpenDomains(new URL(url, "http://reader.test").searchParams)).toEqual([
+      DOMAIN_A,
+      DOMAIN_B,
+    ]);
+    expect(featureMapWikiUrl([DOMAIN_B])).toBe(`/wiki/features?open=${DOMAIN_B}`);
+    expect(featureMapWikiUrl([])).toBe("/wiki/features");
+  });
+
+  it("read an open Feature domain once, and drop what is not an id", () => {
+    expect(
+      readOpenDomains({ open: `${DOMAIN_A}.nonsense.${DOMAIN_A.toLowerCase()}..${DOMAIN_B}` }),
+    ).toEqual([DOMAIN_A, DOMAIN_B]);
+    expect(readOpenDomains({})).toEqual([]);
+  });
+
+  it("do not change what the URL names: the open Feature domains are view state", () => {
+    expect(parse(inProject(PROJECT, featureWikiUrl(feature, [DOMAIN_A])))).toEqual(
+      parse(featureUrl(PROJECT, feature)),
+    );
+  });
+
+  it("read the Feature a segment names by its id alone", () => {
+    expect(parseFeatureSegment(`anything--${FEATURE.toLowerCase()}`)).toBe(FEATURE);
+    expect(parseFeatureSegment(FEATURE)).toBeNull();
+    expect(parseFeatureSegment("repair-a-drifted-page")).toBeNull();
+  });
+
+  it("read the return context and the chart focus a page's search params carry", () => {
+    expect(readReturnContext({ feature: FEATURE })).toBe(FEATURE);
+    expect(readReturnContext({ feature: "repair-a-drifted-page" })).toBeNull();
+    expect(readChartFocus({ transition: "approve" })).toEqual({ kind: "transition", id: "approve" });
+    expect(readChartFocus({ state: "review", transition: "approve" })).toBeNull();
+    expect(readChartFocus({ state: "Not An Id" })).toBeNull();
   });
 });
 

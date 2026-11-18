@@ -16,7 +16,7 @@ import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/placement/policy";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => router }));
 // The freshness dialog's Agent picker talks to an API route; these cases only
 // read what the dialog says about the Freshness anchor. A partial mock,
 // because other reader modules import the hook's siblings.

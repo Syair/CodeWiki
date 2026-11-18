@@ -7,35 +7,68 @@
  */
 
 import { z } from "zod";
+import { PROJECT_ID_HEADER } from "@/lib/http/project-header";
 import {
   effectiveWikiDir,
   getCurrentProject,
   type Project,
 } from "@/lib/projects/registry";
+import { parseProjectSegment } from "@/lib/wiki/placement/reader-url";
 import { isValidSlug } from "@/lib/wiki/store/read";
-import type { WikiTarget } from "@/lib/wiki/store/target";
+import { appWikiTargetFor, type WikiTarget } from "@/lib/wiki/store/target";
+import { resolveRegisteredProjectId } from "@/lib/wiki/workspace/project-checkouts";
 import { HttpError } from "./http-errors";
 
 /** A WikiTarget resolved against a *known* project. */
 export type ProjectTarget = WikiTarget & { project: Project };
 
 /**
- * The one way an app route resolves the project it acts on: the registry's
- * current selection and its {@link WikiTarget}, throwing 409 if none.
- * Returns `{ cwd, wikiDir, project }` from a single registry read, with
- * `wikiDir` and `project` guaranteed to describe the *same* project
- * (honouring the `outputPath` override via {@link effectiveWikiDir}).
+ * The one way an app route resolves the project it acts on. Returns
+ * `{ cwd, wikiDir, project }` with `wikiDir` and `project` guaranteed to
+ * describe the *same* project (honouring the `outputPath` override via
+ * {@link effectiveWikiDir}).
  *
- * No route takes a project off the wire: the target becomes a spawned
- * Agent's working directory *and* a wiki write root, so it is only ever a
- * project the user registered and selected. Reader pages render through
- * `resolveAppWikiTarget`, which falls back to an in-repo `.codewiki/` for a
- * target the process resolved itself; no route does.
+ * The request says which project. One sent from a canonical reader URL
+ * carries that URL's **Project id** (`PROJECT_ID_HEADER`, attached by the
+ * client transport), and it acts on the one registered checkout the id
+ * resolves to. Such a request never
+ * falls back to the current project: an id that resolves to no checkout, or
+ * to several, is refused, because a tab's read or write landing in another
+ * project's wiki is the failure the id exists to prevent. A request with no
+ * id comes from a legacy `/wiki/...` URL and acts on the registry's current
+ * selection, 409 if there is none.
+ *
+ * No route takes a *path* off the wire: the target becomes a spawned Agent's
+ * working directory *and* a wiki write root, so it is only ever a project the
+ * user registered, named by an id that project's own wiki holds. Reader pages
+ * render through `resolveReaderScope`, which may fall back to an in-repo
+ * `.codewiki/` for a target the process resolved itself; no route does.
  */
-export async function requireProjectTarget(): Promise<ProjectTarget> {
+export async function requireProjectTarget(req: Request): Promise<ProjectTarget> {
+  const named = req.headers.get(PROJECT_ID_HEADER);
+  if (named !== null) return namedProjectTarget(named);
   const project = await getCurrentProject();
   if (!project) throw new HttpError(409, "No current project");
   return { cwd: project.path, wikiDir: effectiveWikiDir(project), project };
+}
+
+async function namedProjectTarget(named: string): Promise<ProjectTarget> {
+  // Read as the reader route reads the same segment, so a URL the reader
+  // serves is never one whose requests are refused.
+  const projectId = parseProjectSegment(named);
+  if (!projectId) throw new HttpError(400, `${PROJECT_ID_HEADER} is not a Project id`);
+  const resolution = await resolveRegisteredProjectId(projectId);
+  switch (resolution.kind) {
+    case "resolved":
+      return appWikiTargetFor(resolution.checkout.project) as ProjectTarget;
+    case "unknown":
+      throw new HttpError(404, `Project ${projectId} is not registered on this machine`);
+    case "ambiguous":
+      throw new HttpError(
+        409,
+        `Project ${projectId} is held by ${resolution.checkouts.length} registered checkouts; choose one first`,
+      );
+  }
 }
 
 /** A Page slug in a request body: one `readPage` could name, or a 400. */

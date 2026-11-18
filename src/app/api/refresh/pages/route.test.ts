@@ -157,7 +157,7 @@ describe("POST /api/refresh/pages", () => {
   it("returns the latest run so a browser reload can resume polling", async () => {
     runs.getRefreshRun.mockReturnValue({ id: "refresh-1", phase: "running" });
 
-    const res = await GET();
+    const res = await GET(new Request("http://localhost/"));
 
     expect(await res.json()).toEqual({ run: { id: "refresh-1", phase: "running" } });
     expect(runs.getRefreshRun).toHaveBeenCalledWith(REGISTERED.path);
@@ -166,7 +166,7 @@ describe("POST /api/refresh/pages", () => {
   it("cancels through the server run instead of aborting a fetch", async () => {
     runs.cancelRefreshRun.mockReturnValue({ id: "refresh-1", phase: "cancelling" });
 
-    const res = await DELETE();
+    const res = await DELETE(new Request("http://localhost/"));
 
     expect(await res.json()).toEqual({
       run: { id: "refresh-1", phase: "cancelling" },

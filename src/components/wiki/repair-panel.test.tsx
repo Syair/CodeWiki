@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageRepairs } from "@/lib/drift/repair";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => router }));
 
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
 import { RepairPanel } from "./repair-panel";

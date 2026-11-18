@@ -108,7 +108,7 @@ export async function GET(req: Request) {
     const path = url.searchParams.get("path");
     if (!path) return jsonError("Missing path", 400);
 
-    const target = await requireProjectTarget();
+    const target = await requireProjectTarget(req);
     const result = await getSourceOp(
       target,
       {

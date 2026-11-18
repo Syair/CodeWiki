@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { Sparkles, Link2 } from "lucide-react";
 import type { RelatedPageView } from "@/lib/wiki/reader/related";
+import { Link } from "@/components/wiki/project-link";
 
 /**
  * "Related pages" rail (COD-18): the top pages that cite the same
