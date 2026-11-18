@@ -165,3 +165,54 @@ export async function compilePageWithComponents(
 
   return { content, frontmatter: parsed.data, stateCharts: [...charts.values()] };
 }
+
+/**
+ * The State chart gate alone, over a Page's bytes: the charts it holds, or
+ * what the gate refuses about them.
+ *
+ * For a write that does not run the whole renderability gate, because it may
+ * act on a Page that is Malformed for another reason (a Reference repair, a
+ * move in the forest). Such a write still may not put a chart on disk that
+ * the gate refuses. The compile stops as soon as the gate has read the tree,
+ * so nothing is generated from the Page and no other rule is applied.
+ *
+ * A body MDX cannot parse has no tree to read a chart from and renders
+ * nothing, so it holds none.
+ */
+export async function readPageStateCharts(
+  source: string,
+): Promise<{ ok: true; charts: readonly StateChartModel[] } | { ok: false; errors: string[] }> {
+  // A chart element is spelled with its name, which JSX cannot escape.
+  if (!source.includes("StateChart")) return { ok: true, charts: [] };
+  // What the gate said, kept here and not read off the error the compile
+  // rejects with: the compile wraps what a plugin throws.
+  const gate: { charts?: readonly StateChartModel[]; refusal?: string } = {};
+  try {
+    await compileMDX({
+      source: requoteFrontmatter(source),
+      components: {},
+      options: {
+        parseFrontmatter: true,
+        blockJS: false,
+        blockDangerousJS: true,
+        mdxOptions: {
+          remarkPlugins: [
+            remarkGfm,
+            () => (tree: MdxTreeNode) => {
+              try {
+                gate.charts = readStateCharts(tree, source);
+              } catch (error) {
+                gate.refusal = error instanceof Error ? error.message : String(error);
+              }
+              throw new Error("The State chart gate has read the Page.");
+            },
+          ],
+        },
+      },
+    });
+  } catch {
+    // Either the stop above, or MDX could not parse the body.
+  }
+  if (gate.refusal !== undefined) return { ok: false, errors: gate.refusal.split("\n") };
+  return { ok: true, charts: gate.charts ?? [] };
+}

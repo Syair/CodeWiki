@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { captureReferenceHashesStrict } from "@/lib/drift/capture";
-import { READABLE_COMPONENT_NAMES } from "@/lib/wiki/page/component-vocabulary";
+import { COMPONENT_NAMES } from "@/lib/wiki/page/component-vocabulary";
 import { compilePageWithComponents } from "@/lib/wiki/page/compile-core";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
@@ -53,7 +53,7 @@ async function chartIdsOf(source: string): Promise<Set<string>> {
     return null;
   };
   const components: Record<string, Stub> = {
-    ...Object.fromEntries(READABLE_COMPONENT_NAMES.map((name) => [name, passThrough])),
+    ...Object.fromEntries(COMPONENT_NAMES.map((name) => [name, passThrough])),
     StateChart: recordChart,
   };
   const { content } = await compilePageWithComponents(source, components);

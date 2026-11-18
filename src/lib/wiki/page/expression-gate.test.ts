@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { READABLE_COMPONENT_NAMES } from "./component-vocabulary";
+import { COMPONENT_NAMES } from "./component-vocabulary";
 import { compilePageWithComponents } from "./compile-core";
 import { readExpressionsAsData } from "./expression-gate";
 import type { MdxTreeNode } from "./mdx-tree";
@@ -15,7 +15,7 @@ type Props = Record<string, unknown>;
 /** Every component as a stub that records the props it was rendered with. */
 function recordingComponents(seen: Record<string, Props[]>) {
   return Object.fromEntries(
-    READABLE_COMPONENT_NAMES.map((name) => [
+    COMPONENT_NAMES.map((name) => [
       name,
       (props: Props): ReactNode => {
         (seen[name] ??= []).push(props);

@@ -101,6 +101,12 @@ export type SavePageInput = {
    * (absent ⇒ empty). Hashes are captured at write time, never accepted.
    */
   capabilities?: SaveCapabilityInput[];
+  /**
+   * Chart ids of State charts an update removes from the Page on purpose. An
+   * update keeps every chart the Page holds unless it is named here: a body
+   * that merely leaves one out is `invalid`. Ignored on a create.
+   */
+  removedStateCharts?: string[];
 };
 
 type SaveCapabilityInput = {
@@ -570,6 +576,7 @@ export async function savePage(
             intent: { kind: "direct-update", id: pageId },
             source: joinPage(data, body.trim() + "\n"),
             prior: raw.source,
+            removedStateCharts: input.removedStateCharts,
             cwd,
             wikiDir,
             slug: entry.slug,

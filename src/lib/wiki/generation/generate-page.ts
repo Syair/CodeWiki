@@ -594,6 +594,15 @@ async function runGenerationEngine(
     targetFiles: reuse && !target ? opts.targetFiles : undefined,
   }));
   timing.evidence(evidence);
+  // A regeneration writes a new body without seeing the old one, so the
+  // charts the Page holds are read here and shown to the Agent. A Page whose
+  // charts the gate refuses renders none and so holds none to keep.
+  // Loaded on demand, as Publication loads it: the compile is heavy and a
+  // fresh Page never needs it here.
+  const owned =
+    target && !reformat
+      ? await (await import("@/lib/wiki/page/compile-core")).readPageStateCharts(target.source)
+      : null;
   let firstPrompt: string;
   if (reformat && target) {
     // The subject of a reformat is the broken file itself, not the topic — the
@@ -621,6 +630,7 @@ async function runGenerationEngine(
       purpose: opts.purpose,
       planningBrief: opts.planningBrief,
       sourceEvidence: evidence.prompt,
+      ownedStateCharts: owned?.ok ? owned.charts : [],
     });
   }
 
@@ -695,6 +705,9 @@ async function runGenerationEngine(
         git: opts.git,
         map: existingMap,
         knownPageTitles: opts.knownPageTitles,
+        // So a body that drops a State chart the Page holds is refused here,
+        // where the one retry can still put it back.
+        prior: target?.source ?? null,
       });
       if (!accepted.ok) return accepted;
       return { ok: true, errors: [], frontmatterTitle: accepted.title ?? undefined };

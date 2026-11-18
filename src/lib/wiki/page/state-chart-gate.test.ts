@@ -9,7 +9,7 @@ import {
   withModel,
 } from "@/test/state-chart-page";
 import { compilePageWithComponents } from "./compile-core";
-import { READABLE_COMPONENT_NAMES } from "./component-vocabulary";
+import { COMPONENT_NAMES } from "./component-vocabulary";
 import { checkPageRenderability } from "./renderability";
 import type { StateChartModel } from "./state-chart";
 
@@ -204,7 +204,7 @@ describe("the State chart gate", () => {
     type Handed = { model: StateChartModel };
     const stubs = (StateChart: (props: Handed) => ReactNode) => ({
       ...Object.fromEntries(
-        READABLE_COMPONENT_NAMES.map((name) => [
+        COMPONENT_NAMES.map((name) => [
           name,
           (props: { children?: ReactNode }) => props.children,
         ]),

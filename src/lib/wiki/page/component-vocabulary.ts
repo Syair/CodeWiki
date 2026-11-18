@@ -52,18 +52,14 @@ type PropRule<Name extends string = string> =
 
 /**
  * The guide's table row: a component shows its own form, or shares the row of
- * the component it is written inside (Step in StepList's), or is withheld.
- *
- * A withheld component is render-only: a Page on disk may hold it and the
- * reader renders it, but no Agent is told it exists and no write path accepts
- * it. The two go together, since a writer taught a component must be able to
- * publish it, so the one field decides both and neither can be set without the
- * other.
+ * the component it is written inside (Step in StepList's). Every component
+ * has one or the other, because a writer taught a component must be able to
+ * publish it and every write path accepts the whole vocabulary: there is no
+ * component a Page may hold and a writer may not produce.
  */
 type GuideRow<Name extends string = string> =
   | { readonly form: string }
-  | { readonly shownWith: Name }
-  | { readonly withheld: true };
+  | { readonly shownWith: Name };
 
 type ComponentContract<Name extends string = string> = {
   readonly props: Readonly<Record<string, PropRule<Name>>>;
@@ -92,7 +88,7 @@ export type NoteType = (typeof NOTE_TYPES)[number];
 
 /**
  * Declaration order is the authoring guide's table order; the names are
- * listed sorted (`READABLE_COMPONENT_NAMES`, `AUTHORABLE_COMPONENT_NAMES`).
+ * listed sorted (`COMPONENT_NAMES`).
  */
 const CONTRACTS = defineVocabulary({
   AtAGlance: {
@@ -238,30 +234,24 @@ const CONTRACTS = defineVocabulary({
   },
   StateChart: {
     props: { model: { kind: "state chart", required: true } },
-    // Withheld until every write path that can carry a State chart runs the
-    // State chart gate (Feature map M3). Opening it is replacing this with a
-    // `form`, which teaches Agents the component and lifts the write refusal.
-    guide: { withheld: true },
+    // Taught to writers because every write path runs the State chart gate
+    // over the bytes it writes (`PUBLICATION_POLICY`, `AcceptanceRules.stateCharts`).
+    guide: {
+      form: `\`<StateChart model={{ version: 1, id: "sign-in", ... }} />\` on lines of its own; see "State charts"`,
+    },
   },
 });
 
 type ComponentName = keyof typeof CONTRACTS;
 export type VocabularyComponentName = ComponentName;
 
-/** Every component a Page on disk may hold, which the reader renders. */
-export const READABLE_COMPONENT_NAMES: readonly VocabularyComponentName[] = (
+/**
+ * Every component a Page may hold: what the reader renders, what an Agent is
+ * told about, and what a write path accepts. One list, sorted.
+ */
+export const COMPONENT_NAMES: readonly VocabularyComponentName[] = (
   Object.keys(CONTRACTS) as VocabularyComponentName[]
 ).sort();
-
-/**
- * The components a writer may produce: what an Agent is told about and the
- * only ones a write path accepts. Anything an Agent reads (a prompt, the
- * guide, an error it retries on) lists these and never the readable set.
- */
-export const AUTHORABLE_COMPONENT_NAMES: readonly VocabularyComponentName[] =
-  READABLE_COMPONENT_NAMES.filter(
-    (name) => !("withheld" in (CONTRACTS[name] as ComponentContract).guide),
-  );
 
 type Contract<N extends ComponentName> = (typeof CONTRACTS)[N];
 type Rules<N extends ComponentName> = Contract<N>["props"];
@@ -437,8 +427,7 @@ export function validateComponentProps(
 }
 
 /** The authoring guide's component table, one row per component written on
- * its own (a component written inside another shares that one's row, and a
- * withheld one has none). */
+ * its own (a component written inside another shares that one's row). */
 export function componentReferenceTable(): string {
   const entries = Object.entries(CONTRACTS) as [ComponentName, ComponentContract][];
   const rows = entries.flatMap(([name, contract]) => {

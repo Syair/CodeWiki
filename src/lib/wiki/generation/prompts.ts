@@ -6,6 +6,7 @@ import {
 } from "./authoring-guide";
 import { CODEWIKI_PAGE_COMPLETE } from "@/lib/wiki/page/page-completeness";
 import { PAGE_TYPES, type PageType } from "@/lib/wiki/page/schema";
+import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import { TITLE_RULE_PROMPT } from "@/lib/wiki/page/title-rule";
 
 /** A page that already exists in the wiki, for cross-link/dedup context. */
@@ -27,7 +28,34 @@ type PagePromptInput = {
   /** Bounded hierarchy-aware wiki context from the Planning Brief Module. */
   planningBrief?: string;
   sourceEvidence?: string;
+  /**
+   * The State charts the Page on disk holds, when this prompt regenerates a
+   * Page in place. The Agent does not see the old body, and Publication
+   * refuses a body that leaves one of these out, so they are shown here.
+   */
+  ownedStateCharts?: readonly StateChartModel[];
 };
+
+/**
+ * The charts a regenerated Page must still hold, each as the element to write
+ * back. A model is static data, so its JSON is the object literal the gate
+ * reads.
+ */
+function ownedStateChartsSection(charts: readonly StateChartModel[]): string {
+  if (charts.length === 0) return "";
+  const elements = charts
+    .map((chart) => `<StateChart\n  model={${JSON.stringify(chart, null, 2).replace(/\n/g, "\n  ")}}\n/>`)
+    .join("\n\n");
+  return `
+## State charts this Page owns — keep them
+
+The Page you are regenerating holds ${charts.length === 1 ? "this State chart" : "these State charts"}. Other parts of the wiki link to ${charts.length === 1 ? "it" : "them"} by chart id, so the new body must hold ${charts.length === 1 ? "it" : "each one"}, under the same \`id\`. Change a state or a transition only where the source now shows something else, and keep the ids of the states and transitions you keep. Every \`evidenceKeys\` entry must still be the key of a \`<Citation>\` in the new body. A body that leaves a chart out is rejected.
+
+\`\`\`\`mdx
+${elements}
+\`\`\`\`
+`.trim();
+}
 
 /** At most this many existing titles go into the prompt — keep it token-cheap. */
 const MAX_EXISTING_PAGES = 100;
@@ -226,6 +254,8 @@ ${SELF_REVIEW_GUIDANCE}
 
 ${existingPagesSection(input.existingPages ?? [])}
 
+${ownedStateChartsSection(input.ownedStateCharts ?? [])}
+
 ${planningContext}${input.sourceEvidence ? `
 
 ${input.sourceEvidence}` : ""}
@@ -337,6 +367,7 @@ Re-format the page so it passes validation again, **preserving its content**:
 - Restore the YAML frontmatter to the required shape below. Reuse the existing \`title\`/\`type\`/\`capabilities\` values where they are still present and sensible. Keep every \`<Citation>\` in the body: CodeWiki derives \`references\` from them and keeps the page's existing References.
 - Replace any disallowed or mangled JSX with the allowed components — or plain markdown when no component fits.
 - Fix broken component syntax (unclosed tags, bad attributes) rather than deleting the content inside.
+- Keep every \`<StateChart>\` the page holds, under its chart id. Repair one only as far as its validation error requires: a chart the repaired page leaves out is rejected.
 - Restore links: page→page links must be \`<CrossLink page="Exact Title" />\` (see the existing-pages list for exact titles); code citations must be \`<Citation path="..." symbol="..." />\`.
 - You are in the codebase directory — verify cited paths and symbols actually exist.
 
