@@ -24,7 +24,14 @@
     "The reader's Move under / Merge into dialog.",
     "The Decision acceleration section of Model setup.",
     "The per-Page freshness dialog: how Refresh, Revalidation and rebuild move between their states.",
-    "Shallow scans of the Ask store, repair panel, Consolidate workflow, Drift dashboard bulk refresh, Citation source dialog, Workspace view, project switcher and the packaged launcher's boot sequence, done to judge State charts."
+    "Shallow scans of the Ask store, repair panel, Consolidate workflow, Drift dashboard bulk refresh, Citation source dialog, Workspace view, project switcher and the packaged launcher's boot sequence, done to judge State charts.",
+    "The reader's fallback for a Page that no longer compiles, the Drift dashboard's malformed list, and the shared reformat hook that runs a reformat as a process-owned generation run (src/components/wiki/malformed-page.tsx, malformed-section.tsx, use-reformat.ts, src/app/(app)/wiki/[slug]/page.tsx).",
+    "The project switcher: adding a project with an optional wiki output location, removing one through a confirmation dialog, editing or migrating the output location, and giving a project its Project id (src/components/project-switcher.tsx, src/app/api/projects/route.ts, src/app/api/projects/id/route.ts, src/lib/projects/registry.ts).",
+    "The Drift dashboard's Graph health section: re-point, remove, re-point all confident, and generate the missing target for dangling CrossLinks (src/components/wiki/graph-health.tsx, src/lib/wiki/refresh/crosslink-repair.ts).",
+    "The by-hand organize dialog and its apply path through the Consolidation operations (src/components/wiki/organize-modal.tsx).",
+    "The Live endpoint's full tool list and its health tools, check_drift and get_coverage (src/lib/mcp/tool-names.ts, src/lib/mcp/tools/health-tools.ts). No tool names the Feature map, and of the CLI sources only the pr command mentions it.",
+    "The codewiki project-id command's flags and authority rule (src/cli/project-id.ts, src/cli/authority.ts).",
+    "The Model setup screen's entry component and the Coverage map viewer's loading and error handling, enough to judge their State charts (src/components/wiki/model-setup.tsx, src/components/wiki/coverage-map/coverage-map-preview.tsx)."
   ],
   "unknowns": [
     "The decision provider switches on the Model setup screen (src/app/api/decisions/route.ts) exist and are not asserted as a Feature here: their outcomes were read from README.md only.",
@@ -39,7 +46,10 @@
     "Does the Model setup screen show the Decision acceleration review history? The component reads a history, but how it renders that history was not read.",
     "Where in the app is a project's wiki location chosen? The project switcher holds output-management state, but that code was not read.",
     "Does a reader ever see the Feature map's 'Extend' (bootstrap with a map) path? The panel words it, but the screen picks bootstrap only for a wiki with no Pages.",
-    "README.md was read only to its first 6000 characters."
+    "README.md was read only to its first 6000 characters.",
+    "The benchmark commands under bench/ serve CodeWiki's own developers. Whether they count as a Feature of the app was not judged.",
+    "The project guide lists a page-graph view and older Pages cite a Catch-up screen, but this checkout has no route or component folder for either. Were they removed, or do they live somewhere else?",
+    "Component internals of the Consolidate, Workspace and Model setup screens were not read beyond their entry components, so the outcomes of those Features rest on their routes and entry components."
   ],
   "featureDomains": [
     {
@@ -265,10 +275,10 @@
             "state": "captured",
             "contentHash": "7a0d5a9d6c1ae3af",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -281,10 +291,10 @@
             "state": "captured",
             "contentHash": "5a7aaf00b90868b7",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
@@ -295,8 +305,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The control that sets a project's wiki location was not read."
+        "applicability": "not-applicable",
+        "reason": "In the project switcher this is one form with Save (no move), Migrate now and Cancel; Migrate is disabled when there is nothing to move, and a refusal shows as an inline error. No in-progress state is shown."
       }
     },
     {
@@ -411,10 +421,10 @@
             "state": "captured",
             "contentHash": "ebfa3b3b676efcba",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -427,10 +437,10 @@
             "state": "captured",
             "contentHash": "dbaa0ae0e114adee",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -443,10 +453,10 @@
             "state": "captured",
             "contentHash": "b834e2e48928a77b",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -458,10 +468,10 @@
             "state": "captured",
             "contentHash": "afa357349d89cfcd",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
@@ -480,8 +490,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Only the entry of the Model setup component was opened. Its Agent and credential states were not read."
+        "applicability": "not-applicable",
+        "reason": "The Model setup screen is a settings form: choices are saved as profiles, and saving a key triggers a rescan behind a loading list. The person does not move through task states."
       }
     },
     {
@@ -962,10 +972,10 @@
             "state": "captured",
             "contentHash": "3b98ec3a155b234e",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -978,10 +988,10 @@
             "state": "captured",
             "contentHash": "17a1633e4e619930",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
@@ -996,8 +1006,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The Coverage map canvas and panels were not read."
+        "applicability": "not-applicable",
+        "reason": "Each zoom step is a bounded read with a spinner and an inline error, navigated by history, back and breadcrumb; it is browsing, not a task with stages."
       }
     },
     {
@@ -1424,10 +1434,10 @@
     {
       "featureId": "01M7GY2WAT2QXFRJRGQ4RPTNQ0",
       "name": "Regenerate a Page in place",
-      "userGoal": "Rewrite a Page whose content is wrong or malformed while keeping its identity.",
+      "userGoal": "Rewrite a Page whose content is wrong while keeping its identity.",
       "actor": "Maintainer in the web app",
       "expectedOutcome": "The same Page id with new content, written by the regenerate operation and not by a fresh generation.",
-      "boundary": "A full rewrite of one existing Page.",
+      "boundary": "A full rewrite of one existing Page that renders. A Page that no longer renders is offered a reformat, which keeps its content.",
       "nonGoals": [
         "A localized refresh of the passages whose code changed.",
         "Changing the Page's parent."
@@ -1444,10 +1454,10 @@
             "state": "captured",
             "contentHash": "bcfccb505f40c045",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -1460,10 +1470,10 @@
             "state": "captured",
             "contentHash": "ac43980a8ee44491",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
@@ -1951,8 +1961,8 @@
       "name": "Fix a dangling CrossLink",
       "userGoal": "Re-point one CrossLink whose target is gone, or turn it back into plain text.",
       "actor": "Maintainer in the web app, or an external Agent through the Live endpoint",
-      "expectedOutcome": "The Page is published again with that link fixed. Nothing is committed to git.",
-      "boundary": "One CrossLink on one Page.",
+      "expectedOutcome": "Every Page that links to the missing target is published again with that link re-pointed to the suggested Page or turned into plain text, and every target with a confident suggestion can be re-pointed at once. Nothing is committed to git.",
+      "boundary": "The CrossLinks that name one missing target, on each Page that holds one, in the web app; one CrossLink on one Page through the Live endpoint. Generating the missing Page is Create one Page for a concept.",
       "nonGoals": [
         "Repairing a Reference to code."
       ],
@@ -1968,10 +1978,10 @@
             "state": "captured",
             "contentHash": "983cb8d48bf87efd",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -1984,10 +1994,10 @@
             "state": "captured",
             "contentHash": "6be296677feacc3d",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
@@ -1998,8 +2008,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The CrossLink health section keeps per-row busy and error states and checks for a run in flight. What that run is, and how a reader passes through it, was not read."
+        "applicability": "not-applicable",
+        "reason": "Each dangling target row offers Re-point, Generate or Remove, shows a busy state and an inline error, and refreshes when done; there are no further states to follow."
       }
     },
     {
@@ -2246,10 +2256,10 @@
             "state": "captured",
             "contentHash": "2ae3c793bb4e2924",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -2262,10 +2272,10 @@
             "state": "captured",
             "contentHash": "0fb107a681aff91e",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -2278,10 +2288,10 @@
             "state": "captured",
             "contentHash": "539fad3b0c5617cd",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
@@ -2296,8 +2306,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The sweep command's source was not read."
+        "applicability": "not-applicable",
+        "reason": "A headless command that prints one selection or one run record and ends with an exit status; the user observes no transitions while it runs."
       }
     },
     {
@@ -2323,10 +2333,10 @@
             "state": "captured",
             "contentHash": "4d69630de4253ef7",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -2339,10 +2349,10 @@
             "state": "captured",
             "contentHash": "7f7c09a23e2d165d",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -2355,17 +2365,17 @@
             "state": "captured",
             "contentHash": "6870eb7e3f90d149",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
       "pages": [],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The pr command's source was not read."
+        "applicability": "not-applicable",
+        "reason": "A command that stages, commits, pushes and opens the pull request, or prints the commands; its user sees only the outcome."
       }
     },
     {
@@ -2464,8 +2474,8 @@
       "featureId": "01M7GY2WAT67W9E6TY7GWSNSV4",
       "name": "Give a project a stable Project id",
       "userGoal": "Give the documented project an identifier that every checkout on every machine shares.",
-      "actor": "A person at an interactive terminal",
-      "expectedOutcome": "`codewiki project-id` prints the id and never writes. --init mints one only when the wiki has none, and --fork replaces the id of an independent copy. Both are refused in a pipe and with --unattended.",
+      "actor": "A person at an interactive terminal, or in the web app's project switcher.",
+      "expectedOutcome": "`codewiki project-id` prints the id and never writes. --init mints one only when the wiki has none, and --fork replaces the id of an independent copy. Both are refused in a pipe and with --unattended. In the web app, the project switcher gives a registered project's wiki its Project id, never replaces one it already holds, and refuses a project that has no wiki yet.",
       "boundary": "The Project id kept in the wiki dir's Wiki policy.",
       "nonGoals": [
         "Registering the project on a machine.",
@@ -2483,10 +2493,10 @@
             "state": "captured",
             "contentHash": "88828a161c1cbdd9",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -2499,17 +2509,17 @@
             "state": "captured",
             "contentHash": "bf4e92c1bb715ef5",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
       "pages": [],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The project-id command and the project switcher's Project id control were not read."
+        "applicability": "not-applicable",
+        "reason": "The command prints, mints or replaces the id in one step, and the web app's action returns the id or a refusal; there is nothing to wait through."
       }
     },
     {
@@ -2687,10 +2697,10 @@
             "state": "captured",
             "contentHash": "6be296677feacc3d",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -2703,10 +2713,10 @@
             "state": "captured",
             "contentHash": "a42536d331812243",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -2719,10 +2729,10 @@
             "state": "captured",
             "contentHash": "ff28ee65eef8e1c7",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -2735,10 +2745,10 @@
             "state": "captured",
             "contentHash": "8356f683c00f73ec",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
@@ -2757,8 +2767,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The Live endpoint's write tools were not read in this run."
+        "applicability": "not-applicable",
+        "reason": "The actor is an Agent making tool calls, and each save_page call returns one status; there is no human-visible sequence of states."
       }
     },
     {
@@ -3260,10 +3270,10 @@
             "state": "captured",
             "contentHash": "8b8b45180a7d5b78",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         },
         {
@@ -3279,10 +3289,10 @@
             "state": "captured",
             "contentHash": "f9847e8b83827eb7",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "0a4efbde2fe6",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:09:19.474Z"
           }
         }
       ],
@@ -3297,8 +3307,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The dialog's states while applying, and on failure, were not read."
+        "applicability": "not-applicable",
+        "reason": "One dialog: choose Move under or Merge into, pick a target, apply, then either an inline error or the sidebar re-nests or the reader lands on the survivor."
       }
     },
     {
@@ -3416,6 +3426,351 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "A settings form that is read, saved, and shows an error line when something fails."
+      }
+    },
+    {
+      "featureId": "01M7QXJMKJ9CZ0SB8A51ZGKP6Z",
+      "name": "Repair a Page that no longer renders",
+      "userGoal": "Get a Page back on screen after its file was edited outside CodeWiki and stopped parsing as wiki MDX, without losing what it says.",
+      "actor": "Reader or maintainer in the web app, from the broken Page itself or from the Drift dashboard's list of malformed Pages.",
+      "expectedOutcome": "In place of a crash, the reader sees why the Page cannot be rendered, its raw source, and a Reformat action. An Agent re-authors the Page's structure (frontmatter, components, links) while keeping its content and identity, and the Page renders again. The run keeps going if the person leaves. A refusal for missing evidence becomes a confirmation step that runs the reformat again, and the dashboard can reformat every malformed Page in turn.",
+      "boundary": "Pages whose file no longer compiles. Rewriting the content of a Page that renders is Regenerate a Page in place.",
+      "nonGoals": [
+        "It does not rewrite the Page's content.",
+        "It does not fix the file when no Agent is available; the person is told they can fix it by hand."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/malformed-page.tsx",
+            "symbol": "MalformedPageView"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "b57bde5d46cd67d7",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/use-reformat.ts",
+            "symbol": "useReformat"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "97242706ca5f5863",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/malformed-section.tsx",
+            "symbol": "MalformedSection"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "eaf8aa45d559cc7b",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/generation/regenerate-page.ts",
+            "symbol": "regeneratePage"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "44de1fb801d76c62",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M0S2X74W8XRYEVEP9RPYZ2CG"
+        },
+        {
+          "state": "linked",
+          "pageId": "01M06QZPTZ65XJVVZQY5K00FNF"
+        },
+        {
+          "state": "pending",
+          "description": "A flow Page on reformatting a malformed Page: the reader's fallback view, the dashboard's malformed list, the missing-evidence confirmation, and how the Page's content and identity are kept."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "The person sees distinct states: the Page cannot be rendered, reformatting in progress with its phase, a failure with its message, a refusal for missing evidence that must be confirmed, and the Page rendering again.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "Reformatting a Page that cannot be rendered: broken, reformatting, failed or refused for missing evidence, confirmed and re-run, and rendered again."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7QXJMKJP64QPV6RCDEY6YZF",
+      "name": "Add or remove a project in the app",
+      "userGoal": "Make another local codebase available in the running app, or take one off the project list.",
+      "actor": "Reader or maintainer in the web app's project switcher.",
+      "expectedOutcome": "Adding takes an absolute directory path and an optional wiki output location, registers it in the machine-local registry and switches the app to it; a path that is not a directory is refused with its reason. Removing asks for confirmation, drops only the registry entry, and leaves the codebase and its wiki on disk; if the removed project was the one shown, the app opens the default project.",
+      "boundary": "Registry entries on this machine. Switching between registered projects, moving a wiki's location and giving a project its Project id are separate Features.",
+      "nonGoals": [
+        "Removing a project does not delete its code or its wiki.",
+        "Adding a project does not create a wiki or any Page."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/project-switcher.tsx",
+            "symbol": "ProjectSwitcher"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "51b3f64ae0140d49",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/project-switcher.tsx",
+            "symbol": "RemoveProjectDialog"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a80e3664c4585960",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/projects/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "746b0a0a10874292",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/projects/route.ts",
+            "symbol": "DELETE"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "679a1899ce2b1f44",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/projects/registry.ts",
+            "symbol": "addProject"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "bba665bfbfbddaab",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/projects/registry.ts",
+            "symbol": "removeProject"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "8cf2011f979a9ca8",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A module Page on the project switcher: adding, removing and switching projects, the output-location editor and the Project id action, and what each writes to the machine-local registry."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "Each action is one form or one confirmation with a single result or an inline error; there is no run to wait on."
+      }
+    },
+    {
+      "featureId": "01M7QXJMKJNYNF39TPWPW27XED",
+      "name": "Let an external Agent check which Pages its edits affected",
+      "userGoal": "After changing code, learn which wiki Pages cite the changed files and whether each is now Stale or Broken, before committing.",
+      "actor": "External Agent through the Live endpoint.",
+      "expectedOutcome": "For the given paths, or the files that differ from HEAD by default, every Page that cites one of them with its fresh, stale or broken roll-up and a verdict per Reference. Pages whose evidence is newer than this checkout are counted rather than listed. A direct-authority endpoint advises rewriting through save_page; an Unattended one advises reporting instead.",
+      "boundary": "A read-only check through the Live endpoint. Rewriting or revalidating the affected Pages belongs to the authoring and revalidation Features.",
+      "nonGoals": [
+        "It does not change any Page.",
+        "It does not check Pages that cite no changed file."
+      ],
+      "domainId": "01M7GY2WATF3E67CQGVRHTBJ35",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/health-tools.ts",
+            "symbol": "registerHealthTools"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a42536d331812243",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/operations/operations.ts",
+            "symbol": "checkDriftOp"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "7a65fdfb5deaf892",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KWBCYTBC6TSZMDKT09NVWG6F"
+        },
+        {
+          "state": "pending",
+          "description": "A module Page on the Live endpoint's health tools: check_drift's default to dirty files, its verdicts, the checkout-behind count, and how authority changes its advice."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "One tool call returns one report; the caller passes through no visible states."
+      }
+    },
+    {
+      "featureId": "01M7QXJMKJG3NXKVQGMJ5KKD1C",
+      "name": "Let an external Agent see what the wiki does not cover",
+      "userGoal": "Pick the next Page to write from the files the wiki leaves undocumented, instead of guessing.",
+      "actor": "External Agent through the Live endpoint.",
+      "expectedOutcome": "Every source file classified live as documented, mapped or unmapped, a Gap list ranked by import-graph degree, and the gaps that bridge otherwise separate parts of the code. Nothing is cached or written.",
+      "boundary": "Coverage read through the Live endpoint. Checking whether one concept already has a Page is part of authoring a validated Page.",
+      "nonGoals": [
+        "It does not write a Page or start Planning."
+      ],
+      "domainId": "01M7GY2WATF3E67CQGVRHTBJ35",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/health-tools.ts",
+            "symbol": "registerHealthTools"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a42536d331812243",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/operations/operations.ts",
+            "symbol": "coverageOp"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "cb0ef679a7816af0",
+            "snapshot": {
+              "commit": "0a4efbde2fe6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:09:19.474Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KWBCYTBC6TSZMDKT09NVWG6F"
+        },
+        {
+          "state": "pending",
+          "description": "A section of the Live endpoint health-tools Page on get_coverage: the three file tiers, the degree-ranked Gap list and the bridge gaps."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "A single read that returns one result."
       }
     }
   ],
