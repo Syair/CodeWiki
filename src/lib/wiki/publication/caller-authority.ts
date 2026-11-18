@@ -58,6 +58,20 @@ export const PROJECT_ID_FORBIDDEN =
   "the code, must ask for it. Nothing was written.";
 
 /**
+ * Write the Feature map through the Map integrator. The map is authored truth
+ * a person reviews, and its Map evidence is an attestation about the code, so
+ * an Unattended run never writes it: nobody would have seen what it asserted.
+ */
+export function mayWriteFeatureMap(authority: CallerAuthority): boolean {
+  return isAttended(authority);
+}
+
+/** Why a Feature map write was refused for its caller, in the one wording every surface prints. */
+export const FEATURE_MAP_FORBIDDEN =
+  "An Unattended run cannot write the Feature map: a person, or the Agent that changed the " +
+  "code, must stand behind the Features and the evidence it asserts. Nothing was written.";
+
+/**
  * Confirm that absent evidence was never on the trunk (a Missing-evidence
  * confirmation). Human-only authority data; neither the direct
  * change-author nor an Unattended run may vouch for it.

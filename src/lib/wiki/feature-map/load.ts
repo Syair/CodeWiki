@@ -6,10 +6,12 @@
  * `versionedArtifact`, whose failed read is a cache miss by design.
  */
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { zodIssueLines } from "@/lib/outcome";
 import { featureMapPath } from "@/lib/wiki/store/layout";
 import { canReadVersion, upgradeToCurrent } from "./migrate";
+import { NO_FEATURE_MAP, type FeatureMapRevision } from "./revision";
 import { FEATURE_MAP_SCHEMA_VERSION, FeatureMapSchema, type FeatureMap } from "./schema";
 
 /**
@@ -68,16 +70,36 @@ export function parseFeatureMap(source: string): FeatureMapParse {
     : { status: "corrupt", problems: zodIssueLines(parsed.error) };
 }
 
-/** Read the Feature map of the wiki at `wikiDir`. Never writes, never repairs. */
-export async function loadFeatureMap(wikiDir: string): Promise<FeatureMapLoad> {
+/** The revision of a `feature-map.json` with exactly this text. */
+export function featureMapRevision(source: string): FeatureMapRevision {
+  return `sha256:${createHash("sha256").update(source, "utf8").digest("hex").slice(0, 32)}`;
+}
+
+/**
+ * A {@link FeatureMapLoad} with the revision of the bytes it was parsed from.
+ * `revision` is null for a file that could not be read, since no content was
+ * seen to name.
+ */
+export type FeatureMapRead = { load: FeatureMapLoad; revision: FeatureMapRevision | null };
+
+/**
+ * Read the Feature map and its revision from one read of the file, so the two
+ * always describe the same bytes.
+ */
+export async function readFeatureMap(wikiDir: string): Promise<FeatureMapRead> {
   const path = featureMapPath(wikiDir);
   let source: string;
   try {
     source = await readFile(path, "utf8");
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT"
-      ? { path, status: "missing" }
-      : { path, status: "unreadable", reason: (err as Error).message };
+      ? { load: { path, status: "missing" }, revision: NO_FEATURE_MAP }
+      : { load: { path, status: "unreadable", reason: (err as Error).message }, revision: null };
   }
-  return { path, ...parseFeatureMap(source) };
+  return { load: { path, ...parseFeatureMap(source) }, revision: featureMapRevision(source) };
+}
+
+/** Read the Feature map of the wiki at `wikiDir`. Never writes, never repairs. */
+export async function loadFeatureMap(wikiDir: string): Promise<FeatureMapLoad> {
+  return (await readFeatureMap(wikiDir)).load;
 }

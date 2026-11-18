@@ -44,6 +44,10 @@ const LAYERS = [
   { dirs: ["src/lib/wiki/placement"] },
   { dirs: ["src/lib/drift"] },
   { dirs: ["src/lib/wiki/code-graph", "src/lib/wiki/publication"] },
+  // The Map integrator writes the Feature map. It is a flow beside
+  // Publication and above it: it reads the caller's authority from there and
+  // binds a link only to what Publication has put on disk.
+  { dirs: ["src/lib/wiki/map-integrator"] },
   {
     dirs: [
       "src/lib/wiki/search",

@@ -52,6 +52,7 @@ describe("a Feature map beside the Pages", () => {
         stateCharts: { applicability: "undetermined", reason: "Not examined." },
       },
     ],
+    retiredFeatures: [],
   };
 
   /** What the Page walk, a rebuilt Routing map and Coverage each read now. */

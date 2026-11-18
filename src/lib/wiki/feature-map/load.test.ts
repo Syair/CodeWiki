@@ -80,6 +80,7 @@ function sampleMap(): FeatureMap {
         stateCharts: { applicability: "not-applicable", reason: "Opening a link is one step." },
       },
     ],
+    retiredFeatures: [],
   };
 }
 
@@ -167,6 +168,7 @@ describe("reading a Feature map file", () => {
     function version1(): Record<string, unknown> {
       const map = JSON.parse(JSON.stringify(sampleMap()));
       map.schemaVersion = 1;
+      delete map.retiredFeatures;
       delete map.features[1].evidence[0].capture.capturedAt;
       return map;
     }
@@ -434,6 +436,25 @@ describe("what a Feature map may not say", () => {
       },
     ],
     [
+      "a retired Feature whose id a Feature still holds",
+      (map) => {
+        map.retiredFeatures.push({ featureId: map.features[0].featureId, name: "Gone", successors: [] });
+      },
+    ],
+    [
+      "a retired Feature whose successor is not in the map",
+      (map) => {
+        map.retiredFeatures.push({ featureId: newFeatureId(), name: "Gone", successors: [newFeatureId()] });
+      },
+    ],
+    [
+      "a retired Feature that succeeds itself",
+      (map) => {
+        const gone = newFeatureId();
+        map.retiredFeatures.push({ featureId: gone, name: "Gone", successors: [gone] });
+      },
+    ],
+    [
       "a key the format does not have",
       (map) => {
         (map.features[0] as Record<string, unknown>).nonGoal = "A misspelt key.";
@@ -441,6 +462,18 @@ describe("what a Feature map may not say", () => {
     ],
   ])("rejects %s", (_name, edit) => {
     expect(parseFeatureMap(edited(edit)).status).toBe("corrupt");
+  });
+
+  it("accepts a retired Feature whose successors are Features or retired in their turn", () => {
+    const text = edited((map) => {
+      const first = newFeatureId();
+      const second = newFeatureId();
+      map.retiredFeatures.push(
+        { featureId: first, name: "Split once", successors: [second, map.features[0].featureId] },
+        { featureId: second, name: "Split twice", successors: [map.features[1].featureId] },
+      );
+    });
+    expect(parseFeatureMap(text).status).toBe("ok");
   });
 
   it("accepts a Feature whose chart applicability is undetermined", () => {

@@ -116,6 +116,7 @@ export function featureMapFixture(): FeatureMapFixture {
       { domainId: domains.reading, name: "Reading", parentDomainId: null },
     ],
     features: [features.build, features.read, features.plan, features.stray, features.regenerate],
+    retiredFeatures: [],
   } satisfies FeatureMap);
 
   return { map, domains, pages, features };

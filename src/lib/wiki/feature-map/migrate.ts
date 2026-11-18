@@ -26,13 +26,17 @@ export const V1_CAPTURE_REASON =
 /**
  * Version 1 had no writer, so a `captured` entry in one was typed by hand:
  * a hash CodeWiki never took, with no record of when. Version 2 keeps the
- * Reference and says the evidence is not captured, with that reason.
+ * Reference and says the evidence is not captured, with that reason. A key
+ * version 1 did not have and the file holds anyway is reported, since the
+ * step adds its own after the file's.
  */
 function fromVersion1(map: Json): Json {
   const { features } = map;
   return {
     ...map,
     schemaVersion: 2,
+    // Version 1 could not retire a Feature, so there are none to carry.
+    retiredFeatures: [],
     features: Array.isArray(features)
       ? features.map((feature) => {
           if (!isObject(feature) || !Array.isArray(feature.evidence)) return feature;

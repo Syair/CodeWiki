@@ -14,6 +14,8 @@ import {
 import { CliError, EXIT, type CliIo } from "./io";
 import { prCommand, type GhRun, type PrDeps } from "./pr";
 import { sweepRecord } from "@/test/sweep-record";
+import { NO_FEATURE_MAP } from "@/lib/wiki/feature-map/revision";
+import { integrateFeatureMap } from "@/lib/wiki/map-integrator/integrate";
 
 function page(slug: string, sha: string, body = ""): string {
   return [
@@ -142,6 +144,52 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
     expect(calls[0]!.args).toEqual(expect.arrayContaining(["--base", "main", "--head", branch]));
     expect(calls[0]!.body).toContain("`beta.mdx` (added)");
     expect(stdout).toContain("https://example.test/pr/1");
+  });
+
+  it("in-repo: commits the Feature map the Map integrator wrote", async () => {
+    scratch.stubForCodeUnderTest();
+    const { repo } = await inRepo();
+    const written = await integrateFeatureMap({
+      cwd: repo,
+      wikiDir: join(repo, ".codewiki"),
+      authority: "human",
+      baseRevision: NO_FEATURE_MAP,
+      draft: {
+        appScope: "A one-file app.",
+        checkedScope: ["src"],
+        unknowns: [],
+        featureDomains: [],
+        features: [
+          {
+            ref: { kind: "new", key: "read-a" },
+            name: "Read the value",
+            userGoal: "See the value.",
+            actor: "A user",
+            expectedOutcome: "The value is shown.",
+            boundary: "One constant.",
+            nonGoals: [],
+            domain: null,
+            evidence: [{ kind: "file", path: "src/a.ts" }],
+            pages: [],
+            stateCharts: { applicability: "not-applicable", reason: "One step." },
+            verify: false,
+            replaces: [],
+          },
+        ],
+        removedFeatures: [],
+        removedFeatureDomains: [],
+      },
+    });
+    expect(written.ok).toBe(true);
+    const { deps } = gh();
+
+    const { code } = await pr(repo, ["--no-push"], deps);
+
+    expect(code).toBe(EXIT.ok);
+    expect(await committedFiles(repo)).toContain(".codewiki/feature-map.json");
+    expect(await scratchGit(repo, "show", "HEAD:.codewiki/feature-map.json")).toBe(
+      await readFile(join(repo, ".codewiki", "feature-map.json"), "utf8"),
+    );
   });
 
   it("in-repo: refuses changes outside the wiki dir and writes nothing", async () => {

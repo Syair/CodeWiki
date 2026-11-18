@@ -6,6 +6,7 @@ import {
   mayPersistPolicy,
   mayRepairAnchor,
   mayRevalidate,
+  mayWriteFeatureMap,
   requiresCleanCitedPaths,
   type CallerAuthority,
 } from "./caller-authority";
@@ -19,6 +20,7 @@ const TABLE: ReadonlyArray<{
   authority: CallerAuthority;
   persistPolicy: boolean;
   mintProjectId: boolean;
+  writeFeatureMap: boolean;
   confirmMissing: boolean;
   foldUpdate: boolean;
   revalidate: boolean;
@@ -29,6 +31,7 @@ const TABLE: ReadonlyArray<{
     authority: "human",
     persistPolicy: true,
     mintProjectId: true,
+    writeFeatureMap: true,
     confirmMissing: true,
     foldUpdate: true,
     revalidate: true,
@@ -39,6 +42,7 @@ const TABLE: ReadonlyArray<{
     authority: "direct",
     persistPolicy: true,
     mintProjectId: true,
+    writeFeatureMap: true,
     confirmMissing: false,
     foldUpdate: true,
     revalidate: true,
@@ -49,6 +53,7 @@ const TABLE: ReadonlyArray<{
     authority: "unattended",
     persistPolicy: false,
     mintProjectId: false,
+    writeFeatureMap: false,
     confirmMissing: false,
     foldUpdate: false,
     revalidate: false,
@@ -59,6 +64,7 @@ const TABLE: ReadonlyArray<{
     authority: "spawned" as CallerAuthority,
     persistPolicy: false,
     mintProjectId: false,
+    writeFeatureMap: false,
     confirmMissing: false,
     foldUpdate: false,
     revalidate: false,
@@ -73,6 +79,7 @@ describe("caller authority predicates", () => {
       authority: row.authority,
       persistPolicy: mayPersistPolicy(row.authority),
       mintProjectId: mayMintProjectId(row.authority),
+      writeFeatureMap: mayWriteFeatureMap(row.authority),
       confirmMissing: mayConfirmMissingEvidence(row.authority),
       foldUpdate: mayFoldUpdateExisting(row.authority),
       revalidate: mayRevalidate(row.authority),

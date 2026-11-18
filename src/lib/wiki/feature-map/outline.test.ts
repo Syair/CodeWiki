@@ -8,6 +8,7 @@ import {
   featuresLinkingChart,
   featuresLinkingPage,
   findFeature,
+  findRetiredFeature,
   linkedCharts,
   outlineFeatureMap,
 } from "./outline";
@@ -85,6 +86,7 @@ const map: FeatureMap = FeatureMapSchema.parse({
     { domainId: reading, name: "Reading", parentDomainId: null },
   ],
   features: [build, read, plan, stray, regenerate],
+  retiredFeatures: [],
 } satisfies FeatureMap);
 
 describe("outlineFeatureMap", () => {
@@ -182,5 +184,46 @@ describe("State charts on the map", () => {
     ]);
     expect(featuresLinkingChart(map, chartPage, "another-chart")).toEqual([]);
     expect(featuresLinkingChart(map, planPage, "planning-run")).toEqual([]);
+  });
+});
+
+describe("a Feature the map retired", () => {
+  const split = newFeatureId();
+  const merged = newFeatureId();
+  const removed = newFeatureId();
+  const withRetired: FeatureMap = FeatureMapSchema.parse({
+    ...map,
+    retiredFeatures: [
+      // `split` became `merged` and `plan`; `merged` was itself retired into `build` later.
+      { featureId: split, name: "Plan and build", successors: [merged, plan.featureId] },
+      { featureId: merged, name: "Build", successors: [build.featureId] },
+      { featureId: removed, name: "Export to PDF", successors: [] },
+    ],
+  } satisfies FeatureMap);
+
+  it("says where a split Feature went, through any successor retired in its turn", () => {
+    const found = findRetiredFeature(withRetired, split);
+
+    expect(found?.retired.name).toBe("Plan and build");
+    expect(found?.successors.map((feature) => feature.name)).toEqual([
+      "Build the initial wiki",
+      "Plan the next batch",
+    ]);
+  });
+
+  it("says a removed Feature was removed, with no successor", () => {
+    expect(findRetiredFeature(withRetired, removed)).toMatchObject({
+      retired: { name: "Export to PDF" },
+      successors: [],
+    });
+  });
+
+  it("answers nothing for an id the map never held, and for a Feature that is still one", () => {
+    expect(findRetiredFeature(withRetired, newFeatureId())).toBeNull();
+    expect(findRetiredFeature(withRetired, plan.featureId)).toBeNull();
+  });
+
+  it("is never found as a Feature", () => {
+    expect(findFeature(withRetired, split)).toBeNull();
   });
 });
