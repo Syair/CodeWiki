@@ -31,7 +31,13 @@
     "The by-hand organize dialog and its apply path through the Consolidation operations (src/components/wiki/organize-modal.tsx).",
     "The Live endpoint's full tool list and its health tools, check_drift and get_coverage (src/lib/mcp/tool-names.ts, src/lib/mcp/tools/health-tools.ts). No tool names the Feature map, and of the CLI sources only the pr command mentions it.",
     "The codewiki project-id command's flags and authority rule (src/cli/project-id.ts, src/cli/authority.ts).",
-    "The Model setup screen's entry component and the Coverage map viewer's loading and error handling, enough to judge their State charts (src/components/wiki/model-setup.tsx, src/components/wiki/coverage-map/coverage-map-preview.tsx)."
+    "The Model setup screen's entry component and the Coverage map viewer's loading and error handling, enough to judge their State charts (src/components/wiki/model-setup.tsx, src/components/wiki/coverage-map/coverage-map-preview.tsx).",
+    "Reserved command names and the launcher's dispatch to the headless CLI (bin/command-names.mjs, bin/cli-commands.mjs)",
+    "The launcher's browser opening and the root route's redirect (bin/codewiki.mjs, src/app/page.tsx, src/lib/wiki/page/page-url.ts)",
+    "Planning review edits and re-proposal: the outline edit and re-propose routes, the review view and action bar, the planning client and session hook",
+    "Retrying a failed Page and a failed Categorization in a Planning batch: the outline retry route, the batch progress view, the planning ops",
+    "The Live endpoint's startup and configuration: bin/codewiki-mcp.mjs, the server's read-only flag and the authority parse (src/lib/mcp/server.ts, src/lib/mcp/authority.ts)",
+    "The list of shipped skills under skills/"
   ],
   "unknowns": [
     "The decision provider switches on the Model setup screen (src/app/api/decisions/route.ts) exist and are not asserted as a Feature here: their outcomes were read from README.md only.",
@@ -49,7 +55,10 @@
     "README.md was read only to its first 6000 characters.",
     "The benchmark commands under bench/ serve CodeWiki's own developers. Whether they count as a Feature of the app was not judged.",
     "The project guide lists a page-graph view and older Pages cite a Catch-up screen, but this checkout has no route or component folder for either. Were they removed, or do they live somewhere else?",
-    "Component internals of the Consolidate, Workspace and Model setup screens were not read beyond their entry components, so the outcomes of those Features rest on their routes and entry components."
+    "Component internals of the Consolidate, Workspace and Model setup screens were not read beyond their entry components, so the outcomes of those Features rest on their routes and entry components.",
+    "Does re-proposing during review keep the maintainer's earlier edits and hidden proposals, or does the new Outline pass replace the whole draft? The edit and re-propose routes were read, but the merge of a new draft with old edits was not.",
+    "Can a whole Planning run be cancelled while Pages are still generating, as well as discarded at review? The cancel route exists and the review bar's Discard calls it, but cancelling mid-batch from the batch progress view was not checked.",
+    "The shipped skills (codewiki-wiki, codewiki-drift-repair) are installed into an external Agent outside the app. Whether installing them is a Feature of its own was not judged."
   ],
   "featureDomains": [
     {
@@ -99,7 +108,7 @@
       "name": "Open a codebase in CodeWiki",
       "userGoal": "Start CodeWiki on a local repository and land in the app.",
       "actor": "Maintainer at a terminal",
-      "expectedOutcome": "A local server starts on a free port, a path given on the command line becomes the selected project, and the browser opens on the Plan page.",
+      "expectedOutcome": "A local server starts on a free port, a path given on the command line becomes the selected project, and the browser opens the app's root, which takes the reader to the Feature map of the selected project.",
       "boundary": "Launching the web app and selecting its target. The headless commands run from the same binary and are separate Features.",
       "nonGoals": [
         "Managing the list of registered projects.",
@@ -117,10 +126,10 @@
             "state": "captured",
             "contentHash": "dcf175e0e8a7c6f5",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "563d7c191e76",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:12:14.333Z"
           }
         },
         {
@@ -133,10 +142,10 @@
             "state": "captured",
             "contentHash": "8b5fc831cda0e104",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "563d7c191e76",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:12:14.333Z"
           }
         },
         {
@@ -149,10 +158,10 @@
             "state": "captured",
             "contentHash": "82c98120e49a7a5e",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "563d7c191e76",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:12:14.333Z"
           }
         },
         {
@@ -165,10 +174,10 @@
             "state": "captured",
             "contentHash": "beb9d6e327293934",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "563d7c191e76",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-18T18:12:14.333Z"
           }
         }
       ],
@@ -3771,6 +3780,330 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "A single read that returns one result."
+      }
+    },
+    {
+      "featureId": "01M7QXQZBXPN3EZJD8VDPHNKAJ",
+      "name": "Edit the proposed Pages before approving them",
+      "userGoal": "Shape a Planning batch by hand before anything is written: rename a proposed Page, change its type, purpose or topic, drop it, add a concept the Agent missed, or have the Agent propose again.",
+      "actor": "Maintainer reviewing proposals in the web app",
+      "expectedOutcome": "Each edit changes the draft at once and is accepted only while the run is in review. An added concept enters the draft as a new proposal with no References, which the generation step discovers. Re-propose runs the Outline pass again on the existing Survey, without another Survey pass. Discard ends the run with nothing written.",
+      "boundary": "Changes to the draft while a Planning run is in review. Hiding a proposal for later runs is Hide a proposal and restore it later, and approval starts the batch of Plan the next batch of Pages or Build the initial wiki.",
+      "nonGoals": [
+        "Editing a Page that is already written",
+        "Running another Survey pass"
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/outline/edit/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "7254845404638d71",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/outline/re-propose/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "6af4a2fd435ae5b3",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/plan/ReviewView.tsx",
+            "symbol": "ReviewView"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "ab55d56f55da8e53",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/plan/ReviewActionBar.tsx",
+            "symbol": "ReviewActionBar"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "cf416f44c899cbe5",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-ops.ts",
+            "symbol": "editOutline"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "8739aabb185850aa",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-ops.ts",
+            "symbol": "reproposePlanning"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "0b3912bf2510bbbb",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M7GXN0AY5VKTDC76K7WJZT9R"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KWBCK9ZFHGV2359MFCC73SAS"
+        },
+        {
+          "state": "pending",
+          "description": "A Page on the review step of a Planning run: what each edit does to the draft, what Re-propose reruns and what it keeps, and what Discard leaves behind."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "Each edit is a single change to the draft with no states of its own. The states a reviewer passes through around it (review, outline regeneration after Re-propose, discard) belong to the Planning run as a whole."
+      }
+    },
+    {
+      "featureId": "01M7QXQZBXNMHNEATNSKZMFRHH",
+      "name": "Retry a Page that failed in a Planning batch",
+      "userGoal": "Recover a Page, or the Categorization step, that failed during a Planning batch without starting the whole run over.",
+      "actor": "Maintainer watching a Planning batch in the web app",
+      "expectedOutcome": "The failed Page is generated again in place, with the chosen Agent and model, while the batch is still running or once it has reached its Summary. A failed Categorization step can be retried the same way. The other Pages of the batch are left as they were.",
+      "boundary": "One failed Page, or the Categorization step, of the current Planning batch. Starting a new batch is Plan the next batch of Pages.",
+      "nonGoals": [
+        "Regenerating a Page that was written successfully",
+        "Retrying a refused link to the Feature map, which is Retry linking a published Page to its Feature"
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/outline/retry/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "c4f130a625cd9a7e",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-ops.ts",
+            "symbol": "retryOutlinePage"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "9cffed3ee71bd443",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/planning/planning-ops.ts",
+            "symbol": "retryOutlineCategorization"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "95333b60b10194aa",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/plan/BatchProgressView.tsx",
+            "symbol": "BatchProgressView"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a975bb5daa90d7cc",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KY8RQR2F77RVVKAF153RSPEV"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KY2T8YJHK4F3RFFRHVVV1B7D"
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "The maintainer sees a Page move from failed to retrying, then to written or failed again, and the Categorization step has the same visible failure and retry.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "One failed Page in a Planning batch as the maintainer sees it: failed, retry requested, generating, then written or failed again."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7QXQZBXBMANA2Y7SN2E0KK6",
+      "name": "Connect an external Agent to the wiki",
+      "userGoal": "Register CodeWiki as a tool server in an external Agent, pointed at one codebase and its wiki, with only as much write power as that Agent should have.",
+      "actor": "Maintainer configuring an external Agent's tool servers, or a CI pipeline that spawns one",
+      "expectedOutcome": "The Agent spawns `codewiki-mcp` over stdio and works on the codebase that CODEWIKI_TARGET names, or the current directory, and on an out-of-repo wiki when CODEWIKI_WIKI_DIR names one. CODEWIKI_MCP_READONLY withholds every write tool, and a value it does not recognize also means read-only. The endpoint has direct authority by default. It runs Unattended when CODEWIKI_MCP_AUTHORITY says so, when CI is set and no authority is given, or when the value is not recognized, with a warning. It never holds human authority. Below the Node floor, or without its bundle, it says what is wrong instead of failing silently.",
+      "boundary": "Starting and configuring the Live endpoint. What its read, health and write tools do are the other External Agent access Features.",
+      "nonGoals": [
+        "Starting the web app",
+        "Spawning an Agent of CodeWiki's own on the caller's behalf"
+      ],
+      "domainId": "01M7GY2WATF3E67CQGVRHTBJ35",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "file",
+            "path": "bin/codewiki-mcp.mjs"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "0380b7ccb451c558",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/server.ts",
+            "symbol": "createCodewikiMcpServer"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "7ea2baae072f140c",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/server.ts",
+            "symbol": "parseReadOnlyEnv"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "798748e73ee1cc68",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/authority.ts",
+            "symbol": "parseMcpAuthorityEnv"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "b3ecf4598b330e61",
+            "snapshot": {
+              "commit": "563d7c191e76",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:12:14.333Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KYHBFEDAHEWMPT4QAGKJC1XV"
+        },
+        {
+          "state": "linked",
+          "pageId": "01KWBCYTBC6TSZMDKT09NVWG6F"
+        },
+        {
+          "state": "pending",
+          "description": "A Page on configuring the Live endpoint: target and wiki dir variables, the read-only flag, and how authority is decided and fails closed."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "Configuration is read once when the endpoint starts. There is no sequence of states the person watches."
       }
     }
   ],
