@@ -1,6 +1,5 @@
-import { projectUrl } from "./helpers";
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { blockingViolations, FIRST_RENDER_TIMEOUT_MS, pageHrefs, projectUrl } from "./helpers";
 
 /**
  * Automated accessibility scan of the routes a reader actually lands on.
@@ -11,34 +10,11 @@ import { expect, test, type Page } from "@playwright/test";
  * sidebar is unreachable on a phone or that a click-to-edit field ignores the
  * keyboard, which is why the journey specs exist alongside it.
  *
- * Scoped to `serious` and `critical`. A scan that reports everything gets
- * switched off the first time someone needs to ship; one that reports what would
- * actually stop a user stays on.
+ * `blockingViolations` (helpers) is the scan: `serious` and `critical` only.
  */
-
-/**
- * The blocking violations on the current page, each rendered down to something
- * you can act on without opening a trace: the rule, the element, and axe's own
- * account of why it failed.
- */
-async function blockingViolations(page: Page): Promise<string[]> {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-
-  return results.violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .flatMap((v) =>
-      v.nodes.map(
-        (node) =>
-          `${v.id} at ${node.target.join(" ")}: ${
-            node.failureSummary?.replace(/\s+/g, " ").trim() ?? v.help
-          }`,
-      ),
-    );
-}
 
 const ROUTES = [
+  "/wiki/features",
   "/wiki/plan",
   "/wiki/consolidate",
   "/wiki/drift",
@@ -60,9 +36,12 @@ for (const route of ROUTES) {
 
 test("no serious accessibility violations on a wiki page", async ({ page }) => {
   // Reader content is agent-authored MDX, so this is also a check on the
-  // component library those pages are built from.
+  // component library those pages are built from. `/` opens the Feature
+  // map, so the Page is taken from the forest.
   await page.goto("/");
-  await expect(page).toHaveURL(/\/wiki\//);
+  await expect(page.locator("#wiki-navigation")).toBeVisible();
+  await page.goto((await pageHrefs(page))[0]!);
+  await expect(page.locator("article")).toBeAttached({ timeout: FIRST_RENDER_TIMEOUT_MS });
 
   expect(await blockingViolations(page)).toEqual([]);
 });

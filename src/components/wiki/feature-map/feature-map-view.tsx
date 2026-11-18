@@ -19,7 +19,7 @@ const LIST = "divide-y divide-border overflow-hidden rounded-lg border border-bo
 
 /** What every row needs to build its links: the open Feature domains and the selection. */
 type MapState = {
-  /** Every nested Feature domain drawn open: the URL's, plus those around the selection. */
+  /** The nested Feature domains drawn open: the URL's, plus those around the selection. */
   open: ReadonlySet<FeatureDomainId>;
   selected: FeatureView | null;
 };
@@ -181,13 +181,19 @@ export function FeatureMapView({
   notice?: React.ReactNode;
 }) {
   const { roots, ungrouped } = outlineFeatureMap(map);
-  const known = new Set(map.featureDomains.map((domain) => domain.domainId));
+  // Only a nested Feature domain opens and closes. A top-level one is always
+  // drawn open, so it never enters the URL.
+  const nested = new Set(
+    map.featureDomains.filter((d) => d.parentDomainId !== null).map((d) => d.domainId),
+  );
   const state: MapState = {
-    open: new Set([
-      ...open.filter((id) => known.has(id)),
-      // A selected Feature is always visible, whatever the URL keeps open.
-      ...(selected?.domains.map((domain) => domain.domainId) ?? []),
-    ]),
+    open: new Set(
+      [
+        ...open,
+        // A selected Feature is always visible, whatever the URL keeps open.
+        ...(selected?.domains.map((domain) => domain.domainId) ?? []),
+      ].filter((id) => nested.has(id)),
+    ),
     selected,
   };
 

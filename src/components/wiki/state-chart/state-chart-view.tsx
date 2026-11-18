@@ -29,7 +29,11 @@ const ID = "break-all rounded bg-muted px-1 py-px font-mono text-[12px]";
 /** The row a URL points at. A left bar and a tint, and `aria-current` says it without colour. */
 const FOCUSED = "bg-amber-100/70 shadow-[inset_3px_0_0_0_#d97706] dark:bg-amber-950/40";
 
-/** The DOM id of a state, stable across renders so a link can target it. */
+/**
+ * The DOM id of a state, stable across renders so a link can target it. No
+ * other element of the view takes an id that starts `state-` or
+ * `transition-`: a state may be named anything, `chart-states` included.
+ */
 export function stateDomId(stateId: string): string {
   return `state-${stateId}`;
 }
@@ -165,7 +169,7 @@ export function StateChartView({
           </p>
         )}
 
-        <h2 id="state-chart-diagram" className={SECTION}>
+        <h2 id="chart-section-diagram" className={SECTION}>
           Diagram
         </h2>
         {/* The drawing is a second view of the lists below, and they are its
@@ -180,7 +184,7 @@ export function StateChartView({
           ))}
         </ul>
 
-        <h2 id="state-chart-states" className={SECTION}>
+        <h2 id="chart-section-states" className={SECTION}>
           States
         </h2>
         <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border text-sm">
@@ -212,13 +216,13 @@ export function StateChartView({
           })}
         </ul>
 
-        <h2 id="state-chart-transitions" className={SECTION}>
+        <h2 id="chart-section-transitions" className={SECTION}>
           Transitions
         </h2>
         {/* Focusable, so a keyboard can scroll the table where it is wider than the column. */}
         <div
           role="group"
-          aria-labelledby="state-chart-transitions"
+          aria-labelledby="chart-section-transitions"
           tabIndex={0}
           className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

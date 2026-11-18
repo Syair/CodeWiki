@@ -144,6 +144,7 @@ export default async function WikiPage({
         page={{ id: pageId, title: frontmatter.title }}
         links={featuresLinkingPage(featureMap.map, pageId)}
         returnTo={returnId ? findFeature(featureMap.map, returnId) : null}
+        returnGone={returnId && !findFeature(featureMap.map, returnId) ? returnId : null}
       />
     ) : null;
 

@@ -97,6 +97,12 @@ describe("the Feature map with nothing selected", () => {
     expect(href(/^Planning/)).toBe(`/wiki/features?open=${domains.planning}`);
   });
 
+  it("keeps a top-level Feature domain out of the URL: it is always open", () => {
+    render(<FeatureMapView map={map} open={[domains.growing, domains.reading]} selected={null} />);
+    expect(href(/^Planning/)).toBe(`/wiki/features?open=${domains.planning}`);
+    expect(href(/Read a Page/)).toBe(`/wiki/features/read-a-page--${features.read.featureId}`);
+  });
+
   it("marks a Feature that links a State chart", () => {
     render(<FeatureMapView map={map} open={[domains.planning]} selected={null} />);
     expect(screen.getByRole("link", { name: /Build the initial wiki/ }).textContent).toContain(
@@ -170,9 +176,9 @@ describe("a Feature read on the map", () => {
     const detail = renderSelected();
     expect(
       detail.getByRole("link", { name: "Close Plan the next batch" }).getAttribute("href"),
-    ).toBe(`/wiki/features?open=${domains.growing}.${domains.planning}`);
+    ).toBe(`/wiki/features?open=${domains.planning}`);
     // Closing "Planning" would hide the selected Feature, so its link drops the selection.
-    expect(href(/^Planning/)).toBe(`/wiki/features?open=${domains.growing}`);
+    expect(href(/^Planning/)).toBe("/wiki/features");
   });
 
   it("gives the reason where a State chart does not apply or was not judged", () => {

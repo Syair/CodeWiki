@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
@@ -9,6 +10,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * quietly stopping exercising the thing it is named after.
  */
 const VIEW_ROUTES = [
+  "/wiki/features",
   "/wiki/plan",
   "/wiki/drift",
   "/wiki/coverage",
@@ -68,6 +70,37 @@ export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
     projectPrefix = current?.projectId ? `/p/${current.projectId}` : "";
   }
   return `${projectPrefix}${wikiUrl}`;
+}
+
+/**
+ * The blocking accessibility violations on the current page, each rendered
+ * down to something you can act on without opening a trace: the rule, the
+ * element, and axe's own account of why it failed.
+ *
+ * Scoped to `serious` and `critical`. A scan that reports everything gets
+ * switched off the first time someone needs to ship; one that reports what
+ * would actually stop a user stays on.
+ */
+export async function blockingViolations(page: Page, scope?: string): Promise<string[]> {
+  const builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+  // `scope` is a selector: scan that part of the page and nothing around it.
+  const results = await (scope ? builder.include(scope) : builder).analyze();
+
+  return results.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .flatMap((v) =>
+      v.nodes.map(
+        (node) =>
+          `${v.id} at ${node.target.join(" ")}: ${
+            node.failureSummary?.replace(/\s+/g, " ").trim() ?? v.help
+          }`,
+      ),
+    );
+}
+
+/** How far the document runs past the viewport sideways; 0 or less when nothing does. */
+export function sidewaysOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 }
 
 /**

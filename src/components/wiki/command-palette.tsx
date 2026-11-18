@@ -549,6 +549,7 @@ export function CommandPalette() {
                     <button
                       type="button"
                       data-selected={i === active}
+                      data-row-kind={row.kind}
                       onClick={() => navigate(row)}
                       onMouseMove={() => setSelected(i)}
                       className={`w-full px-4 py-2 text-left text-sm ${

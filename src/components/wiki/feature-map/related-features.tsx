@@ -16,20 +16,27 @@ const LINK =
  * drawn as its parent.
  *
  * Renders nothing for a Page no Feature links and no reader arrived at from
- * one, so a Page outside the map looks as it always has.
+ * one, so a Page outside the map looks as it always has. A reader who did
+ * arrive from a Feature the map no longer holds is told so.
  */
 export function RelatedFeatures({
   page,
   links,
   returnTo,
+  returnGone = null,
 }: {
   page: { id: PageId; title: string };
   /** Every Feature that links the Page or a State chart it owns, in the map's order. */
   links: readonly FeatureLinkToPage[];
   /** The Feature the URL says the reader came from, when the map holds it. */
   returnTo: Feature | null;
+  /**
+   * The Feature id the URL carries when the map holds no Feature of that id:
+   * the reader came from a Feature that has since moved or been removed.
+   */
+  returnGone?: string | null;
 }) {
-  if (links.length === 0 && !returnTo) return null;
+  if (links.length === 0 && !returnTo && !returnGone) return null;
   return (
     <section
       aria-labelledby="related-features-title"
@@ -49,6 +56,14 @@ export function RelatedFeatures({
             <ArrowLeft className="size-3.5 shrink-0" aria-hidden />
             Back to {returnTo.name}
           </Link>
+        </p>
+      )}
+      {returnGone && (
+        // Said and not hidden: the link the reader followed named a Feature,
+        // and nothing here guesses which Feature it is now.
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          The Feature this link came from is not on the Feature map any more. It moved or was
+          removed.
         </p>
       )}
       {links.length > 0 ? (

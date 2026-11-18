@@ -69,6 +69,21 @@ describe("RelatedFeatures", () => {
     expect(container.innerHTML).toBe("");
   });
 
+  it("says so when the Feature a reader came from is not on the map any more", () => {
+    render(
+      <RelatedFeatures
+        page={page("reader")}
+        links={featuresLinkingPage(map, pages.reader)}
+        returnTo={null}
+        returnGone="01KVVYDKKCYH7BVQH2V7XA6S06"
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toMatch(/moved or was\s+removed/);
+    expect(screen.queryByText(/Back to/)).toBeNull();
+    // The Features that do link the Page are still listed.
+    expect(screen.getByRole("link", { name: "Read a Page" })).toBeTruthy();
+  });
+
   it("still offers the way back on a Page the Feature does not link", () => {
     render(<RelatedFeatures page={page("deleted")} links={[]} returnTo={features.read} />);
     expect(screen.getByRole("link", { name: "Back to Read a Page" })).toBeTruthy();
