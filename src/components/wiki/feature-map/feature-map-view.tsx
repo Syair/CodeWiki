@@ -12,7 +12,7 @@ import type { FeatureView } from "@/lib/wiki/reader/feature-view";
 import { Link } from "@/components/wiki/project-link";
 import { FeatureDetail } from "./feature-detail";
 import { featureDomId, featureTitleDomId } from "./feature-dom-id";
-import { SelectedFeatureFocus } from "./selected-feature-focus";
+import { ScrollToTarget } from "@/components/wiki/scroll-to-target";
 
 const COUNT = "text-xs font-normal tabular-nums text-muted-foreground";
 const LIST = "divide-y divide-border overflow-hidden rounded-lg border border-border";
@@ -266,7 +266,12 @@ export function FeatureMapView({
           <p className="mt-8 text-sm text-muted-foreground">This Feature map lists no Feature yet.</p>
         )}
       </div>
-      {selected && <SelectedFeatureFocus featureId={selected.feature.featureId} />}
+      {selected && (
+        <ScrollToTarget
+          targetId={featureDomId(selected.feature.featureId)}
+          focusId={featureTitleDomId(selected.feature.featureId)}
+        />
+      )}
     </div>
   );
 }
