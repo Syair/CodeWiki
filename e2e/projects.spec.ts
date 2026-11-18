@@ -136,6 +136,8 @@ test("a URL with no project opens the default project at its canonical URL", asy
   await expect(page).toHaveURL(new RegExp(`/p/${SECOND_ID}/wiki/features$`));
   // The second project has no Feature map, which is a state of its own and not an error.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/has no Feature map yet/);
+  // The empty state offers to generate one.
+  await expect(page.getByRole("button", { name: "Generate the Feature map" })).toBeVisible();
   // Reading goes on: its Page is one click away.
   await page.locator("#wiki-navigation").getByRole("link", { name: SECOND_PAGE }).click();
   await expect(page.getByRole("heading", { level: 1, name: SECOND_PAGE })).toBeVisible({

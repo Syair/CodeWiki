@@ -1,4 +1,5 @@
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
+import { EvidenceSource } from "@/components/wiki/evidence-source";
 import type { MdxProps } from "./props";
 
 type State = StateChartModel["states"][number];
@@ -122,9 +123,7 @@ export function StateChart({ model }: MdxProps<"StateChart">) {
                   <td>{transition.effect}</td>
                   <td>
                     {transition.evidenceKeys.map((key, index) => (
-                      <code key={index} className="block w-fit break-all">
-                        {key}
-                      </code>
+                      <EvidenceSource key={index} evidenceKey={key} className="block w-fit text-[0.85em]" />
                     ))}
                   </td>
                 </tr>

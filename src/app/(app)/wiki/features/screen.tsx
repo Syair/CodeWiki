@@ -1,6 +1,7 @@
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { findFeature } from "@/lib/wiki/feature-map/outline";
+import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { pageUrl, type PageSearchParams } from "@/lib/wiki/page/page-url";
 import { readOpenDomains } from "@/lib/wiki/placement/reader-url";
@@ -86,11 +87,19 @@ export async function FeatureMapScreen({
     ? await viewFeature(map, feature, indexWikiPages(pages), readPageCharts)
     : null;
 
+  // A binding that was refused is shown on the Feature it was for.
+  const failedBindings = selected
+    ? (await readFailedBindings(wikiDir)).filter((entry) => entry.featureId === selected.feature.featureId)
+    : [];
+
   return (
     <FeatureMapView
       map={map}
       open={readOpenDomains(query)}
       selected={selected}
+      failedBindings={failedBindings}
+      // The same choice of path as on a wiki with no map: the Pages decide it.
+      generate={<MapGenerationPanel trigger={pages.length === 0 ? "bootstrap" : "discovery"} hasMap />}
       notice={
         <>
           {featureId && !feature && <FeatureGoneNotice featureId={featureId} />}

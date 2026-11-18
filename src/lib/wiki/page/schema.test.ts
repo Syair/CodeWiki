@@ -1,5 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { FrontmatterSchema, ReferenceSchema, roleOf } from "./schema";
+import {
+  FrontmatterSchema,
+  ReferenceSchema,
+  referenceOfUnitKey,
+  referenceUnitKey,
+  roleOf,
+  type ReferenceAnchor,
+} from "./schema";
+
+describe("referenceOfUnitKey", () => {
+  it("reads back the anchor of every kind of citation unit", () => {
+    const anchors: ReferenceAnchor[] = [
+      { kind: "file", path: "src/auth.ts" },
+      { kind: "symbol", path: "src/auth.ts", symbol: "login" },
+      { kind: "symbol", path: "src/shapes.ts", symbol: "Shape.area" },
+      { kind: "lines", path: "docs/setup.md", lines: [12, 40] },
+    ];
+    for (const anchor of anchors) {
+      expect(referenceOfUnitKey(referenceUnitKey(anchor))).toEqual(anchor);
+    }
+  });
+});
 
 describe("roleOf", () => {
   it("returns the explicit role when present", () => {

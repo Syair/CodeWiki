@@ -1,5 +1,7 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import type { FeatureView } from "@/lib/wiki/reader/feature-view";
 import { FIXTURE_CHART_ID, featureMapFixture } from "@/test/feature-map";
@@ -7,7 +9,9 @@ import { FeatureGoneNotice } from "./feature-map-notices";
 import { FeatureMapUnavailable, type FeatureMapFailure } from "./feature-map-unavailable";
 import { FeatureMapView } from "./feature-map-view";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/features", useRouter: () => ({}) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/features", useRouter: () => router }));
 
 const { map, domains, pages, features } = featureMapFixture();
 
@@ -49,7 +53,11 @@ beforeAll(() => {
   // jsdom implements neither; the view only asks for them once a Feature is selected.
   Element.prototype.scrollIntoView = vi.fn();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  router.refresh.mockReset();
+});
 
 const href = (name: string | RegExp) => screen.getByRole("link", { name }).getAttribute("href");
 
@@ -168,8 +176,89 @@ describe("a Feature read on the map", () => {
     const detail = renderSelected();
     expect(detail.getByText("src/plan.ts # runBatch")).toBeTruthy();
     expect(detail.getByText("Not captured")).toBeTruthy();
-    expect(detail.getByText("Captured at 0123456789ab, with uncommitted changes")).toBeTruthy();
     expect(detail.queryByText(/fresh/i)).toBeNull();
+  });
+
+  it("says when Map evidence was captured, against which commit, and that the tree had changes", () => {
+    const detail = renderSelected();
+    const time = detail.getByText("2026-11-01 08:00 UTC");
+    expect(time.getAttribute("datetime")).toBe("2026-11-01T08:00:00.000Z");
+    expect(time.parentElement?.textContent).toBe(
+      "Captured 2026-11-01 08:00 UTC at commit 0123456789ab, over uncommitted changes",
+    );
+  });
+
+  it("opens the source a piece of Map evidence names, in the window a Citation opens", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes("/api/source")
+        ? Response.json({
+            path: "src/plan.ts",
+            body: "export function runBatch() {}",
+            startLine: 1,
+            endLine: 1,
+            totalLines: 1,
+            truncated: false,
+            editorUri: "vscode://file/src/plan.ts",
+            linesHtml: null,
+            citedBy: [],
+          })
+        : Response.json({ run: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const detail = renderSelected();
+
+    await userEvent.click(detail.getByRole("button", { name: "Open the source of src/plan.ts # runBatch" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("src/plan.ts")).toBeTruthy();
+    expect(within(dialog).getByText("runBatch")).toBeTruthy();
+    const source = fetchMock.mock.calls.map(([input]) => String(input)).find((url) => url.includes("/api/source"))!;
+    expect(source).toContain("path=src%2Fplan.ts");
+    expect(source).toContain("symbol=runBatch");
+  });
+
+  it("says what a pending link is waiting for", () => {
+    const detail = renderSelected();
+    expect(detail.getByText("Waiting for a Page:")).toBeTruthy();
+    expect(detail.getByText("Waiting for a State chart:")).toBeTruthy();
+    // A chart the Feature waits for can be written into a Page it links.
+    expect(detail.getByRole("button", { name: "Add this chart to a Page" })).toBeTruthy();
+  });
+
+  it("shows a binding that failed on its Feature, and retries it from there", async () => {
+    const failed: FailedBinding = {
+      id: "binding-1",
+      featureId: features.plan.featureId,
+      slug: "review-queue",
+      linkPage: true,
+      projectId: null,
+      code: "map-changed",
+      message: "The Feature map changed since this run started.",
+      failedAt: "2026-11-18T09:00:00.000Z",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST" && String(input).endsWith("/api/feature-map/bind")
+        ? Response.json({ state: "bound" })
+        : Response.json({ run: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<FeatureMapView map={map} open={[]} selected={planView} failedBindings={[failed]} />);
+    const detail = within(screen.getByRole("article", { name: "Plan the next batch" }));
+
+    expect(detail.getByText("A Page was published and is not linked to this Feature")).toBeTruthy();
+    expect(detail.getByText("review-queue")).toBeTruthy();
+    expect(detail.getByText(/The Feature map changed since this run started\./)).toBeTruthy();
+
+    await userEvent.click(detail.getByRole("button", { name: "Retry binding" }));
+
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    const bind = fetchMock.mock.calls.find(([input, init]) => init?.method === "POST" && String(input).endsWith("/bind"))!;
+    expect(JSON.parse(String(bind[1]?.body))).toEqual({ id: "binding-1" });
+  });
+
+  it("shows no binding notice on a Feature whose bindings held", () => {
+    const detail = renderSelected();
+    expect(detail.queryByRole("button", { name: "Retry binding" })).toBeNull();
   });
 
   it("closes to the map, and closes with the Feature domain that holds it", () => {
@@ -209,6 +298,15 @@ describe("a Feature read on the map", () => {
     const detail = within(screen.getByRole("article", { name: "Check freshness from a terminal" }));
     expect(detail.getByText("No Page explains this Feature yet.")).toBeTruthy();
     expect(detail.getByText("Not in a Feature domain.")).toBeTruthy();
+  });
+});
+
+describe("the action that grows the map", () => {
+  it("sits below the map, so a run and its result are seen from the Feature map", () => {
+    render(
+      <FeatureMapView map={map} open={[]} selected={null} generate={<p>Discover Features here</p>} />,
+    );
+    expect(within(screen.getByRole("region", { name: "Feature map" })).getByText("Discover Features here")).toBeTruthy();
   });
 });
 
@@ -257,6 +355,23 @@ describe("a Feature map that cannot be read", () => {
     for (const [failure] of failures.slice(1)) {
       render(<FeatureMapUnavailable failure={failure} fileLabel=".codewiki/feature-map.json" />);
       expect(screen.queryByText(/no Feature map/i)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("offers generation on a wiki with no map, and on no map it cannot read", () => {
+    for (const [failure] of failures) {
+      render(
+        <FeatureMapUnavailable
+          failure={failure}
+          fileLabel="f"
+          generate={<button type="button">Generate the Feature map</button>}
+        />,
+      );
+      // A damaged, newer or unreadable file may hold a map: nothing offers to write over it.
+      expect(Boolean(screen.queryByRole("button", { name: "Generate the Feature map" }))).toBe(
+        failure.status === "missing",
+      );
       cleanup();
     }
   });

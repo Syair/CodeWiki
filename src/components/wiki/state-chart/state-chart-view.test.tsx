@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { compilePageWithComponents } from "@/lib/wiki/page/compile-core";
 import type { PageId } from "@/lib/wiki/page/id-format";
@@ -57,6 +58,36 @@ describe("a State chart at its own URL", () => {
     expect(within(rows[0]).getByText("src/auth.ts#login")).toBeTruthy();
     expect(screen.getByText("What the visitor sees when the network drops mid-check.")).toBeTruthy();
     expect(screen.getByText("Single sign-on.")).toBeTruthy();
+  });
+
+  it("opens the source an evidence key of a transition names", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        path: "src/auth.ts",
+        body: "export function login() {}",
+        startLine: 1,
+        endLine: 1,
+        totalLines: 1,
+        truncated: false,
+        editorUri: "vscode://file/src/auth.ts",
+        linesHtml: null,
+        citedBy: [],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderChart();
+    const table = screen.getByRole("table", { name: "Transitions of Sign in to the app" });
+    const [first] = within(table).getAllByRole("row").slice(1);
+
+    await userEvent.click(within(first).getByRole("button", { name: "Open the source of src/auth.ts#login" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("login")).toBeTruthy();
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toContain("/api/source?");
+    expect(url).toContain("path=src%2Fauth.ts");
+    expect(url).toContain("symbol=login");
+    vi.unstubAllGlobals();
   });
 
   it("draws the diagram from the same model and says the lists are its text", () => {

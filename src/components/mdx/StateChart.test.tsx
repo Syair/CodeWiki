@@ -63,6 +63,11 @@ describe("StateChart in the reader", () => {
       ],
     ]);
 
+    // Each evidence key is a control that opens the source it names.
+    expect(
+      within(rows[1]).getAllByRole("button").map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Open the source of src/auth.ts#login", "Open the source of src/auth.ts#logout"]);
+
     expect(
       within(chart).getByText("What the visitor sees when the network drops mid-check."),
     ).toBeInTheDocument();

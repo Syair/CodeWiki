@@ -81,6 +81,35 @@ test("a Feature leads to its State chart and back to its place on the map", asyn
   await expect(selectedFeature(page)).toBeInViewport();
 });
 
+test("an evidence name on a Feature and on a transition opens the cited source", async ({ page }) => {
+  await openFeatureWithChart(page);
+  const source = page.getByRole("dialog");
+
+  // A piece of the Feature's Map evidence opens the window a Citation opens.
+  await selectedFeature(page).getByRole("button", { name: /^Open the source of / }).first().click();
+  await expect(source).toBeVisible();
+  await expect(source.getByText(/^lines \d+–\d+ of \d+/)).toBeVisible({ timeout: FIRST_RENDER_TIMEOUT_MS });
+  await page.keyboard.press("Escape");
+  await expect(source).toBeHidden();
+
+  // So does an evidence key of a transition.
+  const chart = await openItsChart(page);
+  await chart.getByRole("table").getByRole("button", { name: /^Open the source of / }).first().click();
+  await expect(source).toBeVisible();
+  await expect(source.getByText(/^lines \d+–\d+ of \d+/)).toBeVisible({ timeout: FIRST_RENDER_TIMEOUT_MS });
+  await page.keyboard.press("Escape");
+  await expect(source).toBeHidden();
+});
+
+test("the Feature map carries the action that grows it", async ({ page }) => {
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  // The run it starts calls an Agent, so the journey stops at the action.
+  const action = featureMap(page).locator("[data-map-generation]");
+  await expect(action).toBeVisible();
+  await expect(action.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(action.getByRole("button").first()).toBeVisible();
+});
+
 test("a Feature leads to a Page, and the Page leads back to it", async ({ page }) => {
   const feature = await openFeatureWithChart(page);
 
