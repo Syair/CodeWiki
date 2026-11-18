@@ -6,7 +6,7 @@ import { isRunInFlight } from "@/lib/runs/run-model";
 import { loadFeatureMap, readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { NO_FEATURE_MAP } from "@/lib/wiki/feature-map/revision";
 import { savePage } from "@/lib/wiki/generation/save-page";
-import { retryBinding } from "@/lib/wiki/map-integrator/binding";
+import { pageRevision, retryBinding } from "@/lib/wiki/map-integrator/binding";
 import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
 import { draftOfMap } from "@/lib/wiki/map-integrator/draft";
 import { integrateFeatureMap } from "@/lib/wiki/map-integrator/integrate";
@@ -258,6 +258,34 @@ describe("the State chart enhancement", () => {
     expect(await pageFile()).toBe(meanwhile);
     // The proposal is kept, so the reviewer sees what was refused.
     expect(getChartEnhancement(root)?.id).toBe(snapshot.id);
+  });
+
+  it("names the Page revision the diff is against, and refuses an approval that names another", async () => {
+    const before = await pageFile();
+    const snapshot = await run(createFakeAgent({ respond: await answered(chart(CHART_ID)) }));
+    expect(snapshot.proposal?.pageRevision).toBe(pageRevision(before));
+
+    const refused = await approveChartEnhancement({
+      cwd: root,
+      wikiDir,
+      authority: "human",
+      runId: snapshot.id,
+      seenRevision: pageRevision(`${before}\nAnother Page.\n`),
+      git: git.git,
+    });
+
+    expect(refused).toMatchObject({ ok: false, code: "conflict" });
+    expect(await pageFile()).toBe(before);
+    expect(
+      await approveChartEnhancement({
+        cwd: root,
+        wikiDir,
+        authority: "human",
+        runId: snapshot.id,
+        seenRevision: snapshot.proposal?.pageRevision,
+        git: git.git,
+      }),
+    ).toMatchObject({ ok: true });
   });
 
   it("drops a discarded proposal and leaves the Page as it was", async () => {

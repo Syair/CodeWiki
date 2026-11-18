@@ -9,6 +9,7 @@ import type {
   FeatureView,
 } from "@/lib/wiki/reader/feature-view";
 import { Link } from "@/components/wiki/project-link";
+import { ChartEnhancementPanel } from "./chart-enhancement-panel";
 
 const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 const BADGE =
@@ -50,7 +51,16 @@ function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnTo: Feat
   );
 }
 
-function ChartLinkRow({ link, returnTo }: { link: FeatureChartView; returnTo: FeatureView["feature"] }) {
+function ChartLinkRow({
+  link,
+  returnTo,
+  pages,
+}: {
+  link: FeatureChartView;
+  returnTo: FeatureView["feature"];
+  /** The Pages the Feature links: where a chart it waits for can be written. */
+  pages: readonly { id: string; title: string }[];
+}) {
   if (link.state === "linked") {
     const { model, owner } = link;
     return (
@@ -73,9 +83,12 @@ function ChartLinkRow({ link, returnTo }: { link: FeatureChartView; returnTo: Fe
   }
   if (link.state === "pending") {
     return (
-      <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className={BADGE}>Pending</span>
-        <span>{link.description}</span>
+      <li>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className={BADGE}>Pending</span>
+          <span>{link.description}</span>
+        </div>
+        <ChartEnhancementPanel featureId={returnTo.featureId} description={link.description} pages={pages} />
       </li>
     );
   }
@@ -146,6 +159,9 @@ export function FeatureDetail({
 }) {
   const { feature, domains, pages, charts } = view;
   const { stateCharts } = feature;
+  const linkedPages = pages.flatMap((link) =>
+    link.state === "linked" ? [{ id: link.page.id, title: link.page.title }] : [],
+  );
 
   return (
     <article aria-labelledby={titleId} className="px-3 py-4 sm:px-5">
@@ -222,7 +238,7 @@ export function FeatureDetail({
           {charts.length > 0 ? (
             <ul className="mt-2 space-y-2 text-sm">
               {charts.map((link, index) => (
-                <ChartLinkRow key={index} link={link} returnTo={feature} />
+                <ChartLinkRow key={index} link={link} returnTo={feature} pages={linkedPages} />
               ))}
             </ul>
           ) : (

@@ -12,10 +12,15 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const Body = z.object({
-  decision: z.enum(["approve", "discard"]),
-  runId: z.string().min(1),
-});
+const Body = z.discriminatedUnion("decision", [
+  z.object({
+    decision: z.literal("approve"),
+    runId: z.string().min(1),
+    /** The Page revision the reviewer was shown the diff against. */
+    revision: z.string().min(1),
+  }),
+  z.object({ decision: z.literal("discard"), runId: z.string().min(1) }),
+]);
 
 const STATUS: Record<string, FailureOutcome> = {
   "no-proposal": "not-found",
@@ -35,9 +40,10 @@ const STATUS: Record<string, FailureOutcome> = {
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const { decision, runId } = await parseBody(req, Body);
+    const body = await parseBody(req, Body);
+    const { runId } = body;
     const { cwd, wikiDir } = await requireProjectTarget(req);
-    if (decision === "discard") {
+    if (body.decision === "discard") {
       return NextResponse.json({ discarded: discardChartEnhancement(cwd, runId) });
     }
     const result = await approveChartEnhancement({
@@ -46,6 +52,7 @@ export async function POST(req: Request) {
       // The person who approved the chart in the web app.
       authority: "human",
       runId,
+      seenRevision: body.revision,
     });
     if (!result.ok) return jsonError(result.message, HTTP_STATUS[STATUS[result.code] ?? "conflict"]);
     // The Page is written either way. A binding that was refused is said

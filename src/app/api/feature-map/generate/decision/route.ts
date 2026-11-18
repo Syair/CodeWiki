@@ -12,7 +12,9 @@ const Body = z.discriminatedUnion("decision", [
   z.object({
     decision: z.literal("approve"),
     runId: z.string().min(1),
-    /** Draft keys of the proposal's new Features the reviewer declined. */
+    /** The map revision the reviewer was shown. */
+    revision: z.string().min(1),
+    /** The items of the diff the reviewer declined. */
     excluded: z.array(z.string().min(1)).default([]),
   }),
   z.object({ decision: z.literal("discard"), runId: z.string().min(1) }),
@@ -30,8 +32,8 @@ const STATUS: Record<string, FailureOutcome> = {
  *
  * What the reviewer decided about the proposal a generation run rests on.
  * `approve` writes it through the Map integrator, on the project the request
- * names and against the map revision the proposal was built from. `discard`
- * drops it. Neither calls an Agent.
+ * names and against the map revision the proposal was built from, which the
+ * body names as the reviewer saw it. `discard` drops it. Neither calls an Agent.
  *
  * The body names the run, never the proposal: what is written is the
  * proposal the server holds, so nothing a browser sends becomes a Feature.
@@ -49,6 +51,7 @@ export async function POST(req: Request) {
       // The person who approved the proposal in the web app.
       authority: "human",
       runId: body.runId,
+      seenRevision: body.revision,
       excluded: body.excluded,
     });
     if (!result.ok) return jsonError(result.message, HTTP_STATUS[STATUS[result.code] ?? "conflict"]);

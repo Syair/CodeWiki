@@ -4,8 +4,14 @@ import { useState } from "react";
 import { AlertCircle, CheckCircle2, LayoutGrid, Loader2 } from "lucide-react";
 import type { AgentSelection } from "@/lib/agents/preferences";
 import { isRunInFlight } from "@/lib/runs/run-model";
-import { referenceUnitKey } from "@/lib/wiki/page/schema";
-import type { DraftFeature } from "@/lib/wiki/map-integrator/draft";
+import {
+  isEmptyDiff,
+  type DomainChange,
+  type FeatureChange,
+  type FieldChange,
+  type ListChange,
+  type RemovalKind,
+} from "@/lib/wiki/map-integrator/diff";
 import type { MapRunSnapshot, MapRunStep } from "@/lib/wiki/map-generation/map-run";
 import {
   approveMapProposal,
@@ -90,7 +96,9 @@ export function MapGenerationPanel({
     if (!snapshot) return;
     setDeciding(true);
     setDecisionError(null);
-    const result = await approveMapProposal(snapshot.id, excluded);
+    if (!snapshot.baseRevision) return;
+    // The approval names the map revision this review was shown against.
+    const result = await approveMapProposal(snapshot.id, snapshot.baseRevision, excluded);
     setDeciding(false);
     if (!result.ok) {
       setDecisionError(result.error);
@@ -226,9 +234,165 @@ export function MapGenerationPanel({
   );
 }
 
-function newFeatures(proposal: MapProposalReview): DraftFeature[] {
-  return proposal.draft.features.filter((feature) => feature.ref.kind === "new");
+const REMOVAL_LABEL: Record<RemovalKind, string> = {
+  removed: "Removed",
+  split: "Removed: split",
+  merged: "Removed: merged",
+  replaced: "Removed: replaced",
+};
+
+const KIND_BADGE = {
+  added: "border-emerald-300 text-emerald-800 dark:border-emerald-800 dark:text-emerald-200",
+  changed: "border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-200",
+  removed: "border-red-300 text-red-800 dark:border-red-800 dark:text-red-200",
+} as const;
+
+function Badge({ kind, children }: { kind: keyof typeof KIND_BADGE; children: React.ReactNode }) {
+  return (
+    <span className={`shrink-0 rounded border px-1.5 py-px text-[11px] font-medium ${KIND_BADGE[kind]}`}>
+      {children}
+    </span>
+  );
 }
+
+function Fields({ fields }: { fields: readonly FieldChange[] }) {
+  if (fields.length === 0) return null;
+  return (
+    <dl className="mt-1 space-y-1 text-xs">
+      {fields.map((change) => (
+        <div key={change.field}>
+          <dt className="font-medium">{change.field}</dt>
+          <dd className="break-words text-muted-foreground">
+            <del className="decoration-red-500/70">{change.before}</del>
+          </dd>
+          <dd className="break-words">
+            <ins className="no-underline">{change.after}</ins>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ListLines({ label, change, mono }: { label: string; change: ListChange; mono?: boolean }) {
+  if (change.added.length === 0 && change.removed.length === 0) return null;
+  const text = mono ? "break-words font-mono text-[11px]" : "break-words";
+  return (
+    <div className="mt-1 text-xs">
+      <p className="font-medium">{label}</p>
+      <ul className="mt-0.5 space-y-0.5">
+        {change.added.map((entry) => (
+          <li key={`+${entry}`} className={text}>
+            <span aria-hidden="true">+ </span>
+            <span className="sr-only">Added: </span>
+            {entry}
+          </li>
+        ))}
+        {change.removed.map((entry) => (
+          <li key={`-${entry}`} className={`${text} text-muted-foreground line-through decoration-red-500/70`}>
+            <span aria-hidden="true">- </span>
+            <span className="sr-only">Removed: </span>
+            {entry}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** One Feature of the diff. The checkbox keeps it in what an approval writes. */
+function FeatureItem({
+  change,
+  kept,
+  onToggle,
+}: {
+  change: FeatureChange;
+  kept: boolean;
+  onToggle: () => void;
+}) {
+  const id = `map-proposal-${change.item.replace(/[^a-zA-Z0-9-]/g, "-")}`;
+  return (
+    <li className="rounded-md border border-border bg-background px-3 py-2" data-map-diff={change.kind}>
+      <div className="flex items-start gap-2">
+        <input id={id} type="checkbox" className="mt-1" checked={kept} onChange={onToggle} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <label htmlFor={id} className="text-sm font-medium">
+              {change.name}
+            </label>
+            <Badge kind={change.kind}>
+              {change.kind === "added" ? "Added" : change.kind === "changed" ? "Changed" : REMOVAL_LABEL[change.how]}
+            </Badge>
+          </div>
+          {change.kind === "added" && (
+            <>
+              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{change.userGoal}</p>
+              {change.domain && <p className="mt-1 text-[11px] text-muted-foreground">Feature domain: {change.domain}</p>}
+              <p className="mt-1 break-words font-mono text-[11px] text-muted-foreground">
+                {change.evidence.join(" · ")}
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">State chart: {change.stateChart}</p>
+              {change.links.length > 0 && (
+                <ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
+                  {change.links.map((link) => (
+                    <li key={link} className="break-words">
+                      {link}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {change.replaces.length > 0 && (
+                <p className="mt-1 text-[11px]">Takes the place of: {change.replaces.join(", ")}</p>
+              )}
+            </>
+          )}
+          {change.kind === "changed" && (
+            <>
+              <Fields fields={change.fields} />
+              <ListLines label="Map evidence" change={change.evidence} mono />
+              <ListLines label="Links" change={change.links} />
+              {change.reverified && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Every Reference of this Feature is captured again.
+                </p>
+              )}
+            </>
+          )}
+          {change.kind === "removed" && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {change.how === "removed"
+                ? "This Feature leaves the map, and nothing takes its place. Its id is never used again."
+                : `This Feature leaves the map. In its place: ${change.successors.join(", ")}. Its id is never used again.`}
+            </p>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function DomainItem({ change }: { change: DomainChange }) {
+  return (
+    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs" data-map-diff={change.kind}>
+      <Badge kind={change.kind}>
+        {change.kind === "added" ? "Added" : change.kind === "changed" ? "Changed" : "Removed"}
+      </Badge>
+      <span className="font-medium">{change.name}</span>
+      {change.kind === "added" && change.parent && <span className="text-muted-foreground">inside {change.parent}</span>}
+      {change.kind === "changed" && (
+        <span className="text-muted-foreground">
+          {change.fields.map((entry) => `${entry.field}: ${entry.before} -> ${entry.after}`).join("; ")}
+        </span>
+      )}
+    </li>
+  );
+}
+
+const GROUPS = [
+  { kind: "added", title: (n: number) => `${n} Feature${n === 1 ? "" : "s"} added` },
+  { kind: "changed", title: (n: number) => `${n} Feature${n === 1 ? "" : "s"} changed` },
+  { kind: "removed", title: (n: number) => `${n} Feature${n === 1 ? "" : "s"} removed` },
+] as const;
 
 function ProposalReview({
   snapshot,
@@ -245,15 +409,18 @@ function ProposalReview({
   onApprove: (excluded: readonly string[]) => Promise<void>;
   onDiscard: () => Promise<void>;
 }) {
-  const added = newFeatures(proposal);
-  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
-  const kept = added.length - excluded.size;
-  const nothing = kept === 0 && proposal.judgments.length === 0;
-  const toggle = (key: string) =>
-    setExcluded((current) => {
+  const { diff } = proposal;
+  const [declined, setDeclined] = useState<ReadonlySet<string>>(new Set());
+  const keptFeatures = diff.features.filter((change) => !declined.has(change.item)).length;
+  // The scope lines and the Feature domains are written with whatever is left.
+  const nothing =
+    keptFeatures === 0 &&
+    (isEmptyDiff({ ...diff, features: [], featureDomains: [] }) || diff.features.length > 0);
+  const toggle = (item: string) =>
+    setDeclined((current) => {
       const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (next.has(item)) next.delete(item);
+      else next.add(item);
       return next;
     });
 
@@ -261,59 +428,50 @@ function ProposalReview({
     <div className="mt-4 border-t border-border pt-4" data-map-proposal>
       <h3 className="text-sm font-semibold">Review the proposal</h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        Nothing is written until you approve. CodeWiki mints the ids and captures the evidence when it writes.
-        This run made {snapshot.usage.calls} Agent call{snapshot.usage.calls === 1 ? "" : "s"} (
+        This is what the proposal changes in the Feature map. Untick an item to leave it out; an approval writes
+        exactly what is ticked. Nothing is written until you approve, and CodeWiki mints the ids and captures the
+        evidence when it writes. This run made {snapshot.usage.calls} Agent call
+        {snapshot.usage.calls === 1 ? "" : "s"} (
         {(snapshot.usage.promptTokens + snapshot.usage.outputTokens).toLocaleString("en-US")} tokens
         {snapshot.usage.measuredCalls ? "" : ", estimated"}).
       </p>
 
-      <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {added.length === 0 ? "No new Feature" : `${added.length} new Feature${added.length === 1 ? "" : "s"}`}
-      </h4>
-      <ul className="mt-2 space-y-2">
-        {added.map((feature) => {
-          const key = feature.ref.kind === "new" ? feature.ref.key : "";
-          const id = `map-proposal-${key}`;
-          return (
-            <li key={key} className="rounded-md border border-border bg-background px-3 py-2">
-              <div className="flex items-start gap-2">
-                <input
-                  id={id}
-                  type="checkbox"
-                  className="mt-1"
-                  checked={!excluded.has(key)}
-                  onChange={() => toggle(key)}
+      {diff.features.length === 0 && (
+        <p className="mt-4 text-xs text-muted-foreground">The proposal adds, changes and removes no Feature.</p>
+      )}
+      {GROUPS.map(({ kind, title }) => {
+        const changes = diff.features.filter((change) => change.kind === kind);
+        if (changes.length === 0) return null;
+        return (
+          <section key={kind} aria-label={title(changes.length)}>
+            <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {title(changes.length)}
+            </h4>
+            <ul className="mt-2 space-y-2">
+              {changes.map((change) => (
+                <FeatureItem
+                  key={change.item}
+                  change={change}
+                  kept={!declined.has(change.item)}
+                  onToggle={() => toggle(change.item)}
                 />
-                <div className="min-w-0 flex-1">
-                  <label htmlFor={id} className="text-sm font-medium">
-                    {feature.name}
-                  </label>
-                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{feature.userGoal}</p>
-                  <p className="mt-1 break-words font-mono text-[11px] text-muted-foreground">
-                    {feature.evidence.map(referenceUnitKey).join(" · ")}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    State chart: {feature.stateCharts.applicability}. {feature.stateCharts.reason}
-                  </p>
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
-      {proposal.judgments.length > 0 && (
+      {diff.featureDomains.length > 0 && (
         <>
-          <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            State chart questions answered
-          </h4>
-          <ul className="mt-2 space-y-1 text-xs">
-            {proposal.judgments.map((judgment) => (
-              <li key={judgment.featureId}>
-                <span className="font-medium">{judgment.name}</span>: {judgment.applicability}. {judgment.reason}
-              </li>
+          <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Feature domains</h4>
+          <ul className="mt-2 space-y-1">
+            {diff.featureDomains.map((change, index) => (
+              <DomainItem key={index} change={change} />
             ))}
           </ul>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            A Feature domain follows its Features: one that is left empty is not added.
+          </p>
         </>
       )}
 
@@ -344,19 +502,14 @@ function ProposalReview({
 
       <details className="mt-4 text-xs">
         <summary className="cursor-pointer font-medium">Checked scope and unknowns</summary>
-        <h5 className="mt-2 font-medium">Checked scope</h5>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
-          {proposal.draft.checkedScope.map((entry, index) => (
-            <li key={index}>{entry}</li>
-          ))}
-        </ul>
-        <h5 className="mt-2 font-medium">Unknowns</h5>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
-          {proposal.draft.unknowns.length === 0 ? <li>None recorded.</li> : null}
-          {proposal.draft.unknowns.map((entry, index) => (
-            <li key={index}>{entry}</li>
-          ))}
-        </ul>
+        {diff.appScope && <Fields fields={[diff.appScope]} />}
+        <ListLines label="Checked scope" change={diff.checkedScope} />
+        <ListLines label="Unknowns" change={diff.unknowns} />
+        {!diff.appScope &&
+          diff.checkedScope.added.length + diff.checkedScope.removed.length === 0 &&
+          diff.unknowns.added.length + diff.unknowns.removed.length === 0 && (
+            <p className="mt-1 text-muted-foreground">The proposal changes neither.</p>
+          )}
       </details>
 
       {error && (
@@ -367,7 +520,7 @@ function ProposalReview({
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => void onApprove([...excluded])} disabled={deciding || nothing}>
+        <Button size="sm" onClick={() => void onApprove([...declined])} disabled={deciding || nothing}>
           {deciding ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
           {nothing ? "Nothing to write" : "Approve and write the Feature map"}
         </Button>

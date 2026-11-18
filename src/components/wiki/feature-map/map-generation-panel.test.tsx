@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MapRunSnapshot } from "@/lib/wiki/map-generation/map-run";
+import { diffFeatureMap, type MapDiff } from "@/lib/wiki/map-integrator/diff";
 import type { DraftFeature } from "@/lib/wiki/map-integrator/draft";
 import { MapGenerationPanel } from "./map-generation-panel";
 
@@ -58,19 +59,22 @@ function snapshot(overrides: Partial<MapRunSnapshot> = {}): MapRunSnapshot {
   };
 }
 
+const reviewDraft = {
+  appScope: "A small app.",
+  checkedScope: ["README.md"],
+  unknowns: ["Whether there is a CLI."],
+  featureDomains: [],
+  features: [feature("search"), feature("sign-in")],
+  removedFeatures: [],
+  removedFeatureDomains: [],
+};
+
 const review = snapshot({
   phase: "complete",
   step: "review",
   proposal: {
-    draft: {
-      appScope: "A small app.",
-      checkedScope: ["README.md"],
-      unknowns: ["Whether there is a CLI."],
-      featureDomains: [],
-      features: [feature("search"), feature("sign-in")],
-      removedFeatures: [],
-      removedFeatureDomains: [],
-    },
+    draft: reviewDraft,
+    diff: diffFeatureMap(null, reviewDraft),
     addedFeatures: ["search", "sign-in"],
     judgments: [],
     droppedReferences: [{ feature: "Feature ghost", reference: "src/nowhere.ts#nothing", reason: "No such file." }],
@@ -179,7 +183,9 @@ describe("MapGenerationPanel", () => {
     expect(bodyOf(decision)).toEqual({
       decision: "approve",
       runId: "feature-map-generation-1",
-      excluded: ["search"],
+      // The map revision the review was shown against.
+      revision: "none",
+      excluded: ["new:search"],
     });
     expect(screen.getByRole("status")).toHaveTextContent("The Feature map was written: 1 Feature added, 1 in all");
     expect(screen.queryByRole("heading", { name: "Review the proposal" })).not.toBeInTheDocument();
@@ -210,6 +216,84 @@ describe("MapGenerationPanel", () => {
     expect(await screen.findByRole("button", { name: "Generate the Feature map" })).toBeEnabled();
     const decision = fetchMock.mock.calls.find(([input]) => String(input).endsWith("/decision"))!;
     expect(bodyOf(decision)).toEqual({ decision: "discard", runId: "feature-map-generation-1" });
+  });
+
+  it("shows a proposal on an existing map as what it adds, changes and removes", async () => {
+    const user = userEvent.setup();
+    const diff: MapDiff = {
+      features: [
+        { ...diffFeatureMap(null, reviewDraft).features[0] },
+        {
+          kind: "changed",
+          item: "feature:01JD0000000000000000000001",
+          featureId: "01JD0000000000000000000001",
+          name: "Sign in",
+          fields: [{ field: "State chart", before: "undetermined. Not examined.", after: "applicable. It has steps." }],
+          evidence: { added: ["src/auth.ts#logout"], removed: [] },
+          reverified: false,
+          links: { added: ["State chart to write: Signing in"], removed: [] },
+        },
+        {
+          kind: "removed",
+          item: "feature:01JD0000000000000000000002",
+          featureId: "01JD0000000000000000000002",
+          name: "Old search",
+          how: "split",
+          successors: ["Feature search", "Feature browse"],
+        },
+      ],
+      featureDomains: [{ kind: "added", name: "Finding things", parent: null }],
+      appScope: null,
+      checkedScope: { added: ["README.md"], removed: [] },
+      unknowns: { added: [], removed: [] },
+    };
+    const fetchMock = stubEndpoints({
+      existing: snapshot({
+        phase: "complete",
+        step: "review",
+        baseRevision: "sha256:seen",
+        proposal: { ...review.proposal!, diff },
+      }),
+      decision: { status: 200, body: { revision: "sha256:next", changed: true, features: 2, added: 1, captured: 1 } },
+    });
+
+    render(<MapGenerationPanel trigger="discovery" hasMap />);
+
+    expect(await screen.findByRole("heading", { name: "1 Feature added" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 Feature changed" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 Feature removed" })).toBeInTheDocument();
+    // A change says the field, what it was and what it becomes.
+    expect(screen.getByText("undetermined. Not examined.")).toBeInTheDocument();
+    expect(screen.getByText("applicable. It has steps.")).toBeInTheDocument();
+    expect(screen.getByText("src/auth.ts#logout")).toBeInTheDocument();
+    // A split is a removal with what takes its place, never a rename.
+    expect(screen.getByText("Removed: split")).toBeInTheDocument();
+    expect(screen.getByText(/In its place: Feature search, Feature browse\./)).toBeInTheDocument();
+    expect(screen.getByText("Finding things")).toBeInTheDocument();
+
+    // The reviewer keeps the Feature that was to be removed, and approves the rest.
+    await user.click(screen.getByLabelText("Old search"));
+    await user.click(screen.getByRole("button", { name: "Approve and write the Feature map" }));
+
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    const decision = fetchMock.mock.calls.find(([input]) => String(input).endsWith("/decision"))!;
+    expect(bodyOf(decision)).toEqual({
+      decision: "approve",
+      runId: "feature-map-generation-1",
+      revision: "sha256:seen",
+      excluded: ["feature:01JD0000000000000000000002"],
+    });
+  });
+
+  it("offers nothing to write once every item is unticked", async () => {
+    const user = userEvent.setup();
+    stubEndpoints({ existing: review });
+
+    render(<MapGenerationPanel trigger="bootstrap" hasMap={false} />);
+    await user.click(await screen.findByLabelText("Feature search"));
+    await user.click(screen.getByLabelText("Feature sign-in"));
+
+    expect(screen.getByRole("button", { name: "Nothing to write" })).toBeDisabled();
   });
 
   it("names the step a failed run stopped in and offers to start again", async () => {

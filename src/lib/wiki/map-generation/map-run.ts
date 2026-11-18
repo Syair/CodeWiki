@@ -25,6 +25,7 @@ import { meteredAgent } from "@/lib/agents/metered";
 import { emptyBucket, recordCall, type TokenBucket } from "@/lib/agents/token-usage";
 import { hashAnchor } from "@/lib/drift/capture";
 import { systemGit, type GitPort } from "@/lib/git";
+import { withoutItems } from "@/lib/wiki/map-integrator/diff";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import type { RunSnapshot } from "@/lib/runs/run-model";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
@@ -47,7 +48,6 @@ import {
   MapProposalSchema,
   proposalErrors,
   reviewProposal,
-  withoutFeatures,
   type MapProposal,
   type MapProposalReview,
   type ProposalContext,
@@ -308,8 +308,10 @@ export type MapApprovalRefusal = {
 
 /**
  * Write the proposal a run rests on, through the Map integrator, against the
- * revision the proposal was built from. `excluded` leaves out new Features
- * the reviewer declined, by their draft key.
+ * revision the proposal was built from. `excluded` names the items of the
+ * diff the reviewer declined (`withoutItems`): what is written is exactly the
+ * rest. `seenRevision` is the map revision the reviewer was shown; an
+ * approval of anything else is refused before the integrator is asked.
  *
  * `runId` names the run the reviewer saw, so an approval never lands on a
  * proposal that replaced it. A refused write keeps the run, so the reviewer
@@ -321,6 +323,7 @@ export async function approveMapProposal(input: {
   authority: CallerAuthority;
   runId: string;
   excluded?: readonly string[];
+  seenRevision?: string;
   git?: GitPort;
   now?: () => Date;
 }): Promise<MapWriteResult | MapApprovalRefusal> {
@@ -332,12 +335,32 @@ export async function approveMapProposal(input: {
       message: "That Feature map proposal is no longer there. Nothing was written. Generate a new one.",
     };
   }
+  const stale = (found: string): MapWriteResult => ({
+    ok: false,
+    code: "revision-conflict",
+    expected: run.baseRevision!,
+    found,
+    message:
+      "The Feature map is not the one this proposal was reviewed against. Nothing was written, and " +
+      "nothing was merged: generate the proposal again from the map as it is now.",
+  });
+  if (input.seenRevision !== undefined && input.seenRevision !== run.baseRevision) {
+    return stale(input.seenRevision);
+  }
+  // Declining an item is judged against the map the draft was built on. A
+  // map that moved since is refused here, as the integrator would refuse it.
+  const read = await readFeatureMap(input.wikiDir);
+  if (read.revision !== run.baseRevision) return stale(read.revision ?? "unreadable");
   const result = await integrateFeatureMap({
     cwd: input.cwd,
     wikiDir: input.wikiDir,
     authority: input.authority,
     baseRevision: run.baseRevision,
-    draft: withoutFeatures(run.proposal.draft, new Set(input.excluded ?? [])),
+    draft: withoutItems(
+      run.proposal.draft,
+      read.load.status === "ok" ? read.load.map : null,
+      new Set(input.excluded ?? []),
+    ),
     ...(input.git ? { git: input.git } : {}),
     ...(input.now ? { now: input.now } : {}),
   });

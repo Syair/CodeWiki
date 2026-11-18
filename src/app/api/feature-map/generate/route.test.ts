@@ -111,10 +111,10 @@ describe("/api/feature-map/generate", () => {
   const start = (trigger: string, named?: Project) =>
     POST(request("/api/feature-map/generate", "POST", { agentId: "fake", trigger }, named));
 
-  async function settled(named: Project): Promise<{ id: string; phase: string; proposal: unknown }> {
+  async function settled(named: Project): Promise<{ id: string; phase: string; proposal: unknown; baseRevision: string }> {
     for (let i = 0; i < 400; i++) {
       const read = await GET(request("/api/feature-map/generate", "GET", undefined, named));
-      const { run } = (await read.json()) as { run: { id: string; phase: string; proposal: unknown } | null };
+      const { run } = (await read.json()) as { run: { id: string; phase: string; proposal: unknown; baseRevision: string } | null };
       if (run && !isRunInFlight(run.phase as never)) return run;
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
@@ -155,7 +155,7 @@ describe("/api/feature-map/generate", () => {
     expect(await mapOf(a)).toBeNull();
 
     const approved = await decide(
-      request("/api/feature-map/generate/decision", "POST", { decision: "approve", runId: run.id }, a),
+      request("/api/feature-map/generate/decision", "POST", { decision: "approve", runId: run.id, revision: run.baseRevision }, a),
     );
     expect(approved.status).toBe(200);
     expect(await approved.json()).toMatchObject({ changed: true, features: 1, added: 1, captured: 1 });
@@ -178,7 +178,7 @@ describe("/api/feature-map/generate", () => {
   it("answers a decision about a run that is not there, and writes nothing", async () => {
     const a = await project("a");
     const missing = await decide(
-      request("/api/feature-map/generate/decision", "POST", { decision: "approve", runId: "nope" }, a),
+      request("/api/feature-map/generate/decision", "POST", { decision: "approve", runId: "nope", revision: "none" }, a),
     );
     expect(missing.status).toBe(404);
     expect(await mapOf(a)).toBeNull();

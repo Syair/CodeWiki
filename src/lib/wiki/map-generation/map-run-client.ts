@@ -29,9 +29,16 @@ export type MapApproval = {
 
 const DECISION = "/api/feature-map/generate/decision";
 
-/** Write the proposal of run `runId`, without the new Features the reviewer declined. */
-export function approveMapProposal(runId: string, excluded: readonly string[]): Promise<ActionResult<MapApproval>> {
-  return postJson<MapApproval>(DECISION, { decision: "approve", runId, excluded }, { cache: "no-store" });
+/**
+ * Write the proposal of run `runId`, without the items of its diff the
+ * reviewer declined. `revision` is the map revision the reviewer was shown.
+ */
+export function approveMapProposal(
+  runId: string,
+  revision: string,
+  excluded: readonly string[],
+): Promise<ActionResult<MapApproval>> {
+  return postJson<MapApproval>(DECISION, { decision: "approve", runId, revision, excluded }, { cache: "no-store" });
 }
 
 /** Drop the proposal of run `runId`. The map is as it was. */

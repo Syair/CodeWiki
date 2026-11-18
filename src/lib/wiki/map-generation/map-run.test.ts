@@ -23,6 +23,7 @@ import {
   type MapRunInput,
   type MapRunSnapshot,
 } from "./map-run";
+import { addedItem, featureItem } from "@/lib/wiki/map-integrator/diff";
 import { BUDGET_REASON, STATE_CHART_BUDGET, type MapProposal } from "./proposal";
 
 const SOURCE: Record<string, string> = {
@@ -415,7 +416,7 @@ describe("the Feature map generation run", () => {
         }),
       );
 
-      expect(await approve(snapshot, ["search"])).toMatchObject({ ok: true });
+      expect(await approve(snapshot, [addedItem("search")])).toMatchObject({ ok: true });
       const map = await loaded();
       expect(map.features.map((feature) => feature.name)).toEqual(["Feature sign-in"]);
       expect(map.featureDomains.map((domain) => domain.name)).toEqual(["Using the app"]);
@@ -457,6 +458,33 @@ describe("the Feature map generation run", () => {
       expect(await approve(stale)).toMatchObject({ ok: false, code: "revision-conflict" });
       expect(await mapFile()).toBe(changed);
       expect(getMapRun(root)?.id).toBe(stale.id);
+    });
+
+    it("refuses an approval that names a map revision the proposal was not reviewed against", async () => {
+      const snapshot = await run(createFakeAgent({ respond: answer(proposal()) }));
+
+      const refused = await approveMapProposal({
+        cwd: root,
+        wikiDir,
+        authority: "human",
+        runId: snapshot.id,
+        seenRevision: "sha256:another",
+        git: git.git,
+      });
+
+      expect(refused).toMatchObject({ ok: false, code: "revision-conflict" });
+      expect(await mapFileOrNull()).toBeNull();
+      // Naming the revision the review showed writes it.
+      expect(
+        await approveMapProposal({
+          cwd: root,
+          wikiDir,
+          authority: "human",
+          runId: snapshot.id,
+          seenRevision: snapshot.baseRevision ?? undefined,
+          git: git.git,
+        }),
+      ).toMatchObject({ ok: true, changed: true });
     });
 
     it("refuses to start over a map it cannot read, and leaves the file as it is", async () => {
@@ -628,6 +656,19 @@ describe("the Feature map generation run", () => {
         "applicable",
         "not-applicable",
         "undetermined",
+      ]);
+
+      // On a map that exists the review is a diff: each judgment is a change
+      // to one Feature, named by the field it changes.
+      expect(snapshot.proposal?.diff.features).toMatchObject([
+        {
+          kind: "changed",
+          item: featureItem(a.featureId),
+          fields: [{ field: "State chart", before: "undetermined. Not examined.", after: "applicable. It waits on a review." }],
+          links: { added: ["State chart to write: The review."], removed: [] },
+        },
+        { kind: "changed", item: featureItem(b.featureId) },
+        { kind: "changed", item: featureItem(c.featureId) },
       ]);
 
       expect(await approve(snapshot)).toMatchObject({ ok: true, changed: true });

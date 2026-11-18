@@ -33,6 +33,7 @@ import type { Feature } from "@/lib/wiki/feature-map/schema";
 import { componentRulesSection } from "@/lib/wiki/generation/authoring-guide";
 import {
   bindPublished,
+  pageRevision,
   readBindingExpectation,
   type BindingExpectation,
   type BindingOutcome,
@@ -69,6 +70,8 @@ export type ChartEnhancementProposal = {
   before: string;
   /** The body the Agent proposes: `before` with the State chart added. */
   after: string;
+  /** The revision of the Page the proposal was built from: what an approval names. */
+  pageRevision: string;
 };
 
 type ChartEnhancementDetail = {
@@ -264,6 +267,7 @@ async function executeEnhancement(
         title: split.frontmatter.title,
         before: split.body,
         after: body,
+        pageRevision: pageRevision(resolved.page.source),
       };
     });
     return;
@@ -356,6 +360,8 @@ export async function approveChartEnhancement(input: {
   wikiDir: string;
   authority: CallerAuthority;
   runId: string;
+  /** The Page revision the reviewer was shown the diff against. */
+  seenRevision?: string;
   git?: GitPort;
   now?: () => Date;
 }): Promise<ChartEnhancementApproval> {
@@ -369,7 +375,12 @@ export async function approveChartEnhancement(input: {
   }
   const page = (await loadWikiPages(input.wikiDir)).find((candidate) => candidate.id === run.target.pageId);
   const split = page ? splitPage(page.source) : null;
-  if (!page || !split || split.body !== run.proposal.before) {
+  if (
+    !page ||
+    !split ||
+    pageRevision(page.source) !== run.proposal.pageRevision ||
+    (input.seenRevision !== undefined && input.seenRevision !== run.proposal.pageRevision)
+  ) {
     return {
       ok: false,
       code: "conflict",

@@ -21,6 +21,7 @@ import { z } from "zod";
 import { hasStateChartIdFormat } from "@/lib/wiki/page/id-format";
 import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
+import { diffFeatureMap, type MapDiff } from "@/lib/wiki/map-integrator/diff";
 import {
   draftOfMap,
   emptyDraft,
@@ -262,6 +263,11 @@ export type ChartBudgetRecord = {
 export type MapProposalReview = {
   /** The whole map as it reads once the proposal is written. */
   draft: FeatureMapDraft;
+  /**
+   * What the draft adds, changes and removes in the map it was built on:
+   * what a reviewer is shown, computed from the draft an approval writes.
+   */
+  diff: MapDiff;
   /** The keys of the Features the proposal adds, in draft order. */
   addedFeatures: string[];
   judgments: ProposedJudgment[];
@@ -407,6 +413,7 @@ export async function reviewProposal(input: {
 
   return {
     draft,
+    diff: diffFeatureMap(context.map, draft),
     addedFeatures: added.map((feature) => (feature.ref.kind === "new" ? feature.ref.key : "")),
     judgments,
     droppedReferences,
@@ -439,30 +446,5 @@ function draftFeature(
     // New to the map, so the integrator captures every Reference it cites.
     verify: true,
     replaces: [],
-  };
-}
-
-/**
- * The draft with some of the proposal's new Features left out, as a reviewer
- * chose, and with any proposed Feature domain that is then empty. Entries the
- * map already holds are never left out here.
- */
-export function withoutFeatures(draft: FeatureMapDraft, excluded: ReadonlySet<string>): FeatureMapDraft {
-  const features = draft.features.filter(
-    (feature) => !(feature.ref.kind === "new" && excluded.has(feature.ref.key)),
-  );
-  const used = new Set<string>();
-  const keep = (ref: DraftDomainRef | null) => {
-    while (ref !== null && ref.kind === "new" && !used.has(ref.key)) {
-      used.add(ref.key);
-      const key = ref.key;
-      ref = draft.featureDomains.find((domain) => domain.ref.kind === "new" && domain.ref.key === key)?.parent ?? null;
-    }
-  };
-  for (const feature of features) keep(feature.domain);
-  return {
-    ...draft,
-    features,
-    featureDomains: draft.featureDomains.filter((domain) => domain.ref.kind === "existing" || used.has(domain.ref.key)),
   };
 }
