@@ -3,7 +3,7 @@ import { decorateAgent, type Agent } from "@/lib/agents/agent";
 import { processGlobal } from "@/lib/util/process-global";
 import { buildCoverageGraph } from "@/lib/wiki/coverage/coverage";
 import { scoutCacheDir } from "@/lib/wiki/store/layout";
-import { buildPlanningBrief } from "./planning-brief";
+import { briefFeatureMap, buildPlanningBrief } from "./planning-brief";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
 import { foldScoutResults } from "./scout-pipeline";
 import {
@@ -224,6 +224,7 @@ export async function runScoutAhead(input: {
         map: graph.map,
         focusFiles: validSlices.flatMap((slice) => slice.seedGaps),
         focusAreaIds: validSlices.flatMap((slice) => slice.areaIds),
+        featureMap: await briefFeatureMap(input.wikiDir),
       });
       // The revalidated results go through the same spine the foreground batch
       // runs — same slice-bounded evidence validation, same Handoff fold, same

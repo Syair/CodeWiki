@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildRoutingMap, type PageInput } from "@/lib/wiki/store/routing-map";
 import { buildPlanningBrief } from "./planning-brief";
+import { featureMapFixture } from "@/test/feature-map";
 
 const page = (id: string, over: Partial<PageInput> = {}): PageInput => ({
   id,
@@ -32,6 +33,45 @@ describe("buildPlanningBrief", () => {
     expect(a).toEqual(b);
     expect(a.truncated).toBe(true);
     expect(a.text.length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("buildPlanningBrief with a Feature map", () => {
+  const corpus = () => buildRoutingMap(Array.from({ length: 40 }, (_, i) => page(`P${i}`)));
+
+  it("carries the Features, what each waits for, and the map's unknowns", () => {
+    const { map: featureMap, features } = featureMapFixture();
+    const brief = buildPlanningBrief({ map: corpus(), featureMap, charBudget: 100_000 });
+    const text = JSON.parse(brief.text) as {
+      pages: unknown[];
+      features: { id: string; pagesToWrite: string[]; chartsToWrite: { chartId: string }[] }[];
+      featureMapUnknowns: string[];
+    };
+
+    expect(text.features.map((feature) => feature.id)).toContain(features.plan.featureId);
+    expect(text.features[0]).toMatchObject({
+      pagesToWrite: ["A Page on the review queue."],
+      chartsToWrite: [{ chartId: "a-chart-for-the-review-step" }],
+    });
+    expect(text.featureMapUnknowns).toEqual(featureMap.unknowns);
+    expect(brief.features?.omitted).toBe(0);
+    expect(text.pages).toHaveLength(40);
+  });
+
+  it("keeps the whole brief inside the budget, with the Pages taking what the Features leave", () => {
+    const { map: featureMap } = featureMapFixture();
+    const brief = buildPlanningBrief({ map: corpus(), featureMap, charBudget: 2_400 });
+    expect(brief.text.length).toBeLessThanOrEqual(2_400);
+    expect(JSON.stringify(brief.features?.features).length).toBeLessThanOrEqual(800);
+    expect(brief.includedPages).toBeGreaterThan(0);
+    expect(brief.truncated).toBe(true);
+  });
+
+  it("is the Pages alone for a wiki with no Feature map, as before", () => {
+    const map = corpus();
+    expect(buildPlanningBrief({ map, featureMap: null }).text).toBe(buildPlanningBrief({ map }).text);
+    expect(buildPlanningBrief({ map }).features).toBeUndefined();
+    expect(JSON.parse(buildPlanningBrief({ map }).text)).not.toHaveProperty("features");
   });
 });
 

@@ -75,7 +75,7 @@ import {
   recordPlanningThroughput,
 } from "./planning-throughput-service";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/store/routing-map";
-import { buildPlanningBrief } from "./planning-brief";
+import { briefFeatureMap, buildPlanningBrief } from "./planning-brief";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { systemGit, type GitPort } from "@/lib/git";
 import { repositoryContentKey } from "@/lib/code/repository-content";
@@ -431,6 +431,7 @@ async function runScoutBatch(
     map: currentMap,
     focusFiles: preparedRun.slices.flatMap((slice) => slice.seedGaps),
     focusAreaIds: preparedRun.slices.flatMap((slice) => slice.areaIds),
+    featureMap: await briefFeatureMap(wikiDir),
   });
   // Merge, fold Handoffs, persist: the shared spine both scout lanes run
   // (COD-169). The progress reporting around it is this lane's own.

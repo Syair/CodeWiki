@@ -107,6 +107,13 @@ export type SavePageInput = {
    * that merely leaves one out is `invalid`. Ignored on a create.
    */
   removedStateCharts?: string[];
+  /**
+   * The bytes of the Page this update was built from. An update that names
+   * them is refused, as `invalid`, when the Page on disk reads otherwise: a
+   * body built from an older Page must not replace what was written since.
+   * For a caller that held the update for a review. Ignored on a create.
+   */
+  expectedSource?: string;
 };
 
 type SaveCapabilityInput = {
@@ -524,6 +531,14 @@ export async function savePage(
           throw new SavePageError(
             `No page with id "${input.id}" — cannot update. Check the routing map for the page's id.`,
           );
+        }
+        if (input.expectedSource !== undefined && raw.source !== input.expectedSource) {
+          return {
+            status: "invalid",
+            errors: [
+              `The Page "${entry.slug}" changed since this update was built. Nothing was written: build the update again from the Page as it is now.`,
+            ],
+          };
         }
         // Preserve the stored canonical spelling in the update outcome and
         // generated URL even when the caller addressed the id case-insensitively.

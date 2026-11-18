@@ -46,7 +46,7 @@ import {
   type PlanningSlice,
 } from "./planning-slices";
 import { newBatchRunId, prepareFrontierBatch } from "./handoff-frontier";
-import { buildPlanningBrief } from "./planning-brief";
+import { briefFeatureMap, buildPlanningBrief } from "./planning-brief";
 import {
   DEFAULT_PAGE_BUDGET,
   DEFAULT_SCOUT_BUDGET,
@@ -364,6 +364,8 @@ export async function resolvePlanningIntent(
     );
   }
   const fresh = existingPages.length === 0;
+  // Read once for every brief this resolution builds.
+  const featureMap = fresh ? null : await briefFeatureMap(input.wikiDir);
   if (fresh && intent.kind === "area") {
     return refuse("bad-request", "Area planning requires an established wiki.");
   }
@@ -394,7 +396,7 @@ export async function resolvePlanningIntent(
       scope: { kind: "discovery", existingPageCount: existingPages.length },
       preparedRun: {
         kind: "discovery",
-        brief: buildPlanningBrief({ map: graph.map }),
+        brief: buildPlanningBrief({ map: graph.map, featureMap }),
         map: graph.map,
       },
       planningDecisions: prunePlanningDecisions(
@@ -471,7 +473,7 @@ export async function resolvePlanningIntent(
         kind: overview ? "area" : "batch",
         slices: [],
         pageBudget: checkedBudgets.pageBudget,
-        brief: buildPlanningBrief({ map: graph.map }),
+        brief: buildPlanningBrief({ map: graph.map, featureMap }),
         map: graph.map,
       },
       planningDecisions,
@@ -574,6 +576,7 @@ export async function resolvePlanningIntent(
           map: graph.map,
           focusFiles: coldCoverage.targetFiles,
           focusAreaIds: selected.flatMap((slice) => slice.areaIds),
+          featureMap,
         }),
         map: graph.map,
         // Carried to completion so both halves of this batch stamp one
@@ -617,6 +620,7 @@ export async function resolvePlanningIntent(
         map: graph.map,
         focusFiles: reusableCoverage.targetFiles,
         focusAreaIds: reusedSlices.flatMap((slice) => slice.areaIds),
+        featureMap,
       }),
       map: graph.map,
       // The frontier was aged under this id above; a replan that runs the
@@ -955,6 +959,7 @@ async function approveOutline(
         candidate_references: p.candidate_references,
         area_files: p.area_files,
         evidence: p.evidence,
+        ...(p.features && p.features.length > 0 ? { features: p.features } : {}),
         planningBrief,
         status: "queued",
         stdout: "",

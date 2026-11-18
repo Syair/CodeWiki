@@ -13,7 +13,9 @@ import type { CandidateReference } from "@/lib/wiki/generation/generation-eviden
 import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import {
   MAX_CANDIDATE_REFERENCES,
+  MAX_FEATURE_ID_CHARS,
   MAX_OUTLINE_PAGES,
+  MAX_PAGE_FEATURES,
   MAX_PROPOSED_PAGE_PURPOSE_CHARS,
   MAX_PROPOSED_TITLE_CHARS,
   MAX_PROPOSED_PAGE_TOPIC_CHARS,
@@ -50,6 +52,12 @@ export const ProposedPageSchema = z.object({
     .array(CandidateReferenceSchema)
     .max(MAX_CANDIDATE_REFERENCES)
     .default([]),
+  /**
+   * Ids of the Features this Page documents, taken from the Planning Brief.
+   * The proposal only names them. Whether one is a Feature of the map is
+   * decided when the published Page is bound, never here.
+   */
+  features: z.array(z.string().min(1).max(MAX_FEATURE_ID_CHARS)).max(MAX_PAGE_FEATURES).optional(),
 });
 
 export type ProposedPage = z.infer<typeof ProposedPageSchema>;

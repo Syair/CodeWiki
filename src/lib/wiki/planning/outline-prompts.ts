@@ -118,6 +118,8 @@ For each proposed page emit:
 
 \`candidate_references\` is a hint to the human reviewer; per-page generation will discover the authoritative references when each page is actually written.
 
+- **features** — optional. When the wiki context above lists \`features\`, the ids of the Features this page documents, copied from that list. A Feature with an entry in \`pagesToWrite\` is waiting for exactly such a page, and it is a good one to propose. Use only ids that are listed, and omit the field when the page documents none of them. Never propose a page a Feature already links in \`pages\`.
+
 ${jsonOutputDiscipline(`{
   "pages": [
     {

@@ -93,6 +93,8 @@ export type DraftPage = {
   /** Bootstrap-only full Louvain community, independent of candidate truncation. */
   area_files?: string[];
   evidence?: ProposalEvidence;
+  /** Ids of the Features this Page is proposed to document. */
+  features?: string[];
 };
 
 /**
@@ -255,6 +257,8 @@ export type BatchPageState = {
   /** Bootstrap-only full Louvain community carried to generation/publication. */
   area_files?: string[];
   evidence?: ProposalEvidence;
+  /** Ids of the Features this Page is written for; what a binding links it to once published. */
+  features?: string[];
   planningBrief?: string;
   status: BatchPageStatus;
   /** Display-ready latest Agent output; globally budgeted across the batch. */
@@ -912,5 +916,6 @@ export function draftFromProposed(
     candidate_references: p.candidate_references,
     ...(p.area_files ? { area_files: p.area_files } : {}),
     ...(p.evidence ? { evidence: p.evidence } : {}),
+    ...(p.features && p.features.length > 0 ? { features: [...new Set(p.features)] } : {}),
   };
 }

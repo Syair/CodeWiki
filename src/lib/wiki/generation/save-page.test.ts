@@ -360,6 +360,28 @@ describe("savePage (create)", () => {
       expect(await onDisk()).not.toContain("<StateChart");
     });
 
+    it("refuses an update built from an older Page, when the caller names the bytes it was built from", async () => {
+      const created = await savePage(plain(), direct());
+      if (created.status !== "created") throw new Error(created.status);
+      const builtFrom = await onDisk();
+      // Another write lands before the held update is submitted.
+      expect((await savePage({ ...chart(), id: created.page.id }, direct())).status).toBe("updated");
+      const treeBefore = await snapshotTree(wikiDir);
+
+      const stale = await savePage({ ...plain(), id: created.page.id, expectedSource: builtFrom }, direct());
+      expect(stale).toEqual({
+        status: "invalid",
+        errors: [expect.stringContaining("changed since this update was built")],
+      });
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+
+      const current = await savePage(
+        { ...chart(), id: created.page.id, expectedSource: await onDisk() },
+        direct(),
+      );
+      expect(current.status).toBe("updated");
+    });
+
     it("lets an update change a chart under its chart id, and add one to a Page that held none", async () => {
       const created = await savePage(plain(), direct());
       if (created.status !== "created") throw new Error(created.status);
