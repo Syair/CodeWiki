@@ -133,3 +133,164 @@ describe("CommandPalette index bounds", () => {
     expect(screen.queryByText(/index was truncated/i)).not.toBeInTheDocument();
   });
 });
+
+describe("CommandPalette Features and State charts", () => {
+  const FEATURE_ID = "01KVVYDKKCYH7BVQH2V7XA6S06";
+  const OWNER_ID = "01KVVYDKKCYH7BVQH2V7XA6S05";
+  const CHART_URL = `/wiki/sign-in--${OWNER_ID}/chart/sign-in`;
+  const MAP_INDEX = {
+    features: [
+      {
+        featureId: FEATURE_ID,
+        name: "Sign in to the app",
+        url: `/wiki/features/sign-in-to-the-app--${FEATURE_ID}`,
+        parts: [
+          { text: "Sign in to the app", target: null },
+          { text: "Reach the dashboard with an account.", target: null },
+        ],
+      },
+    ],
+    charts: [
+      {
+        ownerPageId: OWNER_ID,
+        ownerTitle: "Auth flow",
+        chartId: "sign-in",
+        task: "Sign in with a password",
+        parts: [
+          { text: "Sign in with a password", target: { focus: null, url: CHART_URL } },
+          {
+            text: "Submits the form",
+            target: {
+              focus: { kind: "transition", id: "submit" },
+              url: `${CHART_URL}?transition=submit`,
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  /** Serve the Page index and, when given, a Feature map index beside it. */
+  function serve(mapIndex: unknown) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.startsWith("/api/search-index")) {
+          return Response.json({ index: packSearchIndex(ENTRIES) });
+        }
+        if (url.startsWith("/api/search-map")) {
+          return mapIndex === null
+            ? Response.json({ error: "boom" }, { status: 500 })
+            : Response.json(mapIndex);
+        }
+        return Response.json({ hits: [] });
+      }),
+    );
+  }
+
+  const type = (user: ReturnType<typeof userEvent.setup>, text: string) =>
+    user.type(screen.getByLabelText("Search or run a command"), text);
+  const groups = () =>
+    ["Features", "State charts", "Pages"].filter((label) =>
+      screen.queryAllByText(label).some((el) => el.tagName === "P"),
+    );
+
+  it("lists a Feature, a State chart and a Page, each under its own heading and with its kind", async () => {
+    serve(MAP_INDEX);
+    const user = userEvent.setup();
+    await openPalette(user);
+    await type(user, "sign");
+
+    const feature = await screen.findByRole("button", { name: /Sign in to the app/ });
+    expect(feature).toHaveTextContent("Feature");
+    expect(feature).toHaveTextContent("Reach the dashboard with an account.");
+    expect(screen.getByRole("button", { name: /Sign in with a password/ })).toHaveTextContent(
+      "State chart",
+    );
+    // No Page matches "sign", so the two map groups are all there is.
+    expect(groups()).toEqual(["Features", "State charts"]);
+  });
+
+  it("keeps the kinds apart: Features, then State charts, then Pages", async () => {
+    serve({
+      ...MAP_INDEX,
+      features: [{ ...MAP_INDEX.features[0], name: "Auth for visitors", parts: [{ text: "Auth for visitors", target: null }] }],
+    });
+    const user = userEvent.setup();
+    await openPalette(user);
+    await type(user, "auth");
+
+    await screen.findByRole("button", { name: /Auth for visitors/ });
+    const rows = screen
+      .getAllByRole("button")
+      .filter((button) => button.hasAttribute("data-selected"))
+      .map((button) => button.textContent);
+    expect(rows[0]).toContain("Auth for visitors");
+    expect(rows[rows.length - 1]).toContain("Auth flow");
+    expect(groups()).toEqual(["Features", "Pages"]);
+  });
+
+  it("opens the Feature", async () => {
+    serve(MAP_INDEX);
+    const user = userEvent.setup();
+    await openPalette(user);
+    await type(user, "dashboard");
+
+    await user.click(await screen.findByRole("button", { name: /Sign in to the app/ }));
+    expect(router.push).toHaveBeenCalledWith(`/wiki/features/sign-in-to-the-app--${FEATURE_ID}`);
+  });
+
+  it("opens the State chart at the transition whose event matched", async () => {
+    serve(MAP_INDEX);
+    const user = userEvent.setup();
+    await openPalette(user);
+    await type(user, "submits the form");
+
+    const chart = await screen.findByRole("button", { name: /Sign in with a password/ });
+    expect(chart).toHaveTextContent("transition submit");
+    await user.click(chart);
+    expect(router.push).toHaveBeenCalledWith(`${CHART_URL}?transition=submit`);
+  });
+
+  it("narrows the list to one kind", async () => {
+    serve(MAP_INDEX);
+    const user = userEvent.setup();
+    await openPalette(user);
+    await type(user, "sign");
+    await screen.findByRole("button", { name: /Sign in to the app/ });
+
+    await user.click(screen.getByRole("button", { name: "State charts" }));
+    expect(screen.getByRole("button", { name: "State charts" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: /Sign in to the app/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Sign in with a password/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Features" }));
+    expect(screen.getByRole("button", { name: /Sign in to the app/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sign in with a password/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Pages" }));
+    expect(screen.queryByRole("button", { name: /Sign in to the app/ })).not.toBeInTheDocument();
+    // Commands are not a kind of result.
+    expect(screen.queryByRole("button", { name: /Ask the wiki/ })).not.toBeInTheDocument();
+  });
+
+  it("leaves Page search as it was when the Feature map index cannot be loaded", async () => {
+    serve(null);
+    const user = userEvent.setup();
+    await openPalette(user);
+    await type(user, "auth");
+
+    expect(await screen.findByRole("button", { name: /Auth flow/ })).toBeInTheDocument();
+    expect(groups()).toEqual(["Pages"]);
+  });
+
+  it("lists no Feature with no query typed", async () => {
+    serve(MAP_INDEX);
+    const user = userEvent.setup();
+    await openPalette(user);
+
+    await screen.findByRole("button", { name: /Auth flow/ });
+    expect(screen.queryByRole("button", { name: /Sign in to the app/ })).not.toBeInTheDocument();
+  });
+});

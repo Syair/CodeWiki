@@ -1,6 +1,7 @@
 /**
  * Browser transport for the reader's retrieval routes: the command palette's
- * title index (`/api/search-index`) and prose search (`/api/search-body`), and
+ * title index (`/api/search-index`), its Feature map index (`/api/search-map`)
+ * and prose search (`/api/search-body`), and
  * the Selection toolbar's Find related (`/api/find-related`).
  */
 
@@ -11,6 +12,7 @@ import {
 } from "@/lib/http/action-result";
 import type { SearchBodyAnswer } from "./body-search";
 import type { RelatedHit } from "./find-related";
+import type { MapSearchIndex } from "./map-search";
 import type { SearchIndexAnswer } from "./search-payload";
 
 /**
@@ -24,6 +26,14 @@ export function readSearchIndex(): Promise<ActionResult<SearchIndexAnswer>> {
   return fetchJson<SearchIndexAnswer>("/api/search-index", {
     cache: "no-cache",
   });
+}
+
+/**
+ * The palette's Feature and State chart corpus (`/api/search-map`), fetched
+ * beside the Page index and revalidated the same way.
+ */
+export function readMapSearchIndex(): Promise<ActionResult<MapSearchIndex>> {
+  return fetchJson<MapSearchIndex>("/api/search-map", { cache: "no-cache" });
 }
 
 /** Prose matches for `query`; `no-cache` for the same 304 as the index. */
