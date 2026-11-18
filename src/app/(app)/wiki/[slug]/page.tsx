@@ -12,9 +12,13 @@ import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { readPageFreshness } from "@/lib/wiki/freshness/page-freshness";
 import { relatedPagesForReader } from "@/lib/wiki/reader/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
+import { RelatedFeatures } from "@/components/wiki/feature-map/related-features";
+import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
+import { featuresLinkingPage, findFeature } from "@/lib/wiki/feature-map/outline";
+import type { PageId } from "@/lib/wiki/page/id-format";
 import { MalformedPageView } from "@/components/wiki/malformed-page";
 import { slugPageUrl, withSearchParams, type PageSearchParams } from "@/lib/wiki/page/page-url";
-import { scopedWikiUrl } from "@/lib/wiki/placement/reader-url";
+import { readReturnContext, scopedWikiUrl } from "@/lib/wiki/placement/reader-url";
 import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 import { readerScope, servedScope, type ReaderParams } from "../scope";
@@ -100,6 +104,12 @@ export default async function WikiPage({
     return <MalformedPageView slug={raw.slug} errors={errors} source={raw.source} />;
   }
   const { content, frontmatter } = compiled;
+  // The Page's Features are the Feature map's to say, read on the request
+  // and stored nowhere. A map that is absent, damaged or unreadable leaves
+  // the Page as it is without the block.
+  const featureMapPromise = loadFeatureMap(wikiDir).catch(
+    degrade("could not read the Feature map", null),
+  );
   const [loaded, currentHeadSha, read] = await Promise.all([
     loadedPromise,
     currentHeadShaPromise,
@@ -125,6 +135,17 @@ export default async function WikiPage({
       : Promise.resolve([]),
   ]);
   const tocEntries = extractH2Headings(raw.source);
+  const featureMap = await featureMapPromise;
+  const pageId = (frontmatter.id ?? null) as PageId | null;
+  const returnId = readReturnContext(query);
+  const relatedFeatures =
+    featureMap?.status === "ok" && pageId ? (
+      <RelatedFeatures
+        page={{ id: pageId, title: frontmatter.title }}
+        links={featuresLinkingPage(featureMap.map, pageId)}
+        returnTo={returnId ? findFeature(featureMap.map, returnId) : null}
+      />
+    ) : null;
 
   return (
     <ReaderShell
@@ -136,6 +157,7 @@ export default async function WikiPage({
       read={read}
       related={related}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
+      relatedFeatures={relatedFeatures}
     >
       {content}
     </ReaderShell>
