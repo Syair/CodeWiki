@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "mapId": "01M7GY2WATX7M1C31N8GYAN4CK",
   "appScope": "CodeWiki documenting its own repository: the web app a person opens on a local codebase, the headless `codewiki` commands, the `codewiki-drift-nudge` hook, and the Live endpoint an external Agent reads and writes through.",
   "checkedScope": [
@@ -9,7 +9,22 @@
     "The command table in src/cli/main.ts and the usage text and entry symbol of every command file under src/cli/.",
     "The Live endpoint's tool names in src/lib/mcp/tool-names.ts and the registration sites under src/lib/mcp/tools/.",
     "The launcher bin/codewiki.mjs and the hook bin/codewiki-drift-nudge.mjs, read at their header comments and entry functions.",
-    "The Routing map (.codewiki/index.json), to find the Pages that cite each Feature's files. Page bodies were spot-checked, not read in full."
+    "The Routing map (.codewiki/index.json), to find the Pages that cite each Feature's files. Page bodies were spot-checked, not read in full.",
+    "The first 6000 characters of README.md",
+    "The name, bin entries and scripts of package.json",
+    "The paths of 97 screen, endpoint and command files",
+    "The directory layout of 608 source files, to depth 3",
+    "The Feature map screens: the map route, the Feature route, the shared screen body, and the Feature detail, Related Features and failed-binding components.",
+    "The State chart route under a Page's URL and the State chart view.",
+    "The Feature map generation run and its decision endpoint, plus the generation panel's run, review, cancel, failure and written states.",
+    "The State chart enhancement run, its decision endpoint, and the enhancement panel.",
+    "The binding retry endpoint and how a refused binding shows on its Feature.",
+    "The command palette's Feature and State chart search corpus.",
+    "The screen shown when a link names a project this machine does not have, or several checkouts hold it, and the checkout binding endpoint.",
+    "The reader's Move under / Merge into dialog.",
+    "The Decision acceleration section of Model setup.",
+    "The per-Page freshness dialog: how Refresh, Revalidation and rebuild move between their states.",
+    "Shallow scans of the Ask store, repair panel, Consolidate workflow, Drift dashboard bulk refresh, Citation source dialog, Workspace view, project switcher and the packaged launcher's boot sequence, done to judge State charts."
   ],
   "unknowns": [
     "The decision provider switches on the Model setup screen (src/app/api/decisions/route.ts) exist and are not asserted as a Feature here: their outcomes were read from README.md only.",
@@ -18,7 +33,13 @@
     "The shipped skills under skills/ are installed outside the app. Whether installing them is a Feature was not judged.",
     "Component internals of the Consolidate, Drift, Coverage, Workspace and Model setup screens were not read, so the outcomes of those Features rest on their routes and entry components.",
     "Linked Pages were chosen from the files they cite, their titles and their purposes. A linked Page may explain less of its Feature than its purpose says, and about a quarter of the wiki's Pages cite at least one file that no longer exists.",
-    "No Map evidence is captured yet, so no Feature here is known to be Fresh."
+    "No Map evidence is captured yet, so no Feature here is known to be Fresh.",
+    "Can an external Agent or a headless command read or write the Feature map? No Live endpoint tool was found that names it, and of the CLI sources only the pr command mentions it. That was not examined further.",
+    "The project guide lists a page-graph view and older Pages cite a Catch-up screen, but this checkout has no route for either. Were they removed, or do they live somewhere else?",
+    "Does the Model setup screen show the Decision acceleration review history? The component reads a history, but how it renders that history was not read.",
+    "Where in the app is a project's wiki location chosen? The project switcher holds output-management state, but that code was not read.",
+    "Does a reader ever see the Feature map's 'Extend' (bootstrap with a map) path? The panel words it, but the screen picks bootstrap only for a wiki with no Pages.",
+    "README.md was read only to its first 6000 characters."
   ],
   "featureDomains": [
     {
@@ -83,7 +104,13 @@
             "symbol": "findFreePort"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "dcf175e0e8a7c6f5",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -93,7 +120,13 @@
             "symbol": "selectTarget"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "8b5fc831cda0e104",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -103,7 +136,13 @@
             "symbol": "openBrowser"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "82c98120e49a7a5e",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -113,7 +152,13 @@
             "symbol": "Home"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "beb9d6e327293934",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -132,8 +177,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Launching has visible steps and failure messages, but whether a person follows them as states was not examined."
+        "applicability": "not-applicable",
+        "reason": "The packaged launcher is one linear start: check Node, find a port, wait up to 30s for the server, then open the app or exit with one failure message. There is no review or retry within it."
       }
     },
     {
@@ -156,7 +201,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "d7386b9a09de14b3",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -166,7 +217,13 @@
             "symbol": "ProjectSwitcher"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "51b3f64ae0140d49",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -181,8 +238,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Not assessed. The switch is one request, but the switcher also adds and removes projects, and those were not read."
+        "applicability": "not-applicable",
+        "reason": "The project switcher is a list with a single choice and error lines; switching has no waiting or review states of its own."
       }
     },
     {
@@ -205,7 +262,13 @@
             "symbol": "PATCH"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "7a0d5a9d6c1ae3af",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -215,7 +278,13 @@
             "symbol": "migrateOutput"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "5a7aaf00b90868b7",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -227,7 +296,7 @@
       ],
       "stateCharts": {
         "applicability": "undetermined",
-        "reason": "A migration can be refused for several reasons and may have intermediate states. The switcher's migrate dialog was not read."
+        "reason": "The control that sets a project's wiki location was not read."
       }
     },
     {
@@ -250,7 +319,13 @@
             "symbol": "WorkspacePage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "cf94ef6ef8ca6230",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -260,7 +335,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "ebe8f1b9b0dd4144",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -270,7 +351,13 @@
             "symbol": "GET"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "563296314c7b280e",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -280,7 +367,13 @@
             "symbol": "searchWorkspace"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "655bd80e8097a494",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -291,8 +384,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Not assessed. The Workspace view component was not read."
+        "applicability": "not-applicable",
+        "reason": "The Workspace view holds an editor, a search answer and error lines. It has no run to wait on and nothing to review."
       }
     },
     {
@@ -315,7 +408,13 @@
             "symbol": "ModelSetupPage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "ebfa3b3b676efcba",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -325,7 +424,13 @@
             "symbol": "ModelSetup"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "dbaa0ae0e114adee",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -335,7 +440,13 @@
             "symbol": "GET"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "b834e2e48928a77b",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -344,7 +455,13 @@
             "path": "src/app/api/agents/deepseek-credential/route.ts"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "afa357349d89cfcd",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -364,7 +481,7 @@
       ],
       "stateCharts": {
         "applicability": "undetermined",
-        "reason": "Not assessed. The Model setup component was not read beyond its entry."
+        "reason": "Only the entry of the Model setup component was opened. Its Agent and credential states were not read."
       }
     },
     {
@@ -387,7 +504,13 @@
             "symbol": "WikiPage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "9acd118eec0a8f61",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -397,7 +520,13 @@
             "symbol": "ReaderShell"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "d4718415b25a80e7",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -407,7 +536,13 @@
             "symbol": "WikiSidebar"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "957e9ebf7e227981",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -417,7 +552,13 @@
             "symbol": "RelatedRail"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "f41f4a3e31aededd",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -440,8 +581,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Not assessed. Reading is mostly navigation, but the reader also shows a malformed Page and a missing Page, and those states were not mapped."
+        "applicability": "not-applicable",
+        "reason": "Reading and moving between Pages is navigation. There is no task with states the reader passes through."
       }
     },
     {
@@ -463,7 +604,13 @@
             "symbol": "GET"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "e575b0223ff36550",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -473,7 +620,13 @@
             "symbol": "CitationModal"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "9cd873321f9d4b33",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -488,8 +641,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Not assessed. The modal's loading and refusal states were not read."
+        "applicability": "not-applicable",
+        "reason": "The Citation dialog goes from loading to either the source or an error: one read."
       }
     },
     {
@@ -512,7 +665,13 @@
             "symbol": "CommandPalette"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "c042b61a8417ec38",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -522,7 +681,13 @@
             "symbol": "GET"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "20e6cf23db61eea1",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -532,7 +697,13 @@
             "symbol": "GET"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "8fad30cd80082723",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -547,8 +718,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Not assessed. The palette's own states (empty, matching, no result) were not read."
+        "applicability": "not-applicable",
+        "reason": "Search as you type in the palette, with nothing to wait for or retry."
       }
     },
     {
@@ -570,7 +741,13 @@
             "symbol": "SelectionToolbar"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "2bcdf306f2db8721",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -580,7 +757,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "862cef011f1f3ba7",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -615,7 +798,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "44479afad530e544",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -625,7 +814,13 @@
             "symbol": "AskOverlay"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "985d02a93f9587d3",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -635,7 +830,13 @@
             "symbol": "Page"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "bea257dccdc16214",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -654,8 +855,9 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "An exchange has at least asking, answered and failed states, but the overlay component was not read."
+        "applicability": "applicable",
+        "reason": "The Ask conversation has visible states: a pending question, then for each exchange either an answer or an error, and a conversation that can be cleared.",
+        "links": []
       }
     },
     {
@@ -677,7 +879,13 @@
             "symbol": "CoveragePage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "77220ede70966b6c",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -687,7 +895,13 @@
             "symbol": "CoverageDashboard"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "7c1a41a537b0b1e5",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -697,7 +911,13 @@
             "symbol": "computeCoverage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "a1f9d637b6842b77",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -739,7 +959,13 @@
             "symbol": "CoverageMapPage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "3b98ec3a155b234e",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -749,7 +975,13 @@
             "symbol": "GET"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "17a1633e4e619930",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -765,7 +997,7 @@
       ],
       "stateCharts": {
         "applicability": "undetermined",
-        "reason": "Not assessed. Zoom levels and selection may form states, but the map viewer was not read."
+        "reason": "The Coverage map canvas and panels were not read."
       }
     },
     {
@@ -788,7 +1020,13 @@
             "symbol": "IdleView"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "bb5af790d86a4f41",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -798,7 +1036,13 @@
             "symbol": "resolvePlanningIntent"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "10e4b9d2a7225355",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -808,7 +1052,13 @@
             "symbol": "runBootstrap"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "59c9d0a92b16412e",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -818,7 +1068,13 @@
             "symbol": "runBatchEngine"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "49f123784a4a6c40",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -876,7 +1132,13 @@
             "symbol": "IdleView"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "bb5af790d86a4f41",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -886,7 +1148,13 @@
             "symbol": "startPlanning"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "3f751d81c6ffd2cf",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -896,7 +1164,13 @@
             "symbol": "runScoutBatch"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "3fd9837854906461",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -906,7 +1180,13 @@
             "symbol": "approveOutlineWithBacklog"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "e17bf0bba3dc719d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -916,7 +1196,13 @@
             "symbol": "SummaryView"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "97b8012572ca0e3d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -973,7 +1259,13 @@
             "symbol": "IdleView"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "bb5af790d86a4f41",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -983,7 +1275,13 @@
             "symbol": "resolvePlanningIntent"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "10e4b9d2a7225355",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -993,7 +1291,13 @@
             "symbol": "runDiscovery"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "cecdc94ff6c2d491",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1039,7 +1343,13 @@
             "symbol": "HeaderActions"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "1fe43b8da360ae62",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1049,7 +1359,13 @@
             "symbol": "SelectionToolbar"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "2bcdf306f2db8721",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1059,7 +1375,13 @@
             "symbol": "startGenRun"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "00d1b92388b1e97d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1068,7 +1390,13 @@
             "path": "src/app/api/generate/run/route.ts"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "7ef587124bdc5724",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1113,7 +1441,13 @@
             "symbol": "RegenerateModal"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "bcfccb505f40c045",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1123,7 +1457,13 @@
             "symbol": "executeWith"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "ac43980a8ee44491",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1134,8 +1474,9 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The dialog offers several repair actions and shows run progress, so a chart probably suits it. Its states were not read."
+        "applicability": "applicable",
+        "reason": "A rebuild in the per-Page dialog runs a generation whose progress replaces the dialog. It survives the dialog closing and navigation, can be cancelled with Cancel rebuild, and can stop at a missing-evidence confirmation.",
+        "links": []
       }
     },
     {
@@ -1157,7 +1498,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "53caa700043320ef",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1167,7 +1514,13 @@
             "symbol": "hidePlanningProposal"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "f9b0bb56d8f2260d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1177,7 +1530,13 @@
             "symbol": "restorePlanningDecision"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "57c7887171b95834",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1187,7 +1546,13 @@
             "symbol": "ReviewActionBar"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "cf416f44c899cbe5",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1221,7 +1586,13 @@
             "symbol": "DriftPage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "ffb196b308da56d9",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1231,7 +1602,13 @@
             "symbol": "DriftDashboard"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "6cee2e2e2953c97f",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1241,7 +1618,13 @@
             "symbol": "GET"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "5d6ecf0703784222",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1251,7 +1634,13 @@
             "symbol": "DriftBanner"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "e65e0ddc94f32f7a",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1270,8 +1659,8 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Not assessed. The dashboard component was not read beyond its entry."
+        "applicability": "not-applicable",
+        "reason": "The Drift dashboard itself is a read of verdicts. The bulk refresh it starts is a separate Feature."
       }
     },
     {
@@ -1294,7 +1683,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "aaf3c1698d541e17",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1304,7 +1699,13 @@
             "symbol": "runPageRefresh"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "876e6f09edb172fc",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1315,8 +1716,14 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "A refresh can succeed, be refused pending a confirmation, or need a full repair. Whether those read as states to the person was not examined."
+        "applicability": "applicable",
+        "reason": "The per-Page dialog's refresh moves through idle, running, done, review (the Agent proposed no change and Revalidation is offered), a missing-evidence confirmation, and error. An error can be retried, or it can name a full repair, or a Checkout refusal that blocks every action.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "Refreshing one Stale Page: from the dialog through the Agent run to refreshed, no change proposed (then Revalidate), evidence confirmation asked, or refused, with the retry and full-rebuild ways out."
+          }
+        ]
       }
     },
     {
@@ -1338,7 +1745,13 @@
             "path": "src/app/api/refresh/pages/route.ts"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "ffae3abc28bb5065",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1348,7 +1761,13 @@
             "symbol": "pageBatchRefreshClient"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "1bf332910487f6f3",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1358,7 +1777,13 @@
             "symbol": "RefreshRunProgress"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "7d275cc5c9e436b5",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1369,8 +1794,9 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The run shows progress on the dashboard, so a chart probably suits it. The progress component was not read."
+        "applicability": "applicable",
+        "reason": "The bulk refresh has an explicit confirmation step and then a run with live progress. It can be cancelled with Cancel remaining, and it ends complete, cancelled, failed or stalled.",
+        "links": []
       }
     },
     {
@@ -1392,7 +1818,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "668bb9004d0c0f7a",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1402,7 +1834,13 @@
             "symbol": "revalidateCommand"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "6e493e491fb648b0",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1412,7 +1850,13 @@
             "symbol": "registerWriteTools"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "6be296677feacc3d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1423,8 +1867,9 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Not assessed. The refusal for missing evidence and its confirmation may form states."
+        "applicability": "applicable",
+        "reason": "Revalidation in the per-Page dialog goes from running to done (it names the commit it was checked against) or to an error. It can be refused until missing evidence is confirmed, and it is also offered after a refresh that proposed no change.",
+        "links": []
       }
     },
     {
@@ -1447,7 +1892,13 @@
             "symbol": "GET"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "d075752a6b81f50f",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1457,7 +1908,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "2bfa8095eeced192",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1467,7 +1924,13 @@
             "symbol": "RepairPanel"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "69471c45ca6f9a44",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1478,8 +1941,9 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "Proposing, choosing and applying look like states, but the repair panel was not read."
+        "applicability": "applicable",
+        "reason": "The repair panel goes from loading to proposed repairs or an error. Each Reference then shows its own applying state and result.",
+        "links": []
       }
     },
     {
@@ -1501,7 +1965,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "983cb8d48bf87efd",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1511,7 +1981,13 @@
             "symbol": "registerWriteTools"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "6be296677feacc3d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1523,7 +1999,7 @@
       ],
       "stateCharts": {
         "applicability": "undetermined",
-        "reason": "Not assessed. The dashboard's link-repair control was not read."
+        "reason": "The CrossLink health section keeps per-row busy and error states and checks for a run in flight. What that run is, and how a reader passes through it, was not read."
       }
     },
     {
@@ -1545,7 +2021,13 @@
             "symbol": "ConsolidatePage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "92a4a1805f9da17e",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1555,7 +2037,13 @@
             "symbol": "ConsolidateView"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "182e141069da4985",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1565,7 +2053,13 @@
             "symbol": "POST"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "5a608f2d542b6339",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1588,8 +2082,9 @@
         }
       ],
       "stateCharts": {
-        "applicability": "undetermined",
-        "reason": "The task plausibly has states: due, reviewing a proposal, judging, applying, and a Refresh Areas preview. One endpoint carries five operations and the review screen was not read, so whether this is one chart or two is open."
+        "applicability": "applicable",
+        "reason": "The Consolidate workflow goes from loading (or an error) to a loaded proposal with a selection to review, then applying, then done. It also has a judge state and a separate Refresh Areas workflow with preview and done steps.",
+        "links": []
       }
     },
     {
@@ -1610,7 +2105,13 @@
             "path": "src/app/api/categorize/route.ts"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "2c30b4e73243dc8a",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1620,7 +2121,13 @@
             "symbol": "CategorizeWikiControl"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "d92b6bb122b128d8",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1630,7 +2137,13 @@
             "symbol": "runCategorization"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "90e923015e112710",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1678,7 +2191,13 @@
             "symbol": "statusCommand"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "f34821142b1dc8bd",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1688,7 +2207,13 @@
             "symbol": "STATUS_USAGE"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "f887c6468ac3b67d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1718,7 +2243,13 @@
             "symbol": "sweepCommand"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "2ae3c793bb4e2924",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1728,7 +2259,13 @@
             "symbol": "SWEEP_USAGE"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "0fb107a681aff91e",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1738,7 +2275,13 @@
             "symbol": "planImpact"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "539fad3b0c5617cd",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1754,7 +2297,7 @@
       ],
       "stateCharts": {
         "applicability": "undetermined",
-        "reason": "A sweep with --refresh has a selection, a run and several ends. Whether a person at a terminal follows those as states was not judged."
+        "reason": "The sweep command's source was not read."
       }
     },
     {
@@ -1777,7 +2320,13 @@
             "symbol": "prCommand"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "4d69630de4253ef7",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1787,7 +2336,13 @@
             "symbol": "PR_USAGE"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "7f7c09a23e2d165d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1797,14 +2352,20 @@
             "symbol": "prBodyCommand"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "6870eb7e3f90d149",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
       "pages": [],
       "stateCharts": {
         "applicability": "undetermined",
-        "reason": "Not assessed. The command has several refusals and a dry run, and they were read from its usage text only."
+        "reason": "The pr command's source was not read."
       }
     },
     {
@@ -1827,7 +2388,13 @@
             "symbol": "indexCommand"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "0cf90dba92591a04",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1837,7 +2404,13 @@
             "symbol": "INDEX_USAGE"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "c4117759c7278d3e",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1866,7 +2439,13 @@
             "path": "bin/codewiki-drift-nudge.mjs"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "bb3b7ee80d6d6a13",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -1901,7 +2480,13 @@
             "symbol": "projectIdCommand"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "88828a161c1cbdd9",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1911,14 +2496,20 @@
             "symbol": "PROJECT_ID_USAGE"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "bf4e92c1bb715ef5",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
       "pages": [],
       "stateCharts": {
         "applicability": "undetermined",
-        "reason": "Not assessed. A wiki can hold no id, a valid id or an unreadable policy, and whether a person follows those as states was not judged."
+        "reason": "The project-id command and the project switcher's Project id control were not read."
       }
     },
     {
@@ -1940,7 +2531,13 @@
             "symbol": "MCP_READ_TOOL_NAMES"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "8fe4e0f6a061d079",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1950,7 +2547,13 @@
             "symbol": "registerReadTools"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "e4988c0b73baf2fb",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -1960,7 +2563,13 @@
             "symbol": "getPageTool"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "61edd4c9f9449945",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -2002,7 +2611,13 @@
             "symbol": "capabilitySearchTool"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "87e5fc9f547f2cb6",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -2012,7 +2627,13 @@
             "symbol": "searchCapabilities"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "dfe353ff4fe9d027",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -2022,7 +2643,13 @@
             "symbol": "capabilitySearchHits"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "662e80d8e0cbbe3a",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -2057,7 +2684,13 @@
             "symbol": "registerWriteTools"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "6be296677feacc3d",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -2067,7 +2700,13 @@
             "symbol": "registerHealthTools"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "a42536d331812243",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -2077,7 +2716,13 @@
             "symbol": "savePage"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "ff28ee65eef8e1c7",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         },
         {
@@ -2087,7 +2732,13 @@
             "symbol": "MCP_UNATTENDED_TOOL_NAMES"
           },
           "capture": {
-            "state": "uncaptured"
+            "state": "captured",
+            "contentHash": "8356f683c00f73ec",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
           }
         }
       ],
@@ -2107,8 +2758,666 @@
       ],
       "stateCharts": {
         "applicability": "undetermined",
-        "reason": "A save can come back created, invalid, duplicate, forbidden, busy or needing a checkout remedy, and the Agent retries on some of them. Whether that is a State chart of a user task was not judged."
+        "reason": "The Live endpoint's write tools were not read in this run."
+      }
+    },
+    {
+      "featureId": "01M7QX6PR6D19RBGP1DXN8G5VH",
+      "name": "Browse the Feature map and open a Feature",
+      "userGoal": "See what the app does for its users, grouped by product area, and open one Feature to see the Pages and State charts that explain it and the code evidence behind it.",
+      "actor": "A reader of the wiki in the web app.",
+      "expectedOutcome": "The reader sees the Feature domains and their Features. A selected Feature shows its linked Pages, its State charts, links that are still pending or missing, and its captured evidence. From any linked Page, the reader can get back to the Feature they came from.",
+      "boundary": "Starts when the reader opens the Feature map and ends when they follow a link to a Page or a State chart. Writing or extending the map is a separate Feature.",
+      "nonGoals": [
+        "It does not change the map or any Page.",
+        "A Page does not keep its own list of its Features: the Related Features section on a Page is worked out from the map each time the Page is read."
+      ],
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/features/screen.tsx",
+            "symbol": "FeatureMapScreen"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "962e21db2d494ba5",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/features/[feature]/page.tsx",
+            "symbol": "FeaturePage"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "d316056d7ec972f8",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/feature-detail.tsx",
+            "symbol": "PageLinkRow"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "fbad2d5945162060",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/feature-detail.tsx",
+            "symbol": "ChartLinkRow"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "cd254a899b2337e9",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/related-features.tsx",
+            "symbol": "RelatedFeatures"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "54c89b3cd11d1290",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page on the Feature map reader that explains domains, a Feature's linked, pending and missing Pages and charts, captured evidence, and the way back from a Page to its Feature."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "Reading and navigating the map is a single read with no waiting, review or retry. Its notices (Feature gone, Page missing, chart missing) are content, not steps of a task."
+      }
+    },
+    {
+      "featureId": "01M7QX6PR6N2363MQ09K815R5Q",
+      "name": "Read a State chart",
+      "userGoal": "Follow one task as its user sees it, state by state, and point someone to one state or transition.",
+      "actor": "A reader of the wiki in the web app.",
+      "expectedOutcome": "The reader sees the chart's diagram, its states and transitions, the actor, and which Page holds it. A link can focus one state or transition, and the reader can go back to the Feature they came from.",
+      "boundary": "The chart opens at its own address under its owner Page. Writing a chart into a Page is the State chart enhancement Feature.",
+      "nonGoals": [
+        "It does not edit the chart.",
+        "It does not keep a separate copy of the chart: the chart is read from its owner Page each time."
+      ],
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/[slug]/chart/[chartId]/page.tsx",
+            "symbol": "StateChartPage"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "b00cc7a7a0418bdd",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/state-chart/state-chart-view.tsx",
+            "symbol": "StateChartView"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "21d658b96dce7588",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page on State chart addresses, focus links, the way back to a Feature, and what the reader sees when the owner Page or the chart is gone."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "Viewing a chart is a single read. Focus and the unavailable notices change what is shown, not the reader's progress through a task."
+      }
+    },
+    {
+      "featureId": "01M7QX6PR6NPYKV7QSWD6137QR",
+      "name": "Find a Feature or State chart by name",
+      "userGoal": "Jump straight to a Feature or a State chart from the quick-search palette without browsing the map.",
+      "actor": "A reader of the wiki in the web app.",
+      "expectedOutcome": "The palette lists matching Features and State charts next to matching Pages and opens the one chosen.",
+      "boundary": "Covers only the Feature and State chart results. Page results belong to the existing Search the wiki Feature.",
+      "nonGoals": [
+        "A wiki whose Feature map cannot be read gets no Feature results, and Page search still works as before."
+      ],
+      "domainId": "01M7GY2WATD9GMPQR2C5VKNS19",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/search-map/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "0822a67c0a44948c",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/search/map-search.ts",
+            "symbol": "buildMapSearchIndex"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "df88f9dbb2e10778",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "lines",
+            "path": "src/components/wiki/command-palette.tsx",
+            "lines": [
+              207,
+              207
+            ]
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "810778e80257972a",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A section or Page explaining the palette's second search set (Features and State charts) and how it is matched."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "A search as you type, with nothing to wait for or retry."
+      }
+    },
+    {
+      "featureId": "01M7QX6PR6ZHKHAWXEJ12SNHGB",
+      "name": "Generate or extend the Feature map",
+      "userGoal": "Get a Feature map of what the app does, or add the Features the map is missing, after reviewing exactly what will be written.",
+      "actor": "A person maintaining the wiki in the web app, using the Planning Agent.",
+      "expectedOutcome": "An Agent proposes Features with code evidence. The person reviews the change as a diff, can decline individual items, and approves it or discards it. On approval, the map file is written and left uncommitted, with a count of Features added and References captured.",
+      "boundary": "Starts from the Feature map screen and ends when the proposal is written or discarded. Writing a State chart into a Page, and linking Pages to Features after a publication, are separate Features.",
+      "nonGoals": [
+        "It creates no Page.",
+        "A cancelled or failed run leaves the map as it was.",
+        "Bootstrap (a wiki with no Pages) and Discovery (a wiki with Pages) are each refused on the other's wiki."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/map-generation-panel.tsx",
+            "symbol": "MapGenerationPanel"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "2da8f50b98d0dcc8",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "lines",
+            "path": "src/app/api/feature-map/generate/route.ts",
+            "lines": [
+              28,
+              47
+            ]
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "5a21551fcf7a85ce",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/feature-map/generate/decision/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "40de9bb6e5527654",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page explaining a Feature map generation run: bootstrap and Discovery, the evidence collected, the checks against the source, the diff review with declined items, and the write tied to the revision the reviewer saw."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "The panel moves through visible states: idle, collecting evidence, proposing, checking, a proposal waiting for review (still there after leaving the page), written or discarded, cancelling or cancelled, and failed with Start again.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "Generating a Feature map: from Start through the run's steps to a proposal under review, then approved and written, discarded, cancelled, or failed and started again."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7QX6PR6ASD9WSTTG6NA8P9J",
+      "name": "Add a State chart a Feature is waiting for",
+      "userGoal": "Turn a pending State chart link on a Feature into a real chart written into one of that Feature's Pages.",
+      "actor": "A person maintaining the wiki in the web app, using the generation Agent.",
+      "expectedOutcome": "The person picks a Page the Feature links. An Agent proposes the chart as a diff of that Page. On approval, the Page is updated and the chart is linked to the Feature. If the link is refused, the person is told and can retry it.",
+      "boundary": "Starts from a pending chart link on a Feature and ends when the change is written or discarded. Reading the finished chart is Read a State chart.",
+      "nonGoals": [
+        "It never creates a Page.",
+        "It refuses to write over a Page that changed after the proposal was made.",
+        "Discarding leaves the Page untouched."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/chart-enhancement-panel.tsx",
+            "symbol": "ChartEnhancementPanel"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "642c3eda5126a633",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "lines",
+            "path": "src/app/api/feature-map/enhance/route.ts",
+            "lines": [
+              27,
+              57
+            ]
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "4149e5b586f11f5a",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/feature-map/enhance/decision/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "3ced4129a0400d43",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page explaining State chart enhancement: choosing the owner Page, the Agent run, the diff review, the revision guard, and the binding that follows."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "The user passes through: choosing a Page, reading, writing, a diff waiting for review, then written and linked, written but the link refused (retry offered), discarded, cancelled, or failed.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "Adding a State chart to a Page: from choosing the Page through the Agent run and diff review, to written and linked, written but not linked, discarded, or failed."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M7QX6PR6RWTRQ6ZHA7WF9KZF",
+      "name": "Retry linking a published Page to its Feature",
+      "userGoal": "Finish linking a Page or State chart to its Feature after it was published but the map refused the link.",
+      "actor": "A person maintaining the wiki in the web app.",
+      "expectedOutcome": "The Feature shows each refused link with its reason and a Retry binding button. A successful retry writes the link into the Feature map, and the Feature then shows the Page or chart as linked.",
+      "boundary": "Covers only links that were recorded as refused after a publication succeeded. The publication itself belongs to the Feature that wrote the Page.",
+      "nonGoals": [
+        "It generates no Page and calls no Agent.",
+        "The request names only the recorded binding, never a Feature, Page or link of the user's choosing."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/failed-bindings.tsx",
+            "symbol": "FailedBindings"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a926336d3a6937d1",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/failed-bindings.tsx",
+            "symbol": "FailedBindingRow"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "90de4ee3961f5547",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/feature-map/bind/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "4754da06931c0350",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page explaining when a binding is refused after a publication, how it is recorded, and how a retry settles it."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "There are a few visible states: refused (with its reason), retrying, refused again with a new message, and linked once the Feature is read again. The task is small, so a chart would add little.",
+        "links": []
+      }
+    },
+    {
+      "featureId": "01M7QX6PR60S2S4Z3P06FCYK71",
+      "name": "Move or merge one Page by hand",
+      "userGoal": "File a Page under a chosen parent, or merge it into another Page, when automatic consolidation does not suggest it.",
+      "actor": "A reader of the wiki in the web app.",
+      "expectedOutcome": "With Move under, the Page is nested under the chosen target and the sidebar re-nests. With Merge into, the Page is dissolved into the target, its References and inbound links move to the survivor, and the reader is taken to the survivor.",
+      "boundary": "One Page at a time, started from that Page's reader actions. Wiki-wide proposals belong to Consolidate the wiki's structure.",
+      "nonGoals": [
+        "It has no undo of its own: Git is the undo."
+      ],
+      "domainId": "01M7GY2WATRM0SFNG6Y99S69YT",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/organize-modal.tsx",
+            "symbol": "OrganizeModal"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "8b8b45180a7d5b78",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "lines",
+            "path": "src/components/wiki/reader-shell.tsx",
+            "lines": [
+              433,
+              446
+            ]
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "f9847e8b83827eb7",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01KWBCRCMDE2QMZME7FGCYFB0D"
+        },
+        {
+          "state": "pending",
+          "description": "A Page section on the reader's Move under and Merge into dialog: picking the target, the cycle guard, and what a merge does to links."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "undetermined",
+        "reason": "The dialog's states while applying, and on failure, were not read."
+      }
+    },
+    {
+      "featureId": "01M7QX6PR6ZD1CR4HEA56XXH61",
+      "name": "Choose which checkout opens a shared link",
+      "userGoal": "Open a wiki link that names a project by its Project id when this machine has no checkout of it, or has several.",
+      "actor": "A reader opening a CodeWiki link on their own machine.",
+      "expectedOutcome": "For an unknown project, the reader is told how to register it, and no other project is opened in its place. When several checkouts match, the reader chooses one. That choice is kept on this machine and the same link then opens it.",
+      "boundary": "Starts when a link's Project id does not lead to exactly one registered checkout. Giving a project its Project id, and registering projects, are separate Features.",
+      "nonGoals": [
+        "It never opens the current project in place of the one the link names.",
+        "The choice is not shared with other machines."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/project-unavailable.tsx",
+            "symbol": "AmbiguousProject"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "6d65e6962a6b51b5",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/project-unavailable.tsx",
+            "symbol": "UnknownProject"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "fc2f9d9ec14826eb",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/projects/binding/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "ded2a864238e9468",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page explaining how a link's Project id is resolved to a checkout on this machine, and what happens when the id is unknown or matches several checkouts."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "There is one choice, an Opening… label and possibly an error line. There is nothing to review and no multi-step progress."
+      }
+    },
+    {
+      "featureId": "01M7QX6PR6PEP9EDQHQS002M6C",
+      "name": "Turn on decision acceleration for review steps",
+      "userGoal": "Let a separate decision provider help with Consolidate review, Planning Handoff matching or the Scout context experiment, each switched on separately.",
+      "actor": "A person setting up models in the web app.",
+      "expectedOutcome": "Each step is switched on or off independently, using one provider and model, with that provider's key saved. Planning work already running keeps the settings it started with.",
+      "boundary": "Only these decision steps. Choosing Agents and models for planning, writing and maintenance is the existing Feature for that.",
+      "nonGoals": [
+        "It does not change how Drift, the Survey, proposal authorship or Page writing run."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/decision-setup.tsx",
+            "symbol": "DecisionSetup"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "431d5fde89e8928e",
+            "snapshot": {
+              "commit": "f2cd83c10d7d",
+              "clean": true
+            },
+            "capturedAt": "2026-11-18T18:02:48.454Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "linked",
+          "pageId": "01M35YK4ERY8M1HS3HAY1F4T1H"
+        },
+        {
+          "state": "pending",
+          "description": "A Page on Decision acceleration settings from the user's side: the three steps, the compare and observe modes, and where the provider key is kept."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "A settings form that is read, saved, and shows an error line when something fails."
       }
     }
-  ]
+  ],
+  "retiredFeatures": []
 }
