@@ -61,13 +61,31 @@ async function chartIdsOf(source: string): Promise<Set<string>> {
   return ids;
 }
 
-// The sample the Feature map view is built on (COD-222) is written by hand
-// until the Map integrator exists, so only these checks keep its links and
-// evidence true as Pages and code move. The name carries the corpus phrase so
-// that `-t "repo's own committed corpus"` selects it beside the format gate.
+// The sample the Feature map view is built on (COD-222). It is written by the
+// Map integrator from a run in the app (COD-241), and these checks keep its
+// links and evidence true as Pages and code move after that write. The name
+// carries the corpus phrase so that `-t "repo's own committed corpus"` selects
+// it beside the format gate.
 describe("the repo's own committed corpus: the Feature map", () => {
   it("loads as a valid Feature map", async () => {
     await committedMap();
+  });
+
+  it("is in the current schema version on disk, so no read has to upgrade it", async () => {
+    const load = await loadFeatureMap(wikiDir);
+    expect(load).toMatchObject({ status: "ok" });
+    if (load.status !== "ok") return;
+    expect(load.storedVersion).toBe(load.map.schemaVersion);
+  });
+
+  it("holds no Map evidence that is neither captured nor says why it is not", async () => {
+    const map = await committedMap();
+    const silent = map.features.flatMap((feature) =>
+      feature.evidence
+        .filter((entry) => entry.capture.state === "uncaptured" && !entry.capture.reason)
+        .map((entry) => `${feature.name}: ${referenceUnitKey(entry.reference as ReferenceAnchor)}`),
+    );
+    expect(silent).toEqual([]);
   });
 
   it("links only Pages the Routing map holds", async () => {

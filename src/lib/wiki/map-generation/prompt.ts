@@ -5,6 +5,7 @@
  */
 
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
+import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { STATE_CHART_BUDGET } from "./proposal";
 
 /** Which path started the run. The two share this prompt and differ in what the brief holds. */
@@ -51,7 +52,8 @@ function mapSection(map: FeatureMap | null): string {
         ` State chart: ${feature.stateCharts.applicability}]` +
         `\n  Actor: ${feature.actor}` +
         `\n  Expected outcome: ${feature.expectedOutcome}` +
-        `\n  Boundary: ${feature.boundary}`,
+        `\n  Boundary: ${feature.boundary}` +
+        `\n  Asserted on: ${feature.evidence.map((entry) => referenceUnitKey(entry.reference as ReferenceAnchor)).join(", ")}`,
     )
     .join("\n");
   const undetermined = map.features.filter((feature) => feature.stateCharts.applicability === "undetermined");
@@ -71,7 +73,7 @@ ${features || "(none)"}
 
 ### Text that is no longer true
 
-The lines above are what the map says of each Feature today. Where the source shows that a user goal, an actor, an expected outcome or a boundary is wrong, add an entry to \`corrections\`: the Feature's id, the new text of each field that is wrong, and the reason in one sentence. Correct only what you verified in the source, and leave wording that is merely different from yours as it is. A correction never changes a Feature's name.
+The lines above are what the map says of each Feature today, and the code each one was asserted on. Read that code for the Features you can, and compare it with the text. Where the source shows that a user goal, an actor, an expected outcome or a boundary is wrong, add an entry to \`corrections\`: the Feature's id, the new text of each field that is wrong, and the reason in one sentence. Correct only what you verified in the source, and leave wording that is merely different from yours as it is. A correction never changes a Feature's name.
 
 ### Unknowns the map records
 

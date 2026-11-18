@@ -753,6 +753,7 @@ describe("the Feature map generation run", () => {
       const snapshot = await run(agent, { trigger: "discovery" });
       // The Agent is shown the text the map holds, and asked for what is wrong in it.
       expect(agent.calls[0].prompt).toContain(`Expected outcome: ${search.expectedOutcome}`);
+      expect(agent.calls[0].prompt).toContain("Asserted on: src/search.ts#searchWiki");
       expect(agent.calls[0].prompt).toContain("Text that is no longer true");
       expect(snapshot.proposal?.corrections).toEqual([
         {
