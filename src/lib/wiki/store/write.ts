@@ -7,7 +7,7 @@
 
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
-import { isValidSlug } from "./read";
+import { isMintableSlug } from "./read";
 import { slugify } from "@/lib/wiki/page/slug";
 import { pagePath } from "./layout";
 
@@ -36,7 +36,7 @@ export async function mintSlug(
   const base = slugify(title);
   let slug = base;
   let i = 2;
-  while (!isValidSlug(slug) || (await isTaken(slug))) slug = `${base}-${i++}`;
+  while (!isMintableSlug(slug) || (await isTaken(slug))) slug = `${base}-${i++}`;
   return slug;
 }
 

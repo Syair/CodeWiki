@@ -1,0 +1,135 @@
+import { describe, expect, it, vi } from "vitest";
+import type { StateChartModel } from "@/lib/wiki/page/state-chart";
+import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
+import { FIXTURE_CHART_ID, featureMapFixture } from "@/test/feature-map";
+import {
+  findWikiPage,
+  indexWikiPages,
+  resolveStateChart,
+  viewFeature,
+  type ReadPageCharts,
+} from "./feature-view";
+
+const { map, pages, features } = featureMapFixture();
+
+function page(id: string, slug: string, title: string | null): LoadedPage {
+  const source = title === null ? "no frontmatter\n" : `---\ntitle: ${title}\ntype: flow\n---\n\nBody of ${slug}.\n`;
+  return { slug, source, frontmatter: null, body: null, id };
+}
+
+const chartOwner = page(pages.chartOwner, "planning-run-user-states", "Planning run user states");
+const index = indexWikiPages([
+  page(pages.plan, "outline-pipeline", "Outline pipeline"),
+  chartOwner,
+  page(pages.reader, "reader-shell", null),
+]);
+
+const model = { id: FIXTURE_CHART_ID, task: "Plan and generate new Pages" } as StateChartModel;
+
+/** Reads the fixture chart out of its owner Page, and no chart out of any other. */
+const readCharts: ReadPageCharts = async (source) => ({
+  ok: true,
+  charts: source === chartOwner.source ? [model] : [],
+});
+
+describe("findWikiPage", () => {
+  it("returns the Page's current title and its project-relative permalink", () => {
+    expect(findWikiPage(index, pages.plan)).toEqual({
+      id: pages.plan,
+      title: "Outline pipeline",
+      url: `/wiki/outline-pipeline--${pages.plan}`,
+    });
+  });
+
+  it("falls back to the storage slug for a Page whose title cannot be read", () => {
+    expect(findWikiPage(index, pages.reader)?.title).toBe("reader-shell");
+  });
+
+  it("returns null for an id no Page of the wiki holds", () => {
+    expect(findWikiPage(index, pages.deleted)).toBeNull();
+  });
+});
+
+describe("resolveStateChart", () => {
+  it("returns the model its owner Page holds", async () => {
+    expect(await resolveStateChart(index, pages.chartOwner, FIXTURE_CHART_ID, readCharts)).toEqual({
+      status: "ok",
+      owner: expect.objectContaining({ id: pages.chartOwner, title: "Planning run user states" }),
+      model,
+    });
+  });
+
+  it("says so when no Page has the owner Page id, and never reads a chart then", async () => {
+    const read = vi.fn(readCharts);
+    expect(await resolveStateChart(index, pages.deleted, FIXTURE_CHART_ID, read)).toEqual({
+      status: "owner-missing",
+    });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("says what is wrong with an owner Page that cannot be read", async () => {
+    const broken: ReadPageCharts = async () => ({ ok: false, errors: ["Unknown component <Rogue>"] });
+    expect(await resolveStateChart(index, pages.chartOwner, FIXTURE_CHART_ID, broken)).toMatchObject({
+      status: "owner-malformed",
+      errors: ["Unknown component <Rogue>"],
+    });
+  });
+
+  it("lists the charts the owner Page does hold when it holds no chart of that id", async () => {
+    expect(await resolveStateChart(index, pages.chartOwner, "another-chart", readCharts)).toMatchObject({
+      status: "chart-missing",
+      held: [FIXTURE_CHART_ID],
+    });
+  });
+});
+
+describe("viewFeature", () => {
+  it("resolves every Page link in the map's order: linked, missing and pending", async () => {
+    const view = await viewFeature(map, features.plan, index, readCharts);
+
+    expect(view.pages).toEqual([
+      { state: "linked", page: expect.objectContaining({ id: pages.plan, title: "Outline pipeline" }) },
+      { state: "missing", pageId: pages.deleted },
+      { state: "pending", description: "A Page on the review queue." },
+    ]);
+  });
+
+  it("resolves every State chart link: the model for a linked one, the description for a pending one", async () => {
+    const view = await viewFeature(map, features.plan, index, readCharts);
+
+    expect(view.charts).toEqual([
+      { state: "linked", owner: expect.objectContaining({ id: pages.chartOwner }), model },
+      { state: "pending", description: "A chart for the review step." },
+    ]);
+  });
+
+  it("reports a chart whose owner Page is gone as unavailable, with the ids the map named", async () => {
+    const withoutOwner = indexWikiPages([page(pages.plan, "outline-pipeline", "Outline pipeline")]);
+    const view = await viewFeature(map, features.build, withoutOwner, readCharts);
+
+    expect(view.charts).toEqual([
+      {
+        state: "unavailable",
+        ownerPageId: pages.chartOwner,
+        chartId: FIXTURE_CHART_ID,
+        resolution: { status: "owner-missing" },
+      },
+    ]);
+  });
+
+  it("lists no chart for a Feature a State chart does not suit, or was not judged for", async () => {
+    expect((await viewFeature(map, features.read, index, readCharts)).charts).toEqual([]);
+    expect((await viewFeature(map, features.regenerate, index, readCharts)).charts).toEqual([]);
+  });
+
+  it("names the Feature domains around the Feature, outermost first", async () => {
+    const view = await viewFeature(map, features.plan, index, readCharts);
+    expect(view.domains.map((domain) => domain.name)).toEqual(["Growing the wiki", "Planning"]);
+    expect((await viewFeature(map, features.stray, index, readCharts)).domains).toEqual([]);
+  });
+
+  it("is readable for a Feature with no Page at all", async () => {
+    const view = await viewFeature(map, features.stray, index, readCharts);
+    expect(view).toMatchObject({ feature: features.stray, pages: [], charts: [] });
+  });
+});

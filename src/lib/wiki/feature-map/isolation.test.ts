@@ -113,7 +113,11 @@ describe("a Feature map beside the Pages", () => {
     const after = await whatPageReadersSee([...SOURCE, `${WIKI_DIR}/feature-map.json`]);
 
     expect(after).toEqual(before);
-    expect(after.pageWalk).toEqual({ slugs: ["documented-module"], skipped: [] });
+    expect(after.pageWalk).toEqual({
+      slugs: ["documented-module"],
+      skipped: [],
+      shadowed: [],
+    });
     expect(after.coverage.files.map(({ path, tier }) => [path, tier])).toEqual([
       ["src/documented.ts", "documented"],
       ["src/undocumented.ts", "unmapped"],

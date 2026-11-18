@@ -8,6 +8,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   FolderGit2,
+  LayoutGrid,
   Map as MapIcon,
   ArrowRight,
   Gauge,
@@ -213,6 +214,9 @@ export function WikiSidebar({
   const currentSlug = pathname?.startsWith("/wiki/")
     ? (resolvePageSegment(pathname.slice("/wiki/".length), pages)?.page.slug ?? null)
     : null;
+  // The map and a Feature read on it are one view.
+  const onFeatureMapRoute =
+    pathname === "/wiki/features" || (pathname?.startsWith("/wiki/features/") ?? false);
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
   const onCoverageRoute = pathname?.startsWith("/wiki/coverage") ?? false;
@@ -354,6 +358,15 @@ export function WikiSidebar({
           </button>
         </div>
       <nav aria-label="Wiki views" className="space-y-0.5">
+        <NavLink
+          href="/wiki/features"
+          active={onFeatureMapRoute}
+          title="What this app does, Feature by Feature, with the Pages and State charts behind each"
+        >
+          <LayoutGrid className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Feature map</span>
+        </NavLink>
+
         <Link
           href="/wiki/plan"
           title="Survey the codebase and propose a full set of wiki pages"

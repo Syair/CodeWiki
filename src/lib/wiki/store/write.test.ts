@@ -66,6 +66,8 @@ describe("resolveSlug", () => {
       ["Plan", "plan-2"],
       ["Coverage", "coverage-2"],
       ["Models", "models-2"],
+      // Readable where a Page already holds it, and never minted.
+      ["Features", "features-2"],
     ] as const) {
       expect(await resolveSlug(title, join(cwd, WIKI_DIR))).toBe(slug);
     }
