@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { ADDED, ADDED_DOMAIN, CHANGED, proposalWaiting, REMOVED } from "./generation-fixtures";
 import {
   blockingViolations,
   FIRST_RENDER_TIMEOUT_MS,
@@ -279,5 +280,38 @@ test("the Feature map, a Feature and a State chart fit a 320px screen", async ({
 
   await openItsChart(page);
   // The transition table is wider than the screen and scrolls inside its own box.
+  expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("a proposal under review can be read and trimmed with the keyboard, in both themes and at 320px", async ({ page }) => {
+  // A run needs an Agent, so the review is shown from a canned snapshot of the run.
+  await proposalWaiting(page, [ADDED, CHANGED, REMOVED], [ADDED_DOMAIN]);
+  const review = page.locator("[data-map-generation='review']");
+  const scope = "[data-map-generation='review']";
+
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  await expect(review.getByRole("heading", { name: "Review the proposal" })).toBeVisible({
+    timeout: FIRST_RENDER_TIMEOUT_MS,
+  });
+  expect(await blockingViolations(page, scope)).toEqual([]);
+
+  // Each item is a checkbox the keyboard reaches and toggles.
+  const items = review.getByRole("checkbox");
+  await expect(items).toHaveCount(3);
+  await items.first().focus();
+  await page.keyboard.press("Space");
+  await expect(items.first()).not.toBeChecked();
+  await expect(review.getByRole("button", { name: /^Approve/ })).toBeEnabled();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(review.getByRole("heading", { name: "Review the proposal" })).toBeVisible({
+    timeout: FIRST_RENDER_TIMEOUT_MS,
+  });
+  expect(await blockingViolations(page, scope)).toEqual([]);
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(review.getByRole("heading", { name: "Review the proposal" })).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 });

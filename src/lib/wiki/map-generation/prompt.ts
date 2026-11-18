@@ -48,7 +48,10 @@ function mapSection(map: FeatureMap | null): string {
       (feature) =>
         `- ${feature.featureId} — ${feature.name}: ${feature.userGoal}` +
         ` [domain: ${feature.domainId ? (domainName.get(feature.domainId) ?? feature.domainId) : "none"};` +
-        ` State chart: ${feature.stateCharts.applicability}]`,
+        ` State chart: ${feature.stateCharts.applicability}]` +
+        `\n  Actor: ${feature.actor}` +
+        `\n  Expected outcome: ${feature.expectedOutcome}` +
+        `\n  Boundary: ${feature.boundary}`,
     )
     .join("\n");
   const undetermined = map.features.filter((feature) => feature.stateCharts.applicability === "undetermined");
@@ -65,6 +68,10 @@ ${domains || "(none)"}
 ### Features
 
 ${features || "(none)"}
+
+### Text that is no longer true
+
+The lines above are what the map says of each Feature today. Where the source shows that a user goal, an actor, an expected outcome or a boundary is wrong, add an entry to \`corrections\`: the Feature's id, the new text of each field that is wrong, and the reason in one sentence. Correct only what you verified in the source, and leave wording that is merely different from yours as it is. A correction never changes a Feature's name.
 
 ### Unknowns the map records
 
@@ -132,7 +139,8 @@ const ANSWER_SHAPE = `{
       }
     }
   ],
-  "judgments": []
+  "judgments": [],
+  "corrections": []
 }`;
 
 /**

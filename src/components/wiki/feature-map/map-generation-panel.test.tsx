@@ -77,6 +77,7 @@ const review = snapshot({
     diff: diffFeatureMap(null, reviewDraft),
     addedFeatures: ["search", "sign-in"],
     judgments: [],
+    corrections: [],
     droppedReferences: [{ feature: "Feature ghost", reference: "src/nowhere.ts#nothing", reason: "No such file." }],
     droppedFeatures: [{ key: "ghost", name: "Feature ghost", reason: "None of its References resolves." }],
     chartBudget: { limit: 3, proposed: 0, deferred: [] },
@@ -252,7 +253,13 @@ describe("MapGenerationPanel", () => {
         phase: "complete",
         step: "review",
         baseRevision: "sha256:seen",
-        proposal: { ...review.proposal!, diff },
+        proposal: {
+          ...review.proposal!,
+          diff,
+          corrections: [
+            { featureId: "01JD0000000000000000000001", name: "Sign in", reason: "The form no longer asks for a code." },
+          ],
+        },
       }),
       decision: { status: 200, body: { revision: "sha256:next", changed: true, features: 2, added: 1, captured: 1 } },
     });
@@ -266,6 +273,8 @@ describe("MapGenerationPanel", () => {
     expect(screen.getByText("undetermined. Not examined.")).toBeInTheDocument();
     expect(screen.getByText("applicable. It has steps.")).toBeInTheDocument();
     expect(screen.getByText("src/auth.ts#logout")).toBeInTheDocument();
+    // Replaced text carries the reason the proposal gave for it.
+    expect(screen.getByText("Corrected because: The form no longer asks for a code.")).toBeInTheDocument();
     // A split is a removal with what takes its place, never a rename.
     expect(screen.getByText("Removed: split")).toBeInTheDocument();
     expect(screen.getByText(/In its place: Feature search, Feature browse\./)).toBeInTheDocument();

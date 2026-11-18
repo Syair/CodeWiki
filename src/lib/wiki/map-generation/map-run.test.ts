@@ -730,6 +730,120 @@ describe("the Feature map generation run", () => {
       expect(again.proposal?.diff.features.map((change) => change.item)).toEqual([featureItem(first.featureId)]);
     });
 
+    it("corrects what a Feature says of itself, as a change with its reason, and keeps the Feature", async () => {
+      await withPage();
+      await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));
+      const [search, signIn] = (await loaded()).features;
+
+      const agent = createFakeAgent({
+        respond: answer(
+          proposal({
+            domains: [],
+            features: [],
+            corrections: [
+              {
+                featureId: search.featureId,
+                reason: "The app opens on the search box, not on a list of Pages.",
+                expectedOutcome: " The search box is shown first. ",
+              },
+            ],
+          }),
+        ),
+      });
+      const snapshot = await run(agent, { trigger: "discovery" });
+      // The Agent is shown the text the map holds, and asked for what is wrong in it.
+      expect(agent.calls[0].prompt).toContain(`Expected outcome: ${search.expectedOutcome}`);
+      expect(agent.calls[0].prompt).toContain("Text that is no longer true");
+      expect(snapshot.proposal?.corrections).toEqual([
+        {
+          featureId: search.featureId,
+          name: search.name,
+          reason: "The app opens on the search box, not on a list of Pages.",
+        },
+      ]);
+      expect(snapshot.proposal?.diff.features).toMatchObject([
+        {
+          kind: "changed",
+          item: featureItem(search.featureId),
+          fields: [
+            { field: "Expected outcome", before: search.expectedOutcome, after: "The search box is shown first." },
+          ],
+          reverified: true,
+        },
+      ]);
+
+      expect(await approve(snapshot)).toMatchObject({ ok: true, changed: true });
+      const after = (await loaded()).features;
+      expect(after[0]).toMatchObject({
+        featureId: search.featureId,
+        name: search.name,
+        userGoal: search.userGoal,
+        expectedOutcome: "The search box is shown first.",
+        pages: search.pages,
+      });
+      expect(after[1]).toEqual(signIn);
+    });
+
+    it("leaves the text as it was when the reviewer unticks a correction", async () => {
+      await withPage();
+      await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));
+      const [search] = (await loaded()).features;
+      const before = await mapFile();
+
+      const snapshot = await run(
+        createFakeAgent({
+          respond: answer(
+            proposal({
+              domains: [],
+              features: [],
+              corrections: [{ featureId: search.featureId, reason: "Wrong.", boundary: "Another boundary." }],
+            }),
+          ),
+        }),
+        { trigger: "discovery" },
+      );
+      expect(await approve(snapshot, [featureItem(search.featureId)])).toMatchObject({ ok: true, changed: false });
+      expect(await mapFile()).toBe(before);
+    });
+
+    it("refuses a correction of a Feature the map does not hold, a second one, and one with no field", async () => {
+      await withPage();
+      await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));
+      const [search] = (await loaded()).features;
+      const agent = createFakeAgent({
+        respond: answer(
+          proposal({
+            domains: [],
+            features: [],
+            corrections: [
+              { featureId: "01JNOSUCHFEATURE00000000000", reason: "Wrong.", boundary: "B." },
+              { featureId: search.featureId, reason: "Wrong." },
+              { featureId: search.featureId, reason: "Wrong again.", userGoal: "G." },
+            ],
+          }),
+        ),
+      });
+
+      const snapshot = await run(agent, { trigger: "discovery" });
+      expect(snapshot).toMatchObject({ phase: "error", failedStep: "proposing" });
+      expect(snapshot.error).toContain("the map holds no Feature with the id 01JNOSUCHFEATURE00000000000");
+      expect(snapshot.error).toContain("names no field to correct");
+      expect(snapshot.error).toContain("is corrected more than once");
+    });
+
+    it("has no field for a new name in a correction: a rename is not a proposal's to make", async () => {
+      await withPage();
+      await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));
+      const [search] = (await loaded()).features;
+      const renamed = {
+        ...proposal({ domains: [], features: [] }),
+        corrections: [{ featureId: search.featureId, reason: "A better name.", name: "Find things" }],
+      };
+
+      const snapshot = await run(createFakeAgent({ respond: answer(renamed) }), { trigger: "discovery" });
+      expect(snapshot).toMatchObject({ phase: "error", failedStep: "proposing" });
+    });
+
     it("refuses a judgment on a Feature that is already judged, or that the map does not hold", async () => {
       await withPage();
       await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));

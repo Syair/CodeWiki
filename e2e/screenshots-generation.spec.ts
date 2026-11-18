@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { ADDED, ADDED_DOMAIN, CHANGED, NOW, proposalWaiting, REMOVED, RUN } from "./generation-fixtures";
 import { projectUrl } from "./helpers";
 
 /**
@@ -18,79 +19,6 @@ import { projectUrl } from "./helpers";
 test.skip(!process.env.CODEWIKI_SHOTS, "set CODEWIKI_SHOTS=1 to capture");
 
 const shot = (name: string) => `screenshots/${name}.png`;
-
-const NOW = "2026-11-18T09:30:00.000Z";
-const RUN = {
-  projectPath: "",
-  phase: "complete",
-  agent: { id: "claude", model: "opus", effort: "high" },
-  startedAt: NOW,
-  updatedAt: NOW,
-  lastActivityAt: NOW,
-  heartbeatAt: NOW,
-  usage: { calls: 2, promptTokens: 41200, outputTokens: 6300, measuredCalls: 2 },
-};
-
-const EMPTY_DRAFT = {
-  appScope: "",
-  checkedScope: [],
-  unknowns: [],
-  featureDomains: [],
-  features: [],
-  removedFeatures: [],
-  removedFeatureDomains: [],
-};
-
-const ADDED = {
-  kind: "added",
-  item: "new:review-a-pull-request",
-  name: "Review a pull request against the wiki",
-  userGoal: "See which Pages a change touches before it is merged.",
-  domain: "Keeping the wiki true",
-  evidence: ["src/lib/wiki/freshness/impact.ts#planImpact", "src/cli/pr.ts#runPr"],
-  links: ["Page to write: How a pull request is checked against the wiki."],
-  stateChart: "applicable. The reviewer waits while the range is read.",
-  replaces: [],
-};
-
-/** Answer the map generation run's read with a proposal that waits for its review. */
-async function proposalWaiting(page: Page, features: unknown[], featureDomains: unknown[]): Promise<void> {
-  await page.route("**/api/feature-map/generate", (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({
-          json: {
-            run: {
-              ...RUN,
-              id: "feature-map-generation-1",
-              trigger: "discovery",
-              step: "review",
-              baseRevision: "sha256:shown",
-              collected: { checked: ["README.md"], limits: [] },
-              proposal: {
-                draft: EMPTY_DRAFT,
-                addedFeatures: ["review-a-pull-request"],
-                judgments: [],
-                droppedReferences: [
-                  { feature: "Export the wiki", reference: "src/cli/export.ts#runExport", reason: "No such file." },
-                ],
-                droppedFeatures: [
-                  { key: "export", name: "Export the wiki", reason: "None of its References resolves." },
-                ],
-                chartBudget: { limit: 3, proposed: 1, deferred: [] },
-                diff: {
-                  features,
-                  featureDomains,
-                  appScope: null,
-                  checkedScope: { added: ["src/cli"], removed: [] },
-                  unknowns: { added: ["Whether the review runs in CI."], removed: [] },
-                },
-              },
-            },
-          },
-        })
-      : route.continue(),
-  );
-}
 
 /**
  * The wiki dir of the project the app shows. The registry decides it, and on
@@ -129,37 +57,7 @@ async function featureWaitingForChart(
 
 test("desktop: a Feature map proposal reviewed as a diff", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1500 });
-  await proposalWaiting(
-    page,
-    [
-      ADDED,
-      {
-        kind: "changed",
-        item: "feature:01M7GY2WAT0000000000000001",
-        featureId: "01M7GY2WAT0000000000000001",
-        name: "Check freshness from a terminal",
-        fields: [
-          {
-            field: "State chart",
-            before: "undetermined. Its steps were not examined.",
-            after: "not-applicable. One command prints one report.",
-          },
-        ],
-        evidence: { added: ["src/cli/sweep.ts#runSweep"], removed: [] },
-        reverified: false,
-        links: { added: [], removed: [] },
-      },
-      {
-        kind: "removed",
-        item: "feature:01M7GY2WAT0000000000000002",
-        featureId: "01M7GY2WAT0000000000000002",
-        name: "Browse the knowledge graph",
-        how: "split",
-        successors: ["Read the Feature map", "Follow a Page's links"],
-      },
-    ],
-    [{ kind: "added", name: "Keeping the wiki true", parent: null }],
-  );
+  await proposalWaiting(page, [ADDED, CHANGED, REMOVED], [ADDED_DOMAIN]);
   await page.goto(await projectUrl(page, "/wiki/features"));
   const panel = page.locator("[data-map-generation='review']");
   await expect(panel.getByRole("heading", { name: "Review the proposal" })).toBeVisible({ timeout: 60_000 });

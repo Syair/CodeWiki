@@ -304,10 +304,13 @@ function ListLines({ label, change, mono }: { label: string; change: ListChange;
 function FeatureItem({
   change,
   kept,
+  corrected,
   onToggle,
 }: {
   change: FeatureChange;
   kept: boolean;
+  /** Why the proposal replaces text of this Feature, when it does. */
+  corrected?: string;
   onToggle: () => void;
 }) {
   const id = `map-proposal-${change.item.replace(/[^a-zA-Z0-9-]/g, "-")}`;
@@ -351,6 +354,7 @@ function FeatureItem({
               <Fields fields={change.fields} />
               <ListLines label="Map evidence" change={change.evidence} mono />
               <ListLines label="Links" change={change.links} />
+              {corrected && <p className="mt-1 text-xs text-muted-foreground">Corrected because: {corrected}</p>}
               {change.reverified && (
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   Every Reference of this Feature is captured by this write.
@@ -453,6 +457,11 @@ function ProposalReview({
                   key={change.item}
                   change={change}
                   kept={!declined.has(change.item)}
+                  corrected={
+                    change.kind === "changed"
+                      ? proposal.corrections.find((entry) => entry.featureId === change.featureId)?.reason
+                      : undefined
+                  }
                   onToggle={() => toggle(change.item)}
                 />
               ))}

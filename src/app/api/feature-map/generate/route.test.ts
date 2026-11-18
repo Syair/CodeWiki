@@ -69,6 +69,7 @@ const PROPOSAL = {
     },
   ],
   judgments: [],
+  corrections: [],
 };
 
 /**

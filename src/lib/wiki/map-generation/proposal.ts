@@ -11,8 +11,10 @@
  *
  * A proposal adds to the map. It adds Features and Feature domains, and it
  * judges whether a State chart suits a Feature that is still `undetermined`.
- * It does not rename, split, merge or remove a Feature the map holds: those
- * are explicit structural changes, with their own review.
+ * It may also correct what a Feature the map holds says of itself, where the
+ * source shows that text to be wrong: the Feature keeps its id, its name, its
+ * place and its links. It does not rename, split, merge or remove a Feature
+ * the map holds: those are explicit structural changes, with their own review.
  *
  * Free of Node imports, so the review screen reads the same types.
  */
@@ -106,6 +108,25 @@ const ProposedJudgmentSchema = z.strictObject({
   stateChart: ProposedStateChartSchema,
 });
 
+/**
+ * New text for a Feature the map holds. Only the fields that are wrong are
+ * given. There is no `name`: a Feature is found by its name, so changing one
+ * is a rename, which a proposal does not make.
+ */
+const ProposedCorrectionSchema = z.strictObject({
+  /** The id of a Feature the map holds. */
+  featureId: text,
+  /** What the map says that the source no longer shows, in a sentence a reviewer reads. */
+  reason: text,
+  userGoal: text.optional(),
+  actor: text.optional(),
+  expectedOutcome: text.optional(),
+  boundary: text.optional(),
+  nonGoals: z.array(text).optional(),
+});
+
+const CORRECTED_FIELDS = ["userGoal", "actor", "expectedOutcome", "boundary", "nonGoals"] as const;
+
 export const MapProposalSchema = z.strictObject({
   /** What the app is, in one or two sentences. Kept only when the wiki has no Feature map yet. */
   appScope: text,
@@ -116,6 +137,8 @@ export const MapProposalSchema = z.strictObject({
   domains: z.array(ProposedDomainSchema),
   features: z.array(ProposedFeatureSchema),
   judgments: z.array(ProposedJudgmentSchema),
+  /** Optional, so that an answer written before corrections existed still parses. */
+  corrections: z.array(ProposedCorrectionSchema).optional(),
 });
 
 export type MapProposal = z.infer<typeof MapProposalSchema>;
@@ -233,6 +256,21 @@ export function proposalErrors(proposal: MapProposal, context: ProposalContext):
     errors.push(...chartErrors(`${at}.stateChart`, judgment.stateChart, context));
   });
 
+  const corrected = new Set<string>();
+  (proposal.corrections ?? []).forEach((correction, i) => {
+    const at = `corrections[${i}]`;
+    if (!existingFeatures.has(correction.featureId)) {
+      errors.push(`${at}.featureId: the map holds no Feature with the id ${correction.featureId}.`);
+    }
+    if (corrected.has(correction.featureId)) {
+      errors.push(`${at}.featureId: ${correction.featureId} is corrected more than once.`);
+    }
+    corrected.add(correction.featureId);
+    if (CORRECTED_FIELDS.every((field) => correction[field] === undefined)) {
+      errors.push(`${at}: names no field to correct. Give the new text of at least one field.`);
+    }
+  });
+
   return errors;
 }
 
@@ -249,6 +287,9 @@ export type ProposedJudgment = {
   applicability: (typeof APPLICABILITY)[number];
   reason: string;
 };
+
+/** Text of a Feature the map holds that the proposal replaces, and why. */
+export type ProposedCorrection = { featureId: string; name: string; reason: string };
 
 /** What the budget did to the State charts a proposal asked to have written. */
 export type ChartBudgetRecord = {
@@ -271,6 +312,7 @@ export type MapProposalReview = {
   /** The keys of the Features the proposal adds, in draft order. */
   addedFeatures: string[];
   judgments: ProposedJudgment[];
+  corrections: ProposedCorrection[];
   droppedReferences: DroppedReference[];
   droppedFeatures: DroppedFeature[];
   chartBudget: ChartBudgetRecord;
@@ -414,6 +456,23 @@ export async function reviewProposal(input: {
     });
   }
 
+  const corrections: ProposedCorrection[] = [];
+  for (const correction of proposal.corrections ?? []) {
+    const held = draft.features.find(
+      (feature) => feature.ref.kind === "existing" && feature.ref.featureId === correction.featureId,
+    );
+    if (!held) continue;
+    if (correction.userGoal !== undefined) held.userGoal = correction.userGoal.trim();
+    if (correction.actor !== undefined) held.actor = correction.actor.trim();
+    if (correction.expectedOutcome !== undefined) held.expectedOutcome = correction.expectedOutcome.trim();
+    if (correction.boundary !== undefined) held.boundary = correction.boundary.trim();
+    if (correction.nonGoals !== undefined) held.nonGoals = correction.nonGoals.map((entry) => entry.trim());
+    // The new text is a claim about the source as it is now, so the write
+    // captures the Feature's evidence against that source.
+    held.verify = true;
+    corrections.push({ featureId: correction.featureId, name: held.name, reason: correction.reason.trim() });
+  }
+
   // Evidence with no capture and no reason was never captured: the map was
   // recorded before CodeWiki captured evidence. A map run is where the map is
   // reviewed and written, so such a Feature gets its first capture with it,
@@ -435,6 +494,7 @@ export async function reviewProposal(input: {
     diff: diffFeatureMap(context.map, draft),
     addedFeatures: added.map((feature) => (feature.ref.kind === "new" ? feature.ref.key : "")),
     judgments,
+    corrections,
     droppedReferences,
     droppedFeatures,
     chartBudget: budget,
