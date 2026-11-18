@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickUntil } from "./helpers";
+import { clickUntil, projectUrl } from "./helpers";
 
 /**
  * Journey — the maintenance surfaces. Drift is "the one maintenance
@@ -36,7 +36,7 @@ test.describe("Drift", () => {
     page,
   }) => {
     const errors = await collectConsoleErrors(page, async () => {
-      await page.goto("/wiki/drift");
+      await page.goto(await projectUrl(page, "/wiki/drift"));
       await expect(page.locator("main h1")).toHaveText("Drift");
     });
     expect(errors).toEqual([]);
@@ -78,7 +78,7 @@ test.describe("Drift", () => {
     // both surfaces link to the same `/wiki/*` page URLs.
     const link = page
       .locator(
-        'xpath=//a[starts-with(@href,"/wiki/") and not(ancestor::*[@id="wiki-navigation"])]',
+        'xpath=//a[contains(@href,"/wiki/") and not(ancestor::*[@id="wiki-navigation"])]',
       )
       .first();
     await expect(link).toBeVisible();
@@ -94,7 +94,7 @@ test.describe("Coverage", () => {
     page,
   }) => {
     const errors = await collectConsoleErrors(page, async () => {
-      await page.goto("/wiki/coverage");
+      await page.goto(await projectUrl(page, "/wiki/coverage"));
       await expect(page.locator("main h1")).toHaveText("Coverage");
     });
     expect(errors).toEqual([]);
@@ -113,7 +113,7 @@ test.describe("Coverage map", () => {
     page,
   }) => {
     const errors = await collectConsoleErrors(page, async () => {
-      await page.goto("/wiki/coverage/map");
+      await page.goto(await projectUrl(page, "/wiki/coverage/map"));
       await expect(page.locator("main h1")).toHaveText("Coverage Map");
     });
     expect(errors).toEqual([]);
@@ -137,7 +137,7 @@ test.describe("Model setup", () => {
     page,
   }) => {
     const errors = await collectConsoleErrors(page, async () => {
-      await page.goto("/wiki/models");
+      await page.goto(await projectUrl(page, "/wiki/models"));
       await expect(page.locator("main h1")).toHaveText("Model setup");
     });
     expect(errors).toEqual([]);
@@ -189,7 +189,7 @@ test.describe("Ask", () => {
     page,
   }) => {
     const errors = await collectConsoleErrors(page, async () => {
-      await page.goto("/wiki/ask");
+      await page.goto(await projectUrl(page, "/wiki/ask"));
       await expect(page.locator("h1")).toHaveText("Ask");
     });
     expect(errors).toEqual([]);

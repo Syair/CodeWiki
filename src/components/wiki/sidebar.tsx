@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Activity,
@@ -37,6 +35,7 @@ import { ASK_SHORTCUT_LABEL } from "./ask-store";
 import { useMobileSidebar, useSidebarWidth } from "./sidebar-shell";
 import { BACKDROP_ENTER } from "./modal-shell";
 import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
+import { Link, useWikiPathname } from "@/components/wiki/project-link";
 
 const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   surveying: "Surveying…",
@@ -210,7 +209,7 @@ export function WikiSidebar({
 }: {
   pages: PageSummary[];
 }) {
-  const pathname = usePathname();
+  const pathname = useWikiPathname();
   const currentSlug = pathname?.startsWith("/wiki/")
     ? (resolvePageSegment(pathname.slice("/wiki/".length), pages)?.page.slug ?? null)
     : null;

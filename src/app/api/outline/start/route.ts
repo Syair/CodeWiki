@@ -36,7 +36,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, Body);
-    const { cwd, wikiDir } = await requireProjectTarget();
+    const { cwd, wikiDir } = await requireProjectTarget(req);
     return opResponse(await startPlanning({ cwd, wikiDir, ...body }));
   });
 }

@@ -24,7 +24,7 @@ const BodySchema = z.object({
 export async function POST(req: Request) {
   return handle(async () => {
     const { query } = await parseBody(req, BodySchema);
-    const { wikiDir } = await requireProjectTarget();
+    const { wikiDir } = await requireProjectTarget(req);
     const related = await findRelatedHits(wikiDir, query);
 
     return NextResponse.json({ related });

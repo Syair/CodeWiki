@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { FolderGit2, GitBranch, Pencil, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { describeFailure } from "@/lib/http/action-result";
@@ -18,6 +17,7 @@ import type {
   MemberSearchResult,
   WorkspaceSearchAnswer,
 } from "@/lib/wiki/workspace/workspace-search";
+import { useRouter } from "@/components/wiki/project-link";
 
 type Props = {
   workspaces: { id: string; name: string }[];

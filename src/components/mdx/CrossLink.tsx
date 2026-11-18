@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { createContext, useContext } from "react";
 import { BookOpen } from "lucide-react";
 import type { AuthoredProps } from "@/lib/wiki/page/component-vocabulary";
+import { Link } from "@/components/wiki/project-link";
 
 /** The props off the authored tag: the bound target id when the
  * link has been bound, and the visible title. Navigation resolves id-first

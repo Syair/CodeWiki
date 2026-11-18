@@ -104,6 +104,14 @@ const layerZones = LAYERS.flatMap(({ dirs, peers, reads = [] }, i) =>
   }),
 );
 
+const REMOTE_FONT = {
+  name: "next/font/google",
+  message:
+    "Fetches fonts at build time, which breaks offline and egress-restricted builds. Use next/font/local or the `geist` package.",
+};
+const LINK_LAYER_MESSAGE =
+  "Import Link, useRouter and useWikiPathname from @/components/wiki/project-link: it keeps a /wiki URL inside the project the tab's URL names.";
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -136,15 +144,26 @@ const eslintConfig = defineConfig([
     // CodeWiki gets built on developer machines with no guarantee of egress to
     // fonts.googleapis.com. Geist is vendored through the `geist` package
     // instead; keep it that way.
+    rules: { "no-restricted-imports": ["error", { paths: [REMOTE_FONT] }] },
+  },
+  {
+    // A reader URL gains its project in one place (project-link.tsx). A link
+    // or a navigation made with Next's own primitives carries a `/wiki/...`
+    // URL as written, which leaves the tab's project for the app's current
+    // one. The rule replaces the one above for these files, so it repeats it.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.ts", "**/*.test.tsx", "src/components/wiki/project-link.tsx"],
     rules: {
       "no-restricted-imports": [
         "error",
         {
           paths: [
+            REMOTE_FONT,
+            { name: "next/link", message: LINK_LAYER_MESSAGE },
             {
-              name: "next/font/google",
-              message:
-                "Fetches fonts at build time, which breaks offline and egress-restricted builds. Use next/font/local or the `geist` package.",
+              name: "next/navigation",
+              importNames: ["useRouter", "usePathname"],
+              message: LINK_LAYER_MESSAGE,
             },
           ],
         },

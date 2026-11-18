@@ -19,6 +19,18 @@ const VIEW_ROUTES = [
 ];
 
 /**
+ * A link into the reader, in either tree: `/wiki/...` for a project with no
+ * Project id, `/p/<projectId>/wiki/...` for one that has one. The checked-in
+ * wiki has one, and a spec must not depend on that.
+ */
+export const WIKI_LINK = "a[href^='/wiki/'], a[href^='/p/']";
+
+/** The project-relative `/wiki/...` path of a reader href, whichever tree it is in. */
+export function wikiPath(href: string): string {
+  return href.replace(/^\/p\/[^/]+(?=\/wiki(\/|$))/, "");
+}
+
+/**
  * Hrefs of the sidebar's links to actual wiki pages, in forest order.
  *
  * These specs run against whatever wiki the repository holds, so a journey may
@@ -27,11 +39,35 @@ const VIEW_ROUTES = [
  */
 export async function pageHrefs(page: Page): Promise<string[]> {
   const hrefs = await page
-    .locator("#wiki-navigation a[href^='/wiki/']")
+    .locator("#wiki-navigation")
+    .locator(WIKI_LINK)
     .evaluateAll((els) => els.map((el) => el.getAttribute("href") ?? ""));
   return hrefs.filter(
-    (href) => href !== "" && !VIEW_ROUTES.some((route) => href.startsWith(route)),
+    (href) =>
+      wikiPath(href).startsWith("/wiki/") &&
+      !VIEW_ROUTES.some((route) => wikiPath(href).startsWith(route)),
   );
+}
+
+let projectPrefix: string | undefined;
+
+/**
+ * The URL of a project-relative `/wiki/...` route in the project under test:
+ * its canonical URL when the wiki has a Project id. A spec opens a route by
+ * this URL so that it lands on the route itself. The legacy URL would answer
+ * with a redirect, which a route that streams (`loading.tsx`) performs in the
+ * browser, under whatever the spec does next.
+ */
+export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
+  if (projectPrefix === undefined) {
+    const registry = (await (await page.request.get("/api/projects")).json()) as {
+      projects: { path: string; projectId: string | null }[];
+      currentPath: string | null;
+    };
+    const current = registry.projects.find((project) => project.path === registry.currentPath);
+    projectPrefix = current?.projectId ? `/p/${current.projectId}` : "";
+  }
+  return `${projectPrefix}${wikiUrl}`;
 }
 
 /**

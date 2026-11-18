@@ -12,7 +12,11 @@ import { establishProjectId } from "@/lib/wiki/publication/project-id";
 import { WIKI_DIR, WIKI_POLICY_FILE } from "@/lib/wiki/store/layout";
 import { resolveAgentWikiTarget, resolveAppWikiTarget } from "@/lib/wiki/store/target";
 import { scratchDir } from "@/test/scratch-dir";
-import { readProjectCheckouts, resolveRegisteredProjectId } from "./project-checkouts";
+import {
+  bindProjectCheckout,
+  readProjectCheckouts,
+  resolveRegisteredProjectId,
+} from "./project-checkouts";
 
 /**
  * A real registry in a scratch home, and real wiki dirs: the subject is what
@@ -126,6 +130,63 @@ describe("Project id across registered checkouts", () => {
         [first.path, second].sort(),
       );
     }
+  });
+
+  /** Two registered checkouts that hold one id: the second is a copy of the first. */
+  async function twins() {
+    const first = await checkout("first");
+    const id = await mint(first.wikiDir);
+    const second = join(work, "second");
+    await cp(first.path, second, { recursive: true });
+    await addProject({ path: first.path });
+    await addProject({ path: second });
+    return { id, first: first.path, second };
+  }
+
+  it("resolves an id two checkouts hold to the one the user bound, and to the other once rebound", async () => {
+    const { id, first, second } = await twins();
+
+    await bindProjectCheckout(id, second);
+    expect(await resolveRegisteredProjectId(id)).toMatchObject({
+      kind: "resolved",
+      checkout: { project: { path: second } },
+    });
+
+    await bindProjectCheckout(id, first);
+    expect(await resolveRegisteredProjectId(id)).toMatchObject({
+      kind: "resolved",
+      checkout: { project: { path: first } },
+    });
+  });
+
+  it("refuses to bind a project whose wiki does not hold the id, and binds nothing", async () => {
+    const { id } = await twins();
+    const other = await checkout("other");
+    await mint(other.wikiDir);
+    await addProject({ path: other.path });
+
+    await expect(bindProjectCheckout(id, other.path)).rejects.toThrow(/holds Project id/);
+    await expect(bindProjectCheckout(id, join(work, "unregistered"))).rejects.toThrow(
+      /holds Project id/,
+    );
+    expect((await resolveRegisteredProjectId(id)).kind).toBe("ambiguous");
+  });
+
+  it("does not carry a binding over to the id a bound checkout takes when it forks", async () => {
+    const { id, second } = await twins();
+    await bindProjectCheckout(id, second);
+    const forked = await establishProjectId(join(second, WIKI_DIR), {
+      authority: "human",
+      request: { kind: "fork", from: id },
+    });
+    if (forked.status !== "forked") throw new Error(`expected a fork, got ${forked.status}`);
+    const third = join(work, "third");
+    await cp(second, third, { recursive: true });
+    await addProject({ path: third });
+
+    // `second` was bound for the old id. The new one is held by two
+    // checkouts, and the old answer says nothing about it.
+    expect((await resolveRegisteredProjectId(forked.id)).kind).toBe("ambiguous");
   });
 
   it("counts one directory registered under several spellings as one checkout", async () => {

@@ -13,7 +13,7 @@ import { RefreshAreasView } from "./refresh-areas-workflow";
  */
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => router }));
 vi.mock("../use-agents", async () => {
   const { stubAgentChoice } = await import("@/test/agent-choice");
   return {

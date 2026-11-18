@@ -41,7 +41,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ hits: [] } satisfies SearchBodyAnswer);
     }
 
-    const { wikiDir } = await requireProjectTarget();
+    const { wikiDir } = await requireProjectTarget(req);
     const hits = await pageBodyHits(wikiDir, query, { limit: MAX_BODY_RESULTS });
     // Same contract as /api/search-index: typing backwards over a query
     // re-issues a request this turns into a 304.

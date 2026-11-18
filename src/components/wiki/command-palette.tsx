@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   FileCode2,
   FileText,
@@ -18,6 +17,7 @@ import { pageUrl } from "@/lib/wiki/page/page-url";
 import { highlightParts } from "./highlight";
 import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";
+import { useRouter } from "@/components/wiki/project-link";
 
 /** Event other chrome (the sidebar's search button) fires to open us. */
 export const OPEN_SEARCH_EVENT = "codewiki:open-search";

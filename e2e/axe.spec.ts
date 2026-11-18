@@ -1,3 +1,4 @@
+import { projectUrl } from "./helpers";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -50,7 +51,7 @@ const ROUTES = [
 
 for (const route of ROUTES) {
   test(`no serious accessibility violations on ${route}`, async ({ page }) => {
-    await page.goto(route);
+    await page.goto(await projectUrl(page, route));
     await expect(page.locator("#main-content")).toBeAttached();
 
     expect(await blockingViolations(page)).toEqual([]);

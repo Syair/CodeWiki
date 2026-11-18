@@ -22,6 +22,22 @@ export function switchProject(path: string): Promise<ActionResult<unknown>> {
   return postJson(`${PROJECTS}/current`, { path });
 }
 
+/**
+ * Answer "which checkout" for a Project id that several registered projects
+ * hold: links to `projectId` open the project at `path` on this machine.
+ */
+export function bindProjectCheckout(input: {
+  projectId: string;
+  path: string;
+}): Promise<ActionResult<unknown>> {
+  return postJson(`${PROJECTS}/binding`, input);
+}
+
+/** Give the registered project at `path` a Project id, if its wiki has none. */
+export function createProjectId(path: string): Promise<ActionResult<{ projectId: string }>> {
+  return postJson<{ projectId: string }>(`${PROJECTS}/id`, { path });
+}
+
 export function addProject(input: {
   path: string;
   outputPath?: string;

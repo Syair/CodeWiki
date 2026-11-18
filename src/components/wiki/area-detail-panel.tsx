@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { Layers, ArrowRight } from "lucide-react";
 import { planUrl } from "@/lib/wiki/page/page-url";
+import { Link } from "@/components/wiki/project-link";
 
 /**
  * Round-2 deepening affordance (COD-40/COD-71). Shown only on Area

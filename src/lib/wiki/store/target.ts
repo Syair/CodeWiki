@@ -67,6 +67,20 @@ export async function resolveAppWikiTarget(): Promise<WikiTarget> {
 }
 
 /**
+ * The app target of one registered project: the pairing
+ * {@link resolveAppWikiTarget} makes for the current project, for a project a
+ * request named itself (a canonical reader URL, or the Project id an API
+ * request carries).
+ */
+export function appWikiTargetFor(project: Project): WikiTarget & { project: Readonly<Project> } {
+  return freezeWikiTarget({
+    cwd: project.path,
+    wikiDir: effectiveWikiDir(project),
+    project,
+  }) as WikiTarget & { project: Readonly<Project> };
+}
+
+/**
  * The **agent** adapter (COD-44/COD-104): resolve + validate a
  * {@link WikiTarget} for a headless caller (the Live endpoint). The
  * multi-project registry is intentionally bypassed — it tracks the human's GUI

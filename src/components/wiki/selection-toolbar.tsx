@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react";
 import type { GenPhase, GenUiPhase } from "@/lib/wiki/generation/gen-events";
 import type { RelatedHit } from "@/lib/wiki/search/find-related";
@@ -13,6 +11,7 @@ import { AgentModelBadge } from "./agent-model-control";
 import { GEN_PHASE_SHORT_LABEL } from "./vocab";
 import { useGeneration } from "./use-generation";
 import { PANEL_ENTER } from "./modal-shell";
+import { Link, useRouter } from "@/components/wiki/project-link";
 
 /**
  * Feature 1 selection toolbar. Selecting text in a page floats two

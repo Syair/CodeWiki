@@ -63,7 +63,7 @@ function post() {
 }
 
 function get() {
-  return GET();
+  return GET(new Request("http://localhost/"));
 }
 
 afterEach(() => {
@@ -161,7 +161,7 @@ describe("POST /api/categorize", () => {
     await post();
 
     const cancelled = await (
-      await DELETE()
+      await DELETE(new Request("http://localhost/"))
     ).json();
     expect(cancelled.run.phase).toBe("cancelling");
   });

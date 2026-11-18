@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Cpu, Loader2, SlidersHorizontal } from "lucide-react";
 import { AGENTS } from "@/lib/agents/catalog";
@@ -9,6 +8,7 @@ import { describeAgentSelection } from "@/lib/agents/selection-display";
 import type { RunAgentRef } from "@/lib/runs/run-model";
 import { AgentPicker } from "./agent-picker";
 import { useAgents, type Agent, type AgentChoice } from "./use-agents";
+import { Link } from "@/components/wiki/project-link";
 
 function displayFor(
   agents: readonly Agent[] | null | undefined,

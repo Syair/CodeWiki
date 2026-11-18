@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     const snapshot = request.nextUrl.searchParams.get("snapshot")?.trim() || null;
     if (!nodeId || nodeId.length > 400) return jsonError("Missing or invalid map node", 400);
 
-    const view = await coverageMapLevel(await requireProjectTarget(), nodeId, snapshot);
+    const view = await coverageMapLevel(await requireProjectTarget(request), nodeId, snapshot);
     if (!view) return jsonError("Coverage map node not found", 404);
     return NextResponse.json(view);
   }, "api/coverage-map");

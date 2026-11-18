@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -38,6 +37,7 @@ import { MissingEvidenceConfirmButton, MissingEvidenceStep } from "./missing-evi
 import { REPAIR_ACTION_LABEL } from "./vocab";
 import { useConfirmableAction } from "./use-confirmable-action";
 import { actionButtonVariants } from "@/components/ui/button";
+import { useRouter } from "@/components/wiki/project-link";
 
 /** The action this dialog puts first. */
 type PrimaryAction = Extract<RepairAction, "refresh" | "regenerate" | "revalidate">;

@@ -1,17 +1,23 @@
 import { ConsolidateView } from "@/components/wiki/consolidate-view";
 import { parseConsolidateMode, type PageSearchParams } from "@/lib/wiki/page/page-url";
+import { servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
 
 export default async function ConsolidatePage({
+  params,
   searchParams,
 }: {
+  params: ReaderParams;
   searchParams: Promise<PageSearchParams>;
 }) {
-  const params = await searchParams;
+  const query = await searchParams;
+  if (!(await servedScope(params, { wikiUrl: "/wiki/consolidate", searchParams: query }))) {
+    return null;
+  }
   return (
     <div data-scroll-container className="min-h-0 flex-1 overflow-y-auto">
-      <ConsolidateView initialMode={parseConsolidateMode(params)} />
+      <ConsolidateView initialMode={parseConsolidateMode(query)} />
     </div>
   );
 }

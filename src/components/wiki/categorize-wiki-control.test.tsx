@@ -6,7 +6,7 @@ import { CategorizeWikiControl } from "./categorize-wiki-control";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => router }));
 vi.mock("./agent-model-control", () => ({
   AgentModelBadge: ({ prefix }: { prefix: string }) => <span>{prefix} model</span>,
 }));

@@ -18,7 +18,7 @@ import { CommandPalette } from "./command-palette";
  */
 
 const router = { push: vi.fn() };
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => router }));
 
 const ENTRIES: SearchEntry[] = [
   { kind: "page", id: "p-auth", slug: "auth-flow", title: "Auth flow", type: "flow" },

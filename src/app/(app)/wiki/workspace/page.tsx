@@ -3,17 +3,24 @@ import { listWorkspaces, resolveWorkspaceMembers } from "@/lib/projects/workspac
 import type { PageSearchParams } from "@/lib/wiki/page/page-url";
 import { readMemberStatuses } from "@/lib/wiki/workspace/members";
 import { WorkspaceView } from "@/components/wiki/workspace-view";
+import { servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Workspace" };
 
 export default async function WorkspacePage({
+  params,
   searchParams,
 }: {
+  params: ReaderParams;
   searchParams: Promise<PageSearchParams>;
 }) {
-  const { w } = await searchParams;
+  const query = await searchParams;
+  if (!(await servedScope(params, { wikiUrl: "/wiki/workspace", searchParams: query }))) {
+    return null;
+  }
+  const { w } = query;
   const [registry, workspaces] = await Promise.all([loadRegistry(), listWorkspaces()]);
   // An id that names no workspace (deleted in another tab) falls back to the
   // first one rather than to an empty view.

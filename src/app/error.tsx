@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
+import { Link } from "@/components/wiki/project-link";
 
 /**
  * Root-segment boundary: the routes that sit outside the `(app)` group — the

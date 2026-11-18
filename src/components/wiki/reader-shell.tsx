@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   List,
   FileCode2,
@@ -36,6 +35,7 @@ import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl, slugPageUrl } from "@/lib/wiki/page/page-url";
 import { headingSlug } from "@/lib/wiki/page/heading-anchor";
+import { useRouter } from "@/components/wiki/project-link";
 
 type Props = {
   slug: string;

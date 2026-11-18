@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { useRouter } from "next/navigation";
 import { FileCode2, ExternalLink, X, Loader2 } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -9,6 +8,7 @@ import type { SourceWireResponse } from "@/lib/source/wire";
 import { readSourceWindow } from "@/lib/source/source-client";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
+import { useRouter } from "@/components/wiki/project-link";
 
 /**
  * The **Source window** reader adapter (CONTEXT.md): opens the bounded slice of

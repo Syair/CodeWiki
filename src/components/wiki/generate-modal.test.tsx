@@ -47,6 +47,7 @@ afterEach(() => {
 });
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/wiki",
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 

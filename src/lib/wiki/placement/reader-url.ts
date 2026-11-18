@@ -107,6 +107,37 @@ export function inProject(projectId: ProjectId, wikiUrl: string): string {
   return `/${PROJECT_SEGMENT}/${projectId}${wikiUrl}`;
 }
 
+/**
+ * `wikiUrl` as a link inside the reader that serves `projectId`: prefixed for
+ * a project that has a Project id, and unchanged for one that has none, whose
+ * reader is still the legacy `/wiki/...` tree.
+ */
+export function scopedWikiUrl(projectId: ProjectId | null, wikiUrl: string): string {
+  return projectId ? inProject(projectId, wikiUrl) : wikiUrl;
+}
+
+/**
+ * The project a URL path names and the project-relative `/wiki/...` path
+ * under it, whatever that path targets. Looser than {@link parseReaderUrl} on
+ * purpose: a link builder and the API transport need the tab's project on
+ * every route under it, a 404 included. A legacy path names no project and is
+ * returned as it is.
+ */
+export function splitProjectPath(pathname: string): { projectId: ProjectId | null; wikiPath: string } {
+  const match = /^\/p\/([^/]+)(\/wiki(?:\/.*)?)$/.exec(pathname);
+  const projectId = match ? parseProjectSegment(match[1]) : null;
+  return match && projectId ? { projectId, wikiPath: match[2] } : { projectId: null, wikiPath: pathname };
+}
+
+/** The Project id a `/p/<segment>` path segment spells, or null when it spells none. */
+export function parseProjectSegment(segment: string): ProjectId | null {
+  try {
+    return mintedId<ProjectId>(decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+}
+
 /** A Page, optionally at one of its H2 sections (`?h=<heading text>`). */
 export function readerPageUrl(
   projectId: ProjectId,

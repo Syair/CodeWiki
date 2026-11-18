@@ -1,9 +1,9 @@
 import { PlanShell } from "@/components/wiki/plan/PlanShell";
-import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
 import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { inspectPlanningQueue } from "@/lib/wiki/planning/planning-ops";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
 import { parsePlanScope } from "@/lib/wiki/page/page-url";
+import { servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
 
@@ -12,16 +12,20 @@ export const metadata = {
 };
 
 type PlanPageProps = {
+  params: ReaderParams;
   searchParams: Promise<{
     scope?: string | string[];
     slug?: string | string[];
   }>;
 };
 
-export default async function PlanPage({ searchParams }: PlanPageProps) {
-  const initialScopedLaunch = parsePlanScope(await searchParams);
+export default async function PlanPage({ params, searchParams }: PlanPageProps) {
+  const query = await searchParams;
+  const scope = await servedScope(params, { wikiUrl: "/wiki/plan", searchParams: query });
+  if (!scope) return null;
+  const initialScopedLaunch = parsePlanScope(query);
 
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
+  const { cwd, wikiDir } = scope.target;
   // The page count and the queue inspection both need only the resolved target,
   // and the inspection is by far the slower of the two (it builds the coverage
   // graph), so it must not wait for the count to finish.

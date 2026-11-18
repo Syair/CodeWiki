@@ -76,7 +76,7 @@ type DashboardProps = {
 };
 
 async function dashboardProps(): Promise<DashboardProps> {
-  return ((await DriftPage()) as { props: DashboardProps }).props;
+  return ((await DriftPage({ params: Promise.resolve({}) })) as { props: DashboardProps }).props;
 }
 
 beforeEach(async () => {

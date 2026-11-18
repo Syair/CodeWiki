@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 const run = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("./use-generation", () => ({
   useGeneration: () => ({ run, progress: { phase: "idle" } }),
 }));

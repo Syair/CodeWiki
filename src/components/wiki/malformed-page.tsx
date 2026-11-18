@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { ChevronDown, FileWarning, Loader2, Wrench } from "lucide-react";
 import { GEN_PHASE_LABEL } from "./vocab";
 import { useAgents } from "./use-agents";
@@ -9,6 +8,7 @@ import { useReformat } from "./use-reformat";
 import { AgentModelBadge } from "./agent-model-control";
 import { MissingEvidenceConfirmButton, MissingEvidenceStep } from "./missing-evidence-step";
 import { actionButtonVariants } from "@/components/ui/button";
+import { Link } from "@/components/wiki/project-link";
 
 /**
  * The reader's fallback when a page file no longer compiles — usually an

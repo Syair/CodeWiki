@@ -1,17 +1,43 @@
 import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
-import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
+import { ProjectBoundary } from "@/components/wiki/project-boundary";
+import { ProjectUnavailable } from "@/components/wiki/project-unavailable";
+import { readerScope, type ReaderParams } from "./scope";
 import { WikiSidebar } from "@/components/wiki/sidebar";
 import { CommandPalette } from "@/components/wiki/command-palette";
 import { AskOverlay } from "@/components/wiki/ask-overlay";
 
 export default async function WikiLayout({
   children,
+  params,
 }: {
   children: React.ReactNode;
+  params: ReaderParams;
 }) {
-  const target = await resolveAppWikiTarget();
-  const { wikiDir } = target;
+  const scope = await readerScope((await params).projectId);
+  // A Project id that leads to no one checkout is explained here, in place of
+  // the reader: the sidebar and the page would otherwise have to be some
+  // project's, and the URL names none this machine can open.
+  if (scope.kind === "unknown") {
+    return <ProjectUnavailable kind="unknown" projectId={scope.projectId} />;
+  }
+  if (scope.kind === "ambiguous") {
+    return (
+      <ProjectUnavailable
+        kind="ambiguous"
+        projectId={scope.projectId}
+        checkouts={scope.checkouts.map(({ project, wikiDir }) => ({
+          name: project.name,
+          path: project.path,
+          wikiDir,
+        }))}
+      />
+    );
+  }
+  // The page is about to redirect or to answer not-found (`servedScope`);
+  // nothing of any project is drawn around that.
+  if (scope.kind !== "served") return children;
+  const { wikiDir } = scope.target;
   // `loadWikiPagesCached` is the one page read shared across this render
   // (COD-47) — the sidebar here, the page's own sidebar, and the related-pages
   // rail all draw on it through cache(). The nav listing derives from that
@@ -21,14 +47,16 @@ export default async function WikiLayout({
   const loaded = await loadWikiPagesCached(wikiDir);
   const pages = await listPagesWithFrontmatter(wikiDir, loaded);
   return (
-    <div className="relative flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
-      <WikiSidebar pages={pages} />
-      <div className="flex min-w-0 flex-1 flex-col pt-11 md:pt-0">{children}</div>
-      <CommandPalette />
-      {/* Mounted with the palette so Ask spans every reader route from one
-          instance — its transcript is client state that must outlive a
-          navigation. */}
-      <AskOverlay />
-    </div>
+    <ProjectBoundary>
+      <div className="relative flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
+        <WikiSidebar pages={pages} />
+        <div className="flex min-w-0 flex-1 flex-col pt-11 md:pt-0">{children}</div>
+        <CommandPalette />
+        {/* Mounted with the palette so Ask spans every reader route from one
+            instance — its transcript is client state that must outlive a
+            navigation. */}
+        <AskOverlay />
+      </div>
+    </ProjectBoundary>
   );
 }

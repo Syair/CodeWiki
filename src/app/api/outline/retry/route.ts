@@ -21,7 +21,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   return handle(async () => {
     const { agentId, model, effort, pageId } = await parseBody(req, Body);
-    const { cwd, wikiDir } = await requireProjectTarget();
+    const { cwd, wikiDir } = await requireProjectTarget(req);
     return opResponse(
       // The person who clicked the retry in the web app.
       await retryOutlinePage({ cwd, wikiDir, agentId, model, effort, pageId, authority: "human" }),

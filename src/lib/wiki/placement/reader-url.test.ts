@@ -16,8 +16,11 @@ import {
   featureMapUrl,
   featureUrl,
   inProject,
+  parseProjectSegment,
   parseReaderUrl,
   readerPageUrl,
+  scopedWikiUrl,
+  splitProjectPath,
   stateChartUrl,
   type ReaderUrl,
 } from "./reader-url";
@@ -36,6 +39,41 @@ function parse(url: string): ReaderUrl {
 }
 
 const canonical = (target: object, projectId = PROJECT) => ({ kind: "canonical", projectId, target });
+
+describe("the project a path names", () => {
+  it("splits a canonical path into its project and the project-relative path, whatever the target", () => {
+    expect(splitProjectPath(`/p/${PROJECT}/wiki/plan`)).toEqual({
+      projectId: PROJECT,
+      wikiPath: "/wiki/plan",
+    });
+    // Looser than parseReaderUrl: a route that does not exist still has a project.
+    expect(splitProjectPath(`/p/${PROJECT}/wiki/no/such/route`)).toEqual({
+      projectId: PROJECT,
+      wikiPath: "/wiki/no/such/route",
+    });
+    expect(splitProjectPath(`/p/${PROJECT}/wiki`)).toEqual({ projectId: PROJECT, wikiPath: "/wiki" });
+  });
+
+  it("folds the case of the project segment, as a Page id in a URL is folded", () => {
+    expect(splitProjectPath(`/p/${PROJECT.toLowerCase()}/wiki/plan`).projectId).toBe(PROJECT);
+    expect(parseProjectSegment(PROJECT.toLowerCase())).toBe(PROJECT);
+  });
+
+  it("names no project for a legacy path, another route, or a segment that is no id", () => {
+    for (const path of ["/wiki/plan", "/", "/api/drift", "/p/nonsense/wiki/plan", `/p/${PROJECT}/other`]) {
+      expect(splitProjectPath(path)).toEqual({ projectId: null, wikiPath: path });
+    }
+    expect(parseProjectSegment("nonsense")).toBeNull();
+    expect(parseProjectSegment("%")).toBeNull();
+  });
+
+  it("prefixes a link for a project that has an id and leaves it alone for one that has none", () => {
+    expect(scopedWikiUrl(PROJECT, "/wiki/plan?scope=coverage")).toBe(
+      `/p/${PROJECT}/wiki/plan?scope=coverage`,
+    );
+    expect(scopedWikiUrl(null, "/wiki/plan?scope=coverage")).toBe("/wiki/plan?scope=coverage");
+  });
+});
 const NOT_CANONICAL = { kind: "not-canonical" };
 const LEGACY = { kind: "legacy" };
 

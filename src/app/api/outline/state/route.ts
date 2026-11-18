@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   return handle(async () => {
     const url = new URL(req.url);
-    const { cwd } = await requireProjectTarget();
+    const { cwd } = await requireProjectTarget(req);
     const snapshot = publicSnapshot(cwd);
     if (url.searchParams.get("fields") === "phase") {
       return etagJson(req, { phase: snapshot.phase }, { cache: "client-validator", variant: "phase" });

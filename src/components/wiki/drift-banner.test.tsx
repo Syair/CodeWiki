@@ -12,7 +12,7 @@ import {
 } from "@/lib/wiki/placement/placement-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/placement/policy";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => ({ refresh: vi.fn() }) }));
 // The repair panel fetches proposals from an API route; these cases only ask
 // whether the banner mounts it.
 vi.mock("./repair-panel", () => ({

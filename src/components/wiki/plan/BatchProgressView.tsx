@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Terminal,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import type { PageType } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { pageFileLabel } from "@/lib/wiki/store/page-location";
@@ -21,6 +20,8 @@ import { slugPageUrl } from "@/lib/wiki/page/page-url";
 import { TokenUsageBadge } from "./TokenUsageBadge";
 import { RunModelBadge } from "./RunModelBadge";
 import type { BatchPageState, BatchPageStatus, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import { useRouter } from "@/components/wiki/project-link";
+import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
 
 const STATUS_LABEL: Record<BatchPageStatus, string> = {
   queued: "Queued",
@@ -93,7 +94,7 @@ export function BatchProgressView({
       const page = state.batch.find((candidate) => candidate.slug === slug);
       router.push(page?.url ?? slugPageUrl(slug));
     } else {
-      router.push("/");
+      router.push(PROJECT_HOME_URL);
     }
   };
 

@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
  * view calls this once the batch is terminal (and again after a retry). 400 if
  * the current run wasn't launched from Coverage.
  */
-export async function GET() {
+export async function GET(req: Request) {
   return handle(async () => {
-    const { cwd, wikiDir } = await requireProjectTarget();
+    const { cwd, wikiDir } = await requireProjectTarget(req);
     const r = await coveragePlanResult({ cwd, wikiDir });
     if (!r.ok) return jsonError(r.error.message, planningStatus(r.error.code));
     return NextResponse.json(r.result);

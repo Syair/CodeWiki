@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, AlertCircle, RefreshCw, Network } from "lucide-react";
 import type { AreaRefreshStrategy } from "@/lib/wiki/consolidation/refresh-areas";
 import type {
@@ -18,6 +17,7 @@ import { useAgents } from "../use-agents";
 import { StrategyCard } from "./refresh-areas-rows";
 import { RefreshPreviewView } from "./refresh-areas-preview-view";
 import { RefreshDone } from "./refresh-areas-done-view";
+import { useRouter } from "@/components/wiki/project-link";
 
 /**
  * Refresh Areas — the second workflow the Consolidation surface

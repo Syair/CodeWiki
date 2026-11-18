@@ -1,17 +1,19 @@
 import { checkPageGraph } from "@/lib/wiki/reader/page-graph";
 import { checkAllPagesFormat } from "@/lib/wiki/store/format-health";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
-import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
 import { readWikiFreshness } from "@/lib/wiki/freshness/wiki-freshness";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
+import { servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Drift" };
 
-export default async function DriftPage() {
-  const target = await resolveAppWikiTarget();
+export default async function DriftPage({ params }: { params: ReaderParams }) {
+  const scope = await servedScope(params, { wikiUrl: "/wiki/drift" });
+  if (!scope) return null;
+  const { target } = scope;
   const { cwd, wikiDir } = target;
   // Three whole-corpus consumers on this page; one read feeds all of them
   // (COD-47) — and, sharing the layout's `cache()`d read, the dashboard adds

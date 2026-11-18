@@ -6,6 +6,7 @@ import type { WorkspaceSearchAnswer } from "@/lib/wiki/workspace/workspace-searc
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/wiki",
   useRouter: () => ({ refresh: vi.fn(), push }),
 }));
 

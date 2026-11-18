@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openFirstPageWhere } from "./helpers";
+import { openFirstPageWhere, projectUrl, WIKI_LINK } from "./helpers";
 
 /**
  * Screenshots of the surfaces this branch changed, for visual review.
@@ -38,7 +38,7 @@ test("320px: header does not overflow", async ({ page }) => {
 });
 
 test("desktop: reader with the skip link focused", async ({ page }) => {
-  await page.goto("/wiki/plan");
+  await page.goto(await projectUrl(page, "/wiki/plan"));
   const skip = page.getByRole("link", { name: "Skip to main content" });
   // Retry the Tab until it lands: pressing it the instant a route paints races
   // hydration, and this spec only needs the focused state on screen.
@@ -57,7 +57,7 @@ test("desktop: reader, cross-links and the On this page rail", async ({ page }) 
   await openFirstPageWhere(
     page,
     async (article) =>
-      (await article.locator("a[href^='/wiki/']").count()) > 0 &&
+      (await article.locator(WIKI_LINK).count()) > 0 &&
       (await page.locator("aside a[href^='#']").count()) > 0,
   );
   await expect(page.locator("main h1").first()).toBeVisible();
@@ -73,7 +73,7 @@ test("desktop: project switcher add-project form", async ({ page }) => {
 });
 
 test("desktop: coverage map node with a focus ring", async ({ page }) => {
-  await page.goto("/wiki/coverage/map");
+  await page.goto(await projectUrl(page, "/wiki/coverage/map"));
   const node = page.locator("svg g[role=button]").first();
   await expect(node).toBeVisible({ timeout: 60_000 });
   await node.focus();

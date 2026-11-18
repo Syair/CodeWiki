@@ -17,7 +17,7 @@ const generationRoute = vi.hoisted(() => ({
   starts: [] as Record<string, unknown>[],
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => router }));
 vi.mock("./use-agents", async (importOriginal) => {
   const { stubAgentChoice } = await import("@/test/agent-choice");
   return {

@@ -1,17 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Registry } from "@/lib/projects/registry";
+import type { Project, Registry } from "@/lib/projects/registry";
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/wiki",
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 
 import { ProjectSwitcher } from "./project-switcher";
 
-const REGISTRY: Registry = {
+const REGISTRY: Registry & { projects: (Project & { projectId: string | null })[] } = {
   projects: [
-    { path: "/repo/alpha", name: "Alpha", addedAt: "2026-07-01T00:00:00.000Z" },
+    { path: "/repo/alpha", name: "Alpha", addedAt: "2026-07-01T00:00:00.000Z", projectId: null },
   ],
   currentPath: "/repo/alpha",
 };

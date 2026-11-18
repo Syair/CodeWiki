@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
@@ -20,6 +18,7 @@ import type { AgentChoice } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
+import { Link, useRouter } from "@/components/wiki/project-link";
 
 type Source = { fromId: string | null; fromSlug: string; fromTitle: string };
 type DanglingGroup = {

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { actionButtonVariants } from "@/components/ui/button";
+import { Link } from "@/components/wiki/project-link";
+import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
 
 /**
  * Segment boundary for every app route — the graph canvas, the coverage map,
@@ -50,7 +51,7 @@ export default function AppError({
             Try again
           </button>
           <Link
-            href="/"
+            href={PROJECT_HOME_URL}
             className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             Back to the wiki

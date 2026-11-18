@@ -83,7 +83,7 @@ function boundedAnswer(entries: SearchEntry[]): SearchIndexAnswer {
 
 export async function GET(req: Request) {
   return handle(async () => {
-    const { wikiDir } = await requireProjectTarget();
+    const { wikiDir } = await requireProjectTarget(req);
     // Revalidated on every open: the palette wants a fresh corpus (pages may
     // have been generated since), and an unchanged one costs a 304.
     return etagJson(req, boundedAnswer(await buildSearchIndex(wikiDir)));

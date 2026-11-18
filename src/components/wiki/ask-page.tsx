@@ -9,7 +9,6 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
   ArrowLeft,
   MessageCircleQuestion,
@@ -25,6 +24,8 @@ import {
 import { AskExchangeView } from "./ask-turns";
 import { useAgents } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
+import { Link } from "@/components/wiki/project-link";
+import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
 
 /** Every Page the conversation has landed on, with how often. */
 function citedPages(
@@ -82,7 +83,7 @@ export function AskPage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex shrink-0 items-center gap-3 border-b border-border bg-muted/30 px-4 py-2.5 md:px-6">
         <Link
-          href="/wiki"
+          href={PROJECT_HOME_URL}
           aria-label="Back to the wiki"
           className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
         >

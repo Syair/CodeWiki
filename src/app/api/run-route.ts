@@ -1,7 +1,7 @@
 /**
  * The server half of a process-owned run endpoint (`@/lib/runs/run-store`),
  * twin of the browser's `createRunClient`: every run speaks the same three
- * verbs on the current project. POST starts one (202 + its snapshot, or a
+ * verbs on the project its request names. POST starts one (202 + its snapshot, or a
  * `busy` refusal while one is already in flight), GET reads `{ run }`, and
  * DELETE cancels it: a request disconnect never stops a run, since its abort
  * signal belongs to the store. A run family names only how a request becomes
@@ -32,27 +32,27 @@ export function runRoute<TSnapshot, TInput, S extends z.ZodType>(config: {
   input(body: z.output<S>, target: ProjectTarget): Promise<TInput>;
 }): {
   POST: (req: Request) => Promise<Response>;
-  GET: () => Promise<Response>;
-  DELETE: () => Promise<Response>;
+  GET: (req: Request) => Promise<Response>;
+  DELETE: (req: Request) => Promise<Response>;
 } {
   const context = `api/run ${config.name}`;
   return {
     POST: (req) =>
       handle(async () => {
         const body = await parseBody(req, config.body);
-        const started = config.run.start(await config.input(body, await requireProjectTarget()));
+        const started = config.run.start(await config.input(body, await requireProjectTarget(req)));
         if (!started.ok) throw new OperationError("busy", `${config.name} is already in progress`);
         return NextResponse.json(started.snapshot, { status: 202 });
       }, context),
     // The latest run for this project; survives navigation and reloads.
-    GET: () =>
+    GET: (req) =>
       handle(async () => {
-        const { cwd } = await requireProjectTarget();
+        const { cwd } = await requireProjectTarget(req);
         return NextResponse.json({ run: config.run.get(cwd) } satisfies RunRead<TSnapshot>);
       }, context),
-    DELETE: () =>
+    DELETE: (req) =>
       handle(async () => {
-        const { cwd } = await requireProjectTarget();
+        const { cwd } = await requireProjectTarget(req);
         return NextResponse.json({ run: config.run.cancel(cwd) } satisfies RunRead<TSnapshot>);
       }, context),
   };
