@@ -403,12 +403,31 @@ export async function reviewProposal(input: {
     );
     if (!held) continue;
     held.stateCharts = stateCharts(held.name, judgment.stateChart);
+    // A judgment is made on the Feature's evidence, so the write captures it
+    // again: a Feature that was recorded by hand gets its first capture here.
+    held.verify = true;
     judgments.push({
       featureId: judgment.featureId,
       name: held.name,
       applicability: held.stateCharts.applicability,
       reason: held.stateCharts.reason,
     });
+  }
+
+  // Evidence with no capture and no reason was never captured: the map was
+  // recorded before CodeWiki captured evidence. A map run is where the map is
+  // reviewed and written, so such a Feature gets its first capture with it,
+  // and the review lists it. Evidence that says why it is not captured was
+  // tried before and stays as it is.
+  for (const feature of context.map?.features ?? []) {
+    const neverCaptured = feature.evidence.some(
+      (entry) => entry.capture.state === "uncaptured" && entry.capture.reason === undefined,
+    );
+    if (!neverCaptured) continue;
+    const held = draft.features.find(
+      (entry) => entry.ref.kind === "existing" && entry.ref.featureId === feature.featureId,
+    );
+    if (held) held.verify = true;
   }
 
   return {

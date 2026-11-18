@@ -51,7 +51,7 @@ export type FeatureChange =
       name: string;
       fields: FieldChange[];
       evidence: ListChange;
-      /** Every Reference is captured again by the write. */
+      /** Every Reference is captured by the write, whether or not it was captured before. */
       reverified: boolean;
       links: ListChange;
     }

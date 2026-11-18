@@ -666,6 +666,8 @@ describe("the Feature map generation run", () => {
           item: featureItem(a.featureId),
           fields: [{ field: "State chart", before: "undetermined. Not examined.", after: "applicable. It waits on a review." }],
           links: { added: ["State chart to write: The review."], removed: [] },
+          // The Agent judged it on its evidence, so the write captures that again.
+          reverified: true,
         },
         { kind: "changed", item: featureItem(b.featureId) },
         { kind: "changed", item: featureItem(c.featureId) },
@@ -683,6 +685,49 @@ describe("the Feature map generation run", () => {
         { applicability: "not-applicable", reason: "A static setting." },
         { applicability: "undetermined", reason: "The UI could not be found." },
       ]);
+    });
+
+    it("captures evidence that was never captured, and leaves a declined Feature as it was", async () => {
+      await withPage();
+      await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));
+      // A map recorded before CodeWiki captured evidence: no capture, no reason.
+      const recorded = JSON.parse(await mapFile()) as { features: { evidence: { capture: unknown }[] }[] };
+      expect(recorded.features.length).toBeGreaterThan(1);
+      for (const feature of recorded.features) {
+        for (const entry of feature.evidence) entry.capture = { state: "uncaptured" };
+      }
+      await writeFile(featureMapPath(wikiDir), JSON.stringify(recorded, null, 2) + "\n", "utf8");
+      const [first, ...rest] = (await loaded()).features;
+
+      const snapshot = await run(
+        createFakeAgent({ respond: answer(proposal({ domains: [], features: [], judgments: [] })) }),
+        { trigger: "discovery" },
+      );
+      // The Agent proposed nothing, and the review still lists each first capture.
+      expect(snapshot.proposal?.diff.features).toMatchObject(
+        [first, ...rest].map((feature) => ({
+          kind: "changed",
+          item: featureItem(feature.featureId),
+          fields: [],
+          reverified: true,
+        })),
+      );
+
+      expect(await approve(snapshot, [featureItem(first.featureId)])).toMatchObject({ ok: true, changed: true });
+      const after = (await loaded()).features;
+      expect(after[0].evidence.map((entry) => entry.capture)).toEqual(
+        first.evidence.map(() => ({ state: "uncaptured" })),
+      );
+      for (const feature of after.slice(1)) {
+        expect(feature.evidence.every((entry) => entry.capture.state === "captured")).toBe(true);
+      }
+
+      // Nothing is left to capture on the Features that were approved.
+      const again = await run(
+        createFakeAgent({ respond: answer(proposal({ domains: [], features: [], judgments: [] })) }),
+        { trigger: "discovery" },
+      );
+      expect(again.proposal?.diff.features.map((change) => change.item)).toEqual([featureItem(first.featureId)]);
     });
 
     it("refuses a judgment on a Feature that is already judged, or that the map does not hold", async () => {

@@ -353,7 +353,7 @@ function FeatureItem({
               <ListLines label="Links" change={change.links} />
               {change.reverified && (
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Every Reference of this Feature is captured again.
+                  Every Reference of this Feature is captured by this write.
                 </p>
               )}
             </>
