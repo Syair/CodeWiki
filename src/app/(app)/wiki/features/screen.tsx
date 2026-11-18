@@ -12,6 +12,7 @@ import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { FeatureGoneNotice, ShadowedPageNotice } from "@/components/wiki/feature-map/feature-map-notices";
 import { FeatureMapUnavailable } from "@/components/wiki/feature-map/feature-map-unavailable";
+import { MapGenerationPanel } from "@/components/wiki/feature-map/map-generation-panel";
 import { FeatureMapView } from "@/components/wiki/feature-map/feature-map-view";
 import { readPageCharts } from "../[slug]/page-charts";
 import type { ServedScope } from "../scope";
@@ -63,7 +64,20 @@ export async function FeatureMapScreen({
   const shadowed = shadowedPageNotice(scope, pages);
 
   if (load.status !== "ok") {
-    return <FeatureMapUnavailable failure={load} fileLabel={mapFileLabel(scope)} notice={shadowed} />;
+    return (
+      <FeatureMapUnavailable
+        failure={load}
+        fileLabel={mapFileLabel(scope)}
+        notice={shadowed}
+        // The wiki's Pages decide the path: a wiki with none is initialized
+        // by bootstrap, and one with Pages through Discovery.
+        generate={
+          load.status === "missing" ? (
+            <MapGenerationPanel trigger={pages.length === 0 ? "bootstrap" : "discovery"} hasMap={false} />
+          ) : undefined
+        }
+      />
+    );
   }
 
   const { map } = load;

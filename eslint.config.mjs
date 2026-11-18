@@ -62,6 +62,10 @@ const LAYERS = [
   { dirs: ["src/lib/evidence"] },
   { dirs: ["src/lib/wiki/generation"] },
   { dirs: ["src/lib/wiki/refresh", "src/lib/wiki/categories"] },
+  // Proposes a Feature map and adds a State chart to a Page a Feature names.
+  // Below Planning on purpose: it cannot call Page Discovery, which refuses a
+  // wiki with no Pages, and Planning reads its bindings.
+  { dirs: ["src/lib/wiki/map-generation"] },
   { dirs: ["src/lib/wiki/planning"] },
   { dirs: ["src/lib/wiki/consolidation"] },
   { dirs: ["src/lib/wiki/operations"] },

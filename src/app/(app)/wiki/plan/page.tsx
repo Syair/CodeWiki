@@ -1,4 +1,5 @@
 import { PlanShell } from "@/components/wiki/plan/PlanShell";
+import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { inspectPlanningQueue } from "@/lib/wiki/planning/planning-ops";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
@@ -33,8 +34,9 @@ export default async function PlanPage({ params, searchParams }: PlanPageProps) 
   // Starting it unconditionally is safe because `inspectPlanningQueue` makes the
   // same empty-wiki check itself and returns before building anything — so a
   // first run with no pages still does no coverage work.
-  const [pages, queue] = await Promise.all([
+  const [pages, featureMap, queue] = await Promise.all([
     listPagesWithFrontmatter(wikiDir),
+    loadFeatureMap(wikiDir),
     inspectPlanningQueue({ cwd, wikiDir }).catch((error: unknown) => {
       console.error("[wiki/plan] failed to inspect Planning queue:", error);
       return null;
@@ -47,7 +49,9 @@ export default async function PlanPage({ params, searchParams }: PlanPageProps) 
   return (
     <PlanShell
       initialScopedLaunch={initialScopedLaunch}
-      initialWikiDescriptor={{ pageCount, queueSummary }}
+      // A map that is there and cannot be read is not "no map": the panel
+      // must not offer to generate over it, and the run would refuse anyway.
+      initialWikiDescriptor={{ pageCount, queueSummary, featureMap: featureMap.status }}
     />
   );
 }

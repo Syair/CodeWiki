@@ -36,7 +36,15 @@ function StillWorks() {
   );
 }
 
-function Body({ failure, fileLabel }: { failure: FeatureMapFailure; fileLabel: string }) {
+function Body({
+  failure,
+  fileLabel,
+  generate,
+}: {
+  failure: FeatureMapFailure;
+  fileLabel: string;
+  generate?: React.ReactNode;
+}) {
   const title = "text-xl font-semibold tracking-tight";
   switch (failure.status) {
     case "missing":
@@ -52,6 +60,7 @@ function Body({ failure, fileLabel }: { failure: FeatureMapFailure; fileLabel: s
             have one: nothing is wrong, and nothing was lost.
           </p>
           <FileLine fileLabel={fileLabel} />
+          {generate && <div className="mt-6">{generate}</div>}
           <StillWorks />
           <p className="mt-4 text-sm leading-relaxed">
             To grow the wiki itself, go to{" "}
@@ -139,11 +148,18 @@ export function FeatureMapUnavailable({
   failure,
   fileLabel,
   notice,
+  generate,
 }: {
   failure: FeatureMapFailure;
   /** The map's file, as a path a person can find. */
   fileLabel: string;
   notice?: React.ReactNode;
+  /**
+   * The action that generates a Feature map, shown only where the wiki has
+   * none. A map that is damaged, from another version or unreadable is never
+   * offered a generation: nothing writes over a file it cannot read.
+   */
+  generate?: React.ReactNode;
 }) {
   return (
     <div
@@ -158,7 +174,7 @@ export function FeatureMapUnavailable({
         data-feature-map-status={failure.status}
         className="mx-auto max-w-2xl px-4 pb-24 pt-12 sm:px-8 sm:pt-16"
       >
-        <Body failure={failure} fileLabel={fileLabel} />
+        <Body failure={failure} fileLabel={fileLabel} generate={generate} />
         {notice}
       </section>
     </div>

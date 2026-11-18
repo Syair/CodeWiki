@@ -24,6 +24,8 @@ import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
 import type { CoverageScope, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 import type { ScopedPlanIntent } from "@/lib/wiki/page/page-url";
+import type { FeatureMapLoad } from "@/lib/wiki/feature-map/load";
+import { MapGenerationPanel } from "@/components/wiki/feature-map/map-generation-panel";
 
 export function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanIntent }) {
   const isCoverage = launch.kind === "coverage";
@@ -163,6 +165,7 @@ export function IdleView({
   choice,
   existingPagesCount,
   queueSummary,
+  featureMap,
   pageBudget,
   setPageBudget,
   onStart,
@@ -172,6 +175,8 @@ export function IdleView({
   choice: AgentChoice;
   existingPagesCount: number;
   queueSummary: PlanningQueueSummary | null;
+  /** How the Feature map file reads. Absent: the Feature map step is not shown. */
+  featureMap?: FeatureMapLoad["status"];
   pageBudget: PlanningBatchPreset;
   setPageBudget: (preset: PlanningBatchPreset) => void;
   onStart: () => Promise<void>;
@@ -290,6 +295,19 @@ export function IdleView({
       <p className="text-[11px] text-muted-foreground">
         You&apos;ll review every proposal before any pages are generated.
       </p>
+
+      {/* The Feature map has its own step, apart from the Pages: bootstrap on a
+          wiki with no Pages, Discovery's Feature map target on one that has
+          them. A map that cannot be read is left to the Feature map page,
+          which says what is wrong with the file. */}
+      {(featureMap === "missing" || featureMap === "ok") && (
+        <div className="w-full">
+          <MapGenerationPanel
+            trigger={isRegen ? "discovery" : "bootstrap"}
+            hasMap={featureMap === "ok"}
+          />
+        </div>
+      )}
     </div>
   );
 }
