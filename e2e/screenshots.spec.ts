@@ -99,7 +99,7 @@ test("desktop: palette with prose matches", async ({ page }) => {
 async function openFeatureWithChart(page: import("@playwright/test").Page) {
   await page.goto(await projectUrl(page, "/wiki/features"));
   const map = page.getByRole("region", { name: "Feature map" });
-  await map.locator("a[href*='/wiki/features/']", { hasText: "State chart" }).first().click();
+  await map.locator("a[href*='/wiki/features/'][data-links-state-chart]").first().click();
   await expect(map.locator("[data-selected-feature]").getByRole("heading", { level: 3 })).toBeVisible();
   return map;
 }

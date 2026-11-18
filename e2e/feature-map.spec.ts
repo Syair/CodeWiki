@@ -22,6 +22,12 @@ import {
 /** A Feature row on the map: a link to `/wiki/features/<slug>--<id>`, and not a Feature domain's toggle. */
 const FEATURE_LINK = "a[href*='/wiki/features/']";
 
+/**
+ * A Feature row that links a State chart. Found by what the row is, never by
+ * the words "State chart": a Feature's own name or goal may hold them.
+ */
+const FEATURE_WITH_CHART = `${FEATURE_LINK}[data-links-state-chart]`;
+
 const featureMap = (page: Page) => page.getByRole("region", { name: "Feature map" });
 const stateChart = (page: Page) => page.getByRole("region", { name: "State chart" });
 const selectedFeature = (page: Page) => featureMap(page).locator("[data-selected-feature]");
@@ -32,7 +38,7 @@ const selectedFeature = (page: Page) => featureMap(page).locator("[data-selected
  */
 async function openFeatureWithChart(page: Page): Promise<{ href: string; name: string }> {
   await page.goto(await projectUrl(page, "/wiki/features"));
-  const row = featureMap(page).locator(FEATURE_LINK, { hasText: "State chart" }).first();
+  const row = featureMap(page).locator(FEATURE_WITH_CHART).first();
   const href = (await row.getAttribute("href"))!;
   await row.click();
   await expect(page).toHaveURL(urlEnding(href));
@@ -273,7 +279,7 @@ test("the Feature map, a Feature and a State chart fit a 320px screen", async ({
   await expect(featureMap(page).getByRole("heading", { level: 1 })).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 
-  const row = featureMap(page).locator(FEATURE_LINK, { hasText: "State chart" }).first();
+  const row = featureMap(page).locator(FEATURE_WITH_CHART).first();
   await row.click();
   await expect(selectedFeature(page).getByRole("heading", { level: 3 })).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);

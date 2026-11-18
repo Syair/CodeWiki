@@ -119,6 +119,9 @@ describe("the Feature map with nothing selected", () => {
     expect(screen.getByRole("link", { name: /Regenerate a Page/ }).textContent).not.toContain(
       "State chart",
     );
+    // The row says so apart from its words, since a Feature's name may hold them.
+    expect(screen.getByRole("link", { name: /Build the initial wiki/ }).hasAttribute("data-links-state-chart")).toBe(true);
+    expect(screen.getByRole("link", { name: /Regenerate a Page/ }).hasAttribute("data-links-state-chart")).toBe(false);
   });
 });
 

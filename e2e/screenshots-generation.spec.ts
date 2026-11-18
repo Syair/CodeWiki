@@ -130,7 +130,7 @@ test("desktop: the source a piece of Map evidence names", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(await projectUrl(page, "/wiki/features"));
   const map = page.getByRole("region", { name: "Feature map" });
-  await map.locator("a[href*='/wiki/features/']", { hasText: "State chart" }).first().click();
+  await map.locator("a[href*='/wiki/features/'][data-links-state-chart]").first().click();
   const detail = map.locator("[data-selected-feature]");
   await expect(detail.getByRole("heading", { level: 3 })).toBeVisible();
   await detail.getByRole("button", { name: /^Open the source of / }).first().click();

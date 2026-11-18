@@ -61,6 +61,8 @@ function FeatureRow({ feature, state }: { feature: Feature; state: MapState }) {
       <Link
         href={featureWikiUrl(feature, open)}
         scroll={false}
+        // A fact of the row, apart from its words: a Feature's own name may say "State chart".
+        data-links-state-chart={charts > 0 ? "" : undefined}
         className="block px-3 py-2.5 transition-colors hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4"
       >
         <span className="flex items-center gap-2">
