@@ -1,11 +1,11 @@
 ---
 title: Page navigation feedback
 type: module
-generated_at_sha: 3e754d6
-generated_at: 2026-08-17T05:25:50.005Z
+generated_at_sha: 85905fb58959
+generated_at: 2026-11-20T08:12:36.748Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: claude
+  version: 2.1.302 (Claude Code)
 references:
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/loading.tsx
@@ -15,46 +15,46 @@ references:
   - kind: symbol
     path: src/app/not-found.tsx
     symbol: NotFound
-    body_hash: 816e23a151dac8b8
+    body_hash: c089c22eab85a432
     signature_hash: 625f2c4406805852
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/page.tsx
     symbol: WikiPage
-    body_hash: d704e2b23b63422b
+    body_hash: 9acd118eec0a8f61
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: ReaderShell
-    body_hash: 5da1b37fd04ef50e
-    signature_hash: 2deb2841372927ed
+    body_hash: d4718415b25a80e7
+    signature_hash: 95760a7a6cfdaba6
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: compilePageCached
-    body_hash: 93531a75a0794059
+    body_hash: 71ab0ae498966ff6
     signature_hash: a10cfab93f8b8f6f
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkPageDrift
-    body_hash: abe864e7bdefbdc4
-    signature_hash: 1bc8984b00fa8330
+    body_hash: 4228b1083ed2a6a4
+    signature_hash: 580619d50c5f0cd9
   - kind: symbol
     path: src/app/page.tsx
     symbol: Home
-    body_hash: c5525253eb22aa43
+    body_hash: beb9d6e327293934
     signature_hash: 8637d2f6227e2b56
 capabilities:
   - path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: compilePageCached
     purpose: cache compiled MDX for reader pages and share concurrent compiles for identical source
     status: exported
-    body_hash: 93531a75a0794059
+    body_hash: 71ab0ae498966ff6
     signature_hash: a10cfab93f8b8f6f
   - path: src/lib/drift/check.ts
     symbol: checkPageDrift
     purpose: check a wiki page's code references for fresh, stale, broken, or unknown drift state
     status: exported
-    body_hash: abe864e7bdefbdc4
-    signature_hash: 1bc8984b00fa8330
+    body_hash: 4228b1083ed2a6a4
+    signature_hash: 580619d50c5f0cd9
 id: 01M07377J65QPQX4GZAB5V55QT
 provenance: outline
 purpose: Covers the route-level feedback shown while a wiki page resolves and when a requested page does not exist, including layout-stable loading geometry, accessible status text, current-project 404 messaging, and recovery to the wiki root.
@@ -83,6 +83,6 @@ When the requested slug cannot be resolved in the current project's wiki, <Citat
 
 The 404 is deliberately explanatory rather than speculative: it does not guess a replacement slug or start generation. The complete boundary behavior is covered by <CrossLink id="01KY8R4WGCCHJNJ5K3HT2P1BQ6" page="Not-found boundary" />.
 
-Its `Link` targets `/` and is labeled “Back to the wiki”. The root route's <Citation path="src/app/page.tsx" symbol="Home" /> redirect chooses the current project's root overview, another suitable page, or `/wiki/plan` when the wiki is empty. That makes recovery project-aware and restores navigation without relying on the missing slug.
+Its `Link` is labeled “Back to the wiki” and targets `PROJECT_HOME_URL`, the project's Feature map at `/wiki/features`, rather than `/`. The root route's <Citation path="src/app/page.tsx" symbol="Home" /> also sends readers to that home: it resolves the reader scope and redirects to the Feature map, scoped to the project when the scope has moved. Recovery lands on a fixed project home and does not depend on the missing slug.
 
 Together, these components keep slow and invalid transitions honest: loading preserves spatial continuity, while 404 preserves a path back to the active wiki.

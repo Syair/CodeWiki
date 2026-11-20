@@ -4004,8 +4004,9 @@
         "reason": "The maintainer sees a Page move from failed to retrying, then to written or failed again, and the Categorization step has the same visible failure and retry.",
         "links": [
           {
-            "state": "pending",
-            "description": "One failed Page in a Planning batch as the maintainer sees it: failed, retry requested, generating, then written or failed again."
+            "state": "linked",
+            "ownerPageId": "01KY2T8YJHK4F3RFFRHVVV1B7D",
+            "chartId": "one-failed-page-in-a-planning-batch-as-the"
           }
         ]
       }

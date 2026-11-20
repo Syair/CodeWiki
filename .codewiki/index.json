@@ -1466,14 +1466,15 @@
       "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
       "references": [
-        "src/components/wiki/plan/BatchProgressView.tsx",
         "src/lib/wiki/planning/outline-state.ts",
-        "src/components/wiki/use-agents.ts",
+        "src/components/wiki/plan/BatchProgressView.tsx",
+        "src/lib/wiki/planning/planning-ops.ts",
+        "src/lib/wiki/planning/outline-batch.ts",
         "src/components/wiki/plan/RunModelBadge.tsx",
-        "src/components/wiki/plan/TokenUsageBadge.tsx"
+        "src/components/wiki/plan/TokenUsageBadge.tsx",
+        "src/components/wiki/use-agents.ts"
       ],
       "symbols": [
-        "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView",
         "src/components/wiki/plan/BatchProgressView.tsx#FocusedPanel",
         "src/components/wiki/plan/BatchProgressView.tsx#ProgressBar",
         "src/components/wiki/plan/BatchProgressView.tsx#STATUS_LABEL",
@@ -1483,9 +1484,11 @@
         "src/components/wiki/plan/RunModelBadge.tsx#RunModelBadge",
         "src/components/wiki/plan/TokenUsageBadge.tsx#TokenUsageBadge",
         "src/components/wiki/use-agents.ts#Agent",
+        "src/lib/wiki/planning/outline-batch.ts#retryOnePage",
+        "src/lib/wiki/planning/outline-batch.ts#runOnePage",
         "src/lib/wiki/planning/outline-state.ts#BatchPageState",
         "src/lib/wiki/planning/outline-state.ts#BatchPageStatus",
-        "src/lib/wiki/planning/outline-state.ts#OutlineStateSnapshot"
+        "src/lib/wiki/planning/planning-ops.ts#retryOutlinePage"
       ],
       "files": [],
       "lines": [],
@@ -8663,7 +8666,7 @@
           "symbol": "compilePageCached",
           "purpose": "cache compiled MDX for reader pages and share concurrent compiles for identical source",
           "status": "exported",
-          "body_hash": "93531a75a0794059",
+          "body_hash": "71ab0ae498966ff6",
           "signature_hash": "a10cfab93f8b8f6f"
         },
         {
@@ -8671,8 +8674,8 @@
           "symbol": "checkPageDrift",
           "purpose": "check a wiki page's code references for fresh, stale, broken, or unknown drift state",
           "status": "exported",
-          "body_hash": "abe864e7bdefbdc4",
-          "signature_hash": "1bc8984b00fa8330"
+          "body_hash": "4228b1083ed2a6a4",
+          "signature_hash": "580619d50c5f0cd9"
         }
       ]
     },
@@ -16504,6 +16507,7 @@
     "src/lib/wiki/planning/outline-batch.ts": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01M0JG50KZGH8KVRHRH00067TW",
+      "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KWBCK9ZFHGV2359MFCC73SAS",
@@ -16594,6 +16598,7 @@
     "src/lib/wiki/planning/planning-ops.ts": [
       "01M0JG50KZGH8KVRHRH00067TW",
       "01KY8RM2BXK2XE8Y75Q04P1R3A",
+      "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KYYE4PYJQQW02RPD495492NA",
@@ -17763,7 +17768,6 @@
       "01KYY5NA63RYB88VVH0D260MRK"
     ],
     "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView": [
-      "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
@@ -19938,6 +19942,7 @@
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
     "src/lib/wiki/planning/outline-batch.ts#retryOnePage": [
+      "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KYHBEB75RR2HTGQJY7GY23RB",
       "01M7GXN0AY5VKTDC76K7WJZT9R"
@@ -19956,6 +19961,7 @@
       "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/outline-batch.ts#runOnePage": [
+      "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
@@ -20043,7 +20049,6 @@
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/planning/outline-state.ts#OutlineStateSnapshot": [
-      "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01M074C5XZFQ6WTGQSVYW81AA5",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G"
     ],
@@ -20195,6 +20200,7 @@
       "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/planning-ops.ts#retryOutlinePage": [
+      "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01M7GXN0AY5VKTDC76K7WJZT9R"
     ],
     "src/lib/wiki/planning/planning-ops.ts#startPlanning": [

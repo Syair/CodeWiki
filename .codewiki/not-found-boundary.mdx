@@ -1,21 +1,21 @@
 ---
 title: Not-found boundary
 type: module
-generated_at_sha: 8c2f17f
-generated_at: 2026-08-23T00:04:25.874Z
+generated_at_sha: 85905fb58959
+generated_at: 2026-11-20T08:12:05.041Z
 generated_by:
   agent_id: claude
-  version: 2.1.238 (Claude Code)
+  version: 2.1.302 (Claude Code)
 references:
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/page.tsx
     symbol: WikiPage
-    body_hash: d704e2b23b63422b
+    body_hash: 9acd118eec0a8f61
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
     path: src/app/page.tsx
     symbol: Home
-    body_hash: c5525253eb22aa43
+    body_hash: beb9d6e327293934
     signature_hash: 8637d2f6227e2b56
 id: 01KY8R4WGCCHJNJ5K3HT2P1BQ6
 provenance: outline
@@ -69,7 +69,7 @@ The component is static markup: an icon badge, a heading, a short explanation, a
 - A short line of muted copy explaining the likely cause: the page belongs to another project, or hasn't been generated yet.
 - A primary-styled `Link` (from `next/link`) with `href="/"`, labeled "Back to the wiki".
 
-That link is the page's one functional element. `/` has no page of its own — <Citation path="src/app/page.tsx" symbol="Home" /> redirects the reader to the current project's root overview page (or the first available page, or the planning flow for an empty wiki). So "Back to the wiki" always lands somewhere useful, regardless of which project is active when the reader clicks it.
+That link is the page's one functional element. `/` has no page of its own — <Citation path="src/app/page.tsx" symbol="Home" /> resolves the reader's scope and redirects to the project's home, its Feature map at `/wiki/features`, scoped to the project's own URL when the reader's project has moved. So "Back to the wiki" always lands somewhere useful, regardless of which project is active when the reader clicks it.
 
 <Note type="tip" title="Recovering the intended page">
 This boundary makes no attempt to guess what the reader meant — it doesn't search the wiki or suggest a similar slug. If a page was deleted or renamed rather than simply belonging to another project, the reader's next likely step is `/wiki/plan` or the coverage view, not something this component surfaces directly.
