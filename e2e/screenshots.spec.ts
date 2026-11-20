@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { openFirstPageWhere, projectUrl, WIKI_LINK } from "./helpers";
+import {
+  featureMap,
+  mapLayer,
+  openFeatureWithChart as walkToFeatureWithChart,
+  openFirstPageWhere,
+  projectUrl,
+  WIKI_LINK,
+} from "./helpers";
 
 /**
  * Screenshots of the surfaces this branch changed, for visual review.
@@ -95,31 +102,43 @@ test("desktop: palette with prose matches", async ({ page }) => {
   });
 });
 
-/** The first Feature on the map that links a State chart, opened in place. */
+/** The first Feature on the map that links a State chart, on its own layer. */
 async function openFeatureWithChart(page: import("@playwright/test").Page) {
-  await page.goto(await projectUrl(page, "/wiki/features"));
-  const map = page.getByRole("region", { name: "Feature map" });
-  await map.locator("a[href*='/wiki/features/'][data-links-state-chart]").first().click();
-  await expect(map.locator("[data-selected-feature]").getByRole("heading", { level: 3 })).toBeVisible();
-  return map;
+  const feature = await walkToFeatureWithChart(page);
+  return { map: featureMap(page), ...feature };
 }
 
-test("desktop: the Feature map", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+test("desktop: the Feature map, its first layer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(await projectUrl(page, "/wiki/features"));
   await expect(page.getByRole("heading", { level: 1, name: "Feature map" })).toBeVisible();
   await page.screenshot({ path: shot("desktop-07-feature-map") });
 });
 
-test("desktop: a Feature read in place on the map", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+test("desktop: a Feature domain, the second layer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const { domainHref } = await openFeatureWithChart(page);
+  await page.goto(domainHref);
+  await expect(mapLayer(page, "domain").getByRole("heading", { level: 1 })).toBeVisible();
+  await page.screenshot({ path: shot("desktop-07b-feature-domain") });
+});
+
+test("desktop: a Feature, the last layer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await openFeatureWithChart(page);
   await page.screenshot({ path: shot("desktop-08-feature") });
 });
 
+test("desktop: the Feature map as a list", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(await projectUrl(page, "/wiki/features?view=list"));
+  await expect(mapLayer(page, "list")).toBeVisible();
+  await page.screenshot({ path: shot("desktop-08b-feature-list") });
+});
+
 test("desktop: a State chart with a focused state", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1100 });
-  const map = await openFeatureWithChart(page);
+  const { map } = await openFeatureWithChart(page);
   await map.locator("[data-selected-feature] a[href*='/chart/']").first().click();
   const chart = page.getByRole("region", { name: "State chart" });
   await expect(chart.locator("figure svg").first()).toBeVisible({ timeout: 60_000 });
@@ -133,9 +152,9 @@ test("desktop: a State chart with a focused state", async ({ page }) => {
 
 test("desktop: a Page's Related Features", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const map = await openFeatureWithChart(page);
+  const { map } = await openFeatureWithChart(page);
   await map.locator("[data-selected-feature] a[href*='?feature=']:not([href*='/chart/'])").first().click();
-  await expect(page.getByRole("region", { name: "Related Features" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("[data-related-features]")).toBeVisible({ timeout: 60_000 });
   await page.screenshot({ path: shot("desktop-11-related-features") });
 });
 

@@ -130,6 +130,35 @@ describe("viewFeature", () => {
 
   it("is readable for a Feature with no Page at all", async () => {
     const view = await viewFeature(map, features.stray, index, readCharts);
-    expect(view).toMatchObject({ feature: features.stray, pages: [], charts: [] });
+    expect(view).toMatchObject({ feature: features.stray, pages: [], charts: [], related: [] });
+  });
+
+  it("names the Features that relate to it, each with what the two share as the wiki holds it", async () => {
+    const view = await viewFeature(map, features.plan, index, readCharts);
+
+    expect(view.related).toEqual([
+      {
+        feature: features.build,
+        domains: [expect.objectContaining({ name: "Growing the wiki" }), expect.objectContaining({ name: "Planning" })],
+        reasons: [
+          {
+            kind: "state-chart",
+            chartId: FIXTURE_CHART_ID,
+            owner: expect.objectContaining({ id: pages.chartOwner, title: "Planning run user states" }),
+            task: "Plan and generate new Pages",
+          },
+          { kind: "page", pageId: pages.plan, page: expect.objectContaining({ title: "Outline pipeline" }) },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps a relation whose shared Page or State chart the wiki no longer holds, and says nothing it cannot read", async () => {
+    const empty = indexWikiPages([]);
+
+    expect((await viewFeature(map, features.plan, empty, readCharts)).related[0]!.reasons).toEqual([
+      { kind: "state-chart", chartId: FIXTURE_CHART_ID, owner: null, task: null },
+      { kind: "page", pageId: pages.plan, page: null },
+    ]);
   });
 });

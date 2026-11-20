@@ -24,7 +24,7 @@ import {
   parseReaderUrl,
   readChartFocus,
   readerPageUrl,
-  readOpenDomains,
+  readFeatureMapPlace,
   readReturnContext,
   scopedWikiUrl,
   splitProjectPath,
@@ -257,29 +257,62 @@ describe("project-relative reader URLs", () => {
     }
   });
 
-  it("keep the open Feature domains in the query and read them back", () => {
-    const url = featureWikiUrl(feature, [DOMAIN_A, DOMAIN_B]);
-    expect(url).toBe(
-      `/wiki/features/repair-a-drifted-page--${FEATURE}?open=${DOMAIN_A}.${DOMAIN_B}`,
+  it("keep the layer of the drawn map in the query and read it back", () => {
+    const url = featureMapWikiUrl({ domain: DOMAIN_A });
+    expect(url).toBe(`/wiki/features?domain=${DOMAIN_A}`);
+    expect(readFeatureMapPlace(new URL(url, "http://reader.test").searchParams)).toEqual({
+      domain: DOMAIN_A,
+      list: false,
+      open: [],
+    });
+    expect(featureMapWikiUrl({ domain: "none" })).toBe("/wiki/features?domain=none");
+    expect(readFeatureMapPlace({ domain: "none" }).domain).toBe("none");
+    expect(featureMapWikiUrl({})).toBe("/wiki/features");
+    expect(readFeatureMapPlace({})).toEqual({ domain: null, list: false, open: [] });
+  });
+
+  it("keep the list and its open Feature domains in the query and read them back", () => {
+    const url = featureMapWikiUrl({ list: true, open: [DOMAIN_A, DOMAIN_B] });
+    expect(url).toBe(`/wiki/features?view=list&open=${DOMAIN_A}.${DOMAIN_B}`);
+    expect(readFeatureMapPlace(new URL(url, "http://reader.test").searchParams)).toEqual({
+      domain: null,
+      list: true,
+      open: [DOMAIN_A, DOMAIN_B],
+    });
+    expect(featureMapWikiUrl({ list: true })).toBe("/wiki/features?view=list");
+  });
+
+  it("give the list no layer and the drawn map no open Feature domain", () => {
+    // The list shows every Feature domain, and only the list expands one.
+    expect(featureMapWikiUrl({ list: true, domain: DOMAIN_A })).toBe("/wiki/features?view=list");
+    expect(featureMapWikiUrl({ domain: DOMAIN_A, open: [DOMAIN_B] })).toBe(
+      `/wiki/features?domain=${DOMAIN_A}`,
     );
-    expect(readOpenDomains(new URL(url, "http://reader.test").searchParams)).toEqual([
-      DOMAIN_A,
-      DOMAIN_B,
-    ]);
-    expect(featureMapWikiUrl([DOMAIN_B])).toBe(`/wiki/features?open=${DOMAIN_B}`);
-    expect(featureMapWikiUrl([])).toBe("/wiki/features");
+    expect(readFeatureMapPlace({ view: "list", domain: DOMAIN_A }).domain).toBeNull();
+    expect(readFeatureMapPlace({ domain: DOMAIN_A, open: DOMAIN_B }).open).toEqual([]);
   });
 
   it("read an open Feature domain once, and drop what is not an id", () => {
     expect(
-      readOpenDomains({ open: `${DOMAIN_A}.nonsense.${DOMAIN_A.toLowerCase()}..${DOMAIN_B}` }),
+      readFeatureMapPlace({
+        view: "list",
+        open: `${DOMAIN_A}.nonsense.${DOMAIN_A.toLowerCase()}..${DOMAIN_B}`,
+      }).open,
     ).toEqual([DOMAIN_A, DOMAIN_B]);
-    expect(readOpenDomains({})).toEqual([]);
+    expect(readFeatureMapPlace({ domain: "nonsense" }).domain).toBeNull();
+    expect(readFeatureMapPlace({ view: "grid" }).list).toBe(false);
   });
 
-  it("do not change what the URL names: the open Feature domains are view state", () => {
-    expect(parse(inProject(PROJECT, featureWikiUrl(feature, [DOMAIN_A])))).toEqual(
-      parse(featureUrl(PROJECT, feature)),
+  it("give a Feature one URL, with no view state in it", () => {
+    expect(featureWikiUrl(feature)).toBe(`/wiki/features/repair-a-drifted-page--${FEATURE}`);
+  });
+
+  it("do not change what the URL names: the layer and the list are view state", () => {
+    expect(parse(inProject(PROJECT, featureMapWikiUrl({ domain: DOMAIN_A })))).toEqual(
+      parse(featureMapUrl(PROJECT)),
+    );
+    expect(parse(inProject(PROJECT, featureMapWikiUrl({ list: true, open: [DOMAIN_A] })))).toEqual(
+      parse(featureMapUrl(PROJECT)),
     );
   });
 

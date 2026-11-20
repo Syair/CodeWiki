@@ -4,7 +4,7 @@ import { findFeature } from "@/lib/wiki/feature-map/outline";
 import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { pageUrl, type PageSearchParams } from "@/lib/wiki/page/page-url";
-import { readOpenDomains } from "@/lib/wiki/placement/reader-url";
+import { readFeatureMapPlace } from "@/lib/wiki/placement/reader-url";
 import { indexWikiPages, viewFeature } from "@/lib/wiki/reader/feature-view";
 import { PAGE_FILE_EXTENSION } from "@/lib/wiki/store/layout";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
@@ -46,10 +46,11 @@ function shadowedPageNotice(scope: ServedScope, pages: readonly LoadedPage[]) {
 }
 
 /**
- * The Feature map route's body, shared by the map itself and by a Feature
- * read in place on it. `featureId` is the Feature the URL selects, already
- * read as an id: which Feature that is, if any, is decided here against the
- * map as it is on disk.
+ * The Feature map route's body, shared by every layer of the map: the app,
+ * one Feature domain, and one Feature. `featureId` is the Feature the URL
+ * names, already read as an id: which Feature that is, if any, is decided
+ * here against the map as it is on disk. The layer above a Feature comes
+ * from the query.
  */
 export async function FeatureMapScreen({
   scope,
@@ -95,7 +96,7 @@ export async function FeatureMapScreen({
   return (
     <FeatureMapView
       map={map}
-      open={readOpenDomains(query)}
+      place={readFeatureMapPlace(query)}
       selected={selected}
       failedBindings={failedBindings}
       // The same choice of path as on a wiki with no map: the Pages decide it.

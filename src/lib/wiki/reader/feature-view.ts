@@ -18,6 +18,7 @@ import { canonicalPageUrl, indexPagesById, pageById } from "@/lib/wiki/page/page
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { domainPath } from "@/lib/wiki/feature-map/outline";
+import { relatedFeatures, relateFeatures, type FeatureRelationReason } from "@/lib/wiki/feature-map/relations";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
 
 /** The State charts a Page source holds, or why the Page cannot be read. */
@@ -97,7 +98,27 @@ export type FeatureChartView =
     }
   | { state: "pending"; description: string };
 
-/** One Feature with everything its detail shows, in the map's order. */
+/**
+ * Why two Features relate, with the shared thing as the wiki holds it now.
+ * `page` and `owner` are null for an id no Page of the wiki holds any more,
+ * and `task` is null for a chart that cannot be read: the reason still
+ * stands, since the map names the same id on both Features.
+ */
+export type RelationReasonView =
+  | { kind: "state-chart"; chartId: string; owner: WikiPageRef | null; task: string | null }
+  | { kind: "page"; pageId: PageId; page: WikiPageRef | null }
+  | { kind: "source-file"; path: string };
+
+/** A Feature that relates to the one being read, and why. */
+export type RelatedFeatureView = {
+  feature: Feature;
+  /** The Feature domains it sits inside, outermost first. */
+  domains: FeatureDomain[];
+  /** Strongest kind first; never empty. */
+  reasons: RelationReasonView[];
+};
+
+/** One Feature with everything its layer of the map shows, in the map's order. */
 export type FeatureView = {
   feature: Feature;
   /** The Feature domains it sits inside, outermost first. */
@@ -105,6 +126,8 @@ export type FeatureView = {
   pages: FeaturePageView[];
   /** Empty unless a State chart is applicable to the Feature. */
   charts: FeatureChartView[];
+  /** The Features that share a State chart, a Page or a source file with it. */
+  related: RelatedFeatureView[];
 };
 
 /** Resolve a Feature's Page links and State chart links against the wiki. */
@@ -132,5 +155,35 @@ export async function viewFeature(
     }),
   );
 
-  return { feature, domains: domainPath(map, feature), pages, charts };
+  // A shared chart is one this Feature links, so its model is already read.
+  const taskOf = (ownerPageId: PageId, chartId: string) =>
+    charts.flatMap((chart) =>
+      chart.state === "linked" && chart.model.id === chartId && chart.owner.id === ownerPageId
+        ? [chart.model.task]
+        : [],
+    )[0] ?? null;
+  const reasonView = (reason: FeatureRelationReason): RelationReasonView => {
+    switch (reason.kind) {
+      case "state-chart":
+        return {
+          kind: "state-chart",
+          chartId: reason.chartId,
+          owner: findWikiPage(index, reason.ownerPageId),
+          task: taskOf(reason.ownerPageId, reason.chartId),
+        };
+      case "page":
+        return { kind: "page", pageId: reason.pageId, page: findWikiPage(index, reason.pageId) };
+      case "source-file":
+        return reason;
+    }
+  };
+  const related = relatedFeatures(relateFeatures(map), feature).map(
+    (other): RelatedFeatureView => ({
+      feature: other.feature,
+      domains: domainPath(map, other.feature),
+      reasons: other.reasons.map(reasonView),
+    }),
+  );
+
+  return { feature, domains: domainPath(map, feature), pages, charts, related };
 }
