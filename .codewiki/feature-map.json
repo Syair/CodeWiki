@@ -1739,8 +1739,9 @@
         "reason": "The per-Page dialog's refresh moves through idle, running, done, review (the Agent proposed no change and Revalidation is offered), a missing-evidence confirmation, and error. An error can be retried, or it can name a full repair, or a Checkout refusal that blocks every action.",
         "links": [
           {
-            "state": "pending",
-            "description": "Refreshing one Stale Page: from the dialog through the Agent run to refreshed, no change proposed (then Revalidate), evidence confirmation asked, or refused, with the retry and full-rebuild ways out."
+            "state": "linked",
+            "ownerPageId": "01KYHB003TTJ4GDXGDAACGH3GS",
+            "chartId": "refreshing-one-stale-page-from-the-dialog"
           }
         ]
       }
