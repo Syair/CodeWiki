@@ -1,7 +1,7 @@
 /**
- * The DOM id of the Feature a Feature map URL selects, and of its title. The
- * row that draws the Feature and the scroll that lands on it both ask here, so
- * the two cannot disagree.
+ * The DOM id of the Feature a Feature map URL names, and of its title. The
+ * layer that draws the Feature and the focus that lands on its title both
+ * ask here, so the two cannot disagree.
  */
 export function featureDomId(featureId: string): string {
   return `feature-${featureId}`;

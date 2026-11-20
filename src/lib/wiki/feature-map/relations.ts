@@ -1,0 +1,115 @@
+/**
+ * How the Features of one Feature map relate, read off what the map already
+ * holds: two Features that link one State chart, that link one Page, or that
+ * cite one source file as Map evidence.
+ *
+ * Derived on every ask and stored nowhere, as the outline is. A relation is a
+ * fact about two entries of the file and never a judgement: nothing here
+ * reads a Feature's words, so a rename cannot make or break one, and no
+ * relation exists that the file does not spell out twice.
+ *
+ * Free of Node imports, so a client component can import the types.
+ */
+
+import { pageIdKey } from "@/lib/wiki/page/page-url";
+import type { PageId } from "@/lib/wiki/page/id-format";
+import { chartLinksOf } from "./outline";
+import type { Feature, FeatureMap } from "./schema";
+
+/** What two Features have in common. One reason names one shared thing. */
+export type FeatureRelationReason =
+  | { kind: "state-chart"; ownerPageId: PageId; chartId: string }
+  | { kind: "page"; pageId: PageId }
+  | { kind: "source-file"; path: string };
+
+export type FeatureRelationKind = FeatureRelationReason["kind"];
+
+/**
+ * The kinds, strongest first. A shared State chart says the two Features are
+ * steps of one task, a shared Page that one text explains both, a shared
+ * source file only that the same code backs both.
+ */
+export const RELATION_KINDS = ["state-chart", "page", "source-file"] as const satisfies readonly FeatureRelationKind[];
+
+/** Two Features that relate, `a` before `b` in the map's order. */
+export type FeatureRelation = {
+  a: Feature;
+  b: Feature;
+  /** Every reason, strongest kind first; never empty. */
+  reasons: FeatureRelationReason[];
+};
+
+/** The kind a relation is drawn as: its strongest reason's. */
+export function strongestKind(relation: Pick<FeatureRelation, "reasons">): FeatureRelationKind {
+  return relation.reasons[0]!.kind;
+}
+
+/**
+ * Every pair of Features that relates, once each, in the map's order (by the
+ * first Feature, then by the second). Two loads of one map return the same
+ * list, which is what lets a drawing of it stay still.
+ */
+export function relateFeatures(map: FeatureMap): FeatureRelation[] {
+  // For each shared thing, the Features that name it, as indices into the map.
+  const shared = new Map<string, { reason: FeatureRelationReason; features: number[] }>();
+  const name = (key: string, reason: FeatureRelationReason, feature: number) => {
+    const entry = shared.get(key);
+    if (!entry) shared.set(key, { reason, features: [feature] });
+    // A Feature may cite one file through several symbols: it names the file once.
+    else if (entry.features.at(-1) !== feature) entry.features.push(feature);
+  };
+
+  map.features.forEach((feature, index) => {
+    for (const { ownerPageId, chartId } of chartLinksOf(feature)) {
+      name(`state-chart ${pageIdKey(ownerPageId)} ${chartId}`, { kind: "state-chart", ownerPageId, chartId }, index);
+    }
+    for (const link of feature.pages) {
+      if (link.state !== "linked") continue;
+      name(`page ${pageIdKey(link.pageId)}`, { kind: "page", pageId: link.pageId }, index);
+    }
+    for (const { reference } of feature.evidence) {
+      name(`source-file ${reference.path}`, { kind: "source-file", path: reference.path }, index);
+    }
+  });
+
+  const pairs = new Map<string, { a: number; b: number; reasons: FeatureRelationReason[] }>();
+  for (const { reason, features } of shared.values()) {
+    for (let i = 0; i < features.length; i++) {
+      for (let j = i + 1; j < features.length; j++) {
+        const [a, b] = [features[i]!, features[j]!];
+        const key = `${a} ${b}`;
+        const pair = pairs.get(key);
+        if (pair) pair.reasons.push(reason);
+        else pairs.set(key, { a, b, reasons: [reason] });
+      }
+    }
+  }
+
+  const rank = (reason: FeatureRelationReason) => RELATION_KINDS.indexOf(reason.kind);
+  return [...pairs.values()]
+    .sort((x, y) => x.a - y.a || x.b - y.b)
+    .map(({ a, b, reasons }) => ({
+      a: map.features[a]!,
+      b: map.features[b]!,
+      // A stable sort: within one kind the reasons keep the map's order.
+      reasons: [...reasons].sort((x, y) => rank(x) - rank(y)),
+    }));
+}
+
+/** The Feature on the other end of a relation, with the reasons, as one Feature sees it. */
+export type RelatedFeature = { feature: Feature; reasons: FeatureRelationReason[] };
+
+/** The Features that relate to `feature`, in the map's order. */
+export function relatedFeatures(
+  relations: readonly FeatureRelation[],
+  feature: Pick<Feature, "featureId">,
+): RelatedFeature[] {
+  const before: RelatedFeature[] = [];
+  const after: RelatedFeature[] = [];
+  for (const { a, b, reasons } of relations) {
+    if (a.featureId === feature.featureId) after.push({ feature: b, reasons });
+    else if (b.featureId === feature.featureId) before.push({ feature: a, reasons });
+  }
+  // `relations` is sorted by its first Feature, then its second: so are both halves.
+  return [...before, ...after];
+}

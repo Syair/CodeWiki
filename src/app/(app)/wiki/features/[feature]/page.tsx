@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 type Params = ReaderParams<{ feature: string }>;
 
 /**
- * A Feature, read in place on the Feature map. The id in the segment is the
+ * A Feature: the last layer of the Feature map. The id in the segment is the
  * Feature; the slug before it only describes it, so a slug that no longer
  * matches the Feature's name is corrected by a redirect and never decides
  * which Feature is shown.

@@ -89,8 +89,8 @@ export function findRetiredFeature(
 
 /**
  * The Feature domains a Feature sits inside, outermost first; empty for a
- * Feature no Feature domain groups. A reader who arrives at a Feature must
- * find it on the map, and these are what has to be open for that.
+ * Feature no Feature domain groups. On the drawn map these are the layers
+ * above the Feature, and so the way back up from it.
  */
 export function domainPath(map: FeatureMap, feature: Feature): FeatureDomain[] {
   const byId = new Map(map.featureDomains.map((domain) => [domain.domainId, domain]));

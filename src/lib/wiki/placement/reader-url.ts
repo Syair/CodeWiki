@@ -33,6 +33,7 @@ import {
 import { slugify } from "@/lib/wiki/page/slug";
 import { STATIC_WIKI_ROUTE_SLUGS } from "@/lib/wiki/store/static-routes";
 import type { FeatureDomainId, FeatureId } from "@/lib/wiki/feature-map/id";
+import { NO_DOMAIN, type DomainKey } from "@/lib/wiki/feature-map/layers";
 import type { ProjectId } from "./policy";
 
 const PROJECT_SEGMENT = "p";
@@ -169,27 +170,43 @@ export function readerPageUrl(
 }
 
 /**
- * The Feature map. `open` is view state and no part of what the URL names:
- * the nested Feature domains a reader expanded, kept in the URL so the
- * browser's back button and a copied link restore them.
+ * Where a reader stands on the Feature map below a Feature. All of it is
+ * view state and no part of what the URL names, kept in the URL so the
+ * browser's back button and a copied link restore it:
+ *
+ * - `domain`: the Feature domain the drawn map is opened on, or `NO_DOMAIN`
+ *   for the Features of no Feature domain. Absent on the first layer.
+ * - `list`: the map read as a list, every Feature on one screen.
+ * - `open`: the nested Feature domains a reader expanded in that list.
  */
-export function featureMapWikiUrl(open: readonly FeatureDomainId[] = []): string {
-  return withOpenDomains(`/${WIKI_SEGMENT}/${FEATURES_SEGMENT}`, open);
+export type FeatureMapPlace = {
+  domain?: DomainKey | null;
+  list?: boolean;
+  open?: readonly FeatureDomainId[];
+};
+
+/** The Feature map, at the layer and in the form `place` says. */
+export function featureMapWikiUrl(place: FeatureMapPlace = {}): string {
+  const { domain, list = false, open = [] } = place;
+  return withSearchParams(`/${WIKI_SEGMENT}/${FEATURES_SEGMENT}`, {
+    [VIEW_PARAM]: list ? LIST_VIEW : undefined,
+    // The list shows every Feature domain, so it has no layer to keep.
+    [DOMAIN_PARAM]: list ? undefined : (domain ?? undefined),
+    [OPEN_PARAM]: list && open.length > 0 ? open.join(OPEN_SEPARATOR) : undefined,
+  });
 }
 
 export function featureMapUrl(projectId: ProjectId): string {
   return inProject(projectId, featureMapWikiUrl());
 }
 
-/** A Feature on the map, with the nested Feature domains that stay open around it. */
-export function featureWikiUrl(
-  feature: { featureId: FeatureId; name: string },
-  open: readonly FeatureDomainId[] = [],
-): string {
-  return withOpenDomains(
-    `/${WIKI_SEGMENT}/${FEATURES_SEGMENT}/${slugify(feature.name)}--${feature.featureId}`,
-    open,
-  );
+/**
+ * A Feature: the last layer of the map. Its URL carries no view state, so
+ * every link to one Feature, from the map, a Page, a State chart or a search
+ * result, is the same URL.
+ */
+export function featureWikiUrl(feature: { featureId: FeatureId; name: string }): string {
+  return `/${WIKI_SEGMENT}/${FEATURES_SEGMENT}/${slugify(feature.name)}--${feature.featureId}`;
 }
 
 export function featureUrl(
@@ -199,26 +216,34 @@ export function featureUrl(
   return inProject(projectId, featureWikiUrl(feature));
 }
 
+const VIEW_PARAM = "view";
+const LIST_VIEW = "list";
+const DOMAIN_PARAM = "domain";
 const OPEN_PARAM = "open";
 /** Not a character of a minted id, and one a query string carries unescaped. */
 const OPEN_SEPARATOR = ".";
 
-function withOpenDomains(url: string, open: readonly FeatureDomainId[]): string {
-  return withSearchParams(url, {
-    [OPEN_PARAM]: open.length > 0 ? open.join(OPEN_SEPARATOR) : undefined,
-  });
-}
-
 /**
- * The Feature domains a Feature map URL keeps open, each once, in the URL's
- * order. Anything that is not a minted id is dropped: the view opens only
- * Feature domains its map holds, so a stale id costs nothing either.
+ * The place a Feature map URL names. Anything that is not a minted id is
+ * dropped: the view opens only Feature domains its map holds, so a stale id
+ * costs nothing either. `open` holds each Feature domain once, in the URL's
+ * order.
  */
-export function readOpenDomains(params: ReaderSearchParams): FeatureDomainId[] {
-  const ids = (param(params, OPEN_PARAM) ?? "")
-    .split(OPEN_SEPARATOR)
-    .flatMap((raw) => mintedId<FeatureDomainId>(raw) ?? []);
-  return [...new Set(ids)];
+export function readFeatureMapPlace(params: ReaderSearchParams): Required<FeatureMapPlace> {
+  const list = param(params, VIEW_PARAM) === LIST_VIEW;
+  const rawDomain = param(params, DOMAIN_PARAM);
+  const domain =
+    list || rawDomain === null
+      ? null
+      : rawDomain === NO_DOMAIN
+        ? NO_DOMAIN
+        : mintedId<FeatureDomainId>(rawDomain);
+  const open = list
+    ? (param(params, OPEN_PARAM) ?? "")
+        .split(OPEN_SEPARATOR)
+        .flatMap((raw) => mintedId<FeatureDomainId>(raw) ?? [])
+    : [];
+  return { domain, list, open: [...new Set(open)] };
 }
 
 /** The Feature a reader came from, when the URL carries one (`?feature=<featureId>`). */

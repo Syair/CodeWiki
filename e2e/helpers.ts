@@ -176,3 +176,54 @@ export async function openFirstPageWhere(
   }
   throw new Error(`none of the first ${hrefs.length} Pages in the forest qualifies`);
 }
+
+/** The Feature map view, on whichever layer the URL names. */
+export const featureMap = (page: Page) => page.getByRole("region", { name: "Feature map" });
+
+/** The layer the Feature map is on: `app`, `domain`, `feature`, or `list` for its other form. */
+export const mapLayer = (page: Page, layer: "app" | "domain" | "feature" | "list") =>
+  featureMap(page).locator(`[data-map-layer='${layer}']`);
+
+/** The Feature whose layer the map is on. */
+export const selectedFeature = (page: Page) => featureMap(page).locator("[data-selected-feature]");
+
+/** A Feature on the map or in the list: a link to `/wiki/features/<slug>--<id>`. A Feature domain's link has no such segment. */
+export const FEATURE_LINK = "a[href*='/wiki/features/']";
+
+/** A Feature of the Feature domain a layer shows, and not one that stands at its side from another Feature domain. */
+export const FEATURE_NODE = `${FEATURE_LINK}:not([data-outside-feature])`;
+
+/** A Feature domain's node on the drawn map. */
+export const DOMAIN_NODE = "a[data-feature-domain]";
+
+/**
+ * Walk down the drawn map to the first Feature that links a State chart and
+ * open it. Returns the Feature's URL and its name as the screen shows them,
+ * and the URL of the layer it was opened from.
+ *
+ * Found by what a node is, never by its words: the map under test is the one
+ * the repository commits, and a Feature's own name may say "State chart".
+ */
+export async function openFeatureWithChart(
+  page: Page,
+): Promise<{ href: string; name: string; domainHref: string }> {
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  await expect(mapLayer(page, "app")).toBeVisible();
+  const map = featureMap(page);
+  const feature = map.locator(`${FEATURE_NODE}[data-links-state-chart]`).first();
+  let domainHref = "";
+  // A Feature domain may hold its State charts in a Feature domain nested in it.
+  for (let depth = 0; depth < 6 && (await feature.count()) === 0; depth++) {
+    const domain = map.locator(`${DOMAIN_NODE}[data-has-state-chart]`).first();
+    domainHref = (await domain.getAttribute("href"))!;
+    await domain.click();
+    await expect(page).toHaveURL(urlEnding(domainHref));
+    await expect(mapLayer(page, "domain").getByRole("heading", { level: 1 })).toBeVisible();
+  }
+  const href = (await feature.getAttribute("href"))!;
+  await feature.click();
+  await expect(page).toHaveURL(urlEnding(href));
+  const title = selectedFeature(page).getByRole("heading", { level: 1 });
+  await expect(title).toBeVisible();
+  return { href, name: await title.innerText(), domainHref };
+}

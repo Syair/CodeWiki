@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { ADDED, ADDED_DOMAIN, CHANGED, NOW, proposalWaiting, REMOVED, RUN } from "./generation-fixtures";
-import { projectUrl } from "./helpers";
+import { openFeatureWithChart, projectUrl, selectedFeature } from "./helpers";
 
 /**
  * Screenshots of Feature map generation, review and binding, for visual
@@ -128,11 +128,8 @@ test("desktop: a Feature with a pending chart, its enhancement reviewed as a dif
 
 test("desktop: the source a piece of Map evidence names", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(await projectUrl(page, "/wiki/features"));
-  const map = page.getByRole("region", { name: "Feature map" });
-  await map.locator("a[href*='/wiki/features/'][data-links-state-chart]").first().click();
-  const detail = map.locator("[data-selected-feature]");
-  await expect(detail.getByRole("heading", { level: 3 })).toBeVisible();
+  await openFeatureWithChart(page);
+  const detail = selectedFeature(page);
   await detail.getByRole("button", { name: /^Open the source of / }).first().click();
   const source = page.getByRole("dialog");
   await expect(source.getByText(/^lines \d+–\d+ of \d+/)).toBeVisible({ timeout: 60_000 });

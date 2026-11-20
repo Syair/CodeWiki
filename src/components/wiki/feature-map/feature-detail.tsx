@@ -1,4 +1,4 @@
-import { FileText, Waypoints, X } from "lucide-react";
+import { FileText, Waypoints } from "lucide-react";
 import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { pageWikiUrl, stateChartWikiUrl } from "@/lib/wiki/placement/reader-url";
 import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
@@ -14,14 +14,15 @@ import { Link } from "@/components/wiki/project-link";
 import { ChartEnhancementPanel } from "./chart-enhancement-panel";
 import { FailedBindings } from "./failed-bindings";
 
-const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
+export const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 const BADGE =
   "shrink-0 rounded border border-border px-1.5 py-px text-[11px] font-medium text-muted-foreground";
-const LINK =
+export const LINK =
   "font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground";
 const ID = "break-all rounded bg-muted px-1 py-px font-mono text-[12px]";
 
-function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnTo: FeatureView["feature"] }) {
+/** One Page link of a Feature: a link to the Page, or in words why there is none to follow. */
+export function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnTo: FeatureView["feature"] }) {
   if (link.state === "linked") {
     return (
       <li className="flex items-start gap-2">
@@ -57,16 +58,8 @@ function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnTo: Feat
   );
 }
 
-function ChartLinkRow({
-  link,
-  returnTo,
-  pages,
-}: {
-  link: FeatureChartView;
-  returnTo: FeatureView["feature"];
-  /** The Pages the Feature links: where a chart it waits for can be written. */
-  pages: readonly { id: string; title: string }[];
-}) {
+/** One State chart link of a Feature: a link to the chart, or in words why there is none to follow. */
+export function ChartLinkRow({ link, returnTo }: { link: FeatureChartView; returnTo: FeatureView["feature"] }) {
   if (link.state === "linked") {
     const { model, owner } = link;
     return (
@@ -89,15 +82,12 @@ function ChartLinkRow({
   }
   if (link.state === "pending") {
     return (
-      <li>
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className={BADGE}>Pending</span>
-          <span>
-            <span className="text-muted-foreground">Waiting for a State chart: </span>
-            {link.description}
-          </span>
-        </div>
-        <ChartEnhancementPanel featureId={returnTo.featureId} description={link.description} pages={pages} />
+      <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className={BADGE}>Pending</span>
+        <span>
+          <span className="text-muted-foreground">Waiting for a State chart: </span>
+          {link.description}
+        </span>
       </li>
     );
   }
@@ -165,57 +155,35 @@ const APPLICABILITY_LABEL = {
 } as const;
 
 /**
- * One Feature, read in place on the Feature map: what the user wants, what
- * they get, where the Feature stops, and what backs it. Everything shown
- * comes from the map and from the Pages as they are on disk now.
+ * What a Feature's layer of the map says below its links: who it is for, what
+ * they get, where it stops, whether a State chart suits it, and the Map
+ * evidence it is asserted on. Everything shown comes from the map.
  */
-export function FeatureDetail({
+export function FeatureFacts({
   view,
-  titleId,
-  closeHref,
   failedBindings = [],
 }: {
   view: FeatureView;
-  titleId: string;
-  closeHref: string;
   /** The bindings of this Feature that were refused and can be retried. */
   failedBindings?: readonly FailedBinding[];
 }) {
   const { feature, domains, pages, charts } = view;
   const { stateCharts } = feature;
+  // Where a chart the Feature waits for can be written: the Pages it links.
   const linkedPages = pages.flatMap((link) =>
     link.state === "linked" ? [{ id: link.page.id, title: link.page.title }] : [],
   );
+  const waiting = charts.flatMap((link) => (link.state === "pending" ? [link] : []));
 
   return (
-    <article aria-labelledby={titleId} className="px-3 py-4 sm:px-5">
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Feature
-          </p>
-          {/* Focused when a URL selects the Feature, so a keyboard reader starts here. */}
-          <h3
-            id={titleId}
-            tabIndex={-1}
-            className="mt-0.5 text-lg font-semibold tracking-tight outline-none"
-          >
-            {feature.name}
-          </h3>
-        </div>
-        <Link
-          href={closeHref}
-          scroll={false}
-          aria-label={`Close ${feature.name}`}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X className="size-4" aria-hidden />
-        </Link>
-      </header>
+    <section aria-labelledby="feature-facts-title" className="mt-8">
+      <h2 id="feature-facts-title" className="text-base font-semibold">
+        About this Feature
+      </h2>
+
+      <FailedBindings failed={failedBindings} />
 
       <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-[9rem_1fr]">
-        <dt className="font-medium text-muted-foreground">User goal</dt>
-        <dd>{feature.userGoal}</dd>
         <dt className="font-medium text-muted-foreground">Actor</dt>
         <dd>{feature.actor}</dd>
         <dt className="font-medium text-muted-foreground">Expected outcome</dt>
@@ -242,48 +210,46 @@ export function FeatureDetail({
             <span className="text-muted-foreground">Not in a Feature domain.</span>
           )}
         </dd>
+        <dt className="font-medium text-muted-foreground">State chart</dt>
+        <dd>
+          {stateCharts.applicability === "applicable" ? (
+            <>
+              A State chart suits this Feature.{" "}
+              <span className="text-muted-foreground">{stateCharts.reason}</span>
+            </>
+          ) : (
+            <>
+              {APPLICABILITY_LABEL[stateCharts.applicability]}{" "}
+              <span className="text-muted-foreground">{stateCharts.reason}</span>
+            </>
+          )}
+        </dd>
       </dl>
 
-      <FailedBindings failed={failedBindings} />
-
-      <h4 className={SUBHEADING}>Pages</h4>
-      {pages.length > 0 ? (
-        <ul className="space-y-1.5 text-sm">
-          {pages.map((link, index) => (
-            <PageLinkRow key={index} link={link} returnTo={feature} />
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">No Page explains this Feature yet.</p>
-      )}
-
-      <h4 className={SUBHEADING}>State charts</h4>
-      {stateCharts.applicability === "applicable" ? (
+      {waiting.length > 0 && (
         <>
-          <p className="text-sm text-muted-foreground">{stateCharts.reason}</p>
-          {charts.length > 0 ? (
-            <ul className="mt-2 space-y-2 text-sm">
-              {charts.map((link, index) => (
-                <ChartLinkRow key={index} link={link} returnTo={feature} pages={linkedPages} />
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-1 text-sm text-muted-foreground">No State chart is linked yet.</p>
-          )}
+          <h3 className={SUBHEADING}>State charts to write</h3>
+          <ul className="space-y-3 text-sm">
+            {waiting.map((link, index) => (
+              <li key={index}>
+                <p>{link.description}</p>
+                <ChartEnhancementPanel
+                  featureId={feature.featureId}
+                  description={link.description}
+                  pages={linkedPages}
+                />
+              </li>
+            ))}
+          </ul>
         </>
-      ) : (
-        <p className="text-sm">
-          {APPLICABILITY_LABEL[stateCharts.applicability]}{" "}
-          <span className="text-muted-foreground">{stateCharts.reason}</span>
-        </p>
       )}
 
-      <h4 className={SUBHEADING}>Map evidence</h4>
+      <h3 className={SUBHEADING}>Map evidence</h3>
       <ul className="space-y-1.5 text-sm">
         {feature.evidence.map((evidence, index) => (
           <EvidenceRow key={index} evidence={evidence} />
         ))}
       </ul>
-    </article>
+    </section>
   );
 }

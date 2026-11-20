@@ -24,6 +24,22 @@ export function FeatureGoneNotice({ featureId }: { featureId: string }) {
 }
 
 /**
+ * A URL opened the map on a Feature domain this Feature map does not hold.
+ * The first layer is shown below it, so the reader picks from what is there.
+ */
+export function FeatureDomainGoneNotice({ domain }: { domain: string }) {
+  return (
+    <div role="status" data-feature-domain-gone className={BOX}>
+      <p className="font-semibold">This Feature domain is not in the map</p>
+      <p className="mt-1">
+        The link opens the Feature domain <code className={ID}>{domain}</code>, and this Feature
+        map holds none with that id. Pick a Feature domain from the map below.
+      </p>
+    </div>
+  );
+}
+
+/**
  * A Page whose storage slug is `features`. `/wiki/features` was that Page's
  * legacy URL and is the Feature map's now, so the Page is named here with the
  * way that still reaches it.
