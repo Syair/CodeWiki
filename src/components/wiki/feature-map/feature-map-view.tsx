@@ -8,6 +8,7 @@ import {
   type FeatureDomainNode,
 } from "@/lib/wiki/feature-map/outline";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
+import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import type { FeatureView } from "@/lib/wiki/reader/feature-view";
 import { Link } from "@/components/wiki/project-link";
 import { FeatureDetail } from "./feature-detail";
@@ -22,6 +23,7 @@ type MapState = {
   /** The nested Feature domains drawn open: the URL's, plus those around the selection. */
   open: ReadonlySet<FeatureDomainId>;
   selected: FeatureView | null;
+  failedBindings: readonly FailedBinding[];
 };
 
 function plural(count: number, noun: string): string {
@@ -46,6 +48,7 @@ function FeatureRow({ feature, state }: { feature: Feature; state: MapState }) {
           view={state.selected}
           titleId={featureTitleDomId(feature.featureId)}
           closeHref={featureMapWikiUrl(open)}
+          failedBindings={state.failedBindings}
         />
       </li>
     );
@@ -58,6 +61,8 @@ function FeatureRow({ feature, state }: { feature: Feature; state: MapState }) {
       <Link
         href={featureWikiUrl(feature, open)}
         scroll={false}
+        // A fact of the row, apart from its words: a Feature's own name may say "State chart".
+        data-links-state-chart={charts > 0 ? "" : undefined}
         className="block px-3 py-2.5 transition-colors hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4"
       >
         <span className="flex items-center gap-2">
@@ -172,6 +177,8 @@ export function FeatureMapView({
   open,
   selected,
   notice,
+  failedBindings = [],
+  generate,
 }: {
   map: FeatureMap;
   /** The nested Feature domains the URL keeps open. */
@@ -179,6 +186,10 @@ export function FeatureMapView({
   selected: FeatureView | null;
   /** Shown above the map: a Feature the URL named and the map does not hold, a shadowed Page. */
   notice?: React.ReactNode;
+  /** The refused bindings of the selected Feature. */
+  failedBindings?: readonly FailedBinding[];
+  /** The action that grows the map, with its run, shown below the map. */
+  generate?: React.ReactNode;
 }) {
   const { roots, ungrouped } = outlineFeatureMap(map);
   // Only a nested Feature domain opens and closes. A top-level one is always
@@ -195,6 +206,7 @@ export function FeatureMapView({
       ].filter((id) => nested.has(id)),
     ),
     selected,
+    failedBindings,
   };
 
   return (
@@ -271,6 +283,8 @@ export function FeatureMapView({
         {map.features.length === 0 && (
           <p className="mt-8 text-sm text-muted-foreground">This Feature map lists no Feature yet.</p>
         )}
+
+        {generate && <div className="mt-10">{generate}</div>}
       </div>
       {selected && (
         <ScrollToTarget

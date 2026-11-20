@@ -159,7 +159,7 @@ describe("applyAreaRefresh", () => {
           cwd: root,
           git: testGit(root),
         }),
-      ).rejects.toThrow(/"<StateChart>" is a render-only component/);
+      ).rejects.toThrow(/may not add or change a State chart \("sign-in"\)/);
 
       expect(await snapshot(wikiDir)).toEqual(before);
     });

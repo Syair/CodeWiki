@@ -8,7 +8,11 @@ import type {
   FeaturePageView,
   FeatureView,
 } from "@/lib/wiki/reader/feature-view";
+import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
+import { EvidenceSource } from "@/components/wiki/evidence-source";
 import { Link } from "@/components/wiki/project-link";
+import { ChartEnhancementPanel } from "./chart-enhancement-panel";
+import { FailedBindings } from "./failed-bindings";
 
 const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 const BADGE =
@@ -45,12 +49,24 @@ function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnTo: Feat
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <span className={BADGE}>Pending</span>
-      <span>{link.description}</span>
+      <span>
+        <span className="text-muted-foreground">Waiting for a Page: </span>
+        {link.description}
+      </span>
     </li>
   );
 }
 
-function ChartLinkRow({ link, returnTo }: { link: FeatureChartView; returnTo: FeatureView["feature"] }) {
+function ChartLinkRow({
+  link,
+  returnTo,
+  pages,
+}: {
+  link: FeatureChartView;
+  returnTo: FeatureView["feature"];
+  /** The Pages the Feature links: where a chart it waits for can be written. */
+  pages: readonly { id: string; title: string }[];
+}) {
   if (link.state === "linked") {
     const { model, owner } = link;
     return (
@@ -73,9 +89,15 @@ function ChartLinkRow({ link, returnTo }: { link: FeatureChartView; returnTo: Fe
   }
   if (link.state === "pending") {
     return (
-      <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className={BADGE}>Pending</span>
-        <span>{link.description}</span>
+      <li>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className={BADGE}>Pending</span>
+          <span>
+            <span className="text-muted-foreground">Waiting for a State chart: </span>
+            {link.description}
+          </span>
+        </div>
+        <ChartEnhancementPanel featureId={returnTo.featureId} description={link.description} pages={pages} />
       </li>
     );
   }
@@ -102,13 +124,24 @@ function ChartLinkRow({ link, returnTo }: { link: FeatureChartView; returnTo: Fe
   );
 }
 
+/** A capture time as it reads everywhere: the minute, in UTC, so a server and a browser print the same. */
+function captureTime(capturedAt: string): string {
+  const instant = new Date(capturedAt);
+  return Number.isNaN(instant.getTime())
+    ? capturedAt
+    : `${instant.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
 function EvidenceRow({ evidence }: { evidence: MapEvidence }) {
   const { capture } = evidence;
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <code className="break-all font-mono text-[12px]">
-        {referenceDisplayLabel(evidence.reference)}
-      </code>
+      {/* The name opens the source it names, as a Citation on a Page does. */}
+      <EvidenceSource
+        reference={evidence.reference}
+        label={referenceDisplayLabel(evidence.reference)}
+        className="text-[12px]"
+      />
       {capture.state === "uncaptured" ? (
         // Said in words. An entry nobody captured has no freshness to show,
         // and silence here would read as "nothing wrong".
@@ -117,8 +150,9 @@ function EvidenceRow({ evidence }: { evidence: MapEvidence }) {
         </span>
       ) : (
         <span className={BADGE}>
-          Captured at {capture.snapshot.commit.slice(0, LABEL_SHA_LENGTH)}
-          {capture.snapshot.clean ? "" : ", with uncommitted changes"}
+          Captured <time dateTime={capture.capturedAt}>{captureTime(capture.capturedAt)}</time> at commit{" "}
+          {capture.snapshot.commit.slice(0, LABEL_SHA_LENGTH)}
+          {capture.snapshot.clean ? "" : ", over uncommitted changes"}
         </span>
       )}
     </li>
@@ -139,13 +173,19 @@ export function FeatureDetail({
   view,
   titleId,
   closeHref,
+  failedBindings = [],
 }: {
   view: FeatureView;
   titleId: string;
   closeHref: string;
+  /** The bindings of this Feature that were refused and can be retried. */
+  failedBindings?: readonly FailedBinding[];
 }) {
   const { feature, domains, pages, charts } = view;
   const { stateCharts } = feature;
+  const linkedPages = pages.flatMap((link) =>
+    link.state === "linked" ? [{ id: link.page.id, title: link.page.title }] : [],
+  );
 
   return (
     <article aria-labelledby={titleId} className="px-3 py-4 sm:px-5">
@@ -204,6 +244,8 @@ export function FeatureDetail({
         </dd>
       </dl>
 
+      <FailedBindings failed={failedBindings} />
+
       <h4 className={SUBHEADING}>Pages</h4>
       {pages.length > 0 ? (
         <ul className="space-y-1.5 text-sm">
@@ -222,7 +264,7 @@ export function FeatureDetail({
           {charts.length > 0 ? (
             <ul className="mt-2 space-y-2 text-sm">
               {charts.map((link, index) => (
-                <ChartLinkRow key={index} link={link} returnTo={feature} />
+                <ChartLinkRow key={index} link={link} returnTo={feature} pages={linkedPages} />
               ))}
             </ul>
           ) : (

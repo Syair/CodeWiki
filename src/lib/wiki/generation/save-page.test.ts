@@ -15,7 +15,8 @@ import { wikiWriteLockDir } from "@/lib/wiki/store/layout";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { checkDriftForPaths } from "@/lib/wiki/freshness/affected";
 import { scratchDir } from "@/test/scratch-dir";
-import { stateChartBody } from "@/test/state-chart-page";
+import { stateChartBody, withModel } from "@/test/state-chart-page";
+import { checkPageRenderability } from "@/lib/wiki/page/renderability";
 import { savePage, SavePageError } from "./save-page";
 
 const TS_FILE = `export function login(user: string): boolean {
@@ -289,24 +290,115 @@ describe("savePage (create)", () => {
     }
   });
 
-  it("refuses a render-only component on create and on update, and writes nothing", async () => {
-    // The chart is valid and its evidence resolves, so the tier is the only reason.
-    const refusal = {
-      status: "invalid",
-      errors: [expect.stringContaining('"<StateChart>" is a render-only component')],
-    };
-    const chart = input({ body: stateChartBody() });
+  describe("a State chart", () => {
+    const direct = () => ({ cwd, wikiDir, authority: "direct" as const, git });
+    const chart = (body = stateChartBody()) => input({ body: `# Login handling\n\nWhat a visitor sees.\n\n${body}` });
+    const plain = () =>
+      input({
+        body:
+          "# Login handling\n\nAuth starts at " +
+          '<Citation path="src/auth.ts" symbol="login" /> and ends at <Citation path="src/auth.ts" symbol="logout" />.\n',
+      });
+    const onDisk = () => readFile(join(wikiDir, "login-handling.mdx"), "utf8");
 
-    expect(await savePage(chart, { cwd, wikiDir, authority: "direct", git })).toEqual(refusal);
-    expect((await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"))).toEqual([]);
+    it("is saved by a Direct author, and the Page the reader compiles holds it", async () => {
+      const created = await savePage(chart(), direct());
+      expect(created.status).toBe("created");
 
-    const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
-    if (created.status !== "created") throw new Error(created.status);
-    const treeBefore = await snapshotTree(wikiDir);
-    expect(
-      await savePage({ ...chart, id: created.page.id }, { cwd, wikiDir, authority: "direct", git }),
-    ).toEqual(refusal);
-    expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+      // The chart's own URL reads the chart out of this compile, so a chart
+      // that is in it is a chart that opens.
+      const read = await checkPageRenderability(await onDisk());
+      expect(read).toMatchObject({ ok: true, stateCharts: [{ id: "sign-in", task: "Sign in to the app" }] });
+    });
+
+    it("is saved by an Unattended run that creates the Page", async () => {
+      const created = await savePage(chart(), { ...direct(), authority: "unattended", git: committedGit() });
+      expect(created.status).toBe("created");
+    });
+
+    it.each([
+      ["an executable expression", withModel('"Visitor"', 'String("Visitor")'), "not static data"],
+      ["an unknown component version", withModel("version: 1", "version: 2"), "reads State chart version 1"],
+      ["a transition to a state that does not exist", withModel('to: "signed-in"', 'to: "dashboard"'), 'no state has the id "dashboard"'],
+      [
+        "an evidence key with no Citation",
+        withModel('evidenceKeys: ["src/auth.ts#login"]', 'evidenceKeys: ["src/auth.ts#register"]'),
+        '"src/auth.ts#register" is not the key of a visible <Citation>',
+      ],
+    ])("refuses %s on create and on update, and writes nothing", async (_what, body, said) => {
+      const refused = await savePage(chart(body), direct());
+      expect(refused.status).toBe("invalid");
+      expect(refused.status === "invalid" && refused.errors.join("\n")).toContain(said);
+      expect((await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"))).toEqual([]);
+
+      const created = await savePage(chart(), direct());
+      if (created.status !== "created") throw new Error(created.status);
+      const treeBefore = await snapshotTree(wikiDir);
+      const update = await savePage({ ...chart(body), id: created.page.id }, direct());
+      expect(update.status).toBe("invalid");
+      expect(update.status === "invalid" && update.errors.join("\n")).toContain(said);
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+    });
+
+    it("keeps a chart the Page holds: an update that leaves it out is refused, and one that names it removes it", async () => {
+      const created = await savePage(chart(), direct());
+      if (created.status !== "created") throw new Error(created.status);
+      const treeBefore = await snapshotTree(wikiDir);
+
+      const dropped = await savePage({ ...plain(), id: created.page.id }, direct());
+      expect(dropped).toEqual({
+        status: "invalid",
+        errors: [expect.stringContaining('This Page owns the State chart "sign-in"')],
+      });
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+
+      const removed = await savePage(
+        { ...plain(), id: created.page.id, removedStateCharts: ["sign-in"] },
+        direct(),
+      );
+      expect(removed.status).toBe("updated");
+      expect(await onDisk()).not.toContain("<StateChart");
+    });
+
+    it("refuses an update built from an older Page, when the caller names the bytes it was built from", async () => {
+      const created = await savePage(plain(), direct());
+      if (created.status !== "created") throw new Error(created.status);
+      const builtFrom = await onDisk();
+      // Another write lands before the held update is submitted.
+      expect((await savePage({ ...chart(), id: created.page.id }, direct())).status).toBe("updated");
+      const treeBefore = await snapshotTree(wikiDir);
+
+      const stale = await savePage({ ...plain(), id: created.page.id, expectedSource: builtFrom }, direct());
+      expect(stale).toEqual({
+        status: "invalid",
+        errors: [expect.stringContaining("changed since this update was built")],
+      });
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+
+      const current = await savePage(
+        { ...chart(), id: created.page.id, expectedSource: await onDisk() },
+        direct(),
+      );
+      expect(current.status).toBe("updated");
+    });
+
+    it("lets an update change a chart under its chart id, and add one to a Page that held none", async () => {
+      const created = await savePage(plain(), direct());
+      if (created.status !== "created") throw new Error(created.status);
+
+      const added = await savePage({ ...chart(), id: created.page.id }, direct());
+      expect(added.status).toBe("updated");
+
+      const changed = await savePage(
+        { ...chart(withModel('actor: "Visitor"', 'actor: "Member"')), id: created.page.id },
+        direct(),
+      );
+      expect(changed.status).toBe("updated");
+      expect(await checkPageRenderability(await onDisk())).toMatchObject({
+        ok: true,
+        stateCharts: [{ id: "sign-in", actor: "Member" }],
+      });
+    });
   });
 
   it("rejects Mermaid syntax errors and writes nothing", async () => {

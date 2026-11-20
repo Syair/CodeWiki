@@ -28,13 +28,19 @@ import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 import type { PlanningIntent, ScopedPlanIntent } from "@/lib/wiki/page/page-url";
 import { Link } from "@/components/wiki/project-link";
+import type { FeatureMapLoad } from "@/lib/wiki/feature-map/load";
 
 export function PlanShell({
   initialScopedLaunch = null,
   initialWikiDescriptor,
 }: {
   initialScopedLaunch?: ScopedPlanIntent | null;
-  initialWikiDescriptor: { pageCount: number; queueSummary: PlanningQueueSummary | null };
+  initialWikiDescriptor: {
+    pageCount: number;
+    queueSummary: PlanningQueueSummary | null;
+    /** How the Feature map file reads; absent where the caller did not look. */
+    featureMap?: FeatureMapLoad["status"];
+  };
 }) {
   // Transport, polling, and error/snapshot policy belong to the Planning
   // client Adapter (COD-198); this shell composes agent selection and the
@@ -241,6 +247,7 @@ export function PlanShell({
             choice={planning}
           existingPagesCount={initialWikiDescriptor.pageCount}
           queueSummary={initialWikiDescriptor.queueSummary}
+          featureMap={initialWikiDescriptor.featureMap}
           pageBudget={pageBudget}
           setPageBudget={setPageBudget}
           onStart={handleStart}

@@ -15,6 +15,7 @@ import { buildPlanningBrief } from "./planning-brief";
 import { createFakeGit } from "@/test/fake-git";
 import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent } from "@/test/agents";
+import { featureMapFixture } from "@/test/feature-map";
 
 /**
  * Fake-driven tests for the outline pipeline — the payoff of the Agent seam
@@ -89,6 +90,56 @@ describe("runOutlinePipeline (fake agent)", () => {
     // The survey was persisted for future regen runs.
     const survey = await readFile(join(wikiDir, ".survey.md"), "utf8");
     expect(survey).toContain("A tiny repo.");
+  });
+
+  it("shows Discovery the Features of the map, and carries the Features a proposed Page names", async () => {
+    const { map: featureMap, features } = featureMapFixture();
+    const map = buildRoutingMap([]);
+    const brief = buildPlanningBrief({ map, featureMap });
+    const proposal =
+      "```json\n" +
+      JSON.stringify({
+        pages: [
+          {
+            title: "Review queue",
+            type: "flow",
+            purpose: "How proposals wait for review.",
+            topic: "Document the review queue.",
+            candidate_references: [],
+            features: [features.plan.featureId, features.plan.featureId],
+          },
+          {
+            title: "Retry logic",
+            type: "module",
+            purpose: "Why this page exists.",
+            topic: "Document the thing.",
+            candidate_references: [],
+          },
+        ],
+      }) +
+      "\n```";
+    const agent = createFakeAgent({ respond: [SURVEY, proposal] });
+
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [{ slug: "existing", title: "Existing", type: "module" }] as never,
+      preparedRun: { kind: "discovery", brief, map },
+    });
+
+    // The Outline prompt carries the Feature that waits for a Page, by id.
+    const outlinePrompt = agent.calls[1].prompt;
+    expect(outlinePrompt).toContain(features.plan.featureId);
+    expect(outlinePrompt).toContain("A Page on the review queue.");
+    expect(outlinePrompt).toContain("**features** — optional.");
+
+    // Both are new Page drafts, as every Discovery proposal is. One names its Feature, once.
+    const drafts = getState(cwd).draftPages;
+    expect(drafts.map((draft) => draft.title)).toEqual(["Review queue", "Retry logic"]);
+    expect(drafts[0].features).toEqual([features.plan.featureId]);
+    expect(drafts[1].features).toBeUndefined();
   });
 
   it("accepts zero Discovery proposals as a successful summary", async () => {

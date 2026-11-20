@@ -1,0 +1,377 @@
+/**
+ * The Feature map generation run: collect evidence, have an Agent propose,
+ * check the proposal, and stop at a review. Nothing here writes the map. The
+ * write is a separate step a person takes on the reviewed proposal
+ * ({@link approveMapProposal}), through the Map integrator.
+ *
+ * Two paths start it and share everything below the start:
+ *
+ * - `bootstrap`: a wiki with no Pages, whether or not it has a map. A map
+ *   does not make a wiki an established one.
+ * - `discovery`: a wiki that has Pages, started by its user from Discovery.
+ *
+ * Each refuses the other's wiki, so neither path runs where the other
+ * belongs. This Module sits below Planning and cannot call Page Discovery,
+ * which refuses a wiki with no Pages, and it creates no Page.
+ *
+ * A cancelled run changes no map, since no step of it writes one. A failed
+ * run names the step that failed (`failedStep`) and is started again from
+ * the top: the evidence is cheap to collect and must be current anyway.
+ */
+
+import type { Agent } from "@/lib/agents/agent";
+import { generateValidatedJson } from "@/lib/agents/agent-json";
+import { meteredAgent } from "@/lib/agents/metered";
+import { emptyBucket, recordCall, type TokenBucket } from "@/lib/agents/token-usage";
+import { hashAnchor } from "@/lib/drift/capture";
+import { systemGit, type GitPort } from "@/lib/git";
+import { withoutItems } from "@/lib/wiki/map-integrator/diff";
+import { createRunStore, type RunContext } from "@/lib/runs/run-store";
+import type { RunSnapshot } from "@/lib/runs/run-model";
+import { readFeatureMap } from "@/lib/wiki/feature-map/load";
+import { NO_FEATURE_MAP, type FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
+import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
+import {
+  integrateFeatureMap,
+  previewFeatureMapWrite,
+  type MapWriteResult,
+} from "@/lib/wiki/map-integrator/integrate";
+import {
+  FEATURE_MAP_FORBIDDEN,
+  mayWriteFeatureMap,
+  type CallerAuthority,
+} from "@/lib/wiki/publication/caller-authority";
+import { listSlugs } from "@/lib/wiki/store/read";
+import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
+import {
+  chartKey,
+  MapProposalSchema,
+  proposalErrors,
+  reviewProposal,
+  type MapProposal,
+  type MapProposalReview,
+  type ProposalContext,
+} from "./proposal";
+import { buildMapProposalPrompt, type BriefPage, type MapBrief, type MapRunTrigger } from "./prompt";
+import { collectMapSourceEvidence } from "./source-evidence";
+
+/** Where a run is. `review` is where it rests: the proposal waits for a person. */
+export type MapRunStep = "collecting" | "proposing" | "checking" | "review";
+
+type MapRunDetail = {
+  /** What started the run. */
+  trigger: MapRunTrigger;
+  step: MapRunStep;
+  /** The step a failed run stopped in. */
+  failedStep?: MapRunStep;
+  /** Agent calls and tokens the run spent, validation retry included. */
+  usage: TokenBucket;
+  /** The revision of the map the proposal was built from. The write names it. */
+  baseRevision: FeatureMapRevision | null;
+  /** What CodeWiki examined to build the prompt, and the limits of that. */
+  collected: { checked: string[]; limits: string[] } | null;
+  /** The checked proposal, once the run rests at `review`. */
+  proposal: MapProposalReview | null;
+};
+
+export type MapRunSnapshot = RunSnapshot<MapRunDetail>;
+
+export type MapRunInput = {
+  cwd: string;
+  wikiDir: string;
+  agent: Agent;
+  /** Who the run acts for. The route passes its person's. */
+  authority: CallerAuthority;
+  trigger: MapRunTrigger;
+  git?: GitPort;
+  /** Injected so a test does not sit out a transient-failure pause. */
+  sleep?: (ms: number) => Promise<void>;
+};
+
+export type MapRunRefusal = {
+  ok: false;
+  code: "forbidden" | "wrong-path" | "map-unavailable";
+  message: string;
+};
+
+/** Why a map that is there cannot be generated over. Never read as "no map". */
+function unavailableMessage(read: Awaited<ReturnType<typeof readFeatureMap>>): string | null {
+  const { load } = read;
+  if (load.status === "ok" || load.status === "missing") return null;
+  const why =
+    load.status === "corrupt"
+      ? "is corrupt"
+      : load.status === "unsupported-version"
+        ? `is of schema version ${load.found}, and this CodeWiki reads up to ${load.supported}`
+        : "could not be read";
+  return `${load.path} ${why}. A generation never writes over a Feature map it cannot read: repair or remove the file first.`;
+}
+
+/**
+ * Whether `trigger` may start on this wiki, checked before a run exists and
+ * again inside it. Reads only.
+ */
+export async function checkMapRunStart(input: {
+  wikiDir: string;
+  authority: CallerAuthority;
+  trigger: MapRunTrigger;
+}): Promise<{ ok: true } | MapRunRefusal> {
+  if (!mayWriteFeatureMap(input.authority)) {
+    return { ok: false, code: "forbidden", message: FEATURE_MAP_FORBIDDEN };
+  }
+  const pages = (await listSlugs(input.wikiDir)).length;
+  if (input.trigger === "bootstrap" && pages > 0) {
+    return {
+      ok: false,
+      code: "wrong-path",
+      message:
+        "This wiki has Pages, so its Feature map is generated and extended from Discovery, where the Pages are evidence.",
+    };
+  }
+  if (input.trigger === "discovery" && pages === 0) {
+    return {
+      ok: false,
+      code: "wrong-path",
+      message:
+        "This wiki has no Pages, so its Feature map is generated by the bootstrap step. Discovery runs once the wiki has Pages.",
+    };
+  }
+  const unavailable = unavailableMessage(await readFeatureMap(input.wikiDir));
+  return unavailable === null ? { ok: true } : { ok: false, code: "map-unavailable", message: unavailable };
+}
+
+/** The Pages of the wiki as the brief carries them, with the charts each holds. */
+async function briefPages(wikiDir: string): Promise<BriefPage[]> {
+  const pages = await loadWikiPages(wikiDir);
+  const out: BriefPage[] = [];
+  for (const page of pages) {
+    if (page.id === null || page.frontmatter === null) continue;
+    let charts: string[] = [];
+    if (page.source.includes("StateChart")) {
+      const { readPageStateCharts } = await import("@/lib/wiki/page/compile-core");
+      const read = await readPageStateCharts(page.source);
+      if (read.ok) charts = read.charts.map((chart) => chart.id);
+    }
+    out.push({
+      id: page.id,
+      title: page.frontmatter.title,
+      type: page.frontmatter.type,
+      purpose: page.frontmatter.purpose ?? null,
+      files: [...new Set(page.frontmatter.references.map((reference) => reference.path))],
+      charts,
+    });
+  }
+  return out;
+}
+
+function contextOf(map: FeatureMap | null, pages: readonly BriefPage[]): ProposalContext {
+  return {
+    map,
+    pageIds: new Set(pages.map((page) => page.id)),
+    chartKeys: new Set(pages.flatMap((page) => page.charts.map((chart) => chartKey(page.id, chart)))),
+  };
+}
+
+async function executeMapRun(input: MapRunInput, ctx: RunContext<MapRunDetail>): Promise<void> {
+  const git = input.git ?? systemGit;
+  const enter = (step: MapRunStep) => ctx.update((snapshot) => void (snapshot.step = step));
+  const stopped = () => ctx.signal.aborted;
+
+  // The wiki may have changed between the start request and this point.
+  const allowed = await checkMapRunStart(input);
+  if (!allowed.ok) throw new Error(allowed.message);
+
+  const collected = await collectMapSourceEvidence({ cwd: input.cwd, git });
+  if (!collected.ok) throw new Error(collected.message);
+  const read = await readFeatureMap(input.wikiDir);
+  const map = read.load.status === "ok" ? read.load.map : null;
+  const baseRevision = read.revision ?? NO_FEATURE_MAP;
+  const brief: MapBrief = { map, pages: await briefPages(input.wikiDir) };
+  const context = contextOf(map, brief.pages);
+  const { checked, limits } = collected.evidence;
+  ctx.update((snapshot) => {
+    snapshot.baseRevision = baseRevision;
+    snapshot.collected = { checked, limits };
+  });
+  if (stopped()) return;
+
+  enter("proposing");
+  const agent = meteredAgent(input.agent, (call) =>
+    ctx.update((snapshot) => recordCall(snapshot.usage, call)),
+  );
+  const outcome = await generateValidatedJson<MapProposal, MapProposal>({
+    agent,
+    label: "Feature map proposal",
+    cwd: input.cwd,
+    signal: ctx.signal,
+    // No stage owns the map yet; the unit keeps it apart in a cost breakdown.
+    attribution: { stage: "other", unit: "feature-map" },
+    maxAttempts: 2,
+    ...(input.sleep ? { sleep: input.sleep } : {}),
+    buildPrompt: (validationErrors) =>
+      buildMapProposalPrompt({
+        trigger: input.trigger,
+        evidence: collected.evidence.text,
+        brief,
+        validationErrors,
+      }),
+    requiredKey: "features",
+    schema: MapProposalSchema,
+    transform: (proposal) => {
+      const errors = proposalErrors(proposal, context);
+      return errors.length > 0 ? { errors } : { value: proposal };
+    },
+  });
+  if (stopped()) return;
+  if (!outcome.ok) throw new Error(outcome.error);
+
+  enter("checking");
+  const proposal = await reviewProposal({
+    proposal: outcome.value,
+    context,
+    collected: { checked, limits },
+    resolve: async (reference) => {
+      try {
+        const hashed = await hashAnchor(input.cwd, reference);
+        return hashed.kind === "hashed" ? { ok: true } : { ok: false, reason: hashed.error };
+      } catch (err) {
+        return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+      }
+    },
+  });
+  if (stopped()) return;
+
+  // The write's own checks, run now without writing: a proposal the
+  // integrator would refuse is a failed run, not a review that cannot be approved.
+  const preview = await previewFeatureMapWrite({
+    cwd: input.cwd,
+    wikiDir: input.wikiDir,
+    authority: input.authority,
+    baseRevision,
+    draft: proposal.draft,
+    git,
+  });
+  if (!preview.ok) throw new Error(`The proposal cannot be written. ${preview.message}`);
+  if (stopped()) return;
+
+  ctx.update((snapshot) => {
+    snapshot.step = "review";
+    snapshot.proposal = proposal;
+  });
+}
+
+/** A proposal waits for its reviewer longer than a finished run waits to be read. */
+const PROPOSAL_RETENTION_MS = 24 * 60 * 60_000;
+
+const store = createRunStore<MapRunDetail, MapRunInput>({
+  kind: "feature-map-generation",
+  initialDetail: (input) => ({
+    trigger: input.trigger,
+    step: "collecting",
+    usage: emptyBucket(),
+    baseRevision: null,
+    collected: null,
+    proposal: null,
+  }),
+  execute: executeMapRun,
+  onTerminal: (snapshot) => {
+    if (snapshot.phase === "error") snapshot.failedStep = snapshot.step;
+  },
+  retention: { ttlMs: PROPOSAL_RETENTION_MS },
+});
+
+export function startMapRun(
+  input: MapRunInput,
+  deps?: Parameters<typeof store.start>[1],
+): { ok: boolean; snapshot: MapRunSnapshot } {
+  return store.start(input, deps);
+}
+
+export function getMapRun(projectPath: string): MapRunSnapshot | null {
+  return store.get(projectPath);
+}
+
+export function cancelMapRun(projectPath: string): MapRunSnapshot | null {
+  return store.cancel(projectPath);
+}
+
+/** Test-only cleanup for the process-global store. */
+export function clearMapRuns(projectPath?: string): void {
+  store.clear(projectPath);
+}
+
+export type MapApprovalRefusal = {
+  ok: false;
+  code: "no-proposal";
+  message: string;
+};
+
+/**
+ * Write the proposal a run rests on, through the Map integrator, against the
+ * revision the proposal was built from. `excluded` names the items of the
+ * diff the reviewer declined (`withoutItems`): what is written is exactly the
+ * rest. `seenRevision` is the map revision the reviewer was shown; an
+ * approval of anything else is refused before the integrator is asked.
+ *
+ * `runId` names the run the reviewer saw, so an approval never lands on a
+ * proposal that replaced it. A refused write keeps the run, so the reviewer
+ * still sees what was refused; a write that lands releases it.
+ */
+export async function approveMapProposal(input: {
+  cwd: string;
+  wikiDir: string;
+  authority: CallerAuthority;
+  runId: string;
+  excluded?: readonly string[];
+  seenRevision?: string;
+  git?: GitPort;
+  now?: () => Date;
+}): Promise<MapWriteResult | MapApprovalRefusal> {
+  const run = store.get(input.cwd);
+  if (!run || run.id !== input.runId || run.phase !== "complete" || !run.proposal || !run.baseRevision) {
+    return {
+      ok: false,
+      code: "no-proposal",
+      message: "That Feature map proposal is no longer there. Nothing was written. Generate a new one.",
+    };
+  }
+  const stale = (found: string): MapWriteResult => ({
+    ok: false,
+    code: "revision-conflict",
+    expected: run.baseRevision!,
+    found,
+    message:
+      "The Feature map is not the one this proposal was reviewed against. Nothing was written, and " +
+      "nothing was merged: generate the proposal again from the map as it is now.",
+  });
+  if (input.seenRevision !== undefined && input.seenRevision !== run.baseRevision) {
+    return stale(input.seenRevision);
+  }
+  // Declining an item is judged against the map the draft was built on. A
+  // map that moved since is refused here, as the integrator would refuse it.
+  const read = await readFeatureMap(input.wikiDir);
+  if (read.revision !== run.baseRevision) return stale(read.revision ?? "unreadable");
+  const result = await integrateFeatureMap({
+    cwd: input.cwd,
+    wikiDir: input.wikiDir,
+    authority: input.authority,
+    baseRevision: run.baseRevision,
+    draft: withoutItems(
+      run.proposal.draft,
+      read.load.status === "ok" ? read.load.map : null,
+      new Set(input.excluded ?? []),
+    ),
+    ...(input.git ? { git: input.git } : {}),
+    ...(input.now ? { now: input.now } : {}),
+  });
+  if (result.ok) store.release(input.cwd);
+  return result;
+}
+
+/** Drop the proposal a run rests on. The map is as it was: nothing had written it. */
+export function discardMapProposal(projectPath: string, runId: string): boolean {
+  const run = store.get(projectPath);
+  if (!run || run.id !== runId) return false;
+  store.release(projectPath);
+  return true;
+}

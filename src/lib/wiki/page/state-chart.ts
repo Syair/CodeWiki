@@ -1,6 +1,6 @@
 /**
  * The State chart model (CONTEXT.md, "State chart"): one task as a user sees
- * it, written by hand as static data in a Page body,
+ * it, written as static data in a Page body,
  * `<StateChart model={{ … }} />`. The diagram, the transition table and the
  * search text all derive from this one value, so it holds only what was
  * observed and cited: something nobody has verified goes in `unverified`, and

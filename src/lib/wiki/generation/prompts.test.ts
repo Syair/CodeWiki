@@ -224,3 +224,19 @@ first
 second`);
   });
 });
+
+describe("the State charts a Feature is waiting for", () => {
+  it("asks for each chart under the id CodeWiki chose, and only when one is waited for", () => {
+    const asked = buildPagePrompt({
+      ...base,
+      stateChartRequests: [{ chartId: "switch-project", task: "Switching to another project" }],
+    });
+    expect(asked).toContain("## State charts the Feature map is waiting for");
+    expect(asked).toContain("- id `switch-project`: Switching to another project");
+    // Asked for, never required: a chart the source does not show is left out.
+    expect(asked).toContain("leave a chart out when the source does not show its behaviour");
+
+    expect(buildPagePrompt(base)).not.toContain("the Feature map is waiting for");
+    expect(buildPagePrompt({ ...base, stateChartRequests: [] })).not.toContain("the Feature map is waiting for");
+  });
+});

@@ -416,7 +416,7 @@ describe("applyRebalance cross-link integrity", () => {
         matches: [...matches],
         dissolved: matches[0] === null ? ["CAT_A"] : [],
       }),
-    ).rejects.toThrow(/"<StateChart>" is a render-only component/);
+    ).rejects.toThrow(/may not add or change a State chart \("sign-in"\)/);
 
     expect(await wikiFiles(wikiDir)).toEqual(before);
   });

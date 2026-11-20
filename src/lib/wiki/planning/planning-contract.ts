@@ -98,6 +98,11 @@ export const MAX_SCOUT_BUDGET = 200;
 export const MAX_OUTLINE_PAGES = MAX_PAGE_BUDGET;
 /** A page may cite at most one slice's worth of context files. */
 export const MAX_CANDIDATE_REFERENCES = MAX_SLICE_CONTEXT_FILES;
+
+/** How many Features one proposed Page may name: a Page that documents more is an overview of none. */
+export const MAX_PAGE_FEATURES = 8;
+/** A Feature id is a ULID; the bound only keeps a runaway answer out of state. */
+export const MAX_FEATURE_ID_CHARS = 64;
 export const MAX_REFERENCE_PATH_CHARS = 1_024;
 export const MAX_PROPOSED_TITLE_CHARS = 120;
 export const MAX_REFERENCE_SYMBOL_CHARS = 512;

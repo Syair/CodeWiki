@@ -7,12 +7,21 @@
  * then the remaining corpus until the serialized character budget is full.
  */
 
+import { buildFeatureBrief, type FeatureBrief } from "@/lib/wiki/feature-map/brief";
+import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
+import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { roleOf } from "@/lib/wiki/page/schema";
 import type { RoutingMap, RoutingMapEntry } from "@/lib/wiki/store/routing-map";
 import { forestNavigator } from "@/lib/wiki/page/navigation-forest";
 import { nearbyPageOf, type NearbyPage } from "./nearby-page";
 
 const DEFAULT_PLANNING_BRIEF_BUDGET = 32_000;
+
+/**
+ * The share of the budget the Feature map may take when the wiki has one.
+ * The Pages keep the rest: they are what a duplicate is checked against.
+ */
+const FEATURE_SHARE = 1 / 3;
 
 /** The brief and a Planning slice describe the same wiki in the same shape. */
 type PlanningBriefPage = NearbyPage;
@@ -22,8 +31,28 @@ export type PlanningBrief = {
   totalPages: number;
   includedPages: number;
   truncated: boolean;
+  /**
+   * The wiki's Features, when it has a Feature map: what each already has
+   * and what it is waiting for, so a proposed Page can name the Feature it
+   * documents and no one proposes a Page or a State chart that exists.
+   */
+  features?: FeatureBrief;
   text: string;
 };
+
+/**
+ * The Feature map a brief is built with, or null when the wiki has none it
+ * can read. A map that is damaged or from another version is no reason to
+ * stop Planning: the brief then carries the Pages alone.
+ */
+export async function briefFeatureMap(wikiDir: string): Promise<FeatureMap | null> {
+  try {
+    const load = await loadFeatureMap(wikiDir);
+    return load.status === "ok" ? load.map : null;
+  } catch {
+    return null;
+  }
+}
 
 function orderedCandidates(input: {
   map: RoutingMap;
@@ -68,20 +97,30 @@ export function buildPlanningBrief(input: {
   focusFiles?: readonly string[];
   focusAreaIds?: readonly string[];
   charBudget?: number;
+  /** The wiki's Feature map, when it has one ({@link briefFeatureMap}). */
+  featureMap?: FeatureMap | null;
 }): PlanningBrief {
   const budget = Math.max(256, Math.floor(input.charBudget ?? DEFAULT_PLANNING_BRIEF_BUDGET));
+  const features =
+    input.featureMap && input.featureMap.features.length > 0
+      ? buildFeatureBrief(input.featureMap, Math.floor(budget * FEATURE_SHARE))
+      : undefined;
+  const featureText = features
+    ? { features: features.features, featureMapUnknowns: features.unknowns }
+    : {};
+  const serialized = (pages: PlanningBriefPage[]) => JSON.stringify({ pages, ...featureText });
   const pages: PlanningBriefPage[] = [];
   for (const page of orderedCandidates(input)) {
     const candidate = [...pages, nearbyPageOf(page)];
-    if (JSON.stringify(candidate).length > budget) break;
+    if (serialized(candidate).length > budget) break;
     pages.push(candidate[candidate.length - 1]);
   }
-  const text = JSON.stringify({ pages });
   return {
     pages,
     totalPages: input.map.pages.length,
     includedPages: pages.length,
     truncated: pages.length < input.map.pages.length,
-    text,
+    ...(features ? { features } : {}),
+    text: serialized(pages),
   };
 }

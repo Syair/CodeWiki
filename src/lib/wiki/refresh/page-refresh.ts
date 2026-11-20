@@ -648,6 +648,9 @@ async function validateCandidate(
     cwd: context.cwd,
     git: context.git,
     map: () => loadOrBuildRoutingMapReadOnly(context.wikiDir),
+    // The Page the edits were made to: an edit that drops one of its State
+    // charts is refused as a proposal, before anything is prepared.
+    prior: joinPage(original.data, original.body),
   });
   if (!accepted.ok) errors.push(...accepted.errors);
   return errors.length > 0 ? { errors } : { source };

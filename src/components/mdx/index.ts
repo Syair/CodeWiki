@@ -47,7 +47,7 @@ export const MDX_COMPONENTS = {
   WorkedExample,
   // Not vocabulary — a rendering override for a base element, so `##` headings
   // carry an id the "On this page" rail can link to (AUD-011). Adding one of
-  // these does not widen what a page may hold; READABLE_COMPONENT_NAMES is
+  // these does not widen what a page may hold; COMPONENT_NAMES is
   // still the vocabulary.
   h2: H2,
 } satisfies VocabularyRenderers & { h2: typeof H2 };

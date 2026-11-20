@@ -125,3 +125,85 @@ describe("BatchProgressView un-shelved notice", () => {
     expect(screen.queryByRole("button", { name: "Organize Categories" })).toBeNull();
   });
 });
+
+/** A finished run with one published Page, bound to its Feature as `binding` says. */
+function boundSummaryState(binding: unknown): OutlineStateSnapshot {
+  return {
+    phase: "summary",
+    categoryStdout: "",
+    batch: [
+      {
+        id: "page-1",
+        title: "Authentication",
+        type: "module",
+        topic: "Authentication",
+        status: "done",
+        stdout: "",
+        attempts: 1,
+        slug: "authentication",
+        binding,
+      },
+    ],
+    tokenUsage: emptyUsage(),
+  } as unknown as OutlineStateSnapshot;
+}
+
+describe("BatchProgressView Feature binding", () => {
+  const view = (binding: unknown) =>
+    render(
+      <BatchProgressView
+        state={boundSummaryState(binding)}
+        canRun
+        onCancel={async () => {}}
+        onRetry={async () => {}}
+      />,
+    );
+
+  it("says a published Page is linked to its Feature", () => {
+    view({ state: "bound" });
+
+    expect(screen.getByText("Linked to its Feature in the Feature map.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry binding" })).toBeNull();
+  });
+
+  it("says nothing about binding on a Page written for no Feature", () => {
+    view(undefined);
+
+    expect(screen.queryByText(/Feature/)).toBeNull();
+  });
+
+  it("retries a refused binding by itself, without generating the Page again", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ state: "bound" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onRetry = vi.fn(async () => {});
+    try {
+      render(
+        <BatchProgressView
+          state={boundSummaryState({
+            state: "failed",
+            message: "The Feature map changed since this run started.",
+            retry: ["binding-1"],
+          })}
+          canRun
+          onCancel={async () => {}}
+          onRetry={onRetry}
+        />,
+      );
+      expect(screen.getByText("Not linked to its Feature yet")).toBeVisible();
+      expect(screen.getByText("The Feature map changed since this run started.")).toBeVisible();
+      // The Page is published: it is still offered, and it is not the thing retried.
+      expect(screen.getByRole("button", { name: "Open page" })).toBeVisible();
+
+      await userEvent.click(screen.getByRole("button", { name: "Retry binding" }));
+
+      expect(await screen.findByText("Linked to its Feature in the Feature map.")).toBeVisible();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toContain("/api/feature-map/bind");
+      expect(JSON.parse(init.body as string)).toEqual({ id: "binding-1" });
+      expect(onRetry).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

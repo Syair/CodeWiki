@@ -32,6 +32,7 @@ export function buildRefreshPrompt(prepared: PreparedRefresh): string {
 - Otherwise return exact anchored edits against the current Page body.
 - Do not change YAML frontmatter, Page identity, title, type, role, hierarchy, capabilities, Citations, References, or CrossLinks.
 - Preserve all unaffected prose, manual nuance, headings, examples, and components.
+- Keep every \`<StateChart>\` the Page holds, under its chart id. Edit a state or a transition only where the changed source requires it, and never remove a chart: an edit that drops one is rejected.
 - Each "find" string must occur exactly once in the Page body. Use enough surrounding text to make it unique.
 - Return at most ${MAX_EDITS} edits.
 

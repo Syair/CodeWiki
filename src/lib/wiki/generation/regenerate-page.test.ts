@@ -20,6 +20,7 @@ import { regeneratePage } from "./regenerate-page";
 import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent } from "@/test/agents";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
+import { stateChartBody } from "@/test/state-chart-page";
 
 /** An ordinary clone, HEAD on origin/main, so I2 accepts every stamp. */
 let fakeGit: GitPort;
@@ -111,6 +112,66 @@ describe("what regeneration preserves", () => {
       role: "area",
       provenance: "structural",
       purpose: "How the platform hangs together",
+    });
+  });
+
+  describe("a State chart the Page holds", () => {
+    const AUTH = "export function login() {}\nexport function logout() {}\n";
+    const before = () =>
+      stored({
+        id: "01JSIGNIN",
+        title: "Sign-in",
+        type: "flow",
+        body: `What a visitor sees.\n\n${stateChartBody()}`,
+      });
+
+    beforeEach(async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src", "auth.ts"), AUTH, "utf8");
+      await writeFile(join(wikiDir, "sign-in.mdx"), before(), "utf8");
+    });
+
+    it("is shown to the Agent, and a body without it is retried", async () => {
+      const agent = createFakeAgent({
+        respond: [
+          agentPage("Sign-in", "Rewritten prose with no chart."),
+          agentPage("Sign-in", `Rewritten prose.\n\n${stateChartBody()}`),
+        ],
+      });
+
+      const result = await regeneratePage({
+        authority: "human",
+        agent,
+        topic: "Sign-in",
+        cwd,
+        wikiDir,
+        git: fakeGit,
+        slug: "sign-in",
+      });
+
+      expect(result.ok).toBe(true);
+      const [first, retry] = agent.calls.map((call) => call.prompt);
+      expect(first).toContain("## State charts this Page owns — keep them");
+      expect(first).toContain('"id": "sign-in"');
+      expect(retry).toContain('This Page owns the State chart "sign-in"');
+      const written = await readFile(join(wikiDir, "sign-in.mdx"), "utf8");
+      expect(written).toContain("Rewritten prose.");
+      expect(written).toContain("<StateChart");
+    });
+
+    it("stays on disk when both attempts leave it out: nothing is written", async () => {
+      const result = await regeneratePage({
+        authority: "human",
+        agent: createFakeAgent({ respond: agentPage("Sign-in", "Rewritten prose with no chart.") }),
+        topic: "Sign-in",
+        cwd,
+        wikiDir,
+        git: fakeGit,
+        slug: "sign-in",
+      });
+
+      expect(result).toMatchObject({ ok: false, phase: "validation" });
+      expect(await readFile(join(wikiDir, "sign-in.mdx"), "utf8")).toBe(before());
     });
   });
 

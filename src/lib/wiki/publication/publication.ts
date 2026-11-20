@@ -81,11 +81,7 @@ import type { Provenance, Role } from "@/lib/wiki/page/schema";
 import { readSourceCleanliness, subject, uncleanSource } from "@/lib/wiki/placement/source-cleanliness";
 import { validateTitle } from "@/lib/wiki/page/title-rule";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
-import {
-  renderOnlyRefusal,
-  validateAuthorableComponents,
-  validateComponents,
-} from "@/lib/wiki/page/validate";
+import { validateComponents } from "@/lib/wiki/page/validate";
 import { ensureWikiDirHygieneBestEffort } from "@/lib/wiki/store/wiki-dir-hygiene";
 import { resolveSlug } from "@/lib/wiki/store/write";
 
@@ -155,17 +151,22 @@ export type AcceptanceRules = {
   /** No Citation of a real file hidden in inline code, citing nothing. */
   codeWrappedCitations: boolean;
   /**
-   * A render-only component (`<StateChart>` until Feature map M3) is written
-   * by hand: the renderability gate accepts one so the Page stays readable,
-   * and no write may add or change one. Both values hold that; they differ
-   * over a chart the Page already has.
+   * What a write may do to the Page's State charts. Whatever the value, the
+   * State chart gate judges every chart in the bytes before they are written:
+   * inside the renderability gate for a gated row, on its own for a row that
+   * is not gated. The two values differ over who wrote the body.
    *
-   * `refuse` is for a write whose body a caller or an Agent produced: the
-   * bytes may hold none. `keep` is for a write that carries the body it read:
-   * the bytes may hold the charts the prior Page holds, unchanged, so a
-   * created Page holds none and neither does a body the write replaced.
+   * `authored` is for a body a caller or an Agent produced: it may add a
+   * chart or change one, and it keeps every chart the Page on disk holds,
+   * by chart id, unless the write names the chart as removed. A Feature can
+   * link a chart, so a rewrite never drops one without saying so.
+   *
+   * `carried` is for a write that carries the body it read, or one CodeWiki
+   * rewrote or seeded itself: the bytes hold exactly the charts the Page on
+   * disk holds, model for model. It adds none, changes none and drops none,
+   * so a created Page holds none.
    */
-  renderOnly: "refuse" | "keep";
+  stateCharts: "authored" | "carried";
   /**
    * `first` stops at the first rule that fails, for a writer that feeds the
    * errors to one Agent retry and wants it to fix one thing;
@@ -207,7 +208,7 @@ const GENERATED: AcceptanceRules = {
   structure: true,
   crossLinks: true,
   codeWrappedCitations: true,
-  renderOnly: "refuse",
+  stateCharts: "authored",
   errors: "first",
 };
 /** A reformat repairs a Page that may predate the title rule; a retitle would dangle its title-form links. */
@@ -223,19 +224,19 @@ const LOCALIZED: AcceptanceRules = {
   structure: false,
   crossLinks: true,
   codeWrappedCitations: false,
-  renderOnly: "refuse",
+  stateCharts: "authored",
   errors: "accumulate",
 };
 /**
- * A Revalidation attests evidence and writes no prose, so a Page written by
- * hand keeps the render-only components it holds.
+ * A Revalidation attests evidence and writes no prose, so the Page keeps
+ * exactly the State charts it holds.
  */
-const ATTESTED: AcceptanceRules = { ...LOCALIZED, renderOnly: "keep" };
+const ATTESTED: AcceptanceRules = { ...LOCALIZED, stateCharts: "carried" };
 /**
  * Writes held to no authoring rule: the body is the one the write read, or
  * one CodeWiki rewrote or seeded itself. A seed is an Agent's purpose line
- * and a rewrite can turn text into a tag, which is why these rows `keep`
- * and never simply accept.
+ * and a rewrite can turn text into a tag, which is why these rows carry the
+ * Page's charts and never simply accept what the bytes hold.
  */
 const NO_RULES: AcceptanceRules = {
   title: false,
@@ -243,7 +244,7 @@ const NO_RULES: AcceptanceRules = {
   structure: false,
   crossLinks: false,
   codeWrappedCitations: false,
-  renderOnly: "keep",
+  stateCharts: "carried",
   errors: "accumulate",
 };
 
@@ -1187,11 +1188,12 @@ type AcceptanceContext = {
   /** Pages about to land beside this one, which a CrossLink may name by title. */
   knownPageTitles?: readonly string[];
   /**
-   * The Page's bytes on disk, which a `keep` row may carry render-only
-   * components from ({@link PrepareInput.prior}). Absent or null: there is
-   * nothing to keep.
+   * The Page's bytes on disk, whose State charts the write keeps
+   * ({@link PrepareInput.prior}). Absent or null: there is nothing to keep.
    */
   prior?: string | null;
+  /** The chart ids an `authored` write removes on purpose ({@link PrepareInput.removedStateCharts}). */
+  removedStateCharts?: readonly string[];
 };
 
 /**
@@ -1226,9 +1228,9 @@ export async function checkAcceptance(
 ): Promise<AcceptanceResult> {
   const policy = PUBLICATION_POLICY[kind];
   let title = rawTitleOf(source);
-  // What the gate's compile found. A gated Page the gate refused renders
-  // nothing, so it holds none; an ungated one is compiled only if asked.
-  let stateCharts: readonly StateChartModel[] | undefined = policy.gate ? [] : undefined;
+  // What the gate's compile read. Undefined while no gate has passed: an
+  // ungated row, or a gated Page the gate refused.
+  let compiled: readonly StateChartModel[] | undefined;
   const errors = await runRules(policy.accept, source, {
     ...context,
     title: () => title,
@@ -1238,45 +1240,92 @@ export async function checkAcceptance(
       const renderable = await checkPageRenderability(source);
       if (!renderable.ok) return renderable.errors;
       title = renderable.frontmatter.title;
-      stateCharts = renderable.stateCharts;
+      compiled = renderable.stateCharts;
       return [];
     },
-    renderOnly: () =>
-      renderOnlyErrors(policy.accept.renderOnly, source, context.prior ?? null, stateCharts),
+    stateCharts: () =>
+      stateChartErrors(policy.accept.stateCharts, source, {
+        prior: context.prior ?? null,
+        gated: policy.gate,
+        compiled,
+        removed: context.removedStateCharts ?? [],
+      }),
   });
   return errors.length === 0 ? { ok: true, title } : { ok: false, errors };
 }
 
-/** The State charts a Page's bytes render: none when it is Malformed, since the reader then shows no body. */
-async function stateChartsOf(source: string): Promise<readonly StateChartModel[]> {
-  const { checkPageRenderability } = await import("@/lib/wiki/page/renderability");
-  const renderable = await checkPageRenderability(source);
-  return renderable.ok ? renderable.stateCharts : [];
+/** The State chart gate alone over a Page's bytes (`readPageStateCharts`). */
+async function chartsOf(source: string) {
+  const { readPageStateCharts } = await import("@/lib/wiki/page/compile-core");
+  return readPageStateCharts(source);
 }
 
+const quoted = (ids: readonly string[]) => ids.map((id) => `"${id}"`).join(", ");
+
 /**
- * The render-only rule ({@link AcceptanceRules.renderOnly}), decided from the
- * State charts the compile read off the MDX tree: every chart `source` holds
- * must be one a `keep` row's `prior` holds, model for model. `compiled` is
- * what a compile of `source` already found, when one ran.
+ * The State chart rule ({@link AcceptanceRules.stateCharts}), decided from
+ * what a compile read off the MDX tree, never from a scan of the text.
+ *
+ * First the gate. A gated row has run it inside the renderability gate, and
+ * a refusal there is already among the errors. A row that is not gated runs
+ * it here, so no write path puts a chart on disk that the gate refuses.
+ *
+ * Then what the write may do to the charts the Page on disk holds.
  */
-async function renderOnlyErrors(
-  rule: AcceptanceRules["renderOnly"],
+async function stateChartErrors(
+  rule: AcceptanceRules["stateCharts"],
   source: string,
-  prior: string | null,
-  compiled: readonly StateChartModel[] | undefined,
+  context: {
+    prior: string | null;
+    gated: boolean;
+    compiled: readonly StateChartModel[] | undefined;
+    removed: readonly string[];
+  },
 ): Promise<string[]> {
-  const carried = rule === "keep" ? prior : null;
-  // The body the write read holds what it held, and needs no compile to say
-  // so. Leading blank lines are a join's own (`splitPageRaw`).
-  const bodyOf = (page: string) => bodyAfterFrontmatter(page).replace(/^(?:\r?\n)+/, "");
-  if (carried !== null && bodyOf(source) === bodyOf(carried)) return [];
-  const held = compiled ?? (await stateChartsOf(source));
-  if (held.length === 0) return [];
-  const kept = carried === null ? [] : await stateChartsOf(carried);
-  return held.every((chart) => kept.some((before) => isDeepStrictEqual(before, chart)))
-    ? []
-    : [renderOnlyRefusal("StateChart")];
+  let held = context.compiled;
+  if (held === undefined) {
+    // The renderability gate refused the Page and has said why.
+    if (context.gated) return [];
+    const read = await chartsOf(source);
+    if (!read.ok) return read.errors;
+    held = read.charts;
+  }
+
+  const prior = context.prior === null ? null : await chartsOf(context.prior);
+  // A Page on disk whose charts the gate refuses renders none, so it holds none to keep.
+  const kept = prior?.ok ? prior.charts : [];
+
+  if (rule === "authored") {
+    const ids = new Set(held.map((chart) => chart.id));
+    const dropped = kept
+      .map((chart) => chart.id)
+      .filter((id) => !ids.has(id) && !context.removed.includes(id));
+    return dropped.length === 0
+      ? []
+      : [
+          `This Page owns the State chart${dropped.length === 1 ? "" : "s"} ${quoted(dropped)}, and the new body ` +
+            `does not hold ${dropped.length === 1 ? "it" : "them"}. Keep every State chart the Page has, ` +
+            `changed only where the source requires it: a Feature may link one. Removing a chart is ` +
+            `said explicitly, never done by leaving it out.`,
+        ];
+  }
+
+  const added = held.filter((chart) => !kept.some((before) => isDeepStrictEqual(before, chart)));
+  const lost = kept.filter((chart) => !held.some((after) => isDeepStrictEqual(after, chart)));
+  return [
+    ...(added.length === 0
+      ? []
+      : [
+          `This write carries the Page's body and may not add or change a State chart ` +
+            `(${quoted(added.map((chart) => chart.id))}). A State chart is written by a write that authors the body.`,
+        ]),
+    ...(lost.length === 0
+      ? []
+      : [
+          `This write would drop or change the State chart${lost.length === 1 ? "" : "s"} ` +
+            `${quoted(lost.map((chart) => chart.id))} the Page holds. Nothing was written.`,
+        ]),
+  ];
 }
 
 /**
@@ -1299,21 +1348,18 @@ export async function checkDraftAcceptance(
       const components = validateComponents(body);
       return components.ok ? [] : components.errors;
     },
-    // A draft is not compiled, so only the text scan speaks here.
-    renderOnly: () => [],
+    // A draft is not compiled: {@link prepare} judges its charts in the stamped bytes.
+    stateCharts: () => [],
   });
 }
 
 /**
  * The one chain both entry points run. A backticked Citation comes first: it
  * explains why a Page cites less than its prose says, which nothing after it
- * can. Then a scan of the text for a render-only component, an early answer
- * for an Agent that the gate after it would bury under that component's own
- * rules. Then the gate, and the render-only rule itself, decided from what
- * the gate's compile read off the MDX tree: the scan can be hidden from, so
- * nothing rests on it. Then the title, completeness, structure, and CrossLink
- * targets last, since a link is the cheapest thing to fix once the Page is
- * otherwise sound.
+ * can. Then the gate, and the State chart rule, decided from what a compile
+ * read off the MDX tree. Then the title, completeness, structure, and
+ * CrossLink targets last, since a link is the cheapest thing to fix once the
+ * Page is otherwise sound.
  */
 async function runRules(
   rules: AcceptanceRules,
@@ -1322,7 +1368,7 @@ async function runRules(
     map?: AcceptanceContext["map"];
     title: () => string | null;
     gate: () => Promise<string[]>;
-    renderOnly: () => Promise<string[]> | string[];
+    stateCharts: () => Promise<string[]> | string[];
   },
 ): Promise<string[]> {
   let resolver: RepositoryPathResolver | null = null;
@@ -1337,12 +1383,8 @@ async function runRules(
       codeWrappedCitationErrors(bodyAfterFrontmatter(text), context.cwd, getResolver),
     );
   }
-  let scanned: string[] = [];
-  if (rules.renderOnly === "refuse") {
-    steps.push(() => (scanned = verdict(validateAuthorableComponents(text))));
-  }
   steps.push(context.gate);
-  steps.push(async () => (await context.renderOnly()).filter((error) => !scanned.includes(error)));
+  steps.push(context.stateCharts);
   if (rules.title) steps.push(() => verdict(validateTitle(context.title() ?? "")));
   if (rules.completeness) steps.push(() => verdict(validatePageCompleteness(text)));
   if (rules.structure) steps.push(() => verdict(validatePageStructure(text)));
@@ -1397,6 +1439,13 @@ type PrepareInput = {
    * a CrossLink may name by title before they are in the map.
    */
   knownPageTitles?: readonly string[];
+  /**
+   * The chart ids of State charts this write removes from the Page on
+   * purpose. Only a write that authors the body may remove one, and only by
+   * naming it: a body that merely leaves a chart out is refused
+   * ({@link AcceptanceRules.stateCharts}).
+   */
+  removedStateCharts?: readonly string[];
   /**
    * A previously minted anchor to stamp instead of resolving a new one. Only
    * an anchor-capturing intent takes one: a Location commit is always the
@@ -1712,6 +1761,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     map: input.map ?? (() => loadOrBuildRoutingMapReadOnly(input.wikiDir)),
     knownPageTitles: input.knownPageTitles,
     prior,
+    removedStateCharts: input.removedStateCharts,
   });
   if (!acceptance.ok) return { ok: false, code: "invalid", errors: acceptance.errors };
   const title = acceptance.title ?? "";

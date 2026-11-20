@@ -1,5 +1,6 @@
 import { ArrowLeft, FileText, LayoutGrid, Waypoints } from "lucide-react";
 import { Mermaid } from "@/components/mdx/Mermaid";
+import { EvidenceSource } from "@/components/wiki/evidence-source";
 import { Link } from "@/components/wiki/project-link";
 import { ScrollToTarget } from "@/components/wiki/scroll-to-target";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
@@ -271,9 +272,7 @@ export function StateChartView({
                     <td>{transition.effect}</td>
                     <td>
                       {transition.evidenceKeys.map((key, index) => (
-                        <code key={index} className="block font-mono text-[11px] [overflow-wrap:anywhere]">
-                          {key}
-                        </code>
+                        <EvidenceSource key={index} evidenceKey={key} className="block text-[11px]" />
                       ))}
                     </td>
                   </tr>
@@ -283,7 +282,7 @@ export function StateChartView({
           </table>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Each evidence key names a citation on the owner Page, where the code is quoted.
+          Each evidence key names a citation on the owner Page. Select one to open the code it names.
         </p>
 
         <h2 className={SECTION}>What the chart leaves open</h2>

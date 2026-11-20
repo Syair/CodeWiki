@@ -27,8 +27,14 @@ import {
 import { ReferenceAnchorSchema, referenceUnitKey } from "@/lib/wiki/page/schema";
 import type { FeatureDomainId, FeatureId, FeatureMapId } from "./id";
 
-/** The only `schemaVersion` this build reads. */
-export const FEATURE_MAP_SCHEMA_VERSION = 1;
+/**
+ * The `schemaVersion` this build writes. Version 2 records when a piece of
+ * Map evidence was captured, lets an entry that is not captured say why, and
+ * keeps the id of a Feature that was split, merged or removed.
+ * An older file is still read (`migrate.ts`), and is rewritten only by an
+ * explicit write.
+ */
+export const FEATURE_MAP_SCHEMA_VERSION = 2;
 
 function mintedId<Id extends MintedId<string>>(name: string) {
   return z.string().transform((value, ctx): Id => {
@@ -46,7 +52,13 @@ const domainId = mintedId<FeatureDomainId>("a Feature domain id");
 const featureId = mintedId<FeatureId>("a Feature id");
 const pageId = mintedId<PageId>("a Page id");
 
+/** The id shapes a Map integrator draft names an existing entry by. */
+export const FeatureDomainIdSchema = domainId;
+export const FeatureIdSchema = featureId;
+
 const text = z.string().regex(/\S/, "must not be blank");
+/** A text field of the map: any string that is not blank. */
+export const FeatureMapTextSchema = text;
 
 // The format a State chart's own model requires of its id, so a link can
 // only name a chart that could exist.
@@ -65,20 +77,29 @@ const chartId = z
  */
 const SourceSnapshotSchema = z.strictObject({
   commit: z.string().min(1),
+  /**
+   * Whether the cited file was committed and unchanged at `commit` when the
+   * hash was taken. It speaks for that one file: a change elsewhere in the
+   * working tree is no part of what this Reference hashed.
+   */
   clean: z.boolean(),
 });
 
 /**
  * Whether CodeWiki has captured this evidence. A hash never exists without the
  * snapshot it was taken from, and an entry nobody has verified says so instead
- * of carrying a placeholder hash that a verdict could read as Fresh.
+ * of carrying a placeholder hash that a verdict could read as Fresh. Such an
+ * entry may say why it holds no capture; it still claims nothing about the
+ * code.
  */
 const MapEvidenceCaptureSchema = z.discriminatedUnion("state", [
-  z.strictObject({ state: z.literal("uncaptured") }),
+  z.strictObject({ state: z.literal("uncaptured"), reason: text.optional() }),
   z.strictObject({
     state: z.literal("captured"),
     contentHash: z.string().min(1),
     snapshot: SourceSnapshotSchema,
+    /** When the hash was taken, as an ISO 8601 instant. */
+    capturedAt: z.iso.datetime(),
   }),
 ]);
 
@@ -97,12 +118,12 @@ const MapEvidenceSchema = z.strictObject({
 /** A link target that does not exist yet is `pending`, never an invented id. */
 const pendingLink = z.strictObject({ state: z.literal("pending"), description: text });
 
-const FeaturePageLinkSchema = z.discriminatedUnion("state", [
+export const FeaturePageLinkSchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("linked"), pageId }),
   pendingLink,
 ]);
 
-const StateChartLinkSchema = z.discriminatedUnion("state", [
+export const StateChartLinkSchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("linked"), ownerPageId: pageId, chartId }),
   pendingLink,
 ]);
@@ -113,7 +134,7 @@ const StateChartLinkSchema = z.discriminatedUnion("state", [
  * or not judged yet, cannot also point at a chart. None of the three cases
  * says anything about whether the Feature exists.
  */
-const FeatureStateChartsSchema = z.discriminatedUnion("applicability", [
+export const FeatureStateChartsSchema = z.discriminatedUnion("applicability", [
   z.strictObject({
     applicability: z.literal("applicable"),
     reason: text,
@@ -147,6 +168,18 @@ const FeatureSchema = z.strictObject({
   stateCharts: FeatureStateChartsSchema,
 });
 
+/**
+ * What is left of a Feature that a split, a merge or a removal took out of the
+ * map: its id, the name it had, and the Features that took its place, none for
+ * a removal. It keeps an old link honest, which then says where the Feature
+ * went, and it keeps the id from ever naming something else.
+ */
+const RetiredFeatureSchema = z.strictObject({
+  featureId,
+  name: text,
+  successors: z.array(featureId),
+});
+
 const FeatureMapFileSchema = z.strictObject({
   schemaVersion: z.literal(FEATURE_MAP_SCHEMA_VERSION),
   mapId,
@@ -158,6 +191,7 @@ const FeatureMapFileSchema = z.strictObject({
   unknowns: z.array(text),
   featureDomains: z.array(FeatureDomainSchema),
   features: z.array(FeatureSchema),
+  retiredFeatures: z.array(RetiredFeatureSchema),
 });
 
 type Issue = { path: (string | number)[]; message: string };
@@ -182,6 +216,30 @@ function integrityIssues(map: z.infer<typeof FeatureMapFileSchema>): Issue[] {
   map.features.forEach((feature, i) =>
     claim(feature.featureId, `Feature ${JSON.stringify(feature.name)}`, ["features", i, "featureId"]),
   );
+
+  map.retiredFeatures.forEach((retired, i) =>
+    claim(retired.featureId, `the retired Feature ${JSON.stringify(retired.name)}`, [
+      "retiredFeatures",
+      i,
+      "featureId",
+    ]),
+  );
+  // A successor is a Feature of the map, or one retired in its turn: a chain
+  // of splits stays readable from its first id.
+  const featureIds = new Set<string>([
+    ...map.features.map((feature) => feature.featureId),
+    ...map.retiredFeatures.map((retired) => retired.featureId),
+  ]);
+  map.retiredFeatures.forEach((retired, i) => {
+    retired.successors.forEach((successor, j) => {
+      const path = ["retiredFeatures", i, "successors", j];
+      if (successor === retired.featureId) {
+        report(path, `the retired Feature ${retired.featureId} names itself as its successor`);
+      } else if (!featureIds.has(successor)) {
+        report(path, `the retired Feature ${retired.featureId} names ${successor}, which is not a Feature of this map`);
+      }
+    });
+  });
 
   map.featureDomains.forEach(({ domainId: id, parentDomainId: parent }, i) => {
     if (parent !== null && !parentOf.has(parent)) {
@@ -264,8 +322,10 @@ export const FeatureMapSchema = FeatureMapFileSchema.superRefine((map, ctx) => {
 export type FeatureMap = z.infer<typeof FeatureMapSchema>;
 export type Feature = z.infer<typeof FeatureSchema>;
 export type FeatureDomain = z.infer<typeof FeatureDomainSchema>;
+export type RetiredFeature = z.infer<typeof RetiredFeatureSchema>;
 export type MapEvidence = z.infer<typeof MapEvidenceSchema>;
 export type MapEvidenceCapture = z.infer<typeof MapEvidenceCaptureSchema>;
+export type SourceSnapshot = z.infer<typeof SourceSnapshotSchema>;
 export type FeaturePageLink = z.infer<typeof FeaturePageLinkSchema>;
 export type StateChartLink = z.infer<typeof StateChartLinkSchema>;
 export type FeatureStateCharts = z.infer<typeof FeatureStateChartsSchema>;

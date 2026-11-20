@@ -144,6 +144,22 @@ export function linesUnit(path: string, lines: readonly [number, number]): strin
 }
 
 /**
+ * The anchor a citation unit names: the inverse of {@link referenceUnitKey}.
+ * A key with no `#` is a file; `#L<start>-<end>` is a line range; any other
+ * `#` suffix is a symbol.
+ */
+export function referenceOfUnitKey(key: string): ReferenceAnchor {
+  const at = key.lastIndexOf("#");
+  if (at <= 0) return { kind: "file", path: key };
+  const path = key.slice(0, at);
+  const unit = key.slice(at + 1);
+  const lines = /^L(\d+)-(\d+)$/.exec(unit);
+  return lines
+    ? { kind: "lines", path, lines: [Number(lines[1]), Number(lines[2])] }
+    : { kind: "symbol", path, symbol: unit };
+}
+
+/**
  * A Reference's anchor alone, every evidence field (`body_hash`,
  * `signature_hash`, `located_at`) dropped: the form to write when evidence is
  * recaptured later, to compare, or to display.

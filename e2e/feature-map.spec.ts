@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { ADDED, ADDED_DOMAIN, CHANGED, proposalWaiting, REMOVED } from "./generation-fixtures";
 import {
   blockingViolations,
   FIRST_RENDER_TIMEOUT_MS,
@@ -21,6 +22,12 @@ import {
 /** A Feature row on the map: a link to `/wiki/features/<slug>--<id>`, and not a Feature domain's toggle. */
 const FEATURE_LINK = "a[href*='/wiki/features/']";
 
+/**
+ * A Feature row that links a State chart. Found by what the row is, never by
+ * the words "State chart": a Feature's own name or goal may hold them.
+ */
+const FEATURE_WITH_CHART = `${FEATURE_LINK}[data-links-state-chart]`;
+
 const featureMap = (page: Page) => page.getByRole("region", { name: "Feature map" });
 const stateChart = (page: Page) => page.getByRole("region", { name: "State chart" });
 const selectedFeature = (page: Page) => featureMap(page).locator("[data-selected-feature]");
@@ -31,7 +38,7 @@ const selectedFeature = (page: Page) => featureMap(page).locator("[data-selected
  */
 async function openFeatureWithChart(page: Page): Promise<{ href: string; name: string }> {
   await page.goto(await projectUrl(page, "/wiki/features"));
-  const row = featureMap(page).locator(FEATURE_LINK, { hasText: "State chart" }).first();
+  const row = featureMap(page).locator(FEATURE_WITH_CHART).first();
   const href = (await row.getAttribute("href"))!;
   await row.click();
   await expect(page).toHaveURL(urlEnding(href));
@@ -79,6 +86,35 @@ test("a Feature leads to its State chart and back to its place on the map", asyn
   await expect(page).toHaveURL(urlEnding(feature.href));
   await expect(selectedFeature(page).getByRole("heading", { level: 3 })).toHaveText(feature.name);
   await expect(selectedFeature(page)).toBeInViewport();
+});
+
+test("an evidence name on a Feature and on a transition opens the cited source", async ({ page }) => {
+  await openFeatureWithChart(page);
+  const source = page.getByRole("dialog");
+
+  // A piece of the Feature's Map evidence opens the window a Citation opens.
+  await selectedFeature(page).getByRole("button", { name: /^Open the source of / }).first().click();
+  await expect(source).toBeVisible();
+  await expect(source.getByText(/^lines \d+–\d+ of \d+/)).toBeVisible({ timeout: FIRST_RENDER_TIMEOUT_MS });
+  await page.keyboard.press("Escape");
+  await expect(source).toBeHidden();
+
+  // So does an evidence key of a transition.
+  const chart = await openItsChart(page);
+  await chart.getByRole("table").getByRole("button", { name: /^Open the source of / }).first().click();
+  await expect(source).toBeVisible();
+  await expect(source.getByText(/^lines \d+–\d+ of \d+/)).toBeVisible({ timeout: FIRST_RENDER_TIMEOUT_MS });
+  await page.keyboard.press("Escape");
+  await expect(source).toBeHidden();
+});
+
+test("the Feature map carries the action that grows it", async ({ page }) => {
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  // The run it starts calls an Agent, so the journey stops at the action.
+  const action = featureMap(page).locator("[data-map-generation]");
+  await expect(action).toBeVisible();
+  await expect(action.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(action.getByRole("button").first()).toBeVisible();
 });
 
 test("a Feature leads to a Page, and the Page leads back to it", async ({ page }) => {
@@ -243,12 +279,45 @@ test("the Feature map, a Feature and a State chart fit a 320px screen", async ({
   await expect(featureMap(page).getByRole("heading", { level: 1 })).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 
-  const row = featureMap(page).locator(FEATURE_LINK, { hasText: "State chart" }).first();
+  const row = featureMap(page).locator(FEATURE_WITH_CHART).first();
   await row.click();
   await expect(selectedFeature(page).getByRole("heading", { level: 3 })).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 
   await openItsChart(page);
   // The transition table is wider than the screen and scrolls inside its own box.
+  expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("a proposal under review can be read and trimmed with the keyboard, in both themes and at 320px", async ({ page }) => {
+  // A run needs an Agent, so the review is shown from a canned snapshot of the run.
+  await proposalWaiting(page, [ADDED, CHANGED, REMOVED], [ADDED_DOMAIN]);
+  const review = page.locator("[data-map-generation='review']");
+  const scope = "[data-map-generation='review']";
+
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  await expect(review.getByRole("heading", { name: "Review the proposal" })).toBeVisible({
+    timeout: FIRST_RENDER_TIMEOUT_MS,
+  });
+  expect(await blockingViolations(page, scope)).toEqual([]);
+
+  // Each item is a checkbox the keyboard reaches and toggles.
+  const items = review.getByRole("checkbox");
+  await expect(items).toHaveCount(3);
+  await items.first().focus();
+  await page.keyboard.press("Space");
+  await expect(items.first()).not.toBeChecked();
+  await expect(review.getByRole("button", { name: /^Approve/ })).toBeEnabled();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(review.getByRole("heading", { name: "Review the proposal" })).toBeVisible({
+    timeout: FIRST_RENDER_TIMEOUT_MS,
+  });
+  expect(await blockingViolations(page, scope)).toEqual([]);
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(review.getByRole("heading", { name: "Review the proposal" })).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 });

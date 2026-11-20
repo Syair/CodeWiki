@@ -22,6 +22,8 @@ import { RunModelBadge } from "./RunModelBadge";
 import type { BatchPageState, BatchPageStatus, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 import { useRouter } from "@/components/wiki/project-link";
 import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
+import { retryFailedBinding } from "@/lib/wiki/map-integrator/binding-client";
+import { describeFailure } from "@/lib/http/action-result";
 
 const STATUS_LABEL: Record<BatchPageStatus, string> = {
   queued: "Queued",
@@ -401,6 +403,10 @@ function FocusedPanel({
         </div>
       )}
 
+      {page.status === "done" && page.binding && (
+        <BindingNotice key={page.id} binding={page.binding} />
+      )}
+
       {page.status === "failed" && (
         <div className="mt-6 flex items-start gap-3 rounded-md border border-red-300 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-950/40">
           <XCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
@@ -450,6 +456,69 @@ function FocusedPanel({
           </pre>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * How linking a published Page to its Features went. A binding that was
+ * refused leaves the Page published and the Feature's link pending, and is
+ * retried here by itself: the retry writes the Feature map only.
+ */
+function BindingNotice({ binding }: { binding: NonNullable<BatchPageState["binding"]> }) {
+  const [retrying, setRetrying] = useState(false);
+  const [bound, setBound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (binding.state === "bound" || bound) {
+    return (
+      <p className="mt-3 text-xs text-muted-foreground">
+        Linked to its Feature in the Feature map.
+      </p>
+    );
+  }
+
+  const retry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    setError(null);
+    try {
+      for (const id of binding.retry) {
+        const result = await retryFailedBinding(id);
+        if (!result.ok) {
+          setError(describeFailure(result, "Binding"));
+          return;
+        }
+      }
+      setBound(true);
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <div
+      className="mt-3 flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40"
+    >
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+      <div className="flex-1">
+        <p className="text-sm font-medium text-amber-900 dark:text-amber-100">
+          Not linked to its Feature yet
+        </p>
+        <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+          {error ?? binding.message}
+        </p>
+        {binding.retry.length > 0 && (
+          <button
+            onClick={retry}
+            disabled={retrying}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-amber-400 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
+          >
+            {retrying ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+            Retry binding
+          </button>
+        )}
+      </div>
     </div>
   );
 }

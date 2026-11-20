@@ -29,7 +29,7 @@ describe("a Feature map beside the Pages", () => {
   let wikiDir: string;
 
   const featureMap: FeatureMap = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     mapId: newFeatureMapId(),
     appScope: "A two-file fixture app.",
     checkedScope: ["src"],
@@ -52,6 +52,7 @@ describe("a Feature map beside the Pages", () => {
         stateCharts: { applicability: "undetermined", reason: "Not examined." },
       },
     ],
+    retiredFeatures: [],
   };
 
   /** What the Page walk, a rebuilt Routing map and Coverage each read now. */

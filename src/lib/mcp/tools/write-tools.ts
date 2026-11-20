@@ -290,6 +290,12 @@ export function registerWriteTools(
             .describe(
               "Reusable functions this page documents — symbol-anchored, validated strictly. A content field: on update the list fully replaces the existing one (absent = none).",
             ),
+          removedStateCharts: z
+            .array(z.string())
+            .optional()
+            .describe(
+              "Update only: chart ids of State charts this update removes from the Page on purpose. An update keeps every State chart the Page holds; a body that leaves one out without naming it here is invalid.",
+            ),
           // Same per-call targeting the read tools take. Without it a
           // write always resolves to CODEWIKI_TARGET ?? process.cwd() — so an
           // agent that read one repo could author into another.
@@ -308,7 +314,7 @@ export function registerWriteTools(
           ...CheckoutRefusalFieldsShape,
         },
       },
-      async ({ id, title, type, parentId, body, capabilities, cwd: callCwd }) =>
+      async ({ id, title, type, parentId, body, capabilities, removedStateCharts, cwd: callCwd }) =>
         guard(async () => {
           const outcome = await savePageOp(
             await resolveAgentWikiTarget(callCwd),
@@ -319,6 +325,7 @@ export function registerWriteTools(
               parentId,
               body,
               capabilities,
+              removedStateCharts,
             },
             authority,
           );

@@ -93,6 +93,12 @@ type RunStore<TDetail, TInput> = {
   ): StartRunResult<TDetail>;
   get(projectPath: string): RunSnapshot<TDetail> | null;
   cancel(projectPath: string): RunSnapshot<TDetail> | null;
+  /**
+   * Drop a terminal run whose result was taken or discarded, so the next read
+   * finds none. For a run whose result waits on a decision, such as a
+   * proposal to approve. An in-flight run is left alone: `cancel` stops one.
+   */
+  release(projectPath: string): void;
   /** Override retention policy/clock for deterministic tests or a host. */
   configureRetention(options?: RunRetentionOptions): void;
   /** Restore defaults after a test that configured the process-global store. */
@@ -278,6 +284,12 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Age
         touchActivity(run.entry);
       }
       return snapshotOf(run.entry);
+    },
+
+    release(projectPath) {
+      const run = owner.peek(projectPath);
+      if (!run || isRunInFlight(run.entry.snapshot.phase)) return;
+      owner.clear(projectPath);
     },
 
     configureRetention(options = {}) {

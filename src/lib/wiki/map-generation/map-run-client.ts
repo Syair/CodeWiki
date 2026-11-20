@@ -1,0 +1,47 @@
+/**
+ * Browser transport for the Feature map generation run
+ * (`/api/feature-map/generate`) and for the reviewer's decision on the
+ * proposal it rests on.
+ */
+
+import { agentSelectionBody } from "@/lib/agents/agents-client";
+import type { AgentSelection } from "@/lib/agents/preferences";
+import { postJson, type ActionResult } from "@/lib/http/action-result";
+import { createRunClient } from "@/lib/runs/run-client";
+import type { MapRunSnapshot } from "./map-run";
+import type { MapRunTrigger } from "./prompt";
+
+export type MapRunStart = { selection: AgentSelection; trigger: MapRunTrigger };
+
+export const mapRunClient = createRunClient<MapRunSnapshot, MapRunStart>(
+  "/api/feature-map/generate",
+  ({ selection, trigger }) => ({ ...agentSelectionBody(selection), trigger }),
+);
+
+/** What an approved proposal wrote. */
+export type MapApproval = {
+  revision: string;
+  changed: boolean;
+  features: number;
+  added: number;
+  captured: number;
+};
+
+const DECISION = "/api/feature-map/generate/decision";
+
+/**
+ * Write the proposal of run `runId`, without the items of its diff the
+ * reviewer declined. `revision` is the map revision the reviewer was shown.
+ */
+export function approveMapProposal(
+  runId: string,
+  revision: string,
+  excluded: readonly string[],
+): Promise<ActionResult<MapApproval>> {
+  return postJson<MapApproval>(DECISION, { decision: "approve", runId, revision, excluded }, { cache: "no-store" });
+}
+
+/** Drop the proposal of run `runId`. The map is as it was. */
+export function discardMapProposal(runId: string): Promise<ActionResult<{ discarded: boolean }>> {
+  return postJson<{ discarded: boolean }>(DECISION, { decision: "discard", runId }, { cache: "no-store" });
+}

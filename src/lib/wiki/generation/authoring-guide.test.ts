@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { AUTHORABLE_COMPONENT_NAMES } from "@/lib/wiki/page/component-vocabulary";
+import { COMPONENT_NAMES } from "@/lib/wiki/page/component-vocabulary";
 import { buildAuthoringGuide, componentRulesSection } from "./authoring-guide";
 import { buildPagePrompt, buildReformatPrompt } from "./prompts";
+import { readPageStateCharts } from "@/lib/wiki/page/compile-core";
+import { stateChartBody, stateChartPage } from "@/test/state-chart-page";
 import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 
 describe("buildAuthoringGuide", () => {
@@ -28,14 +30,34 @@ describe("buildAuthoringGuide", () => {
   });
 
   it("names every component a writer may produce", () => {
-    for (const name of AUTHORABLE_COMPONENT_NAMES) {
+    for (const name of COMPONENT_NAMES) {
       expect(guide).toContain(name);
     }
   });
 
-  it("says nothing of a render-only component, under either authority", () => {
-    expect(guide).not.toContain("StateChart");
-    expect(buildAuthoringGuide("unattended")).not.toContain("StateChart");
+  it("teaches the State chart under either authority, with the rules the gate enforces", () => {
+    for (const text of [guide, buildAuthoringGuide("unattended")]) {
+      expect(text).toContain("### State charts");
+      expect(text).toContain("<StateChart");
+      expect(text).toContain("version: 1");
+      expect(text).toContain("evidenceKeys");
+      expect(text).toContain("An internal phase enum is not a set of user states");
+      expect(text).toContain("A transition you did not verify in the source is not a transition");
+      expect(text).toContain("A body that leaves one out is rejected.");
+    }
+  });
+
+  it("writes a chart in the guide that the State chart gate accepts", async () => {
+    // The example is what a writer copies, so it has to pass as written.
+    const example = /```mdx\n(Signing in starts at [\s\S]*?)\n```/.exec(guide)?.[1];
+    expect(example).toBeDefined();
+    const read = await readPageStateCharts(`---\ntitle: Sign-in\ntype: flow\n---\n\n${example}\n`);
+    expect(read).toMatchObject({ ok: true, charts: [{ id: "sign-in" }] });
+  });
+
+  it("tells only a caller that may update how to remove a chart", () => {
+    expect(guide).toContain("`removedStateCharts`");
+    expect(buildAuthoringGuide("unattended")).not.toContain("removedStateCharts");
   });
 
   it("teaches the Direct-authoring ownership boundary, not frontmatter authoring", () => {
@@ -85,11 +107,26 @@ describe("one contract text for both flows", () => {
     expect(prompt).toContain("Pre-submit self-review");
   });
 
-  it("keeps a render-only component out of every spawned-Agent prompt", () => {
-    expect(componentRulesSection()).not.toContain("StateChart");
-    expect(buildPagePrompt({ topic: "X" })).not.toContain("StateChart");
-    expect(buildReformatPrompt({ brokenSource: "---\n---\n", errors: [] })).not.toContain(
-      "StateChart",
+  it("teaches the State chart in every spawned-Agent prompt", () => {
+    expect(componentRulesSection()).toContain("### State charts");
+    expect(buildPagePrompt({ topic: "X" })).toContain("### State charts");
+    expect(buildReformatPrompt({ brokenSource: "---\n---\n", errors: [] })).toContain(
+      "Keep every `<StateChart>` the page holds",
     );
+  });
+
+  it("shows a regeneration the charts the Page owns, each as an element the gate accepts", async () => {
+    expect(buildPagePrompt({ topic: "X" })).not.toContain("State charts this Page owns");
+
+    const owned = await readPageStateCharts(stateChartPage());
+    if (!owned.ok) throw new Error(owned.errors.join("\n"));
+    const prompt = buildPagePrompt({ topic: "X", ownedStateCharts: owned.charts });
+    expect(prompt).toContain("## State charts this Page owns — keep them");
+
+    // What the prompt shows is written back as it stands, so it must read as the same model.
+    const shown = /keep them[\s\S]*?````mdx\n([\s\S]*?)\n````/.exec(prompt)?.[1];
+    expect(shown).toBeDefined();
+    const again = await readPageStateCharts(stateChartPage(stateChartBody().replace(/<StateChart[\s\S]*$/, `${shown}\n`)));
+    expect(again).toEqual(owned);
   });
 });

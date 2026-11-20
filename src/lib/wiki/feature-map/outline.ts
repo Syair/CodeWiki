@@ -14,7 +14,7 @@
 import { pageIdKey } from "@/lib/wiki/page/page-url";
 import type { PageId } from "@/lib/wiki/page/id-format";
 import type { FeatureDomainId, FeatureId } from "./id";
-import type { Feature, FeatureDomain, FeatureMap } from "./schema";
+import type { Feature, FeatureDomain, FeatureMap, RetiredFeature } from "./schema";
 
 /** One Feature domain with what sits directly inside it, in the file's order. */
 export type FeatureDomainNode = {
@@ -59,6 +59,32 @@ export function countFeatures(node: FeatureDomainNode): number {
 /** The Feature a Feature id names in this map, or null: an id is never matched by name. */
 export function findFeature(map: FeatureMap, featureId: FeatureId): Feature | null {
   return map.features.find((feature) => feature.featureId === featureId) ?? null;
+}
+
+/**
+ * What became of a Feature id the map no longer holds as a Feature: the
+ * retired entry and the Features that took its place, followed through any
+ * that were retired in their turn. Null for an id the map never held.
+ */
+export function findRetiredFeature(
+  map: FeatureMap,
+  featureId: FeatureId,
+): { retired: RetiredFeature; successors: Feature[] } | null {
+  const retired = map.retiredFeatures.find((entry) => entry.featureId === featureId);
+  if (!retired) return null;
+  const successors: Feature[] = [];
+  const seen = new Set<string>([retired.featureId]);
+  const follow = (ids: readonly FeatureId[]) => {
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const live = findFeature(map, id);
+      if (live) successors.push(live);
+      else follow(map.retiredFeatures.find((entry) => entry.featureId === id)?.successors ?? []);
+    }
+  };
+  follow(retired.successors);
+  return { retired, successors };
 }
 
 /**

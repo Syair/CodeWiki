@@ -25,7 +25,7 @@ import {
  */
 
 import {
-  AUTHORABLE_COMPONENT_NAMES,
+  COMPONENT_NAMES,
   componentReferenceTable,
 } from "@/lib/wiki/page/component-vocabulary";
 import { TITLE_RULE_PROMPT } from "@/lib/wiki/page/title-rule";
@@ -63,9 +63,76 @@ Output: choose A.
 \`\`\`
 `.trim();
 
+/**
+ * How to write a State chart. Every rule here is one the State chart gate
+ * enforces on every write path (`state-chart-gate.ts`), so the text only has
+ * to say what the gate will say, before the writer meets it.
+ */
+const STATE_CHART_RULES = `
+A \`<StateChart>\` models one task as a user sees it: the states the user can observe, and the transitions between them. Add one only when the Page documents a task with distinct states a user can see (a sign-in, an upload, a review that waits for approval). A Page about code structure needs none. An internal phase enum is not a set of user states: several phases can read as one state, and one phase can read as two.
+
+Write it on lines of its own, with the one attribute \`model\`, an object literal of static data:
+
+\`\`\`mdx
+Signing in starts at <Citation path="src/auth.ts" symbol="login" />.
+
+<StateChart
+  model={{
+    version: 1,
+    id: "sign-in",
+    actor: "Visitor",
+    task: "Sign in to the app",
+    scope: "From the sign-in form to a signed-in session. Password reset has its own chart.",
+    abstraction: "The two token-exchange phases read as one waiting state.",
+    initial: "form",
+    states: [
+      { id: "form", label: "The sign-in form is shown", kind: "ready" },
+      { id: "checking", label: "A spinner replaces the button", kind: "waiting" },
+      { id: "signed-in", label: "The dashboard is shown", kind: "final" },
+    ],
+    transitions: [
+      {
+        id: "submit",
+        from: "form",
+        event: "Submits the form",
+        guard: "Both fields are filled",
+        to: "checking",
+        effect: "The button becomes a spinner",
+        evidenceKeys: ["src/auth.ts#login"],
+      },
+      {
+        id: "accept",
+        from: "checking",
+        event: "The app accepts the credentials",
+        to: "signed-in",
+        effect: "The dashboard replaces the form",
+        evidenceKeys: ["src/auth.ts#login"],
+      },
+    ],
+    unknowns: [],
+    unverified: ["What the visitor sees when the network drops mid-check."],
+    outOfScope: ["Single sign-on."],
+  }}
+/>
+\`\`\`
+
+Every rule below is enforced, and a chart that breaks one rejects the Page:
+
+- \`version\` is \`1\`. Every field shown above is required except \`guard\`, and no other field is accepted. \`unknowns\`, \`unverified\` and \`outOfScope\` may be empty arrays.
+- Every id (the chart's, a state's, a transition's) is lowercase letters and digits joined by single hyphens. State ids are unique in the chart, transition ids are unique in the chart, and the chart id is unique on the Page.
+- \`kind\` is \`ready\` (the user can act), \`waiting\` (the user can only wait for the app) or \`final\` (the task is over). No transition leaves a \`final\` state.
+- \`initial\`, \`from\` and \`to\` each name a state of the chart.
+- \`label\` is what the user observes in the state. \`event\` is what the user does, or what happens. \`effect\` is what the user sees change. \`guard\` is a sentence, present only when the event does not always take this transition.
+- \`evidenceKeys\` holds at least one key, and each is the key of a \`<Citation>\` written in this Page's body, outside the chart: \`path#symbol\` for a symbol, \`path#Lstart-end\` for a line range, \`path\` for a whole file. Cite the code that shows the transition first, then name its key.
+- A transition you did not verify in the source is not a transition. Write it as a question in \`unverified\`. Behaviour you know exists and could not determine goes in \`unknowns\`.
+- Every string is plain text. No tag, and no \`<Citation>\`, goes inside the model.
+- The model is literal data: no variable, call, operator or \`\${...}\`.
+- A Page keeps the State charts it has. When you rewrite a Page that holds one, keep it under its chart id and change it only where the source requires it. A body that leaves one out is rejected.
+`.trim();
+
 /** The "components you may use" rules — one text for prompts and the guide. */
 export function componentRulesSection(): string {
-  const allowedList = AUTHORABLE_COMPONENT_NAMES.map((n) => `\`${n}\``).join(", ");
+  const allowedList = COMPONENT_NAMES.map((n) => `\`${n}\``).join(", ");
   return `## Body — components you may use
 
 You may use **only** these components: ${allowedList}.
@@ -88,7 +155,11 @@ ${componentReferenceTable()}
 
 ### Structural component syntax
 
-${STRUCTURAL_COMPONENT_EXAMPLES}`;
+${STRUCTURAL_COMPONENT_EXAMPLES}
+
+### State charts
+
+${STATE_CHART_RULES}`;
 }
 
 /**
@@ -115,7 +186,8 @@ file — has no capabilities at all.`;
 export const CONTENT_GUIDANCE = `- **Readability — break up walls of text.** Keep paragraphs to 2–4 sentences (hard limit ${MAX_PARAGRAPH_CHARS} characters). Never run more than ${MAX_UNSECTIONED_CHARS} characters of prose without a \`##\` heading — both are enforced gates, and a page that exceeds either is rejected.
 - **A bold run-in label is not a heading.** \`**Generation.**\` at the head of a paragraph gives the reader no anchor and no entry in the page rail; write \`## Generation\` and use **bold** only for the key file, symbol, and concept names a reader scans for *within* a section. Pull important caveats into a \`<Note type="warning|info">\`.
 - **Choose components by the reader's question:**
-  - Runtime sequence or state transition → \`<Mermaid>\`.
+  - Runtime sequence or internal state transition → \`<Mermaid>\`.
+  - A task whose states a user can observe → \`<StateChart>\` (see "State charts"), never a Mermaid state diagram of the same task.
   - Ranking, scoring, selection, retry, branching, or multi-stage transformation → \`<WorkedExample>\` with concrete values.
   - Central typed object or response contract → \`<DataShape>\`, normally with Field, Type, Meaning, and Example columns.
   - Substantial Flow or Overview with clear purpose and boundaries → \`<AtAGlance>\` immediately after its opening definition.
@@ -181,7 +253,13 @@ You write the content; CodeWiki validates, stamps, and integrates.
 3. Submit via \`save_page\` \`{title, type, parentId?, body, capabilities?}\`.
    References are **derived from your \`<Citation>\` tags** — never write a
    references list. \`status: "invalid"\` carries precise errors: fix and
-   resubmit. \`status: "duplicate"\` returns the existing page — ${updates ? "update" : "report"} it.
+   resubmit. \`status: "duplicate"\` returns the existing page — ${updates ? "update" : "report"} it.${
+     updates
+       ? `
+   An update keeps every State chart the Page holds. To remove one on
+   purpose, name its chart id in \`removedStateCharts\`.`
+       : ""
+   }
 4. After editing code, run **check_drift** to find the pages your changes
    ${onDrift}
 

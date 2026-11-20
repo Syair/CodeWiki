@@ -44,6 +44,10 @@ const LAYERS = [
   { dirs: ["src/lib/wiki/placement"] },
   { dirs: ["src/lib/drift"] },
   { dirs: ["src/lib/wiki/code-graph", "src/lib/wiki/publication"] },
+  // The Map integrator writes the Feature map. It is a flow beside
+  // Publication and above it: it reads the caller's authority from there and
+  // binds a link only to what Publication has put on disk.
+  { dirs: ["src/lib/wiki/map-integrator"] },
   {
     dirs: [
       "src/lib/wiki/search",
@@ -58,6 +62,10 @@ const LAYERS = [
   { dirs: ["src/lib/evidence"] },
   { dirs: ["src/lib/wiki/generation"] },
   { dirs: ["src/lib/wiki/refresh", "src/lib/wiki/categories"] },
+  // Proposes a Feature map and adds a State chart to a Page a Feature names.
+  // Below Planning on purpose: it cannot call Page Discovery, which refuses a
+  // wiki with no Pages, and Planning reads its bindings.
+  { dirs: ["src/lib/wiki/map-generation"] },
   { dirs: ["src/lib/wiki/planning"] },
   { dirs: ["src/lib/wiki/consolidation"] },
   { dirs: ["src/lib/wiki/operations"] },
