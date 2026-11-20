@@ -95,11 +95,12 @@ export function Drawing({
           viewBox={`0 0 ${width} ${height}`}
           className="pointer-events-none absolute inset-0 hidden @2xl:block"
         >
-          {lines.map(({ from, to, via, className, width: strokeWidth, dash }, index) => (
+          {lines.map(({ from, to, via, d, className, width: strokeWidth, dash }, index) => (
             <path
               key={index}
-              d={[`M${from.x} ${from.y}`, via ? `Q${via.x} ${via.y}` : "L", `${to.x} ${to.y}`].join(" ")}
+              d={d ?? [`M${from.x} ${from.y}`, via ? `Q${via.x} ${via.y}` : "L", `${to.x} ${to.y}`].join(" ")}
               fill="none"
+              strokeLinejoin="round"
               className={className}
               strokeWidth={strokeWidth}
               strokeDasharray={dash}

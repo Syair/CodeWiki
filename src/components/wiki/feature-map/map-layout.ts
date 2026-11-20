@@ -8,10 +8,12 @@
  * is the smallest one, in steps, on which no two nodes touch; a layer with
  * many nodes gets a larger drawing, never smaller text.
  *
- * A line between two nodes of the ring bows towards the middle of it
- * ({@link bowTowards}). A straight one would run under the corner of the
- * node between two near neighbours; bowed, it leaves the ring's edge to the
- * nodes.
+ * No line runs behind a node it does not join. A line between two nodes of
+ * the ring bows towards the middle of it ({@link bowTowards}): a straight
+ * one would run under the corner of the node between two near neighbours.
+ * A line from the ring to the column at its side goes round the outside of
+ * the ring ({@link aroundRing}): a straight one from the far side would
+ * cross the ring and run behind the nodes of the near side.
  */
 
 export type Size = { w: number; h: number };
@@ -27,6 +29,12 @@ export type RingLayout = {
   ring: Point[];
   /** One point for each node of the column at the side, top to bottom. */
   side: Point[];
+  /**
+   * The radii of the smallest ellipse round `centre` that clears every node
+   * of the ring: the way a line takes from the ring to the column. Null for
+   * a layer with no column.
+   */
+  around: { rx: number; ry: number } | null;
 };
 
 export type RingOptions = {
@@ -36,9 +44,11 @@ export type RingOptions = {
   gap: Size;
   /**
    * A column of nodes at the right of the ring: how many, how large, how far
-   * from the ring, and the room to keep above the first one for a heading.
+   * from the ring, the room to keep above the first one for a heading, and
+   * how many lines join it to the ring. Each line goes round the ring in a
+   * lane of its own, so the drawing keeps room for that many.
    */
-  side?: { count: number; node: Size; gap: number; offset: number; heading?: number };
+  side?: { count: number; node: Size; gap: number; offset: number; heading?: number; lines?: number };
 };
 
 /** Room around the drawing for a focus ring, which is drawn outside its node. */
@@ -48,6 +58,10 @@ const STEP = 4;
 const TALLEST = 1;
 /** Nor flatter than this, so the lines across it stay apart. */
 const FLATTEST = 0.42;
+/** Between a node of the ring and the nearest line that goes round it. */
+const CLEAR = 10;
+/** Between two lines that go round the ring side by side. */
+const LANE = 5;
 
 /**
  * The radii of the smallest ellipse on which `count` nodes, spread evenly
@@ -83,10 +97,29 @@ function fitEllipse(count: number, need: Size): { rx: number; ry: number; unit: 
 /** Lay `count` nodes round an ellipse, with an optional column of nodes at its right. */
 export function layoutRing({ count, node, gap, side }: RingOptions): RingLayout {
   const { rx, ry, unit } = fitEllipse(count, { w: node.w + gap.w, h: node.h + gap.h });
-  const ringWidth = count === 0 ? 0 : 2 * rx + node.w;
-  const ringHeight = count === 0 ? 0 : 2 * ry + node.h;
-
   const sideCount = side?.count ?? 0;
+
+  // The ellipse through the nodes' outer edges, grown until the corner of
+  // every node is inside it, and then by the clearance.
+  const edge = { rx: rx + node.w / 2, ry: ry + node.h / 2 };
+  const reach = Math.max(
+    1,
+    ...unit.map(({ x, y }) =>
+      Math.hypot((Math.abs(x) * rx + node.w / 2) / edge.rx, (Math.abs(y) * ry + node.h / 2) / edge.ry),
+    ),
+  );
+  const around =
+    count > 0 && sideCount > 0
+      ? { rx: Math.ceil(edge.rx * reach + CLEAR), ry: Math.ceil(edge.ry * reach + CLEAR) }
+      : null;
+  const lanes = around ? Math.max(side?.lines ?? 1, 1) : 0;
+  // The room the outermost lane takes beyond the nodes, on every side of the ring.
+  const beyond = around
+    ? { x: around.rx - edge.rx + (lanes - 1) * LANE, y: around.ry - edge.ry + (lanes - 1) * LANE }
+    : { x: 0, y: 0 };
+  const ringWidth = count === 0 ? 0 : 2 * (edge.rx + beyond.x);
+  const ringHeight = count === 0 ? 0 : 2 * (edge.ry + beyond.y);
+
   const heading = side && sideCount > 0 ? (side.heading ?? 0) : 0;
   const sideHeight =
     side && sideCount > 0 ? heading + sideCount * side.node.h + (sideCount - 1) * side.gap : 0;
@@ -108,11 +141,41 @@ export function layoutRing({ count, node, gap, side }: RingOptions): RingLayout 
           y: Math.round(sideTop + side.node.h / 2 + i * (side.node.h + side.gap)),
         }))
       : [],
+    around,
   };
 }
 
-/** A line as it is drawn: straight, or a curve pulled towards `via`. */
-export type Path = { from: Point; to: Point; via?: Point };
+/**
+ * A line as it is drawn: straight, a curve pulled towards `via`, or the
+ * path `d` spells out where neither will do.
+ */
+export type Path = { from: Point; to: Point; via?: Point; d?: string };
+
+/**
+ * The line from a node of the ring to a node of the column, round the
+ * outside of the ring: straight out of the ring, along its outer edge the
+ * shorter way, and level into the node. `lane` is the line's place among
+ * the lines that go round, 0 the nearest to the ring.
+ */
+export function aroundRing(layout: RingLayout, from: Point, to: Point, lane: number): Path {
+  const { centre, around } = layout;
+  if (!around) return { from, to };
+  const [rx, ry] = [around.rx + lane * LANE, around.ry + lane * LANE];
+  const on = (angle: number) =>
+    `${Math.round(centre.x + rx * Math.cos(angle))} ${Math.round(centre.y + ry * Math.sin(angle))}`;
+
+  const start = Math.atan2((from.y - centre.y) / ry, (from.x - centre.x) / rx);
+  // Where the lane is level with the node it leads to, on the column's side
+  // of the ring. A node above or below the ring is met from the lane's end.
+  const end = Math.asin(Math.min(0.92, Math.max(-0.92, (to.y - centre.y) / ry)));
+  const turn = Math.atan2(Math.sin(end - start), Math.cos(end - start));
+
+  return {
+    from,
+    to,
+    d: `M${from.x} ${from.y} L${on(start)} A${rx} ${ry} 0 0 ${turn > 0 ? 1 : 0} ${on(end)} L${to.x} ${to.y}`,
+  };
+}
 
 /** The share of the way to the middle a line's control point is pulled. */
 const BOW = 0.5;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutRing, nodesOverlap, placeLabels, type RingOptions } from "./map-layout";
+import { aroundRing, layoutRing, nodesOverlap, placeLabels, type RingOptions } from "./map-layout";
 
 const node = { w: 132, h: 60 };
 const gap = { w: 16, h: 18 };
@@ -92,6 +92,67 @@ describe("layoutRing", () => {
     expect(points).toEqual([]);
     expect(column).toHaveLength(2);
     expect(width).toBeLessThan(side.node.w + 20);
+  });
+});
+
+describe("aroundRing", () => {
+  /** How far a point is from the middle, as a share of the way to the ellipse: under 1 is inside it. */
+  const share = (point: { x: number; y: number }, centre: { x: number; y: number }, radii: { rx: number; ry: number }) =>
+    Math.hypot((point.x - centre.x) / radii.rx, (point.y - centre.y) / radii.ry);
+
+  it("goes round an ellipse that clears every node of the ring, however many it has", () => {
+    for (let count = 1; count <= 30; count++) {
+      const { ring: points, centre, around } = layoutRing(ring(count, 2));
+      for (const at of points) {
+        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+          const corner = { x: at.x + (dx * node.w) / 2, y: at.y + (dy * node.h) / 2 };
+          expect(share(corner, centre, around!), `${count} nodes`).toBeLessThan(1);
+        }
+      }
+    }
+  });
+
+  it("leaves the node it starts at, follows the lane, and comes level into the node it joins", () => {
+    const layout = layoutRing({ ...ring(8, 2), side: { ...side, count: 2, lines: 3 } });
+    // The node on the far side of the ring from the column.
+    const from = layout.ring[6]!;
+    const to = layout.side[1]!;
+    const { d } = aroundRing(layout, from, to, 2);
+
+    const lane = { rx: layout.around!.rx + 10, ry: layout.around!.ry + 10 };
+    expect(d).toMatch(new RegExp(`^M${from.x} ${from.y} L\\d+ \\d+ A${lane.rx} ${lane.ry} 0 0 [01] \\d+ \\d+ L${to.x} ${to.y}$`));
+    // The last stretch is level: the lane is left at the height of the node it leads to.
+    const [, exitY] = d!.match(/ (\d+) L\d+ \d+$/)!;
+    expect(Math.abs(Number(exitY) - to.y)).toBeLessThanOrEqual(1);
+    expect(aroundRing(layout, from, to, 2)).toEqual({ from, to, d });
+  });
+
+  it("takes the shorter way round: over the top from the upper half, under from the lower", () => {
+    const layout = layoutRing(ring(8, 1));
+    const [upperLeft, lowerLeft] = [layout.ring[7]!, layout.ring[5]!];
+    expect(upperLeft.y).toBeLessThan(layout.centre.y);
+    expect(lowerLeft.y).toBeGreaterThan(layout.centre.y);
+
+    const sweep = (from: { x: number; y: number }) =>
+      aroundRing(layout, from, layout.side[0]!, 0).d!.match(/ 0 0 ([01]) /)![1];
+    // Clockwise on the screen over the top, the other way under the ring.
+    expect(sweep(upperLeft)).toBe("1");
+    expect(sweep(lowerLeft)).toBe("0");
+  });
+
+  it("keeps room in the drawing for each line that goes round", () => {
+    const widths = [1, 2, 6].map((lines) => layoutRing({ ...ring(8, 2), side: { ...side, count: 2, lines } }).width);
+    expect(widths[1]! - widths[0]!).toBe(10);
+    expect(widths[2]! - widths[1]!).toBe(40);
+  });
+
+  it("is a straight line on a layer with no column, which has nothing to go round", () => {
+    const layout = layoutRing(ring(5));
+    expect(layout.around).toBeNull();
+    expect(aroundRing(layout, layout.ring[0]!, layout.ring[2]!, 0)).toEqual({
+      from: layout.ring[0],
+      to: layout.ring[2],
+    });
   });
 });
 

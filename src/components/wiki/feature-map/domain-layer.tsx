@@ -18,7 +18,7 @@ import {
   PLACED,
   placeAt,
 } from "./map-drawing";
-import { bowTowards, layoutRing } from "./map-layout";
+import { aroundRing, bowTowards, layoutRing } from "./map-layout";
 import { plural } from "./plural";
 
 const NODE = { w: 132, h: 62 };
@@ -26,7 +26,7 @@ const GAP = { w: 16, h: 18 };
 const OUTSIDE = { w: 148, h: 68 };
 const OUTSIDE_GAP = 10;
 /** Between the ring and the column of Features from outside. */
-const OUTSIDE_OFFSET = 40;
+const OUTSIDE_OFFSET = 28;
 /** The heading over that column, where the layer is drawn. */
 const OUTSIDE_HEADING = 34;
 
@@ -60,6 +60,8 @@ export function DomainLayer({ layer }: { layer: DomainLayerModel }) {
   const { nodes, lines } = layer;
   const inside = nodes.filter((node) => node.kind !== "outside");
   const outside = nodes.filter((node) => node.kind === "outside");
+  // The lines that leave the ring for the column at its side, in the layer's order.
+  const toOutside = lines.filter((line) => line.b >= inside.length);
   const layout = layoutRing({
     count: inside.length,
     node: NODE,
@@ -70,6 +72,7 @@ export function DomainLayer({ layer }: { layer: DomainLayerModel }) {
       gap: OUTSIDE_GAP,
       offset: OUTSIDE_OFFSET,
       heading: OUTSIDE_HEADING,
+      lines: toOutside.length,
     },
   });
   const pointOf = (index: number) =>
@@ -100,12 +103,11 @@ export function DomainLayer({ layer }: { layer: DomainLayerModel }) {
       <Drawing
         width={layout.width}
         height={layout.height}
-        lines={lines.map(({ a, b, kind }) => ({
-          // Only a line inside the ring bows: one to the side column leaves the ring.
-          ...(b < inside.length
-            ? bowTowards(pointOf(a), pointOf(b), layout.centre)
-            : { from: pointOf(a), to: pointOf(b) }),
-          ...LINE_OF_KIND[kind],
+        lines={lines.map((line) => ({
+          ...(line.b < inside.length
+            ? bowTowards(pointOf(line.a), pointOf(line.b), layout.centre)
+            : aroundRing(layout, pointOf(line.a), pointOf(line.b), toOutside.indexOf(line))),
+          ...LINE_OF_KIND[line.kind],
         }))}
       >
         <ol className={NODE_LIST} aria-label={`Features of ${layer.name}`}>
