@@ -9051,122 +9051,174 @@
       "provenance": "outline",
       "references": [
         "src/lib/wiki/refresh/page-refresh.ts",
+        "src/lib/wiki/publication/caller-authority.ts",
         "src/lib/wiki/refresh/refresh-evidence.ts",
-        "src/lib/wiki/refresh/refresh-prompt.ts",
         "src/lib/wiki/refresh/refresh-proposal.ts",
-        "src/lib/wiki/expand-lock.ts",
-        "src/lib/wiki/store/write.ts",
-        "src/lib/drift/check.ts",
-        "src/lib/drift/capture.ts",
-        "src/lib/agents/metered.ts",
-        "src/lib/agents/token-usage.ts",
-        "src/app/api/preamble.ts",
-        "src/lib/wiki/store/read.ts",
+        "src/lib/wiki/refresh/refresh-prompt.ts",
+        "src/lib/wiki/refresh/refresh-timing.ts",
         "src/app/api/refresh/page/route.ts",
         "src/app/api/refresh/pages/route.ts",
+        "src/lib/wiki/refresh/refresh-run.ts",
+        "src/lib/wiki/operations/operations.ts",
         "src/app/api/revalidate/page/route.ts",
+        "src/cli/revalidate.ts",
+        "src/lib/mcp/tools/write-tools.ts",
+        "src/cli/sweep.ts",
+        "src/lib/wiki/refresh/refresh-failure.ts",
         "src/lib/wiki/refresh/page-refresh-client.ts",
-        "src/lib/http/action-result.ts"
+        "src/components/wiki/regenerate-modal.tsx"
       ],
       "symbols": [
-        "src/app/api/preamble.ts#requireAgent",
-        "src/app/api/preamble.ts#requireProjectTarget",
         "src/app/api/refresh/page/route.ts#POST",
-        "src/app/api/refresh/pages/route.ts#POST",
         "src/app/api/revalidate/page/route.ts#POST",
-        "src/lib/agents/metered.ts#meteredAgent",
-        "src/lib/agents/token-usage.ts#estimateTokens",
-        "src/lib/agents/token-usage.ts#recordCall",
-        "src/lib/drift/capture.ts#captureReferenceHashesStrict",
-        "src/lib/drift/check.ts#checkPageDrift",
-        "src/lib/http/action-result.ts#readActionResponse",
-        "src/lib/wiki/expand-lock.ts#withExpandLock",
-        "src/lib/wiki/refresh/page-refresh-client.ts#runPageBatchRefresh",
+        "src/cli/revalidate.ts#revalidateCommand",
+        "src/cli/sweep.ts#sweepCommand",
+        "src/components/wiki/regenerate-modal.tsx#RegenerateModal",
+        "src/lib/mcp/tools/write-tools.ts#registerWriteTools",
+        "src/lib/wiki/operations/operations.ts#revalidatePageOp",
+        "src/lib/wiki/publication/caller-authority.ts#mayRefresh",
+        "src/lib/wiki/publication/caller-authority.ts#mayRevalidate",
+        "src/lib/wiki/refresh/page-refresh-client.ts#needsFullRepair",
         "src/lib/wiki/refresh/page-refresh-client.ts#runPageRefresh",
         "src/lib/wiki/refresh/page-refresh-client.ts#runPageRevalidation",
         "src/lib/wiki/refresh/page-refresh.ts#RefreshPageResult",
         "src/lib/wiki/refresh/page-refresh.ts#RefreshRunMetrics",
+        "src/lib/wiki/refresh/page-refresh.ts#RevalidatePageResult",
+        "src/lib/wiki/refresh/page-refresh.ts#RunAnchor",
+        "src/lib/wiki/refresh/page-refresh.ts#adjudicate",
+        "src/lib/wiki/refresh/page-refresh.ts#anchorRefusalResult",
+        "src/lib/wiki/refresh/page-refresh.ts#assertMayRefresh",
+        "src/lib/wiki/refresh/page-refresh.ts#assessProposal",
         "src/lib/wiki/refresh/page-refresh.ts#invokeProposal",
+        "src/lib/wiki/refresh/page-refresh.ts#invokeRefreshAgent",
         "src/lib/wiki/refresh/page-refresh.ts#metricsFor",
         "src/lib/wiki/refresh/page-refresh.ts#prepareRefresh",
+        "src/lib/wiki/refresh/page-refresh.ts#publicationPlacement",
+        "src/lib/wiki/refresh/page-refresh.ts#refreshGroupConcurrency",
         "src/lib/wiki/refresh/page-refresh.ts#refreshPage",
         "src/lib/wiki/refresh/page-refresh.ts#refreshPages",
+        "src/lib/wiki/refresh/page-refresh.ts#refuseCheckoutBehind",
+        "src/lib/wiki/refresh/page-refresh.ts#refuseMonotoneCapture",
+        "src/lib/wiki/refresh/page-refresh.ts#refuseUncleanStaleSource",
+        "src/lib/wiki/refresh/page-refresh.ts#refuseUncleanStaleSources",
+        "src/lib/wiki/refresh/page-refresh.ts#resolveRunAnchor",
         "src/lib/wiki/refresh/page-refresh.ts#revalidatePage",
+        "src/lib/wiki/refresh/page-refresh.ts#runRefreshBatch",
+        "src/lib/wiki/refresh/page-refresh.ts#runRefreshPage",
         "src/lib/wiki/refresh/page-refresh.ts#validateCandidate",
-        "src/lib/wiki/refresh/refresh-evidence.ts#PreparedRefresh",
         "src/lib/wiki/refresh/refresh-evidence.ts#evidenceFor",
-        "src/lib/wiki/refresh/refresh-evidence.ts#revision",
         "src/lib/wiki/refresh/refresh-evidence.ts#sourceSnapshot",
-        "src/lib/wiki/refresh/refresh-prompt.ts#MAX_GROUPED_REFRESH_PAGES",
-        "src/lib/wiki/refresh/refresh-prompt.ts#buildRefreshPrompt",
-        "src/lib/wiki/refresh/refresh-prompt.ts#buildRetryPrompt",
+        "src/lib/wiki/refresh/refresh-failure.ts#refreshOutcome",
+        "src/lib/wiki/refresh/refresh-failure.ts#revalidationOutcome",
         "src/lib/wiki/refresh/refresh-prompt.ts#groupedRefreshPrompt",
         "src/lib/wiki/refresh/refresh-proposal.ts#applyAnchoredEdits",
         "src/lib/wiki/refresh/refresh-proposal.ts#extractGroupedRefreshProposals",
-        "src/lib/wiki/refresh/refresh-proposal.ts#parseProposal",
-        "src/lib/wiki/store/read.ts#isValidSlug",
-        "src/lib/wiki/store/write.ts#writePage"
+        "src/lib/wiki/refresh/refresh-run.ts#startRefreshRun",
+        "src/lib/wiki/refresh/refresh-timing.ts#createRefreshTiming"
       ],
-      "files": [],
+      "files": [
+        "src/lib/wiki/refresh/page-refresh.ts"
+      ],
       "lines": [
-        "src/app/api/refresh/pages/route.ts#L17-25"
+        "src/app/api/refresh/pages/route.ts#L14-43",
+        "src/lib/wiki/refresh/page-refresh-client.ts#L76-86"
       ],
       "capabilities": [
         {
           "path": "src/lib/wiki/refresh/page-refresh.ts",
           "symbol": "refreshPage",
-          "purpose": "apply a small agent-proposed patch to one Stale wiki page instead of regenerating it, falling back to full repair if the patch fails or the page/source moved",
+          "purpose": "fix one Stale wiki Page in place with a small Agent-proposed patch instead of regenerating it, refusing if the checkout, source or Page moved",
           "status": "exported",
-          "body_hash": "8d3eb791553d0e64",
+          "body_hash": "183f56d0499784ee",
           "signature_hash": "69b93c24d07532a7"
         },
         {
           "path": "src/lib/wiki/refresh/page-refresh.ts",
           "symbol": "refreshPages",
-          "purpose": "refresh a batch of Stale wiki pages in bounded, shared agent calls (e.g. a dashboard's \"refresh all stale\" action)",
+          "purpose": "refresh many Stale Pages in one bounded batch, grouping up to three Pages per Agent call and stamping all of them with one Run anchor",
           "status": "exported",
-          "body_hash": "c2159ff9afdfd3c9",
+          "body_hash": "23841684a568d6f3",
           "signature_hash": "459ce14b734604b7"
         },
         {
           "path": "src/lib/wiki/refresh/page-refresh.ts",
           "symbol": "revalidatePage",
-          "purpose": "mark a wiki page as still accurate without regenerating it, re-stamping verified_* frontmatter under authority",
+          "purpose": "attest that a Page is still accurate without an Agent call or prose change, re-stamping its verified evidence at the current commit",
           "status": "exported",
-          "body_hash": "b5727940db25101b",
+          "body_hash": "c2a0d29bf9ea5c22",
           "signature_hash": "86ed264191fefea0"
         },
         {
-          "path": "src/lib/wiki/refresh/refresh-proposal.ts",
-          "symbol": "extractGroupedRefreshProposals",
-          "purpose": "split one shared agent response covering several pages into each page's own independently-extractable proposal text",
+          "path": "src/lib/wiki/operations/operations.ts",
+          "symbol": "revalidatePageOp",
+          "purpose": "revalidate a Page by slug or immutable id against a WikiTarget, shared by the web route, CLI and MCP tool",
           "status": "exported",
-          "body_hash": "128fc4a7da48005e",
-          "signature_hash": "3bf5808df3ffe1e3"
+          "body_hash": "8766726234c0681f",
+          "signature_hash": "76234d7cc76522d4"
+        },
+        {
+          "path": "src/lib/wiki/refresh/refresh-run.ts",
+          "symbol": "startRefreshRun",
+          "purpose": "start a background, process-owned batch refresh run that survives page reloads and can be polled or cancelled",
+          "status": "exported",
+          "body_hash": "2b612801334c7a55",
+          "signature_hash": "bc149f7a02554318"
+        },
+        {
+          "path": "src/lib/wiki/refresh/refresh-failure.ts",
+          "symbol": "refreshOutcome",
+          "purpose": "map a refresh result to its outcome class and the one user-facing message every surface prints",
+          "status": "exported",
+          "body_hash": "be9865fa2b9cb6da",
+          "signature_hash": "2f61c26b23f2edc9"
+        },
+        {
+          "path": "src/lib/wiki/refresh/refresh-failure.ts",
+          "symbol": "revalidationOutcome",
+          "purpose": "map a revalidation result to its outcome class and the one user-facing message every surface prints",
+          "status": "exported",
+          "body_hash": "9ad8a50f5985135c",
+          "signature_hash": "9f0937a6c16339dc"
+        },
+        {
+          "path": "src/lib/wiki/publication/caller-authority.ts",
+          "symbol": "mayRefresh",
+          "purpose": "check whether a caller (human, direct agent, unattended CI) is allowed to refresh Pages",
+          "status": "exported",
+          "body_hash": "3acec256befe6f38",
+          "signature_hash": "5c67d3ad024260d6"
+        },
+        {
+          "path": "src/lib/wiki/publication/caller-authority.ts",
+          "symbol": "mayRevalidate",
+          "purpose": "check whether a caller is allowed to revalidate (attest) a Page",
+          "status": "exported",
+          "body_hash": "410c9531fd90b4f3",
+          "signature_hash": "dc5e963e673d2a41"
         },
         {
           "path": "src/lib/wiki/refresh/page-refresh-client.ts",
           "symbol": "runPageRefresh",
-          "purpose": "call the single-page refresh endpoint from browser code and get a normalized result or transport-error shape",
+          "purpose": "call the single-page refresh endpoint from browser code, with an optional missing-evidence confirmation",
           "status": "exported",
-          "body_hash": "8f23d05cab2bc129",
-          "signature_hash": "ab9a37f007aa3061"
-        },
-        {
-          "path": "src/lib/wiki/refresh/page-refresh-client.ts",
-          "symbol": "runPageBatchRefresh",
-          "purpose": "call the batch page-refresh endpoint from browser code",
-          "status": "exported",
-          "body_hash": "4821ec40c16c1a47",
-          "signature_hash": "f3fd37adc7ee6be1"
+          "body_hash": "876e6f09edb172fc",
+          "signature_hash": "5a9bd34bede25470"
         },
         {
           "path": "src/lib/wiki/refresh/page-refresh-client.ts",
           "symbol": "runPageRevalidation",
           "purpose": "call the revalidate-page endpoint from browser code",
           "status": "exported",
-          "body_hash": "97585411207a872c",
-          "signature_hash": "548f72a4a3bfe7c9"
+          "body_hash": "5a2ce65960ed5fcb",
+          "signature_hash": "85dc23fe307cf1ae"
+        },
+        {
+          "path": "src/lib/wiki/refresh/page-refresh-client.ts",
+          "symbol": "needsFullRepair",
+          "purpose": "tell whether a refused refresh can only be fixed by a full regeneration",
+          "status": "exported",
+          "body_hash": "afc07677a94b0e68",
+          "signature_hash": "b198cb36ab92cd3d"
         }
       ]
     },
@@ -14999,8 +15051,7 @@
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01KY8RQR2F77RVVKAF153RSPEV",
-      "01M35YMKWN4STDQGS2P9XDZP2G",
-      "01KYHB003TTJ4GDXGDAACGH3GS"
+      "01M35YMKWN4STDQGS2P9XDZP2G"
     ],
     "src/app/api/projects/current/route.ts": [
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
@@ -15076,6 +15127,12 @@
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KYY8WG57S3XV8WWYSDFR0YRG",
       "01M06QZPTZ4Z76YF8ABYC52NNP"
+    ],
+    "src/cli/revalidate.ts": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/cli/sweep.ts": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/components/mdx/AtAGlance.tsx": [
       "01KXMSAJHFVQFQVZTZ831M7MKK",
@@ -15523,7 +15580,8 @@
     "src/components/wiki/regenerate-modal.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
       "01M0RVYT1MXB0F2VBE8SHN012E",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/components/wiki/related-rail.tsx": [
       "01KY2T24Z5Z8R30J8JFJWNG85R",
@@ -15664,7 +15722,6 @@
     ],
     "src/lib/agents/metered.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY3X0G6T932G2RKGZ71SZCEM",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
@@ -15693,7 +15750,6 @@
     ],
     "src/lib/agents/token-usage.ts": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY3X4EXD1Z5GGSQEPPZQJQKD",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
@@ -15831,7 +15887,6 @@
       "01KVX5X2Z2TT17DFQ05YT5M5Z7",
       "01KWBCJE04AQZGX646JX055AN4",
       "01M073F3YHJZ576XREGNEEDWB9",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE",
       "01M06QZPTZVC236DKZ55V4JP2B",
       "01M0JD3BE53C6DT5D74ZCYXRD2"
@@ -15843,7 +15898,6 @@
       "01KWBCJE04AQZGX646JX055AN4",
       "01M0RVW1QWK4DH3BD6JWRTXZFK",
       "01M07377J65QPQX4GZAB5V55QT",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0JD3BE53C6DT5D74ZCYXRD2",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
@@ -15894,7 +15948,6 @@
       "01KYYC1MGDTN6GT2BDGEH6TQ47",
       "01KY3ZVYEA97ZTMSGQ36ZS0S32",
       "01KY3W4NWFT9NSM33KS3N05MF2",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KX7PFTF5QT3WD73FKF16206N",
@@ -15944,7 +15997,8 @@
     ],
     "src/lib/mcp/tools/write-tools.ts": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K71N5H1K8J8XTGBPF077M8"
+      "01M0K71N5H1K8J8XTGBPF077M8",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/projects/registry.ts": [
       "01KYHDHB20VQXZ38C3VKD1NYG5",
@@ -16147,7 +16201,6 @@
       "01M0S2X74W8XRYEVEP9RPYZ2CG",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01M073JHQ9J6V63TWGYFPBSHSP",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KX7PD0SN8MZES3NAE9PHAPDB",
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
@@ -16266,6 +16319,7 @@
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01M0K7ZDFV096FVD6FHJY4QCWK",
       "01M0K71N5H1K8J8XTGBPF077M8",
+      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0K6MN6WTYMWQAKQ4YSVMY3H",
       "01KX7P7BH0MM7NP7BXM9SYFNJA",
       "01KX7PFTF5QT3WD73FKF16206N",
@@ -16700,6 +16754,9 @@
       "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
+    "src/lib/wiki/publication/caller-authority.ts": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
     "src/lib/wiki/publication/commit.ts": [
       "01KWBCRCMDE2QMZME7FGCYFB0D",
       "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
@@ -16780,6 +16837,9 @@
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KYHAZVP7PXXGBXGYKAZGMPEJ"
     ],
+    "src/lib/wiki/refresh/refresh-failure.ts": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
     "src/lib/wiki/refresh/refresh-prompt.ts": [
       "01M06QZPTZ76DZ49KMX5567WM3",
       "01KYHB003TTJ4GDXGDAACGH3GS",
@@ -16792,7 +16852,11 @@
     ],
     "src/lib/wiki/refresh/refresh-run.ts": [
       "01M06QZPTZ76DZ49KMX5567WM3",
+      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
+    ],
+    "src/lib/wiki/refresh/refresh-timing.ts": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/refresh/repair-apply.ts": [
       "01KVVYBRAN5G7VRZAWZ8GA52H4"
@@ -16874,7 +16938,6 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01M073JHQ9J6V63TWGYFPBSHSP",
       "01M06QZPTZ76DZ49KMX5567WM3",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY541EPBQXTEFPWR5PKE9QN9",
       "01M0JCSSK6GXWFN06J1NKCJ1TC",
       "01KY3W0MQ3AHT9690ES01CPEYA",
@@ -16947,7 +17010,6 @@
       "01KYHDHB20VQXZ38C3VKD1NYG5",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01M073F3YHJZ576XREGNEEDWB9",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KY3ZWDC2MZWGNC9SZ4T7ZDZ1"
     ],
@@ -17247,15 +17309,13 @@
     "src/app/api/preamble.ts#requireAgent": [
       "01KYY74C0H768G42C9Z747NKJN",
       "01M35YN56APBKZPDH29FSPEM7M",
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01KYHB003TTJ4GDXGDAACGH3GS"
+      "01KYYE93TFRK779Z21AE6E1PJV"
     ],
     "src/app/api/preamble.ts#requireProjectTarget": [
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01KY8RQR2F77RVVKAF153RSPEV",
-      "01M35YMKWN4STDQGS2P9XDZP2G",
-      "01KYHB003TTJ4GDXGDAACGH3GS"
+      "01M35YMKWN4STDQGS2P9XDZP2G"
     ],
     "src/app/api/projects/current/route.ts#POST": [
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
@@ -17272,9 +17332,6 @@
       "01M0JG2QGHZKQJF8FDHPFHWZ22"
     ],
     "src/app/api/refresh/page/route.ts#POST": [
-      "01KYHB003TTJ4GDXGDAACGH3GS"
-    ],
-    "src/app/api/refresh/pages/route.ts#POST": [
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/app/api/repair/apply/route.ts#POST": [
@@ -17319,6 +17376,12 @@
       "01M07377J65QPQX4GZAB5V55QT",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KYY8WG57S3XV8WWYSDFR0YRG"
+    ],
+    "src/cli/revalidate.ts#revalidateCommand": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/cli/sweep.ts#sweepCommand": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/components/mdx/AtAGlance.tsx#AtAGlance": [
       "01KXMSAJHFVQFQVZTZ831M7MKK",
@@ -17923,7 +17986,8 @@
     ],
     "src/components/wiki/regenerate-modal.tsx#RegenerateModal": [
       "01KY3W7ERDJ41J7TE05HR656M9",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/components/wiki/related-rail.tsx#RelatedRail": [
       "01KY2T24Z5Z8R30J8JFJWNG85R"
@@ -18201,7 +18265,6 @@
     ],
     "src/lib/agents/metered.ts#meteredAgent": [
       "01KYY74C0H768G42C9Z747NKJN",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY3X0G6T932G2RKGZ71SZCEM",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
@@ -18302,11 +18365,9 @@
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/agents/token-usage.ts#estimateTokens": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/agents/token-usage.ts#recordCall": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
@@ -18494,7 +18555,6 @@
     "src/lib/drift/capture.ts#captureReferenceHashesStrict": [
       "01KWBCJE04AQZGX646JX055AN4",
       "01M073F3YHJZ576XREGNEEDWB9",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0JD3BE53C6DT5D74ZCYXRD2"
     ],
     "src/lib/drift/check.ts#DriftReport": [
@@ -18520,7 +18580,6 @@
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
       "01KWBCJE04AQZGX646JX055AN4",
       "01M07377J65QPQX4GZAB5V55QT",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0JD3BE53C6DT5D74ZCYXRD2"
     ],
     "src/lib/drift/check.ts#checkReference": [
@@ -18615,7 +18674,6 @@
     "src/lib/http/action-result.ts#readActionResponse": [
       "01KY3ZVYEA97ZTMSGQ36ZS0S32",
       "01KY3W4NWFT9NSM33KS3N05MF2",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KX7PFTF5QT3WD73FKF16206N",
@@ -18693,7 +18751,8 @@
     ],
     "src/lib/mcp/tools/write-tools.ts#registerWriteTools": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K71N5H1K8J8XTGBPF077M8"
+      "01M0K71N5H1K8J8XTGBPF077M8",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/projects/registry.ts#Registry": [
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
@@ -19093,7 +19152,6 @@
     "src/lib/wiki/expand-lock.ts#withExpandLock": [
       "01KWBCV8R9T8SS16NFYF07AHYN",
       "01KX7P4V30NTK9VN6P590NX758",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KX7PD0SN8MZES3NAE9PHAPDB",
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
@@ -19438,7 +19496,8 @@
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/wiki/operations/operations.ts#revalidatePageOp": [
-      "01M0K71N5H1K8J8XTGBPF077M8"
+      "01M0K71N5H1K8J8XTGBPF077M8",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/operations/operations.ts#savePageOp": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
@@ -20454,6 +20513,12 @@
       "01M7GXN0AY5VKTDC76K7WJZT9R",
       "01M0JND7HY9YBZ067EX7M8RNPG"
     ],
+    "src/lib/wiki/publication/caller-authority.ts#mayRefresh": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/publication/caller-authority.ts#mayRevalidate": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
     "src/lib/wiki/publication/commit.ts#commitStructuralChange": [
       "01KWBCRCMDE2QMZME7FGCYFB0D",
       "01M0K7H1XXC9460MA1B56JR2BK",
@@ -20643,8 +20708,10 @@
     "src/lib/wiki/refresh/crosslink-repair.ts#repairCrossLink": [
       "01M073JHQ9J6V63TWGYFPBSHSP"
     ],
+    "src/lib/wiki/refresh/page-refresh-client.ts#needsFullRepair": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
     "src/lib/wiki/refresh/page-refresh-client.ts#runPageBatchRefresh": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/wiki/refresh/page-refresh-client.ts#runPageRefresh": [
@@ -20661,7 +20728,28 @@
     "src/lib/wiki/refresh/page-refresh.ts#RefreshRunMetrics": [
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
+    "src/lib/wiki/refresh/page-refresh.ts#RevalidatePageResult": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#RunAnchor": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#adjudicate": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#anchorRefusalResult": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#assertMayRefresh": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#assessProposal": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
     "src/lib/wiki/refresh/page-refresh.ts#invokeProposal": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#invokeRefreshAgent": [
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/refresh/page-refresh.ts#metricsFor": [
@@ -20670,6 +20758,12 @@
     "src/lib/wiki/refresh/page-refresh.ts#prepareRefresh": [
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KYHAZVP7PXXGBXGYKAZGMPEJ"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#publicationPlacement": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#refreshGroupConcurrency": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/refresh/page-refresh.ts#refreshPage": [
       "01KYHB003TTJ4GDXGDAACGH3GS",
@@ -20682,15 +20776,35 @@
       "01M0JND7HY9YBZ067EX7M8RNPG",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
+    "src/lib/wiki/refresh/page-refresh.ts#refuseCheckoutBehind": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#refuseMonotoneCapture": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#refuseUncleanStaleSource": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#refuseUncleanStaleSources": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#resolveRunAnchor": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
     "src/lib/wiki/refresh/page-refresh.ts#revalidatePage": [
       "01M0K71N5H1K8J8XTGBPF077M8",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#runRefreshBatch": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/page-refresh.ts#runRefreshPage": [
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/refresh/page-refresh.ts#validateCandidate": [
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/refresh/refresh-evidence.ts#PreparedRefresh": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KYHAZVP7PXXGBXGYKAZGMPEJ"
     ],
     "src/lib/wiki/refresh/refresh-evidence.ts#SourceSnapshot": [
@@ -20704,22 +20818,20 @@
       "01KYHAZVP7PXXGBXGYKAZGMPEJ"
     ],
     "src/lib/wiki/refresh/refresh-evidence.ts#revision": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KYHAZVP7PXXGBXGYKAZGMPEJ"
     ],
     "src/lib/wiki/refresh/refresh-evidence.ts#sourceSnapshot": [
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KYHAZVP7PXXGBXGYKAZGMPEJ"
     ],
-    "src/lib/wiki/refresh/refresh-prompt.ts#MAX_GROUPED_REFRESH_PAGES": [
+    "src/lib/wiki/refresh/refresh-failure.ts#refreshOutcome": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/wiki/refresh/refresh-failure.ts#revalidationOutcome": [
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/refresh/refresh-prompt.ts#buildRefreshPrompt": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KYHAZVP7PXXGBXGYKAZGMPEJ"
-    ],
-    "src/lib/wiki/refresh/refresh-prompt.ts#buildRetryPrompt": [
-      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/refresh/refresh-prompt.ts#groupedRefreshPrompt": [
       "01KYHB003TTJ4GDXGDAACGH3GS"
@@ -20736,11 +20848,14 @@
       "01KYHB7HW2T5ZP4BNGPNGDTAYY"
     ],
     "src/lib/wiki/refresh/refresh-proposal.ts#parseProposal": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KYHB7HW2T5ZP4BNGPNGDTAYY"
     ],
     "src/lib/wiki/refresh/refresh-run.ts#startRefreshRun": [
+      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
+    ],
+    "src/lib/wiki/refresh/refresh-timing.ts#createRefreshTiming": [
+      "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
     "src/lib/wiki/search/body-search.ts#bestBlock": [
       "01M0RW0Y682TDS5V4ZX965STVX"
@@ -20910,7 +21025,6 @@
     "src/lib/wiki/store/read.ts#isValidSlug": [
       "01M0S2X74W8XRYEVEP9RPYZ2CG",
       "01M073JHQ9J6V63TWGYFPBSHSP",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0JCSSK6GXWFN06J1NKCJ1TC",
       "01KY3ZWDC2MZWGNC9SZ4T7ZDZ1"
     ],
@@ -21066,7 +21180,6 @@
     ],
     "src/lib/wiki/store/write.ts#writePage": [
       "01M073F3YHJZ576XREGNEEDWB9",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY402KXATNCYQ2HZXBJW7Z5J"
     ]
   }
