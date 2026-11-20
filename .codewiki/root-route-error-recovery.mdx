@@ -1,11 +1,11 @@
 ---
 title: Root route error recovery
 type: flow
-generated_at_sha: bd550cc
-generated_at: 2026-08-01T08:52:56.068Z
+generated_at_sha: 85905fb58959
+generated_at: 2026-11-20T08:12:55.067Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: claude
+  version: 2.1.302 (Claude Code)
 references:
   - kind: symbol
     path: src/app/error.tsx
@@ -15,20 +15,20 @@ references:
   - kind: symbol
     path: src/app/page.tsx
     symbol: Home
-    body_hash: c5525253eb22aa43
+    body_hash: beb9d6e327293934
     signature_hash: 8637d2f6227e2b56
   - kind: symbol
     path: src/app/(app)/wiki/plan/page.tsx
     symbol: PlanPage
-    body_hash: 9748cd463a708506
-    signature_hash: a68f5cebcb81e882
+    body_hash: 9b1b2151d666c4a9
+    signature_hash: 2900d8a0eacb8bdf
 id: 01KYY8WG57S3XV8WWYSDFR0YRG
 provenance: outline
 purpose: Documents how the root-segment error boundary logs route render failures and presents project-open recovery actions, including retrying the render, displaying diagnostic details, and navigating to the planning page.
 parent: 01M074SDHBDNHSDGCM9BGBZB33
 ---
 
-The root route recovery path handles a render failure while `/` opens the selected project and chooses its landing page. `Home` resolves the active target, reads its pages, and redirects to an overview, the first page, or `/wiki/plan`; a failure before that redirect is handled by `RootError`. <Citation path="src/app/page.tsx" symbol="Home" /> <Citation path="src/app/error.tsx" symbol="RootError" />
+The root route recovery path handles a render failure while `/` opens the selected project. `Home` resolves the reader scope and redirects to the project home URL. When the scope reports a moved project, the URL is scoped to that project's id. A failure before that redirect is handled by `RootError`. <Citation path="src/app/page.tsx" symbol="Home" /> <Citation path="src/app/error.tsx" symbol="RootError" />
 
 <AtAGlance
   purpose="Recover from root-route project-open failures."
@@ -49,7 +49,7 @@ The root route recovery path handles a render failure while `/` opens the select
   participant Plan as "/wiki/plan"
 
   Browser->>Home: request /
-  Home->>Home: resolve target and read pages
+  Home->>Home: resolve reader scope
   Home--x Browser: route render failure
   Browser->>Boundary: receive error and reset
   Boundary->>Console: log root render failure
@@ -80,6 +80,6 @@ The fallback always renders `error.message` in a monospace diagnostic line. When
 
 - **Try again.** The primary button passes `reset` directly to `onClick`. Next retries rendering the failed root segment; if the project becomes readable or the failure was transient, `/` can complete its normal redirect. The button does not navigate or modify wiki files.
 
-- **Go to Plan pages.** The secondary link uses the literal destination `/wiki/plan` and is labeled “Go to Plan pages.” It leaves the failed root route and enters `PlanPage`, which resolves the active target, loads planning inputs, and renders the planning surface. <Citation path="src/app/(app)/wiki/plan/page.tsx" symbol="PlanPage" />
+- **Go to Plan pages.** The secondary link uses the literal destination `/wiki/plan` and is labeled “Go to Plan pages.” It leaves the failed root route and enters `PlanPage`, which resolves the served scope and loads the Page list, the Feature map and the Planning queue inspection together. It then renders the planning shell. <Citation path="src/app/(app)/wiki/plan/page.tsx" symbol="PlanPage" />
 
 Together, the controls keep the original message and digest visible while offering one in-place retry and one route-level escape hatch.

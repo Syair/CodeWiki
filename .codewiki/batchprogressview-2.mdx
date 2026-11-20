@@ -1,37 +1,32 @@
 ---
 title: BatchProgressView
 type: module
-generated_at_sha: 8c2f17f
-generated_at: 2026-08-22T08:22:20.911Z
+generated_at_sha: 85905fb58959
+generated_at: 2026-11-20T08:23:16.428Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
-    path: src/components/wiki/plan/BatchProgressView.tsx
-    symbol: BatchProgressView
-    body_hash: 0f42992147d109ae
-    signature_hash: 5c34109c5159eeeb
+    path: src/lib/wiki/planning/outline-state.ts
+    symbol: BatchPageState
+    body_hash: 593ba38af9e3eab6
+    signature_hash: 99dc5b88e004ebcd
   - kind: symbol
-    path: src/components/wiki/plan/BatchProgressView.tsx
-    symbol: FocusedPanel
-    body_hash: b5ffef0e7ce9bfbf
-    signature_hash: 6e4dc49933b2de28
-  - kind: symbol
-    path: src/components/wiki/plan/BatchProgressView.tsx
-    symbol: ProgressBar
-    body_hash: 7cb89a87b804f64e
-    signature_hash: 7b6339a2990ab2ad
-  - kind: symbol
-    path: src/components/wiki/plan/BatchProgressView.tsx
-    symbol: StatusIcon
-    body_hash: 483f835807fa51cc
-    signature_hash: 5968255d884bbf22
+    path: src/lib/wiki/planning/outline-state.ts
+    symbol: BatchPageStatus
+    body_hash: bf00fa6af874e47e
+    signature_hash: cc41e180aa3c99fb
   - kind: symbol
     path: src/components/wiki/plan/BatchProgressView.tsx
     symbol: STATUS_LABEL
     body_hash: 986e5908f098a9f3
     signature_hash: 02302ac547a0f495
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: StatusIcon
+    body_hash: 483f835807fa51cc
+    signature_hash: 5968255d884bbf22
   - kind: symbol
     path: src/components/wiki/plan/BatchProgressView.tsx
     symbol: lastLine
@@ -43,35 +38,45 @@ references:
     body_hash: 0864b2e1bf7ba572
     signature_hash: f82e91302391b896
   - kind: symbol
-    path: src/lib/wiki/planning/outline-state.ts
-    symbol: BatchPageStatus
-    body_hash: bf00fa6af874e47e
-    signature_hash: cc41e180aa3c99fb
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: ProgressBar
+    body_hash: 7cb89a87b804f64e
+    signature_hash: 7b6339a2990ab2ad
   - kind: symbol
-    path: src/lib/wiki/planning/outline-state.ts
-    symbol: BatchPageState
-    body_hash: 18989ee2a45f60f6
-    signature_hash: 99dc5b88e004ebcd
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: FocusedPanel
+    body_hash: a45d3ec0e1c51643
+    signature_hash: a29c493355a47ea2
   - kind: symbol
-    path: src/lib/wiki/planning/outline-state.ts
-    symbol: OutlineStateSnapshot
-    body_hash: b25a1c4d480b6d50
-    signature_hash: 2b09429d458996ec
+    path: src/lib/wiki/planning/planning-ops.ts
+    symbol: retryOutlinePage
+    body_hash: 9cffed3ee71bd443
+    signature_hash: 789f1b66ad27dc92
   - kind: symbol
-    path: src/components/wiki/use-agents.ts
-    symbol: Agent
-    body_hash: f2ca6b46ecc3da7a
-    signature_hash: f4f17173514edb34
+    path: src/lib/wiki/planning/outline-batch.ts
+    symbol: retryOnePage
+    body_hash: 76e61f3f6d78ebc9
+    signature_hash: 8b92ae01db6c7cd9
+  - kind: symbol
+    path: src/lib/wiki/planning/outline-batch.ts
+    symbol: runOnePage
+    body_hash: "9705215245289548"
+    signature_hash: 46746d3059c4a86e
   - kind: symbol
     path: src/components/wiki/plan/RunModelBadge.tsx
     symbol: RunModelBadge
-    body_hash: 361223ba272655c8
+    body_hash: dd0167106fb4e76b
     signature_hash: 71fcfa524eaf48d4
   - kind: symbol
     path: src/components/wiki/plan/TokenUsageBadge.tsx
     symbol: TokenUsageBadge
     body_hash: 9b1fd6c13ba8a2d0
     signature_hash: 9271dc2114ae7c1e
+  - kind: symbol
+    path: src/components/wiki/use-agents.ts
+    symbol: Agent
+    body_hash: 70fe0ee8def235df
+    signature_hash: 3fa4c443f48f027c
 capabilities:
   - path: src/components/wiki/plan/BatchProgressView.tsx
     symbol: lastLine
@@ -95,8 +100,8 @@ parent: 01KVVYE87WH82JZ5H6F9FZ3025
 
 <AtAGlance
   purpose="Show live per-page generation progress and let a reviewer inspect, retry, or open any page in the batch."
-  inputs="An OutlineStateSnapshot (polled outline state) and the active Agent, both owned by the parent plan screen."
-  outputs="Cancel/retry/navigation calls back to the parent (onCancel, onRetry, onStartOver) and router navigation to a finished page."
+  inputs="An OutlineStateSnapshot (polled outline state) and a canRun flag saying whether an Agent is available to run work, both owned by the parent plan screen."
+  outputs="Cancel/retry/navigation calls back to the parent (onCancel, onRetry, onStartOver, onRetryCategorize) and router navigation to a finished page."
   guarantees="The list always reflects state.batch as given; focus auto-follows the active page unless the reviewer has clicked another row that still exists in the batch."
   boundary="Pure rendering and local focus/scroll state — it owns no polling and no generation logic itself."
 />
@@ -149,11 +154,11 @@ Batch has three pages: A (`running`), B (`queued`), C (`queued`).
 
 ## FocusedPanel
 
-<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="FocusedPanel" /> is the right pane, rendered once per focus change with the currently `focused` `BatchPageState`, the active `agent`, and the `onRetry` callback passed straight through from `BatchProgressView`'s props.
+<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="FocusedPanel" /> is the right pane, rendered once per focus change with the currently `focused` `BatchPageState`, the `canRun` flag, and the `onRetry` callback passed straight through from `BatchProgressView`'s props.
 
 It shows a header (type badge, `STATUS_LABEL` pill, attempt count when `page.attempts > 1`, and the page title), then one of four status-specific sub-views, then a shared stdout panel:
 
-- **`done`** — a green success card with `pageFileLabel(page.slug)` and an "Open page" button.
+- **`done`** — a green success card with `pageFileLabel(page.slug)` and an "Open page" button; when the row carries a `binding`, a `BindingNotice` below it reports how binding the published Page to its Features went.
 - **`failed`** — a red error card showing `page.error` (or "Unknown error") and a "Retry just this one" button.
 - **`queued`** — a muted note explaining that three pages generate in parallel and this one starts once a slot frees up.
 - **`running`** — no dedicated card; the stdout panel below is the entire view.
@@ -164,7 +169,67 @@ Below the status card, whenever `page.stdout` is non-empty or the page is `runni
 
 ### Retry wiring
 
-`handleRetry` guards against double-firing (`if (retrying || !agent) return`), sets local `retrying` state, calls the `onRetry(page.id)` prop, and resets `retrying` in a `finally`. The button disables itself while `retrying` is true or when `agent` is `null` (no agent selected to run the retry), and swaps its `RefreshCw` icon for a spinning `Loader2` mid-retry. `onRetry` itself is owned entirely by `BatchProgressView`'s caller — this component only wires the click.
+`handleRetry` guards against double-firing (`if (retrying || !canRun) return`), sets local `retrying` state, calls the `onRetry(page.id)` prop, and resets `retrying` in a `finally`. The button disables itself while `retrying` is true or when `canRun` is false (no Agent available to run the retry), and swaps its `RefreshCw` icon for a spinning `Loader2` mid-retry. `onRetry` itself is owned entirely by `BatchProgressView`'s caller — this component only wires the click.
+
+On the server, <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="retryOutlinePage" /> accepts a retry only for a row that is still `failed` in the `summary` or `batching` phase, <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="retryOnePage" /> flips that row back to `running` with its stdout cleared, and <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runOnePage" /> marks it `done` or `failed` again when the Agent finishes.
+
+The chart below follows one failed Page through a retry, as the maintainer sees it in the focused panel.
+
+<StateChart
+  model={{
+    version: 1,
+    id: "one-failed-page-in-a-planning-batch-as-the",
+    actor: "Maintainer",
+    task: "Retry a Page that failed in a Planning batch",
+    scope: "From one failed Page row in the current Planning batch to that Page written or failed again. Retrying the Categorization step and starting a new batch are out of scope.",
+    abstraction: "The client request and the server flipping the row to running read as one short wait on the Retry button; the Agent's generation attempts read as one generating state.",
+    initial: "failed",
+    states: [
+      { id: "failed", label: "The row shows a red X and the panel shows Generation failed, the error and a Retry just this one button", kind: "ready" },
+      { id: "retry-requested", label: "The Retry just this one button is disabled and shows a spinner", kind: "waiting" },
+      { id: "generating", label: "The row shows a spinning icon, the pill reads Running and the Agent output streams", kind: "waiting" },
+      { id: "written", label: "The panel shows Generated successfully with the Page's file and an Open page button", kind: "final" },
+    ],
+    transitions: [
+      {
+        id: "request-retry",
+        from: "failed",
+        event: "Clicks Retry just this one",
+        guard: "An Agent can run the retry and no retry of this Page is already in flight",
+        to: "retry-requested",
+        effect: "The button disables and its icon becomes a spinner",
+        evidenceKeys: ["src/components/wiki/plan/BatchProgressView.tsx#FocusedPanel"],
+      },
+      {
+        id: "retry-accepted",
+        from: "retry-requested",
+        event: "The server accepts the retry for the still-failed row",
+        to: "generating",
+        effect: "The red card goes away, the row icon spins and the Agent output starts empty",
+        evidenceKeys: ["src/lib/wiki/planning/planning-ops.ts#retryOutlinePage", "src/lib/wiki/planning/outline-batch.ts#retryOnePage"],
+      },
+      {
+        id: "page-written",
+        from: "generating",
+        event: "The Agent writes the Page",
+        to: "written",
+        effect: "The row shows a green check and the green success card replaces the output-only view",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runOnePage", "src/components/wiki/plan/BatchProgressView.tsx#FocusedPanel"],
+      },
+      {
+        id: "page-failed-again",
+        from: "generating",
+        event: "The Agent fails or the retry crashes",
+        to: "failed",
+        effect: "The red X and the Generation failed card return with the new error",
+        evidenceKeys: ["src/lib/wiki/planning/outline-batch.ts#runOnePage", "src/lib/wiki/planning/planning-ops.ts#retryOutlinePage"],
+      },
+    ],
+    unknowns: ["What the row shows if the run is cancelled while the retry is generating."],
+    unverified: ["What the maintainer sees when the retry request is refused, for example because no writing Agent is picked or the row is no longer failed."],
+    outOfScope: ["Retrying the Categorization step.", "Retrying a failed Feature binding with Retry binding.", "Starting a new batch with Plan new pages."],
+  }}
+/>
 
 ### Open-page navigation
 
@@ -172,20 +237,22 @@ Below the status card, whenever `page.stdout` is non-empty or the page is `runni
 
 ## Header strip composition
 
-The top strip (outside the two-pane body) lays out, left to right: a phase label ("Generating wiki" or "Generation complete", from `state.phase === "summary"`), the `ProgressBar`, the done/running/queued/failed counts, and — pushed right via `ml-auto` — the action cluster:
+The top strip (outside the two-pane body) lays out, left to right: a phase label ("Generation complete" when `state.phase === "summary"`, "Organizing wiki" when `state.phase === "categorizing"`, otherwise "Generating wiki"), the `ProgressBar`, the done/running/queued/failed counts, and — pushed right via `ml-auto` — the action cluster:
 
-- **`RunModelBadge`** (<Citation path="src/components/wiki/plan/RunModelBadge.tsx" symbol="RunModelBadge" />) reads `state.runAgent` and passes its agent id, model, and effort to `AgentModelBadge` with the `Run` prefix. It renders nothing if `runAgent` is unset, so the badge stays tied to the run's recorded configuration rather than the reviewer's current global choice.
+- **`RunModelBadge`** (<Citation path="src/components/wiki/plan/RunModelBadge.tsx" symbol="RunModelBadge" />) reads `state.runAgent` and passes it whole as the `selection` to `AgentModelBadge` with the `Run` prefix. It renders nothing if `runAgent` is unset, so the badge stays tied to the run's recorded configuration rather than the reviewer's current global choice.
 - **`TokenUsageBadge`** (<Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" />) reads `state.tokenUsage`, totals the planning and generation buckets, and renders nothing when usage is absent or both totals are zero. Otherwise it shows those totals with a precision label: exact provider tokens, mixed tokens, or estimated tokens, adding `~` for non-exact values.
 - **Action buttons**, gated on `isComplete = state.phase === "summary"`:
-  - While incomplete: a single **Cancel remaining** button calling `onCancel()`.
+  - While incomplete: a single **Cancel remaining** button (labelled **Cancel organizing** during the categorizing phase) calling `onCancel()`.
   - Once complete: an optional **Plan new pages** button (only if the `onStartOver` prop was supplied) calling `onStartOver()`, and a **Done — back to wiki** button calling `goToDoneLanding`.
 
-`goToDoneLanding` refreshes the router, then — if `state.doneRedirectSlug` names a page still present in `state.batch` — pushes that page's `url`; otherwise it falls back to `/wiki/${slug}` or, with no slug at all, to `/`.
+`goToDoneLanding` refreshes the router, then — if `state.doneRedirectSlug` is set — pushes the `url` of the batch page with that slug, falling back to `slugPageUrl(slug)` when no batch page supplies one; with no slug at all it pushes `PROJECT_HOME_URL`.
+
+Below the header strip, while `state.phase === "categorizing"`, a polite live status banner reads "Organizing Categories…". It shows `lastLine(state.categoryStdout)`, or a fallback note that Page writing is complete and top-level Pages are being grouped, plus a three-stage list: Pages written (done), Categories (in progress), Summary (pending). Once the batch is complete, if `state.categoryError` is set, an `UnshelvedNotice` shows the reason. Its retry is enabled only when `canRun` is true and `onRetryCategorize` was supplied.
 
 <Note type="info">
-`BatchProgressView` receives `state`, `agent`, and the three callbacks (`onCancel`, `onRetry`, `onStartOver`) entirely from its parent. It owns no polling loop itself — the parent plan screen is responsible for keeping `OutlineStateSnapshot` current. See <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" /> for how this component fits into the wider plan/review flow.
+`BatchProgressView` receives `state`, `canRun`, and the callbacks (`onCancel`, `onRetry`, `onStartOver`, `onRetryCategorize`) entirely from its parent. It owns no polling loop itself — the parent plan screen is responsible for keeping `OutlineStateSnapshot` current. See <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" /> for how this component fits into the wider plan/review flow.
 </Note>
 
 ## Types consumed
 
-`BatchPageState`, `BatchPageStatus`, and `OutlineStateSnapshot` are re-exported from `src/lib/wiki/planning/outline-state.ts` through `src/components/wiki/plan/types.ts`; `OutlineStateSnapshot` is the server-defined `OutlineState` with `preparedRun` and `runId` omitted, rather than a hand-typed shadow. `Agent` (<Citation path="src/components/wiki/use-agents.ts" symbol="Agent" />) describes a coding agent that may use CLI or API transport (`id`, `name`, `transport`, nullable `binary`, `available`, optional `path`/`version`/`model`/`modelCompatibility`/`effort`/`api`); `FocusedPanel` only uses its presence or absence to gate the retry button.
+`BatchPageState`, `BatchPageStatus`, and `OutlineStateSnapshot` are re-exported from `src/lib/wiki/planning/outline-state.ts` through `src/components/wiki/plan/types.ts`; `OutlineStateSnapshot` is the server-defined `OutlineState` with `preparedRun` and `runId` omitted, rather than a hand-typed shadow. `Agent` (<Citation path="src/components/wiki/use-agents.ts" symbol="Agent" />) is now an alias of the detected-Agent type `DetectedAgent`. Neither `BatchProgressView` nor `FocusedPanel` takes an Agent any more: the parent turns Agent availability into the `canRun` boolean that gates the retry buttons.
