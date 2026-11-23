@@ -126,7 +126,7 @@ export function AskOverlay() {
         onClick={() => setOpen(true)}
         aria-label="Ask the wiki"
         title={`Ask the wiki (${ASK_SHORTCUT_LABEL})`}
-        className="fixed bottom-4 right-4 z-30 flex size-11 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="fixed bottom-4 right-4 z-30 flex size-11 [view-transition-name:ask-overlay] items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <MessageCircleQuestion className="size-5" />
       </button>
@@ -137,7 +137,7 @@ export function AskOverlay() {
     <div
       role="dialog"
       aria-label="Ask the wiki"
-      className="fixed bottom-4 right-4 z-30 flex max-h-[70vh] w-[380px] max-w-[calc(100vw-2rem)] origin-bottom-right animate-in fade-in-0 slide-in-from-bottom-2 zoom-in-95 duration-150 ease-out flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+      className="fixed bottom-4 right-4 z-30 flex max-h-[70vh] [view-transition-name:ask-overlay] w-[380px] max-w-[calc(100vw-2rem)] origin-bottom-right animate-in fade-in-0 slide-in-from-bottom-2 zoom-in-95 duration-150 ease-out flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
         <MessageCircleQuestion className="size-4 shrink-0 text-muted-foreground" />

@@ -3,7 +3,7 @@ import type { DomainLayer, FeatureTie } from "@/lib/wiki/feature-map/layers";
 import type { FeatureRelationKind } from "@/lib/wiki/feature-map/relations";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import { featureWikiUrl } from "@/lib/wiki/placement/reader-url";
-import { viewReason, type SharedThingNames } from "@/lib/wiki/reader/feature-view";
+import { viewReason, type SharedThingNames } from "@/lib/wiki/reader/feature-view-model";
 import { Link } from "@/components/wiki/project-link";
 import { LINK } from "./feature-detail";
 import { TIE_TAG } from "./map-drawing";

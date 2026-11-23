@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "@/components/wiki/project-link";
+import { mapMoveSettled, takeMapMoveGlide, useMapGo } from "./map-go";
 
 /** One card a card or a tie lights: its Feature id or Feature domain key, the relation's kind, and its tag. */
 export type PreviewEntry = { id: string; kind: string; tag: string };
@@ -12,15 +13,20 @@ export type PreviewEntry = { id: string; kind: string; tag: string };
  */
 let returnFocus: string | null = null;
 
+/** Set by the navigator when it moves on a click, before the move renders. */
+export function rememberReturnFocus(id: string | null): void {
+  if (id) returnFocus = id;
+}
+
 const cardsOf = (root: ParentNode, id: string) =>
   root.querySelectorAll<HTMLElement>(`[data-feature-id="${id}"], [data-domain-key="${id}"]`);
 
 /**
- * The Feature map's only client part. Under the pointer or the keyboard
+ * The Feature map's relation preview. Under the pointer or the keyboard
  * focus, a card or a tie with `data-related` lights the cards it names and
  * fades the rest; it writes only `data-preview*` attributes and the empty
- * `[data-preview-tag]` the server renders, so it never touches what React
- * renders, the server-rendered selection included, and never enters the URL.
+ * `[data-preview-tag]` the view renders, so it never touches what React
+ * renders, the rendered selection included, and never enters the URL.
  * Escape goes up one level, and focus lands where the level says: the card
  * a reader went up from, or the title of what just opened.
  */
@@ -40,6 +46,8 @@ export function RelationPreview({
   arrival: { scrollId: string; focusId: string; block: ScrollLogicalPosition } | null;
 }) {
   const router = useRouter();
+  // Escape opens the level above in place, as a click on its crumb does.
+  const go = useMapGo();
   const clear = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -58,7 +66,7 @@ export function RelationPreview({
       }
       scope?.removeAttribute("data-preview-active");
       [source, lit, scope] = [next, [], null];
-      // A selected Feature's relations are rendered by the server and stand.
+      // A selected Feature's relations are rendered by the view and stand.
       if (!next || next.closest("[data-selection]")) return;
       let entries: PreviewEntry[];
       try {
@@ -124,14 +132,19 @@ export function RelationPreview({
       if (returnFocus === back) returnFocus = null;
     }, 0);
     const card = back ? cardsOf(document, back)[0] : undefined;
-    if (card) {
-      card.scrollIntoView({ block: "nearest" });
-      card.focus({ preventScroll: true });
-      return;
-    }
-    if (scrollId) document.getElementById(scrollId)?.scrollIntoView({ block });
-    // The scroll above has placed it; focusing must not move the view again.
-    if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+    const target = card ?? (scrollId ? document.getElementById(scrollId) : null);
+    // Focus lands at once and never scrolls; the view is brought to it once the move has settled.
+    (card ?? (focusId ? document.getElementById(focusId) : null))?.focus({ preventScroll: true });
+    let live = true;
+    // Landing from another page jumps straight there; an animated move on the map glides on from where it settled.
+    const glide = takeMapMoveGlide();
+    void mapMoveSettled().then(() => {
+      if (!live || !target?.isConnected) return;
+      target.scrollIntoView({ block: card ? "nearest" : block, behavior: glide ? "smooth" : "auto" });
+    });
+    return () => {
+      live = false;
+    };
   }, [level, scrollId, focusId, block]);
 
   useEffect(() => {
@@ -144,11 +157,11 @@ export function RelationPreview({
       if (document.querySelector("[role=dialog], [role=alertdialog]")) return;
       event.preventDefault();
       returnFocus = from;
-      router.push(up, { scroll: false });
+      if (!go?.(up)) router.push(up, { scroll: false });
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [router, up, from]);
+  }, [router, go, up, from]);
 
   return null;
 }

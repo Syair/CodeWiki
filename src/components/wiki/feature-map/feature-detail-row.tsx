@@ -2,7 +2,7 @@ import { FileText, Link2, Waypoints } from "lucide-react";
 import { RELATION_KINDS } from "@/lib/wiki/feature-map/relations";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureWikiUrl } from "@/lib/wiki/placement/reader-url";
-import type { FeatureView, RelatedFeatureView } from "@/lib/wiki/reader/feature-view";
+import type { FeatureView, RelatedFeatureView } from "@/lib/wiki/reader/feature-view-model";
 import { Link } from "@/components/wiki/project-link";
 import { ChartLinkRow, FeatureFacts, LINK, PageLinkRow } from "./feature-detail";
 import { DETAIL_TITLE_ID } from "./feature-dom-id";

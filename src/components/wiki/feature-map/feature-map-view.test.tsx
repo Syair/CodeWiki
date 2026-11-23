@@ -7,7 +7,7 @@ import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { newPageId } from "@/lib/wiki/page/id";
 import type { PageId } from "@/lib/wiki/page/id-format";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
-import type { FeatureView, SharedThingNames, WikiPageRef } from "@/lib/wiki/reader/feature-view";
+import type { FeatureView, SharedThingNames, WikiPageRef } from "@/lib/wiki/reader/feature-view-model";
 import { FIXTURE_CHART_ID, featureMapFixture, testFeature, testMap } from "@/test/feature-map";
 import { FeatureGoneNotice } from "./feature-map-notices";
 import { FeatureMapUnavailable, type FeatureMapFailure } from "./feature-map-unavailable";
@@ -172,7 +172,7 @@ describe("the first level of the Feature map", () => {
     ).toBe(domainCard(domains.growing));
     expect(domainCard(domains.reading).textContent).toContain("Related to Features in Growing the wiki (same Page");
     expect(domainCard("none").textContent).toContain("No relation to another Feature domain");
-    // What the relation preview lights under the pointer, rendered by the server.
+    // What the relation preview lights under the pointer, rendered by the view.
     expect(JSON.parse(domainCard(domains.growing).dataset.related!)).toEqual([
       { id: domains.reading, kind: "domain", tag: "1 relation" },
     ]);

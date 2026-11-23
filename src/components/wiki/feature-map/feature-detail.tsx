@@ -7,7 +7,7 @@ import type {
   FeatureChartView,
   FeaturePageView,
   FeatureView,
-} from "@/lib/wiki/reader/feature-view";
+} from "@/lib/wiki/reader/feature-view-model";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { EvidenceSource } from "@/components/wiki/evidence-source";
 import { Link } from "@/components/wiki/project-link";

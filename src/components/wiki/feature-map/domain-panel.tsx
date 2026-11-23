@@ -1,16 +1,17 @@
-import { Fragment } from "react";
+import { Fragment, useContext } from "react";
 import { FileText, LayoutGrid, Link2, Waypoints } from "lucide-react";
 import type { DomainFeature, DomainLayer, DomainSummary } from "@/lib/wiki/feature-map/layers";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureMapWikiUrl, featureWikiUrl } from "@/lib/wiki/placement/reader-url";
-import type { FeatureView, RelatedFeatureView, SharedThingNames } from "@/lib/wiki/reader/feature-view";
+import type { FeatureView, RelatedFeatureView, SharedThingNames } from "@/lib/wiki/reader/feature-view-model";
 import { Link } from "@/components/wiki/project-link";
 import { DomainTies } from "./domain-ties";
 import { FeatureDetailRow } from "./feature-detail-row";
-import { DETAIL_ID, PANEL_TITLE_ID, SELECTED_CARD_ID } from "./feature-dom-id";
+import { DETAIL_ID, PANEL_TITLE_ID, SELECTED_CARD_ID, transitionName } from "./feature-dom-id";
 import { CloseLink } from "./layer-nav";
 import { KIND_TAG, KIND_WORDS, LIT_CARD, LIT_TAG } from "./map-drawing";
 import { plural } from "./plural";
+import { FeatureCardsMoveContext } from "./map-go";
 import { KIND_ICON, ReasonSentence } from "./relation-words";
 import type { PreviewEntry } from "./relation-preview";
 
@@ -151,6 +152,7 @@ export function DomainPanel({
   names: SharedThingNames;
 }) {
   const relationOf = new Map((selected?.related ?? []).map((other) => [other.feature.featureId, other]));
+  const cardsMove = useContext(FeatureCardsMoveContext);
   const parent = layer.ancestors.at(-1) ?? null;
   const charts = layer.withStateChart;
 
@@ -192,6 +194,7 @@ export function DomainPanel({
             <Fragment key={item.feature.featureId}>
               <li
                 id={selected?.feature.featureId === item.feature.featureId ? SELECTED_CARD_ID : undefined}
+                style={cardsMove ? { viewTransitionName: transitionName("feature", item.feature.featureId) } : undefined}
                 className="min-w-0 scroll-mt-4"
               >
                 <FeatureCard
@@ -202,7 +205,7 @@ export function DomainPanel({
                 />
               </li>
               {selected?.feature.featureId === item.feature.featureId && (
-                <li id={DETAIL_ID} className="col-span-full pt-1">
+                <li id={DETAIL_ID} style={{ viewTransitionName: transitionName("detail") }} className="col-span-full pt-1">
                   <FeatureDetailRow
                     view={selected}
                     failedBindings={failedBindings}
