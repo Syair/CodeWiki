@@ -10,7 +10,7 @@ import { RELATION_KINDS } from "@/lib/wiki/feature-map/relations";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureMapWikiUrl, type FeatureMapPlace } from "@/lib/wiki/placement/reader-url";
-import { NO_NAMES, type FeatureView, type SharedThingNames } from "@/lib/wiki/reader/feature-view";
+import { NO_NAMES, type FeatureView, type SharedThingNames } from "@/lib/wiki/reader/feature-view-model";
 import { DomainGrid } from "./domain-grid";
 import { DETAIL_TITLE_ID, OPEN_CARD_ID, PANEL_TITLE_ID, SELECTED_CARD_ID } from "./feature-dom-id";
 import { FeatureMapList } from "./feature-map-list";
@@ -99,11 +99,11 @@ const APP: Crumb = { name: "Feature map", domain: null };
  * what explains it and what relates to it. The three levels are one tree,
  * so going down or up changes what is open and nothing moves away.
  *
- * A Server Component with no state of its own, apart from relation-preview.tsx,
- * a client island that only previews relations under the pointer or focus
- * and never holds the selection. What is open and selected comes from the
- * URL, every card is a link, the layout is the map's order, and nothing here
- * asks an Agent anything.
+ * It has no state of its own: what is open and selected is the stop
+ * feature-map-navigator.tsx holds, which is always the one the URL names, and
+ * relation-preview.tsx only previews relations under the pointer or focus and
+ * never holds the selection. Every card is a link with the URL of its stop,
+ * the layout is the map's order, and nothing here asks an Agent anything.
  */
 export function FeatureMapView({
   map,

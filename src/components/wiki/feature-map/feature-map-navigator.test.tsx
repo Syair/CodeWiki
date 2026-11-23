@@ -1,0 +1,194 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { pageIdKey } from "@/lib/wiki/page/page-url";
+import type { StateChartModel } from "@/lib/wiki/page/state-chart";
+import { featureMapWikiUrl, featureWikiUrl } from "@/lib/wiki/placement/reader-url";
+import { chartLinkKey, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
+import { FIXTURE_CHART_ID, featureMapFixture } from "@/test/feature-map";
+import { FeatureMapNavigator, stopAt, type MapStop } from "./feature-map-navigator";
+import { PANEL_TITLE_ID, DETAIL_TITLE_ID } from "./feature-dom-id";
+
+const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+const { map, domains, pages, features } = featureMapFixture();
+
+const owner = { id: pages.chartOwner, title: "Planning run user states", url: `/wiki/x--${pages.chartOwner}` };
+const outlinePage = { id: pages.plan, title: "Outline pipeline", url: `/wiki/outline-pipeline--${pages.plan}` };
+const model = { id: FIXTURE_CHART_ID, task: "Plan and generate new Pages", states: [], transitions: [] } as unknown as StateChartModel;
+
+/** The fixture's links as the server resolves them against a wiki that lost one Page. */
+const links: ResolvedLinks = {
+  pages: { [pageIdKey(pages.plan)]: outlinePage, [pageIdKey(pages.chartOwner)]: owner },
+  charts: { [chartLinkKey(pages.chartOwner, FIXTURE_CHART_ID)]: { status: "ok", owner, model } },
+};
+
+const firstLevel: MapStop = { place: { domain: null, list: false, open: [] }, featureId: null };
+
+function Navigator(props: { initial?: MapStop; arrivalNotice?: React.ReactNode }) {
+  return (
+    <FeatureMapNavigator
+      map={map}
+      links={links}
+      initial={props.initial ?? firstLevel}
+      failedBindings={[]}
+      arrivalNotice={props.arrivalNotice}
+    />
+  );
+}
+
+const domainCard = (key: string) => document.querySelector<HTMLElement>(`a[data-domain-key="${key}"]`)!;
+const featureCard = (id: string) => document.querySelector<HTMLElement>(`a[data-feature-id="${id}"]`)!;
+const panelTitle = () => document.getElementById(PANEL_TITLE_ID);
+const detailTitle = () => document.getElementById(DETAIL_TITLE_ID);
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+beforeEach(() => {
+  window.history.replaceState(null, "", "/wiki/features");
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  router.push.mockReset();
+  router.refresh.mockReset();
+});
+
+describe("stopAt", () => {
+  const search = (query = "") => new URLSearchParams(query);
+
+  it("reads the first level and an open Feature domain from the map's own URL", () => {
+    expect(stopAt(map, "/wiki/features", search())).toEqual(firstLevel);
+    expect(stopAt(map, "/wiki/features", search(`domain=${domains.reading}`))).toEqual({
+      place: { domain: domains.reading, list: false, open: [] },
+      featureId: null,
+    });
+  });
+
+  it("reads a Feature the map holds from its own URL", () => {
+    const url = new URL(featureWikiUrl(features.plan), "http://x");
+    expect(stopAt(map, url.pathname, url.searchParams)?.featureId).toBe(features.plan.featureId);
+  });
+
+  it("leaves to the server a stale slug, a Feature the map does not hold, and any other URL", () => {
+    expect(stopAt(map, `/wiki/features/old-name--${features.plan.featureId}`, search())).toBeNull();
+    expect(stopAt(map, "/wiki/features/gone--F-ZZZZZZZZZZZZZZZZZZZZZZZZZZ", search())).toBeNull();
+    expect(stopAt(map, "/wiki/features/a/b", search())).toBeNull();
+    expect(stopAt(map, "/wiki/plan", search())).toBeNull();
+  });
+});
+
+describe("FeatureMapNavigator", () => {
+  it("opens a Feature domain in place at once, with no request to the server, and the URL follows", async () => {
+    const push = vi.spyOn(window.history, "pushState");
+    render(<Navigator />);
+    expect(panelTitle()).toBeNull();
+
+    await userEvent.click(domainCard(domains.growing));
+
+    expect(panelTitle()).toHaveTextContent("Growing the wiki");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(push).toHaveBeenLastCalledWith(null, "", featureMapWikiUrl({ domain: domains.growing }));
+    expect(window.location.search).toBe(`?domain=${domains.growing}`);
+  });
+
+  it("opens a Feature under its card, from links resolved once, and names it in the title", async () => {
+    window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
+    render(<Navigator initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />);
+
+    await userEvent.click(featureCard(features.plan.featureId));
+
+    expect(detailTitle()).toHaveTextContent("Plan the next batch");
+    expect(window.location.pathname).toBe(featureWikiUrl(features.plan));
+    expect(document.title).toBe("Plan the next batch · Feature map");
+    // The related Feature is lit from the view built here, with what the two share.
+    expect(featureCard(features.build.featureId)).toHaveAttribute("data-lit", "related");
+    expect(screen.getAllByText("Outline pipeline").length).toBeGreaterThan(0);
+  });
+
+  it("goes back to the stop the URL names when the reader goes back", async () => {
+    render(<Navigator />);
+    await userEvent.click(domainCard(domains.reading));
+    expect(panelTitle()).toHaveTextContent("Reading");
+
+    act(() => {
+      window.history.replaceState(null, "", "/wiki/features");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+
+    expect(panelTitle()).toBeNull();
+    expect(document.title).toBe("Feature map");
+  });
+
+  it("goes up a level with Escape, in place", async () => {
+    window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.reading }));
+    render(<Navigator initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.reading } }} />);
+    expect(panelTitle()).toHaveTextContent("Reading");
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(panelTitle()).toBeNull();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("");
+  });
+
+  it("lets a modified click open its own tab", async () => {
+    const push = vi.spyOn(window.history, "pushState");
+    render(<Navigator />);
+    const user = userEvent.setup();
+
+    await user.keyboard("{Control>}");
+    await user.click(domainCard(domains.growing));
+    await user.keyboard("{/Control}");
+
+    expect(push).not.toHaveBeenCalled();
+    expect(panelTitle()).toBeNull();
+  });
+
+  it("shows the stop the URL names when it mounts on a cached render of another (Back from a Page)", () => {
+    // The router restores the render it cached for the first stop it served.
+    window.history.replaceState(null, "", featureWikiUrl(features.plan));
+    render(<Navigator />);
+
+    expect(detailTitle()).toHaveTextContent("Plan the next batch");
+  });
+
+  it("takes the stop of each new render from the server, even one it served before (the header's link)", async () => {
+    const { rerender } = render(<Navigator />);
+    await userEvent.click(domainCard(domains.reading));
+    expect(panelTitle()).toHaveTextContent("Reading");
+
+    window.history.replaceState(null, "", "/wiki/features");
+    rerender(<Navigator initial={{ ...firstLevel }} />);
+
+    expect(panelTitle()).toBeNull();
+  });
+
+  it("asks the server for a map URL it cannot open when the reader goes back to it", async () => {
+    render(<Navigator />);
+    await userEvent.click(domainCard(domains.reading));
+
+    act(() => {
+      window.history.replaceState(null, "", "/wiki/features/gone--F-ZZZZZZZZZZZZZZZZZZZZZZZZZZ");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops what the server said of the URL it was asked for once the reader moves", async () => {
+    render(<Navigator arrivalNotice={<p>That Feature is gone.</p>} />);
+    expect(screen.getByText("That Feature is gone.")).toBeInTheDocument();
+
+    await userEvent.click(domainCard(domains.growing));
+
+    expect(screen.queryByText("That Feature is gone.")).toBeNull();
+  });
+});

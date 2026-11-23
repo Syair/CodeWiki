@@ -3,10 +3,10 @@ import { Link2, Waypoints } from "lucide-react";
 import { NO_DOMAIN, type DomainKey, type DomainLayer, type DomainSummary } from "@/lib/wiki/feature-map/layers";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureMapWikiUrl } from "@/lib/wiki/placement/reader-url";
-import type { FeatureView, SharedThingNames } from "@/lib/wiki/reader/feature-view";
+import type { FeatureView, SharedThingNames } from "@/lib/wiki/reader/feature-view-model";
 import { Link } from "@/components/wiki/project-link";
 import { DomainPanel, OPENED } from "./domain-panel";
-import { OPEN_CARD_ID, PANEL_ID } from "./feature-dom-id";
+import { OPEN_CARD_ID, PANEL_ID, transitionName } from "./feature-dom-id";
 import { KIND_WORDS } from "./map-drawing";
 import { plural } from "./plural";
 import { listed } from "./relation-words";
@@ -181,6 +181,7 @@ export function DomainGrid({
         <Fragment key={domain.key}>
           <li
             id={open?.root === domain.key ? OPEN_CARD_ID : undefined}
+            style={{ viewTransitionName: transitionName("domain", domain.key) }}
             className={`min-w-0 scroll-mt-4 ${open ? "" : CARD_ROWS}`}
           >
             {open ? (
@@ -190,7 +191,7 @@ export function DomainGrid({
             )}
           </li>
           {open && domain.key === open.root && (
-            <li id={PANEL_ID} className="col-span-full pt-1">
+            <li id={PANEL_ID} style={{ viewTransitionName: transitionName("panel") }} className="col-span-full pt-1">
               <DomainPanel layer={open} selected={selected} failedBindings={failedBindings} names={names} />
             </li>
           )}

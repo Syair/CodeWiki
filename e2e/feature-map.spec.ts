@@ -118,22 +118,28 @@ test("the breadcrumb, the browser's Back and a copied URL each restore the level
   await page.goto(feature.href);
   await expect(featureTitle(page)).toHaveText(feature.name);
 
-  // And the first crumb leads to the first level.
-  await crumbs(page).getByRole("link").first().click();
-  await expect(page).toHaveURL(/\/wiki\/features$/);
+  // And the first crumb leads to the first level. The page was just loaded:
+  // hydrating brings the selected Feature into view, which can move the crumb
+  // from under a click sent before it, so the click is retried (clickUntil).
+  await expect(async () => {
+    await crumbs(page).getByRole("link").first().click();
+    await expect(page).toHaveURL(/\/wiki\/features$/, { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   await expect(domainPanel(page)).toHaveCount(0);
   await expect(domainCards(page).first()).toBeVisible();
 });
 
 test("two loads of one Feature domain lay out the same grid", async ({ page }) => {
   await openFirstDomain(page);
+  // Measured from the panel, so where the map happens to be scrolled to does not count.
   const places = () =>
     domainPanel(page)
       .locator(FEATURE_CARD)
       .evaluateAll((cards) =>
         cards.map((card) => {
+          const panel = card.closest("#panel")!.getBoundingClientRect();
           const { x, y, width, height } = card.getBoundingClientRect();
-          return [card.getAttribute("data-feature-id"), x, y, width, height];
+          return [card.getAttribute("data-feature-id"), x - panel.x, y - panel.y, width, height];
         }),
       );
 

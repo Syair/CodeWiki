@@ -1,7 +1,7 @@
 import { Link } from "@/components/wiki/project-link";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import { stateChartWikiUrl } from "@/lib/wiki/placement/reader-url";
-import type { StateChartResolution } from "@/lib/wiki/reader/feature-view";
+import type { StateChartResolution } from "@/lib/wiki/reader/feature-view-model";
 import { ChartWaysOut } from "./state-chart-view";
 
 const LINK =

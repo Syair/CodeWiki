@@ -41,7 +41,7 @@ export const TIE_TAG: Record<FeatureRelationKind, string> = {
 };
 
 /**
- * A card that can light up as related. The server sets `data-lit` and
+ * A card that can light up as related. The view sets `data-lit` and
  * `data-relation-kind` for the selected Feature's relations; the relation
  * preview sets `data-preview` and `data-preview-kind` under the pointer, its
  * own attributes so it never undoes what React rendered. One look serves

@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { FileCode, FileText, Waypoints } from "lucide-react";
 import type { FeatureRelationKind } from "@/lib/wiki/feature-map/relations";
-import type { RelationReasonView } from "@/lib/wiki/reader/feature-view";
+import type { RelationReasonView } from "@/lib/wiki/reader/feature-view-model";
 
 /*
  * A relation said in words. Every relation the Feature map shows on a card
