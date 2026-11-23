@@ -146,7 +146,7 @@ pnpm install
 pnpm dev
 ```
 
-Then open the URL printed by Next.js, usually `http://localhost:3000`.
+Then open the URL printed by Next.js, usually `http://localhost:3000` (`pnpm dev` uses `http://localhost:4000` when 3000 is taken or reserved by Windows).
 
 To document another repository from a source checkout:
 

@@ -44,7 +44,7 @@
     "access": "public"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/dev.mjs",
     "build": "next build",
     "build:mcp": "node scripts/build-mcp.mjs",
     "build:cli": "node scripts/build-cli.mjs",
