@@ -174,8 +174,8 @@ export function readerPageUrl(
  * view state and no part of what the URL names, kept in the URL so the
  * browser's back button and a copied link restore it:
  *
- * - `domain`: the Feature domain the drawn map is opened on, or `NO_DOMAIN`
- *   for the Features of no Feature domain. Absent on the first layer.
+ * - `domain`: the Feature domain the Feature map is opened on, or `NO_DOMAIN`
+ *   for the Features of no Feature domain. Absent on the first level.
  * - `list`: the map read as a list, every Feature on one screen.
  * - `open`: the nested Feature domains a reader expanded in that list.
  */
@@ -185,12 +185,12 @@ export type FeatureMapPlace = {
   open?: readonly FeatureDomainId[];
 };
 
-/** The Feature map, at the layer and in the form `place` says. */
+/** The Feature map, at the level and in the form `place` says. */
 export function featureMapWikiUrl(place: FeatureMapPlace = {}): string {
   const { domain, list = false, open = [] } = place;
   return withSearchParams(`/${WIKI_SEGMENT}/${FEATURES_SEGMENT}`, {
     [VIEW_PARAM]: list ? LIST_VIEW : undefined,
-    // The list shows every Feature domain, so it has no layer to keep.
+    // The list shows every Feature domain, so it has no level to keep.
     [DOMAIN_PARAM]: list ? undefined : (domain ?? undefined),
     [OPEN_PARAM]: list && open.length > 0 ? open.join(OPEN_SEPARATOR) : undefined,
   });
@@ -201,7 +201,7 @@ export function featureMapUrl(projectId: ProjectId): string {
 }
 
 /**
- * A Feature: the last layer of the map. Its URL carries no view state, so
+ * A Feature: the last level of the map. Its URL carries no view state, so
  * every link to one Feature, from the map, a Page, a State chart or a search
  * result, is the same URL.
  */

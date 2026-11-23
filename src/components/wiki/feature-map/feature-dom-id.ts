@@ -1,12 +1,13 @@
 /**
- * The DOM id of the Feature a Feature map URL names, and of its title. The
- * layer that draws the Feature and the focus that lands on its title both
- * ask here, so the two cannot disagree.
+ * The DOM ids of what a Feature map URL opens: the open Feature domain's
+ * panel and the selected Feature's detail, each with its title. The card
+ * that controls each, and the focus that lands on its title, both ask here,
+ * so the two cannot disagree. A view holds at most one of each.
  */
-export function featureDomId(featureId: string): string {
-  return `feature-${featureId}`;
-}
-
-export function featureTitleDomId(featureId: string): string {
-  return `${featureDomId(featureId)}-title`;
-}
+export const PANEL_ID = "panel";
+export const PANEL_TITLE_ID = "panel-title";
+export const DETAIL_ID = "detail";
+export const DETAIL_TITLE_ID = "detail-title";
+/** The open Feature domain's card and the selected Feature's: the view scrolls to them, so each is seen with what it opened. */
+export const OPEN_CARD_ID = "open-domain";
+export const SELECTED_CARD_ID = "selected-feature";

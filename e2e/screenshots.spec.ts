@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import {
+  featureList,
   featureMap,
-  mapLayer,
+  panelTitle,
   openFeatureWithChart as walkToFeatureWithChart,
   openFirstPageWhere,
   projectUrl,
@@ -102,28 +103,28 @@ test("desktop: palette with prose matches", async ({ page }) => {
   });
 });
 
-/** The first Feature on the map that links a State chart, on its own layer. */
+/** The first Feature on the map that links a State chart, selected inside its Feature domain. */
 async function openFeatureWithChart(page: import("@playwright/test").Page) {
   const feature = await walkToFeatureWithChart(page);
   return { map: featureMap(page), ...feature };
 }
 
-test("desktop: the Feature map, its first layer", async ({ page }) => {
+test("desktop: the Feature map, its first level", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(await projectUrl(page, "/wiki/features"));
   await expect(page.getByRole("heading", { level: 1, name: "Feature map" })).toBeVisible();
   await page.screenshot({ path: shot("desktop-07-feature-map") });
 });
 
-test("desktop: a Feature domain, the second layer", async ({ page }) => {
+test("desktop: a Feature domain opened in place, the second level", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const { domainHref } = await openFeatureWithChart(page);
   await page.goto(domainHref);
-  await expect(mapLayer(page, "domain").getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(panelTitle(page)).toBeVisible();
   await page.screenshot({ path: shot("desktop-07b-feature-domain") });
 });
 
-test("desktop: a Feature, the last layer", async ({ page }) => {
+test("desktop: a Feature selected inside its Feature domain, the last level", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openFeatureWithChart(page);
   await page.screenshot({ path: shot("desktop-08-feature") });
@@ -132,7 +133,7 @@ test("desktop: a Feature, the last layer", async ({ page }) => {
 test("desktop: the Feature map as a list", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(await projectUrl(page, "/wiki/features?view=list"));
-  await expect(mapLayer(page, "list")).toBeVisible();
+  await expect(featureList(page)).toBeVisible();
   await page.screenshot({ path: shot("desktop-08b-feature-list") });
 });
 

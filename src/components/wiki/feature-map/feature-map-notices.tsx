@@ -25,7 +25,7 @@ export function FeatureGoneNotice({ featureId }: { featureId: string }) {
 
 /**
  * A URL opened the map on a Feature domain this Feature map does not hold.
- * The first layer is shown below it, so the reader picks from what is there.
+ * The first level is shown below it, so the reader picks from what is there.
  */
 export function FeatureDomainGoneNotice({ domain }: { domain: string }) {
   return (

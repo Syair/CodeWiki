@@ -5,7 +5,7 @@ import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { pageUrl, type PageSearchParams } from "@/lib/wiki/page/page-url";
 import { readFeatureMapPlace } from "@/lib/wiki/placement/reader-url";
-import { indexWikiPages, viewFeature } from "@/lib/wiki/reader/feature-view";
+import { indexWikiPages, nameSharedThings, viewFeature } from "@/lib/wiki/reader/feature-view";
 import { PAGE_FILE_EXTENSION } from "@/lib/wiki/store/layout";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 import { isRouteShadowedSlug } from "@/lib/wiki/store/read";
@@ -46,11 +46,10 @@ function shadowedPageNotice(scope: ServedScope, pages: readonly LoadedPage[]) {
 }
 
 /**
- * The Feature map route's body, shared by every layer of the map: the app,
- * one Feature domain, and one Feature. `featureId` is the Feature the URL
- * names, already read as an id: which Feature that is, if any, is decided
- * here against the map as it is on disk. The layer above a Feature comes
- * from the query.
+ * The Feature map route's body, shared by every level of the map: the app,
+ * one Feature domain open, and one Feature selected inside it. `featureId`
+ * is the Feature the URL names, already read as an id: which Feature that
+ * is, if any, is decided here against the map as it is on disk.
  */
 export async function FeatureMapScreen({
   scope,
@@ -83,10 +82,15 @@ export async function FeatureMapScreen({
   }
 
   const { map } = load;
+  const place = readFeatureMapPlace(query);
+  const index = indexWikiPages(pages);
   const feature = featureId ? findFeature(map, featureId) : null;
-  const selected = feature
-    ? await viewFeature(map, feature, indexWikiPages(pages), readPageCharts)
-    : null;
+  const selected = feature ? await viewFeature(map, feature, index, readPageCharts) : null;
+  // Only an open Feature domain names what its Features share, so only then are its charts read.
+  const names =
+    selected || (place.domain !== null && !place.list)
+      ? await nameSharedThings(map, index, readPageCharts)
+      : undefined;
 
   // A binding that was refused is shown on the Feature it was for.
   const failedBindings = selected
@@ -96,8 +100,9 @@ export async function FeatureMapScreen({
   return (
     <FeatureMapView
       map={map}
-      place={readFeatureMapPlace(query)}
+      place={place}
       selected={selected}
+      names={names}
       failedBindings={failedBindings}
       // The same choice of path as on a wiki with no map: the Pages decide it.
       generate={<MapGenerationPanel trigger={pages.length === 0 ? "bootstrap" : "discovery"} hasMap />}

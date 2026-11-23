@@ -5,8 +5,10 @@ import { FIXTURE_CHART_ID, featureMapFixture } from "@/test/feature-map";
 import {
   findWikiPage,
   indexWikiPages,
+  nameSharedThings,
   resolveStateChart,
   viewFeature,
+  viewReason,
   type ReadPageCharts,
 } from "./feature-view";
 
@@ -160,5 +162,35 @@ describe("viewFeature", () => {
       { kind: "state-chart", chartId: FIXTURE_CHART_ID, owner: null, task: null },
       { kind: "page", pageId: pages.plan, page: null },
     ]);
+  });
+});
+
+describe("nameSharedThings", () => {
+  it("names a Page by its current title and a State chart by its task, each chart read once", async () => {
+    const read = vi.fn(readCharts);
+    const names = await nameSharedThings(map, index, read);
+
+    expect(names.page(pages.plan)?.title).toBe("Outline pipeline");
+    expect(names.chartTask(pages.chartOwner, FIXTURE_CHART_ID)).toBe("Plan and generate new Pages");
+    // build and plan both link the chart: it is one chart, read once.
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(viewReason({ kind: "state-chart", ownerPageId: pages.chartOwner, chartId: FIXTURE_CHART_ID }, names)).toEqual({
+      kind: "state-chart",
+      chartId: FIXTURE_CHART_ID,
+      owner: expect.objectContaining({ title: "Planning run user states" }),
+      task: "Plan and generate new Pages",
+    });
+  });
+
+  it("says nothing of a Page the wiki no longer holds, or of a chart it cannot read", async () => {
+    const names = await nameSharedThings(map, indexWikiPages([]), readCharts);
+
+    expect(names.page(pages.plan)).toBeNull();
+    expect(names.chartTask(pages.chartOwner, FIXTURE_CHART_ID)).toBeNull();
+    expect(viewReason({ kind: "page", pageId: pages.deleted }, names)).toEqual({
+      kind: "page",
+      pageId: pages.deleted,
+      page: null,
+    });
   });
 });

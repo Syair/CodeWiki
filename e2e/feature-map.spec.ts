@@ -2,14 +2,18 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ADDED, ADDED_DOMAIN, CHANGED, proposalWaiting, REMOVED } from "./generation-fixtures";
 import {
   blockingViolations,
-  DOMAIN_NODE,
+  domainCards,
+  domainPanel,
+  FEATURE_CARD,
   FEATURE_LINK,
-  FEATURE_NODE,
+  featureList,
   featureMap,
+  featureTitle,
   FIRST_RENDER_TIMEOUT_MS,
-  mapLayer,
+  NESTED_DOMAIN_CARD,
   openFeatureWithChart,
   openPalette,
+  panelTitle,
   projectUrl,
   selectedFeature,
   sidewaysOverflow,
@@ -18,36 +22,35 @@ import {
 
 /**
  * Journey 5 — read the app Feature by Feature. The Feature map is the default
- * entry, drawn in layers: the app as its Feature domains, one Feature domain
- * as its Features, one Feature with what explains it and what relates to it.
- * From a Feature a reader reaches the State chart and the Pages behind it,
- * and comes back to the same layer.
+ * entry, a grid that opens in place: the app as its Feature domains, one
+ * Feature domain opened under its card as its Features, one Feature opened
+ * under its own card with what explains it and what relates to it. From a
+ * Feature a reader reaches the State chart and the Pages behind it, and
+ * comes back to the same level.
  *
  * The map under test is the one the repository commits, so nothing here names
  * a Feature domain, a Feature, a chart or a Page. A journey takes the first
- * node of the kind it needs, and reads every name it needs off the screen.
+ * card of the kind it needs, and reads every name it needs off the screen.
  */
 
 const stateChart = (page: Page) => page.getByRole("region", { name: "State chart" });
-const layerTitle = (page: Page) => mapLayer(page, "domain").getByRole("heading", { level: 1 });
-const featureTitle = (page: Page) => selectedFeature(page).getByRole("heading", { level: 1 });
-const crumbs = (page: Page) => featureMap(page).getByRole("navigation", { name: "Layers of the Feature map" });
+const crumbs = (page: Page) => featureMap(page).getByRole("navigation", { name: "Levels of the Feature map" });
 
-/** How many Features a node says it holds: the number before "Feature(s)" in its words. */
-async function featuresIn(node: Locator): Promise<number> {
-  return Number((await node.innerText()).match(/(\d+) Features?/)![1]);
+/** How many Features a card says it holds: the number before "Feature(s)" in its words. */
+async function featuresIn(card: Locator): Promise<number> {
+  return Number((await card.innerText()).match(/(\d+) Features?/)![1]);
 }
 
-/** Open the first Feature domain of the first layer, and return its URL and its name. */
+/** Open the first Feature domain of the first level, and return its URL and its name. */
 async function openFirstDomain(page: Page): Promise<{ href: string; name: string; features: number }> {
   await page.goto(await projectUrl(page, "/wiki/features"));
-  const node = mapLayer(page, "app").locator(DOMAIN_NODE).first();
-  const href = (await node.getAttribute("href"))!;
-  const features = await featuresIn(node);
-  await node.click();
+  const card = domainCards(page).first();
+  const href = (await card.getAttribute("href"))!;
+  const features = await featuresIn(card);
+  await card.click();
   await expect(page).toHaveURL(urlEnding(href));
-  await expect(layerTitle(page)).toBeVisible();
-  return { href, name: await layerTitle(page).innerText(), features };
+  await expect(panelTitle(page)).toBeVisible();
+  return { href, name: await panelTitle(page).innerText(), features };
 }
 
 /** Follow the selected Feature's first State chart link and wait for the chart. */
@@ -60,93 +63,96 @@ async function openItsChart(page: Page): Promise<Locator> {
   return chart;
 }
 
-test("the app opens on the first layer of the Feature map: its Feature domains and no Feature", async ({ page }) => {
+test("the app opens on the first level of the Feature map: its Feature domains and no Feature to open", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveURL(/\/wiki\/features$/);
   const map = featureMap(page);
   await expect(map.getByRole("heading", { level: 1 })).toHaveText("Feature map");
-  expect(await mapLayer(page, "app").locator(DOMAIN_NODE).count()).toBeGreaterThan(0);
-  // A Feature is two layers down: the first layer shows none.
+  expect(await domainCards(page).count()).toBeGreaterThan(0);
+  // Every Feature is named on its card, and opened two levels down: the first level links none.
   await expect(map.locator(FEATURE_LINK)).toHaveCount(0);
+  await expect(domainPanel(page)).toHaveCount(0);
   // The sidebar lists it, and marks it as where the reader is.
   await expect(page.locator("#wiki-navigation").getByRole("link", { name: "Feature map" })).toBeVisible();
 });
 
-test("a Feature domain opens as a layer of its own Features", async ({ page }) => {
+test("a Feature domain opens in place, under its card, as its own Features", async ({ page }) => {
   const domain = await openFirstDomain(page);
-  const layer = mapLayer(page, "domain");
 
   await expect(page).toHaveURL(/\/wiki\/features\?domain=[0-9A-Z]{26}$/);
+  await expect(panelTitle(page)).toBeFocused();
   await expect(crumbs(page).locator("[aria-current='page']")).toHaveText(domain.name);
+  // The card stays where it was, expanded, and the panel follows it in the document.
+  const card = domainCards(page).first();
+  await expect(card).toHaveAttribute("aria-expanded", "true");
+  expect(await card.evaluate((node) => node.closest("li")?.nextElementSibling?.id)).toBe("panel");
+  expect(await domainCards(page).count()).toBeGreaterThan(1);
   // Its own Features, with those of the Feature domains nested in it, are the
-  // Features its node counted. A Feature from elsewhere stands apart, at the side.
+  // Features its card counted. A Feature from elsewhere is named apart, as no card.
   let nested = 0;
-  for (const node of await layer.locator(DOMAIN_NODE).all()) nested += await featuresIn(node);
-  expect((await layer.locator(FEATURE_NODE).count()) + nested).toBe(domain.features);
-  const side = layer.getByRole("region", { name: "Related Features in other Feature domains" });
-  expect(await layer.locator(`${FEATURE_LINK}[data-outside-feature]`).count()).toBe(
-    await side.locator(FEATURE_LINK).count(),
-  );
+  for (const inner of await domainPanel(page).locator(NESTED_DOMAIN_CARD).all()) nested += await featuresIn(inner);
+  expect((await domainPanel(page).locator(FEATURE_CARD).count()) + nested).toBe(domain.features);
 });
 
-test("the breadcrumb, the browser's Back and a copied URL each restore the layer", async ({ page }) => {
+test("the breadcrumb, the browser's Back and a copied URL each restore the level", async ({ page }) => {
   const feature = await openFeatureWithChart(page);
   const domainName = await crumbs(page).getByRole("link").last().innerText();
 
-  // The breadcrumb leads up one layer, to the Feature domain the Feature sits in.
+  // The breadcrumb leads up one level, to the Feature domain the Feature sits in.
   await crumbs(page).getByRole("link").last().click();
-  await expect(layerTitle(page)).toHaveText(domainName);
+  await expect(panelTitle(page)).toHaveText(domainName);
   await expect(selectedFeature(page)).toHaveCount(0);
   const domainUrl = page.url();
 
-  // Back returns to the Feature, and Back again to the layer it was opened from.
+  // Back returns to the Feature, and Back again to the Feature domain it was opened from.
   await page.goBack();
   await expect(featureTitle(page)).toHaveText(feature.name);
   await page.goBack();
   await expect(page).toHaveURL(urlEnding(feature.domainHref));
-  await expect(layerTitle(page)).toBeVisible();
+  await expect(panelTitle(page)).toBeVisible();
 
-  // The address alone names the layer: a copied URL opens the same one.
+  // The address alone names the level: a copied URL opens the same one.
   await page.goto(domainUrl);
-  await expect(layerTitle(page)).toHaveText(domainName);
+  await expect(panelTitle(page)).toHaveText(domainName);
   await page.goto(feature.href);
   await expect(featureTitle(page)).toHaveText(feature.name);
 
-  // And the first crumb leads to the first layer.
+  // And the first crumb leads to the first level.
   await crumbs(page).getByRole("link").first().click();
   await expect(page).toHaveURL(/\/wiki\/features$/);
-  await expect(mapLayer(page, "app")).toBeVisible();
+  await expect(domainPanel(page)).toHaveCount(0);
+  await expect(domainCards(page).first()).toBeVisible();
 });
 
-test("two loads of one layer draw the same layout", async ({ page }) => {
+test("two loads of one Feature domain lay out the same grid", async ({ page }) => {
   await openFirstDomain(page);
   const places = () =>
-    mapLayer(page, "domain")
-      .locator("[data-map-drawing] li")
-      .evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const { x, y, width, height } = node.getBoundingClientRect();
-          return [node.textContent, x, y, width, height];
+    domainPanel(page)
+      .locator(FEATURE_CARD)
+      .evaluateAll((cards) =>
+        cards.map((card) => {
+          const { x, y, width, height } = card.getBoundingClientRect();
+          return [card.getAttribute("data-feature-id"), x, y, width, height];
         }),
       );
 
   const first = await places();
   expect(first.length).toBeGreaterThan(0);
   await page.reload();
-  await expect(layerTitle(page)).toBeVisible();
+  await expect(panelTitle(page)).toBeVisible();
   expect(await places()).toEqual(first);
 });
 
 test("the list is reachable from the map and holds the same Features", async ({ page }) => {
   await page.goto(await projectUrl(page, "/wiki/features"));
-  await expect(mapLayer(page, "app")).toBeVisible();
+  await expect(domainCards(page).first()).toBeVisible();
   let onTheMap = 0;
-  for (const node of await mapLayer(page, "app").locator(DOMAIN_NODE).all()) onTheMap += await featuresIn(node);
+  for (const card of await domainCards(page).all()) onTheMap += await featuresIn(card);
 
   await featureMap(page).getByRole("navigation", { name: "Form of the Feature map" }).getByRole("link", { name: "List" }).click();
   await expect(page).toHaveURL(/\/wiki\/features\?view=list$/);
-  const list = mapLayer(page, "list");
+  const list = featureList(page);
   await expect(list).toBeVisible();
   // A nested Feature domain is closed until a reader opens it.
   const closed = list.locator("a[aria-expanded='false']");
@@ -163,30 +169,32 @@ test("the list is reachable from the map and holds the same Features", async ({ 
 
   await featureMap(page).getByRole("navigation", { name: "Form of the Feature map" }).getByRole("link", { name: "Map" }).click();
   await expect(page).toHaveURL(/\/wiki\/features$/);
-  await expect(mapLayer(page, "app")).toBeVisible();
+  await expect(domainCards(page).first()).toBeVisible();
 });
 
 test("a Feature names the Features it relates to, each with a reason, and each opens that Feature", async ({ page }) => {
   await page.goto(await projectUrl(page, "/wiki/features"));
-  await expect(mapLayer(page, "app")).toBeVisible();
-  const domains = await mapLayer(page, "app")
-    .locator(DOMAIN_NODE)
-    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")!));
-  // The first Feature, in the map's order, that a line of its layer ends at.
-  const related = mapLayer(page, "domain").locator(`${FEATURE_NODE}[data-has-relation]`).first();
+  await expect(domainCards(page).first()).toBeVisible();
+  const domains = await domainCards(page).evaluateAll((cards) => cards.map((card) => card.getAttribute("href")!));
+  // The first Feature, in the map's order, that relates to another.
+  const related = domainPanel(page).locator(`${FEATURE_CARD}[data-has-relation]`).first();
   for (const href of domains) {
     await page.goto(href);
-    await expect(layerTitle(page)).toBeVisible();
+    await expect(panelTitle(page)).toBeVisible();
     if ((await related.count()) > 0) break;
   }
   const href = (await related.getAttribute("href"))!;
   await related.click();
   await expect(page).toHaveURL(urlEnding(href));
+  await expect(featureTitle(page)).toBeFocused();
 
-  const others = selectedFeature(page).getByRole("region", { name: "Related Features" }).locator("li:has(> a[data-related-feature])");
+  const others = selectedFeature(page)
+    .getByRole("region", { name: "Related Features, and why" })
+    .locator("li:has(> a[data-related-feature])");
   expect(await others.count()).toBeGreaterThan(0);
   for (const other of await others.all()) {
-    expect(await other.locator("[data-relation-kind]").count()).toBeGreaterThan(0);
+    await expect(other).toHaveAttribute("data-relation-kind", /^(state-chart|page|source-file)$/);
+    await expect(other.locator("p")).toContainText(/^Both (link|cite) /);
   }
   const first = others.first().locator("a[data-related-feature]");
   const [otherHref, otherName] = [(await first.getAttribute("href"))!, await first.innerText()];
@@ -198,7 +206,30 @@ test("a Feature names the Features it relates to, each with a reason, and each o
   await expect(selectedFeature(page).locator(`a[data-related-feature][href='${href}']`)).toBeVisible();
 });
 
-test("a Feature leads to its State chart and back to its layer of the map", async ({ page }) => {
+test("a selected Feature lights the cards of its related Features in its Feature domain, and fades the rest", async ({ page }) => {
+  const feature = await openFeatureWithChart(page);
+  const selected = domainPanel(page).locator(`${FEATURE_CARD}[aria-current='true']`);
+  // Its card closes it: up one level, to the Feature domain it was opened from.
+  await expect(selected).toHaveAttribute("href", feature.domainHref);
+  expect(await selected.evaluate((card) => card.closest("li")?.nextElementSibling?.id)).toBe("detail");
+
+  const lit = domainPanel(page).locator(`${FEATURE_CARD}[data-lit='related']`);
+  for (const card of await lit.all()) {
+    await expect(card).toHaveAttribute("data-relation-kind", /^(state-chart|page|source-file)$/);
+    // The relation is in the card's name too, for a reader who does not see the border.
+    expect(await card.evaluate((node) => node.textContent)).toContain(`Related to ${feature.name}: Both`);
+  }
+  // A card that is not related steps back, its words muted, and never by
+  // opacity: its words keep their contrast (the scans below check it).
+  const faded = domainPanel(page).locator(`${FEATURE_CARD}:not([data-lit])`).first();
+  if ((await faded.count()) > 0) {
+    const colour = (card: Locator) => card.evaluate((node) => getComputedStyle(node).color);
+    await expect.poll(() => colour(faded)).not.toBe(await colour(selected));
+    expect(Number(await faded.evaluate((card) => getComputedStyle(card).opacity))).toBe(1);
+  }
+});
+
+test("a Feature leads to its State chart and back to its level of the map", async ({ page }) => {
   const feature = await openFeatureWithChart(page);
 
   const chart = await openItsChart(page);
@@ -216,7 +247,7 @@ test("a Feature leads to its State chart and back to its layer of the map", asyn
 });
 
 test("an evidence name on a Feature and on a transition opens the cited source", async ({ page }) => {
-  await openFeatureWithChart(page);
+  const feature = await openFeatureWithChart(page);
   const source = page.getByRole("dialog");
 
   // A piece of the Feature's Map evidence opens the window a Citation opens.
@@ -225,6 +256,9 @@ test("an evidence name on a Feature and on a transition opens the cited source",
   await expect(source.getByText(/^lines \d+–\d+ of \d+/)).toBeVisible({ timeout: FIRST_RENDER_TIMEOUT_MS });
   await page.keyboard.press("Escape");
   await expect(source).toBeHidden();
+  // The window took that Escape: the map is still on the Feature.
+  await expect(page).toHaveURL(urlEnding(feature.href));
+  await expect(selectedFeature(page)).toBeVisible();
 
   // So does an evidence key of a transition.
   const chart = await openItsChart(page);
@@ -308,7 +342,7 @@ test("a State chart URL marks the state it names, and says so when it names none
   await expect(stateChart(page).getByRole("table")).toBeVisible();
 });
 
-test("search lands on a Feature's layer, and narrows to one kind", async ({ page }) => {
+test("search lands on a Feature's level, and narrows to one kind", async ({ page }) => {
   const feature = await openFeatureWithChart(page);
   await page.goto(await projectUrl(page, "/wiki/plan"));
 
@@ -350,30 +384,36 @@ test("search lands on the transition of a State chart whose event matched", asyn
   await expect(focused).toBeInViewport();
 });
 
-test("the layers can be walked down and up with the keyboard alone", async ({ page }) => {
+test("the levels can be walked down with the keyboard alone, and back up with Escape", async ({ page }) => {
   await page.goto(await projectUrl(page, "/wiki/features"));
-  await mapLayer(page, "app").locator(DOMAIN_NODE).first().focus();
+  const firstDomain = domainCards(page).first();
+  await firstDomain.focus();
   await page.keyboard.press("Enter");
 
-  // Focus lands on the title of the layer that opened, so the next Tab is inside it.
-  await expect(layerTitle(page)).toBeFocused();
-  const node = mapLayer(page, "domain").locator(`${FEATURE_NODE}, ${DOMAIN_NODE}`).first();
-  for (let presses = 0; presses < 10 && !(await node.evaluate((el) => el === document.activeElement)); presses++) {
+  // Focus lands on the title of what opened, so the next Tab is inside it.
+  await expect(page).toHaveURL(/\/wiki\/features\?domain=[0-9A-Z]{26}$/);
+  await expect(panelTitle(page)).toBeFocused();
+  const firstFeature = domainPanel(page).locator(FEATURE_CARD).first();
+  for (let presses = 0; presses < 10 && !(await firstFeature.evaluate((el) => el === document.activeElement)); presses++) {
     await page.keyboard.press("Tab");
   }
-  await expect(node).toBeFocused();
-  // The first node may be a nested Feature domain: a Feature is what this journey opens.
-  await mapLayer(page, "domain").locator(FEATURE_NODE).first().focus();
+  await expect(firstFeature).toBeFocused();
+  const featureId = (await firstFeature.getAttribute("data-feature-id"))!;
   await page.keyboard.press("Enter");
 
+  await expect(page).toHaveURL(/\/wiki\/features\/[^/?]+--[0-9A-Z]{26}$/);
   await expect(featureTitle(page)).toBeFocused();
-  // One step back from the title is the last crumb: the layer above.
-  await page.keyboard.press("Shift+Tab");
-  await expect(crumbs(page).getByRole("link").last()).toBeFocused();
-  await page.keyboard.press("Enter");
 
-  await expect(layerTitle(page)).toBeFocused();
+  // Escape goes up one level, and focus returns to the card the reader went down through.
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/wiki\/features\?domain=[0-9A-Z]{26}$/);
   await expect(selectedFeature(page)).toHaveCount(0);
+  await expect(domainPanel(page).locator(`${FEATURE_CARD}[data-feature-id='${featureId}']`)).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/wiki\/features$/);
+  await expect(domainPanel(page)).toHaveCount(0);
+  await expect(domainCards(page).first()).toBeFocused();
 });
 
 test("a Feature id the map does not hold says the Feature moved or was removed", async ({ page }) => {
@@ -384,10 +424,14 @@ test("a Feature id the map does not hold says the Feature moved or was removed",
   await expect(featureMap(page).getByRole("status")).toContainText("moved or was removed");
   await expect(selectedFeature(page)).toHaveCount(0);
   // The map is still there to pick from.
-  expect(await mapLayer(page, "app").locator(DOMAIN_NODE).count()).toBeGreaterThan(0);
+  expect(await domainCards(page).count()).toBeGreaterThan(0);
 });
 
-test("no serious accessibility violations on any layer of the map, the list or a State chart", async ({ page }) => {
+test("no serious accessibility violations on any level of the map, the list or a State chart", async ({ page }) => {
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  await expect(domainCards(page).first()).toBeVisible();
+  expect(await blockingViolations(page)).toEqual([]);
+
   const feature = await openFeatureWithChart(page);
   expect(await blockingViolations(page)).toEqual([]);
 
@@ -395,23 +439,22 @@ test("no serious accessibility violations on any layer of the map, the list or a
   await expect(chart.locator("figure svg").first()).toBeVisible();
   expect(await blockingViolations(page)).toEqual([]);
 
-  // The first layer is scanned with every other route (axe.spec.ts).
   await page.goto(feature.domainHref);
-  await expect(layerTitle(page)).toBeVisible();
+  await expect(panelTitle(page)).toBeVisible();
   expect(await blockingViolations(page)).toEqual([]);
 
   await page.goto(await projectUrl(page, "/wiki/features?view=list"));
-  await expect(mapLayer(page, "list")).toBeVisible();
+  await expect(featureList(page)).toBeVisible();
   expect(await blockingViolations(page)).toEqual([]);
 });
 
-test("the layers of the map and the State chart pass the scan in the dark theme too", async ({ page }) => {
+test("the levels of the map and the State chart pass the scan in the dark theme too", async ({ page }) => {
   // Scoped to the two views: the rest of the app is scanned in the light
   // theme only (axe.spec.ts), and what it does in the dark is not theirs.
   const map = "[role=region][aria-label='Feature map']";
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(await projectUrl(page, "/wiki/features"));
-  await expect(mapLayer(page, "app")).toBeVisible();
+  await expect(domainCards(page).first()).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(await blockingViolations(page, map)).toEqual([]);
 
@@ -423,22 +466,23 @@ test("the layers of the map and the State chart pass the scan in the dark theme 
   expect(await blockingViolations(page, "[role=region][aria-label='State chart']")).toEqual([]);
 
   await page.goto(feature.domainHref);
-  await expect(layerTitle(page)).toBeVisible();
+  await expect(panelTitle(page)).toBeVisible();
   expect(await blockingViolations(page, map)).toEqual([]);
 });
 
-test("every layer of the map, the list and a State chart fit a 320px screen", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto(await projectUrl(page, "/wiki/features"));
-  await expect(featureMap(page).getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+test("every level of the map, the list and a State chart fit a phone screen", async ({ page }) => {
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(await projectUrl(page, "/wiki/features"));
+    await expect(featureMap(page).getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+  }
 
-  // With no room for the drawing a layer is a list of the same nodes, and
-  // the walk down the layers is the same.
+  // The grid reflows to one column, and the walk down the levels is the same.
   await openFeatureWithChart(page);
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   await page.goBack();
-  await expect(layerTitle(page)).toBeVisible();
+  await expect(panelTitle(page)).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   await page.goForward();
   await expect(featureTitle(page)).toBeVisible();
@@ -448,7 +492,7 @@ test("every layer of the map, the list and a State chart fit a 320px screen", as
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 
   await page.goto(await projectUrl(page, "/wiki/features?view=list"));
-  await expect(mapLayer(page, "list")).toBeVisible();
+  await expect(featureList(page)).toBeVisible();
   expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 });
 

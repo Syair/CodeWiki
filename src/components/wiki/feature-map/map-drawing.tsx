@@ -1,125 +1,81 @@
 import type { FeatureRelationKind } from "@/lib/wiki/feature-map/relations";
-import type { Path, Point, Size } from "./map-layout";
 
 /*
- * One layer of the Feature map has one set of nodes in the document and two
- * ways to lay them out. Where the view is wide enough the nodes are placed
- * on a drawing, over the lines between them. Where it is not, the same nodes
- * are a list, in the same order. The switch is a container query, so it
- * follows the room the map has and not the window, and no node is in the
- * document twice: a keyboard and a screen reader meet each one once.
- *
- * `@2xl` is the width the drawing starts at, measured on the container the
- * Feature map view declares ({@link MAP_CONTAINER}). A drawing wider than its
- * view scrolls sideways inside its own box.
+ * How the Feature map shows a relation without a line: on the cards of the
+ * related Features, by a border of the relation's kind and a tag above the
+ * card, and always in words as well. The cards are a grid that reflows to
+ * the room the map has; `@container` below is the element whose width every
+ * container query of the view reads, so the grid follows the view and not
+ * the window.
  */
 
-/** The element whose width decides between the drawing and the list. Every `@2xl` below reads it. */
+/** The element whose width the grid's columns follow. Every `@lg`, `@3xl` and `@4xl` of the view reads it. */
 export const MAP_CONTAINER = "@container";
 
-/** A node's place, as custom properties that only the drawn form reads. */
-export function placeAt(centre: Point, size: Size): React.CSSProperties {
-  return {
-    "--x": `${centre.x - size.w / 2}px`,
-    "--y": `${centre.y - size.h / 2}px`,
-    "--w": `${size.w}px`,
-    "--h": `${size.h}px`,
-  } as React.CSSProperties;
-}
-
-/** Takes the place {@link placeAt} gives, where the layer is drawn. */
-export const PLACED =
-  "@2xl:absolute @2xl:left-[var(--x)] @2xl:top-[var(--y)] @2xl:h-[var(--h)] @2xl:w-[var(--w)]";
-
-/** A list of nodes: rows where the layer is a list, nothing of its own where it is drawn. */
-export const NODE_LIST =
-  "divide-y divide-border overflow-hidden rounded-lg border border-border @2xl:divide-y-0 @2xl:overflow-visible @2xl:rounded-none @2xl:border-0";
-
-/** A node's link: a row of the list, a box on the drawing. */
-export const NODE_LINK =
-  "relative block px-3 py-2.5 text-sm transition-colors hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring " +
-  "@2xl:flex @2xl:h-full @2xl:flex-col @2xl:justify-center @2xl:rounded-lg @2xl:border @2xl:border-border @2xl:bg-card @2xl:px-2.5 @2xl:py-1.5 @2xl:shadow-sm @2xl:hover:border-foreground/40 @2xl:hover:bg-muted @2xl:focus-visible:bg-muted";
-
-/** Said in words where the layer is a list, and to a screen reader where it is drawn. */
-export const LIST_ONLY = "@2xl:sr-only";
-
-export type DrawnLine = Path & {
-  /** The stroke: its colour class, its width, and a dash pattern for a broken line. */
-  className: string;
-  width: number;
-  dash?: string;
-};
-
-/** How a relation of each kind is drawn, strongest first: the line of a layer shows its kind without a label. */
-export const LINE_OF_KIND: Record<FeatureRelationKind, Pick<DrawnLine, "className" | "width" | "dash">> = {
-  "state-chart": { className: "stroke-primary", width: 2.25 },
-  page: { className: "stroke-foreground/50", width: 1.5 },
-  "source-file": { className: "stroke-muted-foreground/70", width: 1.25, dash: "4 4" },
-};
-
-/** What a relation of each kind is, as a reader is told it. */
+/** What a relation of each kind is, as a reader is told it inside a sentence. */
 export const KIND_WORDS: Record<FeatureRelationKind, string> = {
   "state-chart": "same State chart",
   page: "same Page",
   "source-file": "same source file",
 };
 
-/**
- * The frame of one layer: the lines, drawn under the nodes, and the nodes
- * the caller places. The lines are a picture of what each node also says in
- * words, so they are hidden from a screen reader.
- */
-export function Drawing({
-  width,
-  height,
-  lines,
-  children,
-}: {
-  width: number;
-  height: number;
-  lines: readonly DrawnLine[];
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="@2xl:overflow-x-auto @2xl:pb-2">
-      <div
-        data-map-drawing
-        className="relative @2xl:mx-auto @2xl:h-[var(--map-h)] @2xl:w-[var(--map-w)]"
-        style={{ "--map-w": `${width}px`, "--map-h": `${height}px` } as React.CSSProperties}
-      >
-        <svg
-          aria-hidden
-          data-map-lines
-          width={width}
-          height={height}
-          viewBox={`0 0 ${width} ${height}`}
-          className="pointer-events-none absolute inset-0 hidden @2xl:block"
-        >
-          {lines.map(({ from, to, via, d, className, width: strokeWidth, dash }, index) => (
-            <path
-              key={index}
-              d={d ?? [`M${from.x} ${from.y}`, via ? `Q${via.x} ${via.y}` : "L", `${to.x} ${to.y}`].join(" ")}
-              fill="none"
-              strokeLinejoin="round"
-              className={className}
-              strokeWidth={strokeWidth}
-              strokeDasharray={dash}
-              strokeLinecap="round"
-            />
-          ))}
-        </svg>
-        {children}
-      </div>
-    </div>
-  );
-}
+/** The tag a related card carries, and the heading its kind is grouped under. */
+export const KIND_TAG: Record<FeatureRelationKind, string> = {
+  "state-chart": "Same State chart",
+  page: "Same Page",
+  "source-file": "Same source file",
+};
 
-/** A sample of one line, for a legend. */
-export function LineSample({ kind }: { kind: FeatureRelationKind }) {
-  const { className, width, dash } = LINE_OF_KIND[kind];
-  return (
-    <svg aria-hidden width={28} height={8} className="shrink-0">
-      <line x1={1} y1={4} x2={27} y2={4} className={className} strokeWidth={width} strokeDasharray={dash} strokeLinecap="round" />
-    </svg>
-  );
+/** What each kind means, in everyday words. */
+export const KIND_NOTE: Record<FeatureRelationKind, string> = {
+  "state-chart": "steps of one task",
+  page: "one Page explains both",
+  "source-file": "the same code backs both",
+};
+
+/** The tag a Feature carries while a tie it shares is pointed at. */
+export const TIE_TAG: Record<FeatureRelationKind, string> = {
+  "state-chart": "Links this State chart",
+  page: "Links this Page",
+  "source-file": "Cites this file",
+};
+
+/**
+ * A card that can light up as related. The server sets `data-lit` and
+ * `data-relation-kind` for the selected Feature's relations; the relation
+ * preview sets `data-preview` and `data-preview-kind` under the pointer, its
+ * own attributes so it never undoes what React rendered. One look serves
+ * both. Inside a `group/grid` that previews, every card that is not lit
+ * steps back: it loses its ground, its shadow and its border, and its words
+ * turn muted. Never by opacity: a faded card is still a link, and its words
+ * must keep the contrast of muted text on the page (WCAG 1.4.3).
+ */
+export const LIT_CARD =
+  "transition-[color,border-color,background-color,box-shadow] duration-150 " +
+  "group-data-[previewing]/grid:not-data-[lit]:border-border/50 group-data-[previewing]/grid:not-data-[lit]:bg-transparent " +
+  "group-data-[previewing]/grid:not-data-[lit]:text-muted-foreground group-data-[previewing]/grid:not-data-[lit]:shadow-none " +
+  "group-data-[preview-active]/grid:not-data-[preview]:border-border/50 group-data-[preview-active]/grid:not-data-[preview]:bg-transparent " +
+  "group-data-[preview-active]/grid:not-data-[preview]:text-muted-foreground group-data-[preview-active]/grid:not-data-[preview]:shadow-none " +
+  "data-[lit=related]:bg-primary/[0.05] data-[preview=related]:bg-primary/[0.05] " +
+  "data-[relation-kind=state-chart]:border-primary/70 data-[preview-kind=state-chart]:border-primary/70 " +
+  "data-[relation-kind=state-chart]:bg-primary/[0.08] data-[preview-kind=state-chart]:bg-primary/[0.08] " +
+  "data-[relation-kind=page]:border-foreground/60 data-[preview-kind=page]:border-foreground/60 " +
+  "data-[relation-kind=source-file]:border-dashed data-[preview-kind=source-file]:border-dashed " +
+  "data-[relation-kind=source-file]:border-foreground/50 data-[preview-kind=source-file]:border-foreground/50 " +
+  "data-[preview-kind=domain]:border-primary/50";
+
+/** The tag above a lit card's top edge. Empty and hidden until the card is lit. */
+export const LIT_TAG =
+  "absolute -top-2.5 left-2 z-10 rounded-full border border-border bg-background px-1.5 py-px text-[11px] font-medium leading-tight text-foreground shadow-sm";
+
+/** The border each kind is drawn with, for a sample in the legend or a heading. */
+const SAMPLE: Record<FeatureRelationKind, string> = {
+  "state-chart": "border-primary/70 bg-primary/10",
+  page: "border-foreground/60",
+  "source-file": "border-dashed border-foreground/50",
+};
+
+/** A small card outline of one kind, for a legend or a heading. */
+export function KindSample({ kind }: { kind: FeatureRelationKind }) {
+  return <span aria-hidden className={`inline-block h-3 w-5 shrink-0 rounded-[3px] border ${SAMPLE[kind]}`} />;
 }

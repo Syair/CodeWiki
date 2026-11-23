@@ -257,7 +257,7 @@ describe("project-relative reader URLs", () => {
     }
   });
 
-  it("keep the layer of the drawn map in the query and read it back", () => {
+  it("keep the level of the Feature map in the query and read it back", () => {
     const url = featureMapWikiUrl({ domain: DOMAIN_A });
     expect(url).toBe(`/wiki/features?domain=${DOMAIN_A}`);
     expect(readFeatureMapPlace(new URL(url, "http://reader.test").searchParams)).toEqual({
@@ -282,7 +282,7 @@ describe("project-relative reader URLs", () => {
     expect(featureMapWikiUrl({ list: true })).toBe("/wiki/features?view=list");
   });
 
-  it("give the list no layer and the drawn map no open Feature domain", () => {
+  it("give the list no level and the grid no open Feature domain", () => {
     // The list shows every Feature domain, and only the list expands one.
     expect(featureMapWikiUrl({ list: true, domain: DOMAIN_A })).toBe("/wiki/features?view=list");
     expect(featureMapWikiUrl({ domain: DOMAIN_A, open: [DOMAIN_B] })).toBe(
