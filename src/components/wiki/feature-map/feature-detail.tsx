@@ -14,7 +14,7 @@ import { Link } from "@/components/wiki/project-link";
 import { ChartEnhancementPanel } from "./chart-enhancement-panel";
 import { FailedBindings } from "./failed-bindings";
 
-export const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
+const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 const BADGE =
   "shrink-0 rounded border border-border px-1.5 py-px text-[11px] font-medium text-muted-foreground";
 export const LINK =
@@ -155,7 +155,7 @@ const APPLICABILITY_LABEL = {
 } as const;
 
 /**
- * What a Feature's layer of the map says below its links: who it is for, what
+ * What a Feature's level of the map says below its links: who it is for, what
  * they get, where it stops, whether a State chart suits it, and the Map
  * evidence it is asserted on. Everything shown comes from the map.
  */
@@ -177,9 +177,9 @@ export function FeatureFacts({
 
   return (
     <section aria-labelledby="feature-facts-title" className="mt-8">
-      <h2 id="feature-facts-title" className="text-base font-semibold">
+      <h4 id="feature-facts-title" className="text-sm font-semibold">
         About this Feature
-      </h2>
+      </h4>
 
       <FailedBindings failed={failedBindings} />
 
@@ -228,7 +228,7 @@ export function FeatureFacts({
 
       {waiting.length > 0 && (
         <>
-          <h3 className={SUBHEADING}>State charts to write</h3>
+          <h5 className={SUBHEADING}>State charts to write</h5>
           <ul className="space-y-3 text-sm">
             {waiting.map((link, index) => (
               <li key={index}>
@@ -244,7 +244,7 @@ export function FeatureFacts({
         </>
       )}
 
-      <h3 className={SUBHEADING}>Map evidence</h3>
+      <h5 className={SUBHEADING}>Map evidence</h5>
       <ul className="space-y-1.5 text-sm">
         {feature.evidence.map((evidence, index) => (
           <EvidenceRow key={index} evidence={evidence} />

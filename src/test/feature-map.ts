@@ -18,6 +18,54 @@ export type FeatureMapFixture = {
 
 export const FIXTURE_CHART_ID = "planning-run";
 
+/** What a hand-made Feature links. A Feature cites `src/<name>.ts` unless `files` says otherwise. */
+export type TestLinks = {
+  pages?: Feature["pages"];
+  charts?: { ownerPageId: PageId; chartId: string }[];
+  files?: string[];
+  domainId?: FeatureDomainId | null;
+};
+
+/** A Feature for a test that needs a map of its own shape. */
+export function testFeature(name: string, links: TestLinks = {}): Feature {
+  return {
+    featureId: newFeatureId(),
+    name,
+    userGoal: `Goal of ${name}.`,
+    actor: "A maintainer",
+    expectedOutcome: `Outcome of ${name}.`,
+    boundary: `Boundary of ${name}.`,
+    nonGoals: [],
+    domainId: links.domainId ?? null,
+    evidence: (links.files ?? [`src/${name}.ts`]).map((path) => ({
+      reference: { kind: "file", path },
+      capture: { state: "uncaptured" },
+    })),
+    pages: links.pages ?? [],
+    stateCharts: links.charts
+      ? {
+          applicability: "applicable",
+          reason: "It moves through screens.",
+          links: links.charts.map((chart) => ({ state: "linked", ...chart })),
+        }
+      : { applicability: "not-applicable", reason: "One step." },
+  };
+}
+
+/** A valid map of `features`, parsed through the schema. */
+export function testMap(features: Feature[], featureDomains: FeatureMap["featureDomains"] = []): FeatureMap {
+  return FeatureMapSchema.parse({
+    schemaVersion: 2,
+    mapId: newFeatureMapId(),
+    appScope: "An app.",
+    checkedScope: [],
+    unknowns: [],
+    featureDomains,
+    features,
+    retiredFeatures: [],
+  } satisfies FeatureMap);
+}
+
 export function featureMapFixture(): FeatureMapFixture {
   const domains = {
     growing: newFeatureDomainId(),

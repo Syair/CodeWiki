@@ -177,53 +177,70 @@ export async function openFirstPageWhere(
   throw new Error(`none of the first ${hrefs.length} Pages in the forest qualifies`);
 }
 
-/** The Feature map view, on whichever layer the URL names. */
+/** The Feature map view, at whichever level the URL names. */
 export const featureMap = (page: Page) => page.getByRole("region", { name: "Feature map" });
 
-/** The layer the Feature map is on: `app`, `domain`, `feature`, or `list` for its other form. */
-export const mapLayer = (page: Page, layer: "app" | "domain" | "feature" | "list") =>
-  featureMap(page).locator(`[data-map-layer='${layer}']`);
+/** The grid of Feature domains, on every level of the map. */
+const DOMAIN_GRID = "ol[aria-label='Feature domains']";
 
-/** The Feature whose layer the map is on. */
+/** A Feature domain's card on the first level, or the chip that stands for it while one is open. */
+export const DOMAIN_CARD = `${DOMAIN_GRID} > li > a[data-domain-key]`;
+
+/** The cards of the Feature domains, in the map's order. */
+export const domainCards = (page: Page) => featureMap(page).locator(DOMAIN_CARD);
+
+/** The open Feature domain, under its card; absent on the first level. */
+export const domainPanel = (page: Page) => featureMap(page).locator("#panel");
+
+/** The open Feature domain's title, which takes the focus when it opens. */
+export const panelTitle = (page: Page) => featureMap(page).locator("#panel-title");
+
+/** The selected Feature, opened under its card inside its Feature domain. */
 export const selectedFeature = (page: Page) => featureMap(page).locator("[data-selected-feature]");
+
+/** The selected Feature's title, which takes the focus when it opens. */
+export const featureTitle = (page: Page) => featureMap(page).locator("#detail-title");
+
+/** The Feature map as one list: its other form. */
+export const featureList = (page: Page) => featureMap(page).locator("[data-feature-list]");
 
 /** A Feature on the map or in the list: a link to `/wiki/features/<slug>--<id>`. A Feature domain's link has no such segment. */
 export const FEATURE_LINK = "a[href*='/wiki/features/']";
 
-/** A Feature of the Feature domain a layer shows, and not one that stands at its side from another Feature domain. */
-export const FEATURE_NODE = `${FEATURE_LINK}:not([data-outside-feature])`;
+/** A Feature's card in the open Feature domain. A Feature a tie or a chip of the panel names is no card. */
+export const FEATURE_CARD = "a[data-feature-id]";
 
-/** A Feature domain's node on the drawn map. */
-export const DOMAIN_NODE = "a[data-feature-domain]";
+/** A Feature domain nested in the open one: a card of the panel that opens it. */
+export const NESTED_DOMAIN_CARD = "a[data-domain-key]";
 
 /**
- * Walk down the drawn map to the first Feature that links a State chart and
- * open it. Returns the Feature's URL and its name as the screen shows them,
- * and the URL of the layer it was opened from.
+ * Walk down the map to the first Feature that links a State chart and open
+ * it. Returns the Feature's URL and its name as the screen shows them, and
+ * the URL of the Feature domain it was opened from.
  *
- * Found by what a node is, never by its words: the map under test is the one
+ * Found by what a card is, never by its words: the map under test is the one
  * the repository commits, and a Feature's own name may say "State chart".
  */
 export async function openFeatureWithChart(
   page: Page,
 ): Promise<{ href: string; name: string; domainHref: string }> {
   await page.goto(await projectUrl(page, "/wiki/features"));
-  await expect(mapLayer(page, "app")).toBeVisible();
-  const map = featureMap(page);
-  const feature = map.locator(`${FEATURE_NODE}[data-links-state-chart]`).first();
+  await expect(domainCards(page).first()).toBeVisible();
+  const feature = domainPanel(page).locator(`${FEATURE_CARD}[data-links-state-chart]`).first();
+  let domains = featureMap(page).locator(`${DOMAIN_CARD}[data-has-state-chart]`);
   let domainHref = "";
   // A Feature domain may hold its State charts in a Feature domain nested in it.
   for (let depth = 0; depth < 6 && (await feature.count()) === 0; depth++) {
-    const domain = map.locator(`${DOMAIN_NODE}[data-has-state-chart]`).first();
+    const domain = domains.first();
     domainHref = (await domain.getAttribute("href"))!;
     await domain.click();
     await expect(page).toHaveURL(urlEnding(domainHref));
-    await expect(mapLayer(page, "domain").getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(panelTitle(page)).toBeVisible();
+    domains = domainPanel(page).locator(`${NESTED_DOMAIN_CARD}[data-has-state-chart]`);
   }
   const href = (await feature.getAttribute("href"))!;
   await feature.click();
   await expect(page).toHaveURL(urlEnding(href));
-  const title = selectedFeature(page).getByRole("heading", { level: 1 });
-  await expect(title).toBeVisible();
-  return { href, name: await title.innerText(), domainHref };
+  await expect(featureTitle(page)).toBeVisible();
+  return { href, name: await featureTitle(page).innerText(), domainHref };
 }

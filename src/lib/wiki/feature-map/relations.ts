@@ -39,18 +39,33 @@ export type FeatureRelation = {
   reasons: FeatureRelationReason[];
 };
 
-/** The kind a relation is drawn as: its strongest reason's. */
+/** The kind a relation is shown as: its strongest reason's. */
 export function strongestKind(relation: Pick<FeatureRelation, "reasons">): FeatureRelationKind {
   return relation.reasons[0]!.kind;
 }
 
+/** One State chart, Page or source file, with every Feature that names it. */
+export type SharedThing = {
+  reason: FeatureRelationReason;
+  /** In the map's order, each once; a thing only one Feature names has one. */
+  features: Feature[];
+};
+
 /**
- * Every pair of Features that relates, once each, in the map's order (by the
- * first Feature, then by the second). Two loads of one map return the same
- * list, which is what lets a drawing of it stay still.
+ * Every State chart, Page and source file the map's Features name, once
+ * each, in the order the map first names it. A thing two or more Features
+ * name is what relates them; the pairs of {@link relateFeatures} are read
+ * off this list.
  */
-export function relateFeatures(map: FeatureMap): FeatureRelation[] {
-  // For each shared thing, the Features that name it, as indices into the map.
+export function sharedThings(map: FeatureMap): SharedThing[] {
+  return thingsByIndex(map).map(({ reason, features }) => ({
+    reason,
+    features: features.map((index) => map.features[index]!),
+  }));
+}
+
+/** {@link sharedThings}, with the Features as indices into the map. */
+function thingsByIndex(map: FeatureMap): { reason: FeatureRelationReason; features: number[] }[] {
   const shared = new Map<string, { reason: FeatureRelationReason; features: number[] }>();
   const name = (key: string, reason: FeatureRelationReason, feature: number) => {
     const entry = shared.get(key);
@@ -71,9 +86,17 @@ export function relateFeatures(map: FeatureMap): FeatureRelation[] {
       name(`source-file ${reference.path}`, { kind: "source-file", path: reference.path }, index);
     }
   });
+  return [...shared.values()];
+}
 
+/**
+ * Every pair of Features that relates, once each, in the map's order (by the
+ * first Feature, then by the second). Two loads of one map return the same
+ * list, which is what keeps the view of it still.
+ */
+export function relateFeatures(map: FeatureMap): FeatureRelation[] {
   const pairs = new Map<string, { a: number; b: number; reasons: FeatureRelationReason[] }>();
-  for (const { reason, features } of shared.values()) {
+  for (const { reason, features } of thingsByIndex(map)) {
     for (let i = 0; i < features.length; i++) {
       for (let j = i + 1; j < features.length; j++) {
         const [a, b] = [features[i]!, features[j]!];

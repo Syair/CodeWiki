@@ -98,10 +98,10 @@ function DomainContents({ node, open }: { node: FeatureDomainNode; open: Readonl
 
 /**
  * The Feature map as a list: every Feature domain with its Features on one
- * screen, in the map's order. The alternative to the drawn map, for a reader
- * who wants every Feature at once or reads without the drawing. It holds the
- * same Features, and each row leads to the same layer of the map as the
- * Feature's node does.
+ * screen, in the map's order. The alternative to the grid, for a reader who
+ * wants every Feature at once or reads without the cards. It holds the same
+ * Features, and each row leads to the same level of the map as the
+ * Feature's card does.
  */
 export function FeatureMapList({ map, open }: { map: FeatureMap; open: readonly FeatureDomainId[] }) {
   const { roots, ungrouped } = outlineFeatureMap(map);

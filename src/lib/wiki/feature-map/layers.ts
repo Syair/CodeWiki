@@ -1,37 +1,44 @@
 /**
- * The Feature map as its drawn view shows it, one layer at a time: the app
- * as its top-level Feature domains, then one Feature domain as its Features.
- * A reader never sees every Feature at once; each layer holds what the one
- * above it named, and the lines of a layer are the relations of
- * `relations.ts` between what that layer shows.
+ * The Feature map as its view shows it, one level at a time: the app as its
+ * top-level Feature domains, each naming its Features and the Feature
+ * domains it relates to; then one Feature domain opened as its Features,
+ * with what ties them together and what relates to them from outside. The
+ * relations are those of `relations.ts`, said of what each level shows.
  *
  * Derived from one valid {@link FeatureMap} on every ask, in the file's
- * order, and stored nowhere. Free of Node imports.
+ * order, and stored nowhere. Nothing here is geometry, and two orders only
+ * are not the map's: a card's first Features (most relations first, then
+ * the map's order) and the ties (strongest kind, then more Features, then
+ * the map's order), so two loads of one map show the same. Free of Node
+ * imports.
  */
 
-import type { FeatureDomainId } from "./id";
-import {
-  chartLinksOf,
-  countFeatures,
-  outlineFeatureMap,
-  type FeatureDomainNode,
-} from "./outline";
+import type { FeatureDomainId, FeatureId } from "./id";
+import { chartLinksOf, outlineFeatureMap, type FeatureDomainNode } from "./outline";
 import {
   RELATION_KINDS,
+  relatedFeatures,
   relateFeatures,
+  sharedThings,
   strongestKind,
   type FeatureRelation,
   type FeatureRelationKind,
+  type FeatureRelationReason,
 } from "./relations";
 import type { Feature, FeatureDomain, FeatureMap } from "./schema";
 
 /**
- * Where the Features of no Feature domain stand on the drawn map. They are
- * Features all the same, so the first layer needs a place for them; the word
+ * Where the Features of no Feature domain stand on the map. They are
+ * Features all the same, so the first level needs a place for them; the word
  * is no minted id, so it can never be mistaken for a Feature domain's.
  */
 export const NO_DOMAIN = "none";
 export type DomainKey = FeatureDomainId | typeof NO_DOMAIN;
+
+const NO_DOMAIN_NAME = "Not in a Feature domain";
+
+/** How many Features a Feature domain's card names first, before the rest in small text. */
+export const PEEK_SIZE = 3;
 
 /** What a Feature's State chart mark says: it links one, or it waits for one to be written. */
 export type ChartMark = "linked" | "waiting" | null;
@@ -42,15 +49,24 @@ export function chartMarkOf(feature: Feature): ChartMark {
   return stateCharts.applicability === "applicable" && stateCharts.links.length > 0 ? "waiting" : null;
 }
 
-function featuresIn(node: FeatureDomainNode): Feature[] {
-  return [...node.features, ...node.children.flatMap(featuresIn)];
+const rank = (kind: FeatureRelationKind) => RELATION_KINDS.indexOf(kind);
+const stronger = (a: FeatureRelationKind, b: FeatureRelationKind) => (rank(b) < rank(a) ? b : a);
+
+/** A Feature domain's Features at any depth, in the map's order. */
+function featuresIn(map: FeatureMap, node: FeatureDomainNode): Feature[] {
+  const collect = (at: FeatureDomainNode): Feature[] => [...at.features, ...at.children.flatMap(collect)];
+  const inside = new Set(collect(node).map((feature) => feature.featureId));
+  return map.features.filter((feature) => inside.has(feature.featureId));
 }
 
 function withStateChart(features: readonly Feature[]): number {
   return features.filter((feature) => chartLinksOf(feature).length > 0).length;
 }
 
-/** A group of Features drawn as one node: a Feature domain, or the Features of none. */
+/** A Feature domain another one relates to: how many pairs of their Features relate, and the strongest kind. */
+export type DomainNeighbour = { key: DomainKey; name: string; pairs: number; kind: FeatureRelationKind };
+
+/** A group of Features shown as one card: a Feature domain, or the Features of none. */
 export type DomainSummary = {
   key: DomainKey;
   name: string;
@@ -58,99 +74,218 @@ export type DomainSummary = {
   features: number;
   /** How many of them link a State chart. */
   withStateChart: number;
+  /**
+   * The names of its {@link PEEK_SIZE} Features with the most relations,
+   * most first; a tie keeps the map's order.
+   */
+  peek: string[];
+  /** The names of every other Feature in it, in the map's order: with `peek`, every Feature it holds. */
+  rest: string[];
+  /** Pairs of its Features that relate to each other. */
+  relationsInside: number;
+  /** The other groups of the same level its Features relate to, in the level's order. */
+  neighbours: DomainNeighbour[];
 };
 
-/** A line between two nodes of a layer, as indices into the layer's nodes, `a` before `b`. */
-export type LayerLine = {
-  a: number;
-  b: number;
-  /** How many pairs of Features the line stands for. */
-  count: number;
-  /** The strongest kind among them: what the line is drawn as. */
-  kind: FeatureRelationKind;
-};
+type Group = { key: DomainKey; name: string; features: Feature[] };
+
+/** The groups of the first level: the top-level Feature domains in the file's order, then the Features of none. */
+function topGroups(map: FeatureMap): Group[] {
+  const { roots, ungrouped } = outlineFeatureMap(map);
+  const groups: Group[] = roots.map((node) => ({
+    key: node.domain.domainId,
+    name: node.domain.name,
+    features: featuresIn(map, node),
+  }));
+  if (ungrouped.length > 0) groups.push({ key: NO_DOMAIN, name: NO_DOMAIN_NAME, features: ungrouped });
+  return groups;
+}
+
+/** How many Features relate to each Feature, at any distance on the map. */
+function relationCounts(relations: readonly FeatureRelation[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { a, b } of relations) {
+    for (const end of [a, b]) counts.set(end.featureId, (counts.get(end.featureId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** The pairs between `inside` and each group of `groups` it does not belong to, in the groups' order. */
+function neighboursOf(
+  inside: ReadonlySet<string>,
+  self: DomainKey | null,
+  groups: readonly Group[],
+  relations: readonly FeatureRelation[],
+): DomainNeighbour[] {
+  const groupOf = new Map<string, number>();
+  groups.forEach(({ features }, index) => {
+    for (const feature of features) groupOf.set(feature.featureId, index);
+  });
+  const found = new Map<number, { pairs: number; kind: FeatureRelationKind }>();
+  for (const relation of relations) {
+    const [aIn, bIn] = [inside.has(relation.a.featureId), inside.has(relation.b.featureId)];
+    if (aIn === bIn) continue;
+    const there = groupOf.get((aIn ? relation.b : relation.a).featureId);
+    if (there === undefined || groups[there]!.key === self) continue;
+    const kind = strongestKind(relation);
+    const entry = found.get(there);
+    if (!entry) found.set(there, { pairs: 1, kind });
+    else found.set(there, { pairs: entry.pairs + 1, kind: stronger(entry.kind, kind) });
+  }
+  return [...found.entries()]
+    .sort(([x], [y]) => x - y)
+    .map(([index, { pairs, kind }]) => ({ key: groups[index]!.key, name: groups[index]!.name, pairs, kind }));
+}
+
+function pairsInside(inside: ReadonlySet<string>, relations: readonly FeatureRelation[]): number {
+  return relations.filter(({ a, b }) => inside.has(a.featureId) && inside.has(b.featureId)).length;
+}
+
+function summarize(
+  group: Group,
+  relations: readonly FeatureRelation[],
+  counts: ReadonlyMap<string, number>,
+  neighbours: DomainNeighbour[],
+): DomainSummary {
+  const { features } = group;
+  // A stable sort: among Features with as many relations, the map's order stands.
+  const ranked = [...features].sort(
+    (x, y) => (counts.get(y.featureId) ?? 0) - (counts.get(x.featureId) ?? 0),
+  );
+  const peek = new Set(ranked.slice(0, PEEK_SIZE).map((feature) => feature.featureId));
+  return {
+    key: group.key,
+    name: group.name,
+    features: features.length,
+    withStateChart: withStateChart(features),
+    peek: ranked.slice(0, PEEK_SIZE).map((feature) => feature.name),
+    rest: features.filter((feature) => !peek.has(feature.featureId)).map((feature) => feature.name),
+    relationsInside: pairsInside(new Set(features.map((feature) => feature.featureId)), relations),
+    neighbours,
+  };
+}
 
 export type AppLayer = {
   /** The top-level Feature domains in the file's order, then the Features of none when there are any. */
   domains: DomainSummary[];
-  lines: LayerLine[];
 };
 
-const NO_DOMAIN_NAME = "Not in a Feature domain";
-
-/**
- * Join the relations into lines between nodes. `nodeOf` says which node of
- * the layer a Feature is drawn in, or null when the layer does not show it;
- * a relation inside one node is no line.
- */
-function linesBetween(
-  relations: readonly FeatureRelation[],
-  nodeOf: (feature: Feature) => number | null,
-  joins: (a: number, b: number) => boolean = () => true,
-): LayerLine[] {
-  const lines = new Map<string, LayerLine>();
-  for (const relation of relations) {
-    const [from, to] = [nodeOf(relation.a), nodeOf(relation.b)];
-    if (from === null || to === null || from === to) continue;
-    const [a, b] = from < to ? [from, to] : [to, from];
-    if (!joins(a, b)) continue;
-    const kind = strongestKind(relation);
-    const key = `${a} ${b}`;
-    const line = lines.get(key);
-    if (!line) lines.set(key, { a, b, count: 1, kind });
-    else {
-      line.count += 1;
-      if (RELATION_KINDS.indexOf(kind) < RELATION_KINDS.indexOf(line.kind)) line.kind = kind;
-    }
-  }
-  return [...lines.values()].sort((x, y) => x.a - y.a || x.b - y.b);
-}
-
-/** The first layer: the app as its top-level Feature domains, and how many relations cross between them. */
+/** The first level: the app as its top-level Feature domains, each with its Features and its neighbours. */
 export function appLayer(map: FeatureMap): AppLayer {
-  const { roots, ungrouped } = outlineFeatureMap(map);
-  const groups = roots.map((node) => ({
-    summary: { key: node.domain.domainId as DomainKey, name: node.domain.name },
-    features: featuresIn(node),
-  }));
-  if (ungrouped.length > 0) {
-    groups.push({ summary: { key: NO_DOMAIN, name: NO_DOMAIN_NAME }, features: ungrouped });
-  }
-
-  const nodeOfFeature = new Map<string, number>();
-  groups.forEach(({ features }, index) => {
-    for (const feature of features) nodeOfFeature.set(feature.featureId, index);
-  });
-
+  const relations = relateFeatures(map);
+  const counts = relationCounts(relations);
+  const groups = topGroups(map);
   return {
-    domains: groups.map(({ summary, features }) => ({
-      ...summary,
-      features: features.length,
-      withStateChart: withStateChart(features),
-    })),
-    lines: linesBetween(relateFeatures(map), (feature) => nodeOfFeature.get(feature.featureId) ?? null),
+    domains: groups.map((group) =>
+      summarize(
+        group,
+        relations,
+        counts,
+        neighboursOf(new Set(group.features.map((feature) => feature.featureId)), group.key, groups, relations),
+      ),
+    ),
   };
 }
 
-export type DomainLayerNode =
-  /** A Feature that sits directly in the Feature domain. */
-  | { kind: "feature"; feature: Feature; chart: ChartMark }
-  /** A Feature domain nested in it, drawn closed: a click opens it as a layer of its own. */
-  | { kind: "domain"; domain: DomainSummary }
-  /**
-   * A Feature of another Feature domain that relates to one of this layer's
-   * Features. `domain` is the Feature domain it sits in, null for none.
-   */
-  | { kind: "outside"; feature: Feature; chart: ChartMark; domain: FeatureDomain | null };
+/** What the first level says of the whole map in one line. */
+export type MapOrientation = {
+  /** Features that relate to at least one other Feature. */
+  related: number;
+  /** Features that relate to none. */
+  alone: number;
+  /** The names of the Feature domains, in the map's order, none of whose Features relates to any Feature. */
+  quietDomains: string[];
+};
+
+export function mapOrientation(map: FeatureMap): MapOrientation {
+  const counts = relationCounts(relateFeatures(map));
+  const related = map.features.filter((feature) => counts.has(feature.featureId)).length;
+  return {
+    related,
+    alone: map.features.length - related,
+    quietDomains: topGroups(map)
+      .filter(({ key, features }) => key !== NO_DOMAIN && features.length > 0)
+      .filter(({ features }) => features.every((feature) => !counts.has(feature.featureId)))
+      .map(({ name }) => name),
+  };
+}
+
+/** One Feature of an open Feature domain, as its card shows it. */
+export type DomainFeature = {
+  feature: Feature;
+  chart: ChartMark;
+  /** The Pages it links, a pending link not counted. */
+  pages: number;
+  /** How many Features relate to it, in any Feature domain. */
+  related: number;
+};
+
+/** The other end of a relation, as one Feature sees it. */
+export type RelatedEnd = {
+  featureId: FeatureId;
+  kind: FeatureRelationKind;
+  /** Strongest kind first; never empty. */
+  reasons: FeatureRelationReason[];
+};
+
+/** A Feature of another Feature domain that relates to Features of the open one. */
+export type OutsideFeature = {
+  feature: Feature;
+  /** The Feature domain it sits in, null for none. */
+  domain: FeatureDomain | null;
+  /** The Features of the open Feature domain it relates to, in the map's order. */
+  with: Feature[];
+  /** The strongest kind among those pairs. */
+  kind: FeatureRelationKind;
+};
+
+/**
+ * What two or more Features of the open Feature domain share. Things shared
+ * by exactly the same Features are one tie, named by its strongest thing.
+ */
+export type FeatureTie = {
+  kind: FeatureRelationKind;
+  /** Every thing the tie stands for, strongest kind first, then in the order the map names them. */
+  reasons: FeatureRelationReason[];
+  /** The Features of the open Feature domain that share them, in the map's order; two or more. */
+  featureIds: FeatureId[];
+  /** The Features of other Feature domains that share them too, in the map's order. */
+  others: { feature: Feature; domain: FeatureDomain | null }[];
+};
 
 export type DomainLayer = {
   key: DomainKey;
   name: string;
   /** The Feature domains around this one, outermost first, itself excluded. */
   ancestors: FeatureDomain[];
-  /** Its Features, then its nested Feature domains, then the related Features from outside. */
-  nodes: DomainLayerNode[];
-  lines: LayerLine[];
+  /** The card of the first level it opens under: itself, the outermost Feature domain around it, or {@link NO_DOMAIN}. */
+  root: DomainKey;
+  /** The Features that sit directly in it, in the map's order. */
+  features: DomainFeature[];
+  /** The Feature domains nested in it, each a card of its own that opens it. */
+  children: DomainSummary[];
+  /**
+   * Its Features at any depth, as its card counts them; the counts below
+   * are over the same Features, so the open panel says what its card said.
+   */
+  count: number;
+  /** How many of its Features, at any depth, link a State chart. */
+  withStateChart: number;
+  /** Pairs of its Features, at any depth, that relate to each other. */
+  relationsInside: number;
+  /** For each of its Features, every Feature that relates to it, in the map's order. */
+  relatedOf: Record<FeatureId, RelatedEnd[]>;
+  /**
+   * The Features outside it, nested Feature domains included in it, that
+   * relate to the Features directly in it, in the map's order.
+   */
+  outside: OutsideFeature[];
+  /** What its Features share, strongest kind first, then more Features first, then in the map's order. */
+  ties: FeatureTie[];
+  /** Its Features that relate to no Feature at all, in the map's order. */
+  alone: FeatureId[];
+  /** The other cards of the first level its Features relate to, in that level's order. */
+  neighbours: DomainNeighbour[];
 };
 
 function findNode(nodes: readonly FeatureDomainNode[], domainId: string): FeatureDomainNode | null {
@@ -163,64 +298,20 @@ function findNode(nodes: readonly FeatureDomainNode[], domainId: string): Featur
 }
 
 /**
- * The second layer: one Feature domain as its Features, with the Features
- * of other Feature domains that relate to them. Null for a key the map does
- * not hold, and for {@link NO_DOMAIN} in a map whose Features are all grouped.
+ * The second level: one Feature domain opened as its Features, with what
+ * ties them together and the Features of other Feature domains that relate
+ * to them. A nested Feature domain is a card of its own and opens the same
+ * way; its Features stand outside this one. Null for a key the map does not
+ * hold, and for {@link NO_DOMAIN} in a map whose Features are all grouped.
  */
 export function domainLayer(map: FeatureMap, key: DomainKey): DomainLayer | null {
   const { roots, ungrouped } = outlineFeatureMap(map);
   const node = key === NO_DOMAIN ? null : findNode(roots, key);
   if (key === NO_DOMAIN ? ungrouped.length === 0 : node === null) return null;
 
-  const own = node ? node.features : ungrouped;
-  const children = node ? node.children : [];
-  const inside: DomainLayerNode[] = [
-    ...own.map((feature): DomainLayerNode => ({ kind: "feature", feature, chart: chartMarkOf(feature) })),
-    ...children.map(
-      (child): DomainLayerNode => ({
-        kind: "domain",
-        domain: {
-          key: child.domain.domainId,
-          name: child.domain.name,
-          features: countFeatures(child),
-          withStateChart: withStateChart(featuresIn(child)),
-        },
-      }),
-    ),
-  ];
-
-  const nodeOfFeature = new Map<string, number>();
-  own.forEach((feature, index) => nodeOfFeature.set(feature.featureId, index));
-  children.forEach((child, index) => {
-    for (const feature of featuresIn(child)) nodeOfFeature.set(feature.featureId, own.length + index);
-  });
-
-  // A Feature from outside stands at the side only for a Feature of this
-  // layer itself. One that relates to a nested Feature domain's Feature is
-  // found on that Feature domain's own layer.
-  const relations = relateFeatures(map);
-  const ownIds = new Set(own.map((feature) => feature.featureId));
-  const outsideIds = new Set<string>();
-  for (const { a, b } of relations) {
-    for (const [here, there] of [[a, b], [b, a]] as const) {
-      if (ownIds.has(here.featureId) && !nodeOfFeature.has(there.featureId)) {
-        outsideIds.add(there.featureId);
-      }
-    }
-  }
   const domainsById = new Map(map.featureDomains.map((domain) => [domain.domainId, domain]));
-  const outside = map.features
-    .filter((feature) => outsideIds.has(feature.featureId))
-    .map((feature, index): DomainLayerNode => {
-      nodeOfFeature.set(feature.featureId, inside.length + index);
-      return {
-        kind: "outside",
-        feature,
-        chart: chartMarkOf(feature),
-        domain: feature.domainId === null ? null : (domainsById.get(feature.domainId) ?? null),
-      };
-    });
-
+  const domainOf = (feature: Feature) =>
+    feature.domainId === null ? null : (domainsById.get(feature.domainId) ?? null);
   const ancestors: FeatureDomain[] = [];
   for (let at = node?.domain.parentDomainId ?? null; at !== null; ) {
     const domain = domainsById.get(at);
@@ -229,17 +320,120 @@ export function domainLayer(map: FeatureMap, key: DomainKey): DomainLayer | null
     at = domain.parentDomainId;
   }
 
+  const own = node ? node.features : ungrouped;
+  const ownIds = new Set<string>(own.map((feature) => feature.featureId));
+  // Its Features at any depth: what its card counted, and never "in another Feature domain".
+  const all = node ? featuresIn(map, node) : ungrouped;
+  const allIds = new Set<string>(all.map((feature) => feature.featureId));
+  const relations = relateFeatures(map);
+  const counts = relationCounts(relations);
+  const groups = topGroups(map);
+  const root: DomainKey = node ? (ancestors[0]?.domainId ?? node.domain.domainId) : NO_DOMAIN;
+
+  const relatedOf = Object.fromEntries(
+    own.map((feature) => [
+      feature.featureId,
+      relatedFeatures(relations, feature).map(
+        ({ feature: other, reasons }): RelatedEnd => ({
+          featureId: other.featureId,
+          kind: reasons[0]!.kind,
+          reasons,
+        }),
+      ),
+    ]),
+  ) as Record<FeatureId, RelatedEnd[]>;
+
+  const outsideOf = new Map<string, { with: Set<string>; kind: FeatureRelationKind }>();
+  for (const relation of relations) {
+    for (const [here, there] of [
+      [relation.a, relation.b],
+      [relation.b, relation.a],
+    ] as const) {
+      if (!ownIds.has(here.featureId) || allIds.has(there.featureId)) continue;
+      const entry = outsideOf.get(there.featureId);
+      const kind = strongestKind(relation);
+      if (!entry) outsideOf.set(there.featureId, { with: new Set([here.featureId]), kind });
+      else {
+        entry.with.add(here.featureId);
+        entry.kind = stronger(entry.kind, kind);
+      }
+    }
+  }
+  const outside = map.features.flatMap((feature): OutsideFeature[] => {
+    const entry = outsideOf.get(feature.featureId);
+    if (!entry) return [];
+    return [
+      {
+        feature,
+        domain: domainOf(feature),
+        with: own.filter((inside) => entry.with.has(inside.featureId)),
+        kind: entry.kind,
+      },
+    ];
+  });
+
   return {
     key,
     name: node ? node.domain.name : NO_DOMAIN_NAME,
     ancestors,
-    nodes: [...inside, ...outside],
-    lines: linesBetween(
-      relations,
-      (feature) => nodeOfFeature.get(feature.featureId) ?? null,
-      // Two Features from outside relate on their own layers, not on this one,
-      // and an outside Feature joins a Feature here, never a nested Feature domain.
-      (a, b) => a < own.length || b < inside.length,
-    ),
+    root,
+    features: own.map((feature) => ({
+      feature,
+      chart: chartMarkOf(feature),
+      pages: feature.pages.filter((link) => link.state === "linked").length,
+      related: counts.get(feature.featureId) ?? 0,
+    })),
+    children: (node?.children ?? []).map((child) => {
+      const group = { key: child.domain.domainId, name: child.domain.name, features: featuresIn(map, child) };
+      return summarize(group, relations, counts, []);
+    }),
+    count: all.length,
+    withStateChart: withStateChart(all),
+    relationsInside: pairsInside(allIds, relations),
+    relatedOf,
+    outside,
+    ties: tiesAmong(map, ownIds, domainOf),
+    alone: own.filter((feature) => !counts.has(feature.featureId)).map((feature) => feature.featureId),
+    neighbours: neighboursOf(ownIds, root, groups, relations),
   };
+}
+
+/** What two or more of `inside` share, merged where the same Features share it. */
+function tiesAmong(
+  map: FeatureMap,
+  inside: ReadonlySet<string>,
+  domainOf: (feature: Feature) => FeatureDomain | null,
+): FeatureTie[] {
+  const order = new Map(map.features.map((feature, index) => [feature.featureId, index]));
+  const ties = new Map<string, FeatureTie>();
+  for (const { reason, features } of sharedThings(map)) {
+    const featureIds = features.filter((feature) => inside.has(feature.featureId)).map((f) => f.featureId);
+    if (featureIds.length < 2) continue;
+    // The whole set of Features that share it: one Feature more or less elsewhere is another tie.
+    const key = features.map((feature) => feature.featureId).join(" ");
+    const tie = ties.get(key);
+    if (tie) tie.reasons.push(reason);
+    else {
+      ties.set(key, {
+        kind: reason.kind,
+        reasons: [reason],
+        featureIds,
+        others: features
+          .filter((feature) => !inside.has(feature.featureId))
+          .map((feature) => ({ feature, domain: domainOf(feature) })),
+      });
+    }
+  }
+  return [...ties.values()]
+    .map((tie) => {
+      // Stable: within one kind the things keep the order the map names them in.
+      const reasons = [...tie.reasons].sort((x, y) => rank(x.kind) - rank(y.kind));
+      return { ...tie, reasons, kind: reasons[0]!.kind };
+    })
+    .sort(
+      (x, y) =>
+        rank(x.kind) - rank(y.kind) ||
+        y.featureIds.length - x.featureIds.length ||
+        order.get(x.featureIds[0]!)! - order.get(y.featureIds[0]!)!,
+    );
 }

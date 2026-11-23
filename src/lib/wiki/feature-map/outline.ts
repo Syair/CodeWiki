@@ -89,7 +89,7 @@ export function findRetiredFeature(
 
 /**
  * The Feature domains a Feature sits inside, outermost first; empty for a
- * Feature no Feature domain groups. On the drawn map these are the layers
+ * Feature no Feature domain groups. On the Feature map these are the levels
  * above the Feature, and so the way back up from it.
  */
 export function domainPath(map: FeatureMap, feature: Feature): FeatureDomain[] {
