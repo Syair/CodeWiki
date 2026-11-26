@@ -178,6 +178,34 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* The view transition pseudo-elements are not matched by `*`. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* The Feature map opening a level in place (feature-map-navigator.tsx): each
+   card that stays moves and resizes to its new place, quickly and settling at
+   the end, while what opens or closes cross-fades. The map is the app's only
+   view transition, so these apply to it alone. */
+::view-transition-group(*) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 200ms;
+}
+/* A moving card is drawn above the page and unclipped by the map's scroll
+   region, so what floats over the map (the header, the sidebar's bar on a
+   phone, the Ask button or panel) stays on top of it, as when the map scrolls. */
+::view-transition-group(app-header),
+::view-transition-group(wiki-mobile-bar),
+::view-transition-group(ask-overlay) {
+  z-index: 1;
+  animation: none;
 }
 
 /* Typography for rendered wiki page bodies (and the Survey panel). MDX

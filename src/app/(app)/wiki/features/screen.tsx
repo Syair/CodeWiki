@@ -5,7 +5,7 @@ import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { pageUrl, type PageSearchParams } from "@/lib/wiki/page/page-url";
 import { readFeatureMapPlace } from "@/lib/wiki/placement/reader-url";
-import { indexWikiPages, nameSharedThings, viewFeature } from "@/lib/wiki/reader/feature-view";
+import { indexWikiPages, resolveLinks } from "@/lib/wiki/reader/feature-view";
 import { PAGE_FILE_EXTENSION } from "@/lib/wiki/store/layout";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 import { isRouteShadowedSlug } from "@/lib/wiki/store/read";
@@ -14,7 +14,7 @@ import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { FeatureGoneNotice, ShadowedPageNotice } from "@/components/wiki/feature-map/feature-map-notices";
 import { FeatureMapUnavailable } from "@/components/wiki/feature-map/feature-map-unavailable";
 import { MapGenerationPanel } from "@/components/wiki/feature-map/map-generation-panel";
-import { FeatureMapView } from "@/components/wiki/feature-map/feature-map-view";
+import { FeatureMapNavigator } from "@/components/wiki/feature-map/feature-map-navigator";
 import { readPageCharts } from "../[slug]/page-charts";
 import type { ServedScope } from "../scope";
 
@@ -82,36 +82,25 @@ export async function FeatureMapScreen({
   }
 
   const { map } = load;
-  const place = readFeatureMapPlace(query);
-  const index = indexWikiPages(pages);
   const feature = featureId ? findFeature(map, featureId) : null;
-  const selected = feature ? await viewFeature(map, feature, index, readPageCharts) : null;
-  // Only an open Feature domain names what its Features share, so only then are its charts read.
-  const names =
-    selected || (place.domain !== null && !place.list)
-      ? await nameSharedThings(map, index, readPageCharts)
-      : undefined;
-
-  // A binding that was refused is shown on the Feature it was for.
-  const failedBindings = selected
-    ? (await readFailedBindings(wikiDir)).filter((entry) => entry.featureId === selected.feature.featureId)
-    : [];
+  // Every level is opened in place from here on, so every link of the map is
+  // resolved now: each State chart is read once, through the compile cache.
+  const [links, failedBindings] = await Promise.all([
+    resolveLinks(map.features, indexWikiPages(pages), readPageCharts),
+    readFailedBindings(wikiDir),
+  ]);
 
   return (
-    <FeatureMapView
+    <FeatureMapNavigator
       map={map}
-      place={place}
-      selected={selected}
-      names={names}
+      links={links}
+      initial={{ place: readFeatureMapPlace(query), featureId: feature?.featureId ?? null }}
+      // A binding that was refused is shown on the Feature it was for.
       failedBindings={failedBindings}
       // The same choice of path as on a wiki with no map: the Pages decide it.
       generate={<MapGenerationPanel trigger={pages.length === 0 ? "bootstrap" : "discovery"} hasMap />}
-      notice={
-        <>
-          {featureId && !feature && <FeatureGoneNotice featureId={featureId} />}
-          {shadowed}
-        </>
-      }
+      arrivalNotice={featureId && !feature ? <FeatureGoneNotice featureId={featureId} /> : null}
+      notice={shadowed}
     />
   );
 }

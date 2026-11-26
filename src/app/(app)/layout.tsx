@@ -39,7 +39,8 @@ export default async function AppLayout({
       >
         Skip to main content
       </a>
-      <header className="z-30 flex shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur sm:gap-3 sm:px-5">
+      {/* Named for a View Transition (globals.css), so a card moving on the Feature map passes under it. */}
+      <header className="z-30 flex shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur [view-transition-name:app-header] sm:gap-3 sm:px-5">
         <Link
           href={PROJECT_HOME_URL}
           className="flex shrink-0 items-center gap-2 text-sm font-semibold"

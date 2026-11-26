@@ -296,7 +296,7 @@ export function WikiSidebar({
 
   return (
     <>
-      <div className="absolute inset-x-0 top-0 z-20 flex h-11 items-center border-b border-border bg-background/95 px-3 backdrop-blur md:hidden">
+      <div className="absolute inset-x-0 top-0 z-20 flex h-11 items-center border-b border-border bg-background/95 px-3 backdrop-blur [view-transition-name:wiki-mobile-bar] md:hidden">
         <button
           type="button"
           onClick={() => setMobileOpen(true)}

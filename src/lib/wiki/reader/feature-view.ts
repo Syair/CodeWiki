@@ -10,6 +10,10 @@
  * Reading a Page's State charts takes the Page compile, which lives with the
  * reader's components. It arrives as {@link ReadPageCharts}, so every caller
  * reads a chart through the one gate the Page itself is read through.
+ *
+ * What is read becomes {@link ResolvedLinks}; what a view shows is built from
+ * those in feature-view-model.ts, which reads nothing and so also runs on the
+ * client.
  */
 
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
@@ -17,9 +21,34 @@ import type { PageId } from "@/lib/wiki/page/id-format";
 import { canonicalPageUrl, indexPagesById, pageById, pageIdKey } from "@/lib/wiki/page/page-url";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
-import { domainPath, linkedCharts } from "@/lib/wiki/feature-map/outline";
-import { relatedFeatures, relateFeatures, type FeatureRelationReason } from "@/lib/wiki/feature-map/relations";
-import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
+import { chartLinksOf } from "@/lib/wiki/feature-map/outline";
+import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
+import {
+  buildFeatureView,
+  chartLinkKey,
+  namesOf,
+  type FeatureView,
+  type ResolvedLinks,
+  type SharedThingNames,
+  type StateChartResolution,
+  type WikiPageRef,
+} from "./feature-view-model";
+
+export {
+  buildFeatureView,
+  namesOf,
+  NO_NAMES,
+  viewReason,
+  type FeatureChartView,
+  type FeaturePageView,
+  type FeatureView,
+  type RelatedFeatureView,
+  type RelationReasonView,
+  type ResolvedLinks,
+  type SharedThingNames,
+  type StateChartResolution,
+  type WikiPageRef,
+} from "./feature-view-model";
 
 /** The State charts a Page source holds, or why the Page cannot be read. */
 export type PageCharts =
@@ -27,9 +56,6 @@ export type PageCharts =
   | { ok: false; errors: readonly string[] };
 
 export type ReadPageCharts = (source: string) => Promise<PageCharts>;
-
-/** A Page of the wiki as a link needs it. `url` is project-relative. */
-export type WikiPageRef = { id: PageId; title: string; url: string };
 
 /** The wiki's Pages by id, built once per request and shared by every lookup. */
 export type WikiPageIndex = ReadonlyMap<string, LoadedPage>;
@@ -51,19 +77,6 @@ export function findWikiPage(index: WikiPageIndex, pageId: PageId): WikiPageRef 
   return page ? pageRef(page, pageId) : null;
 }
 
-/**
- * - `ok`: the chart, as its owner Page holds it now;
- * - `owner-missing`: no Page of this wiki has the owner Page id;
- * - `owner-malformed`: the owner Page cannot be read, with what is wrong;
- * - `chart-missing`: the owner Page reads, and holds no chart of that id.
- *   `held` lists the chart ids it does hold.
- */
-export type StateChartResolution =
-  | { status: "ok"; owner: WikiPageRef; model: StateChartModel }
-  | { status: "owner-missing" }
-  | { status: "owner-malformed"; owner: WikiPageRef; errors: readonly string[] }
-  | { status: "chart-missing"; owner: WikiPageRef; held: string[] };
-
 /** Read one State chart out of its owner Page. */
 export async function resolveStateChart(
   index: WikiPageIndex,
@@ -82,53 +95,38 @@ export async function resolveStateChart(
     : { status: "chart-missing", owner, held: read.charts.map((chart) => chart.id) };
 }
 
-export type FeaturePageView =
-  | { state: "linked"; page: WikiPageRef }
-  /** The map links a Page id that no Page of the wiki holds any more. */
-  | { state: "missing"; pageId: PageId }
-  | { state: "pending"; description: string };
-
-export type FeatureChartView =
-  | { state: "linked"; owner: WikiPageRef; model: StateChartModel }
-  | {
-      state: "unavailable";
-      ownerPageId: PageId;
-      chartId: string;
-      resolution: Exclude<StateChartResolution, { status: "ok" }>;
-    }
-  | { state: "pending"; description: string };
-
 /**
- * Why two Features relate, with the shared thing as the wiki holds it now.
- * `page` and `owner` are null for an id no Page of the wiki holds any more,
- * and `task` is null for a chart that cannot be read: the reason still
- * stands, since the map names the same id on both Features.
+ * Every Page and State chart `features` link, as the wiki holds them now.
+ * Each chart is read through its owner Page once, however many Features link it.
  */
-export type RelationReasonView =
-  | { kind: "state-chart"; chartId: string; owner: WikiPageRef | null; task: string | null }
-  | { kind: "page"; pageId: PageId; page: WikiPageRef | null }
-  | { kind: "source-file"; path: string };
-
-/** A Feature that relates to the one being read, and why. */
-export type RelatedFeatureView = {
-  feature: Feature;
-  /** The Feature domains it sits inside, outermost first. */
-  domains: FeatureDomain[];
-  /** Strongest kind first; never empty. */
-  reasons: RelationReasonView[];
-};
-
-/** One Feature with everything its level of the map shows, in the map's order. */
-export type FeatureView = {
-  feature: Feature;
-  /** The Feature domains it sits inside, outermost first. */
-  domains: FeatureDomain[];
-  pages: FeaturePageView[];
-  /** Empty unless a State chart is applicable to the Feature. */
-  charts: FeatureChartView[];
-  /** The Features that share a State chart, a Page or a source file with it. */
-  related: RelatedFeatureView[];
-};
+export async function resolveLinks(
+  features: readonly Feature[],
+  index: WikiPageIndex,
+  readCharts: ReadPageCharts,
+): Promise<ResolvedLinks> {
+  const pages: Record<string, WikiPageRef> = {};
+  const addPage = (pageId: PageId) => {
+    const key = pageIdKey(pageId);
+    if (key in pages) return;
+    const page = findWikiPage(index, pageId);
+    if (page) pages[key] = page;
+  };
+  const charts = new Map<string, { ownerPageId: PageId; chartId: string }>();
+  for (const feature of features) {
+    for (const link of feature.pages) if (link.state === "linked") addPage(link.pageId);
+    for (const chart of chartLinksOf(feature)) {
+      addPage(chart.ownerPageId);
+      charts.set(chartLinkKey(chart.ownerPageId, chart.chartId), chart);
+    }
+  }
+  const resolved = await Promise.all(
+    [...charts].map(
+      async ([key, { ownerPageId, chartId }]) =>
+        [key, await resolveStateChart(index, ownerPageId, chartId, readCharts)] as const,
+    ),
+  );
+  return { pages, charts: Object.fromEntries(resolved) };
+}
 
 /** Resolve a Feature's Page links and State chart links against the wiki. */
 export async function viewFeature(
@@ -137,73 +135,8 @@ export async function viewFeature(
   index: WikiPageIndex,
   readCharts: ReadPageCharts,
 ): Promise<FeatureView> {
-  const pages = feature.pages.map((link): FeaturePageView => {
-    if (link.state === "pending") return link;
-    const page = findWikiPage(index, link.pageId);
-    return page ? { state: "linked", page } : { state: "missing", pageId: link.pageId };
-  });
-
-  const links = feature.stateCharts.applicability === "applicable" ? feature.stateCharts.links : [];
-  const charts = await Promise.all(
-    links.map(async (link): Promise<FeatureChartView> => {
-      if (link.state === "pending") return link;
-      const { ownerPageId, chartId } = link;
-      const resolution = await resolveStateChart(index, ownerPageId, chartId, readCharts);
-      return resolution.status === "ok"
-        ? { state: "linked", owner: resolution.owner, model: resolution.model }
-        : { state: "unavailable", ownerPageId, chartId, resolution };
-    }),
-  );
-
-  const names: SharedThingNames = {
-    page: (pageId) => findWikiPage(index, pageId),
-    // A shared chart is one this Feature links, so its model is already read.
-    chartTask: (ownerPageId, chartId) =>
-      charts.flatMap((chart) =>
-        chart.state === "linked" && chart.model.id === chartId && chart.owner.id === ownerPageId
-          ? [chart.model.task]
-          : [],
-      )[0] ?? null,
-  };
-  const related = relatedFeatures(relateFeatures(map), feature).map(
-    (other): RelatedFeatureView => ({
-      feature: other.feature,
-      domains: domainPath(map, other.feature),
-      reasons: other.reasons.map((reason) => viewReason(reason, names)),
-    }),
-  );
-
-  return { feature, domains: domainPath(map, feature), pages, charts, related };
-}
-
-/**
- * What the wiki calls a Page or a State chart the map names, now: a Page's
- * title and URL, a chart's task. Null for a Page no Page holds any more, and
- * for a chart that cannot be read.
- */
-export type SharedThingNames = {
-  page: (pageId: PageId) => WikiPageRef | null;
-  chartTask: (ownerPageId: PageId, chartId: string) => string | null;
-};
-
-/** Names that know no Page and no chart: a view given none says each is gone. */
-export const NO_NAMES: SharedThingNames = { page: () => null, chartTask: () => null };
-
-/** A reason two Features relate, with the shared thing as the wiki holds it now. */
-export function viewReason(reason: FeatureRelationReason, names: SharedThingNames): RelationReasonView {
-  switch (reason.kind) {
-    case "state-chart":
-      return {
-        kind: "state-chart",
-        chartId: reason.chartId,
-        owner: names.page(reason.ownerPageId),
-        task: names.chartTask(reason.ownerPageId, reason.chartId),
-      };
-    case "page":
-      return { kind: "page", pageId: reason.pageId, page: names.page(reason.pageId) };
-    case "source-file":
-      return reason;
-  }
+  // What it shares with another Feature is one of its own links, so its own links name every reason.
+  return buildFeatureView(map, feature, await resolveLinks([feature], index, readCharts));
 }
 
 /**
@@ -216,16 +149,5 @@ export async function nameSharedThings(
   index: WikiPageIndex,
   readCharts: ReadPageCharts,
 ): Promise<SharedThingNames> {
-  const tasks = new Map<string, string>();
-  const keyOf = (ownerPageId: PageId, chartId: string) => `${pageIdKey(ownerPageId)} ${chartId}`;
-  await Promise.all(
-    linkedCharts(map).map(async ({ ownerPageId, chartId }) => {
-      const resolution = await resolveStateChart(index, ownerPageId, chartId, readCharts);
-      if (resolution.status === "ok") tasks.set(keyOf(ownerPageId, chartId), resolution.model.task);
-    }),
-  );
-  return {
-    page: (pageId) => findWikiPage(index, pageId),
-    chartTask: (ownerPageId, chartId) => tasks.get(keyOf(ownerPageId, chartId)) ?? null,
-  };
+  return namesOf(await resolveLinks(map.features, index, readCharts));
 }

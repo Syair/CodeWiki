@@ -16,7 +16,7 @@ import {
   stateChartWikiUrl,
   type ChartFocus,
 } from "@/lib/wiki/placement/reader-url";
-import type { WikiPageRef } from "@/lib/wiki/reader/feature-view";
+import type { WikiPageRef } from "@/lib/wiki/reader/feature-view-model";
 
 type State = StateChartModel["states"][number];
 
