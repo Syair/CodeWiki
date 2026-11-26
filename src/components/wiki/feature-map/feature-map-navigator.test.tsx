@@ -247,6 +247,29 @@ describe("FeatureMapNavigator", () => {
       expect(pageState.closest("[data-linked-page-state]")).toHaveAttribute("data-linked-page-state", "stale");
     });
 
+    it("offers a Stale Feature an update and a Broken one a structural repair, each and never the other", async () => {
+      window.history.replaceState(null, "", featureWikiUrl(plan));
+      const { unmount } = render(<Navigator verdicts={verdicts} />);
+      expect(await screen.findByRole("button", { name: "Update this Feature" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Repair this Feature" })).toBeNull();
+      unmount();
+
+      const broken = {
+        ...verdicts[plan.featureId]!,
+        state: "broken" as const,
+        evidence: verdicts[plan.featureId]!.evidence.map((entry, index) =>
+          index === 0 ? { ...entry, status: "broken" as const, reason: "The symbol is gone." } : entry,
+        ),
+      };
+      render(<Navigator verdicts={{ [plan.featureId]: broken }} />);
+      await userEvent.click(await screen.findByRole("button", { name: "Repair this Feature" }));
+      expect(screen.queryByRole("button", { name: "Update this Feature" })).toBeNull();
+      // A successor is any other Feature of the map.
+      await userEvent.click(screen.getByRole("radio", { name: "Retire the Feature" }));
+      expect(screen.getByRole("option", { name: build.name })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: plan.name })).toBeNull();
+    });
+
     it("shows no mark for a Feature the server did not judge", () => {
       window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
       render(<Navigator initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />);

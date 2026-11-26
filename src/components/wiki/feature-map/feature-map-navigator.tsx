@@ -23,6 +23,7 @@ import { useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { DETAIL_ID, PANEL_ID, transitionName } from "./feature-dom-id";
 import { FeatureMapView } from "./feature-map-view";
 import { FeatureCardsMoveContext, MapGoContext, settleMapMoveAfter, type MapGo } from "./map-go";
+import { MapFeaturesContext } from "./map-features";
 import { MapVerdictsContext } from "./map-verdicts";
 import { rememberReturnFocus } from "./relation-preview";
 
@@ -154,6 +155,10 @@ export function FeatureMapNavigator({
   });
   const setStop = useCallback((next: MapStop, byReader = true) => setShown({ stop: next, moved: byReader }), []);
   const names = useMemo(() => namesOf(links), [links]);
+  const featureChoices = useMemo(
+    () => map.features.map(({ featureId, name }) => ({ featureId, name })),
+    [map],
+  );
   const selected = useMemo(() => {
     const feature = stop.featureId ? findFeature(map, stop.featureId) : null;
     return feature ? buildFeatureView(map, feature, links) : null;
@@ -293,22 +298,24 @@ export function FeatureMapNavigator({
     <MapGoContext.Provider value={go}>
       <FeatureCardsMoveContext.Provider value={cardsMove}>
         <MapVerdictsContext.Provider value={verdicts}>
-          <div className="contents" onClickCapture={onClickCapture}>
-            <FeatureMapView
-              map={map}
-              place={stop.place}
-              selected={selected}
-              names={names}
-              failedBindings={ownBindings}
-              generate={generate}
-              notice={
-                <>
-                  {!moved && arrivalNotice}
-                  {notice}
-                </>
-              }
-            />
-          </div>
+          <MapFeaturesContext.Provider value={featureChoices}>
+            <div className="contents" onClickCapture={onClickCapture}>
+              <FeatureMapView
+                map={map}
+                place={stop.place}
+                selected={selected}
+                names={names}
+                failedBindings={ownBindings}
+                generate={generate}
+                notice={
+                  <>
+                    {!moved && arrivalNotice}
+                    {notice}
+                  </>
+                }
+              />
+            </div>
+          </MapFeaturesContext.Provider>
         </MapVerdictsContext.Provider>
       </FeatureCardsMoveContext.Provider>
     </MapGoContext.Provider>
