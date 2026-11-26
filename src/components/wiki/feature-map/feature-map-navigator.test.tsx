@@ -4,12 +4,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { pageIdKey } from "@/lib/wiki/page/page-url";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import { featureMapWikiUrl, featureWikiUrl } from "@/lib/wiki/placement/reader-url";
+import type { MapVerdicts } from "@/lib/drift/map-verdict-model";
 import { chartLinkKey, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
 import { FIXTURE_CHART_ID, featureMapFixture } from "@/test/feature-map";
 import { FeatureMapNavigator, stopAt, type MapStop } from "./feature-map-navigator";
 import { PANEL_TITLE_ID, DETAIL_TITLE_ID } from "./feature-dom-id";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+
+// The linked Pages' own freshness comes from the sidebar's rollup.
+vi.mock("@/lib/wiki/freshness/drift-client", () => ({
+  readDriftRollup: async () => ({ ok: true, data: { "outline-pipeline": "stale" } }),
+}));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
@@ -20,7 +26,12 @@ vi.mock("next/navigation", () => ({
 const { map, domains, pages, features } = featureMapFixture();
 
 const owner = { id: pages.chartOwner, title: "Planning run user states", url: `/wiki/x--${pages.chartOwner}` };
-const outlinePage = { id: pages.plan, title: "Outline pipeline", url: `/wiki/outline-pipeline--${pages.plan}` };
+const outlinePage = {
+  id: pages.plan,
+  title: "Outline pipeline",
+  url: `/wiki/outline-pipeline--${pages.plan}`,
+  slug: "outline-pipeline",
+};
 const model = { id: FIXTURE_CHART_ID, task: "Plan and generate new Pages", states: [], transitions: [] } as unknown as StateChartModel;
 
 /** The fixture's links as the server resolves them against a wiki that lost one Page. */
@@ -31,11 +42,12 @@ const links: ResolvedLinks = {
 
 const firstLevel: MapStop = { place: { domain: null, list: false, open: [] }, featureId: null };
 
-function Navigator(props: { initial?: MapStop; arrivalNotice?: React.ReactNode }) {
+function Navigator(props: { initial?: MapStop; arrivalNotice?: React.ReactNode; verdicts?: MapVerdicts }) {
   return (
     <FeatureMapNavigator
       map={map}
       links={links}
+      verdicts={props.verdicts ?? {}}
       initial={props.initial ?? firstLevel}
       failedBindings={[]}
       arrivalNotice={props.arrivalNotice}
@@ -190,5 +202,55 @@ describe("FeatureMapNavigator", () => {
     await userEvent.click(domainCard(domains.growing));
 
     expect(screen.queryByText("That Feature is gone.")).toBeNull();
+  });
+
+  describe("the map verdict", () => {
+    const { plan, build } = features;
+    const verdicts: MapVerdicts = {
+      [plan.featureId]: {
+        state: "stale",
+        evidence: plan.evidence.map((entry, index) => ({
+          reference: entry.reference,
+          status: index === 0 ? "stale" : "fresh",
+          reason: index === 0 ? "Changed since it was captured at commit 0123456789ab." : "Matches.",
+        })),
+      },
+      [build.featureId]: { state: "fresh", evidence: [] },
+    };
+
+    it("counts a Feature domain's Features by how their evidence reads, on its first-level card", () => {
+      render(<Navigator verdicts={verdicts} />);
+      const counts = domainCard(domains.growing).querySelector("[data-evidence-counts]")!;
+      expect(counts).toHaveTextContent("1 Stale");
+      expect(counts).toHaveTextContent("1 Fresh");
+    });
+
+    it("marks each Feature's card, and says what its own evidence reads on its level", async () => {
+      window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
+      render(
+        <Navigator verdicts={verdicts} initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />,
+      );
+      expect(featureCard(plan.featureId).querySelector("[data-evidence-state]")).toHaveAttribute(
+        "data-evidence-state",
+        "stale",
+      );
+
+      await userEvent.click(featureCard(plan.featureId));
+
+      expect(screen.getByText("Changed since it was captured at commit 0123456789ab.")).toBeInTheDocument();
+    });
+
+    it("shows a linked Page's own freshness apart from the Feature's evidence", async () => {
+      window.history.replaceState(null, "", featureWikiUrl(plan));
+      render(<Navigator verdicts={{ [plan.featureId]: { ...verdicts[plan.featureId]!, state: "fresh" } }} />);
+      const pageState = await screen.findByText("Page Stale");
+      expect(pageState.closest("[data-linked-page-state]")).toHaveAttribute("data-linked-page-state", "stale");
+    });
+
+    it("shows no mark for a Feature the server did not judge", () => {
+      window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
+      render(<Navigator initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />);
+      expect(featureCard(plan.featureId).querySelector("[data-evidence-state]")).toBeNull();
+    });
   });
 });

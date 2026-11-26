@@ -9,6 +9,7 @@ import {
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { featureMapWikiUrl, featureWikiUrl } from "@/lib/wiki/placement/reader-url";
 import { Link } from "@/components/wiki/project-link";
+import { EvidenceMark, useFeatureVerdict } from "./map-verdicts";
 import { plural } from "./plural";
 
 const COUNT = "text-xs font-normal tabular-nums text-muted-foreground";
@@ -23,6 +24,7 @@ function domainIdsIn(node: FeatureDomainNode): FeatureDomainId[] {
 
 function FeatureRow({ feature }: { feature: Feature }) {
   const charts = chartLinksOf(feature).length;
+  const verdict = useFeatureVerdict(feature.featureId);
   return (
     <li>
       <Link
@@ -37,6 +39,11 @@ function FeatureRow({ feature }: { feature: Feature }) {
             <span className="flex shrink-0 items-center gap-1 rounded border border-border px-1.5 py-px text-[11px] font-medium text-muted-foreground">
               <Waypoints className="size-3" aria-hidden />
               State chart
+            </span>
+          )}
+          {verdict && (
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+              <EvidenceMark state={verdict.state} />
             </span>
           )}
         </span>

@@ -8,6 +8,7 @@ import { Link } from "@/components/wiki/project-link";
 import { DomainPanel, OPENED } from "./domain-panel";
 import { OPEN_CARD_ID, PANEL_ID, transitionName } from "./feature-dom-id";
 import { KIND_WORDS } from "./map-drawing";
+import { EvidenceCounts } from "./map-verdicts";
 import { plural } from "./plural";
 import { listed } from "./relation-words";
 import type { PreviewEntry } from "./relation-preview";
@@ -102,6 +103,7 @@ function DomainCard({ domain }: { domain: DomainSummary }) {
               )}
             </span>
           </span>
+          <EvidenceCounts featureIds={domain.featureIds} />
         </span>
       </span>
     </Link>

@@ -1,9 +1,11 @@
+import { judgeMap } from "@/lib/drift/map-verdict";
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { findFeature } from "@/lib/wiki/feature-map/outline";
 import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { pageUrl, type PageSearchParams } from "@/lib/wiki/page/page-url";
+import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import { readFeatureMapPlace } from "@/lib/wiki/placement/reader-url";
 import { indexWikiPages, resolveLinks } from "@/lib/wiki/reader/feature-view";
 import { PAGE_FILE_EXTENSION } from "@/lib/wiki/store/layout";
@@ -85,15 +87,18 @@ export async function FeatureMapScreen({
   const feature = featureId ? findFeature(map, featureId) : null;
   // Every level is opened in place from here on, so every link of the map is
   // resolved now: each State chart is read once, through the compile cache.
-  const [links, failedBindings] = await Promise.all([
+  const [links, failedBindings, verdicts] = await Promise.all([
     resolveLinks(map.features, indexWikiPages(pages), readPageCharts),
     readFailedBindings(wikiDir),
+    // Every Feature's own evidence, judged against the checkout now; no Agent is asked.
+    openEvidencePlacement(scope.target).then((placement) => judgeMap(map, { cwd: scope.target.cwd, placement })),
   ]);
 
   return (
     <FeatureMapNavigator
       map={map}
       links={links}
+      verdicts={verdicts}
       initial={{ place: readFeatureMapPlace(query), featureId: feature?.featureId ?? null }}
       // A binding that was refused is shown on the Feature it was for.
       failedBindings={failedBindings}

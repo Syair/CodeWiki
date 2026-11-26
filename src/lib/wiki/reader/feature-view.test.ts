@@ -35,11 +35,12 @@ const readCharts: ReadPageCharts = async (source) => ({
 });
 
 describe("findWikiPage", () => {
-  it("returns the Page's current title and its project-relative permalink", () => {
+  it("returns the Page's current title, its project-relative permalink and the slug of its file", () => {
     expect(findWikiPage(index, pages.plan)).toEqual({
       id: pages.plan,
       title: "Outline pipeline",
       url: `/wiki/outline-pipeline--${pages.plan}`,
+      slug: "outline-pipeline",
     });
   });
 

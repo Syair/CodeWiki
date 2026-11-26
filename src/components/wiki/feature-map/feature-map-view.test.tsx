@@ -17,6 +17,9 @@ const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/features", useRouter: () => router }));
 
+// The linked Pages' own freshness comes from the sidebar's rollup, which these tests do not exercise.
+vi.mock("@/lib/wiki/freshness/drift-client", () => ({ readDriftRollup: async () => ({ ok: true, data: {} }) }));
+
 const { map, domains, pages, features } = featureMapFixture();
 
 const owner = {

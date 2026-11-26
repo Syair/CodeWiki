@@ -68,7 +68,7 @@ function pageRef(page: LoadedPage, id: PageId): WikiPageRef {
   // A Page whose frontmatter no longer parses still has a title line most of
   // the time, and a link that reads "auth-flow" is better than none.
   const title = page.frontmatter?.title ?? parseFrontmatterScalars(page.source).title ?? page.slug;
-  return { id, title, url: canonicalPageUrl({ id, title }) };
+  return { id, title, url: canonicalPageUrl({ id, title }), slug: page.slug };
 }
 
 /** The Page a Page id names in this wiki, or null when no Page holds the id. */

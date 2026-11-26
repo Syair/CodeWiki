@@ -72,6 +72,8 @@ export type DomainSummary = {
   name: string;
   /** Its Features, at any depth. */
   features: number;
+  /** The ids of those Features, in the map's order. */
+  featureIds: FeatureId[];
   /** How many of them link a State chart. */
   withStateChart: number;
   /**
@@ -157,6 +159,7 @@ function summarize(
     key: group.key,
     name: group.name,
     features: features.length,
+    featureIds: features.map((feature) => feature.featureId),
     withStateChart: withStateChart(features),
     peek: ranked.slice(0, PEEK_SIZE).map((feature) => feature.name),
     rest: features.filter((feature) => !peek.has(feature.featureId)).map((feature) => feature.name),
