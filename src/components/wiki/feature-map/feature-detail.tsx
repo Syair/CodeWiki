@@ -14,6 +14,7 @@ import { EvidenceSource } from "@/components/wiki/evidence-source";
 import { Link } from "@/components/wiki/project-link";
 import { ChartEnhancementPanel } from "./chart-enhancement-panel";
 import { FailedBindings } from "./failed-bindings";
+import { FeatureUpdatePanel } from "./feature-update-panel";
 import { LinkedPageState } from "./linked-page-state";
 import { EVIDENCE_MEANING, EvidencePill, useFeatureVerdict } from "./map-verdicts";
 
@@ -263,6 +264,11 @@ export function FeatureFacts({
       </h5>
       {/* The Feature's own evidence only: its Pages and State charts are judged on theirs, above. */}
       {verdict && <p className="mb-2 text-[13px] text-muted-foreground">{EVIDENCE_MEANING[verdict.state]}</p>}
+      {verdict?.state === "stale" && (
+        <div className="mb-3">
+          <FeatureUpdatePanel featureId={feature.featureId} />
+        </div>
+      )}
       <ul className="space-y-1.5 text-sm">
         {feature.evidence.map((evidence, index) => (
           <EvidenceRow key={index} evidence={evidence} verdict={verdict?.evidence[index] ?? null} />
