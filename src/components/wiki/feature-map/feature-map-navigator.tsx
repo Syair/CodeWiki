@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "next/navigation";
+import type { MapVerdicts } from "@/lib/drift/map-verdict-model";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { NO_DOMAIN, type DomainKey } from "@/lib/wiki/feature-map/layers";
 import { domainPath, findFeature } from "@/lib/wiki/feature-map/outline";
@@ -22,6 +23,7 @@ import { useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { DETAIL_ID, PANEL_ID, transitionName } from "./feature-dom-id";
 import { FeatureMapView } from "./feature-map-view";
 import { FeatureCardsMoveContext, MapGoContext, settleMapMoveAfter, type MapGo } from "./map-go";
+import { MapVerdictsContext } from "./map-verdicts";
 import { rememberReturnFocus } from "./relation-preview";
 
 /** Where the reader stands on the map: the level the URL names, and the Feature it selects. */
@@ -112,6 +114,7 @@ const sameStop = (a: MapStop, b: MapStop) =>
 export function FeatureMapNavigator({
   map,
   links,
+  verdicts,
   initial,
   failedBindings,
   notice,
@@ -121,6 +124,8 @@ export function FeatureMapNavigator({
   map: FeatureMap;
   /** Every Page and State chart the map links, as the wiki held them for this request. */
   links: ResolvedLinks;
+  /** Every Feature's own evidence, as it read against the checkout for this request. */
+  verdicts: MapVerdicts;
   /** The stop the server rendered, from the URL it was asked for. */
   initial: MapStop;
   /** Every refused binding; the selected Feature shows its own. */
@@ -287,22 +292,24 @@ export function FeatureMapNavigator({
   return (
     <MapGoContext.Provider value={go}>
       <FeatureCardsMoveContext.Provider value={cardsMove}>
-        <div className="contents" onClickCapture={onClickCapture}>
-          <FeatureMapView
-            map={map}
-            place={stop.place}
-            selected={selected}
-            names={names}
-            failedBindings={ownBindings}
-            generate={generate}
-            notice={
-              <>
-                {!moved && arrivalNotice}
-                {notice}
-              </>
-            }
-          />
-        </div>
+        <MapVerdictsContext.Provider value={verdicts}>
+          <div className="contents" onClickCapture={onClickCapture}>
+            <FeatureMapView
+              map={map}
+              place={stop.place}
+              selected={selected}
+              names={names}
+              failedBindings={ownBindings}
+              generate={generate}
+              notice={
+                <>
+                  {!moved && arrivalNotice}
+                  {notice}
+                </>
+              }
+            />
+          </div>
+        </MapVerdictsContext.Provider>
       </FeatureCardsMoveContext.Provider>
     </MapGoContext.Provider>
   );

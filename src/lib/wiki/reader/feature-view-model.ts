@@ -16,8 +16,11 @@ import { domainPath } from "@/lib/wiki/feature-map/outline";
 import { relatedFeatures, relateFeatures, type FeatureRelationReason } from "@/lib/wiki/feature-map/relations";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
 
-/** A Page of the wiki as a link needs it. `url` is project-relative. */
-export type WikiPageRef = { id: PageId; title: string; url: string };
+/**
+ * A Page of the wiki as a link needs it. `url` is project-relative. `slug`
+ * names its file, which is what the wiki's freshness rollup is keyed by.
+ */
+export type WikiPageRef = { id: PageId; title: string; url: string; slug?: string };
 
 /**
  * - `ok`: the chart, as its owner Page holds it now;

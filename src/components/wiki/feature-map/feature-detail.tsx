@@ -2,6 +2,7 @@ import { FileText, Waypoints } from "lucide-react";
 import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { pageWikiUrl, stateChartWikiUrl } from "@/lib/wiki/placement/reader-url";
 import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
+import type { MapEvidenceVerdict } from "@/lib/drift/map-verdict-model";
 import type { MapEvidence } from "@/lib/wiki/feature-map/schema";
 import type {
   FeatureChartView,
@@ -13,6 +14,8 @@ import { EvidenceSource } from "@/components/wiki/evidence-source";
 import { Link } from "@/components/wiki/project-link";
 import { ChartEnhancementPanel } from "./chart-enhancement-panel";
 import { FailedBindings } from "./failed-bindings";
+import { LinkedPageState } from "./linked-page-state";
+import { EVIDENCE_MEANING, EvidencePill, useFeatureVerdict } from "./map-verdicts";
 
 const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 const BADGE =
@@ -27,12 +30,15 @@ export function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnT
     return (
       <li className="flex items-start gap-2">
         <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <Link
-          href={pageWikiUrl(link.page, { returnTo: returnTo.featureId })}
-          className={LINK}
-        >
-          {link.page.title}
-        </Link>
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <Link
+            href={pageWikiUrl(link.page, { returnTo: returnTo.featureId })}
+            className={LINK}
+          >
+            {link.page.title}
+          </Link>
+          <LinkedPageState slug={link.page.slug} />
+        </span>
       </li>
     );
   }
@@ -76,6 +82,7 @@ export function ChartLinkRow({ link, returnTo }: { link: FeatureChartView; retur
             {model.states.length} states, {model.transitions.length} transitions. Actor:{" "}
             {model.actor}. Held by the Page “{owner.title}”.
           </span>
+          <LinkedPageState slug={owner.slug} label="Owner Page" />
         </span>
       </li>
     );
@@ -122,10 +129,12 @@ function captureTime(capturedAt: string): string {
     : `${instant.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
-function EvidenceRow({ evidence }: { evidence: MapEvidence }) {
+function EvidenceRow({ evidence, verdict }: { evidence: MapEvidence; verdict: MapEvidenceVerdict | null }) {
   const { capture } = evidence;
   return (
-    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-evidence-state={verdict?.status}>
+      {/* How it reads against the checkout now; an uncaptured entry says so below. */}
+      {verdict && verdict.status !== "uncaptured" && <EvidencePill state={verdict.status} />}
       {/* The name opens the source it names, as a Citation on a Page does. */}
       <EvidenceSource
         reference={evidence.reference}
@@ -144,6 +153,9 @@ function EvidenceRow({ evidence }: { evidence: MapEvidence }) {
           {capture.snapshot.commit.slice(0, LABEL_SHA_LENGTH)}
           {capture.snapshot.clean ? "" : ", over uncommitted changes"}
         </span>
+      )}
+      {verdict && verdict.status !== "fresh" && verdict.status !== "uncaptured" && (
+        <span className="basis-full text-[13px] text-muted-foreground">{verdict.reason}</span>
       )}
     </li>
   );
@@ -174,6 +186,7 @@ export function FeatureFacts({
     link.state === "linked" ? [{ id: link.page.id, title: link.page.title }] : [],
   );
   const waiting = charts.flatMap((link) => (link.state === "pending" ? [link] : []));
+  const verdict = useFeatureVerdict(feature.featureId);
 
   return (
     <section aria-labelledby="feature-facts-title" className="mt-8">
@@ -244,10 +257,15 @@ export function FeatureFacts({
         </>
       )}
 
-      <h5 className={SUBHEADING}>Map evidence</h5>
+      <h5 className={`${SUBHEADING} flex items-center gap-2`}>
+        Map evidence
+        {verdict && <EvidencePill state={verdict.state} />}
+      </h5>
+      {/* The Feature's own evidence only: its Pages and State charts are judged on theirs, above. */}
+      {verdict && <p className="mb-2 text-[13px] text-muted-foreground">{EVIDENCE_MEANING[verdict.state]}</p>}
       <ul className="space-y-1.5 text-sm">
         {feature.evidence.map((evidence, index) => (
-          <EvidenceRow key={index} evidence={evidence} />
+          <EvidenceRow key={index} evidence={evidence} verdict={verdict?.evidence[index] ?? null} />
         ))}
       </ul>
     </section>

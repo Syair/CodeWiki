@@ -12,6 +12,7 @@ import { CloseLink } from "./layer-nav";
 import { KIND_TAG, KIND_WORDS, LIT_CARD, LIT_TAG } from "./map-drawing";
 import { plural } from "./plural";
 import { FeatureCardsMoveContext } from "./map-go";
+import { EvidenceMark, useFeatureVerdict } from "./map-verdicts";
 import { KIND_ICON, ReasonSentence } from "./relation-words";
 import type { PreviewEntry } from "./relation-preview";
 
@@ -41,6 +42,7 @@ function FeatureCard({
   relation: RelatedFeatureView | null;
 }) {
   const { feature, chart, pages, related } = item;
+  const verdict = useFeatureVerdict(feature.featureId);
   const isSelected = selected?.feature.featureId === feature.featureId;
   const kind = relation?.reasons[0]!.kind ?? null;
   const lights = layer.relatedOf[feature.featureId]!.map(
@@ -85,15 +87,18 @@ function FeatureCard({
             </span>
           )}
         </span>
-        <span className="flex items-center gap-1">
-          {related > 0 ? (
-            <>
-              <Link2 className="size-3.5" aria-hidden />
-              {related} related
-            </>
-          ) : (
-            "no relation"
-          )}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="flex items-center gap-1">
+            {related > 0 ? (
+              <>
+                <Link2 className="size-3.5" aria-hidden />
+                {related} related
+              </>
+            ) : (
+              "no relation"
+            )}
+          </span>
+          {verdict && <EvidenceMark state={verdict.state} />}
         </span>
       </span>
       {/* Opens with a word: a visually hidden run is its own block to a name computation, so a leading stop would be voiced after a space. */}
