@@ -249,7 +249,8 @@ function RunFacts({ record }: { record: RunRecord }) {
       <p className="mt-1">
         {usage.calls} Agent {usage.calls === 1 ? "call" : "calls"}, {usage.promptTokens.toLocaleString("en")} tokens
         in, {usage.outputTokens.toLocaleString("en")} out
-        {usage.measuredCalls !== undefined && usage.measuredCalls < usage.calls ? " (estimated)" : ""}.
+        {/* A call whose Agent reported no usage is counted from its text, so the sum is an estimate. */}
+        {(usage.measuredCalls ?? 0) < usage.calls ? " (estimated)" : ""}.
       </p>
     </div>
   );

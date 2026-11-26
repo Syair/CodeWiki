@@ -116,6 +116,17 @@ describe("FeatureUpdatePanel", () => {
     expect(screen.getByText(/1 Agent call, 4,200 tokens in, 120 out/)).toBeInTheDocument();
   });
 
+  it("calls the cost an estimate unless the Agent reported every call's usage", async () => {
+    stubEndpoints({ existing: corrected });
+    const { unmount } = render(<FeatureUpdatePanel featureId={FEATURE} />);
+    expect(await screen.findByText(/4,200 tokens in, 120 out \(estimated\)\./)).toBeInTheDocument();
+    unmount();
+
+    stubEndpoints({ existing: { ...corrected, usage: { ...corrected.usage, measuredCalls: 1 } } });
+    render(<FeatureUpdatePanel featureId={FEATURE} />);
+    expect(await screen.findByText(/4,200 tokens in, 120 out\./)).toBeInTheDocument();
+  });
+
   it("approves naming the map revision the review was shown against, and refreshes the map", async () => {
     const user = userEvent.setup();
     const fetchMock = stubEndpoints({ existing: corrected });
