@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { newFeatureDomainId, type FeatureDomainId } from "@/lib/wiki/feature-map/id";
 import { PEEK_SIZE, type DomainKey } from "@/lib/wiki/feature-map/layers";
+import type { LinkState, LinkStates } from "@/lib/wiki/feature-map/link-states";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { newPageId } from "@/lib/wiki/page/id";
 import type { PageId } from "@/lib/wiki/page/id-format";
@@ -841,5 +842,44 @@ describe("a Feature map that cannot be read", () => {
 
     render(<FeatureMapUnavailable failure={failures[3][0]} fileLabel="f" />);
     expect(screen.getByText("EACCES: permission denied")).toBeTruthy();
+  });
+});
+
+describe("a Feature whose links lead nowhere since a merge", () => {
+  /** A merge folded the plan Page into a successor that can take its link, and the chart's owner into one that cannot. */
+  const afterMerge: LinkStates = {
+    page: (pageId): LinkState => (pageId === pages.plan ? "needs-repair" : pageId === pages.deleted ? "missing" : "live"),
+    chart: (): LinkState => "missing",
+  };
+
+  it("says Needs repair and Missing on its card, and shows no State chart or relation it no longer has", () => {
+    render(
+      <FeatureMapView map={map} place={opened(domains.planning)} selected={null} names={names} linkStates={afterMerge} />,
+    );
+
+    const build = featureCard(features.build.featureId);
+    expect(build.hasAttribute("data-links-state-chart")).toBe(false);
+    expect(build.querySelector("[data-chart-mark]")).toBeNull();
+    expect(build.querySelector("[data-link-repair-mark='needs-repair']")?.textContent).toBe("Needs repair");
+    expect(build.querySelector("[data-link-repair-mark='missing']")?.textContent).toBe("Missing");
+    // It shared only the chart and the plan Page with "Plan the next batch": no relation is left.
+    expect(JSON.parse(build.dataset.related!)).toEqual([]);
+    expect(build.textContent).toContain("no relation");
+    expect(featureCard(features.plan.featureId).querySelector("[data-link-repair-mark='missing']")?.textContent).toBe(
+      "Missing (2)",
+    );
+  });
+
+  it("says the same on its list row", () => {
+    render(<FeatureMapView map={map} place={list([domains.planning])} selected={null} linkStates={afterMerge} />);
+
+    const build = screen.getByRole("link", { name: /Build the initial wiki/ });
+    expect(build.hasAttribute("data-links-state-chart")).toBe(false);
+    expect(build.textContent).not.toContain("State chart");
+    expect(build.querySelector("[data-link-repair-mark='needs-repair']")).not.toBeNull();
+    expect(build.querySelector("[data-link-repair-mark='missing']")).not.toBeNull();
+    expect(
+      screen.getByRole("link", { name: /Regenerate a Page/ }).querySelector("[data-link-repair-mark]"),
+    ).toBeNull();
   });
 });

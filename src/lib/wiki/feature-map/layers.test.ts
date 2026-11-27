@@ -3,6 +3,7 @@ import { newPageId } from "@/lib/wiki/page/id";
 import { featureMapFixture, testFeature as feature, testMap as mapOf } from "@/test/feature-map";
 import { newFeatureDomainId } from "./id";
 import { appLayer, chartMarkOf, domainLayer, mapOrientation, NO_DOMAIN } from "./layers";
+import type { LinkState, LinkStates } from "./link-states";
 
 /**
  * One Feature domain whose Features share in every way: a State chart and a
@@ -237,7 +238,9 @@ describe("domainLayer", () => {
     const layer = domainLayer(map, NO_DOMAIN)!;
 
     expect(layer).toMatchObject({ key: NO_DOMAIN, name: "Not in a Feature domain", root: NO_DOMAIN, ancestors: [] });
-    expect(layer.features).toEqual([{ feature: features.stray, chart: null, pages: 0, related: 0 }]);
+    expect(layer.features).toEqual([
+      { feature: features.stray, chart: null, pages: 0, repair: { needsRepair: 0, missing: 0 }, related: 0 },
+    ]);
     expect(layer.alone).toEqual([features.stray.featureId]);
     expect(layer.ties).toEqual([]);
   });
@@ -262,5 +265,38 @@ describe("chartMarkOf", () => {
     expect(chartMarkOf(features.plan)).toBe("linked");
     expect(chartMarkOf(waiting)).toBe("waiting");
     expect(chartMarkOf(features.read)).toBe(null);
+  });
+});
+
+describe("each level read with links that lead nowhere now", () => {
+  const { map, domains, pages, features } = featureMapFixture();
+  /** The wiki after a merge folded the chart's owner and the plan Page into successors. */
+  const states: LinkStates = {
+    page: (pageId): LinkState => (pageId === pages.plan ? "needs-repair" : pageId === pages.deleted ? "missing" : "live"),
+    chart: (): LinkState => "missing",
+  };
+
+  it("counts only the links that lead somewhere, and names the others on the card", () => {
+    const planning = domainLayer(map, domains.planning, states)!;
+    const plan = planning.features.find((item) => item.feature.featureId === features.plan.featureId)!;
+    const build = planning.features.find((item) => item.feature.featureId === features.build.featureId)!;
+
+    // Its chart link reads Missing and its other chart link is pending: the chart waits, it is not linked.
+    expect(plan).toMatchObject({ chart: "waiting", pages: 0, repair: { needsRepair: 1, missing: 2 } });
+    expect(build).toMatchObject({ chart: null, pages: 0, repair: { needsRepair: 1, missing: 1 } });
+    expect(planning.withStateChart).toBe(0);
+    expect(chartMarkOf(features.build, states)).toBeNull();
+    expect(chartMarkOf(features.build)).toBe("linked");
+  });
+
+  it("relates two Features through a Page or State chart only while it leads somewhere", () => {
+    const planning = domainLayer(map, domains.planning, states)!;
+    expect(planning.relatedOf[features.plan.featureId]).toEqual([]);
+    expect(planning.ties).toEqual([]);
+    expect(domainLayer(map, domains.planning)!.relatedOf[features.plan.featureId]).toEqual([
+      expect.objectContaining({ featureId: features.build.featureId, kind: "state-chart" }),
+    ]);
+    expect(appLayer(map, states).domains.every((domain) => domain.withStateChart === 0)).toBe(true);
+    expect(mapOrientation(map, states).related).toBeLessThan(mapOrientation(map).related);
   });
 });

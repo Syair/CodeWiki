@@ -18,7 +18,7 @@ import {
   splitProjectPath,
   type FeatureMapPlace,
 } from "@/lib/wiki/placement/reader-url";
-import { buildFeatureView, namesOf, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
+import { buildFeatureView, linkStatesOf, namesOf, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
 import { useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { DETAIL_ID, PANEL_ID, transitionName } from "./feature-dom-id";
 import { FeatureMapView } from "./feature-map-view";
@@ -155,6 +155,7 @@ export function FeatureMapNavigator({
   });
   const setStop = useCallback((next: MapStop, byReader = true) => setShown({ stop: next, moved: byReader }), []);
   const names = useMemo(() => namesOf(links), [links]);
+  const linkStates = useMemo(() => linkStatesOf(links), [links]);
   const featureChoices = useMemo(
     () => map.features.map(({ featureId, name }) => ({ featureId, name })),
     [map],
@@ -305,6 +306,7 @@ export function FeatureMapNavigator({
                 place={stop.place}
                 selected={selected}
                 names={names}
+                linkStates={linkStates}
                 failedBindings={ownBindings}
                 generate={generate}
                 notice={
