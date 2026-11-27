@@ -12,7 +12,9 @@
  * cut out of its Page, committed so the Agent's file universe does not list
  * them. A judge Agent marks each answer's gold facts stated or not; it reads
  * no file. Output goes to bench/local/reader-<stamp>/, or bench/results/ with
- * --blessed: trials.jsonl, summary.json and report.md.
+ * --blessed: trials.jsonl, summary.json and report.md, none of which holds text
+ * an Agent wrote. Each answer, its evidence list and any error go to
+ * bench/transcripts/<runId>/answers.jsonl, which is never committed.
  */
 
 import { randomBytes } from "node:crypto";
@@ -41,6 +43,7 @@ import {
   readerPrompt,
   readKinds,
   summarize,
+  trialRecord,
   withoutCharts,
   type ConditionSummary,
   type JudgeVerdict,
@@ -232,7 +235,7 @@ async function runTrial(
     reads: readKinds(observed.reads),
   };
   if (!outcome.ok) {
-    return { ...base, answer: null, failure: outcome.error, accuracy: null, stated: [], recall: null, cited: citedKinds({ answer: "-", evidence: [] }) };
+    return { ...base, answer: null, failure: { at: "reader", error: outcome.error }, accuracy: null, stated: [], recall: null, cited: citedKinds({ answer: "-", evidence: [] }) };
   }
 
   const answer = outcome.value;
@@ -254,7 +257,7 @@ async function runTrial(
   return {
     ...base,
     answer,
-    failure: verdict.ok ? null : `judge: ${verdict.error}`,
+    failure: verdict.ok ? null : { at: "judge", error: verdict.error },
     accuracy: verdict.ok ? accuracyOf(benchCase, verdict.value) : null,
     stated: verdict.ok ? verdict.value.facts.filter((entry) => entry.stated).map((entry) => entry.id) : [],
     recall: evidenceRecall(benchCase, answer),
@@ -360,7 +363,16 @@ function report(input: {
     "## Failures",
     "",
     ...(input.trials.some((trial) => trial.failure)
-      ? input.trials.filter((trial) => trial.failure).map((trial) => `- ${trial.caseId} · ${trial.condition} · trial ${trial.trial}: ${trial.failure}`)
+      ? [
+          ...input.trials
+            .filter((trial) => trial.failure)
+            .map(
+              (trial) =>
+                `- ${trial.caseId} · ${trial.condition} · trial ${trial.trial}: ${trial.failure?.at === "judge" ? "the judge gave no valid verdict" : "the reader gave no valid answer"}`,
+            ),
+          "",
+          `The errors are in \`bench/transcripts/${input.runId}/answers.jsonl\`, which is not committed.`,
+        ]
       : ["None."]),
     "",
   ];
@@ -389,7 +401,9 @@ export async function main(argv: string[]): Promise<number> {
 
   const runId = `reader-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 13)}-${randomBytes(2).toString("hex")}`;
   const outDir = join(repoRoot, "bench", args.blessed ? "results" : "local", runId);
+  const transcriptDir = join(repoRoot, "bench", "transcripts", runId);
   await mkdir(outDir, { recursive: true });
+  await mkdir(transcriptDir, { recursive: true });
   const judgeDir = await mkdtemp(join(tmpdir(), "codewiki-reader-judge-"));
   const anchors: Partial<Record<ReaderCondition, Anchor>> = {};
   try {
@@ -404,9 +418,12 @@ export async function main(argv: string[]): Promise<number> {
         READER_CONDITIONS.map((condition) => async () => {
           const trial = await runTrial(benchCase, condition, index + 1, anchors[condition]!, reader, judge, judgeDir);
           console.log(
-            `${benchCase.id} · ${condition} · ${trial.trial}: accuracy ${fmt(trial.accuracy ?? NaN)} recall ${fmt(trial.recall ?? NaN)} ${Math.round(trial.ms / 1000)} s${trial.failure ? ` · ${trial.failure}` : ""}`,
+            `${benchCase.id} · ${condition} · ${trial.trial}: accuracy ${fmt(trial.accuracy ?? NaN)} recall ${fmt(trial.recall ?? NaN)} ${Math.round(trial.ms / 1000)} s${trial.failure ? ` · ${trial.failure.at}: ${trial.failure.error}` : ""}`,
           );
-          await writeFile(join(outDir, "trials.jsonl"), JSON.stringify(trial) + "\n", { flag: "a" });
+          await writeFile(join(outDir, "trials.jsonl"), JSON.stringify(trialRecord(trial)) + "\n", { flag: "a" });
+          const { answer, failure } = trial;
+          const entry = { caseId: benchCase.id, condition, trial: trial.trial, answer, failure };
+          await writeFile(join(transcriptDir, "answers.jsonl"), JSON.stringify(entry) + "\n", { flag: "a" });
           return trial;
         }),
       ).flat(),

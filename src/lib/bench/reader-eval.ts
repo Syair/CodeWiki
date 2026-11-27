@@ -208,7 +208,8 @@ export type ReaderTrial = {
   trial: number;
   /** Null when the reader gave no valid answer. */
   answer: ReaderAnswer | null;
-  failure: string | null;
+  /** Which Agent gave no valid output, and its error. */
+  failure: { at: "reader" | "judge"; error: string } | null;
   accuracy: number | null;
   /** Fact ids the judge marked stated. */
   stated: string[];
@@ -226,6 +227,21 @@ export type ReaderTrial = {
   reads: KindCounts;
   cited: KindCounts;
 };
+
+/**
+ * A trial as `bench/results/` commits it: scores and counts, and no text an
+ * Agent wrote. The answer, its evidence list and any error stay in
+ * `bench/transcripts/`, never committed, as the bench's other free text does.
+ */
+export type ReaderTrialRecord = Omit<ReaderTrial, "answer" | "failure"> & {
+  answered: boolean;
+  failedAt: "reader" | "judge" | null;
+};
+
+export function trialRecord(trial: ReaderTrial): ReaderTrialRecord {
+  const { answer, failure, ...rest } = trial;
+  return { ...rest, answered: answer !== null, failedAt: failure?.at ?? null };
+}
 
 /** A sample's spread: mean, median, p95, min and max. */
 export type Spread = { mean: number; p50: number; p95: number; min: number; max: number; n: number };

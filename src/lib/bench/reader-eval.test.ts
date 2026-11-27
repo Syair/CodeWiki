@@ -15,6 +15,7 @@ import {
   readerPrompt,
   readKinds,
   summarize,
+  trialRecord,
   withoutCharts,
   type ReaderCase,
   type ReaderTrial,
@@ -143,7 +144,7 @@ describe("a condition's summary", () => {
   it("scores a trial with no answer as 0, keeps it in time and tokens, and leaves the other condition out", () => {
     const summary = summarize("map", [
       trial({ accuracy: 1, recall: 0.5 }),
-      trial({ answer: null, failure: "no JSON", accuracy: null, recall: null, ms: 30_000 }),
+      trial({ answer: null, failure: { at: "reader", error: "no JSON" }, accuracy: null, recall: null, ms: 30_000 }),
       trial({ condition: "wiki", accuracy: 0 }),
     ]);
     expect(summary).toMatchObject({ trials: 2, failed: 1 });
@@ -151,5 +152,13 @@ describe("a condition's summary", () => {
     expect(summary.recall.mean).toBe(0.25);
     expect(summary.seconds).toMatchObject({ mean: 20, max: 30 });
     expect(summary.reads.source).toBe(2);
+  });
+
+  it("commits a trial without the text the Agents wrote", () => {
+    const record = trialRecord(trial({ answer: null, failure: { at: "judge", error: "no JSON from the judge" }, accuracy: null }));
+    expect(record).toMatchObject({ answered: false, failedAt: "judge", caseId: "retry" });
+    expect(JSON.stringify(record)).not.toContain("no JSON");
+    expect(trialRecord(trial({}))).toMatchObject({ answered: true, failedAt: null });
+    expect(JSON.stringify(trialRecord(trial({})))).not.toContain("src/a.ts");
   });
 });
