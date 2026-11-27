@@ -9,6 +9,7 @@ import { DomainTies } from "./domain-ties";
 import { FeatureDetailRow } from "./feature-detail-row";
 import { DETAIL_ID, PANEL_TITLE_ID, SELECTED_CARD_ID, transitionName } from "./feature-dom-id";
 import { CloseLink } from "./layer-nav";
+import { LinkRepairMarks } from "./link-repair-marks";
 import { KIND_TAG, KIND_WORDS, LIT_CARD, LIT_TAG } from "./map-drawing";
 import { plural } from "./plural";
 import { FeatureCardsMoveContext } from "./map-go";
@@ -41,7 +42,7 @@ function FeatureCard({
   /** How the selected Feature relates to this one, when it does. */
   relation: RelatedFeatureView | null;
 }) {
-  const { feature, chart, pages, related } = item;
+  const { feature, chart, pages, repair, related } = item;
   const verdict = useFeatureVerdict(feature.featureId);
   const isSelected = selected?.feature.featureId === feature.featureId;
   const kind = relation?.reasons[0]!.kind ?? null;
@@ -86,6 +87,7 @@ function FeatureCard({
               {chart === "linked" ? "State chart" : "Chart waiting"}
             </span>
           )}
+          <LinkRepairMarks repair={repair} />
         </span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="flex items-center gap-1">

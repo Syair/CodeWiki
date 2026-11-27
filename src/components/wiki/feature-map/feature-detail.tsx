@@ -16,18 +16,15 @@ import { ChartEnhancementPanel } from "./chart-enhancement-panel";
 import { FailedBindings } from "./failed-bindings";
 import { FeatureUpdatePanel } from "./feature-update-panel";
 import { LinkedPageState } from "./linked-page-state";
+import { BADGE, REPAIR_BADGE } from "./link-repair-marks";
 import { EVIDENCE_MEANING, EvidencePill, useFeatureVerdict } from "./map-verdicts";
 import { StructuralRepairPanel } from "./structural-repair-panel";
 import { SuccessorBindingPanel } from "./successor-binding-panel";
 
 const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
-const BADGE =
-  "shrink-0 rounded border border-border px-1.5 py-px text-[11px] font-medium text-muted-foreground";
 export const LINK =
   "font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground";
 const ID = "break-all rounded bg-muted px-1 py-px font-mono text-[12px]";
-const REPAIR_BADGE =
-  "shrink-0 rounded border border-amber-300 bg-amber-50 px-1.5 py-px text-[11px] font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100";
 
 /** One Page link of a Feature: a link to the Page, or in words why there is none to follow. */
 export function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnTo: FeatureView["feature"] }) {

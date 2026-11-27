@@ -6,13 +6,17 @@
  * Derived on every ask and stored nowhere, as the outline is. A relation is a
  * fact about two entries of the file and never a judgement: nothing here
  * reads a Feature's words, so a rename cannot make or break one, and no
- * relation exists that the file does not spell out twice.
+ * relation exists that the file does not spell out twice. A shared Page or
+ * State chart relates two Features only while the link leads somewhere: a
+ * Page gone from the wiki, or a chart its owner no longer holds, is nothing
+ * the two still share ({@link LinkStates}).
  *
  * Free of Node imports, so a client component can import the types.
  */
 
 import { pageIdKey } from "@/lib/wiki/page/page-url";
 import type { PageId } from "@/lib/wiki/page/id-format";
+import { ALL_LINKS_LIVE, type LinkStates } from "./link-states";
 import { chartLinksOf } from "./outline";
 import type { Feature, FeatureMap } from "./schema";
 
@@ -57,15 +61,15 @@ export type SharedThing = {
  * name is what relates them; the pairs of {@link relateFeatures} are read
  * off this list.
  */
-export function sharedThings(map: FeatureMap): SharedThing[] {
-  return thingsByIndex(map).map(({ reason, features }) => ({
+export function sharedThings(map: FeatureMap, states: LinkStates = ALL_LINKS_LIVE): SharedThing[] {
+  return thingsByIndex(map, states).map(({ reason, features }) => ({
     reason,
     features: features.map((index) => map.features[index]!),
   }));
 }
 
 /** {@link sharedThings}, with the Features as indices into the map. */
-function thingsByIndex(map: FeatureMap): { reason: FeatureRelationReason; features: number[] }[] {
+function thingsByIndex(map: FeatureMap, states: LinkStates): { reason: FeatureRelationReason; features: number[] }[] {
   const shared = new Map<string, { reason: FeatureRelationReason; features: number[] }>();
   const name = (key: string, reason: FeatureRelationReason, feature: number) => {
     const entry = shared.get(key);
@@ -76,10 +80,11 @@ function thingsByIndex(map: FeatureMap): { reason: FeatureRelationReason; featur
 
   map.features.forEach((feature, index) => {
     for (const { ownerPageId, chartId } of chartLinksOf(feature)) {
+      if (states.chart(ownerPageId, chartId) !== "live") continue;
       name(`state-chart ${pageIdKey(ownerPageId)} ${chartId}`, { kind: "state-chart", ownerPageId, chartId }, index);
     }
     for (const link of feature.pages) {
-      if (link.state !== "linked") continue;
+      if (link.state !== "linked" || states.page(link.pageId) !== "live") continue;
       name(`page ${pageIdKey(link.pageId)}`, { kind: "page", pageId: link.pageId }, index);
     }
     for (const { reference } of feature.evidence) {
@@ -94,9 +99,9 @@ function thingsByIndex(map: FeatureMap): { reason: FeatureRelationReason; featur
  * first Feature, then by the second). Two loads of one map return the same
  * list, which is what keeps the view of it still.
  */
-export function relateFeatures(map: FeatureMap): FeatureRelation[] {
+export function relateFeatures(map: FeatureMap, states: LinkStates = ALL_LINKS_LIVE): FeatureRelation[] {
   const pairs = new Map<string, { a: number; b: number; reasons: FeatureRelationReason[] }>();
-  for (const { reason, features } of thingsByIndex(map)) {
+  for (const { reason, features } of thingsByIndex(map, states)) {
     for (let i = 0; i < features.length; i++) {
       for (let j = i + 1; j < features.length; j++) {
         const [a, b] = [features[i]!, features[j]!];

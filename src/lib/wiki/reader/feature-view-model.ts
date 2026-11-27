@@ -12,6 +12,7 @@
 import type { PageId } from "@/lib/wiki/page/id-format";
 import { pageIdKey } from "@/lib/wiki/page/page-url";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
+import type { LinkStates } from "@/lib/wiki/feature-map/link-states";
 import { domainPath } from "@/lib/wiki/feature-map/outline";
 import { relatedFeatures, relateFeatures, type FeatureRelationReason } from "@/lib/wiki/feature-map/relations";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
@@ -61,9 +62,9 @@ export type FeatureChartView =
 
 /**
  * Why two Features relate, with the shared thing as the wiki holds it now.
- * `page` and `owner` are null for an id no Page of the wiki holds any more,
- * and `task` is null for a chart that cannot be read: the reason still
- * stands, since the map names the same id on both Features.
+ * A shared Page or State chart is a reason only while the link leads
+ * somewhere ({@link linkStatesOf}). `page` and `owner` are null, and `task`
+ * is null, only for a reason named without the wiki ({@link NO_NAMES}).
  */
 export type RelationReasonView =
   | { kind: "state-chart"; chartId: string; owner: WikiPageRef | null; task: string | null }
@@ -155,6 +156,28 @@ export function namesOf(links: ResolvedLinks): SharedThingNames {
   };
 }
 
+/**
+ * Where each link leads now, as the map's summary levels and its relations
+ * read it: the words the Feature's own level uses for the same link. A Page
+ * link leads to its Page, or needs repair when the wiki recorded a successor
+ * on disk; a chart link leads to its chart, or needs repair when its owner's
+ * successor holds a chart of that id. Anything else is missing.
+ */
+export function linkStatesOf(links: ResolvedLinks): LinkStates {
+  return {
+    page: (pageId) => {
+      const key = pageIdKey(pageId);
+      if (links.pages[key]) return "live";
+      return links.successors?.[key] ? "needs-repair" : "missing";
+    },
+    chart: (ownerPageId, chartId) => {
+      const resolution = links.charts[chartLinkKey(ownerPageId, chartId)];
+      if (resolution?.status === "ok") return "live";
+      return resolution?.status === "owner-missing" && resolution.successor?.holdsChart ? "needs-repair" : "missing";
+    },
+  };
+}
+
 /** A Feature's view, from links resolved for at least that Feature. */
 export function buildFeatureView(map: FeatureMap, feature: Feature, links: ResolvedLinks): FeatureView {
   const names = namesOf(links);
@@ -178,7 +201,8 @@ export function buildFeatureView(map: FeatureMap, feature: Feature, links: Resol
       : { state: "unavailable", ownerPageId, chartId, resolution };
   });
 
-  const related = relatedFeatures(relateFeatures(map), feature).map(
+  // Resolved for at least this Feature, so every thing it shares is among them.
+  const related = relatedFeatures(relateFeatures(map, linkStatesOf(links)), feature).map(
     (other): RelatedFeatureView => ({
       feature: other.feature,
       domains: domainPath(map, other.feature),

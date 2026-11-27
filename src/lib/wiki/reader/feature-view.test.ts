@@ -5,10 +5,12 @@ import type { PageId } from "@/lib/wiki/page/id-format";
 import type { PageSuccessors } from "@/lib/wiki/store/page-successors";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { FIXTURE_CHART_ID, featureMapFixture } from "@/test/feature-map";
+import { linkStatesOf } from "./feature-view-model";
 import {
   findWikiPage,
   indexWikiPages,
   nameSharedThings,
+  resolveLinks,
   resolveStateChart,
   viewFeature,
   viewReason,
@@ -159,13 +161,12 @@ describe("viewFeature", () => {
     ]);
   });
 
-  it("keeps a relation whose shared Page or State chart the wiki no longer holds, and says nothing it cannot read", async () => {
+  it("drops a relation whose shared Page or State chart the wiki no longer holds", async () => {
     const empty = indexWikiPages([]);
 
-    expect((await viewFeature(map, features.plan, empty, readCharts)).related[0]!.reasons).toEqual([
-      { kind: "state-chart", chartId: FIXTURE_CHART_ID, owner: null, task: null },
-      { kind: "page", pageId: pages.plan, page: null },
-    ]);
+    // build and plan share only the chart and the plan Page, so with both gone they share nothing.
+    expect((await viewFeature(map, features.plan, empty, readCharts)).related).toEqual([]);
+    expect((await viewFeature(map, features.plan, index, readCharts)).related).toHaveLength(1);
   });
 });
 
@@ -248,5 +249,29 @@ describe("a link to a Page a structural change dissolved", () => {
     const holdsNone: ReadPageCharts = async () => ({ ok: true, charts: [] });
     const refused = await viewFeature(map, features.build, holding, holdsNone, record);
     expect(refused.charts[0]).toMatchObject({ resolution: { successor: { holdsChart: false } } });
+  });
+});
+
+describe("linkStatesOf", () => {
+  it("reads each link in the words the Feature's own level uses: live, needs repair or missing", async () => {
+    const successor = page(newPageId(), "merged-planning", "Merged planning");
+    const wiki = indexWikiPages([page(pages.reader, "reader-shell", "Reader"), successor]);
+    const record: PageSuccessors = new Map([
+      [pages.plan.toUpperCase(), { pageId: pages.plan, title: "Plan", successor: successor.id as PageId, dissolvedAt: "2026-11-26T00:00:00.000Z" }],
+      [pages.chartOwner.toUpperCase(), { pageId: pages.chartOwner, title: "Owner", successor: successor.id as PageId, dissolvedAt: "2026-11-26T00:00:00.000Z" }],
+    ]);
+    const holdsNone: ReadPageCharts = async () => ({ ok: true, charts: [] });
+    const states = linkStatesOf(await resolveLinks(map.features, wiki, holdsNone, record));
+
+    expect(states.page(pages.reader)).toBe("live");
+    expect(states.page(pages.plan)).toBe("needs-repair");
+    expect(states.page(pages.deleted)).toBe("missing");
+    // The owner's successor holds no chart of that id: there is nothing to bind it to.
+    expect(states.chart(pages.chartOwner, FIXTURE_CHART_ID)).toBe("missing");
+
+    const holds: ReadPageCharts = async (source) => ({ ok: true, charts: source === successor.source ? [model] : [] });
+    const bound = linkStatesOf(await resolveLinks(map.features, wiki, holds, record));
+    expect(bound.chart(pages.chartOwner, FIXTURE_CHART_ID)).toBe("needs-repair");
+    expect(linkStatesOf(await resolveLinks(map.features, index, readCharts)).chart(pages.chartOwner, FIXTURE_CHART_ID)).toBe("live");
   });
 });

@@ -1,14 +1,15 @@
 import { ChevronDown, ChevronRight, Waypoints } from "lucide-react";
 import type { FeatureDomainId } from "@/lib/wiki/feature-map/id";
 import {
-  chartLinksOf,
   countFeatures,
   outlineFeatureMap,
   type FeatureDomainNode,
 } from "@/lib/wiki/feature-map/outline";
+import { linkRepairOf, linksLiveChart, type LinkStates } from "@/lib/wiki/feature-map/link-states";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { featureMapWikiUrl, featureWikiUrl } from "@/lib/wiki/placement/reader-url";
 import { Link } from "@/components/wiki/project-link";
+import { LinkRepairMarks } from "./link-repair-marks";
 import { EvidenceMark, useFeatureVerdict } from "./map-verdicts";
 import { plural } from "./plural";
 
@@ -22,25 +23,27 @@ function domainIdsIn(node: FeatureDomainNode): FeatureDomainId[] {
   return [node.domain.domainId, ...node.children.flatMap(domainIdsIn)];
 }
 
-function FeatureRow({ feature }: { feature: Feature }) {
-  const charts = chartLinksOf(feature).length;
+function FeatureRow({ feature, states }: { feature: Feature; states: LinkStates }) {
+  // Only a chart its owner Page still holds: a link that leads nowhere is a mark to repair.
+  const chart = linksLiveChart(feature, states);
   const verdict = useFeatureVerdict(feature.featureId);
   return (
     <li>
       <Link
         href={featureWikiUrl(feature)}
         // A fact of the row, apart from its words: a Feature's own name may say "State chart".
-        data-links-state-chart={charts > 0 ? "" : undefined}
+        data-links-state-chart={chart ? "" : undefined}
         className={`block ${ROW}`}
       >
         <span className="flex items-center gap-2">
           <span className="min-w-0 font-medium">{feature.name}</span>
-          {charts > 0 && (
+          {chart && (
             <span className="flex shrink-0 items-center gap-1 rounded border border-border px-1.5 py-px text-[11px] font-medium text-muted-foreground">
               <Waypoints className="size-3" aria-hidden />
               State chart
             </span>
           )}
+          <LinkRepairMarks repair={linkRepairOf(feature, states)} />
           {verdict && (
             <span className="ml-auto shrink-0 text-xs text-muted-foreground">
               <EvidenceMark state={verdict.state} />
@@ -58,7 +61,15 @@ function FeatureRow({ feature }: { feature: Feature }) {
  * is a link: what is open is part of the URL, so the back button undoes it
  * and no script is needed to expand anything.
  */
-function NestedDomain({ node, open }: { node: FeatureDomainNode; open: ReadonlySet<FeatureDomainId> }) {
+function NestedDomain({
+  node,
+  open,
+  states,
+}: {
+  node: FeatureDomainNode;
+  open: ReadonlySet<FeatureDomainId>;
+  states: LinkStates;
+}) {
   const { domainId, name } = node.domain;
   const isOpen = open.has(domainId);
   const inside = new Set(domainIdsIn(node));
@@ -80,24 +91,32 @@ function NestedDomain({ node, open }: { node: FeatureDomainNode; open: ReadonlyS
       </Link>
       {isOpen && (
         <div className="border-t border-border pb-3 pl-4 pr-3 pt-3 sm:pl-6">
-          <DomainContents node={node} open={open} />
+          <DomainContents node={node} open={open} states={states} />
         </div>
       )}
     </li>
   );
 }
 
-function DomainContents({ node, open }: { node: FeatureDomainNode; open: ReadonlySet<FeatureDomainId> }) {
+function DomainContents({
+  node,
+  open,
+  states,
+}: {
+  node: FeatureDomainNode;
+  open: ReadonlySet<FeatureDomainId>;
+  states: LinkStates;
+}) {
   if (node.features.length === 0 && node.children.length === 0) {
     return <p className="text-sm text-muted-foreground">No Feature is in this Feature domain.</p>;
   }
   return (
     <ul className={LIST}>
       {node.features.map((feature) => (
-        <FeatureRow key={feature.featureId} feature={feature} />
+        <FeatureRow key={feature.featureId} feature={feature} states={states} />
       ))}
       {node.children.map((child) => (
-        <NestedDomain key={child.domain.domainId} node={child} open={open} />
+        <NestedDomain key={child.domain.domainId} node={child} open={open} states={states} />
       ))}
     </ul>
   );
@@ -110,7 +129,16 @@ function DomainContents({ node, open }: { node: FeatureDomainNode; open: Readonl
  * Features, and each row leads to the same level of the map as the
  * Feature's card does.
  */
-export function FeatureMapList({ map, open }: { map: FeatureMap; open: readonly FeatureDomainId[] }) {
+export function FeatureMapList({
+  map,
+  open,
+  linkStates,
+}: {
+  map: FeatureMap;
+  open: readonly FeatureDomainId[];
+  /** Where each Page and State chart link leads now. */
+  linkStates: LinkStates;
+}) {
   const { roots, ungrouped } = outlineFeatureMap(map);
   // Only a nested Feature domain opens and closes. A top-level one is always
   // drawn open, so it never enters the URL.
@@ -133,7 +161,7 @@ export function FeatureMapList({ map, open }: { map: FeatureMap; open: readonly 
               </h2>
               <span className={COUNT}>{plural(countFeatures(node), "Feature")}</span>
             </div>
-            <DomainContents node={node} open={openNested} />
+            <DomainContents node={node} open={openNested} states={linkStates} />
           </section>
         );
       })}
@@ -148,7 +176,7 @@ export function FeatureMapList({ map, open }: { map: FeatureMap; open: readonly 
           </div>
           <ul className={LIST}>
             {ungrouped.map((feature) => (
-              <FeatureRow key={feature.featureId} feature={feature} />
+              <FeatureRow key={feature.featureId} feature={feature} states={linkStates} />
             ))}
           </ul>
         </section>

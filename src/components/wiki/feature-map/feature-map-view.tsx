@@ -6,6 +6,7 @@ import {
   NO_DOMAIN,
   type DomainKey,
 } from "@/lib/wiki/feature-map/layers";
+import { ALL_LINKS_LIVE, type LinkStates } from "@/lib/wiki/feature-map/link-states";
 import { RELATION_KINDS } from "@/lib/wiki/feature-map/relations";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
@@ -53,8 +54,8 @@ function ofEach(names: readonly string[]): string {
 }
 
 /** The first level's one line on the whole map: how much of it relates, and where nothing does. */
-function orientation(map: FeatureMap): string {
-  const { related, alone, quietDomains } = mapOrientation(map);
+function orientation(map: FeatureMap, states: LinkStates): string {
+  const { related, alone, quietDomains } = mapOrientation(map, states);
   const total = map.features.length;
   const head = `${plural(total, "Feature")} in ${plural(map.featureDomains.length, "Feature domain")}.`;
   if (related === 0) return `${head} None of them relates to another Feature yet.`;
@@ -113,6 +114,7 @@ export function FeatureMapView({
   failedBindings = [],
   generate,
   names = NO_NAMES,
+  linkStates = ALL_LINKS_LIVE,
 }: {
   map: FeatureMap;
   place?: Place;
@@ -126,6 +128,8 @@ export function FeatureMapView({
   generate?: React.ReactNode;
   /** What the wiki calls the Pages and State charts an open Feature domain's Features share. */
   names?: SharedThingNames;
+  /** Where each Page and State chart link leads now; without it every link reads as live. */
+  linkStates?: LinkStates;
 }) {
   const list = !selected && place.list;
   const openKey: DomainKey | null = selected
@@ -133,7 +137,7 @@ export function FeatureMapView({
     : list
       ? null
       : place.domain;
-  const open = openKey === null ? null : domainLayer(map, openKey);
+  const open = openKey === null ? null : domainLayer(map, openKey, linkStates);
   const domainGone = !selected && !list && place.domain !== null && open === null;
   const parent = open?.ancestors.at(-1)?.domainId ?? null;
 
@@ -188,7 +192,7 @@ export function FeatureMapView({
             <>
               <p className="mt-3 max-w-3xl text-sm leading-relaxed">{map.appScope}</p>
               <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-                {orientation(map)}{" "}
+                {orientation(map, linkStates)}{" "}
                 {list
                   ? "Pick a Feature to read what it is for, then follow it to its Pages and State charts."
                   : "Open a Feature domain to see its Features where it stands; pick a Feature to see what explains it, and which Features relate to it and why."}
@@ -203,12 +207,12 @@ export function FeatureMapView({
             <p className="mt-8 text-sm text-muted-foreground">This Feature map lists no Feature yet.</p>
           ) : list ? (
             <div className="mt-8">
-              <FeatureMapList map={map} open={place.open} />
+              <FeatureMapList map={map} open={place.open} linkStates={linkStates} />
             </div>
           ) : (
             <div className={open ? "mt-2" : "mt-8"}>
               <DomainGrid
-                domains={appLayer(map).domains}
+                domains={appLayer(map, linkStates).domains}
                 open={open}
                 selected={open ? selected : null}
                 failedBindings={failedBindings}
