@@ -341,10 +341,10 @@
             "state": "captured",
             "contentHash": "cf94ef6ef8ca6230",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:32:04.488Z"
           }
         },
         {
@@ -357,10 +357,10 @@
             "state": "captured",
             "contentHash": "ebe8f1b9b0dd4144",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:32:04.488Z"
           }
         },
         {
@@ -373,10 +373,10 @@
             "state": "captured",
             "contentHash": "563296314c7b280e",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:32:04.488Z"
           }
         },
         {
@@ -387,12 +387,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "655bd80e8097a494",
+            "contentHash": "5f597c2bb3ea1da9",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:32:04.488Z"
           }
         }
       ],
@@ -526,10 +526,10 @@
             "state": "captured",
             "contentHash": "9acd118eec0a8f61",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:32:50.831Z"
           }
         },
         {
@@ -540,12 +540,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "d4718415b25a80e7",
+            "contentHash": "b5bdfe2f863ed4bf",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:32:50.831Z"
           }
         },
         {
@@ -556,12 +556,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "957e9ebf7e227981",
+            "contentHash": "36a260f11cc290b4",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:32:50.831Z"
           }
         },
         {
@@ -574,10 +574,10 @@
             "state": "captured",
             "contentHash": "f41f4a3e31aededd",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:32:50.831Z"
           }
         }
       ],
@@ -724,6 +724,22 @@
             },
             "capturedAt": "2026-11-18T18:02:48.454Z"
           }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/search-map/route.ts",
+            "symbol": "GET"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "08ae9d65f9161c1d",
+            "snapshot": {
+              "commit": "e611ac5d41cc",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:17:39.206Z"
+          }
         }
       ],
       "pages": [
@@ -820,10 +836,10 @@
             "state": "captured",
             "contentHash": "44479afad530e544",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:38:49.583Z"
           }
         },
         {
@@ -834,12 +850,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "985d02a93f9587d3",
+            "contentHash": "115b17881d61a55f",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:38:49.583Z"
           }
         },
         {
@@ -852,10 +868,42 @@
             "state": "captured",
             "contentHash": "bea257dccdc16214",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:38:49.583Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/ask-store.ts",
+            "symbol": "submitAskQuestion"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "df1efafc5e39071f",
+            "snapshot": {
+              "commit": "e611ac5d41cc",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:38:49.583Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/ask-store.ts",
+            "symbol": "useAskConversation"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "0aab7d9f4b663eb0",
+            "snapshot": {
+              "commit": "e611ac5d41cc",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:38:49.583Z"
           }
         }
       ],
@@ -2963,12 +3011,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "0822a67c0a44948c",
+            "contentHash": "08ae9d65f9161c1d",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:46:31.252Z"
           }
         },
         {
@@ -2979,12 +3027,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "df88f9dbb2e10778",
+            "contentHash": "318811ba03bab0ae",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:46:31.252Z"
           }
         },
         {
@@ -2998,12 +3046,44 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "810778e80257972a",
+            "contentHash": "d991a357d01000b1",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:46:31.252Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/search/search-candidates.ts",
+            "symbol": "mapCandidates"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "42660468e9932ee2",
+            "snapshot": {
+              "commit": "e611ac5d41cc",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:46:31.252Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/command-palette.tsx",
+            "symbol": "CommandPalette"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "cd49cd91a2103a6c",
+            "snapshot": {
+              "commit": "e611ac5d41cc",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:46:31.252Z"
           }
         }
       ],
@@ -3123,12 +3203,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "642c3eda5126a633",
+            "contentHash": "2a1a522dd4b31b12",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:48:17.401Z"
           }
         },
         {
@@ -3142,12 +3222,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "4149e5b586f11f5a",
+            "contentHash": "007c57df93efbc36",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:48:17.401Z"
           }
         },
         {
@@ -3158,12 +3238,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "3ced4129a0400d43",
+            "contentHash": "507cc5841cc77027",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:48:17.401Z"
           }
         }
       ],
@@ -3280,10 +3360,10 @@
             "state": "captured",
             "contentHash": "8b8b45180a7d5b78",
             "snapshot": {
-              "commit": "0a4efbde2fe6",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:09:19.474Z"
+            "capturedAt": "2026-11-27T13:49:11.944Z"
           }
         },
         {
@@ -3297,12 +3377,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "f9847e8b83827eb7",
+            "contentHash": "59db2f9b1b47cd76",
             "snapshot": {
-              "commit": "0a4efbde2fe6",
+              "commit": "e611ac5d41cc",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:09:19.474Z"
+            "capturedAt": "2026-11-27T13:49:11.944Z"
           }
         }
       ],
