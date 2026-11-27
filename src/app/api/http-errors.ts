@@ -18,6 +18,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
+import { PROJECT_ID_HEADER } from "@/lib/http/project-header";
 import { classifyError, type FailureOutcome, type Outcome } from "@/lib/outcome";
 import type { CheckoutRemedyRefusal, RefusalCarrier } from "@/lib/wiki/placement/checkout-refusal";
 
@@ -185,6 +186,9 @@ export function etagJson<T>(
   const headers = {
     ETag: etag,
     "Cache-Control": CACHE_CONTROL[options.cache ?? "revalidate"],
+    // One URL answers for whichever project the header names, so a stored
+    // answer is one project's: two tabs on two projects must not share it.
+    Vary: PROJECT_ID_HEADER,
   };
   if (matchesEtag(req.headers.get("if-none-match"), etag)) {
     return new Response(null, { status: 304, headers });

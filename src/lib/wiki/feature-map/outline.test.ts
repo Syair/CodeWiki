@@ -9,7 +9,6 @@ import {
   featuresLinkingPage,
   findFeature,
   findRetiredFeature,
-  linkedCharts,
   outlineFeatureMap,
 } from "./outline";
 import { FeatureMapSchema, type Feature, type FeatureMap } from "./schema";
@@ -171,10 +170,6 @@ describe("State charts on the map", () => {
     expect(chartLinksOf(plan)).toEqual([{ ownerPageId: chartPage, chartId: "planning-run" }]);
     expect(chartLinksOf(read)).toEqual([]);
     expect(chartLinksOf(regenerate)).toEqual([]);
-  });
-
-  it("names a chart that several Features link once", () => {
-    expect(linkedCharts(map)).toEqual([{ ownerPageId: chartPage, chartId: "planning-run" }]);
   });
 
   it("returns every Feature that links a chart", () => {

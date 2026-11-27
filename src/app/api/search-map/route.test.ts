@@ -7,12 +7,16 @@ import { writePage } from "@/test/page-file";
 import { scratchDir } from "@/test/scratch-dir";
 import { stateChartBody, VALID_MODEL } from "@/test/state-chart-page";
 
-const target = vi.hoisted(() => ({ wikiDir: "" }));
+const target = vi.hoisted(() => ({ wikiDir: "", byProject: new Map<string, string>() }));
 
 // The route resolves its project through the machine-local registry; stubbed
-// so these cases read one scratch wiki and never the registry in the user's home.
+// so these cases read scratch wikis and never the registry in the user's home.
+// A request naming a project reads that project's wiki.
 vi.mock("@/app/api/preamble", () => ({
-  requireProjectTarget: async () => ({ cwd: target.wikiDir, wikiDir: target.wikiDir }),
+  requireProjectTarget: async (req: Request) => {
+    const wikiDir = target.byProject.get(req.headers.get("x-codewiki-project") ?? "") ?? target.wikiDir;
+    return { cwd: wikiDir, wikiDir };
+  },
 }));
 
 const { GET } = await import("./route");
@@ -32,8 +36,12 @@ async function index(): Promise<MapSearchIndex> {
 
 beforeEach(async () => {
   target.wikiDir = await scratchDir("codewiki-search-map-");
+  target.byProject.clear();
 });
-afterEach(() => rm(target.wikiDir, { recursive: true, force: true }));
+afterEach(async () => {
+  await rm(target.wikiDir, { recursive: true, force: true });
+  for (const wikiDir of target.byProject.values()) await rm(wikiDir, { recursive: true, force: true });
+});
 
 describe("GET /api/search-map", () => {
   it("answers an empty index for a wiki with no Feature map", async () => {
@@ -78,6 +86,34 @@ describe("GET /api/search-map", () => {
     const { features, charts } = await index();
     expect(features).toHaveLength(map.features.length);
     expect(charts).toEqual([]);
+  });
+
+  it("indexes a State chart no Feature links", async () => {
+    await writePage("planning-run-user-states", ownerSource, { wikiDir: target.wikiDir });
+    const { features, charts } = await index();
+    expect(features).toEqual([]);
+    expect(charts.map((chart) => chart.chartId)).toEqual([FIXTURE_CHART_ID]);
+  });
+
+  it("never answers one project's index to a request for another, cached or not", async () => {
+    const other = await scratchDir("codewiki-search-map-other-");
+    target.byProject.set("A", target.wikiDir);
+    target.byProject.set("B", other);
+    await writeFile(featureMapPath(target.wikiDir), JSON.stringify(map), "utf8");
+
+    const forA = await GET(new Request("http://localhost/api/search-map", { headers: { "x-codewiki-project": "A" } }));
+    expect(forA.headers.get("vary")).toBe("x-codewiki-project");
+    expect(((await forA.json()) as MapSearchIndex).features).toHaveLength(map.features.length);
+
+    // Project B's tab revalidates the answer the browser stored for project A.
+    const forB = await GET(
+      new Request("http://localhost/api/search-map", {
+        headers: { "x-codewiki-project": "B", "if-none-match": forA.headers.get("etag") ?? "" },
+      }),
+    );
+    expect(forB.status).toBe(200);
+    expect(forB.headers.get("vary")).toBe("x-codewiki-project");
+    expect(await forB.json()).toEqual({ features: [], charts: [] });
   });
 
   it("answers 304 to a caller that already holds the index", async () => {
