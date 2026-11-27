@@ -21,6 +21,7 @@ import { REFRESH_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
 import { fixedPlacement } from "@/test/fixed-placement";
 import type { RefreshRunReport } from "./refresh-timing";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartBody, VALID_MODEL } from "@/test/state-chart-page";
 import { createFakeAgent } from "@/test/agents";
 
 /** Every source file these fixtures cite, all committed at HEAD. */
@@ -211,6 +212,30 @@ describe("incremental Page refresh", () => {
       "Symbol signature and body changed since generation.",
     );
     expect(agent.calls[0].prompt).toContain("Return JSON only");
+  });
+
+  it("keeps a State chart its edits do not touch byte for byte", async () => {
+    // The chart cites only what this Page cites: its transitions rest on `login`.
+    const chartBlock = stateChartBody(
+      `model={${VALID_MODEL.replace('["src/auth.ts#login", "src/auth.ts#logout"]', '["src/auth.ts#login"]')}}`,
+    );
+    const block = chartBlock.slice(chartBlock.indexOf("<StateChart"));
+    await writeFile(pagePath, `${pageSource().trimEnd()}\n\n${block.trim()}\n`, "utf8");
+
+    const result = await refreshPage({
+      authority: "human",
+      slug: "login-flow",
+      agent: createFakeAgent({ respond: patch }),
+      cwd,
+      wikiDir,
+      git: cleanGit(cwd, { changedFiles: ["src/auth.ts"], dirtyFiles: [] }),
+      now: () => new Date("2026-07-24T04:00:00.000Z"),
+    });
+
+    expect(result).toMatchObject({ status: "updated", editsApplied: 1 });
+    const written = await readFile(pagePath, "utf8");
+    expect(written).toContain("now requires at least three characters");
+    expect(written).toContain(block.trim());
   });
 
   it("leaves the Page byte-for-byte intact when a spawned Agent proposes unchanged", async () => {

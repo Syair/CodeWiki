@@ -24,6 +24,7 @@ import {
   discardChartEnhancement,
   getChartEnhancement,
   resolveChartEnhancement,
+  resolveChartUpdate,
   startChartEnhancement,
   type ChartEnhancementInput,
   type ChartEnhancementSnapshot,
@@ -156,7 +157,7 @@ describe("the State chart enhancement", () => {
     expect(snapshot).toMatchObject({
       phase: "complete",
       step: "review",
-      target: { pageId, featureId, description: DESCRIPTION, chartId: CHART_ID },
+      target: { kind: "add", pageId, featureId, description: DESCRIPTION, chartId: CHART_ID },
       proposal: { slug: "sign-in", title: "Sign-in" },
     });
     expect(snapshot.proposal?.before).toBe(BODY);
@@ -179,7 +180,7 @@ describe("the State chart enhancement", () => {
     expect(read).toMatchObject({ ok: true, frontmatter: { id: pageId, title: "Sign-in" }, stateCharts: [{ id: CHART_ID }] });
     expect(getChartEnhancement(root)).toBeNull();
     // Once the update is published the chart is read from the Page and bound.
-    expect(result).toMatchObject({ binding: { state: "bound", page: false, charts: [CHART_ID] } });
+    expect(result).toMatchObject({ bindings: [{ state: "bound", page: false, charts: [CHART_ID] }] });
     const map = await loadFeatureMap(wikiDir);
     expect(map.status === "ok" && map.map.features[0].stateCharts).toMatchObject({
       links: [{ state: "linked", ownerPageId: pageId, chartId: CHART_ID }],
@@ -205,7 +206,7 @@ describe("the State chart enhancement", () => {
     const result = await approve(snapshot);
 
     // The Page write held, and it stays: a refused binding removes nothing.
-    expect(result).toMatchObject({ ok: true, binding: { state: "refused", code: "map-changed" } });
+    expect(result).toMatchObject({ ok: true, bindings: [{ state: "refused", code: "map-changed" }] });
     expect(await checkPageRenderability(await pageFile())).toMatchObject({ ok: true, stateCharts: [{ id: CHART_ID }] });
     const map = await loadFeatureMap(wikiDir);
     expect(map.status === "ok" && map.map.features[0].stateCharts).toMatchObject({
@@ -341,6 +342,98 @@ describe("the State chart enhancement", () => {
       const snapshot = await run(createFakeAgent({ respond: await answered(chart(CHART_ID)) }));
       await approve(snapshot);
       expect(await resolve()).toMatchObject({ ok: false, code: "conflict" });
+    });
+  });
+
+  describe("updating a chart whose evidence moved", () => {
+    /** The chart added and bound, then `login` changed: every transition citing it reads Stale. */
+    async function staleChart() {
+      await approve(await run(createFakeAgent({ respond: await answered(chart(CHART_ID)) })));
+      await writeFile(
+        join(root, "src", "auth.ts"),
+        "export function login() { return 10; }\nexport function logout() { return 2; }\n",
+        "utf8",
+      );
+    }
+    const updateInput = (agent: ChartEnhancementInput["agent"]): ChartEnhancementInput => ({
+      cwd: root,
+      wikiDir,
+      agent,
+      authority: "human",
+      pageId,
+      chartId: CHART_ID,
+      git: git.git,
+      sleep: async () => {},
+    });
+    /** The Page on disk as an Agent answers it, with `find` replaced in the chart. */
+    const edited = async (find: string, replacement: string) => {
+      const page = await pageFile();
+      expect(page).toContain(find);
+      return "````mdx\n" + page.replace(find, replacement).trimEnd() + "\n````\n" + CODEWIKI_PAGE_COMPLETE;
+    };
+    const REJECT = 'effect: "An error appears above the form"';
+
+    it("is offered only while a transition rests on Stale or Broken evidence", async () => {
+      await approve(await run(createFakeAgent({ respond: await answered(chart(CHART_ID)) })));
+      const update = { cwd: root, wikiDir, pageId, chartId: CHART_ID, git: git.git };
+      expect(await resolveChartUpdate(update)).toMatchObject({ ok: false, code: "conflict" });
+
+      await writeFile(join(root, "src", "auth.ts"), "export function login() { return 10; }\nexport function logout() { return 2; }\n", "utf8");
+      const resolved = await resolveChartUpdate(update);
+      expect(resolved).toMatchObject({ ok: true, evidence: { marked: ["submit", "accept", "reject"] } });
+      expect(await resolveChartUpdate({ ...update, chartId: "no-such-chart" })).toMatchObject({ ok: false, code: "not-found" });
+    });
+
+    it("proposes the owner Page with the chart changed, names the change by id, and binds its Features again", async () => {
+      await staleChart();
+      const agent = createFakeAgent({ respond: await edited(REJECT, 'effect: "An error and a retry link appear"') });
+      expect(startChartEnhancement(updateInput(agent)).ok).toBe(true);
+      const snapshot = await settled();
+
+      expect(snapshot).toMatchObject({ phase: "complete", target: { kind: "update", pageId, chartId: CHART_ID } });
+      expect(snapshot.proposal?.chart).toEqual({
+        chartId: CHART_ID,
+        fields: [],
+        states: [],
+        transitions: [{ id: "reject", change: "changed", fields: ["effect"] }],
+      });
+      // The Agent was told which transitions moved, and why.
+      expect(agent.calls[0]?.prompt).toContain("`reject` (stale)");
+
+      const result = await approve(snapshot);
+      expect(result).toMatchObject({ ok: true, bindings: [{ state: "unchanged" }] });
+      expect(await pageFile()).toContain("An error and a retry link appear");
+      // The Page was written with its evidence captured again: nothing rests on moved evidence now.
+      expect(await resolveChartUpdate({ cwd: root, wikiDir, pageId, chartId: CHART_ID, git: git.git })).toMatchObject({
+        ok: false,
+        code: "conflict",
+      });
+      const map = await loadFeatureMap(wikiDir);
+      expect(map.status === "ok" && map.map.features[0].stateCharts).toMatchObject({
+        links: [{ state: "linked", ownerPageId: pageId, chartId: CHART_ID }],
+      });
+    });
+
+    it("refuses an invalid chart in the proposal before anything is written", async () => {
+      await staleChart();
+      const before = await pageFile();
+      const agent = createFakeAgent({ respond: await edited('to: "signed-in"', 'to: "dashboard"') });
+      expect(startChartEnhancement(updateInput(agent)).ok).toBe(true);
+      const snapshot = await settled();
+
+      expect(snapshot.phase).toBe("error");
+      expect(snapshot.proposal).toBeNull();
+      expect(agent.calls).toHaveLength(2);
+      expect(await pageFile()).toBe(before);
+    });
+
+    it("sends back a proposal that drops the chart id", async () => {
+      await staleChart();
+      const agent = createFakeAgent({ respond: await edited(`id: "${CHART_ID}"`, 'id: "renamed-chart"') });
+      expect(startChartEnhancement(updateInput(agent)).ok).toBe(true);
+      const snapshot = await settled();
+      expect(snapshot.phase).toBe("error");
+      expect(snapshot.error).toContain(`Keep it under exactly that id`);
     });
   });
 });

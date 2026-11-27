@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import { ArrowLeft, FileText, LayoutGrid, Waypoints } from "lucide-react";
 import { Mermaid } from "@/components/mdx/Mermaid";
 import { EvidenceSource } from "@/components/wiki/evidence-source";
 import { Link } from "@/components/wiki/project-link";
 import { ScrollToTarget } from "@/components/wiki/scroll-to-target";
+import { ChartUpdatePanel } from "./chart-update-panel";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import {
   STATE_CHART_DIAGRAM_LEGEND,
@@ -115,11 +117,14 @@ function OwnerEvidenceNotice({
   transitionCount,
   freshnessHref,
   transitionHref,
+  update,
 }: {
   evidence: ChartEvidence | null;
   transitionCount: number;
   freshnessHref: string;
   transitionHref: (id: string) => string;
+  /** The update a marked chart offers, through its owner Page. */
+  update: ReactNode;
 }) {
   if (!evidence) {
     return (
@@ -169,6 +174,7 @@ function OwnerEvidenceNotice({
           Open the owner Page&apos;s freshness
         </Link>
       </p>
+      {marked.length > 0 && update}
     </div>
   );
 }
@@ -286,6 +292,7 @@ export function StateChartView({
           transitionCount={model.transitions.length}
           freshnessHref={pageWikiUrl(owner, { returnTo: returnId, freshness: true })}
           transitionHref={transitionHref}
+          update={<ChartUpdatePanel pageId={owner.id} chartId={model.id} ownerTitle={owner.title} />}
         />
 
         {focus && !focusFound && (

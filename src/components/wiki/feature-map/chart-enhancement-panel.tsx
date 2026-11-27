@@ -18,6 +18,7 @@ import {
   type ChartEnhancementWritten,
 } from "@/lib/wiki/map-generation/chart-enhancement-client";
 import { retryFailedBinding } from "@/lib/wiki/map-integrator/binding-client";
+import { isUnchangedChart, type StateChartDiff, type StateChartPartChange } from "@/lib/wiki/page/state-chart-diff";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/components/wiki/project-link";
 import { useAgents } from "@/components/wiki/use-agents";
@@ -61,6 +62,7 @@ export function ChartEnhancementPanel({
     label: "State chart enhancement run",
     // One run per project: adopt it only when it is this link's, in flight or waiting for its review.
     attach: (snapshot) =>
+      snapshot.target.kind === "add" &&
       snapshot.target.featureId === featureId &&
       snapshot.target.description === description &&
       (isRunInFlight(snapshot.phase) || snapshot.proposal !== null),
@@ -203,6 +205,7 @@ export function ChartEnhancementPanel({
       {proposal && snapshot && (
         <EnhancementReview
           key={snapshot.id}
+          kind="add"
           proposal={proposal}
           chartId={snapshot.target.chartId}
           deciding={deciding}
@@ -217,7 +220,47 @@ export function ChartEnhancementPanel({
   );
 }
 
-function EnhancementReview({
+const CHANGE_WORD: Record<StateChartPartChange["change"], string> = {
+  added: "Added",
+  removed: "Removed",
+  changed: "Changed",
+};
+
+/** The chart's change by state and transition id: what a line diff of its model cannot say plainly. */
+function ChartChanges({ diff }: { diff: StateChartDiff }) {
+  if (isUnchangedChart(diff)) {
+    return <p className="mt-2 text-xs text-muted-foreground">The chart itself is unchanged: only the prose around it changes.</p>;
+  }
+  const parts = (label: string, changes: readonly StateChartPartChange[]) =>
+    changes.length > 0 && (
+      <li>
+        <span className="font-medium">{label}: </span>
+        {changes.map((part, index) => (
+          <span key={part.id} data-chart-change={part.change}>
+            {index > 0 && "; "}
+            {CHANGE_WORD[part.change]} <code className="font-mono">{part.id}</code>
+            {part.change === "changed" && ` (${part.fields.join(", ")})`}
+          </span>
+        ))}
+      </li>
+    );
+  return (
+    <ul className="mt-2 space-y-1 text-xs" data-chart-changes aria-label="Changes to the State chart">
+      {diff.fields.length > 0 && (
+        <li>
+          <span className="font-medium">Chart: </span>
+          {diff.fields.join(", ")}
+        </li>
+      )}
+      {parts("States", diff.states)}
+      {parts("Transitions", diff.transitions)}
+    </ul>
+  );
+}
+
+/** The review of a proposed chart, added or updated: its change by id, then the Page's lines. */
+export function EnhancementReview({
+  kind,
   proposal,
   chartId,
   deciding,
@@ -225,6 +268,7 @@ function EnhancementReview({
   onApprove,
   onDiscard,
 }: {
+  kind: "add" | "update";
   proposal: ChartEnhancementProposal;
   chartId: string;
   deciding: boolean;
@@ -245,10 +289,12 @@ function EnhancementReview({
     <div data-chart-enhancement-review>
       <h5 className="text-sm font-semibold">Review the change to “{proposal.title}”</h5>
       <p className="mt-1 text-xs text-muted-foreground">
-        The State chart <code className="font-mono">{chartId}</code> is added to this Page: {added} line
+        The State chart <code className="font-mono">{chartId}</code> is {kind === "add" ? "added to" : "updated on"} this
+        Page: {added} line
         {added === 1 ? "" : "s"} added, {removed} removed. Nothing is written until you approve, and discarding
         leaves the Page as it is.
       </p>
+      <ChartChanges diff={proposal.chart} />
       <div
         role="group"
         aria-label={`Changes to ${proposal.title}`}
