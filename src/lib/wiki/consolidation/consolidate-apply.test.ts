@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { applyConsolidation } from "./consolidate-apply";
 import * as publication from "@/lib/wiki/publication/publication";
 import { readPage } from "@/lib/wiki/store/read";
-import { WIKI_DIR } from "@/lib/wiki/store/layout";
+import { featureMapPath, pageSuccessorsPath, WIKI_DIR } from "@/lib/wiki/store/layout";
+import { readPageSuccessors } from "@/lib/wiki/store/page-successors";
+import { newPageId } from "@/lib/wiki/page/id";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { forestNodes, referencePaths } from "@/lib/wiki/store/routing-map";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
@@ -518,5 +520,38 @@ describe("applyConsolidation", () => {
     // The approved rest still lands.
     expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_K" }]);
     expect(await readPage("hub", join(dir, WIKI_DIR))).not.toBeNull();
+  });
+});
+
+describe("what a merge leaves for the Feature map", () => {
+  const [KEEP, GONE, OTHER] = [newPageId(), newPageId(), newPageId()];
+  const MAP = '{ "a Feature map": "never written by a structural change" }\n';
+  let dir: string;
+  let wikiDir: string;
+  beforeEach(async () => {
+    dir = await seed({
+      keep: pageFile({ id: KEEP, title: "Keep", type: "flow" }),
+      gone: pageFile({ id: GONE, title: "Gone", type: "flow" }),
+      other: pageFile({ id: OTHER, title: "Other", type: "flow" }),
+    });
+    wikiDir = join(dir, WIKI_DIR);
+    await writeFile(featureMapPath(wikiDir), MAP, "utf8");
+  });
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  it("records the dissolved Page's successor, and leaves feature-map.json as it was", async () => {
+    await mergeOne(wikiDir, { keep: KEEP, dissolve: GONE }, ATTENDED);
+
+    const record = await readPageSuccessors(wikiDir);
+    expect(record.get(GONE.toUpperCase())).toMatchObject({ pageId: GONE, title: "Gone", successor: KEEP });
+    expect(await readFile(featureMapPath(wikiDir), "utf8")).toBe(MAP);
+  });
+
+  it("records nothing for a move, and leaves feature-map.json as it was", async () => {
+    await reparentOne(wikiDir, { page: OTHER, newParent: KEEP }, ATTENDED);
+
+    expect((await readPageSuccessors(wikiDir)).size).toBe(0);
+    expect(existsSync(pageSuccessorsPath(wikiDir))).toBe(false);
+    expect(await readFile(featureMapPath(wikiDir), "utf8")).toBe(MAP);
   });
 });

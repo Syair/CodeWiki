@@ -18,6 +18,7 @@ import { FeatureUpdatePanel } from "./feature-update-panel";
 import { LinkedPageState } from "./linked-page-state";
 import { EVIDENCE_MEANING, EvidencePill, useFeatureVerdict } from "./map-verdicts";
 import { StructuralRepairPanel } from "./structural-repair-panel";
+import { SuccessorBindingPanel } from "./successor-binding-panel";
 
 const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 const BADGE =
@@ -25,6 +26,8 @@ const BADGE =
 export const LINK =
   "font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground";
 const ID = "break-all rounded bg-muted px-1 py-px font-mono text-[12px]";
+const REPAIR_BADGE =
+  "shrink-0 rounded border border-amber-300 bg-amber-50 px-1.5 py-px text-[11px] font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100";
 
 /** One Page link of a Feature: a link to the Page, or in words why there is none to follow. */
 export function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnTo: FeatureView["feature"] }) {
@@ -41,6 +44,27 @@ export function PageLinkRow({ link, returnTo }: { link: FeaturePageView; returnT
           </Link>
           <LinkedPageState slug={link.page.slug} />
         </span>
+      </li>
+    );
+  }
+  if (link.state === "missing" && link.successor) {
+    const { successor } = link;
+    // The successor is a link, the gone id is not: it leads nowhere any more.
+    return (
+      <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-link-repair="page">
+        <span className={REPAIR_BADGE}>Needs repair</span>
+        <span>
+          Page <code className={ID}>{link.pageId}</code> was merged into{" "}
+          <Link href={pageWikiUrl(successor, { returnTo: returnTo.featureId })} className={LINK}>
+            {successor.title}
+          </Link>
+          .
+        </span>
+        <SuccessorBindingPanel
+          featureId={returnTo.featureId}
+          link={{ kind: "page", pageId: link.pageId }}
+          what="Page link"
+        />
       </li>
     );
   }
@@ -101,6 +125,31 @@ export function ChartLinkRow({ link, returnTo }: { link: FeatureChartView; retur
     );
   }
   const { resolution, chartId, ownerPageId } = link;
+  if (resolution.status === "owner-missing" && resolution.successor) {
+    const { owner, holdsChart } = resolution.successor;
+    const successor = (
+      <Link href={pageWikiUrl(owner, { returnTo: returnTo.featureId })} className={LINK}>
+        {owner.title}
+      </Link>
+    );
+    return (
+      <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-link-repair="chart">
+        <span className={holdsChart ? REPAIR_BADGE : BADGE}>{holdsChart ? "Needs repair" : "Missing"}</span>
+        <span>
+          State chart <code className={ID}>{chartId}</code>: its owner Page <code className={ID}>{ownerPageId}</code> was
+          merged into {successor}
+          {holdsChart ? ", which holds this chart." : ", which holds no chart of that id, so there is nothing to bind it to."}
+        </span>
+        {holdsChart && (
+          <SuccessorBindingPanel
+            featureId={returnTo.featureId}
+            link={{ kind: "chart", ownerPageId, chartId }}
+            what="State chart link"
+          />
+        )}
+      </li>
+    );
+  }
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <span className={BADGE}>Missing</span>

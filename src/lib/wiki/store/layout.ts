@@ -51,6 +51,15 @@ export function featureMapPath(wikiDir: string): string {
   return join(wikiDir, FEATURE_MAP_FILE);
 }
 
+/**
+ * Where each dissolved Page went (page-successors.ts): wiki truth, since no
+ * Page on disk says it any more once the change lands.
+ */
+const PAGE_SUCCESSORS_FILE = "page-successors.json";
+export function pageSuccessorsPath(wikiDir: string): string {
+  return join(wikiDir, PAGE_SUCCESSORS_FILE);
+}
+
 /** The committed Survey artifact, overwritten on each outline run. */
 const SURVEY_FILE = ".survey.md";
 export function surveyPath(wikiDir: string): string {
@@ -110,6 +119,7 @@ export const WIKI_ARTIFACTS: readonly WikiArtifact[] = [
   { kind: "file", name: ROUTING_MAP_FILE, committed: true },
   { kind: "file", name: WIKI_POLICY_FILE, committed: true },
   { kind: "file", name: FEATURE_MAP_FILE, committed: true },
+  { kind: "file", name: PAGE_SUCCESSORS_FILE, committed: true },
   { kind: "file", name: WIKI_GITIGNORE_FILE, committed: true },
   { kind: "file", name: WIKI_GITATTRIBUTES_FILE, committed: true },
   // Committed audit trails, never ignored.

@@ -18,6 +18,11 @@
  * structural op that silently returned success while leaving a stale map
  * would mislead the caller.
  *
+ * A dissolved Page's successor is recorded (page-successors.ts) before the
+ * first write, for whoever still names its id: the Feature map's links are
+ * not the change's to rewrite. A crash after it leaves an entry for a Page
+ * still on disk, which says nothing until the Page is gone.
+ *
  * The whole section runs under the wiki write lock, so the rebuilt
  * map is guaranteed to see this change's writes and deletes and no half of a
  * concurrent one.
@@ -27,9 +32,11 @@ import type { GitPort } from "@/lib/git";
 import { fileReferences } from "@/lib/wiki/page/file-references";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { newPageId } from "@/lib/wiki/page/id";
+import { isValidPageId } from "@/lib/wiki/page/id-format";
 import { validateForest } from "@/lib/wiki/page/navigation-forest";
 import { rewriteCrossLinkId, unwrapCrossLinkId } from "@/lib/wiki/store/crosslinks";
 import { pagePath } from "@/lib/wiki/store/layout";
+import { recordDissolvedPages, type DissolvedPage } from "@/lib/wiki/store/page-successors";
 import { listSlugs } from "@/lib/wiki/store/read";
 import { forestNodes, type RoutingMap } from "@/lib/wiki/store/routing-map";
 import {
@@ -141,6 +148,7 @@ export async function withStructuralChange<T>(
     const corpus = await loadCorpus(target);
     const writes = new Map<PageDoc, StructuralIntent>();
     const deleted = new Set<string>();
+    const dissolved: Omit<DissolvedPage, "dissolvedAt">[] = [];
     let taken: Promise<Set<string>> | undefined;
     const live = () => corpus.filter((doc) => !deleted.has(doc.slug));
 
@@ -195,6 +203,13 @@ export async function withStructuralChange<T>(
           }
         }
         pass.delete(doc);
+        if (isValidPageId(id)) {
+          dissolved.push({
+            pageId: id,
+            title: typeof doc.data.title === "string" ? doc.data.title : doc.slug,
+            successor: successor !== null && isValidPageId(successor) ? successor : null,
+          });
+        }
         return { rebound, reparented };
       },
       async create(page) {
@@ -260,6 +275,12 @@ export async function withStructuralChange<T>(
       },
     );
     if (!prepared.ok) throw new StructuralRefusal(prepared);
+    if (!(await recordDissolvedPages(target.wikiDir, dissolved, now))) {
+      console.warn(
+        "[commit] page-successors.json cannot be read, so it was left as it is: " +
+          `the successors of ${dissolved.length} dissolved Page(s) are not recorded.`,
+      );
+    }
     return { result, map: await commitChange(target.wikiDir, prepared.pages, [...deleted]) };
   });
 }

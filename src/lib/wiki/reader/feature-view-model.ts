@@ -24,21 +24,29 @@ export type WikiPageRef = { id: PageId; title: string; url: string; slug?: strin
 
 /**
  * - `ok`: the chart, as its owner Page holds it now;
- * - `owner-missing`: no Page of this wiki has the owner Page id;
+ * - `owner-missing`: no Page of this wiki has the owner Page id. `successor`
+ *   is the Page a structural change folded the owner into, when the wiki
+ *   recorded one that is on disk, and whether it holds a chart of this id:
+ *   only then is the link offered to be bound to it;
  * - `owner-malformed`: the owner Page cannot be read, with what is wrong;
  * - `chart-missing`: the owner Page reads, and holds no chart of that id.
  *   `held` lists the chart ids it does hold.
  */
 export type StateChartResolution =
   | { status: "ok"; owner: WikiPageRef; model: StateChartModel }
-  | { status: "owner-missing" }
+  | { status: "owner-missing"; successor?: { owner: WikiPageRef; holdsChart: boolean } }
   | { status: "owner-malformed"; owner: WikiPageRef; errors: readonly string[] }
   | { status: "chart-missing"; owner: WikiPageRef; held: string[] };
 
 export type FeaturePageView =
   | { state: "linked"; page: WikiPageRef }
-  /** The map links a Page id that no Page of the wiki holds any more. */
-  | { state: "missing"; pageId: PageId }
+  /**
+   * The map links a Page id that no Page of the wiki holds any more.
+   * `successor` is the Page a structural change folded it into, when the wiki
+   * recorded one that is on disk: the link needs repair, and can be bound to
+   * it. Without one the Page is simply gone.
+   */
+  | { state: "missing"; pageId: PageId; successor?: WikiPageRef }
   | { state: "pending"; description: string };
 
 export type FeatureChartView =
@@ -124,6 +132,11 @@ export type ResolvedLinks = {
   pages: Readonly<Record<string, WikiPageRef>>;
   /** By {@link chartLinkKey}. */
   charts: Readonly<Record<string, StateChartResolution>>;
+  /**
+   * By {@link pageIdKey} of a linked id no Page holds: the Page the wiki
+   * recorded as its successor, when that Page is on disk.
+   */
+  successors?: Readonly<Record<string, WikiPageRef>>;
 };
 
 /** One State chart's key: its identity is the owner Page id and the chart id. */
@@ -148,7 +161,9 @@ export function buildFeatureView(map: FeatureMap, feature: Feature, links: Resol
   const pages = feature.pages.map((link): FeaturePageView => {
     if (link.state === "pending") return link;
     const page = names.page(link.pageId);
-    return page ? { state: "linked", page } : { state: "missing", pageId: link.pageId };
+    if (page) return { state: "linked", page };
+    const successor = links.successors?.[pageIdKey(link.pageId)];
+    return successor ? { state: "missing", pageId: link.pageId, successor } : { state: "missing", pageId: link.pageId };
   });
 
   const chartLinks = feature.stateCharts.applicability === "applicable" ? feature.stateCharts.links : [];
