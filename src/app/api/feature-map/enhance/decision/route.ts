@@ -57,12 +57,12 @@ export async function POST(req: Request) {
     if (!result.ok) return jsonError(result.message, HTTP_STATUS[STATUS[result.code] ?? "conflict"]);
     // The Page is written either way. A binding that was refused is said
     // here, with the record to retry it by.
-    const { binding } = result;
+    const binding = result.bindings.find((outcome) => outcome.state === "refused") ?? null;
     return NextResponse.json({
       page: result.page,
       target: result.target,
       binding:
-        binding.state === "refused"
+        binding?.state === "refused"
           ? { state: "failed", message: binding.message, retry: bindingId(binding.target) }
           : { state: "bound" },
     });

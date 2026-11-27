@@ -13,10 +13,15 @@ import type { ChartEnhancementSnapshot } from "./chart-enhancement";
 export type ChartEnhancementStart = {
   selection: AgentSelection;
   pageId: string;
-  featureId: string;
-  /** The pending chart link's description: which chart the Feature waits for. */
-  description: string;
-};
+} & (
+  | {
+      featureId: string;
+      /** The pending chart link's description: which chart the Feature waits for. */
+      description: string;
+    }
+  /** A chart the Page holds, to update where its evidence moved. */
+  | { chartId: string }
+);
 
 export const chartEnhancementClient = createRunClient<ChartEnhancementSnapshot, ChartEnhancementStart>(
   "/api/feature-map/enhance",

@@ -35,7 +35,7 @@ function snapshot(overrides: Partial<ChartEnhancementSnapshot> = {}): ChartEnhan
     updatedAt: NOW,
     lastActivityAt: NOW,
     heartbeatAt: NOW,
-    target: { pageId: PAGES[0].id, featureId: FEATURE, description: DESCRIPTION, chartId: "signing-in" },
+    target: { kind: "add", pageId: PAGES[0].id, featureId: FEATURE, description: DESCRIPTION, chartId: "signing-in" },
     step: "writing",
     usage: { calls: 1, promptTokens: 900, outputTokens: 300 },
     proposal: null,
@@ -47,7 +47,19 @@ function snapshot(overrides: Partial<ChartEnhancementSnapshot> = {}): ChartEnhan
 const review = snapshot({
   phase: "complete",
   step: "review",
-  proposal: { slug: "sign-in", title: "Sign-in", before: BEFORE, after: AFTER, pageRevision: "rev-seen" },
+  proposal: {
+    slug: "sign-in",
+    title: "Sign-in",
+    before: BEFORE,
+    after: AFTER,
+    chart: {
+      chartId: "signing-in",
+      fields: [],
+      states: [{ id: "form", change: "added" }],
+      transitions: [{ id: "submit", change: "added" }],
+    },
+    pageRevision: "rev-seen",
+  },
 });
 
 function stubEndpoints(options: {
@@ -136,7 +148,7 @@ describe("ChartEnhancementPanel", () => {
   });
 
   it("does not adopt a run that belongs to another pending chart", async () => {
-    stubEndpoints({ existing: snapshot({ ...review, target: { ...review.target, description: "Another chart." } }) });
+    stubEndpoints({ existing: snapshot({ ...review, target: { ...review.target, kind: "add", description: "Another chart." } as never }) });
     render(panel());
 
     await waitFor(() => expect(fetch).toHaveBeenCalled());
