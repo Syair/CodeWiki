@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { MapFeaturesContext } from "./map-features";
-import { StructuralRepairPanel, type RepairEvidence } from "./structural-repair-panel";
+import { OPEN_ADD_REFERENCE_EVENT, StructuralRepairPanel, type RepairEvidence } from "./structural-repair-panel";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 
@@ -36,6 +36,22 @@ const replaced = {
 const retired = {
   revision: "sha256:map-seen",
   changes: [{ kind: "removed", item: `feature:${FEATURE}`, featureId: FEATURE, name: "Sign in", how: "replaced", successors: ["Plan"] }],
+};
+
+const added = {
+  revision: "sha256:map-seen",
+  changes: [
+    {
+      kind: "changed",
+      item: `feature:${FEATURE}`,
+      featureId: FEATURE,
+      name: "Sign in",
+      fields: [],
+      evidence: { added: ["src/search-map.ts#GET"], removed: [] },
+      reverified: false,
+      links: { added: [], removed: [] },
+    },
+  ],
 };
 
 function stubEndpoint(preview: unknown, failure?: string) {
@@ -152,6 +168,60 @@ describe("StructuralRepairPanel", () => {
       revision: "sha256:map-seen",
     });
     expect(screen.getByRole("status").textContent).toMatch(/was retired/);
+  });
+
+  it("offers only Add a Reference on a Feature with no Broken Reference, and adds the one the reader names", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubEndpoint(added);
+    renderPanel([{ ...EVIDENCE[1]! }]);
+
+    expect(screen.queryByRole("button", { name: "Repair this Feature" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add a Reference" }));
+    expect(screen.getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toEqual(["Add a Reference"]);
+    expect(screen.queryByLabelText("Broken Reference")).toBeNull();
+
+    await user.type(screen.getByLabelText("Reference to add"), "src/search-map.ts#GET");
+    await user.click(screen.getByRole("button", { name: "Review the repair" }));
+    expect((await screen.findByText(/\+ src\/search-map\.ts#GET/)).tagName).toBe("INS");
+    await user.click(screen.getByRole("button", { name: "Apply the repair" }));
+
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    const repair = { kind: "add", reference: "src/search-map.ts#GET" };
+    expect(bodies(fetchMock)).toEqual([
+      { decision: "preview", featureId: FEATURE, repair },
+      { decision: "apply", featureId: FEATURE, repair, revision: "sha256:map-seen" },
+    ]);
+    expect(screen.getByRole("status").textContent).toMatch(/stays Stale until a Feature update judges it/);
+  });
+
+  it("offers Add a Reference beside the repairs of a Broken Reference", async () => {
+    const user = userEvent.setup();
+    stubEndpoint(replaced);
+    renderPanel();
+
+    await user.click(screen.getByRole("button", { name: "Repair this Feature" }));
+    expect(screen.getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toEqual([
+      "Replace a Broken Reference",
+      "Remove a Broken Reference",
+      "Retire the Feature",
+      "Add a Reference",
+    ]);
+  });
+
+  it("opens on Add a Reference when a Feature update hands over to it, for its own Feature only", async () => {
+    stubEndpoint(added);
+    renderPanel();
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(OPEN_ADD_REFERENCE_EVENT, { detail: "01JD0000000000000000000009" }));
+    });
+    expect(screen.queryByLabelText("Reference to add")).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(OPEN_ADD_REFERENCE_EVENT, { detail: FEATURE }));
+    });
+    expect(screen.getByRole("radio", { name: "Add a Reference" })).toBeChecked();
+    expect(screen.getByLabelText("Reference to add")).toHaveFocus();
   });
 
   it("shows why a repair was refused and writes nothing", async () => {

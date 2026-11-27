@@ -9,6 +9,7 @@ import { findFeature } from "@/lib/wiki/feature-map/outline";
 import { NO_FEATURE_MAP } from "@/lib/wiki/feature-map/revision";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import { integrateFeatureMap } from "@/lib/wiki/map-integrator/integrate";
+import { applyStructuralRepair, previewStructuralRepair } from "@/lib/wiki/map-integrator/structural-repair";
 import { featureMapPath } from "@/lib/wiki/store/layout";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import { createFakeAgent } from "@/test/agents";
@@ -76,6 +77,14 @@ describe("the Feature update", () => {
     name: "Sign in",
     git: git.git,
     sleep: async () => {},
+  });
+
+  const repairScope = () => ({
+    cwd: root,
+    wikiDir,
+    authority: "human" as const,
+    featureId: signIn.featureId,
+    git: git.git,
   });
 
   async function run(agent: FeatureUpdateInput["agent"]): Promise<FeatureUpdateSnapshot> {
@@ -162,6 +171,26 @@ describe("the Feature update", () => {
     expect(agent.calls[0].prompt).toContain("return 10;");
     expect(agent.calls[0].prompt).toContain("You cannot rename the Feature");
     expect(await mapFile()).toBe(before);
+  });
+
+  it("reads a Reference added by structural repair with the others, and an approval makes the Feature Fresh", async () => {
+    const preview = await previewStructuralRepair({ ...repairScope(), repair: { kind: "add", reference: "src/auth.ts#logout" } });
+    if (!preview.ok) throw new Error(preview.message);
+    const added = await applyStructuralRepair({
+      ...repairScope(),
+      repair: { kind: "add", reference: "src/auth.ts#logout" },
+      seenRevision: preview.revision,
+    });
+    expect(added.ok).toBe(true);
+    expect((await verdicts())[signIn.featureId]!.state).toBe("stale");
+    const agent = createFakeAgent({ respond: answer({ outcome: "still-true", reason: "Both still sign in." }) });
+
+    const snapshot = await run(agent);
+
+    expect(agent.calls[0].prompt).toContain("### src/auth.ts#login");
+    expect(agent.calls[0].prompt).toContain("### src/auth.ts#logout");
+    expect((await approve(snapshot)).ok).toBe(true);
+    expect((await verdicts())[signIn.featureId]!.state).toBe("fresh");
   });
 
   it("writes an approved correction through the Map integrator, and moves only this Feature's capture", async () => {

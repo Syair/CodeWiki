@@ -255,7 +255,7 @@ Read the changed code, and the code around it where you need to. Then decide whe
 
 - \`corrected\`: a field above is wrong now. Give the new text of each wrong field, and only those. Keep the rest as it is.
 - \`still-true\`: the code changed, and every field above still holds.
-- \`structural\`: the Feature itself changed in a way new text cannot say: a Reference no longer shows the Feature, the Feature split, merged with another or is gone, or it needs evidence it does not cite. Say what changed in \`reason\`. Do not try to make the change.
+- \`structural\`: the Feature itself changed in a way new text cannot say: a Reference no longer shows the Feature, the Feature split, merged with another or is gone, or it needs evidence it does not cite. Say what changed in \`reason\`, and when the Feature needs evidence it does not cite, name that code as path#symbol so a person can add it as a Reference. Do not try to make the change.
 
 You cannot rename the Feature, move it to another Feature domain, or change its References, Pages or State charts. Write \`reason\` as one or two sentences for a person who reviews your answer.
 ${retry}

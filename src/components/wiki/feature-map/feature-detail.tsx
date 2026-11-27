@@ -319,7 +319,8 @@ export function FeatureFacts({
           <FeatureUpdatePanel featureId={feature.featureId} />
         </div>
       )}
-      {verdict?.state === "broken" && (
+      {/* Every Feature can take a Reference; a Broken one is also offered the repairs of a Broken Reference. */}
+      {verdict && (
         <div className="mb-3">
           <StructuralRepairPanel
             featureId={feature.featureId}

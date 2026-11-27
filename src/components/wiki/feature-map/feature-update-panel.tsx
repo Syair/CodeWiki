@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "@/components/wiki/project-link";
 import { useAgents } from "@/components/wiki/use-agents";
 import { useProcessRun } from "@/components/wiki/use-process-run";
+import { OPEN_ADD_REFERENCE_EVENT } from "./structural-repair-panel";
 
 const STEP_LABEL: Record<FeatureUpdateStep, string> = {
   judging: "Judging the Feature's evidence against the code",
@@ -176,6 +177,19 @@ export function FeatureUpdatePanel({ featureId }: { featureId: string }) {
             <span className="font-medium">The Agent&apos;s reason: </span>
             {proposal.reason}
           </p>
+          {proposal.outcome === "structural" && (
+            <p className="mt-2 text-xs" data-feature-update-structural>
+              When the Feature needs code it does not cite, add that code as a Reference, then check the Feature
+              again.{" "}
+              <button
+                type="button"
+                className="font-medium underline underline-offset-2"
+                onClick={() => window.dispatchEvent(new CustomEvent(OPEN_ADD_REFERENCE_EVENT, { detail: featureId }))}
+              >
+                Add a Reference
+              </button>
+            </p>
+          )}
           {proposal.change && proposal.change.fields.length > 0 && (
             <dl className="mt-2 space-y-1.5 text-xs">
               {proposal.change.fields.map((change) => (

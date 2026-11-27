@@ -229,9 +229,78 @@ describe("the structural repair", () => {
     expect(await mapFile()).toBe(before);
   });
 
-  it("offers no repair to a Feature whose evidence does not read Broken", async () => {
+  it("offers no repair of a Broken Reference to a Feature whose evidence does not read Broken", async () => {
     const preview = await previewStructuralRepair(scope(planning.featureId, { kind: "retire", successors: [] }));
     expect(preview).toMatchObject({ ok: false, code: "conflict" });
+  });
+
+  it("adds a Reference to a Fresh Feature, captures only it, and leaves every other capture alone", async () => {
+    const others = (await currentMap()).features.filter((f) => f.featureId !== planning.featureId);
+
+    const { preview, applied } = await repairThrough(planning.featureId, { kind: "add", reference: "src/auth.ts#logout" });
+
+    expect(preview.changes).toEqual([
+      expect.objectContaining({
+        kind: "changed",
+        featureId: planning.featureId,
+        fields: [],
+        evidence: { added: ["src/auth.ts#logout"], removed: [] },
+        reverified: false,
+      }),
+    ]);
+    expect(applied).toMatchObject({ ok: true, captured: 1 });
+    const after = await currentMap();
+    const grown = findFeature(after, planning.featureId)!;
+    expect(grown.evidence[0]).toEqual(planning.evidence[0]);
+    expect(grown.evidence[1]).toMatchObject({
+      reference: { kind: "symbol", path: "src/auth.ts", symbol: "logout" },
+      capture: { state: "captured" },
+    });
+    expect(after.features.filter((f) => f.featureId !== planning.featureId)).toEqual(others);
+    expect((await verdicts())[planning.featureId]!.state).toBe("fresh");
+  });
+
+  it("adds a Reference to a Stale Feature and leaves its Stale Reference Stale", async () => {
+    await writeFile(join(root, "src", "plan.ts"), PLAN.replace("3", "30"), "utf8");
+    expect((await verdicts())[planning.featureId]!.state).toBe("stale");
+
+    const { applied } = await repairThrough(planning.featureId, { kind: "add", reference: "src/auth.ts#logout" });
+
+    expect(applied).toMatchObject({ ok: true, captured: 1 });
+    const verdict = (await verdicts())[planning.featureId]!;
+    expect(verdict.evidence.map((entry) => entry.status)).toEqual(["stale", "fresh"]);
+    expect(verdict.state).toBe("stale");
+  });
+
+  it("adds a Reference to a Broken Feature too", async () => {
+    const { applied } = await repairThrough(signIn.featureId, { kind: "add", reference: "src/plan.ts#plan" });
+    expect(applied).toMatchObject({ ok: true, captured: 1 });
+    expect(findFeature(await currentMap(), signIn.featureId)!.evidence).toHaveLength(3);
+  });
+
+  it("refuses to add a Reference that does not resolve, or one the Feature already cites, and writes nothing", async () => {
+    const before = await mapFile();
+    for (const [reference, message] of [
+      ["src/auth.ts#logIn", ""],
+      ["src/plan.ts#plan", "already cites src/plan.ts#plan"],
+      ["#plan", "Name the Reference"],
+    ] as const) {
+      const preview = await previewStructuralRepair(scope(planning.featureId, { kind: "add", reference }));
+      expect(preview).toMatchObject({ ok: false, code: "invalid", message: expect.stringContaining(message) });
+    }
+    expect(await mapFile()).toBe(before);
+  });
+
+  it("refuses to add on a map revision conflict, and writes nothing", async () => {
+    const repair: StructuralRepair = { kind: "add", reference: "src/auth.ts#logout" };
+    const preview = await previewStructuralRepair(scope(planning.featureId, repair));
+    if (!preview.ok) throw new Error(preview.message);
+    await repairThrough(exporting.featureId, { kind: "retire", successors: [] });
+    const before = await mapFile();
+
+    const applied = await applyStructuralRepair({ ...scope(planning.featureId, repair), seenRevision: preview.revision });
+    expect(applied).toMatchObject({ ok: false, code: "revision-conflict" });
+    expect(await mapFile()).toBe(before);
   });
 
   it("refuses a caller that may not write the Feature map", async () => {
