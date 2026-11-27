@@ -2,11 +2,10 @@
  * Search over the Feature map and the State charts: Features, and every
  * State chart a Page of the wiki holds.
  *
- * A sample-scale search that validates landing on the three kinds a reader
- * looks for. It is a plain term match and deliberately not a ranking: its
- * results are listed under their own headings beside the Page results and
- * are never merged with them into one order, since the two are not scored on
- * one scale. No query reaches an Agent.
+ * Each part of an entry's text names the field it is (`ranked-search.ts`),
+ * so the palette ranks a Feature and a chart against the Pages by one rule.
+ * {@link searchMap} is the plain term match over the index alone, with no
+ * ranking. No query reaches an Agent.
  *
  * The index is small (a map's text, and its charts' models), so it ships
  * whole once per palette open and is matched in the browser, as the Page
@@ -14,6 +13,7 @@
  */
 
 import { foldCase } from "@/lib/util/text-fold";
+import type { CandidateField } from "./ranked-search";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { PageId } from "@/lib/wiki/page/id-format";
@@ -24,8 +24,8 @@ import {
   type ChartFocus,
 } from "@/lib/wiki/placement/reader-url";
 
-/** One piece of an entry's text, and where a match in it lands. */
-type SearchPart<Target> = { text: string; target: Target };
+/** One piece of an entry's text, the field it is, and where a match in it lands. */
+type SearchPart<Target> = { field: CandidateField; text: string; target: Target };
 
 export type FeatureSearchEntry = {
   featureId: FeatureId;
@@ -88,10 +88,12 @@ export function buildMapSearchIndex(map: FeatureMap | null, charts: readonly Ind
       featureId: feature.featureId,
       name: feature.name,
       url: featureWikiUrl(feature),
-      parts: [feature.name, feature.userGoal, feature.boundary, ...feature.nonGoals].map((text) => ({
-        text,
-        target: null,
-      })),
+      parts: [
+        { field: "title", text: feature.name, target: null },
+        { field: "primary", text: feature.userGoal, target: null },
+        { field: "primary", text: feature.boundary, target: null },
+        ...feature.nonGoals.map((text) => ({ field: "body" as const, text, target: null })),
+      ],
     }),
   );
 
@@ -106,15 +108,17 @@ export function buildMapSearchIndex(map: FeatureMap | null, charts: readonly Ind
       chartId: model.id,
       task: model.task,
       parts: [
-        { text: model.task, target: at(null) },
-        { text: model.actor, target: at(null) },
+        { field: "title", text: model.task, target: at(null) },
+        { field: "body", text: model.actor, target: at(null) },
         ...model.states.map((state) => ({
+          field: "primary" as const,
           text: state.label,
           target: at({ kind: "state", id: state.id }),
         })),
         // One part per transition, so a query split between its event and
         // its effect still lands on it.
         ...model.transitions.map((transition) => ({
+          field: "primary" as const,
           text: [transition.event, transition.guard, transition.effect].filter(Boolean).join(" · "),
           target: at({ kind: "transition", id: transition.id }),
         })),

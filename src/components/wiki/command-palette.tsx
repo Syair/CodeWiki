@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FileCode2,
   FileText,
   Hash,
   LayoutGrid,
@@ -19,13 +18,14 @@ import {
   readSearchIndex,
   searchBodies,
 } from "@/lib/wiki/search/search-client";
+import { EMPTY_MAP_SEARCH_INDEX, type MapSearchIndex } from "@/lib/wiki/search/map-search";
+import { queryTerms, rankCandidates, type RankBudget, type RankedCandidate } from "@/lib/wiki/search/ranked-search";
 import {
-  EMPTY_MAP_SEARCH_INDEX,
-  searchMap,
-  type ChartHit,
-  type FeatureHit,
-  type MapSearchIndex,
-} from "@/lib/wiki/search/map-search";
+  mapCandidates,
+  pageCandidates,
+  type CandidateData,
+  type SearchTarget,
+} from "@/lib/wiki/search/search-candidates";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { highlightParts } from "./highlight";
 import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
@@ -37,17 +37,8 @@ export const OPEN_SEARCH_EVENT = "codewiki:open-search";
 /** Event the reader listens for to scroll to a heading on the current page. */
 export const SCROLL_HEADING_EVENT = "codewiki:scroll-heading";
 
-/** Metadata matches shown while a query is active. */
-const MAX_RESULTS = 8;
 /** Pages listed with no query at all. */
 const BROWSE_LIMIT = 12;
-/**
- * Prose matches appended below them. One fewer than the route returns
- * (`MAX_BODY_RESULTS`), deliberately: a Page already listed by title has its
- * prose row dropped, so the spare hit is what keeps this group full when that
- * happens rather than leaving a gap.
- */
-const MAX_BODY_ROWS = 5;
 /**
  * Idle time before a prose query goes to the server. Metadata matching is
  * local and stays instant at every keystroke; this only paces the one part of
@@ -55,31 +46,31 @@ const MAX_BODY_ROWS = 5;
  */
 const BODY_SEARCH_DEBOUNCE_MS = 160;
 
-const KIND_ORDER: Record<SearchEntry["kind"], number> = {
-  page: 0,
-  heading: 1,
-  reference: 2,
-};
-const GROUP_LABEL: Record<SearchEntry["kind"], string> = {
-  page: "Pages",
-  heading: "Headings",
-  reference: "Code references",
-};
-const BODY_GROUP_LABEL = "In page text";
 const COMMAND_GROUP_LABEL = "Commands";
-const FEATURE_GROUP_LABEL = "Features";
-const CHART_GROUP_LABEL = "State charts";
-/** Feature and State chart rows shown while every kind is listed. */
-const MAX_FEATURE_ROWS = 5;
-const MAX_CHART_ROWS = 3;
-/** Rows of the one kind a reader narrowed the list to. */
-const MAX_FILTERED_ROWS = 20;
+const BROWSE_GROUP_LABEL = "Pages";
+const RESULTS_GROUP_LABEL = "Results";
+
+/**
+ * How many of each kind are recalled before the kinds are ranked together,
+ * and how long the one list is: no kind's many weak hits can fill it.
+ */
+const ALL_KINDS_BUDGET: RankBudget = { recall: { feature: 5, "state-chart": 5, page: 8 }, limit: 12 };
+/** The one kind a reader narrowed the list to. */
+const NARROWED_LIMIT = 20;
 
 /**
  * What the list is narrowed to. `page` is everything a Page result can be:
  * its title, a heading, cited code and its text.
  */
 type KindFilter = "all" | "feature" | "state-chart" | "page";
+
+function budgetFor(filter: KindFilter): RankBudget {
+  if (filter === "all") return ALL_KINDS_BUDGET;
+  return {
+    recall: { feature: 0, "state-chart": 0, page: 0, [filter]: NARROWED_LIMIT },
+    limit: NARROWED_LIMIT,
+  };
+}
 const KIND_FILTERS: readonly { kind: KindFilter; label: string }[] = [
   { kind: "all", label: "All" },
   { kind: "feature", label: "Features" },
@@ -112,47 +103,27 @@ const COMMANDS = [
 
 type PaletteCommand = (typeof COMMANDS)[number];
 
+type RankedResult = RankedCandidate<SearchTarget, CandidateData>;
+
 /**
- * A rendered row. Metadata entries come from the client-held index; body hits
- * come from `/api/search-body`. They stay separate types rather than being
- * folded into {@link SearchEntry} because that type is the packed wire format
- * of the metadata index — a fourth kind there would silently pack as a
- * reference (see `search-payload.ts`).
+ * A rendered row: a command; a Page listed with no query; or one result of
+ * the ranked list, which is a Feature, a State chart or a Page.
  */
 type PaletteRow =
   | { kind: "command"; command: PaletteCommand }
-  | { kind: "feature"; hit: FeatureHit }
-  | { kind: "state-chart"; hit: ChartHit }
-  | { kind: "entry"; entry: SearchEntry }
-  | { kind: "body"; hit: BodyHit };
-
-function searchText(e: SearchEntry): string {
-  if (e.kind === "page") return e.title;
-  if (e.kind === "heading") return e.heading;
-  return e.label;
-}
-
-function contextText(e: SearchEntry): string {
-  if (e.kind === "page") return e.type;
-  return e.pageTitle;
-}
+  | { kind: "browse"; entry: Extract<SearchEntry, { kind: "page" }> }
+  | { kind: "result"; result: RankedResult };
 
 function groupLabel(row: PaletteRow): string {
   if (row.kind === "command") return COMMAND_GROUP_LABEL;
-  if (row.kind === "feature") return FEATURE_GROUP_LABEL;
-  if (row.kind === "state-chart") return CHART_GROUP_LABEL;
-  return row.kind === "body" ? BODY_GROUP_LABEL : GROUP_LABEL[row.entry.kind];
+  return row.kind === "browse" ? BROWSE_GROUP_LABEL : RESULTS_GROUP_LABEL;
 }
 
 function rowKey(row: PaletteRow): string {
   if (row.kind === "command") return `command-${row.command.id}`;
-  if (row.kind === "feature") return `feature-${row.hit.featureId}`;
-  // A chart is its owner Page id and its chart id, so one chart is one row.
-  if (row.kind === "state-chart") return `chart-${row.hit.ownerPageId}-${row.hit.chartId}`;
-  if (row.kind === "body") {
-    return `body-${row.hit.slug}-${row.hit.heading ?? ""}`;
-  }
-  return `${row.entry.kind}-${row.entry.slug}-${searchText(row.entry)}`;
+  if (row.kind === "browse") return `browse-${row.entry.slug}`;
+  // A result is one entity: a chart is its owner Page id and its chart id.
+  return `result-${row.result.candidate.identity}`;
 }
 
 /** Commands whose terms cover every typed token; all of them with no query. */
@@ -164,38 +135,40 @@ function matchCommands(tokens: string[]): PaletteCommand[] {
 }
 
 /**
- * Lower scores rank higher: 0 for a prefix match, 1 for a word-boundary
- * match, 2 for a bare substring. Every whitespace-separated token must match
- * the entry's text or its context, or the entry is out.
+ * The line under a result: the part its hit is on, unless that is its title;
+ * then what the candidate says first after its title, if anything.
  */
-function matchScore(e: SearchEntry, tokens: string[]): number | null {
-  const haystack = `${searchText(e)} ${contextText(e)}`.toLowerCase();
-  let total = 0;
-  for (const tok of tokens) {
-    const i = haystack.indexOf(tok);
-    if (i === -1) return null;
-    total += i === 0 ? 0 : /[^a-z0-9]/.test(haystack[i - 1]) ? 1 : 2;
+function snippetOf({ candidate, best }: RankedResult): string | null {
+  if (best.field !== "title") return best.text;
+  if (candidate.kind === "state-chart") return null;
+  return candidate.parts.find((part) => part.field === "primary")?.text ?? null;
+}
+
+/** What a result's row says it is, on the right. */
+function resultLabel({ candidate, best }: RankedResult): string {
+  const { data } = candidate;
+  if (data.kind === "feature") return "Feature";
+  if (data.kind === "state-chart") {
+    return best.target.focus ? `State chart · ${best.target.focus.kind} ${best.target.focus.id}` : "State chart";
   }
-  return total;
+  const type = data.type ? `${data.type.charAt(0).toUpperCase()}${data.type.slice(1)}` : "Page";
+  return best.target.heading ? `${type} · ${best.target.heading}` : type;
 }
 
 /**
- * Cmd/Ctrl-K search over the whole wiki, from two sources that answer
- * different questions.
+ * Cmd/Ctrl-K search over the whole wiki, in one ranked list.
  *
- * *Metadata* — page titles, H2 headings, and cited code references — arrives
- * in one fetch per open and is matched here, so it stays instant per keystroke.
- * *Prose* is matched server-side (`/api/search-body`): the bodies are an order
- * of magnitude larger than the metadata index and cannot ship to the client, so
- * this half is debounced and lands a moment later underneath.
+ * Three sources answer it. *Metadata* (Page titles and purposes, H2
+ * headings, cited code) and the *Feature map* (Features and every State
+ * chart) arrive in one fetch each per open and are matched here, so they stay
+ * instant per keystroke. *Prose* is matched server-side
+ * (`/api/search-body`), debounced, and lands a moment later.
  *
- * A page already listed by title is not repeated as a prose hit — the row would
- * point at the same place the reader can already see.
- *
- * *Features* and *State charts* are a third source (`map-search.ts`), fetched
- * once per open like the metadata. They are a term match listed under their
- * own headings, in the Feature map's order: nothing scores them against the
- * Page results, so they are never interleaved with them.
+ * None of their scores is used: every Feature, State chart and Page is one
+ * candidate with the same fields, ranked by one rule (`ranked-search.ts`), and
+ * the list is ranked again when the prose lands. A Page is one result,
+ * whichever of its title, sections, cited code or text matched, and opens at
+ * the section the best hit is in.
  */
 export function CommandPalette() {
   const router = useRouter();
@@ -300,10 +273,9 @@ export function CommandPalette() {
     };
   }, [open, query]);
 
-  const tokens = useMemo(
-    () => query.toLowerCase().split(/\s+/).filter(Boolean),
-    [query],
-  );
+  const tokens = useMemo(() => queryTerms(query), [query]);
+  /** The Feature map's candidates: rebuilt when the index arrives, not per keystroke. */
+  const mapPool = useMemo(() => mapCandidates(mapIndex), [mapIndex]);
 
   /** Prose results for the query as it stands now, or null while they lag. */
   const prose = useMemo(
@@ -327,52 +299,20 @@ export function CommandPalette() {
       return [
         ...commandRows,
         ...(wants("page") ? entries : [])
-          .filter((e) => e.kind === "page")
+          .filter((e): e is Extract<SearchEntry, { kind: "page" }> => e.kind === "page")
           .slice(0, BROWSE_LIMIT)
-          .map((entry): PaletteRow => ({ kind: "entry", entry })),
+          .map((entry): PaletteRow => ({ kind: "browse", entry })),
       ];
     }
 
-    // Features, then State charts, each under its own heading and in the
-    // map's order. They sit above the Page results and are not ranked
-    // against them.
-    const mapHits = searchMap(mapIndex, query);
-    const mapRows: PaletteRow[] = [
-      ...(wants("feature") ? mapHits.features : [])
-        .slice(0, kindFilter === "all" ? MAX_FEATURE_ROWS : MAX_FILTERED_ROWS)
-        .map((hit): PaletteRow => ({ kind: "feature", hit })),
-      ...(wants("state-chart") ? mapHits.charts : [])
-        .slice(0, kindFilter === "all" ? MAX_CHART_ROWS : MAX_FILTERED_ROWS)
-        .map((hit): PaletteRow => ({ kind: "state-chart", hit })),
+    // Every kind in one list, by one rule; the filter narrows the candidates.
+    const candidates = [
+      ...(wants("feature") || wants("state-chart") ? mapPool : []),
+      ...(wants("page") ? pageCandidates(entries, prose ?? []) : []),
     ];
-    if (!wants("page")) return [...commandRows, ...mapRows];
-
-    const matched = entries
-      .map((entry) => ({ entry, score: matchScore(entry, tokens) }))
-      .filter((r): r is { entry: SearchEntry; score: number } => r.score !== null)
-      .sort(
-        (a, b) =>
-          a.score - b.score ||
-          KIND_ORDER[a.entry.kind] - KIND_ORDER[b.entry.kind] ||
-          searchText(a.entry).localeCompare(searchText(b.entry)),
-      )
-      .slice(0, MAX_RESULTS)
-      .map((r) => r.entry);
-
-    const listedPages = new Set(
-      matched.filter((e) => e.kind === "page").map((e) => e.slug),
-    );
-    const proseRows = (prose ?? [])
-      .filter((hit) => !listedPages.has(hit.slug))
-      .slice(0, MAX_BODY_ROWS);
-
-    return [
-      ...commandRows,
-      ...mapRows,
-      ...matched.map((entry): PaletteRow => ({ kind: "entry", entry })),
-      ...proseRows.map((hit): PaletteRow => ({ kind: "body", hit })),
-    ];
-  }, [entries, tokens, prose, mapIndex, query, kindFilter]);
+    const ranked = rankCandidates(candidates, query, budgetFor(kindFilter));
+    return [...commandRows, ...ranked.map((result): PaletteRow => ({ kind: "result", result }))];
+  }, [entries, tokens, prose, mapPool, query, kindFilter]);
 
   // Results shrink as a query narrows; clamp rather than tracking the cursor
   // with an effect, so the highlighted row is always one that exists.
@@ -384,37 +324,18 @@ export function CommandPalette() {
       router.push(row.command.href);
       return;
     }
-    if (row.kind === "feature" || row.kind === "state-chart") {
-      // The hit's URL already names the Feature, or the chart at the state
-      // or transition that matched.
-      router.push(row.hit.url);
+    if (row.kind === "browse") {
+      const { entry } = row;
+      router.push(pageUrl({ id: entry.id, title: entry.title, slug: entry.slug }));
       return;
     }
-    if (row.kind === "body") {
-      const { hit } = row;
-      const url = pageUrl({ id: hit.id, title: hit.pageTitle, slug: hit.slug });
-      router.push(
-        hit.heading ? `${url}?h=${encodeURIComponent(hit.heading)}` : url,
-      );
-      if (hit.heading) {
-        window.dispatchEvent(
-          new CustomEvent(SCROLL_HEADING_EVENT, { detail: hit.heading }),
-        );
-      }
-      return;
-    }
-    const { entry } = row;
-    if (entry.kind === "heading") {
-      router.push(
-        `${pageUrl({ id: entry.id, title: entry.pageTitle, slug: entry.slug })}?h=${encodeURIComponent(entry.heading)}`,
-      );
+    // The hit's target already names the Feature, the chart at the state or
+    // transition that matched, or the Page at the section it matched in.
+    const { target } = row.result.best;
+    router.push(target.url);
+    if (target.heading) {
       // Same-page case: the reader never remounts, so tell it directly.
-      window.dispatchEvent(
-        new CustomEvent(SCROLL_HEADING_EVENT, { detail: entry.heading }),
-      );
-    } else {
-      const title = entry.kind === "page" ? entry.title : entry.pageTitle;
-      router.push(pageUrl({ id: entry.id, title, slug: entry.slug }));
+      window.dispatchEvent(new CustomEvent(SCROLL_HEADING_EVENT, { detail: target.heading }));
     }
   };
 
@@ -549,7 +470,11 @@ export function CommandPalette() {
                     <button
                       type="button"
                       data-selected={i === active}
-                      data-row-kind={row.kind}
+                      // The entity kind, and for a result the field its best hit is in.
+                      data-row-kind={
+                        row.kind === "result" ? row.result.candidate.kind : row.kind === "browse" ? "page" : row.kind
+                      }
+                      data-hit-field={row.kind === "result" ? row.result.best.field : undefined}
                       onClick={() => navigate(row)}
                       onMouseMove={() => setSelected(i)}
                       className={`w-full px-4 py-2 text-left text-sm ${
@@ -571,74 +496,16 @@ export function CommandPalette() {
                             {row.command.keys}
                           </kbd>
                         </span>
-                      ) : row.kind === "feature" || row.kind === "state-chart" ? (
-                        <>
-                          <span className="flex items-center gap-2.5">
-                            {row.kind === "feature" ? (
-                              <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" />
-                            ) : (
-                              <Waypoints className="size-3.5 shrink-0 text-muted-foreground" />
-                            )}
-                            <span className="min-w-0 flex-1 truncate">{row.hit.title}</span>
-                            {/* The kind is written on every row, so a result
-                                is never mistaken for a Page. */}
-                            <span className="shrink-0 text-[11px] text-muted-foreground">
-                              {row.kind === "feature"
-                                ? "Feature"
-                                : row.hit.focus
-                                  ? `State chart · ${row.hit.focus.kind} ${row.hit.focus.id}`
-                                  : "State chart"}
-                            </span>
-                          </span>
-                          {row.hit.snippet && (
-                            <span className="mt-0.5 line-clamp-2 block pl-6 text-xs leading-snug text-muted-foreground">
-                              {emphasized(row.hit.snippet)}
-                            </span>
-                          )}
-                        </>
-                      ) : row.kind === "body" ? (
-                        <>
-                          <span className="flex items-center gap-2.5">
-                            <TextSearch className="size-3.5 shrink-0 text-muted-foreground" />
-                            <span className="min-w-0 flex-1 truncate">
-                              {row.hit.pageTitle}
-                            </span>
-                            {row.hit.heading && (
-                              <span className="shrink-0 text-[11px] text-muted-foreground">
-                                {row.hit.heading}
-                              </span>
-                            )}
-                          </span>
-                          <span className="mt-0.5 block pl-6 text-xs leading-snug text-muted-foreground">
-                            {emphasized(row.hit.passage)}
-                          </span>
-                        </>
-                      ) : (
+                      ) : row.kind === "browse" ? (
                         <span className="flex items-center gap-2.5">
-                          {row.entry.kind === "page" ? (
-                            <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                          ) : row.entry.kind === "heading" ? (
-                            <Hash className="size-3.5 shrink-0 text-muted-foreground" />
-                          ) : (
-                            <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
-                          )}
-                          <span
-                            className={`min-w-0 flex-1 truncate ${
-                              row.entry.kind === "reference"
-                                ? "font-mono text-xs"
-                                : ""
-                            }`}
-                          >
-                            {searchText(row.entry)}
-                          </span>
-                          <span className="shrink-0 text-[11px] text-muted-foreground">
-                            {row.entry.kind === "page" ? (
-                              <span className="capitalize">{row.entry.type}</span>
-                            ) : (
-                              row.entry.pageTitle
-                            )}
+                          <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 flex-1 truncate">{row.entry.title}</span>
+                          <span className="shrink-0 text-[11px] capitalize text-muted-foreground">
+                            {row.entry.type}
                           </span>
                         </span>
+                      ) : (
+                        <ResultRow result={row.result} emphasized={emphasized} />
                       )}
                     </button>
                   </li>
@@ -662,6 +529,48 @@ export function CommandPalette() {
           )}
         </div>
       </div>
+    </>
+  );
+}
+
+const RESULT_ICON = {
+  feature: LayoutGrid,
+  "state-chart": Waypoints,
+  page: FileText,
+} as const;
+
+/**
+ * One ranked result. Its kind is written on every row, so a Feature or a
+ * chart is never mistaken for a Page; a Page that matched in a section or in
+ * its text says where.
+ */
+function ResultRow({
+  result,
+  emphasized,
+}: {
+  result: RankedResult;
+  emphasized: (text: string) => React.ReactNode;
+}) {
+  const { candidate, best } = result;
+  const snippet = snippetOf(result);
+  const Icon =
+    candidate.kind === "page" && best.field !== "title"
+      ? best.target.heading
+        ? Hash
+        : TextSearch
+      : RESULT_ICON[candidate.kind];
+  return (
+    <>
+      <span className="flex items-center gap-2.5">
+        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
+        <span className="max-w-[45%] shrink-0 truncate text-[11px] text-muted-foreground">{resultLabel(result)}</span>
+      </span>
+      {snippet && (
+        <span className="mt-0.5 line-clamp-2 block pl-6 text-xs leading-snug text-muted-foreground">
+          {emphasized(snippet)}
+        </span>
+      )}
     </>
   );
 }

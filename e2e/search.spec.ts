@@ -44,18 +44,19 @@ test("closes on Escape without navigating", async ({ page }) => {
  * the wiki: these specs run against whatever pages the repository happens to
  * hold, so asserting that some real page contains some phrase would be exactly
  * the content dependency this suite avoids. What is worth pinning here is the
- * wiring — the palette asks, renders the answer under its own group, and opens
- * the passage rather than the top of the page.
+ * wiring: the palette asks, lists the answer as its Page in the one ranked
+ * list, and opens the passage rather than the top of the page.
  */
 const PROSE_HIT = {
   id: "01ABCDEF0123456789ABCDEFGH",
   slug: "prose-fixture",
   pageTitle: "Prose fixture",
   heading: "A section",
-  passage: "…a passage that only body search can reach…",
+  // It holds the query, as a strict body match's passage always does.
+  passage: "…a passage that only body search can reach: zzqqx…",
 };
 
-test("renders prose matches as their own group and opens the passage", async ({
+test("lists a prose match as its Page, and opens the passage", async ({
   page,
 }) => {
   await page.route("**/api/search-body?*", (route) =>
@@ -68,9 +69,10 @@ test("renders prose matches as their own group and opens the passage", async ({
   // are the ones that came from the prose endpoint.
   await palette.locator("input").fill("zzqqx");
 
-  await expect(palette.getByText("In page text")).toBeVisible();
-  const hit = palette.locator("li button", { hasText: PROSE_HIT.pageTitle });
+  // One Page result, whose best hit is in its text, under the heading it opens at.
+  const hit = palette.locator("button[data-row-kind='page'][data-hit-field='body']", { hasText: PROSE_HIT.pageTitle });
   await expect(hit).toContainText("only body search can reach");
+  await expect(hit).toContainText("A section");
 
   await hit.click();
 
