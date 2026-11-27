@@ -10,6 +10,7 @@ import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import { readFeatureMapPlace } from "@/lib/wiki/placement/reader-url";
 import { indexWikiPages, resolveLinks } from "@/lib/wiki/reader/feature-view";
 import { PAGE_FILE_EXTENSION } from "@/lib/wiki/store/layout";
+import { readPageSuccessors } from "@/lib/wiki/store/page-successors";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 import { isRouteShadowedSlug } from "@/lib/wiki/store/read";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
@@ -100,7 +101,9 @@ export async function FeatureMapScreen({
   // Every level is opened in place from here on, so every link of the map is
   // resolved now: each State chart is read once, through the compile cache.
   const [links, failedBindings, verdicts] = await Promise.all([
-    resolveLinks(map.features, indexWikiPages(pages), readPageCharts),
+    readPageSuccessors(wikiDir).then((successors) =>
+      resolveLinks(map.features, indexWikiPages(pages), readPageCharts, successors),
+    ),
     readFailedBindings(wikiDir),
     // Every Feature's own evidence, judged against the checkout now; no Agent is asked.
     openEvidencePlacement(scope.target).then((placement) => judgeMap(map, { cwd: scope.target.cwd, placement })),

@@ -7,6 +7,7 @@ describe("the codewiki pr allowlist", () => {
     "index.json",
     "policy.json",
     "feature-map.json",
+    "page-successors.json",
     ".gitignore",
     ".gitattributes",
     ".survey.md",

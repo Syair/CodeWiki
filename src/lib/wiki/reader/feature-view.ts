@@ -7,6 +7,10 @@
  * link whose target is gone is reported as such and is never shown as a link,
  * and nothing here is written back to the map.
  *
+ * A link to a Page a structural change dissolved resolves to nothing, as any
+ * gone Page does, and also names the successor the wiki recorded for it
+ * (page-successors.ts) when that Page is on disk, so a reader can repair it.
+ *
  * Reading a Page's State charts takes the Page compile, which lives with the
  * reader's components. It arrives as {@link ReadPageCharts}, so every caller
  * reads a chart through the one gate the Page itself is read through.
@@ -20,6 +24,7 @@ import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import type { PageId } from "@/lib/wiki/page/id-format";
 import { canonicalPageUrl, indexPagesById, pageById, pageIdKey } from "@/lib/wiki/page/page-url";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
+import { liveSuccessor, NO_PAGE_SUCCESSORS, type PageSuccessors } from "@/lib/wiki/store/page-successors";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { chartLinksOf } from "@/lib/wiki/feature-map/outline";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
@@ -77,15 +82,34 @@ export function findWikiPage(index: WikiPageIndex, pageId: PageId): WikiPageRef 
   return page ? pageRef(page, pageId) : null;
 }
 
+/** The Page on disk the wiki recorded as the successor of a gone Page id, or null. */
+export function findSuccessorPage(
+  index: WikiPageIndex,
+  successors: PageSuccessors,
+  pageId: PageId,
+): WikiPageRef | null {
+  const successor = liveSuccessor(successors, pageId, (id) => pageById(index, id) !== null);
+  return successor ? findWikiPage(index, successor) : null;
+}
+
 /** Read one State chart out of its owner Page. */
 export async function resolveStateChart(
   index: WikiPageIndex,
   ownerPageId: PageId,
   chartId: string,
   readCharts: ReadPageCharts,
+  successors: PageSuccessors = NO_PAGE_SUCCESSORS,
 ): Promise<StateChartResolution> {
   const page = pageById(index, ownerPageId);
-  if (!page) return { status: "owner-missing" };
+  if (!page) {
+    const owner = findSuccessorPage(index, successors, ownerPageId);
+    if (!owner) return { status: "owner-missing" };
+    const read = await readCharts(pageById(index, owner.id)!.source);
+    return {
+      status: "owner-missing",
+      successor: { owner, holdsChart: read.ok && read.charts.some((chart) => chart.id === chartId) },
+    };
+  }
   const owner = pageRef(page, ownerPageId);
   const read = await readCharts(page.source);
   if (!read.ok) return { status: "owner-malformed", owner, errors: read.errors };
@@ -98,18 +122,26 @@ export async function resolveStateChart(
 /**
  * Every Page and State chart `features` link, as the wiki holds them now.
  * Each chart is read through its owner Page once, however many Features link it.
+ * `successors` names where dissolved Pages went; without it a gone Page is
+ * only gone.
  */
 export async function resolveLinks(
   features: readonly Feature[],
   index: WikiPageIndex,
   readCharts: ReadPageCharts,
+  successors: PageSuccessors = NO_PAGE_SUCCESSORS,
 ): Promise<ResolvedLinks> {
   const pages: Record<string, WikiPageRef> = {};
+  const successorPages: Record<string, WikiPageRef> = {};
   const addPage = (pageId: PageId) => {
     const key = pageIdKey(pageId);
-    if (key in pages) return;
+    if (key in pages || key in successorPages) return;
     const page = findWikiPage(index, pageId);
     if (page) pages[key] = page;
+    else {
+      const successor = findSuccessorPage(index, successors, pageId);
+      if (successor) successorPages[key] = successor;
+    }
   };
   const charts = new Map<string, { ownerPageId: PageId; chartId: string }>();
   for (const feature of features) {
@@ -122,10 +154,10 @@ export async function resolveLinks(
   const resolved = await Promise.all(
     [...charts].map(
       async ([key, { ownerPageId, chartId }]) =>
-        [key, await resolveStateChart(index, ownerPageId, chartId, readCharts)] as const,
+        [key, await resolveStateChart(index, ownerPageId, chartId, readCharts, successors)] as const,
     ),
   );
-  return { pages, charts: Object.fromEntries(resolved) };
+  return { pages, charts: Object.fromEntries(resolved), successors: successorPages };
 }
 
 /** Resolve a Feature's Page links and State chart links against the wiki. */
@@ -134,9 +166,10 @@ export async function viewFeature(
   feature: Feature,
   index: WikiPageIndex,
   readCharts: ReadPageCharts,
+  successors: PageSuccessors = NO_PAGE_SUCCESSORS,
 ): Promise<FeatureView> {
   // What it shares with another Feature is one of its own links, so its own links name every reason.
-  return buildFeatureView(map, feature, await resolveLinks([feature], index, readCharts));
+  return buildFeatureView(map, feature, await resolveLinks([feature], index, readCharts, successors));
 }
 
 /**

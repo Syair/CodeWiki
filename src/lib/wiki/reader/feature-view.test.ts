@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
+import { newPageId } from "@/lib/wiki/page/id";
+import type { PageId } from "@/lib/wiki/page/id-format";
+import type { PageSuccessors } from "@/lib/wiki/store/page-successors";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { FIXTURE_CHART_ID, featureMapFixture } from "@/test/feature-map";
 import {
@@ -193,5 +196,57 @@ describe("nameSharedThings", () => {
       pageId: pages.deleted,
       page: null,
     });
+  });
+});
+
+describe("a link to a Page a structural change dissolved", () => {
+  const successors = (entries: [gone: PageId, successor: PageId | null][]): PageSuccessors =>
+    new Map(
+      entries.map(([gone, successor]) => [
+        gone.toUpperCase(),
+        { pageId: gone, title: "Gone", successor, dissolvedAt: "2026-11-26T00:00:00.000Z" },
+      ]),
+    );
+
+  it("needs repair and names the successor the wiki recorded, followed to a Page on disk", async () => {
+    const between = newPageId();
+    const record = successors([
+      [pages.deleted, between],
+      [between, pages.plan],
+    ]);
+    const view = await viewFeature(map, features.plan, index, readCharts, record);
+
+    expect(view.pages[1]).toEqual({
+      state: "missing",
+      pageId: pages.deleted,
+      successor: expect.objectContaining({ id: pages.plan, title: "Outline pipeline" }),
+    });
+  });
+
+  it("is only missing when the Page was deleted with no successor, or the record knows nothing of it", async () => {
+    for (const record of [successors([[pages.deleted, null]]), successors([])]) {
+      const view = await viewFeature(map, features.plan, index, readCharts, record);
+      expect(view.pages[1]).toEqual({ state: "missing", pageId: pages.deleted });
+    }
+  });
+
+  it("offers a chart link to the successor only when the successor holds a chart of the same id", async () => {
+    const successor = page(newPageId(), "merged-planning", "Merged planning");
+    const holding = indexWikiPages([page(pages.plan, "outline-pipeline", "Outline pipeline"), successor]);
+    const record = successors([[pages.chartOwner, successor.id as PageId]]);
+
+    const holds: ReadPageCharts = async (source) => ({ ok: true, charts: source === successor.source ? [model] : [] });
+    const offered = await viewFeature(map, features.build, holding, holds, record);
+    expect(offered.charts[0]).toMatchObject({
+      state: "unavailable",
+      resolution: {
+        status: "owner-missing",
+        successor: { owner: expect.objectContaining({ id: successor.id }), holdsChart: true },
+      },
+    });
+
+    const holdsNone: ReadPageCharts = async () => ({ ok: true, charts: [] });
+    const refused = await viewFeature(map, features.build, holding, holdsNone, record);
+    expect(refused.charts[0]).toMatchObject({ resolution: { successor: { holdsChart: false } } });
   });
 });
