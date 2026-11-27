@@ -257,6 +257,12 @@ describe("project-relative reader URLs", () => {
     }
   });
 
+  it("open a Page with its freshness dialog showing only when asked", () => {
+    expect(pageWikiUrl(page, { freshness: true })).toMatch(/\?freshness=open$/);
+    expect(pageWikiUrl(page, { returnTo: FEATURE, freshness: true })).toContain(`feature=${FEATURE}&freshness=open`);
+    expect(pageWikiUrl(page)).not.toContain("freshness");
+  });
+
   it("keep the level of the Feature map in the query and read it back", () => {
     const url = featureMapWikiUrl({ domain: DOMAIN_A });
     expect(url).toBe(`/wiki/features?domain=${DOMAIN_A}`);

@@ -1,14 +1,17 @@
 import { cache } from "react";
+import { checkPageDrift } from "@/lib/drift/check";
 import { notFound, redirect } from "next/navigation";
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import { featuresLinkingChart, findFeature } from "@/lib/wiki/feature-map/outline";
 import { hasStateChartIdFormat, type PageId } from "@/lib/wiki/page/id-format";
+import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import {
   parseCanonicalPageSegment,
   slugPageUrl,
   withSearchParams,
   type PageSearchParams,
 } from "@/lib/wiki/page/page-url";
+import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import {
   readChartFocus,
   readReturnContext,
@@ -19,11 +22,13 @@ import {
   resolveStateChart,
   type StateChartResolution,
 } from "@/lib/wiki/reader/feature-view";
+import { chartEvidence, type ChartEvidence } from "@/lib/wiki/reader/chart-evidence";
 import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import { StateChartUnavailable } from "@/components/wiki/state-chart/state-chart-unavailable";
 import { StateChartView } from "@/components/wiki/state-chart/state-chart-view";
 import { readerScope, servedScope, type ReaderParams } from "../../../scope";
+import { compilePageCached } from "../../compile-cache";
 import { readPageCharts } from "../../page-charts";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +52,26 @@ const resolveChart = cache(
       readPageCharts,
     ),
 );
+
+/**
+ * The owner Page's Drift, read onto the chart. The Page's own References and
+ * the rule that judges them on the Page: no second evidence store, and no
+ * Agent. A check that fails costs the chart its marks, never the chart.
+ */
+async function readChartEvidence(
+  target: { cwd: string; wikiDir: string },
+  ownerSource: string,
+  model: StateChartModel,
+): Promise<ChartEvidence | null> {
+  try {
+    const { frontmatter } = await compilePageCached(ownerSource);
+    const placement = await openEvidencePlacement(target);
+    return chartEvidence(model, await checkPageDrift(frontmatter, { cwd: target.cwd, placement }));
+  } catch (error) {
+    console.error(`[state chart ${model.id}] could not read the owner Page's Drift; rendering without marks:`, error);
+    return null;
+  }
+}
 
 /**
  * A State chart at its own URL. The chart is identified by its owner Page's
@@ -110,6 +135,8 @@ export default async function StateChartPage({
     );
   }
 
+  const evidence = await readChartEvidence(scope.target, owner.page.source, resolution.model);
+
   return (
     <StateChartView
       model={resolution.model}
@@ -117,6 +144,7 @@ export default async function StateChartPage({
       focus={readChartFocus(query)}
       returnTo={returnTo}
       features={map.status === "ok" ? featuresLinkingChart(map.map, ownerPageId, chartId) : []}
+      evidence={evidence}
     />
   );
 }

@@ -31,6 +31,7 @@ import { DriftBanner } from "./drift-banner";
 import type { PageFreshnessReading } from "@/lib/wiki/freshness/page-freshness";
 import { sameCommit } from "@/lib/wiki/freshness/freshness-summary";
 import { freshnessAnchor } from "@/lib/wiki/placement/placement-summary";
+import { FRESHNESS_OPEN, FRESHNESS_PARAM } from "@/lib/wiki/placement/reader-url";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl, slugPageUrl } from "@/lib/wiki/page/page-url";
@@ -88,6 +89,17 @@ export function ReaderShell({
   const router = useRouter();
   const [openCitation, setOpenCitation] = useState<CitationRef | null>(null);
   const [regenOpen, setRegenOpen] = useState(false);
+  // A link may open the Page with its freshness dialog showing, as a State
+  // chart's link to its owner Page does. Read once on arrival, and dropped
+  // from the address so a reload or a shared link does not open it again.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(FRESHNESS_PARAM) !== FRESHNESS_OPEN) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is the browser's: the server renders it closed
+    setRegenOpen(true);
+    url.searchParams.delete(FRESHNESS_PARAM);
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
   const [organizeMode, setOrganizeMode] = useState<null | "move" | "merge">(null);
   const [activeHeading, setActiveHeading] = useState<string>(
     tocEntries[0] ?? "",

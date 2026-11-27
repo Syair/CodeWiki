@@ -4,6 +4,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { compilePageWithComponents } from "@/lib/wiki/page/compile-core";
 import type { PageId } from "@/lib/wiki/page/id-format";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
+import type { RefStatus } from "@/lib/drift/classify";
+import { chartEvidence } from "@/lib/wiki/reader/chart-evidence";
 import { featureMapFixture } from "@/test/feature-map";
 import { stateChartPage } from "@/test/state-chart-page";
 import { StateChartUnavailable } from "./state-chart-unavailable";
@@ -36,9 +38,29 @@ beforeAll(async () => {
 });
 afterEach(cleanup);
 
+/** The owner Page's verdict on its two Citations, read onto the chart. */
+function judged(statuses: Partial<Record<"login" | "logout", RefStatus>>, state: RefStatus = "fresh") {
+  return chartEvidence(model, {
+    state,
+    refs: Object.entries(statuses).map(([symbol, status]) => ({
+      ref: { kind: "symbol" as const, path: "src/auth.ts", symbol },
+      status,
+      reason: `${symbol} reads ${status}.`,
+    })),
+  });
+}
+
 function renderChart(props: Partial<Parameters<typeof StateChartView>[0]> = {}) {
   return render(
-    <StateChartView model={model} owner={owner} focus={null} returnTo={null} features={[]} {...props} />,
+    <StateChartView
+      model={model}
+      owner={owner}
+      focus={null}
+      returnTo={null}
+      features={[]}
+      evidence={judged({ login: "fresh", logout: "fresh" })}
+      {...props}
+    />,
   );
 }
 
@@ -212,5 +234,79 @@ describe("a State chart that cannot be read", () => {
     expect(screen.getByRole("link", { name: "sign-in" }).getAttribute("href")).toBe(
       `${owner.url}/chart/sign-in`,
     );
+  });
+});
+
+describe("the evidence a State chart rests on", () => {
+  // submit and reject cite login; accept cites login and logout.
+  it("marks the transitions and states on Stale evidence, the same in the diagram and the table", () => {
+    renderChart({ evidence: judged({ login: "fresh", logout: "stale" }, "stale") });
+
+    const row = (id: string) => document.getElementById(transitionDomId(id))!;
+    expect(within(row("accept")).getAllByText("Stale")[0]!.dataset.chartEvidence).toBe("stale");
+    expect(within(row("accept")).getByText(/logout reads stale\./)).toBeTruthy();
+    expect(within(row("submit")).getByText("Fresh")).toBeTruthy();
+
+    const chart = screen.getByTestId("diagram").dataset.chart!;
+    expect(chart).toContain('|"accept · Stale"|');
+    expect(chart).not.toContain("submit · ");
+    expect(chart).toContain('s1(["checking · Stale"])');
+    expect(chart).toContain('s2((("signed-in · Stale")))');
+    expect(within(document.getElementById(stateDomId("checking"))!).getByText("Stale")).toBeTruthy();
+    expect(within(document.getElementById(stateDomId("form"))!).queryByText("Stale")).toBeNull();
+  });
+
+  it("marks a transition whose key no longer resolves Broken", () => {
+    renderChart({ evidence: judged({ login: "broken", logout: "fresh" }, "broken") });
+    const chart = screen.getByTestId("diagram").dataset.chart!;
+    expect(chart).toContain('|"submit · Broken"|');
+    expect(chart).toContain('|"reject · Broken"|');
+    expect(within(document.getElementById(transitionDomId("submit"))!).getAllByText("Broken")[0]).toBeTruthy();
+  });
+
+  it("says which transitions the owner Page's Stale evidence concerns, and opens its freshness in one step", () => {
+    renderChart({ evidence: judged({ login: "fresh", logout: "stale" }, "stale") });
+    const notice = document.querySelector<HTMLElement>("[data-chart-evidence-notice]")!;
+    expect(notice.textContent).toContain("The owner Page reads Stale.");
+    expect(notice.textContent).toContain("1 of 3 transitions rest on evidence it judges Stale or Broken: accept.");
+    const open = within(notice).getByRole("link", { name: "Open the owner Page's freshness" });
+    expect(open.getAttribute("href")).toContain(`${owner.url.split("/").at(-1)}?freshness=open`);
+  });
+
+  it("names the first ten marked transitions and leaves the rest to the table", () => {
+    const evidence = judged({ login: "stale", logout: "stale" }, "stale");
+    const marked = Array.from({ length: 12 }, (_, index) => `t-${index}`);
+    const extra = Object.fromEntries(marked.map((id) => [id, { status: "stale" as const, keys: [] }]));
+    renderChart({ evidence: { ...evidence, marked, transitions: { ...evidence.transitions, ...extra } } });
+    const notice = document.querySelector<HTMLElement>("[data-chart-evidence-notice]")!;
+    expect(within(notice).getAllByRole("link")).toHaveLength(11);
+    expect(notice.textContent).toContain("t-9, and 2 more, each marked in the table below.");
+  });
+
+  it("says when the owner Page is Stale on evidence no transition rests on", () => {
+    renderChart({ evidence: chartEvidence(model, { state: "stale", refs: [] }) });
+    expect(document.querySelector("[data-chart-evidence-notice]")!.textContent).toContain(
+      "None of this chart's transitions rests on the evidence that moved.",
+    );
+  });
+
+  it("shows a transition none of whose keys the Page judged as having no evidence, not as Fresh", () => {
+    renderChart({ evidence: judged({ logout: "fresh" }) });
+    const submit = document.getElementById(transitionDomId("submit"))!;
+    expect(within(submit).getByText("No evidence").dataset.chartEvidence).toBe("none");
+    expect(within(submit).queryByText("Fresh")).toBeNull();
+  });
+
+  it("shows no notice and no mark while the owner Page's evidence holds", () => {
+    renderChart();
+    expect(document.querySelector("[data-chart-evidence-notice]")).toBeNull();
+    expect(screen.getByTestId("diagram").dataset.chart).not.toMatch(/· (Stale|Broken)/);
+  });
+
+  it("says the marks are missing when the owner Page's freshness could not be read", () => {
+    renderChart({ evidence: null });
+    const notice = document.querySelector("[data-chart-evidence-notice='unread']")!;
+    expect(notice.textContent).toContain("could not be read, so no transition is marked");
+    expect(document.querySelector("[data-chart-evidence]")).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { ScrollToTarget } from "@/components/wiki/scroll-to-target";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import {
   STATE_CHART_DIAGRAM_LEGEND,
+  STATE_CHART_MARK_LEGEND,
   stateChartDiagram,
 } from "@/lib/wiki/page/state-chart-diagram";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
@@ -16,7 +17,14 @@ import {
   stateChartWikiUrl,
   type ChartFocus,
 } from "@/lib/wiki/placement/reader-url";
+import {
+  isChartMark,
+  type ChartEvidence,
+  type ChartMark,
+  type TransitionEvidenceStatus,
+} from "@/lib/wiki/reader/chart-evidence";
 import type { WikiPageRef } from "@/lib/wiki/reader/feature-view-model";
+import { STATE_BADGE } from "@/components/wiki/vocab";
 
 type State = StateChartModel["states"][number];
 
@@ -70,6 +78,101 @@ function Limits({ title, items }: { title: string; items: readonly string[] }) {
   );
 }
 
+const EVIDENCE_WORD: Record<TransitionEvidenceStatus, string> = {
+  fresh: "Fresh",
+  stale: "Stale",
+  broken: "Broken",
+  unknown: "Unknown",
+  none: "No evidence",
+};
+
+/** How a transition's or a state's evidence reads, in a word. "No evidence" is never coloured as Fresh. */
+function EvidenceWord({ status, className = "" }: { status: TransitionEvidenceStatus; className?: string }) {
+  return (
+    <span
+      data-chart-evidence={status}
+      className={`inline-block rounded px-1.5 py-px text-[11px] font-medium ${
+        status === "none" ? "border border-dashed border-border text-muted-foreground" : STATE_BADGE[status]
+      } ${className}`}
+    >
+      {EVIDENCE_WORD[status]}
+    </span>
+  );
+}
+
+const MARK_WORD: Record<ChartMark, string> = { stale: "Stale", broken: "Broken" };
+
+/** How many marked transitions the notice names; the table marks every one. */
+const NAMED_MARKS = 10;
+
+/**
+ * What the owner Page's verdict means for this chart: which transitions rest
+ * on evidence it judges Stale or Broken, and the one step to its freshness
+ * dialog. Nothing when the Page's evidence holds.
+ */
+function OwnerEvidenceNotice({
+  evidence,
+  transitionCount,
+  freshnessHref,
+  transitionHref,
+}: {
+  evidence: ChartEvidence | null;
+  transitionCount: number;
+  freshnessHref: string;
+  transitionHref: (id: string) => string;
+}) {
+  if (!evidence) {
+    return (
+      <p
+        role="note"
+        data-chart-evidence-notice="unread"
+        className="mt-6 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+      >
+        The owner Page&apos;s freshness could not be read, so no transition is marked.{" "}
+        <Link href={freshnessHref} className={LINK}>
+          Open the owner Page&apos;s freshness
+        </Link>
+      </p>
+    );
+  }
+  const { pageState, marked } = evidence;
+  if (!isChartMark(pageState) && marked.length === 0) return null;
+  return (
+    <div
+      role="note"
+      data-chart-evidence-notice={pageState}
+      className="mt-6 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+    >
+      <p>
+        {isChartMark(pageState) ? <>The owner Page reads {MARK_WORD[pageState]}. </> : null}
+        {marked.length === 0 ? (
+          <>None of this chart&apos;s transitions rests on the evidence that moved.</>
+        ) : (
+          <>
+            {marked.length} of {transitionCount} transitions rest on evidence it judges Stale or Broken:{" "}
+            {marked.slice(0, NAMED_MARKS).map((id, index) => (
+              <span key={id}>
+                {index > 0 && ", "}
+                <Link href={transitionHref(id)} scroll={false} className={`font-mono text-[12px] ${LINK}`}>
+                  {id}
+                </Link>
+              </span>
+            ))}
+            {marked.length > NAMED_MARKS
+              ? `, and ${marked.length - NAMED_MARKS} more, each marked in the table below.`
+              : "."}
+          </>
+        )}
+      </p>
+      <p className="mt-1.5">
+        <Link href={freshnessHref} className={LINK}>
+          Open the owner Page&apos;s freshness
+        </Link>
+      </p>
+    </div>
+  );
+}
+
 /** The ways out of a State chart: back to the Feature a reader came from, and to its owner Page. */
 export function ChartWaysOut({
   owner,
@@ -116,6 +219,7 @@ export function StateChartView({
   focus,
   returnTo,
   features,
+  evidence,
 }: {
   model: StateChartModel;
   owner: WikiPageRef;
@@ -125,6 +229,8 @@ export function StateChartView({
   returnTo: Feature | null;
   /** Every Feature that links this chart, in the map's order. */
   features: readonly Feature[];
+  /** The owner Page's verdict read onto the chart; null when it could not be read. */
+  evidence: ChartEvidence | null;
 }) {
   const labels = new Map(model.states.map((state) => [state.id, state.label]));
   const focusedState = focus?.kind === "state" && labels.has(focus.id) ? focus.id : null;
@@ -137,6 +243,18 @@ export function StateChartView({
   /** A link to one state of this chart, keeping the way back the reader arrived with. */
   const stateHref = (id: string) =>
     stateChartWikiUrl(owner, model.id, { focus: { kind: "state", id }, returnTo: returnId });
+  const transitionHref = (id: string) =>
+    stateChartWikiUrl(owner, model.id, { focus: { kind: "transition", id }, returnTo: returnId });
+  // The diagram and the lists read the same marks, so they cannot disagree.
+  const marks =
+    evidence && evidence.marked.length > 0
+      ? {
+          states: evidence.states,
+          transitions: Object.fromEntries(
+            evidence.marked.map((id) => [id, evidence.transitions[id]!.status as ChartMark]),
+          ),
+        }
+      : null;
 
   return (
     <div
@@ -163,6 +281,13 @@ export function StateChartView({
           <dd>{model.abstraction}</dd>
         </dl>
 
+        <OwnerEvidenceNotice
+          evidence={evidence}
+          transitionCount={model.transitions.length}
+          freshnessHref={pageWikiUrl(owner, { returnTo: returnId, freshness: true })}
+          transitionHref={transitionHref}
+        />
+
         {focus && !focusFound && (
           <p role="status" data-focus-missing className="mt-6 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
             This chart holds no {focus.kind} <code className={ID}>{focus.id}</code>. The link may
@@ -176,11 +301,11 @@ export function StateChartView({
         {/* The drawing is a second view of the lists below, and they are its
             text alternative: the caption says so to a reader who cannot see it. */}
         <Mermaid
-          chart={stateChartDiagram(model, focusFound ? focus : null)}
+          chart={stateChartDiagram(model, focusFound ? focus : null, marks)}
           caption={`${model.states.length} states and ${model.transitions.length} transitions, drawn from the chart's model. The states and the transition table below say the same in text.`}
         />
         <ul className="-mt-3 space-y-0.5 text-xs text-muted-foreground">
-          {STATE_CHART_DIAGRAM_LEGEND.map((line) => (
+          {[...STATE_CHART_DIAGRAM_LEGEND, ...(marks ? [STATE_CHART_MARK_LEGEND] : [])].map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
@@ -206,6 +331,9 @@ export function StateChartView({
                       {badge}
                     </span>
                   ))}
+                  {evidence?.states[state.id] && (
+                    <EvidenceWord status={evidence.states[state.id]!} className="ml-1 align-middle" />
+                  )}
                 </p>
                 <p className="mt-1">
                   <Link href={stateHref(state.id)} scroll={false} className="font-mono text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
@@ -271,9 +399,22 @@ export function StateChartView({
                     </td>
                     <td>{transition.effect}</td>
                     <td>
-                      {transition.evidenceKeys.map((key, index) => (
-                        <EvidenceSource key={index} evidenceKey={key} className="block text-[11px]" />
-                      ))}
+                      {evidence && (
+                        <EvidenceWord status={evidence.transitions[transition.id]!.status} className="mb-1" />
+                      )}
+                      {transition.evidenceKeys.map((key, index) => {
+                        const judged = evidence?.transitions[transition.id]!.keys[index];
+                        return (
+                          <span key={index} className="block">
+                            <EvidenceSource evidenceKey={key} className="text-[11px]" />
+                            {judged?.status && isChartMark(judged.status) && (
+                              <span className="block text-[11px] text-muted-foreground">
+                                {MARK_WORD[judged.status]}: {judged.reason}
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })}
                     </td>
                   </tr>
                 );
@@ -282,7 +423,8 @@ export function StateChartView({
           </table>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Each evidence key names a citation on the owner Page. Select one to open the code it names.
+          Each evidence key names a citation on the owner Page. Select one to open the code it names. How it
+          reads is the owner Page&apos;s own verdict.
         </p>
 
         <h2 className={SECTION}>What the chart leaves open</h2>
