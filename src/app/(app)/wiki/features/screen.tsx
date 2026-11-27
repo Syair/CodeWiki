@@ -4,6 +4,7 @@ import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
 import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
+import { findOffTrunkFeatures } from "@/lib/wiki/map-integrator/evidence-recapture";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { pageUrl, type PageSearchParams } from "@/lib/wiki/page/page-url";
 import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
@@ -19,6 +20,7 @@ import { FeatureGoneNotice, ShadowedPageNotice } from "@/components/wiki/feature
 import { FeatureMapUnavailable } from "@/components/wiki/feature-map/feature-map-unavailable";
 import { MapGenerationPanel } from "@/components/wiki/feature-map/map-generation-panel";
 import { FeatureMapNavigator } from "@/components/wiki/feature-map/feature-map-navigator";
+import { EvidenceRecapturePanel } from "@/components/wiki/feature-map/evidence-recapture-panel";
 import { readPageCharts } from "../[slug]/page-charts";
 import type { ServedScope } from "../scope";
 
@@ -100,13 +102,16 @@ export async function FeatureMapScreen({
   const feature = featureId ? findFeature(map, featureId) : null;
   // Every level is opened in place from here on, so every link of the map is
   // resolved now: each State chart is read once, through the compile cache.
-  const [links, failedBindings, verdicts] = await Promise.all([
+  const placement = openEvidencePlacement(scope.target);
+  const [links, failedBindings, verdicts, offTrunk] = await Promise.all([
     readPageSuccessors(wikiDir).then((successors) =>
       resolveLinks(map.features, indexWikiPages(pages), readPageCharts, successors),
     ),
     readFailedBindings(wikiDir),
     // Every Feature's own evidence, judged against the checkout now; no Agent is asked.
-    openEvidencePlacement(scope.target).then((placement) => judgeMap(map, { cwd: scope.target.cwd, placement })),
+    placement.then((opened) => judgeMap(map, { cwd: scope.target.cwd, placement: opened })),
+    // Captures a merge left beside the Trunk's first-parent line, which the map offers to capture again.
+    placement.then((opened) => findOffTrunkFeatures(map, opened)).catch(() => []),
   ]);
 
   return (
@@ -122,7 +127,12 @@ export async function FeatureMapScreen({
       arrivalNotice={
         featureId && !feature ? <FeatureGoneNotice featureId={featureId} retired={retiredView(map, featureId)} /> : null
       }
-      notice={shadowed}
+      notice={
+        <>
+          {shadowed}
+          {offTrunk.length > 0 && <EvidenceRecapturePanel count={offTrunk.length} />}
+        </>
+      }
     />
   );
 }
