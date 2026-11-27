@@ -8,7 +8,7 @@ import {
   VALID_MODEL,
   withModel,
 } from "@/test/state-chart-page";
-import { compilePageWithComponents } from "./compile-core";
+import { compilePageWithComponents, locatePageStateCharts } from "./compile-core";
 import { COMPONENT_NAMES } from "./component-vocabulary";
 import { checkPageRenderability } from "./renderability";
 import type { StateChartModel } from "./state-chart";
@@ -253,5 +253,28 @@ describe("the State chart gate", () => {
         ? "The chart <StateChart model={{ version: 1 }} /> follows.\n"
         : stateChartBody(attributes);
     expect(await refusal(body)).toContain(named);
+  });
+});
+
+describe("locatePageStateCharts", () => {
+  it("gives each chart with the exact text of its element, cut at the tree's offsets", async () => {
+    const located = await locatePageStateCharts(stateChartPage());
+    if (!located.ok) throw new Error(located.errors.join("\n"));
+    expect(located.charts.map(({ model }) => model.id)).toEqual(["sign-in"]);
+    expect(located.charts[0]!.text).toBe(`<StateChart\n  model={${VALID_MODEL}}\n/>`);
+  });
+
+  it("locates a chart in a file with Windows line endings", async () => {
+    const located = await locatePageStateCharts(stateChartPage().replace(/\n/g, "\r\n"));
+    if (!located.ok) throw new Error(located.errors.join("\n"));
+    expect(located.charts[0]!.text.startsWith("<StateChart")).toBe(true);
+    expect(located.charts[0]!.text.endsWith("/>")).toBe(true);
+  });
+
+  it("holds no chart for a Page with none, and refuses a chart the gate refuses", async () => {
+    await expect(locatePageStateCharts(stateChartPage("Prose only.\n"))).resolves.toEqual({ ok: true, charts: [] });
+    await expect(
+      locatePageStateCharts(stateChartPage(withModel('initial: "form"', 'initial: "nowhere"'))),
+    ).resolves.toMatchObject({ ok: false });
   });
 });

@@ -23,7 +23,8 @@ function isChartElement(node: MdxTreeNode): boolean {
   return isJsxElement(node) && node.name === "StateChart";
 }
 
-function chartElements(tree: MdxTreeNode): MdxTreeNode[] {
+/** Every `<StateChart>` element of `tree`, in body order. */
+export function chartElements(tree: MdxTreeNode): MdxTreeNode[] {
   const found: MdxTreeNode[] = [];
   const visit = (node: MdxTreeNode): void => {
     if (isChartElement(node)) found.push(node);

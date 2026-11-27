@@ -43,11 +43,12 @@ export type JudgeState =
 /**
  * Pre-check merges and only the *confident* re-parents (≥0.6). Weaker
  * re-parent suggestions are listed but left unchecked for the user to approve
- * deliberately.
+ * deliberately. A merge that cannot move its dissolved Page's State charts is
+ * left unchecked too: applying it would be refused.
  */
 export function defaultSelection(data: Data): Set<string> {
   return new Set([
-    ...data.proposal.merges.map(mergeKey),
+    ...data.proposal.merges.filter((m) => !m.stateCharts?.blocked).map(mergeKey),
     ...data.proposal.reparents.filter((r) => r.confident).map(reparentKey),
   ]);
 }

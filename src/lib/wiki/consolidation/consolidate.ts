@@ -312,6 +312,15 @@ function categoryRootOf(
   return shelf ? ref(shelf.id, map) : null;
 }
 
+/** One State chart a merge moves, and the Features that link it. */
+export type MovedStateChart = { chartId: string; task: string; linkedBy: string[] };
+
+/**
+ * A merge's State charts. `blocked` is the reason the merge cannot move
+ * them, which is the refusal the apply would answer.
+ */
+export type MergeStateCharts = { charts: MovedStateChart[]; blocked: string | null };
+
 export type EnrichedMerge = {
   keep: PageRef;
   dissolve: PageRef;
@@ -321,6 +330,12 @@ export type EnrichedMerge = {
   crossCategory: boolean;
   score: number;
   sharedRefs: string[];
+  /**
+   * The State charts the merge moves into the kept Page, or why it cannot.
+   * Absent when the dissolved Page holds none, and on a proposal not read
+   * against the Pages on disk (`merge-charts.ts`).
+   */
+  stateCharts?: MergeStateCharts;
 };
 export type EnrichedReparent = {
   page: PageRef;

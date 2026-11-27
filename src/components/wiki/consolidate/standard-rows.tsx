@@ -17,8 +17,9 @@ import {
   Combine,
   FolderTree,
   GitMerge,
+  Workflow,
 } from "lucide-react";
-import type { ConsolidationStatus } from "@/lib/wiki/consolidation/consolidate";
+import type { ConsolidationStatus, MergeStateCharts } from "@/lib/wiki/consolidation/consolidate";
 import type { CandidateVerdict } from "@/lib/wiki/consolidation/consolidate-judge";
 import { percent as pct } from "@/lib/format";
 import { mergeKey, reparentKey, type Data } from "./standard-proposal";
@@ -116,6 +117,7 @@ export function LoadedView({
                             verb="Folds content out of"
                           />
                         )}
+                        {m.stateCharts && <MergeStateChartsNote charts={m.stateCharts} />}
                         {verdict?.verdict === "flag" && <FlagNote reason={verdict.reason} />}
                       </Row>
                     </li>
@@ -272,6 +274,39 @@ function FlagNote({ reason }: { reason?: string }) {
     <span className="mt-1 flex items-start gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
       <AlertCircle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
       <span>Review flagged: {reason ?? "no reason given"}</span>
+    </span>
+  );
+}
+
+/**
+ * The State charts a merge moves into the kept Page, and the Features that
+ * link each, since a Feature's link follows the chart to its new Page; or why
+ * the merge cannot move them, which is the refusal applying it would answer.
+ */
+function MergeStateChartsNote({ charts }: { charts: MergeStateCharts }) {
+  if (charts.blocked) {
+    return (
+      <span data-merge-state-charts="blocked" className="mt-1 flex items-start gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+        <AlertCircle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+        <span>Applying this merge would be refused: {charts.blocked}</span>
+      </span>
+    );
+  }
+  return (
+    <span data-merge-state-charts="moves" className="mt-1 block text-xs text-muted-foreground">
+      {charts.charts.map((chart) => (
+        <span key={chart.chartId} className="flex items-start gap-1">
+          <Workflow className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+          <span>
+            Moves the State chart <span className="font-medium text-foreground">{chart.task}</span> into the kept Page
+            {chart.linkedBy.length > 0 && (
+              <>
+                {" "}· linked by {chart.linkedBy.join(", ")}
+              </>
+            )}
+          </span>
+        </span>
+      ))}
     </span>
   );
 }

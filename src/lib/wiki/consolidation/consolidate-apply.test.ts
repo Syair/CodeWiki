@@ -14,6 +14,8 @@ import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { validateForest } from "@/lib/wiki/page/navigation-forest";
 import { _setAfterLockAcquireForTests } from "@/lib/wiki/store/write-lock";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartBody, VALID_MODEL } from "@/test/state-chart-page";
+import { readPageStateCharts } from "@/lib/wiki/page/compile-core";
 
 /** The web app applies ops a person chose. */
 const ATTENDED = { authority: "human" } as const;
@@ -553,5 +555,65 @@ describe("what a merge leaves for the Feature map", () => {
     expect((await readPageSuccessors(wikiDir)).size).toBe(0);
     expect(existsSync(pageSuccessorsPath(wikiDir))).toBe(false);
     expect(await readFile(featureMapPath(wikiDir), "utf8")).toBe(MAP);
+  });
+});
+
+describe("a merge and the State charts of the Page it dissolves", () => {
+  const [KEEP, GONE] = [newPageId(), newPageId()];
+  const AUTH: Ref[] = [
+    ["symbol", "src/auth.ts", "login"],
+    ["symbol", "src/auth.ts", "logout"],
+  ];
+  let dir: string;
+  let wikiDir: string;
+  const source = async (slug: string) => readFile(join(wikiDir, `${slug}.mdx`), "utf8");
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  async function seedWith(keepBody: string) {
+    dir = await seed({
+      keep: pageFile({ id: KEEP, title: "Keep", type: "flow", body: keepBody }),
+      gone: pageFile({ id: GONE, title: "Gone", type: "flow", refs: AUTH, body: stateChartBody() }),
+    });
+    wikiDir = join(dir, WIKI_DIR);
+  }
+
+  it("carries the chart into the kept Page as it was written, with the Citations its evidence needs", async () => {
+    await seedWith("Keep body.");
+    const res = await mergeOne(wikiDir, { keep: KEEP, dissolve: GONE }, ATTENDED);
+
+    expect(res.chartsCarried).toEqual(["sign-in"]);
+    expect(await readPage("gone", wikiDir)).toBeNull();
+    const kept = await source("keep");
+    expect(kept).toContain("## Sign in to the app");
+    expect(kept).toContain(`model={${VALID_MODEL}}`);
+    expect(kept).toContain('<Citation path="src/auth.ts" symbol="login" />');
+    expect(kept).toContain('<Citation path="src/auth.ts" symbol="logout" />');
+    const charts = await readPageStateCharts(kept);
+    expect(charts.ok && charts.charts.map((chart) => chart.id)).toEqual(["sign-in"]);
+  });
+
+  it("refuses the merge, writing nothing, when the kept Page already holds a chart of the same id", async () => {
+    await seedWith(stateChartBody());
+    const before = [await source("keep"), await source("gone")];
+
+    const { merged, failed } = await applyConsolidation(
+      wikiDir,
+      { merges: [{ keep: KEEP, dissolve: GONE }], reparents: [] },
+      ATTENDED,
+    );
+
+    expect(merged).toEqual([]);
+    expect(failed[0]?.error).toMatch(/both hold a State chart "sign-in"/);
+    expect([await source("keep"), await source("gone")]).toEqual(before);
+  });
+
+  it("reports no chart for a merge whose dissolved Page holds none", async () => {
+    await seedWith("Keep body.");
+    await writeFile(
+      join(wikiDir, "gone.mdx"),
+      pageFile({ id: GONE, title: "Gone", type: "flow", body: "No chart here." }),
+    );
+    const res = await mergeOne(wikiDir, { keep: KEEP, dissolve: GONE }, ATTENDED);
+    expect(res.chartsCarried).toEqual([]);
   });
 });

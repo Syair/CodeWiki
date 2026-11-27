@@ -6,8 +6,12 @@
  * cross-link consistent, and a merge is **ordered** so a crash never leaves a
  * dangling link:
  *
- *   union references → rewrite inbound id-links → re-parent children → VERIFY
- *   → delete the dissolved page → rebuild the map
+ *   union references → carry State charts → rewrite inbound id-links →
+ *   re-parent children → VERIFY → delete the dissolved page → rebuild the map
+ *
+ * A State chart is never dropped with its Page: a merge carries every chart
+ * the dissolved Page holds into the kept Page, as it was written, or it is
+ * refused before anything changes (`carryStateCharts`).
  *
  * If the process dies before the delete, the dissolved page still exists and
  * links resolve to it; nothing points at nothing.
@@ -28,6 +32,11 @@ import {
 import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import { withStructuralChange, type StructuralPass } from "@/lib/wiki/publication/commit";
 import { StructuralRefusal } from "@/lib/wiki/publication/publication-errors";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
+import { deriveReferences } from "@/lib/wiki/page/citation-references";
+import { referenceUnitKey, type Reference } from "@/lib/wiki/page/schema";
+import type { LocatedStateChart } from "@/lib/wiki/page/compile-core";
+import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import { isAncestorId, parentIndex } from "@/lib/wiki/page/navigation-forest";
 
 /** Consolidation only operates on pages that carry an id. */
@@ -51,6 +60,8 @@ type PageMergeResult = {
   dissolvedSlug: string;
   inboundRewritten: number;
   childrenReparented: number;
+  /** The ids of the State charts the merge carried into the kept Page. */
+  chartsCarried: string[];
 };
 
 /**
@@ -117,12 +128,94 @@ function isAncestor(
   return isAncestorId(parents, ancestorId, nodeId);
 }
 
+const titleOf = (doc: PageDoc): string => (typeof doc.data.title === "string" ? doc.data.title : doc.slug);
+
+/** The `<Citation>` a Reference is cited by. */
+function citationTag(ref: Reference): string {
+  if (ref.kind === "symbol") return `<Citation path="${ref.path}" symbol="${ref.symbol}" />`;
+  if (ref.kind === "lines") return `<Citation path="${ref.path}" lines={[${ref.lines[0]}, ${ref.lines[1]}]} />`;
+  return `<Citation path="${ref.path}" />`;
+}
+
+/**
+ * The kept Page's body once it holds every State chart of the dissolved one,
+ * each under a heading of its task, as it was written; or null when the
+ * dissolved Page holds none. Nothing is changed here.
+ *
+ * A chart's identity is its owner Page and its id, and a Feature's link to it
+ * follows the merge through the successor record only when the kept Page
+ * holds a chart of the same id (successor binding). So a chart moves whole,
+ * never rewritten, and the merge is refused, naming the chart, when the kept
+ * Page already holds that id or when the kept Page, with the Citations the
+ * charts' evidence needs, would not pass the State chart gate. Exported for
+ * the review, which shows what each proposed merge moves
+ * ({@link previewMergeCharts}).
+ */
+
+export async function carryStateCharts(
+  keepPage: PageDoc,
+  dissolvePage: PageDoc,
+): Promise<{ body: string; charts: StateChartModel[] } | null> {
+  const dissolvedSource = dissolvePage.source ?? joinPage(dissolvePage.data, dissolvePage.body);
+  if (!dissolvedSource.includes("StateChart")) return null;
+  const { locatePageStateCharts, readPageStateCharts } = await import("@/lib/wiki/page/compile-core");
+  const located = await locatePageStateCharts(dissolvedSource);
+  if (!located.ok) {
+    throw new Error(
+      `Cannot merge "${dissolvePage.slug}": its State charts cannot be read, so they cannot move. ${located.errors.join(" ")}`,
+    );
+  }
+  if (located.charts.length === 0) return null;
+
+  const held = await readPageStateCharts(joinPage(keepPage.data, keepPage.body));
+  const heldIds = new Set(held.ok ? held.charts.map((chart) => chart.id) : []);
+  for (const { model } of located.charts) {
+    if (heldIds.has(model.id)) {
+      throw new Error(
+        `Cannot merge "${dissolvePage.slug}" into "${keepPage.slug}": both hold a State chart "${model.id}", ` +
+          `and a Page holds each chart id once. Nothing was written.`,
+      );
+    }
+  }
+
+  // The gate takes a Page's References from its visible Citations, so a chart
+  // moves with a Citation for each of its evidence keys the kept Page does
+  // not cite yet, written from the Citation the dissolved Page holds.
+  const cited = new Set(deriveReferences(keepPage.body).references.map(referenceUnitKey));
+  const dissolvedRefs = new Map(
+    deriveReferences(dissolvePage.body).references.map((ref) => [referenceUnitKey(ref), ref]),
+  );
+  const section = ({ model, text }: LocatedStateChart): string => {
+    const needed = [...new Set(model.transitions.flatMap((t) => t.evidenceKeys))].filter((key) => !cited.has(key));
+    for (const key of needed) cited.add(key);
+    const citations = needed.flatMap((key) => {
+      const ref = dissolvedRefs.get(key);
+      return ref ? [citationTag(ref)] : [];
+    });
+    const evidence = citations.length > 0 ? `Its evidence: ${citations.join(", ")}.\n\n` : "";
+    return `## ${model.task}\n\n${evidence}${text}\n`;
+  };
+  const body = `${keepPage.body.trimEnd()}\n\n` + located.charts.map(section).join("\n");
+  // The kept Page as it will be written: its References and the dissolved Page's.
+  const probe: PageDoc = { ...keepPage, data: { ...keepPage.data }, body };
+  unionReferences(probe, dissolvePage);
+  const judged = await readPageStateCharts(joinPage(probe.data, probe.body));
+  if (!judged.ok) {
+    const ids = located.charts.map(({ model }) => `"${model.id}"`).join(", ");
+    throw new Error(
+      `Cannot merge "${dissolvePage.slug}" into "${keepPage.slug}": its State chart ${ids} would not pass the ` +
+        `State chart gate in "${titleOf(keepPage)}". ${judged.errors.join(" ")} Nothing was written.`,
+    );
+  }
+  return { body, charts: located.charts.map(({ model }) => model) };
+}
+
 /**
  * Apply one merge to the pass. Every validation is completed before the first
  * mutation, so a failed operation leaves both the corpus and the pending
  * change unchanged and later approved operations can continue.
  */
-function applyMergeToPages(pass: StructuralPass, { keep, dissolve }: MergeOp): PageMergeResult {
+async function applyMergeToPages(pass: StructuralPass, { keep, dissolve }: MergeOp): Promise<PageMergeResult> {
   if (keep === dissolve) throw new Error("Cannot merge a page into itself");
 
   const pages = identified(pass.docs);
@@ -139,7 +232,10 @@ function applyMergeToPages(pass: StructuralPass, { keep, dissolve }: MergeOp): P
     throw new Error("Merge would create a cycle");
   }
 
+  const carried = await carryStateCharts(keepPage, dissolvePage);
+
   unionReferences(keepPage, dissolvePage);
+  if (carried) keepPage.body = carried.body;
   // The survivor is always written: its references changed even when nothing
   // links to the dissolved page. That fold is a content change, so it takes
   // the gated intent rather than the forest-only one.
@@ -151,6 +247,7 @@ function applyMergeToPages(pass: StructuralPass, { keep, dissolve }: MergeOp): P
     dissolvedSlug: dissolvePage.slug,
     inboundRewritten: rebound,
     childrenReparented: reparented,
+    chartsCarried: carried?.charts.map((chart) => chart.id) ?? [],
   };
 }
 
@@ -199,7 +296,7 @@ export async function applyConsolidation(
         const reparented: ReparentOp[] = [];
         for (const m of ops.merges) {
           try {
-            merged.push(applyMergeToPages(pass, m));
+            merged.push(await applyMergeToPages(pass, m));
           } catch (err) {
             failed.push({ op: `merge ${m.dissolve}→${m.keep}`, error: message(err) });
           }
