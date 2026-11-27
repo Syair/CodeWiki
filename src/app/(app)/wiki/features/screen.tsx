@@ -1,7 +1,8 @@
 import { judgeMap } from "@/lib/drift/map-verdict";
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
-import { findFeature } from "@/lib/wiki/feature-map/outline";
+import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
+import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
 import { readFailedBindings } from "@/lib/wiki/map-integrator/binding-store";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { pageUrl, type PageSearchParams } from "@/lib/wiki/page/page-url";
@@ -19,6 +20,17 @@ import { MapGenerationPanel } from "@/components/wiki/feature-map/map-generation
 import { FeatureMapNavigator } from "@/components/wiki/feature-map/feature-map-navigator";
 import { readPageCharts } from "../[slug]/page-charts";
 import type { ServedScope } from "../scope";
+
+/** What became of a retired Feature id, as the notice names it; null for an id the map never held. */
+function retiredView(map: FeatureMap, featureId: FeatureId) {
+  const found = findRetiredFeature(map, featureId);
+  return found
+    ? {
+        name: found.retired.name,
+        successors: found.successors.map((successor) => ({ featureId: successor.featureId, name: successor.name })),
+      }
+    : null;
+}
 
 /** The Feature map's file as a person finds it: relative to the source root where it can be. */
 function mapFileLabel(scope: ServedScope): string {
@@ -104,7 +116,9 @@ export async function FeatureMapScreen({
       failedBindings={failedBindings}
       // The same choice of path as on a wiki with no map: the Pages decide it.
       generate={<MapGenerationPanel trigger={pages.length === 0 ? "bootstrap" : "discovery"} hasMap />}
-      arrivalNotice={featureId && !feature ? <FeatureGoneNotice featureId={featureId} /> : null}
+      arrivalNotice={
+        featureId && !feature ? <FeatureGoneNotice featureId={featureId} retired={retiredView(map, featureId)} /> : null
+      }
       notice={shadowed}
     />
   );

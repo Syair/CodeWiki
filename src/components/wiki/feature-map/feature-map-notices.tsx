@@ -1,3 +1,5 @@
+import type { FeatureId } from "@/lib/wiki/feature-map/id";
+import { featureWikiUrl } from "@/lib/wiki/placement/reader-url";
 import { Link } from "@/components/wiki/project-link";
 
 const BOX = "mt-6 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm leading-relaxed";
@@ -9,8 +11,43 @@ const LINK =
  * A URL named a Feature id this Feature map does not hold. The id is shown
  * and nothing is matched by name: a Feature that was renamed keeps its id,
  * so a missing id means the Feature moved to another map or was removed.
+ *
+ * When the map retired that id, it says so, with the name the Feature had
+ * and a link to each Feature that took its place.
  */
-export function FeatureGoneNotice({ featureId }: { featureId: string }) {
+export function FeatureGoneNotice({
+  featureId,
+  retired,
+}: {
+  featureId: string;
+  retired?: { name: string; successors: readonly { featureId: FeatureId; name: string }[] } | null;
+}) {
+  if (retired) {
+    return (
+      <div role="status" data-feature-gone="retired" className={BOX}>
+        <p className="font-semibold">This Feature was removed</p>
+        <p className="mt-1">
+          “{retired.name}” (<code className={ID}>{featureId}</code>) was retired from this Feature map.{" "}
+          {retired.successors.length > 0 ? (
+            <>
+              It was replaced by{" "}
+              {retired.successors.map((successor, index) => (
+                <span key={successor.featureId}>
+                  {index > 0 && ", "}
+                  <Link href={featureWikiUrl(successor)} className={LINK}>
+                    {successor.name}
+                  </Link>
+                </span>
+              ))}
+              .
+            </>
+          ) : (
+            <>Nothing took its place: the behaviour is gone from the product.</>
+          )}
+        </p>
+      </div>
+    );
+  }
   return (
     <div role="status" data-feature-gone className={BOX}>
       <p className="font-semibold">This Feature moved or was removed</p>

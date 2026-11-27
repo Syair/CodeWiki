@@ -1,7 +1,7 @@
 import { FileText, Waypoints } from "lucide-react";
 import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { pageWikiUrl, stateChartWikiUrl } from "@/lib/wiki/placement/reader-url";
-import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
+import { referenceDisplayLabel, referenceUnitKey } from "@/lib/wiki/page/schema";
 import type { MapEvidenceVerdict } from "@/lib/drift/map-verdict-model";
 import type { MapEvidence } from "@/lib/wiki/feature-map/schema";
 import type {
@@ -17,6 +17,7 @@ import { FailedBindings } from "./failed-bindings";
 import { FeatureUpdatePanel } from "./feature-update-panel";
 import { LinkedPageState } from "./linked-page-state";
 import { EVIDENCE_MEANING, EvidencePill, useFeatureVerdict } from "./map-verdicts";
+import { StructuralRepairPanel } from "./structural-repair-panel";
 
 const SUBHEADING = "mt-5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 const BADGE =
@@ -267,6 +268,19 @@ export function FeatureFacts({
       {verdict?.state === "stale" && (
         <div className="mb-3">
           <FeatureUpdatePanel featureId={feature.featureId} />
+        </div>
+      )}
+      {verdict?.state === "broken" && (
+        <div className="mb-3">
+          <StructuralRepairPanel
+            featureId={feature.featureId}
+            name={feature.name}
+            evidence={feature.evidence.map((entry, index) => ({
+              unit: referenceUnitKey(entry.reference),
+              label: referenceDisplayLabel(entry.reference),
+              broken: verdict.evidence[index]?.status === "broken",
+            }))}
+          />
         </div>
       )}
       <ul className="space-y-1.5 text-sm">

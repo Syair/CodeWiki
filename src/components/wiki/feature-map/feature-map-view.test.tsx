@@ -747,6 +747,39 @@ describe("a Feature id the map does not hold", () => {
     expect(screen.queryByRole("article")).toBeNull();
     expect(domainCards()).toHaveLength(3);
   });
+
+  it("says a retired Feature was removed, with its name and a link to the Feature that took its place", () => {
+    const successor = map.features[0]!;
+    render(
+      <FeatureMapView
+        map={map}
+        selected={null}
+        notice={
+          <FeatureGoneNotice
+            featureId="01M7GY2WATNX0BQY4JGB736BC8"
+            retired={{ name: "Export", successors: [{ featureId: successor.featureId, name: successor.name }] }}
+          />
+        }
+      />,
+    );
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("This Feature was removed");
+    expect(notice.textContent).toContain("“Export”");
+    expect(within(notice).getByRole("link", { name: successor.name }).getAttribute("href")).toContain(
+      successor.featureId,
+    );
+  });
+
+  it("says a retired Feature with nothing in its place is gone from the product", () => {
+    render(
+      <FeatureMapView
+        map={map}
+        selected={null}
+        notice={<FeatureGoneNotice featureId="01M7GY2WATNX0BQY4JGB736BC8" retired={{ name: "Export", successors: [] }} />}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toContain("Nothing took its place");
+  });
 });
 
 describe("a Feature map that cannot be read", () => {
