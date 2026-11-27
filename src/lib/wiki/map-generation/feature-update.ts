@@ -17,6 +17,11 @@
  *
  * The run records why it ran (the References that read Stale when it started)
  * and the Agent calls and tokens it spent.
+ *
+ * The Agent also sees the Features related to this one, with their goals and
+ * boundaries: code is shared, and a view of one Feature can host another's
+ * action, so without them the Agent takes a neighbour's behaviour for this
+ * Feature's and asks to write it in.
  */
 
 import { z } from "zod";
@@ -35,6 +40,7 @@ import type { RunSnapshot } from "@/lib/runs/run-model";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { findFeature } from "@/lib/wiki/feature-map/outline";
+import { relatedFeatures, relateFeatures, type FeatureRelationReason } from "@/lib/wiki/feature-map/relations";
 import type { FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { diffFeatureMap, type FeatureChange } from "@/lib/wiki/map-integrator/diff";
@@ -224,7 +230,44 @@ function evidenceSections(cwd: string, evidence: readonly MapEvidenceVerdict[]):
   );
 }
 
-function updatePrompt(input: { feature: Feature; sections: readonly string[]; errors: readonly string[] }): string {
+/** Why a related Feature relates, in words: what it shares with the Feature checked. */
+function sharedWords(reasons: readonly FeatureRelationReason[]): string {
+  const words = reasons.map((reason) =>
+    reason.kind === "state-chart"
+      ? `the State chart ${reason.chartId}`
+      : reason.kind === "page"
+        ? `a Page (${reason.pageId})`
+        : `the source file ${reason.path}`,
+  );
+  return [...new Set(words)].join(", ");
+}
+
+/**
+ * The Features related to `feature`, each with its goal and boundary, and the
+ * rule that their behaviour is theirs. Empty when none relates.
+ */
+function relatedSection(map: FeatureMap, feature: Feature): string {
+  const related = relatedFeatures(relateFeatures(map), feature);
+  if (related.length === 0) return "";
+  const entries = related.map(
+    ({ feature: other, reasons }) =>
+      `- ${other.name} (shares ${sharedWords(reasons)})\n  - User goal: ${other.userGoal}\n  - Boundary: ${other.boundary}`,
+  );
+  return `## Related Features
+
+These Features share code, a Page or a State chart with this one. What each of them does belongs to it, not to this Feature. Behaviour a related Feature claims is never a reason to correct this Feature or to call it structural, and an action of a related Feature shown inside this Feature's view does not make this Feature's text wrong.
+
+${entries.join("\n")}
+
+`;
+}
+
+function updatePrompt(input: {
+  map: FeatureMap;
+  feature: Feature;
+  sections: readonly string[];
+  errors: readonly string[];
+}): string {
   const { feature, sections } = input;
   const retry =
     input.errors.length > 0
@@ -249,7 +292,7 @@ Code the Feature cites changed since it was captured. Each Reference below says 
 
 ${sections.join("\n\n")}
 
-## Your task
+${relatedSection(input.map, feature)}## Your task
 
 Read the changed code, and the code around it where you need to. Then decide whether what the Feature says of itself still holds:
 
@@ -314,7 +357,7 @@ async function executeFeatureUpdate(input: FeatureUpdateInput, ctx: RunContext<F
     attribution: { stage: "other", unit: "feature-map" },
     maxAttempts: 2,
     ...(input.sleep ? { sleep: input.sleep } : {}),
-    buildPrompt: (errors) => updatePrompt({ feature: resolved.feature, sections, errors }),
+    buildPrompt: (errors) => updatePrompt({ map: resolved.map, feature: resolved.feature, sections, errors }),
     requiredKey: "outcome",
     schema: FeatureUpdateAnswerSchema,
     transform: (answer) => {
