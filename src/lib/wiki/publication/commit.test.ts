@@ -21,6 +21,10 @@ import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { readPage } from "@/lib/wiki/store/read";
 import { loadPageDocs, pageCorpusFingerprint, type PageDoc } from "@/lib/wiki/store/wiki-pages";
 import { scratchDir } from "@/test/scratch-dir";
+import { stateChartBody, withModel } from "@/test/state-chart-page";
+import { testFeature, testMap } from "@/test/feature-map";
+import { featureMapPath } from "@/lib/wiki/store/layout";
+import { newPageId } from "@/lib/wiki/page/id";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
 // Called through, so a test can see what the pass hands Publication.
@@ -309,5 +313,48 @@ describe("withStructuralChange", () => {
     // The unlocked primitive is private; `withStructuralChange` is the only
     // door, and it holds the lock across read, mutate, and commit.
     expect(Object.keys(commit)).toEqual(["withStructuralChange"]);
+  });
+});
+
+describe("a structural change and the State charts it would drop", () => {
+  const CHARTED = newPageId();
+  beforeEach(async () => {
+    await writeFile(join(wikiDir, "gamma.mdx"), page(CHARTED, "Gamma", stateChartBody()), "utf8");
+    const map = testMap([testFeature("Sign in", { charts: [{ ownerPageId: CHARTED, chartId: "sign-in" }] })]);
+    await writeFile(featureMapPath(wikiDir), JSON.stringify(map, null, 2), "utf8");
+  });
+
+  it("refuses to dissolve a Page into one that does not hold its chart, naming the chart and its Feature", async () => {
+    const before = await readFile(join(wikiDir, "gamma.mdx"), "utf8");
+    const change = withStructuralChange(target(), async (pass) => pass.dissolve(docAt(pass, "gamma"), "ID_A"));
+
+    await expect(change).rejects.toMatchObject({
+      code: "invalid",
+      refusal: { errors: [expect.stringMatching(/"Gamma" holds the State chart "sign-in" \(Sign in to the app\).*"Sign in" links it/)] },
+    });
+    expect(await readFile(join(wikiDir, "gamma.mdx"), "utf8")).toBe(before);
+  });
+
+  it("refuses to dissolve a chart's Page with no successor", async () => {
+    const change = withStructuralChange(target(), async (pass) => pass.dissolve(docAt(pass, "gamma"), null));
+    await expect(change).rejects.toMatchObject({ refusal: { errors: [expect.stringContaining("nothing takes its place")] } });
+    expect(await readPage("gamma", wikiDir)).not.toBeNull();
+  });
+
+  it("dissolves it once the successor holds the chart", async () => {
+    await withStructuralChange(target(), async (pass) => {
+      rewrite(pass, "alpha", stateChartBody());
+      pass.dissolve(docAt(pass, "gamma"), "ID_A");
+    });
+    expect(await readPage("gamma", wikiDir)).toBeNull();
+  });
+
+  it("lets the successor take only the chart as the dissolved Page held it", async () => {
+    const change = withStructuralChange(target(), async (pass) => {
+      rewrite(pass, "alpha", withModel('label: "The dashboard is shown"', 'label: "Another screen"'));
+      pass.dissolve(docAt(pass, "gamma"), "ID_A");
+    });
+    await expect(change).rejects.toThrow(/may not add or change a State chart \("sign-in"\)/);
+    expect(await readPage("gamma", wikiDir)).not.toBeNull();
   });
 });

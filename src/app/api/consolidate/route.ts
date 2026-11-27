@@ -18,6 +18,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { readConsolidationMarker } from "@/lib/wiki/consolidation/consolidation-marker";
+import { withMergeStateCharts } from "@/lib/wiki/consolidation/merge-charts";
 import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/store/routing-map";
 import {
   proposeConsolidation,
@@ -70,7 +71,9 @@ export async function GET(req: Request) {
     const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
     const marker = await readConsolidationMarker(cwd);
     const status = consolidationStatus(map, marker?.pageCount ?? null);
-    const proposal = enrichProposal(proposeConsolidation(map), map);
+    // Each merge with the State charts it would move, read against the Pages
+    // on disk, so a merge the apply would refuse is shown as one.
+    const proposal = await withMergeStateCharts(wikiDir, enrichProposal(proposeConsolidation(map), map));
     const decisionReview = await consolidationReviewStatus(await readDecisionSettings());
     return NextResponse.json({ status, proposal, decisionReview } satisfies ConsolidationView);
   });

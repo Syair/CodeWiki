@@ -164,7 +164,9 @@ export type AcceptanceRules = {
    * `carried` is for a write that carries the body it read, or one CodeWiki
    * rewrote or seeded itself: the bytes hold exactly the charts the Page on
    * disk holds, model for model. It adds none, changes none and drops none,
-   * so a created Page holds none.
+   * so a created Page holds none. The one exception is a chart a structural
+   * change moves in from a Page it dissolves into this one: it may be added,
+   * model for model as that Page held it ({@link PrepareInput.carriedStateCharts}).
    */
   stateCharts: "authored" | "carried";
   /**
@@ -1194,6 +1196,8 @@ type AcceptanceContext = {
   prior?: string | null;
   /** The chart ids an `authored` write removes on purpose ({@link PrepareInput.removedStateCharts}). */
   removedStateCharts?: readonly string[];
+  /** The charts a `carried` write may add ({@link PrepareInput.carriedStateCharts}). */
+  carriedStateCharts?: readonly StateChartModel[];
 };
 
 /**
@@ -1249,6 +1253,7 @@ export async function checkAcceptance(
         gated: policy.gate,
         compiled,
         removed: context.removedStateCharts ?? [],
+        carriedIn: context.carriedStateCharts ?? [],
       }),
   });
   return errors.length === 0 ? { ok: true, title } : { ok: false, errors };
@@ -1280,6 +1285,7 @@ async function stateChartErrors(
     gated: boolean;
     compiled: readonly StateChartModel[] | undefined;
     removed: readonly string[];
+    carriedIn: readonly StateChartModel[];
   },
 ): Promise<string[]> {
   let held = context.compiled;
@@ -1310,7 +1316,11 @@ async function stateChartErrors(
         ];
   }
 
-  const added = held.filter((chart) => !kept.some((before) => isDeepStrictEqual(before, chart)));
+  const added = held.filter(
+    (chart) =>
+      !kept.some((before) => isDeepStrictEqual(before, chart)) &&
+      !context.carriedIn.some((moved) => isDeepStrictEqual(moved, chart)),
+  );
   const lost = kept.filter((chart) => !held.some((after) => isDeepStrictEqual(after, chart)));
   return [
     ...(added.length === 0
@@ -1446,6 +1456,13 @@ type PrepareInput = {
    * ({@link AcceptanceRules.stateCharts}).
    */
   removedStateCharts?: readonly string[];
+  /**
+   * State charts a structural change moves into this Page from a Page it
+   * dissolves into it, as that Page held them. A `carried` write may add
+   * exactly these: the chart moves with its Page's successor, unchanged, and
+   * nothing else about the Page's charts may change.
+   */
+  carriedStateCharts?: readonly StateChartModel[];
   /**
    * A previously minted anchor to stamp instead of resolving a new one. Only
    * an anchor-capturing intent takes one: a Location commit is always the
@@ -1762,6 +1779,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     knownPageTitles: input.knownPageTitles,
     prior,
     removedStateCharts: input.removedStateCharts,
+    carriedStateCharts: input.carriedStateCharts,
   });
   if (!acceptance.ok) return { ok: false, code: "invalid", errors: acceptance.errors };
   const title = acceptance.title ?? "";
@@ -1797,6 +1815,8 @@ type StructuralDraft = {
    * or null for a Page it creates ({@link PrepareInput.prior}).
    */
   prior: string | null;
+  /** The charts it takes from a Page the change dissolves into it ({@link PrepareInput.carriedStateCharts}). */
+  carriedStateCharts?: readonly StateChartModel[];
 };
 
 /**
@@ -1841,6 +1861,7 @@ export async function prepareStructural(
       intent: draft.intent,
       source: draft.source,
       prior: draft.prior,
+      carriedStateCharts: draft.carriedStateCharts,
       slug: draft.slug,
       cwd: target.cwd,
       wikiDir: target.wikiDir,

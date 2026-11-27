@@ -2,11 +2,11 @@ import { compileMDX } from "next-mdx-remote/rsc";
 import remarkGfm from "remark-gfm";
 import type { ReactNode } from "react";
 import { readExpressionsAsData } from "./expression-gate";
-import { requoteFrontmatter } from "./frontmatter";
+import { bodyAfterFrontmatter, requoteFrontmatter } from "./frontmatter";
 import { expressionsOf, isJsxElement, someSyntax, type MdxTreeNode } from "./mdx-tree";
 import { FrontmatterSchema, type Frontmatter } from "./schema";
 import type { StateChartModel } from "./state-chart";
-import { readStateCharts } from "./state-chart-gate";
+import { chartElements, readStateCharts } from "./state-chart-gate";
 
 /**
  * A Page is prose plus the locked component vocabulary, not an arbitrary JS
@@ -215,4 +215,63 @@ export async function readPageStateCharts(
   }
   if (gate.refusal !== undefined) return { ok: false, errors: gate.refusal.split("\n") };
   return { ok: true, charts: gate.charts ?? [] };
+}
+
+/** One State chart of a Page body, and the exact text it is written as there. */
+export type LocatedStateChart = { model: StateChartModel; text: string };
+
+/**
+ * The State charts a Page holds, each with the exact text of its element in
+ * the body, in body order. For a change that moves a chart to another Page
+ * as it was written, such as a Consolidation merge: the text is cut at the
+ * offsets the MDX tree gives the element, never found by a scan of the body,
+ * since a chart's own strings may hold anything a scan would look for.
+ *
+ * The models are the gate's, judged against the References of `source`; a
+ * chart the gate refuses fails the whole read, as it fails a write.
+ */
+export async function locatePageStateCharts(
+  source: string,
+): Promise<{ ok: true; charts: readonly LocatedStateChart[] } | { ok: false; errors: string[] }> {
+  if (!source.includes("StateChart")) return { ok: true, charts: [] };
+  const body = bodyAfterFrontmatter(source);
+  const read: { spans?: { start: number; end: number }[]; charts?: readonly StateChartModel[]; refusal?: string } = {};
+  try {
+    await compileMDX({
+      source: body,
+      components: {},
+      options: {
+        parseFrontmatter: false,
+        blockJS: false,
+        blockDangerousJS: true,
+        mdxOptions: {
+          remarkPlugins: [
+            remarkGfm,
+            () => (tree: MdxTreeNode) => {
+              read.spans = chartElements(tree).map((element) => {
+                const position = (element as { position?: { start?: { offset?: number }; end?: { offset?: number } } })
+                  .position;
+                return { start: position?.start?.offset ?? -1, end: position?.end?.offset ?? -1 };
+              });
+              try {
+                read.charts = readStateCharts(tree, source);
+              } catch (error) {
+                read.refusal = error instanceof Error ? error.message : String(error);
+              }
+              throw new Error("The State chart gate has read the Page.");
+            },
+          ],
+        },
+      },
+    });
+  } catch {
+    // Either the stop above, or MDX could not parse the body.
+  }
+  if (read.refusal !== undefined) return { ok: false, errors: read.refusal.split("\n") };
+  const charts = read.charts ?? [];
+  const spans = read.spans ?? [];
+  if (spans.length !== charts.length || spans.some(({ start, end }) => start < 0 || end <= start)) {
+    return { ok: false, errors: ["The State charts of this Page could not be located in its body."] };
+  }
+  return { ok: true, charts: charts.map((model, index) => ({ model, text: body.slice(spans[index]!.start, spans[index]!.end) })) };
 }

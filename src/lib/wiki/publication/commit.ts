@@ -18,6 +18,13 @@
  * structural op that silently returned success while leaving a stale map
  * would mislead the caller.
  *
+ * No change drops a State chart with its Page: a dissolved Page's charts must
+ * be held, under the same ids, by its successor as the change leaves it, or
+ * the change is refused before anything is written ({@link chartsInTransit}).
+ * A writer that dissolves a Page holding one carries the chart into its
+ * successor first, as it was written; Publication lets the successor's write
+ * add exactly that chart and nothing else.
+ *
  * A dissolved Page's successor is recorded (page-successors.ts) before the
  * first write, for whoever still names its id: the Feature map's links are
  * not the change's to rewrite. A crash after it leaves an entry for a Page
@@ -33,6 +40,7 @@ import { fileReferences } from "@/lib/wiki/page/file-references";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { newPageId } from "@/lib/wiki/page/id";
 import { isValidPageId } from "@/lib/wiki/page/id-format";
+import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import { validateForest } from "@/lib/wiki/page/navigation-forest";
 import { rewriteCrossLinkId, unwrapCrossLinkId } from "@/lib/wiki/store/crosslinks";
 import { pagePath } from "@/lib/wiki/store/layout";
@@ -47,6 +55,7 @@ import {
   type PageDoc,
 } from "@/lib/wiki/store/wiki-pages";
 import { withWikiWrite } from "@/lib/wiki/store/write-lock";
+import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import { mintSlug } from "@/lib/wiki/store/write";
 import type { CallerAuthority } from "./caller-authority";
 import {
@@ -149,6 +158,7 @@ export async function withStructuralChange<T>(
     const writes = new Map<PageDoc, StructuralIntent>();
     const deleted = new Set<string>();
     const dissolved: Omit<DissolvedPage, "dissolvedAt">[] = [];
+    const dissolvedDocs: { doc: PageDoc; successor: string | null }[] = [];
     let taken: Promise<Set<string>> | undefined;
     const live = () => corpus.filter((doc) => !deleted.has(doc.slug));
 
@@ -203,6 +213,7 @@ export async function withStructuralChange<T>(
           }
         }
         pass.delete(doc);
+        dissolvedDocs.push({ doc, successor });
         if (isValidPageId(id)) {
           dissolved.push({
             pageId: id,
@@ -254,6 +265,9 @@ export async function withStructuralChange<T>(
     const result = await body(pass);
     if (writes.size === 0 && deleted.size === 0) return { result, map: null };
 
+    const charts = await chartsInTransit(target.wikiDir, dissolvedDocs, live());
+    if (charts.dropped.length > 0) throw new StructuralRefusal({ code: "invalid", errors: charts.dropped });
+
     const prepared = await prepareStructural(
       [...writes]
         .filter(([doc]) => !deleted.has(doc.slug))
@@ -265,6 +279,7 @@ export async function withStructuralChange<T>(
           // References list drops every `located_at` Monotone capture must
           // judge, and a carry still names the Page it read.
           prior: doc.source,
+          carriedStateCharts: doc.id === null ? undefined : charts.carried.get(doc.id),
         })),
       {
         cwd: target.cwd,
@@ -283,6 +298,64 @@ export async function withStructuralChange<T>(
     }
     return { result, map: await commitChange(target.wikiDir, prepared.pages, [...deleted]) };
   });
+}
+
+/**
+ * Where the State charts of the dissolved Pages go. `carried`: by successor
+ * id, the charts its successor takes, as the dissolved Page held them.
+ * `dropped`: why each other chart would be lost, because its successor, as
+ * the change leaves it, holds no chart of that id, or there is no successor.
+ * A chart is a person's reviewed work and the target of Feature links, so a
+ * structural change never drops one on the way; the reason names the
+ * Features that link it.
+ */
+async function chartsInTransit(
+  wikiDir: string,
+  dissolved: readonly { doc: PageDoc; successor: string | null }[],
+  live: readonly PageDoc[],
+): Promise<{ dropped: string[]; carried: Map<string, StateChartModel[]> }> {
+  const sourceOf = (doc: PageDoc) => joinPage(doc.data, doc.body);
+  const carried = new Map<string, StateChartModel[]>();
+  const holding = dissolved.filter(({ doc }) => (doc.source ?? sourceOf(doc)).includes("StateChart"));
+  if (holding.length === 0) return { dropped: [], carried };
+  const { readPageStateCharts } = await import("@/lib/wiki/page/compile-core");
+  const load = await loadFeatureMap(wikiDir);
+  const linkedBy = (pageId: string | null, chartId: string): string[] =>
+    load.status !== "ok" || pageId === null
+      ? []
+      : load.map.features
+          .filter(
+            (feature) =>
+              feature.stateCharts.applicability === "applicable" &&
+              feature.stateCharts.links.some(
+                (link) => link.state === "linked" && link.ownerPageId === pageId && link.chartId === chartId,
+              ),
+          )
+          .map((feature) => `"${feature.name}"`);
+
+  const reasons: string[] = [];
+  for (const { doc, successor } of holding) {
+    const charts = await readPageStateCharts(doc.source ?? sourceOf(doc));
+    if (!charts.ok || charts.charts.length === 0) continue;
+    const heir = successor === null ? undefined : live.find((other) => other.id === successor);
+    const kept = heir ? await readPageStateCharts(sourceOf(heir)) : null;
+    const keptIds = new Set(kept?.ok ? kept.charts.map((chart) => chart.id) : []);
+    for (const chart of charts.charts) {
+      if (heir?.id && keptIds.has(chart.id)) {
+        carried.set(heir.id, [...(carried.get(heir.id) ?? []), chart]);
+        continue;
+      }
+      const title = typeof doc.data.title === "string" ? doc.data.title : doc.slug;
+      const features = linkedBy(doc.id, chart.id);
+      reasons.push(
+        `"${title}" holds the State chart "${chart.id}" (${chart.task}), and ` +
+          (heir ? `the Page it is folded into does not hold it after this change` : `nothing takes its place`) +
+          (features.length > 0 ? `; the Feature${features.length > 1 ? "s" : ""} ${features.join(", ")} link${features.length > 1 ? "" : "s"} it` : "") +
+          `. A structural change never drops a State chart: move the chart first.`,
+      );
+    }
+  }
+  return { dropped: reasons, carried };
 }
 
 /**
