@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { WorkspaceMemberStatus } from "@/lib/wiki/workspace/members";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { WorkspaceSearchAnswer } from "@/lib/wiki/workspace/workspace-search";
+
+const FRONTEND = "01M7PK86KVDGX0ZMQ0XSJ84VEA" as ProjectId;
+const BACKEND = "01M7PK86KVDGX0ZMQ0XSJ84VEB" as ProjectId;
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -43,6 +47,8 @@ const ANSWER: WorkspaceSearchAnswer = {
       identity: "/repo/frontend",
       name: "frontend",
       path: "/repo/frontend",
+      projectId: FRONTEND,
+      unopenable: null,
       gap: null,
       pages: [
         {
@@ -61,6 +67,8 @@ const ANSWER: WorkspaceSearchAnswer = {
       identity: "/repo/backend",
       name: "backend",
       path: "/repo/backend",
+      projectId: BACKEND,
+      unopenable: null,
       gap: null,
       pages: [
         {
@@ -79,6 +87,8 @@ const ANSWER: WorkspaceSearchAnswer = {
       identity: "/repo/worker",
       name: "worker",
       path: "/repo/worker",
+      projectId: null,
+      unopenable: null,
       gap: { kind: "source-missing", message: "Source root not found: /repo/worker" },
       pages: [],
       capabilities: [],
@@ -154,29 +164,37 @@ describe("WorkspaceView", () => {
     );
   });
 
-  it("opens a hit in the current project without switching", async () => {
+  it("opens a hit at its member's own project address, the current project's included", async () => {
     const user = userEvent.setup();
     renderView();
     await searchFor(user, "checkout");
 
-    await user.click(screen.getByRole("button", { name: /Cart screen/ }));
-
-    expect(push).toHaveBeenCalledWith("/wiki/cart-screen--CART?h=Submitting");
-    expect(assign).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: /Cart screen/ })).toHaveAttribute(
+      "href",
+      `/p/${FRONTEND}/wiki/cart-screen--CART?h=Submitting`,
+    );
+    // Another member's hit opens under its own id, and nothing switches the current project.
+    const orders = screen.getByRole("link", { name: /Orders API/ });
+    expect(orders).toHaveAttribute("href", `/p/${BACKEND}/wiki/orders-api`);
+    await user.click(orders);
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === "/api/projects/current")).toBe(false);
   });
 
-  it("switches the current project before opening another member's hit", async () => {
-    const user = userEvent.setup();
-    renderView();
-    await searchFor(user, "checkout");
+  it("says why a member's hits cannot be opened, and does not link them", async () => {
+    const unopenable = "This wiki has no Project id yet, so its results cannot be opened under it.";
+    ANSWER.members[1] = { ...ANSWER.members[1]!, projectId: null, unopenable };
+    try {
+      const user = userEvent.setup();
+      renderView();
+      await searchFor(user, "checkout");
 
-    await user.click(screen.getByRole("button", { name: /Orders API/ }));
-
-    const switched = fetchMock.mock.calls.find(([url]) => String(url) === "/api/projects/current");
-    expect(switched).toBeDefined();
-    expect(JSON.parse(String((switched?.[1] as RequestInit).body))).toEqual({ path: "/repo/backend" });
-    expect(assign).toHaveBeenCalledWith("/wiki/orders-api");
-    expect(push).not.toHaveBeenCalled();
+      const backend = screen.getByRole("region", { name: "Results in backend" });
+      expect(within(backend).getByText(new RegExp(`Results cannot be opened\\. ${unopenable}`))).toBeInTheDocument();
+      expect(within(backend).getByText("Orders API")).toBeInTheDocument();
+      expect(within(backend).queryByRole("link")).toBeNull();
+    } finally {
+      ANSWER.members[1] = { ...ANSWER.members[1]!, projectId: BACKEND, unopenable: null };
+    }
   });
 
   it("offers to create a workspace when there is none", () => {
