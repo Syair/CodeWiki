@@ -1,5 +1,6 @@
 /**
- * Search over the Feature map: Features, and the State charts they link.
+ * Search over the Feature map and the State charts: Features, and every
+ * State chart a Page of the wiki holds.
  *
  * A sample-scale search that validates landing on the three kinds a reader
  * looks for. It is a plain term match and deliberately not a ranking: its
@@ -76,13 +77,13 @@ export type ChartHit = {
 export type IndexedChart = { owner: { id: PageId; title: string }; model: StateChartModel };
 
 /**
- * The searchable text of a Feature map and of the charts it links. `charts`
- * holds each chart once: a chart several Features link is one chart, keyed
- * by its owner Page id and chart id, and that is the caller's to guarantee
- * (`linkedCharts`).
+ * The searchable text of a Feature map and of the wiki's State charts.
+ * `charts` holds each chart once, keyed by its owner Page id and chart id,
+ * whether or not a Feature links it. A null `map` (none, or one that cannot
+ * be read) has no Feature to find.
  */
-export function buildMapSearchIndex(map: FeatureMap, charts: readonly IndexedChart[]): MapSearchIndex {
-  const features = map.features.map(
+export function buildMapSearchIndex(map: FeatureMap | null, charts: readonly IndexedChart[]): MapSearchIndex {
+  const features = (map?.features ?? []).map(
     (feature): FeatureSearchEntry => ({
       featureId: feature.featureId,
       name: feature.name,

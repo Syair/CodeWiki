@@ -155,22 +155,3 @@ export function chartLinksOf(feature: Feature): ChartRef[] {
     link.state === "linked" ? [{ ownerPageId: link.ownerPageId, chartId: link.chartId }] : [],
   );
 }
-
-/**
- * Every State chart the map links, once each, in the order the map first
- * names it. Two Features that link one chart name one chart: its identity is
- * the owner Page id and the chart id, never a Feature.
- */
-export function linkedCharts(map: FeatureMap): ChartRef[] {
-  const seen = new Set<string>();
-  const charts: ChartRef[] = [];
-  for (const feature of map.features) {
-    for (const chart of chartLinksOf(feature)) {
-      const key = `${pageIdKey(chart.ownerPageId)} ${chart.chartId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      charts.push(chart);
-    }
-  }
-  return charts;
-}
