@@ -73,7 +73,8 @@ export function EvidenceRecapturePanel({ count }: { count: number }) {
       className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
     >
       <p>
-        {plural(count, "Feature")} {count === 1 ? "holds" : "hold"} Map evidence captured at a commit off the
+        {plural(count, "Feature")} {count === 1 ? "holds" : "hold"}{" "}
+        Map evidence captured at a commit off the
         Trunk&apos;s first-parent line, as a branch merged with a merge commit leaves it. Such a capture does not say
         what the Trunk held.
       </p>
