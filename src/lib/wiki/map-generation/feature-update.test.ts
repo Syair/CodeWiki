@@ -132,6 +132,8 @@ describe("the Feature update", () => {
         features: [
           draftFeature("sign-in", "Sign in", "src/auth.ts", "login"),
           draftFeature("plan", "Plan", "src/plan.ts", "plan"),
+          // Shares src/auth.ts with Sign in, so the two relate.
+          draftFeature("sign-out", "Sign out", "src/auth.ts", "logout"),
         ],
         removedFeatures: [],
         removedFeatureDomains: [],
@@ -171,6 +173,32 @@ describe("the Feature update", () => {
     expect(agent.calls[0].prompt).toContain("return 10;");
     expect(agent.calls[0].prompt).toContain("You cannot rename the Feature");
     expect(await mapFile()).toBe(before);
+  });
+
+  it("shows the Agent each related Feature with its goal and boundary, as behaviour that is not this Feature's", async () => {
+    const agent = createFakeAgent({ respond: answer({ outcome: "still-true", reason: "It still signs in." }) });
+
+    await run(agent);
+
+    const prompt = agent.calls[0].prompt;
+    expect(prompt).toContain("## Related Features");
+    expect(prompt).toContain("- Sign out (shares the source file src/auth.ts)");
+    expect(prompt).toContain("  - User goal: Goal of Sign out.");
+    expect(prompt).toContain("  - Boundary: Boundary of Sign out.");
+    expect(prompt).toContain("Behaviour a related Feature claims is never a reason to correct this Feature");
+    // Plan shares nothing with Sign in.
+    expect(prompt).not.toContain("- Plan (");
+  });
+
+  it("leaves the related section out for a Feature nothing relates to", async () => {
+    await writeFile(join(root, "src", "plan.ts"), PLAN.replace("return 3;", "return 30;"), "utf8");
+    const agent = createFakeAgent({ respond: answer({ outcome: "still-true", reason: "It still plans." }) });
+
+    expect(startFeatureUpdate({ ...input(agent, planning.featureId), name: "Plan" }).ok).toBe(true);
+    for (let i = 0; i < 400 && agent.calls.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(agent.calls[0].prompt).toContain("### src/plan.ts#plan");
+    expect(agent.calls[0].prompt).not.toContain("Related Features");
   });
 
   it("reads a Reference added by structural repair with the others, and an approval makes the Feature Fresh", async () => {
