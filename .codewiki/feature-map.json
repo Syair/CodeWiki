@@ -37,7 +37,14 @@
     "Planning review edits and re-proposal: the outline edit and re-propose routes, the review view and action bar, the planning client and session hook",
     "Retrying a failed Page and a failed Categorization in a Planning batch: the outline retry route, the batch progress view, the planning ops",
     "The Live endpoint's startup and configuration: bin/codewiki-mcp.mjs, the server's read-only flag and the authority parse (src/lib/mcp/server.ts, src/lib/mcp/authority.ts)",
-    "The list of shipped skills under skills/"
+    "The list of shipped skills under skills/",
+    "The paths of 102 screen, endpoint and command files",
+    "The directory layout of 657 source files, to depth 3",
+    "The Feature map write routes beyond generate, enhance and bind: update, update/decision, repair, recapture and bind-successor.",
+    "The Feature detail view, to see when it offers the Feature update, structural repair and successor binding panels.",
+    "The Feature map screen, to see when it offers to capture evidence again.",
+    "The State chart view and its chart update panel.",
+    "The library entry points behind these routes in map-generation and map-integrator."
   ],
   "unknowns": [
     "The decision provider switches on the Model setup screen (src/app/api/decisions/route.ts) exist and are not asserted as a Feature here: their outcomes were read from README.md only.",
@@ -58,7 +65,10 @@
     "Component internals of the Consolidate, Workspace and Model setup screens were not read beyond their entry components, so the outcomes of those Features rest on their routes and entry components.",
     "Does re-proposing during review keep the maintainer's earlier edits and hidden proposals, or does the new Outline pass replace the whole draft? The edit and re-propose routes were read, but the merge of a new draft with old edits was not.",
     "Can a whole Planning run be cancelled while Pages are still generating, as well as discarded at review? The cancel route exists and the review bar's Discard calls it, but cancelling mid-batch from the batch progress view was not checked.",
-    "The shipped skills (codewiki-wiki, codewiki-drift-repair) are installed into an external Agent outside the app. Whether installing them is a Feature of its own was not judged."
+    "The shipped skills (codewiki-wiki, codewiki-drift-repair) are installed into an external Agent outside the app. Whether installing them is a Feature of its own was not judged.",
+    "Does the State chart update path (the enhance route with a chart id) get reached from anywhere other than the chart's own view? Only the State chart view was seen rendering its panel.",
+    "When a Feature is retired through structural repair, what does a reader see of it on the map afterwards? The retire repair takes successors, but how the map shows a retired Feature was not read.",
+    "Can an external Agent or a headless command update, repair or recapture the Feature map? Every route found names human authority, and no Live endpoint tool or CLI command for it was found."
   ],
   "featureDomains": [
     {
@@ -685,12 +695,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "c042b61a8417ec38",
+            "contentHash": "cd49cd91a2103a6c",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:54:09.657Z"
           }
         },
         {
@@ -703,10 +713,10 @@
             "state": "captured",
             "contentHash": "20e6cf23db61eea1",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:54:09.657Z"
           }
         },
         {
@@ -719,10 +729,10 @@
             "state": "captured",
             "contentHash": "8fad30cd80082723",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:54:09.657Z"
           }
         },
         {
@@ -735,10 +745,10 @@
             "state": "captured",
             "contentHash": "08ae9d65f9161c1d",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:17:39.206Z"
+            "capturedAt": "2026-11-27T13:54:09.657Z"
           }
         }
       ],
@@ -2850,12 +2860,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "962e21db2d494ba5",
+            "contentHash": "a85bf2adf5c85b40",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:59:40.361Z"
           }
         },
         {
@@ -2868,10 +2878,10 @@
             "state": "captured",
             "contentHash": "d316056d7ec972f8",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:59:40.361Z"
           }
         },
         {
@@ -2882,12 +2892,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "fbad2d5945162060",
+            "contentHash": "797a3ee945c52665",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:59:40.361Z"
           }
         },
         {
@@ -2898,12 +2908,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "cd254a899b2337e9",
+            "contentHash": "156213d0aac95dc3",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:59:40.361Z"
           }
         },
         {
@@ -2916,10 +2926,10 @@
             "state": "captured",
             "contentHash": "54c89b3cd11d1290",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:59:40.361Z"
           }
         }
       ],
@@ -2955,12 +2965,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "b00cc7a7a0418bdd",
+            "contentHash": "937ae6fe35e10ae8",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:58:47.225Z"
           }
         },
         {
@@ -2971,12 +2981,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "21d658b96dce7588",
+            "contentHash": "084b2f1ec9c0ae87",
             "snapshot": {
-              "commit": "f2cd83c10d7d",
+              "commit": "b35ed4fe0d06",
               "clean": true
             },
-            "capturedAt": "2026-11-18T18:02:48.454Z"
+            "capturedAt": "2026-11-27T13:58:47.225Z"
           }
         }
       ],
@@ -4186,6 +4196,481 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "Configuration is read once when the endpoint starts. There is no sequence of states the person watches."
+      }
+    },
+    {
+      "featureId": "01M8EMRXE8H9Y21FET1BQPK0CQ",
+      "name": "Update a Feature whose evidence went Stale",
+      "userGoal": "Bring one Feature's description back in line with the code after the code it cites has changed.",
+      "actor": "A person maintaining the wiki in the web app, using an Agent.",
+      "expectedOutcome": "An Agent judges the changed code and proposes new text for the Feature. The person reads it as a diff, along with the evidence that read Stale and what the run cost. Approving writes the Feature against the map revision they were shown and captures that Feature's evidence again, and no other Feature's. Discarding writes nothing. A Feature that does not read Stale is refused, and the refusal says what it reads instead. If the update finds the Feature needs code it does not cite, it sends the person to add a Reference.",
+      "boundary": "One Feature whose own Map evidence reads Stale, started from that Feature's detail. Adding, replacing or removing a Reference is the structural repair of a Feature.",
+      "nonGoals": [
+        "Does not update the Feature's Pages or State charts, which are judged on their own evidence.",
+        "Does not update a Feature whose evidence reads Broken or Fresh."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/feature-update-panel.tsx",
+            "symbol": "FeatureUpdatePanel"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "3c4ea274f487fd80",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-generation/feature-update.ts",
+            "symbol": "resolveFeatureUpdate"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "dd5bd44a4cef0b9b",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-generation/feature-update.ts",
+            "symbol": "startFeatureUpdate"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "716723c75ab20fe6",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-generation/feature-update.ts",
+            "symbol": "approveFeatureUpdate"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "343a916eb888f158",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/feature-map/update/decision/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "c0f29d1c864839eb",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A flow Page tracing a Feature update from its Stale verdict through the Agent's proposal and review to the guarded write and the evidence captured again."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "The person waits while an Agent runs, reviews a diff, and then approves or discards it. Approval can be refused when the map revision has moved on.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "Updating one Stale Feature: Stale, running, proposal in review, approved and Fresh or discarded, and refused on a revision conflict."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M8EMRXE86BAT2B5MKHBW8W1F",
+      "name": "Repair a Feature's References or retire it",
+      "userGoal": "Make a Feature cite the right code again: add a Reference for behaviour that moved into code it does not cite, replace or remove a Broken Reference, or retire a Feature that no longer exists.",
+      "actor": "A person maintaining the wiki in the web app.",
+      "expectedOutcome": "The person picks the repair. The review shows the change as it would be written and names the map revision it was built on. Applying writes it only against that revision. No Agent is called, and nothing reconnects a Broken Reference to a symbol with a similar name on its own. A Feature's last Reference cannot be removed.",
+      "boundary": "One Feature at a time, from its detail view. Every Feature can take a new Reference, and only a Feature whose evidence reads Broken is offered replace, remove and retire. Rewriting a Feature's text is the Feature update.",
+      "nonGoals": [
+        "Does not propose a replacement anchor automatically.",
+        "Does not change the Feature's name, goal or outcome."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/structural-repair-panel.tsx",
+            "symbol": "StructuralRepairPanel"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "4aa57fd772a1f2eb",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/feature-map/repair/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "8c4839fa562a90d9",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-integrator/structural-repair.ts",
+            "symbol": "previewStructuralRepair"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "97f0516e23502a70",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-integrator/structural-repair.ts",
+            "symbol": "applyStructuralRepair"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "266d5ac815b2baa4",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A module Page on structural repair of a Feature: the four repairs, when each is offered, and the revision-guarded preview and apply."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "The person chooses a repair, reviews the change, and applies it. The apply can be refused when the map moved on or when it would remove the last Reference.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "Repairing one Feature: choosing the repair, reviewing the change, applied, or refused for a stale revision or the last Reference."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M8EMRXE89TBYZ66AP8Z7Q73N",
+      "name": "Update a State chart whose evidence changed",
+      "userGoal": "Bring a State chart back in line with the code when its transitions rest on Stale or Broken evidence.",
+      "actor": "A person reading a State chart in the web app, using an Agent.",
+      "expectedOutcome": "An Agent proposes the chart's change as a change to the Page that holds it. The review names that change by state and transition. Approving writes the Page only if it is still the one the proposal was built from, and binds the chart's Features again. Discarding leaves the Page untouched.",
+      "boundary": "One existing chart, from its own view. Adding a chart a Feature is waiting for is Add a State chart a Feature is waiting for.",
+      "nonGoals": [
+        "Does not rewrite the rest of the owner Page's content."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/state-chart/chart-update-panel.tsx",
+            "symbol": "ChartUpdatePanel"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "07e5f306e00c7b86",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/state-chart/state-chart-view.tsx",
+            "symbol": "StateChartView"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "084b2f1ec9c0ae87",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-generation/chart-enhancement.ts",
+            "symbol": "resolveChartUpdate"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a191f23d807054d7",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "file",
+            "path": "src/app/api/feature-map/enhance/route.ts"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "3586f340a2b61d89",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A flow Page on updating a State chart through its owner Page, from the Stale or Broken notice to the guarded Page write and rebinding."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "The person starts an Agent run, waits, reviews a change, and approves or discards it. Approval is refused if the owner Page changed meanwhile.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "Updating a Stale State chart: notice, running, proposal in review, written and rebound, discarded, or refused because the Page changed."
+          }
+        ]
+      }
+    },
+    {
+      "featureId": "01M8EMRXE87EJA75AW4VW4MF8B",
+      "name": "Capture Feature evidence again after a branch merge",
+      "userGoal": "Fix Map evidence that was captured on a commit no longer on the Trunk's main line, as a branch merged with a merge commit leaves it.",
+      "actor": "A person maintaining the wiki in the web app.",
+      "expectedOutcome": "The Feature map screen offers it when such evidence exists. The review lists each Feature that holds some, and says whether it is captured again at HEAD because its content is unchanged or left for a run to judge because it changed. Applying writes only against the reviewed map revision and is refused when HEAD is off the Trunk. No Agent is called.",
+      "boundary": "Map evidence whose capture names an off-Trunk commit. Judging a Feature whose code actually changed is the Feature update.",
+      "nonGoals": [
+        "Does not rewrite any Feature's text."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/evidence-recapture-panel.tsx",
+            "symbol": "EvidenceRecapturePanel"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "ab3f78e230415baf",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/feature-map/recapture/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "3c5eb66c07c79ae0",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-integrator/evidence-recapture.ts",
+            "symbol": "previewEvidenceRecapture"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "718cd99c95b78efd",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-integrator/evidence-recapture.ts",
+            "symbol": "applyEvidenceRecapture"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "619b3921d7c32ef4",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A module Page on off-Trunk Map evidence and how it is captured again at HEAD."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "It is one review followed by one apply, with no Agent run to wait on and nothing to retry beyond reloading the review."
+      }
+    },
+    {
+      "featureId": "01M8EMRXE8BFR7WKKFK7HNAQZ7",
+      "name": "Re-point a Feature's link to a merged Page",
+      "userGoal": "Fix a Feature link to a Page that was merged away, by pointing it at the Page it was merged into.",
+      "actor": "A person reading a Feature in the web app.",
+      "expectedOutcome": "The Feature marks the link as needing repair and names the Page it was merged into. The review shows that successor as the wiki holds it now. Applying writes the link only against the map revision that was read. A link already bound is reported as unchanged. No Agent is called.",
+      "boundary": "One Page or State chart link of one Feature whose target was dissolved and has a recorded successor. Retrying a refused binding after a publication is Retry linking a published Page to its Feature.",
+      "nonGoals": [
+        "Does not merge Pages. Merging is Consolidate the wiki's structure or Move or merge one Page by hand."
+      ],
+      "domainId": "01M7GY2WATYKK5R8GY2V8X19EQ",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/successor-binding-panel.tsx",
+            "symbol": "SuccessorBindingPanel"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "090f835e1333701a",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/feature-map/bind-successor/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "d6bcc13d57b9c259",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-integrator/successor-binding.ts",
+            "symbol": "previewSuccessorBinding"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "b85eea93dbb0379b",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-integrator/successor-binding.ts",
+            "symbol": "applySuccessorBinding"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "8ae112f4184502f5",
+            "snapshot": {
+              "commit": "b35ed4fe0d06",
+              "clean": true
+            },
+            "capturedAt": "2026-11-27T13:57:59.880Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A module Page on how a Feature link follows a dissolved Page to its recorded successor."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "It is a single preview and apply on one link, with no waiting or multi-step progress."
       }
     }
   ],
