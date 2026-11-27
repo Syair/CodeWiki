@@ -24,7 +24,7 @@
  * Unlike the published MCP bundle this artifact never ships, so
  * depending on the repository's own `node_modules` at runtime is free.
  *
- * Run via pnpm bench, bench:seed, bench:trace, bench:retrieval, bench:impact and
+ * Run via pnpm bench, bench:seed, bench:trace, bench:retrieval, bench:impact, bench:reader and
  * categorize.
  */
 
@@ -41,6 +41,7 @@ await build({
     join(root, "scripts", "bench-trace.ts"),
     join(root, "scripts", "bench-retrieval.ts"),
     join(root, "scripts", "bench-impact.ts"),
+    join(root, "scripts", "bench-reader.ts"),
     join(root, "scripts", "categorize-wiki.ts"),
   ],
   outdir: join(root, ".bench"),

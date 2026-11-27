@@ -194,6 +194,36 @@ under every policy, and scores the plans against gold:
 reasons (`bench/experiments/cod-210/gold.json`) are in git at `f13988f`. See
 COD-210 in [DECISIONS.md](DECISIONS.md).
 
+### Reader study (COD-265)
+
+`pnpm bench:reader` asks one Agent questions about how CodeWiki behaves for
+its users, under two conditions on the same anchor and Agent configuration:
+
+- `wiki`: the wiki alone. `.codewiki/feature-map.json` is removed and every
+  State chart is cut out of its Page, the prose kept, and both are committed in
+  the throwaway worktree so git's tracked files do not list them.
+- `map`: the worktree as the anchor holds it.
+
+The questions, their gold facts and gold source files are in
+`bench/reader-cases.yaml`, with how the gold was made. A judge Agent, which
+reads no file, marks each gold fact stated or not; accuracy is the share
+stated. Evidence recall is the share of gold files the answer cites. Time,
+provider rounds, tool calls and tokens are counted, and so are the files the
+tools read and the answer cites, by kind (source, Page, Feature map, chart).
+
+- `--trials N` (default 3) trials per question and condition, interleaved.
+- `--case ID` one question (repeatable).
+- `--agent`, `--model`, `--effort` the reader (default DeepSeek
+  `deepseek-v4-flash`, effort high, whose usage is exact); `--judge`,
+  `--judge-model` the judge (default `claude`, `sonnet`).
+- `--concurrency N` (default 3) trials at once.
+- `--blessed` writes to `bench/results/` instead of `bench/local/`.
+
+The committed `trials.jsonl`, `summary.json` and `report.md` hold scores and
+counts only. Each answer, its evidence list and any error go to
+`bench/transcripts/<runId>/answers.jsonl`. An Agent reader is not a person: the
+person comparison is COD-266.
+
 ## Results
 
 | artifact | location | committed | free text |

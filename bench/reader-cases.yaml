@@ -1,0 +1,181 @@
+# Agent reader study (COD-265): the Feature map against the wiki alone.
+#
+# One Agent answers questions about how CodeWiki behaves for its users, from an
+# anchored worktree, under two conditions that differ in one thing:
+#
+#   wiki  The Feature map is hidden: `.codewiki/feature-map.json` is removed
+#         and every <StateChart> element is cut out of the Pages, their prose
+#         kept. Both are committed in the throwaway worktree, so the Agent's
+#         file universe (git's tracked files) does not list them.
+#   map   The worktree as the anchor holds it: the Pages, the Feature map and
+#         the State charts inside their owner Pages.
+#
+# Run with `pnpm bench:reader`. Results go to bench/local/, or with --blessed
+# to bench/results/; bench/DECISIONS.md summarizes what a run showed.
+#
+# ANCHOR
+#
+# `anchor` is main after COD-264 (PR #180): every Feature of the map reads
+# Fresh there, so the map is not judged on evidence it lost. Moving the anchor
+# means checking every gold fact and path again.
+#
+# GOLD
+#
+# Written before the first trial and committed with this file, by the Agent
+# that built the study (Claude Opus 5.5, in the session that ran COD-261 to
+# COD-264), from the code at the anchor and, for the two charted questions,
+# from the State chart models, each checked against the component that renders
+# the states it names. The Agent under test (DeepSeek by default) never saw it.
+#
+# - `facts` are what a correct answer states. The judge Agent marks each fact
+#   stated or not; accuracy is the share stated. A fact is one observable
+#   thing a user sees or can do, worded so that a paraphrase still matches.
+# - `evidence.required` are the source files a reader who answered from the
+#   code would have to cite. Recall is the share of them cited, by file. Pages,
+#   the Feature map and charts are not gold: where an answer finds its evidence
+#   is reported apart, per condition, because it is what the conditions differ
+#   in. `acceptable` files are listed for the reader of a report and scored as
+#   neither.
+#
+# Two questions have a State chart at the anchor (`chart`), three have none.
+
+version: 1
+anchor: 7b2dcc7111ce61f5b831f1c2a04844fb9dadfd22
+
+cases:
+  - id: planning-failed-page
+    chart: one-failed-page-in-a-planning-batch-as-the
+    question: >-
+      A maintainer has approved a Planning batch in the web app, and one of its
+      Pages fails to generate. What do they see for that Page, what can they do
+      about it, and what can happen next?
+    gold:
+      facts:
+        - id: failed-row
+          text: The failed Page's row is marked as failed (a red X), and a "Generation failed" panel shows the error.
+        - id: retry-one
+          text: The maintainer can retry just that one Page from its panel, without rerunning the batch.
+        - id: retry-guard
+          text: The retry needs an Agent that can run, and is not offered twice while a retry of that Page is already running.
+        - id: running
+          text: While the retry runs, the row shows it is running and the Agent's output streams.
+        - id: written
+          text: When the Agent writes the Page, the row shows success and the panel offers to open the Page.
+        - id: fails-again
+          text: If the retry fails, the failed state returns with the new error, and the maintainer can retry again.
+      evidence:
+        required:
+          - src/components/wiki/plan/BatchProgressView.tsx
+          - src/lib/wiki/planning/outline-batch.ts
+        acceptable:
+          - src/app/api/outline/retry/route.ts
+
+  - id: refresh-stale-page
+    chart: refreshing-one-stale-page-from-the-dialog
+    question: >-
+      A reader sees that a Page is Stale and opens its freshness dialog to
+      refresh it. What can the refresh end in, as the reader sees it, and what
+      can the reader do in each case?
+    gold:
+      facts:
+        - id: edits-published
+          text: The refresh can publish the Agent's edits to the Page, and the dialog reports success.
+        - id: no-change-revalidate
+          text: If the Agent proposes no change, the reader is asked to attest the Page as still true (Revalidate), or to keep it Stale.
+        - id: missing-evidence
+          text: If the refresh is refused because evidence is missing, a person can confirm the missing evidence and the refresh runs again.
+        - id: refusal
+          text: Any other refusal is shown in words, with a way out such as rebuilding the full Page or trying another action.
+        - id: rebuild
+          text: The reader can rebuild the full Page instead of refreshing part of it.
+        - id: cancel-nothing-written
+          text: The reader can cancel or close the dialog, and then nothing is written.
+      evidence:
+        required:
+          - src/components/wiki/regenerate-modal.tsx
+          - src/lib/wiki/refresh/page-refresh.ts
+        acceptable:
+          - src/app/api/refresh/page/route.ts
+          - src/app/api/revalidate/page/route.ts
+
+  - id: page-to-feature
+    question: >-
+      A reader lands on a wiki Page from a search result. How can they get from
+      that Page to the Features of the app that the Page explains, and back to
+      the Feature they came from?
+    gold:
+      facts:
+        - id: related-block
+          text: The Page shows a Related Features block listing every Feature whose Feature map entry links the Page or a State chart the Page holds.
+        - id: open-feature
+          text: Each listed Feature leads to that Feature opened on the Feature map, and names the State chart when the Feature links one.
+        - id: back-link
+          text: A reader who came from a Feature (the URL carries the Feature's id) gets a link back to that Feature.
+        - id: derived
+          text: The list is worked out from the Feature map each time the Page is read; the Page stores no list of its Features.
+        - id: no-block
+          text: A Page that no Feature links shows no such block.
+      evidence:
+        required:
+          - src/components/wiki/feature-map/related-features.tsx
+          - src/lib/wiki/feature-map/outline.ts
+        acceptable:
+          - src/app/(app)/wiki/[slug]/page.tsx
+          - src/lib/wiki/placement/reader-url.ts
+
+  - id: merge-chart-page
+    question: >-
+      During Consolidation, a maintainer merges a Page that holds a State chart
+      into another Page. What happens to the State chart, when is the merge
+      refused, and what does the maintainer see before applying it?
+    gold:
+      facts:
+        - id: carried
+          text: The merge moves the chart into the kept Page as it was written, under a heading of the chart's task.
+        - id: citations
+          text: The kept Page gains the citations the chart's evidence needs, so the chart still passes its checks there.
+        - id: clash-refused
+          text: The merge is refused, and nothing is written, when the kept Page already holds a chart of the same id or the chart would not pass its checks there.
+        - id: review-shows
+          text: The Consolidation review names the charts each merge moves and the Features that link them, and leaves a merge that would be refused unchecked with the reason.
+        - id: never-dropped
+          text: No structural change may drop a State chart; one that would is refused, naming the chart and the Features that link it.
+        - id: links-follow
+          text: A Feature's link to the chart can then be pointed at the kept Page, which holds the chart under the same id.
+      evidence:
+        required:
+          - src/lib/wiki/consolidation/consolidate-apply.ts
+          - src/lib/wiki/publication/commit.ts
+          - src/lib/wiki/consolidation/merge-charts.ts
+        acceptable:
+          - src/components/wiki/consolidate/standard-rows.tsx
+          - src/lib/wiki/map-integrator/successor-binding.ts
+
+  - id: stale-feature-to-fresh
+    question: >-
+      A Feature on the Feature map reads Stale because the code it cites has
+      changed. How does a maintainer bring it back to Fresh in the web app, and
+      what can stop them?
+    gold:
+      facts:
+        - id: update-agent
+          text: The maintainer runs an update of the Feature, in which an Agent reads the changed code and answers that the text needs correcting, still holds, or needs a structural change.
+        - id: review-first
+          text: Nothing is written until the maintainer reviews the answer and approves it.
+        - id: approve-fresh
+          text: Approving writes the corrected text, or keeps it, and captures the Feature's evidence again, which makes it Fresh.
+        - id: structural-repair
+          text: A structural answer cannot be approved; the maintainer repairs the Feature's References instead, for example adding a Reference for code it does not cite, then checks again.
+        - id: revision-conflict
+          text: An approval is refused if the Feature map changed since the review was shown.
+        - id: only-this-feature
+          text: Only that Feature's evidence is captured again; no other Feature changes.
+      evidence:
+        required:
+          - src/lib/wiki/map-generation/feature-update.ts
+          - src/components/wiki/feature-map/feature-update-panel.tsx
+          - src/lib/wiki/map-integrator/structural-repair.ts
+        acceptable:
+          - src/components/wiki/feature-map/structural-repair-panel.tsx
+          - src/app/api/feature-map/update/route.ts
+          - src/app/api/feature-map/repair/route.ts

@@ -4,6 +4,45 @@ One entry per study: what it asked, what it found, and what was decided. Newest 
 
 The full reports, manifests, annotations and run records were removed to keep `bench/` small. Every one of them is in git at commit `f13988f`. Each entry names its paths there; `git show f13988f:<path>` reads one.
 
+## COD-265: an Agent reader with the Feature map against the wiki alone (2026-11-27)
+
+**Decision: the first-version baseline. It sets no target and changes no default.**
+
+- **Question.** Does an Agent answer questions about how CodeWiki behaves for its users better, faster or with better evidence when the Feature map and its State charts sit beside the wiki?
+- **Method.** 5 questions with gold facts and gold source files, written before the first trial (`bench/reader-cases.yaml`). Two of the questions have a State chart; three have none. Each ran 3 trials in each of two conditions, on the same anchor (`7b2dcc71`) and with the same reader (DeepSeek `deepseek-v4-flash`, effort high, exact usage):
+  - `wiki`: the Feature map file removed and the 3 State charts cut out of their Pages;
+  - `map`: the worktree as `main` holds it.
+
+  A Claude `sonnet` judge, which reads no file, marked each fact stated or not.
+- **Result.** There were no failed trials.
+
+  | measure | wiki | map |
+  | --- | --- | --- |
+  | accuracy | 0.93 (0.67–1.00) | 0.94 (0.67–1.00) |
+  | evidence recall | 0.82 (0.50–1.00) | 0.91 (0.67–1.00) |
+  | mean time | 58 s | 54 s |
+  | input tokens per trial (about 88% cached) | 923k | 934k |
+  | output tokens per trial | 8.5k | 7.8k |
+
+  - **The map was read and cited.** 13 of the 15 `map` trials read `feature-map.json`, and each answer cited 0.7 State charts on average.
+  - **The source did most of the work in both conditions.** It accounted for about 11 files read and 15–18 citations per answer.
+  - **Recall rose where a chart's evidence names the files.** "refresh-stale-page" went from 0.67 to 1.00. Accuracy did not move: the code holds the same facts the chart does.
+- **Update cost.** This is the report's last section, read from real runs.
+  - **Bringing COD-264's 9 Stale Features to Fresh:**
+    - 17 Feature update calls, about 46k input tokens (estimated);
+    - 0 calls for 5 References added by repair;
+    - 2 Discovery calls, about 66k tokens.
+  - **The 27 Pages that cite the same files:**
+    - 25 are not Fresh, and 18 of those are Broken;
+    - refreshing the 3 a Refresh takes would cost about 142k input tokens at COD-210's measured 47.4k per Page.
+- **What it does not show.**
+  - **An Agent reader is not a person.** COD-266 is the person comparison, and it has not been done.
+  - **The sample is small.** It is 5 questions and 3 trials each, so a difference of 0.01 in accuracy is noise.
+  - **There is one reader model.**
+  - **The gold is not independent.** It was written by the Agent that built the features, and not seeded by other Agents as `bench/ANNOTATING.md` does for `qa` cases.
+  - **The update-cost rows are not comparable.** They used different Agents and different token counts.
+- **Record.** `bench/results/reader-20261127T1409-a102/` holds `report.md`, `summary.json` and `trials.jsonl`. The answers stay in `bench/transcripts/`, which is not committed.
+
 ## COD-215: Ask routing on held-out questions, priced cold (2026-11-14)
 
 **Decision: Ask routing deleted and its decision withdrawn.**
