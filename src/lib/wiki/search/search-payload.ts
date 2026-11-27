@@ -1,7 +1,15 @@
 import type { PageType } from "@/lib/wiki/page/schema";
 
 export type SearchEntry =
-  | { kind: "page"; id: string | null; slug: string; title: string; type: PageType }
+  | {
+      kind: "page";
+      id: string | null;
+      slug: string;
+      title: string;
+      type: PageType;
+      /** The Page's stated purpose, when it has one: primary text for ranking. */
+      purpose?: string;
+    }
   | { kind: "heading"; id: string | null; slug: string; pageTitle: string; heading: string }
   | {
       kind: "reference";
@@ -17,6 +25,7 @@ type SearchPageRow = [
   slug: string,
   title: string,
   type: PageType,
+  purpose?: string,
 ];
 type SearchDetailRow = [
   kind: "h" | "r",
@@ -46,7 +55,9 @@ export function packSearchIndex(entries: SearchEntry[]): SearchIndexPayload {
   for (const entry of entries) {
     if (entry.kind !== "page") continue;
     indexByKey.set(key(entry), pages.length);
-    pages.push([entry.id, entry.slug, entry.title, entry.type]);
+    pages.push(
+      entry.purpose ? [entry.id, entry.slug, entry.title, entry.type, entry.purpose] : [entry.id, entry.slug, entry.title, entry.type],
+    );
   }
 
   const details: SearchDetailRow[] = [];
@@ -66,12 +77,13 @@ export function packSearchIndex(entries: SearchEntry[]): SearchIndexPayload {
 }
 
 export function unpackSearchIndex(payload: SearchIndexPayload): SearchEntry[] {
-  const pages: SearchEntry[] = payload.p.map(([id, slug, title, type]) => ({
+  const pages: SearchEntry[] = payload.p.map(([id, slug, title, type, purpose]) => ({
     kind: "page",
     id,
     slug,
     title,
     type,
+    ...(purpose ? { purpose } : {}),
   }));
   const details = payload.i.flatMap<SearchEntry>(([kind, pageIndex, text]) => {
     const page = payload.p[pageIndex];

@@ -45,9 +45,9 @@ function extractEntries(loaded: readonly LoadedPage[]): SearchEntry[] {
   for (const page of loaded) {
     if (!page.frontmatter) continue; // unparseable — skip, same as the sidebar
     const { slug } = page;
-    const { title, type, references } = page.frontmatter;
+    const { title, type, references, purpose } = page.frontmatter;
 
-    entries.push({ kind: "page", id: page.id, slug, title, type });
+    entries.push({ kind: "page", id: page.id, slug, title, type, ...(purpose ? { purpose } : {}) });
 
     for (const heading of extractH2Headings(page.source)) {
       entries.push({ kind: "heading", id: page.id, slug, pageTitle: title, heading });

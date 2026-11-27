@@ -62,7 +62,7 @@ const setDefault = async (path: string) =>
 /** The titles of the Pages the tab's own search index holds: what its API requests read. */
 async function searchablePages(page: Page): Promise<string[]> {
   const palette = await openPalette(page);
-  const rows = palette.locator("button[data-row-kind='entry']");
+  const rows = palette.locator("button[data-row-kind='page']");
   await expect(rows.first()).toBeVisible();
   const titles = await rows.allInnerTexts();
   await page.keyboard.press("Escape");

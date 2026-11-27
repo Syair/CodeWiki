@@ -145,8 +145,8 @@ describe("CommandPalette Features and State charts", () => {
         name: "Sign in to the app",
         url: `/wiki/features/sign-in-to-the-app--${FEATURE_ID}`,
         parts: [
-          { text: "Sign in to the app", target: null },
-          { text: "Reach the dashboard with an account.", target: null },
+          { field: "title", text: "Sign in to the app", target: null },
+          { field: "primary", text: "Reach the dashboard with an account.", target: null },
         ],
       },
     ],
@@ -157,8 +157,9 @@ describe("CommandPalette Features and State charts", () => {
         chartId: "sign-in",
         task: "Sign in with a password",
         parts: [
-          { text: "Sign in with a password", target: { focus: null, url: CHART_URL } },
+          { field: "title", text: "Sign in with a password", target: { focus: null, url: CHART_URL } },
           {
+            field: "primary",
             text: "Submits the form",
             target: {
               focus: { kind: "transition", id: "submit" },
@@ -192,11 +193,16 @@ describe("CommandPalette Features and State charts", () => {
   const type = (user: ReturnType<typeof userEvent.setup>, text: string) =>
     user.type(screen.getByLabelText("Search or run a command"), text);
   const groups = () =>
-    ["Features", "State charts", "Pages"].filter((label) =>
+    ["Commands", "Results", "Pages"].filter((label) =>
       screen.queryAllByText(label).some((el) => el.tagName === "P"),
     );
+  const rows = () =>
+    screen
+      .getAllByRole("button")
+      .filter((button) => button.hasAttribute("data-hit-field"))
+      .map((button) => button.textContent ?? "");
 
-  it("lists a Feature, a State chart and a Page, each under its own heading and with its kind", async () => {
+  it("lists a Feature and a State chart in the one list of results, each with its kind", async () => {
     serve(MAP_INDEX);
     const user = userEvent.setup();
     await openPalette(user);
@@ -208,27 +214,35 @@ describe("CommandPalette Features and State charts", () => {
     expect(screen.getByRole("button", { name: /Sign in with a password/ })).toHaveTextContent(
       "State chart",
     );
-    // No Page matches "sign", so the two map groups are all there is.
-    expect(groups()).toEqual(["Features", "State charts"]);
+    // One list, whatever the kinds in it.
+    expect(groups()).toEqual(["Results"]);
   });
 
-  it("keeps the kinds apart: Features, then State charts, then Pages", async () => {
+  it("ranks Features and Pages in one list by one rule", async () => {
     serve({
       ...MAP_INDEX,
-      features: [{ ...MAP_INDEX.features[0], name: "Auth for visitors", parts: [{ text: "Auth for visitors", target: null }] }],
+      features: [
+        {
+          ...MAP_INDEX.features[0],
+          name: "Auth for visitors",
+          parts: [{ field: "title", text: "Auth for visitors", target: null }],
+        },
+      ],
     });
     const user = userEvent.setup();
     await openPalette(user);
     await type(user, "auth");
 
     await screen.findByRole("button", { name: /Auth for visitors/ });
-    const rows = screen
-      .getAllByRole("button")
-      .filter((button) => button.hasAttribute("data-selected"))
-      .map((button) => button.textContent);
-    expect(rows[0]).toContain("Auth for visitors");
-    expect(rows[rows.length - 1]).toContain("Auth flow");
-    expect(groups()).toEqual(["Features", "Pages"]);
+    // Both hold the term in their title and nothing else tells them apart, so
+    // their identities decide, the same way every time.
+    expect(rows().map((row) => row.slice(0, 17))).toEqual(["Auth for visitors", "Auth flowFlow"]);
+    expect(groups()).toEqual(["Results"]);
+
+    // A full title puts its result first.
+    await user.clear(screen.getByLabelText("Search or run a command"));
+    await type(user, "auth flow");
+    await waitFor(() => expect(rows()[0]).toContain("Auth flow"));
   });
 
   it("opens the Feature", async () => {
@@ -282,7 +296,7 @@ describe("CommandPalette Features and State charts", () => {
     await type(user, "auth");
 
     expect(await screen.findByRole("button", { name: /Auth flow/ })).toBeInTheDocument();
-    expect(groups()).toEqual(["Pages"]);
+    expect(groups()).toEqual(["Results"]);
   });
 
   it("lists no Feature with no query typed", async () => {

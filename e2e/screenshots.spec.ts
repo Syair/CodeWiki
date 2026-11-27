@@ -96,7 +96,7 @@ test("desktop: palette with prose matches", async ({ page }) => {
   );
   await expect(palette.locator("input")).toBeFocused();
   await palette.locator("input").fill("stale reference ratio");
-  await expect(palette.getByText("In page text")).toBeVisible();
+  await expect(palette.locator("button[data-hit-field='body']").first()).toBeVisible();
   await page.screenshot({
     path: shot("desktop-06-palette-prose"),
     clip: { x: 320, y: 90, width: 640, height: 420 },
