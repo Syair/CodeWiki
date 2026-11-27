@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { describeFailure } from "@/lib/http/action-result";
 import type { FeatureChange } from "@/lib/wiki/map-integrator/diff";
@@ -16,19 +16,30 @@ export type RepairEvidence = { unit: string; label: string; broken: boolean };
 type Choice = StructuralRepair["kind"];
 
 const CHOICE_LABEL: Record<Choice, string> = {
+  add: "Add a Reference",
   replace: "Replace a Broken Reference",
   remove: "Remove a Broken Reference",
   retire: "Retire the Feature",
 };
 
+/**
+ * Opens a Feature's repair on Add a Reference, from elsewhere on its detail:
+ * a Feature update that finds the Feature needs code it does not cite says so
+ * and hands over here. `detail` is the Feature id.
+ */
+export const OPEN_ADD_REFERENCE_EVENT = "codewiki:open-add-reference";
+
 const FIELD = "mt-0.5 w-full max-w-full rounded-md border border-border bg-background px-2 py-1 text-sm";
 
 /**
- * The structural repair of one Feature whose own Map evidence reads Broken.
- * The reader picks the repair: nothing reconnects a Broken Reference to a
- * symbol with a similar name. The review shows the change as the Map
- * integrator would write it, built on the map revision it names, and applying
- * writes it only against that revision. No Agent is called.
+ * The structural repair of one Feature. Every Feature can take a Reference
+ * the reader names, for behaviour that grew into code it does not cite; a
+ * Feature whose evidence reads Broken can also have a Broken Reference
+ * replaced or removed, or be retired. The reader picks the repair: nothing
+ * reconnects a Broken Reference to a symbol with a similar name. The review
+ * shows the change as the Map integrator would write it, built on the map
+ * revision it names, and applying writes it only against that revision. No
+ * Agent is called.
  */
 export function StructuralRepairPanel({
   featureId,
@@ -44,11 +55,14 @@ export function StructuralRepairPanel({
   const others = useMapFeatures().filter((feature) => feature.featureId !== featureId);
   const broken = evidence.filter((entry) => entry.broken);
   const onlyOne = evidence.length === 1;
+  // The repairs of a Broken Reference are offered only while one reads Broken.
+  const choices: readonly Choice[] = broken.length > 0 ? ["replace", "remove", "retire", "add"] : ["add"];
 
   const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<Choice>("replace");
+  const [choice, setChoice] = useState<Choice>(choices[0]!);
   const [target, setTarget] = useState(broken[0]?.unit ?? "");
   const [replacement, setReplacement] = useState("");
+  const [addition, setAddition] = useState("");
   const [successor, setSuccessor] = useState("");
   const [review, setReview] = useState<{ repair: StructuralRepair; revision: string; changes: FeatureChange[] } | null>(
     null,
@@ -56,6 +70,30 @@ export function StructuralRepairPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [written, setWritten] = useState<Choice | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const addField = useRef<HTMLInputElement>(null);
+  // Counts hand-overs, so each one moves the reader to the field once, after it renders.
+  const [handOvers, setHandOvers] = useState(0);
+
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== featureId) return;
+      setWritten(null);
+      setOpen(true);
+      setChoice("add");
+      setReview(null);
+      setError(null);
+      setHandOvers((count) => count + 1);
+    };
+    window.addEventListener(OPEN_ADD_REFERENCE_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_ADD_REFERENCE_EVENT, onOpen);
+  }, [featureId]);
+
+  useEffect(() => {
+    if (handOvers === 0) return;
+    panel.current?.scrollIntoView?.({ block: "nearest" });
+    addField.current?.focus();
+  }, [handOvers]);
 
   // Any edit after a review drops it: what is applied is what was reviewed.
   const edit = <T,>(set: (value: T) => void) => (value: T) => {
@@ -65,13 +103,18 @@ export function StructuralRepairPanel({
   };
 
   const repair = (): StructuralRepair =>
-    choice === "retire"
-      ? { kind: "retire", successors: successor ? [successor] : [] }
-      : choice === "remove"
-        ? { kind: "remove", reference: target }
-        : { kind: "replace", reference: target, with: replacement };
+    choice === "add"
+      ? { kind: "add", reference: addition }
+      : choice === "retire"
+        ? { kind: "retire", successors: successor ? [successor] : [] }
+        : choice === "remove"
+          ? { kind: "remove", reference: target }
+          : { kind: "replace", reference: target, with: replacement };
 
-  const ready = choice === "retire" || (target !== "" && (choice === "remove" || replacement.trim() !== ""));
+  const ready =
+    choice === "add"
+      ? addition.trim() !== ""
+      : choice === "retire" || (target !== "" && (choice === "remove" || replacement.trim() !== ""));
 
   const showReview = async () => {
     const asked = repair();
@@ -107,7 +150,10 @@ export function StructuralRepairPanel({
         <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         {written === "retire"
           ? `"${name}" was retired. Its id is kept, so old links say it was removed. The map is on disk and uncommitted.`
-          : "The repair was written. The map is on disk and uncommitted."}
+          : written === "add"
+            ? "The Reference was added and captured. A Stale Reference beside it stays Stale until a Feature " +
+              "update judges it. The map is on disk and uncommitted."
+            : "The repair was written. The map is on disk and uncommitted."}
       </p>
     );
   }
@@ -115,24 +161,28 @@ export function StructuralRepairPanel({
   if (!open) {
     return (
       <Button variant="outline" size="sm" className="mt-2" onClick={() => setOpen(true)}>
-        Repair this Feature
+        {broken.length > 0 ? "Repair this Feature" : "Add a Reference"}
       </Button>
     );
   }
 
   return (
     <div
+      ref={panel}
       className="mt-2 rounded-md border border-border bg-background px-3 py-3 text-sm"
       data-structural-repair={review ? "review" : "choose"}
     >
       <p className="text-xs leading-5 text-muted-foreground">
-        A Reference of this Feature no longer resolves: its symbol or its file is gone. Choose the repair. Nothing
-        reconnects it to a similar name, and you review the change before anything is written.
+        {broken.length > 0
+          ? "A Reference of this Feature no longer resolves: its symbol or its file is gone. Choose the repair. " +
+            "Nothing reconnects it to a similar name, and you review the change before anything is written."
+          : "Add a Reference when the Feature's behaviour now lives partly in code it does not cite. Name the code " +
+            "yourself: nothing guesses it, and you review the change before anything is written."}
       </p>
 
       <fieldset className="mt-2 space-y-1">
         <legend className="text-xs font-medium">Repair</legend>
-        {(["replace", "remove", "retire"] as const).map((kind) => {
+        {choices.map((kind) => {
           const disabled = kind === "remove" && onlyOne;
           return (
             <label key={kind} className="flex items-start gap-2 text-sm">
@@ -158,7 +208,28 @@ export function StructuralRepairPanel({
         })}
       </fieldset>
 
-      {choice !== "retire" && (
+      {choice === "add" && (
+        <div className="mt-2">
+          <label htmlFor={`${id}-add`} className="block text-xs font-medium">
+            Reference to add
+          </label>
+          <input
+            ref={addField}
+            id={`${id}-add`}
+            value={addition}
+            disabled={busy}
+            onChange={(event) => edit(setAddition)(event.target.value)}
+            placeholder="src/path/file.ts#symbol"
+            aria-describedby={`${id}-add-hint`}
+            className={`${FIELD} font-mono text-[12px]`}
+          />
+          <p id={`${id}-add-hint`} className="mt-0.5 text-[11px] text-muted-foreground">
+            A symbol as path#symbol, a line range as path#L10-20, or a whole file as its path. It must resolve.
+          </p>
+        </div>
+      )}
+
+      {(choice === "replace" || choice === "remove") && (
         <div className="mt-2">
           <label htmlFor={`${id}-target`} className="block text-xs font-medium">
             Broken Reference

@@ -1,10 +1,11 @@
 /**
- * The structural repair of a Feature whose own Map evidence reads Broken: a
- * Reference that no longer resolves, because its symbol or its file is gone.
+ * The structural repair of a Feature: a change to its References, or its
+ * retirement, that no Feature update can make.
  *
  * A Broken Reference needs a person. Nothing here reconnects it to a symbol
- * with a similar name: the reader chooses one of three repairs, reads it as a
- * diff, and approves it.
+ * with a similar name: the reader chooses the repair, reads it as a diff, and
+ * approves it. Three repairs act on a Reference that no longer resolves, so
+ * they are offered only while the Feature's evidence reads Broken:
  *
  * - `replace`: the Broken Reference gives way to one the reader names. The new
  *   Reference must resolve, or the Map integrator refuses the write.
@@ -14,6 +15,15 @@
  * - `retire`: the behaviour is gone from the product. The Feature leaves the
  *   map, and its id stays in `retiredFeatures`, with the Features that took its
  *   place, so an old link says where it went.
+ *
+ * The fourth acts on a Feature in any state:
+ *
+ * - `add`: a Reference the reader names joins the Feature's evidence. It is
+ *   for a Feature whose behaviour grew into code it does not cite, which a
+ *   Feature update can only report: an update changes text, never References.
+ *   The new Reference must resolve. A Stale Reference beside it stays Stale
+ *   until a Feature update judges it, so adding never makes a Feature Fresh
+ *   that nobody judged.
  *
  * Every repair goes through the Map integrator against the map revision the
  * review was shown, and verifies no Feature: a Reference the repair adds is
@@ -47,6 +57,7 @@ import { integrateFeatureMap, previewFeatureMapWrite } from "./integrate";
 
 /** What the reader chose. References travel as citation units (`path#symbol`). */
 export type StructuralRepair =
+  | { kind: "add"; reference: string }
   | { kind: "replace"; reference: string; with: string }
   | { kind: "remove"; reference: string }
   | { kind: "retire"; successors: string[] };
@@ -56,7 +67,7 @@ export type StructuralRepairRefusal = {
   code:
     | "forbidden"
     | "not-found"
-    /** The Feature's evidence does not read Broken, or the map cannot be read. */
+    /** A repair of a Broken Reference on a Feature whose evidence does not read Broken, or the map cannot be read. */
     | "conflict"
     /** The repair asks for something this Feature cannot take. */
     | "invalid"
@@ -101,8 +112,14 @@ const refuse = (code: StructuralRepairRefusal["code"], message: string): Structu
   message,
 });
 
-/** The Feature to repair, read now and judged now: a repair is offered only while its evidence reads Broken. */
-async function resolve(input: Omit<RepairInput, "repair">): Promise<({ ok: true } & Resolved) | StructuralRepairRefusal> {
+/** Whether `repair` acts on a Reference that no longer resolves, and so needs the Feature to read Broken. */
+const repairsBroken = (repair: StructuralRepair): boolean => repair.kind !== "add";
+
+/**
+ * The Feature to repair, read now and judged now. A repair of a Broken
+ * Reference is offered only while the Feature's evidence reads Broken.
+ */
+async function resolve(input: RepairInput): Promise<({ ok: true } & Resolved) | StructuralRepairRefusal> {
   if (!mayWriteFeatureMap(input.authority)) return refuse("forbidden", FEATURE_MAP_FORBIDDEN);
   const read = await readFeatureMap(input.wikiDir);
   if (read.load.status !== "ok" || read.revision === null) {
@@ -116,7 +133,7 @@ async function resolve(input: Omit<RepairInput, "repair">): Promise<({ ok: true 
     input.git ? { git: input.git } : {},
   );
   const verdict = (await judgeFeatures([feature], { cwd: input.cwd, placement }))[feature.featureId]!;
-  if (verdict.state !== "broken") {
+  if (repairsBroken(input.repair) && verdict.state !== "broken") {
     return refuse(
       "conflict",
       `No Reference of "${feature.name}" reads Broken now, so it needs no structural repair. ` +
@@ -148,6 +165,16 @@ export function repairDraft(
   const draft = draftOfMap(map);
   const index = map.features.findIndex((entry) => entry.featureId === feature.featureId);
   const own = draft.features[index]!;
+
+  if (repair.kind === "add") {
+    const added = parseRepairReference(repair.reference);
+    if (!added) return refuse("invalid", "Name the Reference to add as path#symbol, path#L10-20 or a file path.");
+    if (own.evidence.some((anchor) => sameReference(anchor, added))) {
+      return refuse("invalid", `"${feature.name}" already cites ${referenceUnitKey(added)}.`);
+    }
+    own.evidence.push(added);
+    return { ok: true, draft };
+  }
 
   if (repair.kind === "retire") {
     const successors = [...new Set(repair.successors)];
@@ -226,7 +253,8 @@ export async function previewStructuralRepair(
 /**
  * Write a repair the reader reviewed. It is built again from the map as it is
  * now, and written only when that map is still the revision the review was
- * shown and the Feature's evidence still reads Broken.
+ * shown, and, for a repair of a Broken Reference, the Feature's evidence
+ * still reads Broken.
  */
 export async function applyStructuralRepair(
   input: RepairInput & { seenRevision: string; now?: () => Date },

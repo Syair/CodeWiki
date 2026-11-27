@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
 const unit = z.string().trim().min(1);
 
 const Repair = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("add"), reference: unit }),
   z.strictObject({ kind: z.literal("replace"), reference: unit, with: unit }),
   z.strictObject({ kind: z.literal("remove"), reference: unit }),
   z.strictObject({ kind: z.literal("retire"), successors: z.array(z.string().min(1)) }),
@@ -44,7 +45,8 @@ const STATUS: Record<StructuralRepairRefusal["code"], FailureOutcome> = {
 /**
  * POST /api/feature-map/repair
  *
- * The structural repair of one Feature whose Map evidence reads Broken.
+ * The structural repair of one Feature: a Reference added to it, or a Broken
+ * Reference replaced or removed, or the Feature retired.
  * `preview` returns the change as the review shows it and the map revision it
  * was built on, and writes nothing. `apply` writes the same repair through the
  * Map integrator, only against that revision. No Agent is called.

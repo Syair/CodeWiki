@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FeatureUpdateSnapshot } from "@/lib/wiki/map-generation/feature-update";
 import { FeatureUpdatePanel } from "./feature-update-panel";
+import { OPEN_ADD_REFERENCE_EVENT } from "./structural-repair-panel";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 
@@ -147,6 +148,21 @@ describe("FeatureUpdatePanel", () => {
     expect(await screen.findByText(/needs a structural repair/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
+
+  it("hands a structural change over to Add a Reference for this Feature", async () => {
+    stubEndpoints({ existing: structural });
+    const user = userEvent.setup();
+    const opened: unknown[] = [];
+    const listen = (event: Event) => opened.push((event as CustomEvent).detail);
+    window.addEventListener(OPEN_ADD_REFERENCE_EVENT, listen);
+    try {
+      render(<FeatureUpdatePanel featureId={FEATURE} />);
+      await user.click(await screen.findByRole("button", { name: "Add a Reference" }));
+      expect(opened).toEqual([FEATURE]);
+    } finally {
+      window.removeEventListener(OPEN_ADD_REFERENCE_EVENT, listen);
+    }
   });
 
   it("does not adopt a run that belongs to another Feature", async () => {
