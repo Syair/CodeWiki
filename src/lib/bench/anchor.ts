@@ -221,6 +221,17 @@ export async function acquireDiffAnchor(
   }
 }
 
+/**
+ * Commit what a study changed inside its anchored worktree, under the bench's
+ * identity, so the change is part of the tree an Agent's file universe (git's
+ * tracked files) is read from. Nothing to commit is no error.
+ */
+export async function commitAnchorChange(anchor: Anchor, message: string): Promise<void> {
+  await git(anchor.root, ["add", "--all"]);
+  if (!(await git(anchor.root, ["status", "--porcelain"])).trim()) return;
+  await git(anchor.root, [...BENCH_IDENTITY, "commit", "--quiet", "-m", message]);
+}
+
 /** Run `fn` against a diff anchor, releasing it however `fn` ends. */
 export async function withDiffAnchor<T>(
   repoRoot: string,
