@@ -4,6 +4,8 @@ import { join } from "node:path";
 import type { Project } from "@/lib/projects/registry";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { scratchDir } from "@/test/scratch-dir";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
+import type { ProjectCheckout, ProjectIdResolution } from "./project-checkouts";
 import { searchWorkspace } from "./workspace-search";
 
 const WIKI = ".codewiki";
@@ -97,7 +99,7 @@ describe("searchWorkspace", () => {
       ["Payment worker"],
     ]);
     expect(results.every((r) => r.gap === null && r.failures.length === 0)).toBe(true);
-    // Each result carries the source root a click switches to.
+    // Each result names its member's source root.
     expect(results.map((r) => r.path)).toEqual(members.map((m) => m.project?.path));
     // The capability search ran against the member that authors one.
     expect(results[0].capabilities.map((hit) => hit.symbol)).toEqual(["computeCartTotal"]);
@@ -166,5 +168,71 @@ describe("searchWorkspace", () => {
   it("answers no members for a query with nothing to match on", async () => {
     const members = [await member("frontend", { id: "A", title: "Cart", body: "Checkout." })];
     expect(await searchWorkspace(members, "   ")).toEqual({ members: [] });
+  });
+});
+
+describe("where a Workspace search hit opens", () => {
+  const ID_A = "01M7PK86KVDGX0ZMQ0XSJ84VEA" as ProjectId;
+  const ID_B = "01M7PK86KVDGX0ZMQ0XSJ84VEB" as ProjectId;
+
+  async function withId(name: string, id: ProjectId | null): Promise<ResolvedMember> {
+    const resolved = await member(name, { id: `${name.toUpperCase()}-1`, title: `${name} checkout`, body: "A checkout." });
+    if (id) await writeFile(join(root, name, WIKI, "policy.json"), JSON.stringify({ project: { id } }), "utf8");
+    return resolved;
+  }
+
+  const checkout = (m: ResolvedMember): ProjectCheckout => ({
+    project: m.project!,
+    wikiDir: join(m.project!.path, WIKI),
+    reading: { kind: "absent" },
+  });
+
+  it("opens each member's hits under its own Project id, whichever project is current", async () => {
+    const a = await withId("frontend", ID_A);
+    const b = await withId("backend", ID_B);
+    const byId = new Map([
+      [ID_A, a],
+      [ID_B, b],
+    ]);
+    const resolveProjectId = async (id: ProjectId): Promise<ProjectIdResolution> => ({
+      kind: "resolved",
+      checkout: checkout(byId.get(id)!),
+    });
+
+    const { members: results } = await searchWorkspace([a, b], "checkout", { resolveProjectId });
+    expect(results.map((r) => [r.projectId, r.unopenable])).toEqual([
+      [ID_A, null],
+      [ID_B, null],
+    ]);
+  });
+
+  it("says so, and opens nothing, for a member with no Project id", async () => {
+    const resolveProjectId = vi.fn();
+    const { members: results } = await searchWorkspace([await withId("frontend", null)], "checkout", {
+      resolveProjectId,
+    });
+    expect(results[0]).toMatchObject({ projectId: null, unopenable: expect.stringContaining("no Project id") });
+    expect(resolveProjectId).not.toHaveBeenCalled();
+  });
+
+  it("opens nothing for a member whose Project id the registry gives to another checkout, or to several", async () => {
+    const mine = await withId("frontend", ID_A);
+    const other = await withId("frontend-copy", ID_A);
+
+    const elsewhere = await searchWorkspace([mine], "checkout", {
+      resolveProjectId: async () => ({ kind: "resolved", checkout: checkout(other) }),
+    });
+    expect(elsewhere.members[0]).toMatchObject({
+      projectId: null,
+      unopenable: expect.stringContaining(join(root, "frontend-copy")),
+    });
+
+    const several = await searchWorkspace([mine], "checkout", {
+      resolveProjectId: async () => ({ kind: "ambiguous", checkouts: [checkout(mine), checkout(other)] }),
+    });
+    expect(several.members[0]).toMatchObject({
+      projectId: null,
+      unopenable: expect.stringContaining("Several registered checkouts"),
+    });
   });
 });

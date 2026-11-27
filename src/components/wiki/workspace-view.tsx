@@ -4,8 +4,8 @@ import { useId, useRef, useState, useTransition } from "react";
 import { FolderGit2, GitBranch, Pencil, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { describeFailure } from "@/lib/http/action-result";
-import { switchProject } from "@/lib/projects/projects-client";
-import { pageUrl, slugPageUrl } from "@/lib/wiki/page/page-url";
+import { pageUrl, slugPageUrl, withSearchParams } from "@/lib/wiki/page/page-url";
+import { inProject } from "@/lib/wiki/placement/reader-url";
 import type { WorkspaceMemberStatus } from "@/lib/wiki/workspace/members";
 import {
   createWorkspace,
@@ -41,8 +41,10 @@ const CHIP_WARN =
 /**
  * The **Workspace** view: a group of registered projects, what
  * each member is right now, and one search across their wikis. Members stay
- * separate wikis, so a result names its project, and opening one switches
- * the app's current project the way the top-bar switcher does.
+ * separate wikis, so a result names its project and opens at that project's
+ * own address (`/p/<projectId>/wiki/…`), whichever project is current. A
+ * member with no Project id to open under says so, and its results are not
+ * links: nothing guesses where they live.
  */
 export function WorkspaceView({ workspaces, selected, projects, currentPath }: Props) {
   const router = useRouter();
@@ -54,7 +56,6 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
   const [searching, setSearching] = useState(false);
   const [answer, setAnswer] = useState<{ query: string; result: WorkspaceSearchAnswer } | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [openError, setOpenError] = useState<string | null>(null);
   const inFlight = useRef<AbortController | null>(null);
   const ids = useId();
 
@@ -120,7 +121,6 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
     inFlight.current = controller;
     setSearching(true);
     setSearchError(null);
-    setOpenError(null);
     const asked = query.trim();
     const result = await searchWorkspace(selected.id, asked, controller.signal);
     if (controller.signal.aborted) return;
@@ -130,26 +130,6 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
       return;
     }
     setAnswer({ query: asked, result: result.data });
-  };
-
-  /**
-   * Open a Page of `path`'s project. Another project's Page needs the app's
-   * one current project moved first, and then a full load: the
-   * header and sidebar hold the old project's state in the client.
-   */
-  const open = async (path: string | null, url: string) => {
-    if (!path) return;
-    setOpenError(null);
-    if (path === currentPath) {
-      router.push(url);
-      return;
-    }
-    const result = await switchProject(path);
-    if (!result.ok) {
-      setOpenError(describeFailure(result, "Could not switch project"));
-      return;
-    }
-    window.location.assign(url);
   };
 
   const unregistered = selected?.members.filter((m) => m.gap?.kind === "not-registered").length ?? 0;
@@ -369,17 +349,11 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
                   {searchError}
                 </p>
               )}
-              {openError && (
-                <p role="alert" className="mt-2 text-xs text-destructive">
-                  {openError}
-                </p>
-              )}
               {answer && (
                 <SearchResults
                   query={answer.query}
                   members={answer.result.members}
                   currentPath={currentPath}
-                  open={open}
                 />
               )}
             </section>
@@ -461,16 +435,36 @@ function MemberRow({ member, current }: { member: WorkspaceMemberStatus; current
 const HIT =
   "block w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+/**
+ * One result: a link to the member's own address for it, which loads in full
+ * because the header and the sidebar hold the current project's state; text
+ * when the member has no Project id to open it under.
+ */
+function Hit({
+  member,
+  wikiUrl,
+  children,
+}: {
+  member: MemberSearchResult;
+  wikiUrl: string;
+  children: React.ReactNode;
+}) {
+  if (!member.projectId) return <div className={`${HIT} hover:bg-transparent`}>{children}</div>;
+  return (
+    <a href={inProject(member.projectId, wikiUrl)} className={HIT}>
+      {children}
+    </a>
+  );
+}
+
 function SearchResults({
   query,
   members,
   currentPath,
-  open,
 }: {
   query: string;
   members: MemberSearchResult[];
   currentPath: string | null;
-  open: (path: string | null, url: string) => void;
 }) {
   const searched = members.filter((member) => !member.gap);
   const skipped = members.length - searched.length;
@@ -491,10 +485,8 @@ function SearchResults({
           >
             <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-4 py-2">
               <h3 className="text-sm font-semibold">{member.name}</h3>
-              {member.path && member.path !== currentPath && !member.gap && (
-                <span className="text-xs text-muted-foreground">
-                  opening a result switches to this project
-                </span>
+              {member.projectId && member.path !== currentPath && (
+                <span className="text-xs text-muted-foreground">results open in this project</span>
               )}
             </div>
             <div className="p-2">
@@ -505,6 +497,15 @@ function SearchResults({
                     aria-hidden="true"
                   />
                   <span>Not searched. {member.gap.message}</span>
+                </p>
+              )}
+              {member.unopenable && (
+                <p data-unopenable className="flex items-start gap-2 px-2 py-2 text-sm">
+                  <TriangleAlert
+                    className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <span>Results cannot be opened. {member.unopenable}</span>
                 </p>
               )}
               {member.failures.map((failure) => (
@@ -522,16 +523,11 @@ function SearchResults({
                 <ul aria-label={`Pages in ${member.name}`}>
                   {member.pages.map((hit) => (
                     <li key={`${hit.slug}-${hit.heading ?? ""}`}>
-                      <button
-                        type="button"
-                        className={HIT}
-                        onClick={() => {
-                          const url = pageUrl({ id: hit.id, title: hit.pageTitle, slug: hit.slug });
-                          open(
-                            member.path,
-                            hit.heading ? `${url}?h=${encodeURIComponent(hit.heading)}` : url,
-                          );
-                        }}
+                      <Hit
+                        member={member}
+                        wikiUrl={withSearchParams(pageUrl({ id: hit.id, title: hit.pageTitle, slug: hit.slug }), {
+                          h: hit.heading ?? undefined,
+                        })}
                       >
                         <span className="text-sm font-medium">{hit.pageTitle}</span>
                         {hit.heading && (
@@ -545,7 +541,7 @@ function SearchResults({
                             Partial match, without: {hit.missing.join(", ")}
                           </span>
                         )}
-                      </button>
+                      </Hit>
                     </li>
                   ))}
                 </ul>
@@ -554,11 +550,7 @@ function SearchResults({
                 <ul aria-label={`Capabilities in ${member.name}`} className="mt-1">
                   {member.capabilities.map((hit) => (
                     <li key={`${hit.path}#${hit.symbol}`}>
-                      <button
-                        type="button"
-                        className={HIT}
-                        onClick={() => open(member.path, slugPageUrl(hit.page.slug))}
-                      >
+                      <Hit member={member} wikiUrl={slugPageUrl(hit.page.slug)}>
                         <span className="font-mono text-xs">
                           {hit.path} # {hit.symbol}
                         </span>
@@ -570,7 +562,7 @@ function SearchResults({
                           {hit.stale && " · code changed since this was written"}
                           {hit.checkoutBehind && " · not verified in this checkout"}
                         </span>
-                      </button>
+                      </Hit>
                     </li>
                   ))}
                 </ul>
