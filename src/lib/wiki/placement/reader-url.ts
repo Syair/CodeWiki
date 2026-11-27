@@ -147,8 +147,17 @@ export function parseProjectSegment(segment: string): ProjectId | null {
  * the app or crosses projects.
  */
 
-type PageLinkOptions = { section?: string; returnTo?: FeatureId };
+type PageLinkOptions = {
+  section?: string;
+  returnTo?: FeatureId;
+  /** Open the Page with its freshness dialog showing. */
+  freshness?: boolean;
+};
 type ChartLinkOptions = { focus?: ChartFocus; returnTo?: FeatureId };
+
+/** The query that opens a Page with its freshness dialog showing (`?freshness=open`). */
+export const FRESHNESS_PARAM = "freshness";
+export const FRESHNESS_OPEN = "open";
 
 /** A Page, optionally at one of its H2 sections (`?h=<heading text>`). */
 export function pageWikiUrl(
@@ -158,6 +167,7 @@ export function pageWikiUrl(
   return withSearchParams(canonicalPageUrl(page), {
     h: opts.section || undefined,
     feature: opts.returnTo,
+    [FRESHNESS_PARAM]: opts.freshness ? FRESHNESS_OPEN : undefined,
   });
 }
 

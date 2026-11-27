@@ -85,6 +85,66 @@ describe("stateChartDiagram", () => {
     expect(lines).toContain("  linkStyle 1 stroke:#d97706,stroke-width:3px");
   });
 
+  it("says Stale or Broken on a marked state and arrow, and colours them", async () => {
+    const [model] = await chartsOf(stateChartPage());
+    const lines = stateChartDiagram(model, null, {
+      transitions: { submit: "stale", reject: "broken" },
+      states: { form: "broken", checking: "broken" },
+    }).split("\n");
+
+    expect(lines).toContain('  s0["form · Broken"]');
+    expect(lines).toContain('  s1(["checking · Broken"])');
+    expect(lines).toContain('  s2((("signed-in")))');
+    expect(lines).toContain('  s0 -->|"submit · Stale"| s1');
+    expect(lines).toContain('  s1 -->|"accept"| s2');
+    expect(lines).toContain('  s1 -->|"reject · Broken"| s0');
+    expect(lines).toContain("  class s0,s1 broken");
+    expect(lines).toContain("  linkStyle 1 stroke:#ca8a04,stroke-width:2px");
+    expect(lines).toContain("  linkStyle 3 stroke:#e11d48,stroke-width:2px");
+  });
+
+  it("marks a shared arrow with the worst of its transitions and how many it concerns", () => {
+    const model = {
+      initial: "a",
+      states: [
+        { id: "a", label: "A", kind: "ready" },
+        { id: "b", label: "B", kind: "ready" },
+      ],
+      transitions: [
+        { id: "go", from: "a", to: "b" },
+        { id: "go-again", from: "a", to: "b" },
+        { id: "go-later", from: "a", to: "b" },
+      ],
+    } as unknown as StateChartModel;
+    const lines = stateChartDiagram(model, null, {
+      transitions: { go: "stale", "go-later": "broken" },
+      states: {},
+    }).split("\n");
+    expect(lines).toContain('  s0 -->|"3 transitions · Broken (2 of 3)"| s1');
+  });
+
+  it("draws the focus over a mark where both apply", async () => {
+    const [model] = await chartsOf(stateChartPage());
+    const lines = stateChartDiagram(model, { kind: "transition", id: "submit" }, {
+      transitions: { submit: "stale" },
+      states: {},
+    }).split("\n");
+    const styles = lines.filter((line) => line.startsWith("  linkStyle 1 "));
+    expect(styles.at(-1)).toBe("  linkStyle 1 stroke:#d97706,stroke-width:3px");
+  });
+
+  it("is a diagram the reader's Mermaid grammar accepts, focus and marks included", async () => {
+    const [model] = await chartsOf(stateChartPage());
+    expect(
+      await mermaidAccepts(
+        stateChartDiagram(model, { kind: "state", id: "form" }, {
+          transitions: { submit: "stale", reject: "broken" },
+          states: { form: "broken", checking: "broken" },
+        }),
+      ),
+    ).toBe(true);
+  });
+
   it("is a diagram the reader's Mermaid grammar accepts, focus included", async () => {
     const [model] = await chartsOf(stateChartPage());
     expect(await mermaidAccepts(stateChartDiagram(model))).toBe(true);

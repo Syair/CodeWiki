@@ -311,6 +311,16 @@ describe("ReaderShell Freshness anchor", () => {
     expect(screen.queryByText(/Code changed/)).toBeNull();
   });
 
+  it("opens the freshness dialog on arrival from a link that asks for it, and drops the ask from the address", async () => {
+    window.history.replaceState(null, "", "/wiki/sign-in?feature=abc&freshness=open");
+    renderShell("bbbb222");
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(termValue("Page verified at")).toHaveTextContent("bbbb222");
+    expect(window.location.search).toBe("?feature=abc");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("leaves the Lag figure and its basis to the banner, and the Version rail as it was", async () => {
     renderShell("cccc333", { drift: staleDrift, basis: "origin/main@786f4bb00000" });
 
