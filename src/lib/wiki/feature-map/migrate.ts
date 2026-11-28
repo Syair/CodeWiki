@@ -53,9 +53,18 @@ function fromVersion1(map: Json): Json {
   };
 }
 
+/**
+ * Version 3 adds only `handsOverTo`, which a Feature may leave out when it
+ * hands over to nothing: a version 2 map is a version 3 map as it stands.
+ */
+function fromVersion2(map: Json): Json {
+  return { ...map, schemaVersion: 3 };
+}
+
 /** One step per older version, keyed by the version it reads. */
 const STEPS: Readonly<Record<number, (map: Json) => Json>> = {
   1: fromVersion1,
+  2: fromVersion2,
 };
 
 /** Whether this build can read a map stored at `version`. */

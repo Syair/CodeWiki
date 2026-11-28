@@ -17,7 +17,7 @@ function sampleMap(): FeatureMap {
   const searching = newFeatureDomainId();
   const searchPage = newPageId();
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     mapId: newFeatureMapId(),
     appScope: "The CodeWiki reader app and its CLI.",
     checkedScope: ["Reader routes under src/app/(app)/wiki", "CLI commands in src/cli"],
@@ -36,6 +36,7 @@ function sampleMap(): FeatureMap {
         boundary: "Searches Page titles and bodies of one project.",
         nonGoals: ["Searching source code"],
         domainId: searching,
+        handsOverTo: [],
         evidence: [
           {
             reference: { kind: "symbol", path: "src/lib/wiki/search/search.ts", symbol: "searchWiki" },
@@ -65,6 +66,7 @@ function sampleMap(): FeatureMap {
         boundary: "Resolves a Page id of the project the link names.",
         nonGoals: [],
         domainId: null,
+        handsOverTo: [],
         evidence: [
           {
             reference: { kind: "file", path: "src/lib/wiki/page/page-url.ts" },
@@ -112,7 +114,7 @@ describe("reading a Feature map file", () => {
 
     const loaded = await loadFeatureMap(wikiDir);
 
-    expect(loaded).toEqual({ status: "ok", path: mapFile(), map: sample, storedVersion: 2 });
+    expect(loaded).toEqual({ status: "ok", path: mapFile(), map: sample, storedVersion: 3 });
   });
 
   it("reads a file saved with CRLF line endings and a byte-order mark", async () => {
@@ -153,13 +155,13 @@ describe("reading a Feature map file", () => {
   });
 
   it("reports a map of another version as unsupported without judging its content", async () => {
-    await writeFile(mapFile(), JSON.stringify({ schemaVersion: 3, shapeOfTheFuture: true }), "utf8");
+    await writeFile(mapFile(), JSON.stringify({ schemaVersion: 4, shapeOfTheFuture: true }), "utf8");
 
     expect(await loadFeatureMap(wikiDir)).toEqual({
       status: "unsupported-version",
       path: mapFile(),
-      found: 3,
-      supported: 2,
+      found: 4,
+      supported: 3,
     });
   });
 
@@ -182,10 +184,28 @@ describe("reading a Feature map file", () => {
       const sample = sampleMap();
       expect(loaded).toMatchObject({ status: "ok", storedVersion: 1 });
       if (loaded.status !== "ok") return;
-      expect(loaded.map.schemaVersion).toBe(2);
+      expect(loaded.map.schemaVersion).toBe(3);
       expect(loaded.map.features.map((feature) => feature.name)).toEqual(
         sample.features.map((feature) => feature.name),
       );
+    });
+
+    it("reads a version 2 map, which has no hand-overs, as a version 3 map that has none", async () => {
+      // Version 3 adds only `handsOverTo`, which a Feature may leave out (COD-248).
+      const sample = sampleMap();
+      const { features, ...rest } = sample;
+      const version2 = {
+        ...rest,
+        schemaVersion: 2,
+        features: features.map((feature) =>
+          Object.fromEntries(Object.entries(feature).filter(([key]) => key !== "handsOverTo")),
+        ),
+      };
+      await writeFile(mapFile(), JSON.stringify(version2, null, 2), "utf8");
+
+      const loaded = await loadFeatureMap(wikiDir);
+
+      expect(loaded).toEqual({ status: "ok", path: mapFile(), map: sample, storedVersion: 2 });
     });
 
     it("is not rewritten by a read", async () => {

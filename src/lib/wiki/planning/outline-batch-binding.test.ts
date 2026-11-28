@@ -47,6 +47,7 @@ function feature(key: string, overrides: Partial<DraftFeature> = {}): DraftFeatu
     evidence: [{ kind: "symbol", path: "src/auth.ts", symbol: "login" }],
     pages: [{ state: "pending", description: `A Page that explains ${key}.` }],
     stateCharts: { applicability: "undetermined", reason: "Not examined." },
+    handsOverTo: [],
     verify: false,
     replaces: [],
     ...overrides,

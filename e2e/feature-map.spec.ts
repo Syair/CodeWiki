@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ADDED, ADDED_DOMAIN, CHANGED, proposalWaiting, REMOVED } from "./generation-fixtures";
 import {
@@ -199,8 +201,8 @@ test("a Feature names the Features it relates to, each with a reason, and each o
     .locator("li:has(> a[data-related-feature])");
   expect(await others.count()).toBeGreaterThan(0);
   for (const other of await others.all()) {
-    await expect(other).toHaveAttribute("data-relation-kind", /^(state-chart|page|source-file)$/);
-    await expect(other.locator("p")).toContainText(/^Both (link|cite) /);
+    await expect(other).toHaveAttribute("data-relation-kind", /^(state-chart|hand-over|page|source-file)$/);
+    await expect(other.locator("p")).toContainText(/^(Both (link|cite) |“.+” hands over to “)/);
   }
   const first = others.first().locator("a[data-related-feature]");
   const [otherHref, otherName] = [(await first.getAttribute("href"))!, await first.innerText()];
@@ -233,6 +235,33 @@ test("a selected Feature lights the cards of its related Features in its Feature
     await expect.poll(() => colour(faded)).not.toBe(await colour(selected));
     expect(Number(await faded.evaluate((card) => getComputedStyle(card).opacity))).toBe(1);
   }
+});
+
+test("a Feature says where it hands over to, and the Feature it hands over to says where it is reached from", async ({
+  page,
+}) => {
+  // The map the repository commits names the Feature that hands over; the screen names nothing else.
+  const map = JSON.parse(await readFile(join(process.cwd(), ".codewiki", "feature-map.json"), "utf8")) as {
+    features: { featureId: string; handsOverTo?: { featureId: string; projectId?: string }[] }[];
+  };
+  const from = map.features.find((feature) => feature.handsOverTo?.some((entry) => !entry.projectId));
+  expect(from, "the committed Feature map holds a hand-over").toBeTruthy();
+
+  await page.goto(await projectUrl(page, "/wiki/features?view=list"));
+  const link = featureList(page).locator(`${FEATURE_LINK}[href*='${from!.featureId}']`).first();
+  await link.click();
+  await expect(featureTitle(page)).toBeFocused();
+  const fromName = await featureTitle(page).innerText();
+
+  const handOvers = selectedFeature(page).getByRole("region", { name: "Hand-overs" });
+  const to = handOvers.locator("a[data-hand-over]").first();
+  const toName = await to.innerText();
+  await to.click();
+  await expect(featureTitle(page)).toHaveText(toName);
+  // Stored on one side only: the other side's "reached from" is derived.
+  await expect(
+    selectedFeature(page).getByRole("region", { name: "Hand-overs" }).locator("a[data-reached-from]", { hasText: fromName }),
+  ).toBeVisible();
 });
 
 test("a Feature leads to its State chart and back to its level of the map", async ({ page }) => {

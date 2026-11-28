@@ -235,9 +235,11 @@ function sharedWords(reasons: readonly FeatureRelationReason[]): string {
   const words = reasons.map((reason) =>
     reason.kind === "state-chart"
       ? `the State chart ${reason.chartId}`
-      : reason.kind === "page"
-        ? `a Page (${reason.pageId})`
-        : `the source file ${reason.path}`,
+      : reason.kind === "hand-over"
+        ? `a hand-over, from ${reason.from.name} to ${reason.to.name}`
+        : reason.kind === "page"
+          ? `a Page (${reason.pageId})`
+          : `the source file ${reason.path}`,
   );
   return [...new Set(words)].join(", ");
 }
@@ -255,7 +257,7 @@ function relatedSection(map: FeatureMap, feature: Feature): string {
   );
   return `## Related Features
 
-These Features share code, a Page or a State chart with this one. What each of them does belongs to it, not to this Feature. Behaviour a related Feature claims is never a reason to correct this Feature or to call it structural, and an action of a related Feature shown inside this Feature's view does not make this Feature's text wrong.
+These Features share code, a Page or a State chart with this one, or a hand-over. What each of them does belongs to it, not to this Feature. Behaviour a related Feature claims is never a reason to correct this Feature or to call it structural, and an action of a related Feature shown inside this Feature's view does not make this Feature's text wrong.
 
 ${entries.join("\n")}
 

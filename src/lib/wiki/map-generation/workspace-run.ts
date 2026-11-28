@@ -165,10 +165,17 @@ async function workspaceBrief(
     if (!access.ok) continue;
     const read = await readFeatureMap(access.target.wikiDir);
     const map = read.load.status === "ok" ? read.load.map : null;
+    const projectId = await readWikiProjectId(access.target.wikiDir);
     others.push({
       name: memberName(member),
+      projectId: projectId.kind === "valid" ? projectId.id : null,
       appScope: map?.appScope ?? null,
-      features: map?.features.map((feature) => ({ name: feature.name, userGoal: feature.userGoal })) ?? [],
+      features:
+        map?.features.map((feature) => ({
+          featureId: feature.featureId,
+          name: feature.name,
+          userGoal: feature.userGoal,
+        })) ?? [],
     });
   }
   return { name, members: others };
@@ -281,10 +288,15 @@ async function executeWorkspaceRun(
     const runId = started.snapshot.id;
     set(index, { status: "running", projectId, trigger, runId, step: started.snapshot.step });
 
+    // A cancel reaches the member's run the moment it lands, not at the next
+    // poll: by then the run may have finished, and its proposal would rest.
+    const cancelMember = () => cancelMapRun(target.cwd);
+    if (ctx.signal.aborted) cancelMember();
+    else ctx.signal.addEventListener("abort", cancelMember, { once: true });
+
     // Wait for the member's run to rest before the next member starts.
     let own = started.snapshot;
     while (isRunInFlight(own.phase)) {
-      if (ctx.signal.aborted) cancelMapRun(target.cwd);
       await sleep(pollMs);
       const read = getMapRun(target.cwd);
       // Released or replaced: no longer this run's to report.
@@ -292,6 +304,7 @@ async function executeWorkspaceRun(
       own = read;
       set(index, { step: own.step, usage: own.usage });
     }
+    ctx.signal.removeEventListener("abort", cancelMember);
     set(index, {
       step: own.step,
       usage: own.usage,

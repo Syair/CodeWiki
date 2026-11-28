@@ -103,6 +103,48 @@ describe("relateFeatures", () => {
   });
 });
 
+describe("hand-overs as relations", () => {
+  /** `sign-in` hands over to `search`, which comes first in the map, and to a Feature of another project. */
+  function handingOver() {
+    const search = feature("search");
+    const signIn = feature("sign-in");
+    signIn.handsOverTo = [
+      { featureId: search.featureId },
+      { projectId: "01M7E2E000000000000000000B" as never, featureId: "01M7E2E000000000000000000F" as never },
+    ];
+    return { search, signIn, map: mapOf([search, signIn]) };
+  }
+
+  it("joins the two Features of a hand-over, its direction kept in the reason", () => {
+    const { map, search, signIn } = handingOver();
+
+    expect(names(map)).toEqual(["search-sign-in: hand-over"]);
+    expect(relateFeatures(map)[0]!.reasons).toEqual([
+      {
+        kind: "hand-over",
+        from: { featureId: signIn.featureId, name: "sign-in" },
+        to: { featureId: search.featureId, name: "search" },
+      },
+    ]);
+  });
+
+  it("ranks a hand-over after a shared State chart and before a shared Page", () => {
+    const chart = { ownerPageId: newPageId(), chartId: "one-task" };
+    const page = newPageId();
+    const a = feature("a", { charts: [chart], pages: [{ state: "linked", pageId: page }] });
+    const b = feature("b", { charts: [chart], pages: [{ state: "linked", pageId: page }] });
+    a.handsOverTo = [{ featureId: b.featureId }];
+
+    expect(names(mapOf([a, b]))).toEqual(["a-b: state-chart+hand-over+page"]);
+  });
+
+  it("relates nothing through a hand-over to another project: the map holds one end of it", () => {
+    const { map } = handingOver();
+
+    expect(relateFeatures(map)).toHaveLength(1);
+  });
+});
+
 describe("sharedThings", () => {
   it("lists every thing the map names once, in the order it is first named, with every Feature that names it", () => {
     const { map, features, chart, shared } = oneOfEach();

@@ -49,13 +49,14 @@ export function testFeature(name: string, links: TestLinks = {}): Feature {
           links: links.charts.map((chart) => ({ state: "linked", ...chart })),
         }
       : { applicability: "not-applicable", reason: "One step." },
+    handsOverTo: [],
   };
 }
 
 /** A valid map of `features`, parsed through the schema. */
 export function testMap(features: Feature[], featureDomains: FeatureMap["featureDomains"] = []): FeatureMap {
   return FeatureMapSchema.parse({
-    schemaVersion: 2,
+    schemaVersion: 3,
     mapId: newFeatureMapId(),
     appScope: "An app.",
     checkedScope: [],
@@ -96,6 +97,7 @@ export function featureMapFixture(): FeatureMapFixture {
     nonGoals: [],
     domainId,
     evidence,
+    handsOverTo: [],
     ...links,
   });
 
@@ -152,7 +154,7 @@ export function featureMapFixture(): FeatureMapFixture {
   };
 
   const map = FeatureMapSchema.parse({
-    schemaVersion: 2,
+    schemaVersion: 3,
     mapId: newFeatureMapId(),
     appScope: "An app that documents a codebase.",
     checkedScope: ["Every route under src/app."],

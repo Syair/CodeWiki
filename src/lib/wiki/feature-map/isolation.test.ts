@@ -29,7 +29,7 @@ describe("a Feature map beside the Pages", () => {
   let wikiDir: string;
 
   const featureMap: FeatureMap = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     mapId: newFeatureMapId(),
     appScope: "A two-file fixture app.",
     checkedScope: ["src"],
@@ -45,6 +45,7 @@ describe("a Feature map beside the Pages", () => {
         boundary: "One file.",
         nonGoals: [],
         domainId: null,
+        handsOverTo: [],
         evidence: [
           { reference: { kind: "file", path: "src/undocumented.ts" }, capture: { state: "uncaptured" } },
         ],

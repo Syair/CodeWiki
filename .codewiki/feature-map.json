@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "mapId": "01M7GY2WATX7M1C31N8GYAN4CK",
   "appScope": "CodeWiki documenting its own repository: the web app a person opens on a local codebase, the headless `codewiki` commands, the `codewiki-drift-nudge` hook, and the Live endpoint an external Agent reads and writes through.",
   "checkedScope": [
@@ -44,7 +44,12 @@
     "The Feature detail view, to see when it offers the Feature update, structural repair and successor binding panels.",
     "The Feature map screen, to see when it offers to capture evidence again.",
     "The State chart view and its chart update panel.",
-    "The library entry points behind these routes in map-generation and map-integrator."
+    "The library entry points behind these routes in map-generation and map-integrator.",
+    "The paths of 103 screen, endpoint and command files",
+    "The directory layout of 664 source files, to depth 3",
+    "The Workspace Feature map run: its route, its client panel on the Workspace page and the run that prepares, skips and runs each member (src/app/api/workspaces/feature-map/route.ts, src/components/wiki/workspace-map-generation.tsx, src/lib/wiki/map-generation/workspace-run.ts).",
+    "Hand-overs in the reader: the Hand-overs section of a Feature's detail and the cross-project resolver that reads other Workspace members' maps (src/components/wiki/feature-map/feature-detail-row.tsx, src/lib/wiki/workspace/hand-overs.ts).",
+    "The links a user follows out of a Feature's detail, the app root, the Coverage dashboard, the Feature update review and the drift banner, to confirm hand-overs between existing Features."
   ],
   "unknowns": [
     "The decision provider switches on the Model setup screen (src/app/api/decisions/route.ts) exist and are not asserted as a Feature here: their outcomes were read from README.md only.",
@@ -68,7 +73,10 @@
     "The shipped skills (codewiki-wiki, codewiki-drift-repair) are installed into an external Agent outside the app. Whether installing them is a Feature of its own was not judged.",
     "Does the State chart update path (the enhance route with a chart id) get reached from anywhere other than the chart's own view? Only the State chart view was seen rendering its panel.",
     "When a Feature is retired through structural repair, what does a reader see of it on the map afterwards? The retire repair takes successors, but how the map shows a retired Feature was not read.",
-    "Can an external Agent or a headless command update, repair or recapture the Feature map? Every route found names human authority, and no Live endpoint tool or CLI command for it was found."
+    "Can an external Agent or a headless command update, repair or recapture the Feature map? Every route found names human authority, and no Live endpoint tool or CLI command for it was found.",
+    "After a Workspace run, when a member's proposal is approved in its own project, are the hand-overs it proposes to another member's Features checked against that member's map? The integrator takes a foreign-Feature check, but the approval path that passes it was not traced.",
+    "Is there a way back from a member's proposal review to the Workspace run that produced it? Only the link from the Workspace page into the member's Feature map was seen.",
+    "Can a Workspace Feature map run be started from anywhere other than the Workspace page, for example the CLI or the Live endpoint? Only the web route was found."
   ],
   "featureDomains": [
     {
@@ -136,10 +144,10 @@
             "state": "captured",
             "contentHash": "dcf175e0e8a7c6f5",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -152,10 +160,10 @@
             "state": "captured",
             "contentHash": "8b5fc831cda0e104",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -168,10 +176,10 @@
             "state": "captured",
             "contentHash": "82c98120e49a7a5e",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -184,10 +192,10 @@
             "state": "captured",
             "contentHash": "beb9d6e327293934",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         }
       ],
@@ -208,7 +216,12 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "The packaged launcher is one linear start: check Node, find a port, wait up to 30s for the server, then open the app or exit with one failure message. There is no review or retry within it."
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7QX6PR6D19RBGP1DXN8G5VH"
+        }
+      ]
     },
     {
       "featureId": "01M7GY2WATFJZR0TDVY0ZC4649",
@@ -959,10 +972,10 @@
             "state": "captured",
             "contentHash": "77220ede70966b6c",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -975,10 +988,10 @@
             "state": "captured",
             "contentHash": "7c1a41a537b0b1e5",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -991,10 +1004,10 @@
             "state": "captured",
             "contentHash": "a1f9d637b6842b77",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         }
       ],
@@ -1015,7 +1028,12 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "The dashboard is one computed view. The reader does not move it through states; the links on it start a Planning run, which has its own State chart."
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7GY2WATKGMAB02M7Z2T1DJ6"
+        }
+      ]
     },
     {
       "featureId": "01M7GY2WATTGYNDS08XSC6GAM3",
@@ -1666,10 +1684,10 @@
             "state": "captured",
             "contentHash": "ffb196b308da56d9",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -1682,10 +1700,10 @@
             "state": "captured",
             "contentHash": "6cee2e2e2953c97f",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -1698,10 +1716,10 @@
             "state": "captured",
             "contentHash": "5d6ecf0703784222",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -1714,10 +1732,10 @@
             "state": "captured",
             "contentHash": "e65e0ddc94f32f7a",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         }
       ],
@@ -1738,7 +1756,12 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "The Drift dashboard itself is a read of verdicts. The bulk refresh it starts is a separate Feature."
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7GY2WATVJ1AXHKMPR1RQT19"
+        }
+      ]
     },
     {
       "featureId": "01M7GY2WAT7JGNZ2RD9E0F15Y2",
@@ -2844,7 +2867,7 @@
       "name": "Browse the Feature map and open a Feature",
       "userGoal": "See what the app does for its users, grouped by product area, and open one Feature to see the Pages and State charts that explain it and the code evidence behind it.",
       "actor": "A reader of the wiki in the web app.",
-      "expectedOutcome": "The reader sees the Feature domains and their Features. A selected Feature shows its linked Pages, its State charts, links that are still pending or missing, and its captured evidence. From any linked Page, the reader can get back to the Feature they came from.",
+      "expectedOutcome": "The reader sees the Feature domains and their Features. A selected Feature shows its linked Pages, its State charts, links that are still pending or missing, its captured evidence, and its hand-overs: the Features the user goes on with and the Features that hand over to it, including Features in the projects of other members of its Workspaces, with a named reason in place of a link when the other project's Feature cannot be found on this machine. From any linked Page, the reader can get back to the Feature they came from.",
       "boundary": "Starts when the reader opens the Feature map and ends when they follow a link to a Page or a State chart. Writing or extending the map is a separate Feature.",
       "nonGoals": [
         "It does not change the map or any Page.",
@@ -2860,12 +2883,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "a85bf2adf5c85b40",
+            "contentHash": "fe78fa9230cd0179",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:59:40.361Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -2878,10 +2901,10 @@
             "state": "captured",
             "contentHash": "d316056d7ec972f8",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:59:40.361Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -2894,10 +2917,10 @@
             "state": "captured",
             "contentHash": "797a3ee945c52665",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:59:40.361Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -2910,10 +2933,10 @@
             "state": "captured",
             "contentHash": "156213d0aac95dc3",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:59:40.361Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -2926,10 +2949,10 @@
             "state": "captured",
             "contentHash": "54c89b3cd11d1290",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:59:40.361Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         }
       ],
@@ -2942,7 +2965,15 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "Reading and navigating the map is a single read with no waiting, review or retry. Its notices (Feature gone, Page missing, chart missing) are content, not steps of a task."
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7GY2WAT49E667MDGKBW6SG8"
+        },
+        {
+          "featureId": "01M7QX6PR6N2363MQ09K815R5Q"
+        }
+      ]
     },
     {
       "featureId": "01M7QX6PR6N2363MQ09K815R5Q",
@@ -4221,10 +4252,10 @@
             "state": "captured",
             "contentHash": "3c4ea274f487fd80",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:57:59.880Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -4237,10 +4268,10 @@
             "state": "captured",
             "contentHash": "dd5bd44a4cef0b9b",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:57:59.880Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -4253,10 +4284,10 @@
             "state": "captured",
             "contentHash": "716723c75ab20fe6",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:57:59.880Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -4269,10 +4300,10 @@
             "state": "captured",
             "contentHash": "343a916eb888f158",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:57:59.880Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         },
         {
@@ -4285,10 +4316,10 @@
             "state": "captured",
             "contentHash": "c0f29d1c864839eb",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "58d584aee7a4",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:57:59.880Z"
+            "capturedAt": "2026-11-28T19:42:20.044Z"
           }
         }
       ],
@@ -4307,7 +4338,12 @@
             "description": "Updating one Stale Feature: Stale, running, proposal in review, approved and Fresh or discarded, and refused on a revision conflict."
           }
         ]
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M8EMRXE86BAT2B5MKHBW8W1F"
+        }
+      ]
     },
     {
       "featureId": "01M8EMRXE86BAT2B5MKHBW8W1F",
@@ -4672,6 +4708,123 @@
         "applicability": "not-applicable",
         "reason": "It is a single preview and apply on one link, with no waiting or multi-step progress."
       }
+    },
+    {
+      "featureId": "01M8HTW4CCGBJ0X0MD7ZK99KE1",
+      "name": "Generate the Feature maps of a Workspace's members in one run",
+      "userGoal": "Get a Feature map proposal for several related repositories at once, with each repository proposing only the Features that are its own.",
+      "actor": "A person maintaining several wikis, on the Workspace page of the web app, using the Planning Agent.",
+      "expectedOutcome": "The person ticks the members to generate for and starts one run. Members are handled one after another, in the Workspace's order, and each is told the other members' Features. Each member row shows its step, its Agent calls and its result: a proposal that waits in that member's own project with a link to review it there, a failure that leaves its map unchanged, or the reason it got no run (not registered, no wiki, no Project id, a run already going, a proposal already waiting, refused, or no Agent). A member with no Project id can be given one from its row and then generated for. The run can be cancelled. Nothing is written to any Feature map from the Workspace page.",
+      "boundary": "Starts on the Workspace page and ends when every picked member has a proposal waiting, has failed or was skipped. Reviewing and approving each proposal happens in that member's own project, as for any Feature map proposal.",
+      "nonGoals": [
+        "It does not give the Workspace a Feature map of its own.",
+        "It does not approve or write any member's proposal.",
+        "It does not run members in parallel."
+      ],
+      "domainId": "01M7GY2WATJJP3SWZ6HY42J4B9",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/workspace-map-generation.tsx",
+            "symbol": "WorkspaceMapGeneration"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "fcc4973dc19ce5cd",
+            "snapshot": {
+              "commit": "58d584aee7a4",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T19:42:20.044Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/workspace-map-generation.tsx",
+            "symbol": "MemberRunRow"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "bed521d7f90e2a7a",
+            "snapshot": {
+              "commit": "58d584aee7a4",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T19:42:20.044Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/api/workspaces/feature-map/route.ts",
+            "symbol": "POST"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "76dd6b0386d82b08",
+            "snapshot": {
+              "commit": "58d584aee7a4",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T19:42:20.044Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-generation/workspace-run.ts",
+            "symbol": "prepareMember"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "b282f61854f9c4da",
+            "snapshot": {
+              "commit": "58d584aee7a4",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T19:42:20.044Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/map-generation/workspace-run.ts",
+            "symbol": "startWorkspaceMapRun"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a583cb4cb0c08bd2",
+            "snapshot": {
+              "commit": "58d584aee7a4",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T19:42:20.044Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A flow Page on the Workspace Feature map run: how members are prepared or skipped, how each is given the others' Features, and how each proposal is left for review in its own project."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "applicable",
+        "reason": "Each member passes through visible states (waiting its turn, collecting, proposing, checking, proposal ready, failed, cancelled, not generated), and a skipped member can be given a Project id and started again.",
+        "links": [
+          {
+            "state": "pending",
+            "description": "One member's part of a Workspace Feature map run as the person sees it, from waiting its turn to proposal ready, failed, cancelled or not generated, including the Create Project id and retry path."
+          }
+        ]
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7QX6PR6ZHKHAWXEJ12SNHGB"
+        }
+      ]
     }
   ],
   "retiredFeatures": []

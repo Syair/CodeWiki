@@ -63,7 +63,7 @@ function orientation(map: FeatureMap, states: LinkStates): string {
   const quiet =
     quietDomains.length > 0 ? `, and no Feature ${ofEach(quietDomains)} relates to any other` : "";
   const rest = alone > 0 ? `; ${alone} ${alone === 1 ? "relates" : "relate"} to nothing yet${quiet}` : quiet;
-  return `${head} ${who} relate to another Feature, because they share a State chart, a Page or a source file${rest}.`;
+  return `${head} ${who} relate to another Feature, because one hands over to another or they share a State chart, a Page or a source file${rest}.`;
 }
 
 /** The kinds of relation and the State chart mark, as the cards show them. A picture of what the words say. */

@@ -1,8 +1,10 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { NO_FEATURE_MAP } from "@/lib/wiki/feature-map/revision";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { featureMapPath } from "@/lib/wiki/store/layout";
 import { scratchDir } from "@/test/scratch-dir";
 import { stampingGit } from "@/test/stamping-git";
@@ -29,6 +31,7 @@ function feature(key: string, overrides: Partial<DraftFeature> = {}): DraftFeatu
     evidence: [{ kind: "symbol", path: "src/search.ts", symbol: "searchWiki" }],
     pages: [{ state: "pending", description: `A Page that explains ${key}.` }],
     stateCharts: { applicability: "undetermined", reason: "Not examined." },
+    handsOverTo: [],
     verify: false,
     replaces: [],
     ...overrides,
@@ -231,6 +234,37 @@ describe("the diff of a Feature map draft", () => {
     ]);
   });
 
+  it("shows a hand-over as a link, named by the Feature it reaches", () => {
+    const draft = draftOfMap(map);
+    const signIn = draft.features.find((entry) => entry.name === "Feature sign-in")!;
+    const search = byName("Feature search").featureId;
+    const api = `01M7E2E${"0".repeat(18)}B` as ProjectId;
+    const [token, gone] = ["F", "G"].map((letter) => `01M7E2E${"0".repeat(18)}${letter}` as FeatureId);
+    signIn.handsOverTo = [
+      { feature: { kind: "existing", featureId: search } },
+      { feature: { kind: "new", key: "plan" } },
+      { projectId: api, featureId: token! },
+      { projectId: api, featureId: gone! },
+    ];
+    draft.features.push(feature("plan", { name: "Plan a batch" }));
+    const names = (projectId: string, featureId: string) =>
+      projectId === api && featureId === token ? "Issue a token" : null;
+
+    expect(diffFeatureMap(map, draft, names).features[0]).toMatchObject({
+      kind: "changed",
+      name: "Feature sign-in",
+      links: {
+        added: [
+          "Hands over to “Feature search”",
+          "Hands over to “Plan a batch”",
+          "Hands over to “Issue a token” in another project",
+          `Hands over to Feature 01M7E2E000000000000000000G of project ${api}`,
+        ],
+        removed: [],
+      },
+    });
+  });
+
   describe("an approval", () => {
     it("writes exactly what the diff showed", async () => {
       const draft = proposal();
@@ -260,6 +294,19 @@ describe("the diff of a Feature map draft", () => {
       if (!result.ok) throw new Error(result.message);
       expect(result.map.features.map((entry) => entry.name)).not.toContain("Feature plan");
       expect(result.map.featureDomains.map((domain) => domain.name)).toEqual(["Using the app"]);
+    });
+
+    it("takes the hand-overs to a declined addition out with it", async () => {
+      const draft = proposal();
+      const signIn = draft.features.find((entry) => entry.name === "Feature sign-in")!;
+      signIn.handsOverTo = [{ feature: { kind: "new", key: "plan" } }, { feature: { kind: "new", key: "find" } }];
+
+      const rest = withoutItems(draft, map, new Set([addedItem("plan")]));
+
+      expect(rest.features.find((entry) => entry.name === "Feature sign-in")?.handsOverTo).toEqual([
+        { feature: { kind: "new", key: "find" } },
+      ]);
+      expect(await write(rest, revision)).toMatchObject({ ok: true });
     });
 
     it("puts a declined change back as the map holds it", async () => {
