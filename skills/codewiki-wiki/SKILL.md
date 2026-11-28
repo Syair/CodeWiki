@@ -148,6 +148,13 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
    longer names a real page), fix it with **`repair_crosslink`** — re-point
    it at the renamed page's title, or `to: null` to unwrap it to plain text
    if the target genuinely no longer exists. Don't hand-edit the link.
+6. When your change adds, removes or reshapes something a user can do, read
+   the **Feature map** with **`get_feature_map`** (one Feature in full with
+   `feature`), then change it with **`edit_feature_map`** against the
+   revision it returned: try `dryRun: true` first and read the diff. A
+   hand-over names only the Feature the user goes on with as the source
+   shows it, never a Feature that is merely named. Don't hand-edit
+   `feature-map.json`. An Unattended endpoint has no `edit_feature_map`.
 
 The Live endpoint (`codewiki-mcp`) is the only agent write surface — there is
 deliberately no HTTP fallback. If `codewiki-mcp` is not configured

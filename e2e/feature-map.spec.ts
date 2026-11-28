@@ -223,9 +223,11 @@ test("a selected Feature lights the cards of its related Features in its Feature
 
   const lit = domainPanel(page).locator(`${FEATURE_CARD}[data-lit='related']`);
   for (const card of await lit.all()) {
-    await expect(card).toHaveAttribute("data-relation-kind", /^(state-chart|page|source-file)$/);
+    await expect(card).toHaveAttribute("data-relation-kind", /^(state-chart|hand-over|page|source-file)$/);
     // The relation is in the card's name too, for a reader who does not see the border.
-    expect(await card.evaluate((node) => node.textContent)).toContain(`Related to ${feature.name}: Both`);
+    expect(await card.evaluate((node) => node.textContent)).toMatch(
+      new RegExp(`Related to ${feature.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: (Both (link|cite) |“.+” hands over to “)`),
+    );
   }
   // A card that is not related steps back, its words muted, and never by
   // opacity: its words keep their contrast (the scans below check it).

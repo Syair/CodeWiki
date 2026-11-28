@@ -10,6 +10,7 @@
  */
 
 import { RESERVED_COMMAND_NAMES } from "../../bin/command-names.mjs";
+import { featureMapCommand, FEATURE_MAP_USAGE } from "./feature-map";
 import { indexCommand, INDEX_USAGE } from "./index-command";
 import { classifyError } from "@/lib/outcome";
 import { CliError, EXIT, EXIT_FOR_OUTCOME, processIo, type CliIo, type ExitCode } from "./io";
@@ -67,6 +68,11 @@ const RESERVED_COMMANDS = {
     run: projectIdCommand,
     summary: "print the wiki's Project id, or mint it with --init",
     usage: PROJECT_ID_USAGE,
+  },
+  "feature-map": {
+    run: (argv, io) => featureMapCommand(argv, io),
+    summary: "read the Feature map or one Feature, or apply an edit to it (a person, at a terminal)",
+    usage: FEATURE_MAP_USAGE,
   },
   serve: null,
 } satisfies Record<ReservedCommand, Command | null>;
