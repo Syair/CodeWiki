@@ -54,7 +54,9 @@ export function AgentModelBadge({
       title={display.title}
     >
       <Cpu className="size-3.5 shrink-0 text-sky-600 dark:text-sky-500" />
-      <span className="shrink-0 text-muted-foreground/70">{prefix}</span>
+      {/* Plain muted, not a /70 of it: on the page background a /70 falls to
+          3:1, an axe finding wherever the badge sits unframed. */}
+      <span className="shrink-0 text-muted-foreground">{prefix}</span>
       <span className="truncate text-foreground">{display.agentName}</span>
       <span className="shrink-0 text-muted-foreground/40">·</span>
       <span

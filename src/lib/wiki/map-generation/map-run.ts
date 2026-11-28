@@ -52,7 +52,13 @@ import {
   type MapProposalReview,
   type ProposalContext,
 } from "./proposal";
-import { buildMapProposalPrompt, type BriefPage, type MapBrief, type MapRunTrigger } from "./prompt";
+import {
+  buildMapProposalPrompt,
+  type BriefPage,
+  type MapBrief,
+  type MapRunTrigger,
+  type WorkspaceBrief,
+} from "./prompt";
 import { collectMapSourceEvidence } from "./source-evidence";
 
 /** Where a run is. `review` is where it rests: the proposal waits for a person. */
@@ -61,6 +67,8 @@ export type MapRunStep = "collecting" | "proposing" | "checking" | "review";
 type MapRunDetail = {
   /** What started the run. */
   trigger: MapRunTrigger;
+  /** The Workspace whose run started this one; null when it was started on its own. */
+  workspace?: string | null;
   step: MapRunStep;
   /** The step a failed run stopped in. */
   failedStep?: MapRunStep;
@@ -83,6 +91,8 @@ export type MapRunInput = {
   /** Who the run acts for. The route passes its person's. */
   authority: CallerAuthority;
   trigger: MapRunTrigger;
+  /** The other members of the Workspace this run is one member of, as context for the Agent. */
+  workspace?: WorkspaceBrief;
   git?: GitPort;
   /** Injected so a test does not sit out a transient-failure pause. */
   sleep?: (ms: number) => Promise<void>;
@@ -186,7 +196,11 @@ async function executeMapRun(input: MapRunInput, ctx: RunContext<MapRunDetail>):
   const read = await readFeatureMap(input.wikiDir);
   const map = read.load.status === "ok" ? read.load.map : null;
   const baseRevision = read.revision ?? NO_FEATURE_MAP;
-  const brief: MapBrief = { map, pages: await briefPages(input.wikiDir) };
+  const brief: MapBrief = {
+    map,
+    pages: await briefPages(input.wikiDir),
+    ...(input.workspace ? { workspace: input.workspace } : {}),
+  };
   const context = contextOf(map, brief.pages);
   const { checked, limits } = collected.evidence;
   ctx.update((snapshot) => {
@@ -267,6 +281,7 @@ const store = createRunStore<MapRunDetail, MapRunInput>({
   kind: "feature-map-generation",
   initialDetail: (input) => ({
     trigger: input.trigger,
+    workspace: input.workspace?.name ?? null,
     step: "collecting",
     usage: emptyBucket(),
     baseRevision: null,
