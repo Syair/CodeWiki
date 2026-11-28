@@ -115,3 +115,37 @@ describe("ProjectSwitcher path fields", () => {
     });
   });
 });
+
+/**
+ * A Workspace groups registered projects, so its entry sits with the project
+ * list rather than in one project's wiki sidebar (COD-272).
+ */
+describe("ProjectSwitcher Workspace entry", () => {
+  it("opens the Workspace page from the panel and closes the panel", async () => {
+    const user = userEvent.setup();
+    render(<ProjectSwitcher initial={REGISTRY} />);
+    await user.click(screen.getByRole("button", { name: /switch project/i }));
+
+    const entry = screen.getByRole("link", { name: "Workspace" });
+    expect(entry).toHaveAttribute("href", "/wiki/workspace");
+
+    await user.click(entry);
+    expect(screen.queryByRole("link", { name: "Workspace" })).not.toBeInTheDocument();
+  });
+
+  it("is offered with no project registered", async () => {
+    const empty = { projects: [], currentPath: null };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(empty), { status: 200 })),
+    );
+    const user = userEvent.setup();
+    render(<ProjectSwitcher initial={empty} />);
+    await user.click(screen.getByRole("button", { name: /switch project/i }));
+
+    expect(screen.getByRole("link", { name: "Workspace" })).toHaveAttribute(
+      "href",
+      "/wiki/workspace",
+    );
+  });
+});

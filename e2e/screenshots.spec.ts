@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   featureList,
   featureMap,
@@ -78,6 +78,36 @@ test("desktop: project switcher add-project form", async ({ page }) => {
   await page.getByRole("button", { name: /add project/i }).click();
   await expect(page.getByLabel(/codebase path/i)).toBeVisible();
   await page.screenshot({ path: shot("desktop-04-add-project"), clip: { x: 880, y: 0, width: 400, height: 520 } });
+});
+
+/**
+ * The registered projects' names and checkout paths: the suite reads the
+ * machine's own registry (COD-244), and a shot that goes into a public PR
+ * must not show them.
+ */
+const registeredPaths = (page: Page) =>
+  page.locator("[aria-label^='Switch project'] ~ div :is(ul, ul .font-mono)");
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`desktop: project switcher with the Workspace entry, ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/");
+    await page.getByRole("button", { name: /switch project/i }).click();
+    await expect(page.getByRole("link", { name: "Workspace", exact: true })).toBeVisible();
+    await page.screenshot({
+      path: shot(`desktop-04b-switcher-workspace-${scheme}`),
+      clip: { x: 0, y: 0, width: 1280, height: 400 },
+      mask: [registeredPaths(page)],
+    });
+  });
+}
+
+test("phone: project switcher with the Workspace entry", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /switch project/i }).click();
+  await expect(page.getByRole("link", { name: "Workspace", exact: true })).toBeVisible();
+  await page.screenshot({ path: shot("phone-04-switcher-workspace"), mask: [registeredPaths(page)] });
 });
 
 test("desktop: coverage map node with a focus ring", async ({ page }) => {
