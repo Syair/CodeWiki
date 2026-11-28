@@ -23,9 +23,26 @@ export type BriefPage = {
   charts: string[];
 };
 
+/**
+ * The other members of the **Workspace** a run was started from, read from
+ * their own Feature maps on disk. Context only: nothing in it is an id this
+ * run may name, since each member's map is written by its own integrator.
+ */
+export type WorkspaceBrief = {
+  name: string;
+  members: {
+    name: string;
+    /** The member's app scope; null when it has no Feature map yet. */
+    appScope: string | null;
+    features: { name: string; userGoal: string }[];
+  }[];
+};
+
 export type MapBrief = {
   map: FeatureMap | null;
   pages: BriefPage[];
+  /** Set when the run is one member of a Workspace run. */
+  workspace?: WorkspaceBrief;
 };
 
 /** At most this many Pages go into the brief. A wiki with more says how many were left out. */
@@ -110,6 +127,35 @@ These Pages exist. They are evidence of what the app does, and a Feature may lin
 ${lines}${more}`;
 }
 
+/** At most this many of one other member's Features go into the brief. */
+export const MAX_WORKSPACE_MEMBER_FEATURES = 60;
+
+function workspaceSection(workspace: WorkspaceBrief | undefined): string {
+  if (!workspace) return "";
+  const members = workspace.members
+    .map((member) => {
+      if (member.appScope === null) return `### ${member.name}\n\nNo Feature map yet.`;
+      const shown = member.features.slice(0, MAX_WORKSPACE_MEMBER_FEATURES);
+      const more =
+        member.features.length > shown.length
+          ? `\n- …and ${member.features.length - shown.length} more Features not listed.`
+          : "";
+      const lines = shown.map((feature) => `- ${feature.name}: ${feature.userGoal}`).join("\n");
+      return `### ${member.name}\n\n${member.appScope}\n\n${lines || "(no Features)"}${more}`;
+    })
+    .join("\n\n");
+  return `
+## Other projects in this Workspace
+
+This repository is one project of the Workspace "${workspace.name}". The projects below are its other members, often other parts of the same product. Each keeps its own Feature map, written from its own repository, and you cannot read their code from here.
+
+- Propose only Features whose code is in this repository. A Feature listed below belongs to its own project: do not propose it here, under this name or another.
+- Where a Feature of this repository stops and a Feature of another project takes over, say so in its boundary, naming that project and that Feature as written below.
+
+${members || "(no other members could be read)"}
+`;
+}
+
 const ANSWER_SHAPE = `{
   "appScope": "What the app is, in one or two sentences.",
   "checkedScope": ["What you examined beyond the evidence above, one entry per area."],
@@ -185,7 +231,7 @@ Write no id of your own. Name a new Feature or Feature domain by a short \`key\`
 ${mapSection(input.brief.map)}
 
 ${pagesSection(input.brief.pages)}
-
+${workspaceSection(input.brief.workspace)}
 ## Evidence CodeWiki collected
 
 This is a bounded sample of the repository, to start from. Read the source it points at, and beyond it, before you assert anything.

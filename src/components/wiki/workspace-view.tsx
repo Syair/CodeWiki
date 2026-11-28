@@ -18,6 +18,7 @@ import type {
   WorkspaceSearchAnswer,
 } from "@/lib/wiki/workspace/workspace-search";
 import { useRouter } from "@/components/wiki/project-link";
+import { WorkspaceMapGeneration } from "@/components/wiki/workspace-map-generation";
 
 type Props = {
   workspaces: { id: string; name: string }[];
@@ -357,6 +358,8 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
                 />
               )}
             </section>
+
+            <WorkspaceMapGeneration key={selected.id} workspaceId={selected.id} members={selected.members} />
 
             <section aria-labelledby={`${ids}-members-title`} className="mt-10">
               <h2 id={`${ids}-members-title`} className="text-base font-semibold">

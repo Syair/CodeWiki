@@ -1,0 +1,101 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { blockingViolations, projectUrl } from "./helpers";
+import { NOW, RUN } from "./generation-fixtures";
+
+/**
+ * Journey: Feature map generation over a Workspace's members (COD-271). A run
+ * needs an Agent, so the run endpoint answers with a canned snapshot; what is
+ * under test is the section that starts it and sends each member's reviewer
+ * to that member's own Feature map.
+ *
+ * The suite's server reads the machine's registry, so this spec makes one
+ * workspace over the project under test and deletes it when it is done.
+ */
+
+type Registry = { projects: { path: string; canonicalPath?: string; projectId: string | null }[]; currentPath: string | null };
+
+let origin: string;
+let api: APIRequestContext;
+let workspaceId: string;
+let member: { identity: string; projectId: string | null };
+
+test.beforeAll(async ({ playwright, baseURL }) => {
+  origin = baseURL!;
+  api = await playwright.request.newContext({ baseURL });
+  const registry = (await (await api.get("/api/projects")).json()) as Registry;
+  const current = registry.projects.find((p) => p.path === registry.currentPath)!;
+  const created = await api.post("/api/workspaces", {
+    data: { name: "E2E workspace generation", members: [current.path] },
+    headers: { Origin: origin },
+  });
+  expect(created.ok()).toBe(true);
+  const workspace = (await created.json()) as { id: string; members: string[] };
+  workspaceId = workspace.id;
+  member = { identity: workspace.members[0]!, projectId: current.projectId };
+});
+
+test.afterAll(async () => {
+  await api.delete("/api/workspaces", { data: { id: workspaceId }, headers: { Origin: origin } });
+  await api.dispose();
+});
+
+test("a Workspace starts its members' Feature map generation, and sends each review to its member", async ({ page }) => {
+  test.skip(!member.projectId, "the wiki under test has no Project id, so its proposal has no address");
+  let started: unknown = null;
+  await page.route("**/api/workspaces/feature-map?id=*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") started = request.postDataJSON();
+    const snapshot = {
+      ...RUN,
+      id: "workspace-feature-map-generation-e2e",
+      projectPath: `workspace:${workspaceId}`,
+      workspaceId,
+      workspaceName: "E2E workspace generation",
+      members: [
+        {
+          identity: member.identity,
+          name: "This project",
+          path: member.identity,
+          projectId: member.projectId,
+          status: "review",
+          trigger: "discovery",
+          step: "review",
+          failedStep: null,
+          runId: "feature-map-generation-e2e",
+          addedFeatures: 2,
+          skip: null,
+          error: null,
+          usage: { calls: 2, promptTokens: 41200, outputTokens: 6300 },
+        },
+      ],
+      updatedAt: NOW,
+    };
+    await route.fulfill({
+      json: request.method() === "POST" ? snapshot : { run: started ? snapshot : null },
+      status: request.method() === "POST" ? 202 : 200,
+    });
+  });
+
+  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(workspaceId)}`));
+  const section = page.getByRole("region", { name: "Feature maps" });
+  await expect(section).toBeVisible();
+  expect(await blockingViolations(page)).toEqual([]);
+
+  const generate = section.getByRole("button", { name: "Generate Feature maps" });
+  await expect(generate).toBeEnabled({ timeout: 30_000 });
+  await generate.click();
+
+  const review = section.getByRole("link", { name: /^Review the proposal in / });
+  await expect(review).toHaveAttribute("href", `/p/${member.projectId}/wiki/features`);
+  expect(started).toMatchObject({ members: [member.identity] });
+  expect(await blockingViolations(page)).toEqual([]);
+
+  // For visual review only (see screenshots.spec.ts): the section alone, so no checkout path is in the shot.
+  if (process.env.CODEWIKI_SHOTS) {
+    await section.screenshot({ path: "screenshots/desktop-12-workspace-feature-maps-light.png" });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    // No dark-theme scan here: every primary button fails it today (COD-232).
+    await section.screenshot({ path: "screenshots/desktop-12-workspace-feature-maps-dark.png" });
+  }
+});
