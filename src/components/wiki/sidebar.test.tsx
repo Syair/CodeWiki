@@ -176,6 +176,16 @@ describe("WikiSidebar small-screen drawer", () => {
     );
     expect(panel).toContainElement(screen.getByRole("link", { name: /drift/i }));
   });
+
+  it("leaves the Workspace entry to the project switcher", async () => {
+    // A Workspace groups projects, so it opens from the header's project
+    // switcher, not from one project's wiki (COD-272).
+    const user = userEvent.setup();
+    render(<WikiSidebar pages={PAGES} />);
+    await user.click(openButton());
+
+    expect(screen.queryByRole("link", { name: /workspace/i })).not.toBeInTheDocument();
+  });
 });
 
 describe("WikiSidebar page tree controls", () => {

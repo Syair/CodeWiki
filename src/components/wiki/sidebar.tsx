@@ -7,7 +7,6 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  FolderGit2,
   LayoutGrid,
   Map as MapIcon,
   ArrowRight,
@@ -222,7 +221,6 @@ export function WikiSidebar({
   const onCoverageRoute = pathname?.startsWith("/wiki/coverage") ?? false;
   const onConsolidateRoute = pathname === "/wiki/consolidate";
   const onModelsRoute = pathname === "/wiki/models";
-  const onWorkspaceRoute = pathname === "/wiki/workspace";
   const onAskRoute = pathname === "/wiki/ask";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [pageFilter, setPageFilter] = useState("");
@@ -445,15 +443,6 @@ export function WikiSidebar({
         >
           <MessageCircleQuestion className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Ask</span>
-        </NavLink>
-
-        <NavLink
-          href="/wiki/workspace"
-          active={onWorkspaceRoute}
-          title="Group registered projects and search their wikis together"
-        >
-          <FolderGit2 className="size-3.5 shrink-0" />
-          <span className="flex-1 truncate">Workspace</span>
         </NavLink>
 
         <NavLink

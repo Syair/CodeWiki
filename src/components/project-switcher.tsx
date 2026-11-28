@@ -6,6 +6,7 @@ import {
   Check,
   FolderPlus,
   Folder,
+  FolderGit2,
   FolderInput,
   Trash2,
 } from "lucide-react";
@@ -24,7 +25,7 @@ import {
   useDialogPanel,
 } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
-import { useProjectScope, useRouter } from "@/components/wiki/project-link";
+import { Link, useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { describeFailure } from "@/lib/http/action-result";
 
 type Props = {
@@ -508,13 +509,27 @@ export function ProjectSwitcher({ initial }: Props) {
                 </div>
               </div>
             ) : (
-              <button
-                onClick={() => setAdding(true)}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              >
-                <FolderPlus className="size-3.5" />
-                Add project…
-              </button>
+              <>
+                <button
+                  onClick={() => setAdding(true)}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                >
+                  <FolderPlus className="size-3.5" />
+                  Add project…
+                </button>
+                {/* A Workspace groups registered projects, so it opens from
+                    the project list rather than from one project's wiki
+                    sidebar (COD-272). */}
+                <Link
+                  href="/wiki/workspace"
+                  onClick={() => setOpen(false)}
+                  title="Group registered projects and search their wikis together"
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                >
+                  <FolderGit2 className="size-3.5" />
+                  Workspace
+                </Link>
+              </>
             )}
           </div>
         </div>
