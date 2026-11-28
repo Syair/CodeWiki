@@ -16,6 +16,11 @@
  * place and its links. It does not rename, split, merge or remove a Feature
  * the map holds: those are explicit structural changes, with their own review.
  *
+ * A Feature may hand over to another: one of this proposal's, one the map
+ * holds, or, in a Workspace run, one of another member's that the brief
+ * listed. A hand-over to another project is named by that project's Project
+ * id and Feature id; one to anything the brief did not list is refused.
+ *
  * Free of Node imports, so the review screen reads the same types.
  */
 
@@ -29,6 +34,7 @@ import {
   emptyDraft,
   type DraftDomainRef,
   type DraftFeature,
+  type DraftHandOver,
   type FeatureMapDraft,
 } from "@/lib/wiki/map-integrator/draft";
 
@@ -77,6 +83,16 @@ const ProposedStateChartSchema = z.strictObject({
   toWrite: z.array(text).optional(),
 });
 
+/**
+ * A Feature the user goes on with. Without `project`, `feature` is the key of
+ * a proposed Feature or the id of one the map holds; with it, `project` is
+ * another Workspace member's Project id and `feature` the id of its Feature.
+ */
+const ProposedHandOverSchema = z.strictObject({
+  feature: text,
+  project: text.optional(),
+});
+
 const ProposedFeatureSchema = z.strictObject({
   key,
   name: text,
@@ -93,6 +109,8 @@ const ProposedFeatureSchema = z.strictObject({
   /** One sentence for each Page that should be written for this Feature. */
   pagesToWrite: z.array(text),
   stateChart: ProposedStateChartSchema,
+  /** Optional, so that an answer written before hand-overs existed still parses. */
+  handsOverTo: z.array(ProposedHandOverSchema).optional(),
 });
 
 const ProposedDomainSchema = z.strictObject({
@@ -123,9 +141,11 @@ const ProposedCorrectionSchema = z.strictObject({
   expectedOutcome: text.optional(),
   boundary: text.optional(),
   nonGoals: z.array(text).optional(),
+  /** The Feature's whole list of hand-overs as it should read, those it keeps included. */
+  handsOverTo: z.array(ProposedHandOverSchema).optional(),
 });
 
-const CORRECTED_FIELDS = ["userGoal", "actor", "expectedOutcome", "boundary", "nonGoals"] as const;
+const CORRECTED_FIELDS = ["userGoal", "actor", "expectedOutcome", "boundary", "nonGoals", "handsOverTo"] as const;
 
 export const MapProposalSchema = z.strictObject({
   /** What the app is, in one or two sentences. Kept only when the wiki has no Feature map yet. */
@@ -144,6 +164,16 @@ export const MapProposalSchema = z.strictObject({
 export type MapProposal = z.infer<typeof MapProposalSchema>;
 type ProposedFeature = z.infer<typeof ProposedFeatureSchema>;
 type ProposedStateChart = z.infer<typeof ProposedStateChartSchema>;
+type ProposedHandOver = z.infer<typeof ProposedHandOverSchema>;
+
+/** The other members of a Workspace run, as far as a hand-over may name them. */
+export type ProposalWorkspace = {
+  members: readonly {
+    name: string;
+    projectId: string | null;
+    features: readonly { featureId: string; name: string }[];
+  }[];
+};
 
 /** What a proposal is checked against: the map and the Pages the wiki holds now. */
 export type ProposalContext = {
@@ -152,7 +182,20 @@ export type ProposalContext = {
   pageIds: ReadonlySet<string>;
   /** `ownerPageId#chartId` of every State chart a Page on disk holds. */
   chartKeys: ReadonlySet<string>;
+  /** Set in a Workspace run: the Features of other projects a hand-over may name. */
+  workspace?: ProposalWorkspace;
 };
+
+/** The name of another member's Feature the brief listed, with the member's; null when it listed none. */
+export function workspaceFeatureName(
+  workspace: ProposalWorkspace | undefined,
+  projectId: string,
+  featureId: string,
+): string | null {
+  const member = workspace?.members.find((entry) => entry.projectId === projectId);
+  const feature = member?.features.find((entry) => entry.featureId === featureId);
+  return member && feature ? `${feature.name} (${member.name})` : null;
+}
 
 export const chartKey = (ownerPageId: string, chartId: string) => `${ownerPageId}#${chartId}`;
 
@@ -184,6 +227,43 @@ function chartErrors(at: string, chart: ProposedStateChart, context: ProposalCon
       );
     }
   }
+  return errors;
+}
+
+/**
+ * Problems of one Feature's hand-overs. `self` is the key or the id of the
+ * Feature that hands over; `resolvesFeature` knows the keys and ids of this map.
+ */
+function handOverErrors(
+  at: string,
+  self: string,
+  handsOverTo: readonly ProposedHandOver[],
+  resolvesFeature: (name: string) => boolean,
+  context: ProposalContext,
+): string[] {
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  handsOverTo.forEach((entry, i) => {
+    const where = `${at}.handsOverTo[${i}]`;
+    const key = `${entry.project ?? ""}/${entry.feature}`;
+    if (seen.has(key)) errors.push(`${where}: names the same Feature more than once.`);
+    seen.add(key);
+    if (entry.project === undefined) {
+      if (entry.feature === self) errors.push(`${where}: a Feature does not hand over to itself.`);
+      else if (!resolvesFeature(entry.feature)) {
+        errors.push(`${where}.feature: "${entry.feature}" is neither a proposed key nor a Feature id of the map.`);
+      }
+      return;
+    }
+    if (!context.workspace) {
+      errors.push(`${where}.project: only a Workspace run names another project. Leave \`project\` out.`);
+    } else if (workspaceFeatureName(context.workspace, entry.project, entry.feature) === null) {
+      errors.push(
+        `${where}: no other project of this Workspace lists a Feature ${entry.feature} under the Project id ${entry.project}. ` +
+          "Name only a Project id and a Feature id the prompt lists.",
+      );
+    }
+  });
   return errors;
 }
 
@@ -241,6 +321,10 @@ export function proposalErrors(proposal: MapProposal, context: ProposalContext):
     });
     errors.push(...chartErrors(`${at}.stateChart`, feature.stateChart, context));
   });
+  const resolvesFeature = (name: string) => featureKeys.has(name) || existingFeatures.has(name);
+  proposal.features.forEach((feature, i) => {
+    errors.push(...handOverErrors(`features[${i}]`, feature.key, feature.handsOverTo ?? [], resolvesFeature, context));
+  });
 
   const judged = new Set<string>();
   proposal.judgments.forEach((judgment, i) => {
@@ -269,6 +353,7 @@ export function proposalErrors(proposal: MapProposal, context: ProposalContext):
     if (CORRECTED_FIELDS.every((field) => correction[field] === undefined)) {
       errors.push(`${at}: names no field to correct. Give the new text of at least one field.`);
     }
+    errors.push(...handOverErrors(at, correction.featureId, correction.handsOverTo ?? [], resolvesFeature, context));
   });
 
   return errors;
@@ -392,6 +477,18 @@ export async function reviewProposal(input: {
     };
   };
 
+  /** A proposed hand-over in the draft's terms; null for one to a Feature left out of the draft. */
+  const keptKeys = new Set<string>();
+  const handOver = (entry: ProposedHandOver): DraftHandOver | null => {
+    if (entry.project !== undefined) return { projectId: entry.project as never, featureId: entry.feature as never };
+    if (proposal.features.some((feature) => feature.key === entry.feature)) {
+      return keptKeys.has(entry.feature) ? { feature: { kind: "new", key: entry.feature } } : null;
+    }
+    return { feature: { kind: "existing", featureId: entry.feature as never } };
+  };
+  const handsOver = (entries: readonly ProposedHandOver[]): DraftHandOver[] =>
+    entries.flatMap((entry) => handOver(entry) ?? []);
+
   const added: DraftFeature[] = [];
   for (const feature of proposal.features) {
     const evidence: ReferenceAnchor[] = [];
@@ -415,6 +512,13 @@ export async function reviewProposal(input: {
       continue;
     }
     added.push(draftFeature(feature, evidence, domainRef(feature.domain), stateCharts(feature.name, feature.stateChart)));
+    keptKeys.add(feature.key);
+  }
+  // Which Features stay is known only now, so a hand-over to one dropped for
+  // want of evidence is left out along with it.
+  for (const feature of added) {
+    const proposed = proposal.features.find((entry) => feature.ref.kind === "new" && entry.key === feature.ref.key);
+    feature.handsOverTo = handsOver(proposed?.handsOverTo ?? []);
   }
 
   // A proposed Feature domain is written only if something sits inside it.
@@ -467,6 +571,7 @@ export async function reviewProposal(input: {
     if (correction.expectedOutcome !== undefined) held.expectedOutcome = correction.expectedOutcome.trim();
     if (correction.boundary !== undefined) held.boundary = correction.boundary.trim();
     if (correction.nonGoals !== undefined) held.nonGoals = correction.nonGoals.map((entry) => entry.trim());
+    if (correction.handsOverTo !== undefined) held.handsOverTo = handsOver(correction.handsOverTo);
     // The new text is a claim about the source as it is now, so the write
     // captures the Feature's evidence against that source.
     held.verify = true;
@@ -491,7 +596,9 @@ export async function reviewProposal(input: {
 
   return {
     draft,
-    diff: diffFeatureMap(context.map, draft),
+    diff: diffFeatureMap(context.map, draft, (projectId, featureId) =>
+      workspaceFeatureName(context.workspace, projectId, featureId),
+    ),
     addedFeatures: added.map((feature) => (feature.ref.kind === "new" ? feature.ref.key : "")),
     judgments,
     corrections,
@@ -522,6 +629,7 @@ function draftFeature(
       ...feature.pagesToWrite.map((description) => ({ state: "pending" as const, description: description.trim() })),
     ],
     stateCharts,
+    handsOverTo: [],
     // New to the map, so the integrator captures every Reference it cites.
     verify: true,
     replaces: [],

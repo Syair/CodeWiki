@@ -868,4 +868,130 @@ describe("the Feature map generation run", () => {
       expect(snapshot.error).toContain("the map holds no Feature with the id 01JNOSUCHFEATURE00000000000");
     });
   });
+  describe("hand-overs", () => {
+    it("writes a hand-over to a proposed Feature by the id it mints, and leaves out one to a dropped Feature", async () => {
+      const snapshot = await run(
+        createFakeAgent({
+          respond: answer(
+            proposal({
+              features: [
+                proposed("search"),
+                proposed("sign-in", {
+                  evidence: [{ path: "src/auth.ts", symbol: "login" }],
+                  handsOverTo: [{ feature: "search" }, { feature: "ghost" }],
+                }),
+                proposed("ghost", { evidence: [{ path: "src/nowhere.ts", symbol: "nothing" }] }),
+              ],
+            }),
+          ),
+        }),
+      );
+
+      expect(snapshot.proposal?.diff.features[1]).toMatchObject({
+        name: "Feature sign-in",
+        links: expect.arrayContaining(["Hands over to “Feature search”"]),
+      });
+      expect(await approve(snapshot)).toMatchObject({ ok: true });
+      const [search, signIn] = (await loaded()).features;
+      expect(signIn!.handsOverTo).toEqual([{ featureId: search!.featureId }]);
+    });
+
+    it("adds a hand-over to a Feature the map holds through a correction, and shows the map's hand-overs to the next run", async () => {
+      await withPage();
+      await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));
+      const [search, signIn] = (await loaded()).features;
+
+      const corrected = await run(
+        createFakeAgent({
+          respond: answer(
+            proposal({
+              domains: [],
+              features: [],
+              corrections: [
+                {
+                  featureId: signIn!.featureId,
+                  reason: "Signing in takes the reader to the search box.",
+                  handsOverTo: [{ feature: search!.featureId }],
+                },
+              ],
+            }),
+          ),
+        }),
+        { trigger: "discovery" },
+      );
+      expect(corrected.proposal?.corrections).toMatchObject([{ featureId: signIn!.featureId }]);
+      expect(corrected.proposal?.diff.features).toMatchObject([
+        { kind: "changed", links: { added: ["Hands over to “Feature search”"], removed: [] } },
+      ]);
+      expect(await approve(corrected)).toMatchObject({ ok: true, changed: true });
+      expect((await loaded()).features[1]!.handsOverTo).toEqual([{ featureId: search!.featureId }]);
+
+      const agent = createFakeAgent({ respond: answer(proposal({ domains: [], features: [] })) });
+      await run(agent, { trigger: "discovery" });
+      expect(agent.calls[0].prompt).toContain("Hands over to: Feature search");
+    });
+
+    it("refuses a hand-over to itself, to a name nothing holds, twice to one Feature, or to another project outside a Workspace run", async () => {
+      const snapshot = await run(
+        createFakeAgent({
+          respond: answer(
+            proposal({
+              features: [
+                proposed("search", {
+                  handsOverTo: [
+                    { feature: "search" },
+                    { feature: "nowhere" },
+                    { feature: "sign-in" },
+                    { feature: "sign-in" },
+                    { project: "01M7E2E000000000000000000B", feature: "01M7E2E000000000000000000F" },
+                  ],
+                }),
+                proposed("sign-in", { evidence: [{ path: "src/auth.ts", symbol: "login" }] }),
+              ],
+            }),
+          ),
+        }),
+      );
+
+      expect(snapshot).toMatchObject({ phase: "error", failedStep: "proposing" });
+      expect(snapshot.error).toContain("a Feature does not hand over to itself");
+      expect(snapshot.error).toContain('"nowhere" is neither a proposed key nor a Feature id of the map');
+      expect(snapshot.error).toContain("names the same Feature more than once");
+      expect(snapshot.error).toContain("only a Workspace run names another project");
+    });
+
+    it("refuses on approval, through the app's check, a hand-over to a Feature another project retired", async () => {
+      const api = "01M7E2E000000000000000000B";
+      const target = "01M7E2E000000000000000000F";
+      const snapshot = await run(
+        createFakeAgent({
+          respond: answer(
+            proposal({ features: [proposed("search", { handsOverTo: [{ project: api, feature: target }] })] }),
+          ),
+        }),
+        {
+          workspace: {
+            name: "Shop",
+            members: [
+              { name: "api", projectId: api, appScope: "An API.", features: [{ featureId: target, name: "Pay", userGoal: "Pay." }] },
+            ],
+          },
+        },
+      );
+      expect(snapshot.proposal?.diff.features[0]).toMatchObject({
+        links: expect.arrayContaining(["Hands over to “Pay (api)” in another project"]),
+      });
+
+      const refused = await approveMapProposal({
+        cwd: root,
+        wikiDir,
+        authority: "human",
+        runId: snapshot.id,
+        git: git.git,
+        foreignFeatures: async () => "retired",
+      });
+      expect(refused).toMatchObject({ ok: false, code: "invalid" });
+      expect(await mapFileOrNull()).toBeNull();
+    });
+  });
 });

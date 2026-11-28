@@ -1,7 +1,13 @@
 /**
  * How the Features of one Feature map relate, read off what the map already
- * holds: two Features that link one State chart, that link one Page, or that
- * cite one source file as Map evidence.
+ * holds: two Features that link one State chart, where one hands over to the
+ * other, that link one Page, or that cite one source file as Map evidence.
+ *
+ * A hand-over is the one kind a person approved as a relation: the other
+ * three are read off links each Feature holds for its own sake. It has a
+ * direction, which its reason keeps; as a pair it relates the two Features
+ * like any other kind. A hand-over to another project's Feature relates
+ * nothing here: this map holds only one end of it.
  *
  * Derived on every ask and stored nowhere, as the outline is. A relation is a
  * fact about two entries of the file and never a judgement: nothing here
@@ -16,6 +22,7 @@
 
 import { pageIdKey } from "@/lib/wiki/page/page-url";
 import type { PageId } from "@/lib/wiki/page/id-format";
+import type { FeatureId } from "./id";
 import { ALL_LINKS_LIVE, type LinkStates } from "./link-states";
 import { chartLinksOf } from "./outline";
 import type { Feature, FeatureMap } from "./schema";
@@ -23,17 +30,28 @@ import type { Feature, FeatureMap } from "./schema";
 /** What two Features have in common. One reason names one shared thing. */
 export type FeatureRelationReason =
   | { kind: "state-chart"; ownerPageId: PageId; chartId: string }
+  /** `from` hands over to `to`: the user who finishes `from` goes on with `to`. */
+  | { kind: "hand-over"; from: HandOverEnd; to: HandOverEnd }
   | { kind: "page"; pageId: PageId }
   | { kind: "source-file"; path: string };
+
+/** One end of a hand-over, named as the map names that Feature now. */
+export type HandOverEnd = { featureId: FeatureId; name: string };
 
 export type FeatureRelationKind = FeatureRelationReason["kind"];
 
 /**
  * The kinds, strongest first. A shared State chart says the two Features are
- * steps of one task, a shared Page that one text explains both, a shared
- * source file only that the same code backs both.
+ * steps of one task, a hand-over that the user goes from one to the other,
+ * a shared Page that one text explains both, a shared source file only that
+ * the same code backs both.
  */
-export const RELATION_KINDS = ["state-chart", "page", "source-file"] as const satisfies readonly FeatureRelationKind[];
+export const RELATION_KINDS = [
+  "state-chart",
+  "hand-over",
+  "page",
+  "source-file",
+] as const satisfies readonly FeatureRelationKind[];
 
 /** Two Features that relate, `a` before `b` in the map's order. */
 export type FeatureRelation = {
@@ -57,9 +75,9 @@ export type SharedThing = {
 
 /**
  * Every State chart, Page and source file the map's Features name, once
- * each, in the order the map first names it. A thing two or more Features
- * name is what relates them; the pairs of {@link relateFeatures} are read
- * off this list.
+ * each, in the order the map first names it, and every hand-over between two
+ * of them. A thing two or more Features name is what relates them; the pairs
+ * of {@link relateFeatures} are read off this list.
  */
 export function sharedThings(map: FeatureMap, states: LinkStates = ALL_LINKS_LIVE): SharedThing[] {
   return thingsByIndex(map, states).map(({ reason, features }) => ({
@@ -89,6 +107,25 @@ function thingsByIndex(map: FeatureMap, states: LinkStates): { reason: FeatureRe
     }
     for (const { reference } of feature.evidence) {
       name(`source-file ${reference.path}`, { kind: "source-file", path: reference.path }, index);
+    }
+  });
+  // A hand-over is a thing of its own, named by the two Features it joins,
+  // the one earlier in the map first.
+  const at = new Map(map.features.map((feature, index) => [feature.featureId as string, index]));
+  map.features.forEach((feature, index) => {
+    for (const handOver of feature.handsOverTo) {
+      if ("projectId" in handOver) continue;
+      const other = at.get(handOver.featureId);
+      if (other === undefined || other === index) continue;
+      const to = map.features[other]!;
+      shared.set(`hand-over ${feature.featureId} ${to.featureId}`, {
+        reason: {
+          kind: "hand-over",
+          from: { featureId: feature.featureId, name: feature.name },
+          to: { featureId: to.featureId, name: to.name },
+        },
+        features: index < other ? [index, other] : [other, index],
+      });
     }
   });
   return [...shared.values()];

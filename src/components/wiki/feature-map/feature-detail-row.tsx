@@ -1,8 +1,14 @@
-import { FileText, Link2, Waypoints } from "lucide-react";
+import { ArrowRightLeft, FileText, Link2, Waypoints } from "lucide-react";
 import { RELATION_KINDS } from "@/lib/wiki/feature-map/relations";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureWikiUrl } from "@/lib/wiki/placement/reader-url";
-import type { FeatureView, RelatedFeatureView } from "@/lib/wiki/reader/feature-view-model";
+import type {
+  FeatureView,
+  ForeignFeatureView,
+  HandOverView,
+  ReachedFromView,
+  RelatedFeatureView,
+} from "@/lib/wiki/reader/feature-view-model";
 import { Link } from "@/components/wiki/project-link";
 import { ChartLinkRow, FeatureFacts, LINK, PageLinkRow } from "./feature-detail";
 import { DETAIL_TITLE_ID } from "./feature-dom-id";
@@ -18,6 +24,129 @@ function elsewhere(related: RelatedFeatureView, home: string | null): string | n
   const domain = related.domains.at(-1) ?? null;
   if ((domain?.domainId ?? null) === home) return null;
   return domain ? `in ${domain.name}` : "in no Feature domain";
+}
+
+/** Why a hand-over to another project leads nowhere here, in words: a named gap, never a broken link. */
+function foreignGap(target: ForeignFeatureView | null): string {
+  switch (target?.state ?? null) {
+    case "retired":
+      return "retired from that project's Feature map";
+    case "missing":
+      return "not in that project's Feature map";
+    case "unreadable":
+      return "that project's Feature map cannot be read";
+    case "ambiguous":
+      return "several checkouts on this machine hold that project";
+    case "unregistered":
+    case null:
+    default:
+      return "that project is not registered on this machine";
+  }
+}
+
+function HandOverItem({ entry }: { entry: HandOverView }) {
+  if (entry.kind === "local") {
+    return (
+      <li>
+        <Link href={featureWikiUrl(entry.feature)} data-hand-over className={LINK}>
+          {entry.feature.name}
+        </Link>
+      </li>
+    );
+  }
+  const { target } = entry;
+  if (target?.state === "live") {
+    return (
+      <li>
+        {/* Another project's reader: a plain link, never scoped to this one. */}
+        <a href={target.url} data-hand-over className={LINK}>
+          {target.name}
+        </a>
+        <span className="ml-1.5 text-xs text-muted-foreground">in {target.projectName}</span>
+      </li>
+    );
+  }
+  const named = target && "name" in target ? `“${target.name}”` : `Feature ${entry.featureId}`;
+  const project = target && "projectName" in target ? target.projectName : `project ${entry.projectId}`;
+  return (
+    <li data-hand-over-gap className="text-muted-foreground">
+      {entry.unverified && (
+        <span className="mr-1.5 rounded border border-amber-600/50 px-1 text-[11px] font-medium text-amber-800 dark:border-amber-400/50 dark:text-amber-300">
+          Unverified
+        </span>
+      )}
+      {named} in {project}: {foreignGap(target)}.
+      {target?.state === "retired" && target.successors.length > 0 && (
+        <>
+          {" "}
+          Its place was taken by{" "}
+          {target.successors.map((successor, index) => (
+            <span key={successor.url}>
+              {index > 0 && ", "}
+              <a href={successor.url} className={LINK}>
+                {successor.name}
+              </a>
+            </span>
+          ))}
+          .
+        </>
+      )}
+    </li>
+  );
+}
+
+function ReachedFromItem({ entry }: { entry: ReachedFromView }) {
+  return entry.kind === "local" ? (
+    <li>
+      <Link href={featureWikiUrl(entry.feature)} data-reached-from className={LINK}>
+        {entry.feature.name}
+      </Link>
+    </li>
+  ) : (
+    <li>
+      <a href={entry.url} data-reached-from className={LINK}>
+        {entry.name}
+      </a>
+      <span className="ml-1.5 text-xs text-muted-foreground">in {entry.projectName}</span>
+    </li>
+  );
+}
+
+/**
+ * Where the user goes from this Feature and where they come from: its
+ * hand-overs, in this project or another member of its Workspace, and the
+ * Features that hand over to it, derived and stored nowhere.
+ */
+function HandOvers({ view }: { view: FeatureView }) {
+  const { handsOverTo, reachedFrom } = view;
+  return (
+    <section aria-labelledby="feature-hand-overs-title" className="mt-6">
+      <h4 id="feature-hand-overs-title" className={HEADING}>
+        <ArrowRightLeft className="size-3.5" aria-hidden />
+        Hand-overs
+      </h4>
+      <p className="mt-3 text-sm font-semibold">Hands over to</p>
+      {handsOverTo.length > 0 ? (
+        <ul className="mt-1 space-y-1 text-sm">
+          {handsOverTo.map((entry, index) => (
+            <HandOverItem key={index} entry={entry} />
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">No Feature: the user does not go on to another from here.</p>
+      )}
+      <p className="mt-3 text-sm font-semibold">Reached from</p>
+      {reachedFrom.length > 0 ? (
+        <ul className="mt-1 space-y-1 text-sm">
+          {reachedFrom.map((entry, index) => (
+            <ReachedFromItem key={index} entry={entry} />
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">No Feature hands over to this one.</p>
+      )}
+    </section>
+  );
 }
 
 /**
@@ -103,51 +232,55 @@ export function FeatureDetailRow({
           <FeatureFacts view={view} failedBindings={failedBindings} />
         </div>
 
-        <section aria-labelledby="feature-related-title" className="min-w-0">
-          <h4 id="feature-related-title" className={HEADING}>
-            <Link2 className="size-3.5" aria-hidden />
-            Related Features, and why
-          </h4>
-          {related.length > 0 ? (
-            RELATION_KINDS.map((kind) => {
-              const ofKind = related.filter((other) => other.reasons[0]!.kind === kind);
-              if (ofKind.length === 0) return null;
-              return (
-                <div key={kind} className="mt-3">
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                    <KindSample kind={kind} />
-                    <span className="font-semibold">{KIND_TAG[kind]}</span>
-                    <span className="text-xs text-muted-foreground">{KIND_NOTE[kind]}</span>
-                  </p>
-                  <ul className="mt-2 space-y-2">
-                    {ofKind.map((other) => {
-                      const where = elsewhere(other, home);
-                      return (
-                        <li
-                          key={other.feature.featureId}
-                          data-relation-kind={kind}
-                          className="rounded-lg border border-border px-3 py-2 text-sm"
-                        >
-                          <Link href={featureWikiUrl(other.feature)} data-related-feature className={LINK}>
-                            {other.feature.name}
-                          </Link>
-                          {where && <span className="ml-1.5 text-xs text-muted-foreground">{where}</span>}
-                          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                            <ReasonSentence reasons={other.reasons} />
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              );
-            })
-          ) : (
-            <p className="mt-3 text-sm text-muted-foreground">
-              No other Feature links the same State chart or Page, or cites the same source file.
-            </p>
-          )}
-        </section>
+        <div className="min-w-0">
+          <section aria-labelledby="feature-related-title">
+            <h4 id="feature-related-title" className={HEADING}>
+              <Link2 className="size-3.5" aria-hidden />
+              Related Features, and why
+            </h4>
+            {related.length > 0 ? (
+              RELATION_KINDS.map((kind) => {
+                const ofKind = related.filter((other) => other.reasons[0]!.kind === kind);
+                if (ofKind.length === 0) return null;
+                return (
+                  <div key={kind} className="mt-3">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                      <KindSample kind={kind} />
+                      <span className="font-semibold">{KIND_TAG[kind]}</span>
+                      <span className="text-xs text-muted-foreground">{KIND_NOTE[kind]}</span>
+                    </p>
+                    <ul className="mt-2 space-y-2">
+                      {ofKind.map((other) => {
+                        const where = elsewhere(other, home);
+                        return (
+                          <li
+                            key={other.feature.featureId}
+                            data-relation-kind={kind}
+                            className="rounded-lg border border-border px-3 py-2 text-sm"
+                          >
+                            <Link href={featureWikiUrl(other.feature)} data-related-feature className={LINK}>
+                              {other.feature.name}
+                            </Link>
+                            {where && <span className="ml-1.5 text-xs text-muted-foreground">{where}</span>}
+                            <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+                              <ReasonSentence reasons={other.reasons} />
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No other Feature hands over to it or from it, links the same State chart or Page, or cites the
+                same source file.
+              </p>
+            )}
+          </section>
+          <HandOvers view={view} />
+        </div>
       </div>
     </article>
   );

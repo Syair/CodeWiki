@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
   featureList,
@@ -159,6 +161,23 @@ test("desktop: a Feature selected inside its Feature domain, the last level", as
   await openFeatureWithChart(page);
   await page.screenshot({ path: shot("desktop-08-feature") });
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`desktop: a Feature's hand-overs, ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const map = JSON.parse(await readFile(join(process.cwd(), ".codewiki", "feature-map.json"), "utf8")) as {
+      features: { featureId: string; handsOverTo?: unknown[] }[];
+    };
+    const from = map.features.find((feature) => (feature.handsOverTo ?? []).length > 0)!;
+    await page.goto(await projectUrl(page, "/wiki/features?view=list"));
+    await page.locator(`[data-feature-list] a[href*='${from.featureId}']`).first().click();
+    const handOvers = page.getByRole("region", { name: "Hand-overs" });
+    await expect(handOvers.locator("a[data-hand-over]").first()).toBeVisible();
+    await handOvers.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: shot(`desktop-08c-hand-overs-${scheme}`) });
+  });
+}
 
 test("desktop: the Feature map as a list", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

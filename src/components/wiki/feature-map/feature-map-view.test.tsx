@@ -45,6 +45,8 @@ const names: SharedThingNames = {
     ownerPageId === pages.chartOwner && chartId === FIXTURE_CHART_ID ? model.task : null,
 };
 
+const API_PROJECT = `01M7E2E${"0".repeat(18)}B`;
+
 const domainOf = (id: string) => map.featureDomains.find((d) => d.domainId === id)!;
 
 /** "Plan the next batch" as the reader resolves it against a wiki that lost one Page. */
@@ -73,6 +75,24 @@ const planView: FeatureView = {
       ],
     },
   ],
+  handsOverTo: [
+    { kind: "local", feature: features.build },
+    {
+      kind: "foreign",
+      projectId: API_PROJECT,
+      featureId: "01M7E2E000000000000000000F",
+      unverified: false,
+      target: { state: "live", projectName: "api", name: "Issue a session", url: `/p/${API_PROJECT}/wiki/features/x` },
+    },
+    {
+      kind: "foreign",
+      projectId: API_PROJECT,
+      featureId: "01M7E2E000000000000000000G",
+      unverified: true,
+      target: { state: "unregistered" },
+    },
+  ],
+  reachedFrom: [{ kind: "foreign", projectName: "web", name: "Log in", url: `/p/${API_PROJECT}/wiki/features/y` }],
 };
 
 /** A Feature with nothing resolved: no Page, no State chart, no related Feature. */
@@ -82,6 +102,8 @@ const bare = (feature: FeatureView["feature"], domainIds: string[] = []): Featur
   pages: [],
   charts: [],
   related: [],
+  handsOverTo: [],
+  reachedFrom: [],
 });
 
 const opened = (domain: DomainKey) => ({ domain, list: false, open: [] });
@@ -185,7 +207,7 @@ describe("the first level of the Feature map", () => {
   it("says in one line how much of the map relates, and where nothing does", () => {
     render(<FeatureMapView map={map} selected={null} />);
     expect(
-      screen.getByText(/^5 Features in 3 Feature domains\. 4 of them relate to another Feature, because they share a State chart, a Page or a source file; 1 relates to nothing yet\./),
+      screen.getByText(/^5 Features in 3 Feature domains\. 4 of them relate to another Feature, because one hands over to another or they share a State chart, a Page or a source file; 1 relates to nothing yet\./),
     ).toBeTruthy();
     cleanup();
 
@@ -589,8 +611,22 @@ describe("a Feature selected inside its Feature domain", () => {
     render(<FeatureMapView map={map} selected={bare(features.stray)} names={names} />);
 
     const related = within(screen.getByRole("region", { name: "Related Features, and why" }));
-    expect(related.getByText("No other Feature links the same State chart or Page, or cites the same source file.")).toBeTruthy();
+    expect(related.getByText("No other Feature hands over to it or from it, links the same State chart or Page, or cites the same source file.")).toBeTruthy();
     expect(related.queryByRole("link")).toBeNull();
+  });
+
+  it("says where it hands over to and where it is reached from, a target not found here as a named gap", () => {
+    render(<FeatureMapView map={map} selected={planView} names={names} />);
+    const section = within(screen.getByRole("region", { name: "Hand-overs" }));
+
+    const to = section.getAllByRole("link").filter((link) => link.hasAttribute("data-hand-over"));
+    expect(to.map((link) => link.textContent)).toEqual([features.build.name, "Issue a session"]);
+    expect(to[1]!.getAttribute("href")).toBe(`/p/${API_PROJECT}/wiki/features/x`);
+    expect(
+      section.getByText(/Feature 01M7E2E000000000000000000G in project .*: that project is not registered on this machine\./),
+    ).toBeTruthy();
+    expect(section.getByText("Unverified")).toBeTruthy();
+    expect(section.getByRole("link", { name: "Log in" }).getAttribute("href")).toBe(`/p/${API_PROJECT}/wiki/features/y`);
   });
 
   it("says an uncaptured piece of Map evidence is not captured, and never calls it Fresh", () => {

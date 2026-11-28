@@ -47,12 +47,14 @@ import {
   type Feature,
   type FeatureMap,
   type FeaturePageLink,
+  type HandOver,
   type MapEvidence,
   type RetiredFeature,
   type StateChartLink,
 } from "@/lib/wiki/feature-map/schema";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
 import { pageIdKey } from "@/lib/wiki/page/page-url";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { checkPageRenderability } from "@/lib/wiki/page/renderability";
 import { referenceUnitKey, sameReference, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import {
@@ -120,6 +122,16 @@ export type MapWriteResult =
     } & MapWritePlan)
   | MapWriteRefusal;
 
+/**
+ * What the app can say of a Feature in another project's map: `held` and
+ * `retired` as that map says, `missing` when the map holds no Feature of that
+ * id, `unchecked` when the project or its map cannot be read here.
+ */
+export type ForeignFeatureState = "held" | "retired" | "missing" | "unchecked";
+
+/** Looks a Feature up in another registered project's map. Only the app has one. */
+export type ForeignFeatureCheck = (projectId: ProjectId, featureId: FeatureId) => Promise<ForeignFeatureState>;
+
 export type MapWriteInput = {
   /** Source root: where Map evidence resolves and hashes. */
   cwd: string;
@@ -131,6 +143,13 @@ export type MapWriteInput = {
   baseRevision: FeatureMapRevision;
   /** A {@link FeatureMapDraft}. Unknown on purpose: the integrator validates it, whoever built it. */
   draft: unknown;
+  /**
+   * Checks a hand-over the write adds to another project's Feature. Omitted
+   * by a writer that cannot read other projects (the Live endpoint, the CLI),
+   * which writes such a hand-over unchecked: the app reads it as unverified
+   * until its target resolves.
+   */
+  foreignFeatures?: ForeignFeatureCheck;
   git?: GitPort;
   now?: () => Date;
   /** How long to wait for the wiki lock before answering `busy`. */
@@ -497,11 +516,90 @@ function retiredEntries(
   return [...(current?.retiredFeatures ?? []), ...newlyRetired];
 }
 
+/* -------------------------------------------------------------------------- */
+/* Hand-overs                                                                  */
+/* -------------------------------------------------------------------------- */
+
+const handOverKey = (entry: HandOver): string =>
+  "projectId" in entry ? `${entry.projectId} ${entry.featureId}` : entry.featureId;
+
+/**
+ * Each draft Feature's hand-overs as the map stores them. A Feature of this
+ * draft is named by its id once minted; one the draft removes takes the
+ * hand-overs to it along (the review diff shows each); any other name the
+ * draft does not hold is refused. A hand-over the write adds to another
+ * project's Feature is checked when the writer can read that project, and
+ * refused when that map holds no such Feature, or retired it; one the writer
+ * cannot check is stored `unverified`.
+ */
+async function resolveHandOvers(
+  draft: FeatureMapDraft,
+  featureIds: readonly FeatureId[],
+  minted: MapWritePlan["minted"],
+  current: FeatureMap | null,
+  check: ForeignFeatureCheck | undefined,
+): Promise<{ ok: true; handsOverTo: HandOver[][] } | { ok: false; problems: string[] }> {
+  const problems: string[] = [];
+  const held = new Set<string>(featureIds);
+  const removed = new Set<string>(draft.removedFeatures);
+  const before = new Map(
+    current?.features.map((feature) => [
+      feature.featureId as string,
+      new Map(feature.handsOverTo.map((entry) => [handOverKey(entry), entry])),
+    ]) ?? [],
+  );
+  const handsOverTo: HandOver[][] = [];
+  for (const [i, feature] of draft.features.entries()) {
+    const out: HandOver[] = [];
+    for (const [j, entry] of feature.handsOverTo.entries()) {
+      const at = `features[${i}].handsOverTo[${j}]`;
+      if ("feature" in entry) {
+        const { feature: ref } = entry;
+        if (ref.kind === "existing" && removed.has(ref.featureId)) continue;
+        const featureId = ref.kind === "existing" ? ref.featureId : minted.features[ref.key];
+        if (featureId === undefined) {
+          problems.push(`${at}: the draft key "${ref.kind === "new" ? ref.key : ""}" names no new Feature of this draft.`);
+        } else if (!held.has(featureId)) {
+          problems.push(`${at}: ${featureId} is not a Feature this draft holds.`);
+        } else {
+          out.push({ featureId });
+        }
+        continue;
+      }
+      const stored: HandOver = { projectId: entry.projectId, featureId: entry.featureId };
+      const known = before.get(featureIds[i]!)?.get(handOverKey(stored));
+      const unverified: HandOver = { ...stored, unverified: true };
+      if (known) {
+        // Held already: a target that went missing since is the reader's to
+        // show, never a reason to refuse an unrelated write. An unverified
+        // one is cleared once a writer that can look finds its target.
+        const wasUnverified = "unverified" in known && known.unverified === true;
+        const found = wasUnverified && check !== undefined && (await check(entry.projectId, entry.featureId)) === "held";
+        out.push(wasUnverified && !found ? unverified : stored);
+        continue;
+      }
+      const state = check ? await check(entry.projectId, entry.featureId) : "unchecked";
+      if (state === "missing") {
+        problems.push(`${at}: project ${entry.projectId} holds no Feature ${entry.featureId}.`);
+      } else if (state === "retired") {
+        problems.push(
+          `${at}: project ${entry.projectId} retired Feature ${entry.featureId}. Name the Feature that took its place.`,
+        );
+      } else {
+        out.push(state === "held" ? stored : unverified);
+      }
+    }
+    handsOverTo.push(out);
+  }
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, handsOverTo };
+}
+
 function featureOf(
   draft: DraftFeature,
   featureId: FeatureId,
   domainId: FeatureDomainId | null,
   evidence: MapEvidence[],
+  handsOverTo: HandOver[],
 ): Feature {
   return {
     featureId,
@@ -515,6 +613,7 @@ function featureOf(
     evidence,
     pages: draft.pages,
     stateCharts: draft.stateCharts,
+    handsOverTo,
   };
 }
 
@@ -542,6 +641,9 @@ async function planWrite(input: MapWriteInput, current: FeatureMap | null): Prom
   const links = await linkProblems(draft, featureIds, current, input.wikiDir);
   if (links.length > 0) return invalid(links);
 
+  const handOvers = await resolveHandOvers(draft, featureIds, minted, current, input.foreignFeatures);
+  if (!handOvers.ok) return invalid(handOvers.problems);
+
   const evidence = await planEvidence(draft, featureIds, current, { cwd: input.cwd, git: input.git, now });
   if (!evidence.ok) return evidence;
 
@@ -557,7 +659,13 @@ async function planWrite(input: MapWriteInput, current: FeatureMap | null): Prom
       parentDomainId: domain.parent ? domainIdOf(domain.parent) : null,
     })),
     features: draft.features.map((feature, i) =>
-      featureOf(feature, featureIds[i], feature.domain ? domainIdOf(feature.domain) : null, evidence.evidence[i]),
+      featureOf(
+        feature,
+        featureIds[i],
+        feature.domain ? domainIdOf(feature.domain) : null,
+        evidence.evidence[i],
+        handOvers.handsOverTo[i]!,
+      ),
     ),
     retiredFeatures: retiredEntries(draft, featureIds, current),
   };

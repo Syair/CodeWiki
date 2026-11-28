@@ -15,6 +15,7 @@ export const MAP_CONTAINER = "@container";
 /** What a relation of each kind is, as a reader is told it inside a sentence. */
 export const KIND_WORDS: Record<FeatureRelationKind, string> = {
   "state-chart": "same State chart",
+  "hand-over": "hand-over",
   page: "same Page",
   "source-file": "same source file",
 };
@@ -22,6 +23,7 @@ export const KIND_WORDS: Record<FeatureRelationKind, string> = {
 /** The tag a related card carries, and the heading its kind is grouped under. */
 export const KIND_TAG: Record<FeatureRelationKind, string> = {
   "state-chart": "Same State chart",
+  "hand-over": "Hand-over",
   page: "Same Page",
   "source-file": "Same source file",
 };
@@ -29,6 +31,7 @@ export const KIND_TAG: Record<FeatureRelationKind, string> = {
 /** What each kind means, in everyday words. */
 export const KIND_NOTE: Record<FeatureRelationKind, string> = {
   "state-chart": "steps of one task",
+  "hand-over": "the user goes on from one to the other",
   page: "one Page explains both",
   "source-file": "the same code backs both",
 };
@@ -36,6 +39,7 @@ export const KIND_NOTE: Record<FeatureRelationKind, string> = {
 /** The tag a Feature carries while a tie it shares is pointed at. */
 export const TIE_TAG: Record<FeatureRelationKind, string> = {
   "state-chart": "Links this State chart",
+  "hand-over": "Joined by this hand-over",
   page: "Links this Page",
   "source-file": "Cites this file",
 };
@@ -59,6 +63,8 @@ export const LIT_CARD =
   "data-[lit=related]:bg-primary/[0.05] data-[preview=related]:bg-primary/[0.05] " +
   "data-[relation-kind=state-chart]:border-primary/70 data-[preview-kind=state-chart]:border-primary/70 " +
   "data-[relation-kind=state-chart]:bg-primary/[0.08] data-[preview-kind=state-chart]:bg-primary/[0.08] " +
+  "data-[relation-kind=hand-over]:border-dotted data-[preview-kind=hand-over]:border-dotted " +
+  "data-[relation-kind=hand-over]:border-primary/70 data-[preview-kind=hand-over]:border-primary/70 " +
   "data-[relation-kind=page]:border-foreground/60 data-[preview-kind=page]:border-foreground/60 " +
   "data-[relation-kind=source-file]:border-dashed data-[preview-kind=source-file]:border-dashed " +
   "data-[relation-kind=source-file]:border-foreground/50 data-[preview-kind=source-file]:border-foreground/50 " +
@@ -71,6 +77,7 @@ export const LIT_TAG =
 /** The border each kind is drawn with, for a sample in the legend or a heading. */
 const SAMPLE: Record<FeatureRelationKind, string> = {
   "state-chart": "border-primary/70 bg-primary/10",
+  "hand-over": "border-dotted border-primary/70",
   page: "border-foreground/60",
   "source-file": "border-dashed border-foreground/50",
 };

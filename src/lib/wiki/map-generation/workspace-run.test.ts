@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Agent } from "@/lib/agents/agent";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { isRunInFlight } from "@/lib/runs/run-model";
+import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import { featureMapPath } from "@/lib/wiki/store/layout";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { createFakeAgent } from "@/test/agents";
@@ -216,7 +217,7 @@ describe("Feature map generation for a Workspace", () => {
     expect(getMapRun(web.root)!.id).toBe(waiting);
   });
 
-  it("gives the Agent the other members' Features, and none of their ids", async () => {
+  it("gives the Agent the other members' Features, with the ids a hand-over to them names", async () => {
     const web = await member("web", id("A"));
     const api = await member("api", id("B"));
     // The api member already has a map on disk.
@@ -232,20 +233,54 @@ describe("Feature map generation for a Workspace", () => {
     });
     clearWorkspaceMapRuns(WORKSPACE);
 
+    const apiMap = await loadFeatureMap(api.wikiDir);
+    if (apiMap.status !== "ok") throw new Error("the api member has no map");
+    const pay = apiMap.map.features[0]!.featureId;
+
     const prompts: string[] = [];
+    const browse = proposal("browse");
+    browse.features[0]!.handsOverTo = [{ project: id("B"), feature: pay }];
     const webAgent = createFakeAgent({
       respond: (prompt) => {
         prompts.push(prompt);
-        return answer(proposal("browse"));
+        return answer(browse);
       },
     });
     startWorkspaceMapRun(input([web.member, api.member], async (target) => (target.cwd === web.root ? webAgent : apiAgent)));
     await settled();
 
-    expect(prompts[0]).toContain('## Other projects in this Workspace');
+    expect(prompts[0]).toContain("## Other projects in this Workspace");
     expect(prompts[0]).toContain("### api");
-    expect(prompts[0]).toContain("- Do pay: Get pay done.");
-    expect(prompts[0]).not.toContain(id("B"));
+    expect(prompts[0]).toContain(`Project id: ${id("B")}`);
+    expect(prompts[0]).toContain(`- ${pay} — Do pay: Get pay done.`);
+    // The web member's proposal hands over to the api member's Feature, named as the brief listed it.
+    const review = getMapRun(web.root)?.proposal;
+    expect(review?.draft.features.at(-1)?.handsOverTo).toEqual([{ projectId: id("B"), featureId: pay }]);
+    expect(review?.diff.features.at(-1)).toMatchObject({ links: ["Hands over to “Do pay (api)” in another project"] });
+  });
+
+  it("refuses a hand-over to a Feature the brief did not list", async () => {
+    const web = await member("web", id("A"));
+    const api = await member("api", id("B"));
+    const browse = proposal("browse");
+    browse.features[0]!.handsOverTo = [{ project: id("B"), feature: id("F") }];
+    const prompts: string[] = [];
+    const webAgent = createFakeAgent({
+      respond: (prompt) => {
+        prompts.push(prompt);
+        return answer(prompts.length === 1 ? browse : proposal("browse"));
+      },
+    });
+    startWorkspaceMapRun(
+      input([web.member, api.member], async (target) =>
+        target.cwd === web.root ? webAgent : createFakeAgent({ respond: answer(proposal("pay")) }),
+      ),
+    );
+    await settled();
+
+    // The retry is told what was wrong, and its answer without the hand-over is what the review shows.
+    expect(prompts[1]).toContain("no other project of this Workspace lists a Feature");
+    expect(getMapRun(web.root)?.proposal?.draft.features.at(-1)?.handsOverTo).toEqual([]);
   });
 
   it("stops at a cancel: the member in flight is cancelled, the rest never start, and no map changes", async () => {

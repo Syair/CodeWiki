@@ -15,7 +15,14 @@
 
 import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { Feature, FeatureMap, FeaturePageLink, StateChartLink } from "@/lib/wiki/feature-map/schema";
-import { draftOfMap, type DraftDomainRef, type DraftFeature, type FeatureMapDraft } from "./draft";
+import {
+  draftHandOver,
+  draftOfMap,
+  type DraftDomainRef,
+  type DraftFeature,
+  type DraftHandOver,
+  type FeatureMapDraft,
+} from "./draft";
 
 /** One field of an entry, before and after. */
 export type FieldChange = { field: string; before: string; after: string };
@@ -96,10 +103,25 @@ function chartLinkText(link: StateChartLink): string {
     : `State chart to write: ${link.description}`;
 }
 
-function linkTexts(feature: Pick<Feature, "pages" | "stateCharts">): string[] {
+/**
+ * The name of another project's Feature, when the reviewer's context knows
+ * it (a Workspace run shows the Agent each member's Features); null otherwise.
+ */
+export type ForeignFeatureNames = (projectId: string, featureId: string) => string | null;
+
+const NO_FOREIGN_NAMES: ForeignFeatureNames = () => null;
+
+/** A hand-over as a reviewer reads it, the target named as the draft or the context names it. */
+type HandOverName = (entry: DraftHandOver) => string;
+
+function linkTexts(
+  feature: Pick<Feature, "pages" | "stateCharts"> & { handsOverTo: readonly DraftHandOver[] },
+  handOverName: HandOverName,
+): string[] {
   return [
     ...feature.pages.map(pageLinkText),
     ...(feature.stateCharts.applicability === "applicable" ? feature.stateCharts.links.map(chartLinkText) : []),
+    ...feature.handsOverTo.map((entry) => `Hands over to ${handOverName(entry)}`),
   ];
 }
 
@@ -130,7 +152,11 @@ export function isEmptyDiff(diff: MapDiff): boolean {
 }
 
 /** What writing `draft` over `current` adds, changes and removes. `current` is null when there is no map. */
-export function diffFeatureMap(current: FeatureMap | null, draft: FeatureMapDraft): MapDiff {
+export function diffFeatureMap(
+  current: FeatureMap | null,
+  draft: FeatureMapDraft,
+  foreignNames: ForeignFeatureNames = NO_FOREIGN_NAMES,
+): MapDiff {
   const features = new Map(current?.features.map((feature) => [feature.featureId as string, feature]) ?? []);
   const domains = new Map(current?.featureDomains.map((domain) => [domain.domainId as string, domain]) ?? []);
   const newDomainName = new Map(
@@ -147,6 +173,20 @@ export function diffFeatureMap(current: FeatureMap | null, draft: FeatureMapDraf
           ref.domainId);
   const currentDomainName = (id: string | null): string | null => (id === null ? null : (domains.get(id)?.name ?? id));
   const nameOf = (featureId: string): string => features.get(featureId)?.name ?? featureId;
+  const newFeatureName = new Map(
+    draft.features.flatMap((entry) => (entry.ref.kind === "new" ? [[entry.ref.key, entry.name] as const] : [])),
+  );
+  const draftName = (featureId: string): string =>
+    draft.features.find((entry) => entry.ref.kind === "existing" && entry.ref.featureId === featureId)?.name ??
+    nameOf(featureId);
+  const handOverName: HandOverName = (entry) => {
+    if ("feature" in entry) {
+      const { feature } = entry;
+      return `“${feature.kind === "new" ? (newFeatureName.get(feature.key) ?? feature.key) : draftName(feature.featureId)}”`;
+    }
+    const name = foreignNames(entry.projectId, entry.featureId);
+    return name ? `“${name}” in another project` : `Feature ${entry.featureId} of project ${entry.projectId}`;
+  };
 
   const changes: FeatureChange[] = [];
   for (const entry of draft.features) {
@@ -158,7 +198,7 @@ export function diffFeatureMap(current: FeatureMap | null, draft: FeatureMapDraf
         userGoal: entry.userGoal,
         domain: domainName(entry.domain),
         evidence: entry.evidence.map(referenceUnitKey),
-        links: linkTexts(entry),
+        links: linkTexts(entry, handOverName),
         stateChart: chartText(entry.stateCharts),
         replaces: entry.replaces.map(nameOf),
       });
@@ -181,7 +221,10 @@ export function diffFeatureMap(current: FeatureMap | null, draft: FeatureMapDraf
       before.evidence.map((held) => referenceUnitKey(held.reference as ReferenceAnchor)),
       entry.evidence.map(referenceUnitKey),
     );
-    const links = listChange(linkTexts(before), linkTexts(entry));
+    const links = listChange(
+      linkTexts({ ...before, handsOverTo: before.handsOverTo.map(draftHandOver) }, handOverName),
+      linkTexts(entry, handOverName),
+    );
     if (fields.length === 0 && isEmpty(evidence) && isEmpty(links) && !entry.verify) continue;
     changes.push({
       kind: "changed",
@@ -322,10 +365,26 @@ export function withoutItems(
     if (domain.ref.kind === "existing") keepDomain(domain.parent);
   }
 
+  // A declined new Feature takes the hand-overs that name it along.
+  const declinedKeys = new Set(
+    draft.features.flatMap((entry) =>
+      entry.ref.kind === "new" && declined.has(addedItem(entry.ref.key)) ? [entry.ref.key] : [],
+    ),
+  );
+  const handingOver = (entry: DraftFeature): DraftFeature =>
+    declinedKeys.size === 0
+      ? entry
+      : {
+          ...entry,
+          handsOverTo: entry.handsOverTo.filter(
+            (handOver) => !("feature" in handOver && handOver.feature.kind === "new" && declinedKeys.has(handOver.feature.key)),
+          ),
+        };
+
   const restoredDomains = draft.removedFeatureDomains.filter((domainId) => usedExisting.has(domainId));
   return {
     ...draft,
-    features,
+    features: features.map(handingOver),
     featureDomains: [
       ...draft.featureDomains.filter((domain) => domain.ref.kind === "existing" || usedNew.has(domain.ref.key)),
       ...(heldDomains?.featureDomains.filter(

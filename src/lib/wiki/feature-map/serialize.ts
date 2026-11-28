@@ -8,7 +8,7 @@
  */
 
 import { referenceAnchor } from "@/lib/wiki/page/schema";
-import type { Feature, FeatureMap, FeaturePageLink, MapEvidence, StateChartLink } from "./schema";
+import type { Feature, FeatureMap, FeaturePageLink, HandOver, MapEvidence, StateChartLink } from "./schema";
 
 function evidenceEntry({ reference, capture }: MapEvidence): unknown {
   return {
@@ -39,6 +39,12 @@ function chartLink(link: StateChartLink): unknown {
     : { state: link.state, description: link.description };
 }
 
+function handOver(entry: HandOver): unknown {
+  return "projectId" in entry
+    ? { projectId: entry.projectId, featureId: entry.featureId, ...(entry.unverified ? { unverified: true } : {}) }
+    : { featureId: entry.featureId };
+}
+
 function featureEntry(feature: Feature): unknown {
   const charts = feature.stateCharts;
   return {
@@ -56,6 +62,8 @@ function featureEntry(feature: Feature): unknown {
       charts.applicability === "applicable"
         ? { applicability: charts.applicability, reason: charts.reason, links: charts.links.map(chartLink) }
         : { applicability: charts.applicability, reason: charts.reason },
+    // Left out when empty, so a write that adds the field to no Feature leaves its lines as they were.
+    ...(feature.handsOverTo.length > 0 ? { handsOverTo: feature.handsOverTo.map(handOver) } : {}),
   };
 }
 

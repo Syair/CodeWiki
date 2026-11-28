@@ -34,6 +34,7 @@ function feature(key: string): DraftFeature {
     evidence: [{ kind: "symbol", path: "src/search.ts", symbol: "searchWiki" }],
     pages: [],
     stateCharts: { applicability: "undetermined", reason: "Not examined." },
+    handsOverTo: [],
     verify: true,
     replaces: [],
   };

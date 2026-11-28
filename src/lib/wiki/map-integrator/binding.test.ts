@@ -43,6 +43,7 @@ function feature(key: string, overrides: Partial<DraftFeature> = {}): DraftFeatu
     evidence: [{ kind: "symbol", path: "src/search.ts", symbol: "searchWiki" }],
     pages: [{ state: "pending", description: `A Page that explains ${key}.` }],
     stateCharts: { applicability: "undetermined", reason: "Not examined." },
+    handsOverTo: [],
     verify: false,
     replaces: [],
     ...overrides,

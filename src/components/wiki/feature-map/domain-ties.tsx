@@ -14,6 +14,7 @@ import type { PreviewEntry } from "./relation-preview";
 /** The rule down a tie card's left side, in its kind's style. */
 const RULE: Record<FeatureRelationKind, string> = {
   "state-chart": "border-l-primary/70 bg-primary/[0.03]",
+  "hand-over": "border-l-primary/70 [border-left-style:dotted]",
   page: "border-l-foreground/60",
   "source-file": "border-l-foreground/50 [border-left-style:dashed]",
 };

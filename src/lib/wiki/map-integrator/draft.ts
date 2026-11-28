@@ -24,7 +24,9 @@ import {
   FeatureMapTextSchema as text,
   FeaturePageLinkSchema,
   FeatureStateChartsSchema,
+  ProjectIdSchema,
   type FeatureMap,
+  type HandOver,
 } from "@/lib/wiki/feature-map/schema";
 
 /** A handle for a new entry: lowercase words joined by hyphens, unique in its draft. */
@@ -40,6 +42,16 @@ const DomainRefSchema = z.discriminatedUnion("kind", [
 const FeatureRefSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("existing"), featureId: FeatureIdSchema }),
   z.strictObject({ kind: z.literal("new"), key }),
+]);
+
+/**
+ * A hand-over as a draft names it: a Feature of this draft by its ref (an id
+ * the map holds, or a new entry's key), or a Feature of another project by
+ * that project's Project id and its Feature id.
+ */
+const DraftHandOverSchema = z.union([
+  z.strictObject({ feature: FeatureRefSchema }),
+  z.strictObject({ projectId: ProjectIdSchema, featureId: FeatureIdSchema }),
 ]);
 
 const DraftDomainSchema = z.strictObject({
@@ -62,6 +74,8 @@ const DraftFeatureSchema = z.strictObject({
   evidence: z.array(ReferenceAnchorSchema).min(1),
   pages: z.array(FeaturePageLinkSchema),
   stateCharts: FeatureStateChartsSchema,
+  /** The Features this one's boundary hands over to; none when left out. */
+  handsOverTo: z.array(DraftHandOverSchema).default([]),
   /**
    * The writer examined this Feature's evidence for this write, so every
    * Reference is captured again. False carries the capture each Reference
@@ -92,6 +106,14 @@ export type DraftFeature = z.infer<typeof DraftFeatureSchema>;
 export type DraftDomain = z.infer<typeof DraftDomainSchema>;
 export type DraftDomainRef = z.infer<typeof DomainRefSchema>;
 export type DraftFeatureRef = z.infer<typeof FeatureRefSchema>;
+export type DraftHandOver = z.infer<typeof DraftHandOverSchema>;
+
+/** A stored hand-over as a draft names it. */
+export function draftHandOver(entry: HandOver): DraftHandOver {
+  return "projectId" in entry
+    ? { projectId: entry.projectId, featureId: entry.featureId }
+    : { feature: existingFeature(entry.featureId) };
+}
 
 export function existingDomain(domainId: FeatureDomainId): DraftDomainRef {
   return { kind: "existing", domainId };
@@ -131,6 +153,7 @@ export function draftOfMap(map: FeatureMap): FeatureMapDraft {
         feature.stateCharts.applicability === "applicable"
           ? { ...feature.stateCharts, links: feature.stateCharts.links.map((link) => ({ ...link })) }
           : { ...feature.stateCharts },
+      handsOverTo: feature.handsOverTo.map(draftHandOver),
       verify: false,
       replaces: [],
     })),

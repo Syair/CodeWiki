@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { FileCode, FileText, Waypoints } from "lucide-react";
+import { ArrowRightLeft, FileCode, FileText, Waypoints } from "lucide-react";
 import type { FeatureRelationKind } from "@/lib/wiki/feature-map/relations";
 import type { RelationReasonView } from "@/lib/wiki/reader/feature-view-model";
 
@@ -14,6 +14,7 @@ const PATH = "rounded bg-muted px-1 py-px font-mono text-[12px] text-foreground 
 
 export const KIND_ICON: Record<FeatureRelationKind, typeof Waypoints> = {
   "state-chart": Waypoints,
+  "hand-over": ArrowRightLeft,
   page: FileText,
   "source-file": FileCode,
 };
@@ -58,12 +59,29 @@ const s = (count: number) => (count === 1 ? "" : "s");
 const goneWords = (gone: number) =>
   gone === 1 ? "a Page that is not in this wiki any more" : `${gone} Pages that are not in this wiki any more`;
 
+/** A hand-over in words, its direction kept: "“A” hands over to “B”". */
+function handOverWords(reason: Extract<RelationReasonView, { kind: "hand-over" }>): string {
+  return `“${reason.from.name}” hands over to “${reason.to.name}”`;
+}
+
 /**
  * Every reason two Features relate, in one sentence: "Both link the Pages
  * “A” and “B” and cite src/a.ts." The State charts come first, as the
- * strongest reason does.
+ * strongest reason does. A hand-over has a direction, so it is a sentence of
+ * its own before the rest: "“A” hands over to “B”."
  */
 export function ReasonSentence({ reasons }: { reasons: readonly RelationReasonView[] }) {
+  const handOvers = reasons.flatMap((reason) => (reason.kind === "hand-over" ? [handOverWords(reason)] : []));
+  const shared = reasons.filter((reason) => reason.kind !== "hand-over");
+  if (handOvers.length === 0) return <SharedSentence reasons={shared} />;
+  return (
+    <>
+      {listed(handOvers)}.{shared.length > 0 && <> <SharedSentence reasons={shared} /></>}
+    </>
+  );
+}
+
+function SharedSentence({ reasons }: { reasons: readonly RelationReasonView[] }) {
   const charts = reasons.flatMap((reason) => (reason.kind === "state-chart" ? [chartName(reason)] : []));
   const pages = reasons.flatMap((reason) => (reason.kind === "page" ? [reason.page] : []));
   const titles = pages.flatMap((page) => (page ? [`“${page.title}”`] : []));
@@ -107,6 +125,8 @@ export function ThingName({ reason, lead = true }: { reason: RelationReasonView;
       ) : (
         <>{lead ? "A" : "a"} Page that is not in this wiki any more</>
       );
+    case "hand-over":
+      return <>{lead ? "The" : "the"} hand-over from “{reason.from.name}” to “{reason.to.name}”</>;
     case "source-file":
       return lead ? (
         <>

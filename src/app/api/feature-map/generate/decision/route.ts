@@ -4,6 +4,7 @@ import { HTTP_STATUS, handle, jsonError, parseBody } from "@/app/api/http-errors
 import { requireProjectTarget } from "@/app/api/preamble";
 import type { FailureOutcome } from "@/lib/outcome";
 import { approveMapProposal, discardMapProposal } from "@/lib/wiki/map-generation/map-run";
+import { foreignFeatureCheck } from "@/lib/wiki/workspace/hand-overs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,6 +54,8 @@ export async function POST(req: Request) {
       runId: body.runId,
       seenRevision: body.revision,
       excluded: body.excluded,
+      // The app reads the registry, so a hand-over to another project's Feature is checked against that map.
+      foreignFeatures: foreignFeatureCheck(),
     });
     if (!result.ok) return jsonError(result.message, HTTP_STATUS[STATUS[result.code] ?? "conflict"]);
     return NextResponse.json({

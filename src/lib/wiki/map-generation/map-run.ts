@@ -30,10 +30,10 @@ import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import type { RunSnapshot } from "@/lib/runs/run-model";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { NO_FEATURE_MAP, type FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
-import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import {
   integrateFeatureMap,
   previewFeatureMapWrite,
+  type ForeignFeatureCheck,
   type MapWriteResult,
 } from "@/lib/wiki/map-integrator/integrate";
 import {
@@ -174,11 +174,12 @@ async function briefPages(wikiDir: string): Promise<BriefPage[]> {
   return out;
 }
 
-function contextOf(map: FeatureMap | null, pages: readonly BriefPage[]): ProposalContext {
+function contextOf(brief: MapBrief): ProposalContext {
   return {
-    map,
-    pageIds: new Set(pages.map((page) => page.id)),
-    chartKeys: new Set(pages.flatMap((page) => page.charts.map((chart) => chartKey(page.id, chart)))),
+    map: brief.map,
+    pageIds: new Set(brief.pages.map((page) => page.id)),
+    chartKeys: new Set(brief.pages.flatMap((page) => page.charts.map((chart) => chartKey(page.id, chart)))),
+    ...(brief.workspace ? { workspace: brief.workspace } : {}),
   };
 }
 
@@ -201,7 +202,7 @@ async function executeMapRun(input: MapRunInput, ctx: RunContext<MapRunDetail>):
     pages: await briefPages(input.wikiDir),
     ...(input.workspace ? { workspace: input.workspace } : {}),
   };
-  const context = contextOf(map, brief.pages);
+  const context = contextOf(brief);
   const { checked, limits } = collected.evidence;
   ctx.update((snapshot) => {
     snapshot.baseRevision = baseRevision;
@@ -339,6 +340,8 @@ export async function approveMapProposal(input: {
   runId: string;
   excluded?: readonly string[];
   seenRevision?: string;
+  /** Checks a hand-over to another project's Feature; the app has one, see `MapWriteInput`. */
+  foreignFeatures?: ForeignFeatureCheck;
   git?: GitPort;
   now?: () => Date;
 }): Promise<MapWriteResult | MapApprovalRefusal> {
@@ -376,6 +379,7 @@ export async function approveMapProposal(input: {
       read.load.status === "ok" ? read.load.map : null,
       new Set(input.excluded ?? []),
     ),
+    ...(input.foreignFeatures ? { foreignFeatures: input.foreignFeatures } : {}),
     ...(input.git ? { git: input.git } : {}),
     ...(input.now ? { now: input.now } : {}),
   });

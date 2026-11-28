@@ -15,6 +15,7 @@ import { readPageSuccessors } from "@/lib/wiki/store/page-successors";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 import { isRouteShadowedSlug } from "@/lib/wiki/store/read";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import { resolveCrossProjectLinks } from "@/lib/wiki/workspace/hand-overs";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { FeatureGoneNotice, ShadowedPageNotice } from "@/components/wiki/feature-map/feature-map-notices";
 import { FeatureMapUnavailable } from "@/components/wiki/feature-map/feature-map-unavailable";
@@ -103,10 +104,12 @@ export async function FeatureMapScreen({
   // Every level is opened in place from here on, so every link of the map is
   // resolved now: each State chart is read once, through the compile cache.
   const placement = openEvidencePlacement(scope.target);
-  const [links, failedBindings, verdicts, offTrunk] = await Promise.all([
+  const [links, crossProject, failedBindings, verdicts, offTrunk] = await Promise.all([
     readPageSuccessors(wikiDir).then((successors) =>
       resolveLinks(map.features, indexWikiPages(pages), readPageCharts, successors),
     ),
+    // Both ends of a hand-over to another Workspace member, read from that member's map now.
+    resolveCrossProjectLinks(map, { cwd: scope.target.cwd, projectId: scope.projectId }),
     readFailedBindings(wikiDir),
     // Every Feature's own evidence, judged against the checkout now; no Agent is asked.
     placement.then((opened) => judgeMap(map, { cwd: scope.target.cwd, placement: opened })),
@@ -117,7 +120,7 @@ export async function FeatureMapScreen({
   return (
     <FeatureMapNavigator
       map={map}
-      links={links}
+      links={{ ...links, crossProject }}
       verdicts={verdicts}
       initial={{ place: readFeatureMapPlace(query), featureId: feature?.featureId ?? null }}
       // A binding that was refused is shown on the Feature it was for.

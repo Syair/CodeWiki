@@ -4,7 +4,7 @@
  * and names what exists by its id.
  */
 
-import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
+import type { FeatureMap, HandOver } from "@/lib/wiki/feature-map/schema";
 import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { STATE_CHART_BUDGET } from "./proposal";
 
@@ -25,16 +25,19 @@ export type BriefPage = {
 
 /**
  * The other members of the **Workspace** a run was started from, read from
- * their own Feature maps on disk. Context only: nothing in it is an id this
- * run may name, since each member's map is written by its own integrator.
+ * their own Feature maps on disk. A member's Project id and Feature ids are
+ * what a hand-over to that project names; nothing else in it is written
+ * here, since each member's map is written by its own integrator.
  */
 export type WorkspaceBrief = {
   name: string;
   members: {
     name: string;
+    /** Null when the member has no Project id, so no hand-over can name it. */
+    projectId: string | null;
     /** The member's app scope; null when it has no Feature map yet. */
     appScope: string | null;
-    features: { name: string; userGoal: string }[];
+    features: { featureId: string; name: string; userGoal: string }[];
   }[];
 };
 
@@ -54,6 +57,11 @@ function mapSection(map: FeatureMap | null): string {
     return "## The Feature map\n\nThe wiki has no Feature map yet. Propose the whole map.";
   }
   const domainName = new Map(map.featureDomains.map((domain) => [domain.domainId, domain.name]));
+  const featureName = new Map(map.features.map((feature) => [feature.featureId as string, feature.name]));
+  const handOver = (entry: HandOver) =>
+    "projectId" in entry
+      ? `Feature ${entry.featureId} of project ${entry.projectId}`
+      : (featureName.get(entry.featureId) ?? entry.featureId);
   const domains = map.featureDomains
     .map(
       (domain) =>
@@ -70,7 +78,8 @@ function mapSection(map: FeatureMap | null): string {
         `\n  Actor: ${feature.actor}` +
         `\n  Expected outcome: ${feature.expectedOutcome}` +
         `\n  Boundary: ${feature.boundary}` +
-        `\n  Asserted on: ${feature.evidence.map((entry) => referenceUnitKey(entry.reference as ReferenceAnchor)).join(", ")}`,
+        `\n  Asserted on: ${feature.evidence.map((entry) => referenceUnitKey(entry.reference as ReferenceAnchor)).join(", ")}` +
+        (feature.handsOverTo.length > 0 ? `\n  Hands over to: ${feature.handsOverTo.map(handOver).join("; ")}` : ""),
     )
     .join("\n");
   const undetermined = map.features.filter((feature) => feature.stateCharts.applicability === "undetermined");
@@ -90,7 +99,11 @@ ${features || "(none)"}
 
 ### Text that is no longer true
 
-The lines above are what the map says of each Feature today, and the code each one was asserted on. Read that code for the Features you can, and compare it with the text. Where the source shows that a user goal, an actor, an expected outcome or a boundary is wrong, add an entry to \`corrections\`: the Feature's id, the new text of each field that is wrong, and the reason in one sentence. Correct only what you verified in the source, and leave wording that is merely different from yours as it is. A correction never changes a Feature's name.
+The lines above are what the map says of each Feature today, and the code each one was asserted on. Read that code for the Features you can, and compare it with the text. Where the source shows that a user goal, an actor, an expected outcome or a boundary is wrong, add an entry to \`corrections\`: the Feature's id, the new text of each field that is wrong, and the reason in one sentence. Correct only what you verified in the source, and leave wording that is merely different from yours as it is. A correction never changes a Feature's name. To change what a Feature hands over to, give its whole \`handsOverTo\` list in the correction, the hand-overs it keeps included.
+
+### Hand-overs the map does not record
+
+A Feature's boundary and non-goals often name the Feature that takes over where it stops: "Starting a new batch is Plan the next batch of Pages." Read each Feature's boundary and non-goals above. Where one names another Feature of this map that the user goes on with, and the source shows the user being taken there, add a correction for the Feature that hands over: its whole \`handsOverTo\` list, naming each Feature by its id, and the reason in one sentence. A correction may give \`handsOverTo\` alone. A Feature that is merely mentioned, or that shares code, is no hand-over.
 
 ### Unknowns the map records
 
@@ -140,8 +153,11 @@ function workspaceSection(workspace: WorkspaceBrief | undefined): string {
         member.features.length > shown.length
           ? `\n- …and ${member.features.length - shown.length} more Features not listed.`
           : "";
-      const lines = shown.map((feature) => `- ${feature.name}: ${feature.userGoal}`).join("\n");
-      return `### ${member.name}\n\n${member.appScope}\n\n${lines || "(no Features)"}${more}`;
+      const lines = shown.map((feature) => `- ${feature.featureId} — ${feature.name}: ${feature.userGoal}`).join("\n");
+      const project = member.projectId
+        ? `Project id: ${member.projectId}`
+        : "This project has no Project id yet, so no hand-over can name its Features.";
+      return `### ${member.name}\n\n${project}\n\n${member.appScope}\n\n${lines || "(no Features)"}${more}`;
     })
     .join("\n\n");
   return `
@@ -150,7 +166,7 @@ function workspaceSection(workspace: WorkspaceBrief | undefined): string {
 This repository is one project of the Workspace "${workspace.name}". The projects below are its other members, often other parts of the same product. Each keeps its own Feature map, written from its own repository, and you cannot read their code from here.
 
 - Propose only Features whose code is in this repository. A Feature listed below belongs to its own project: do not propose it here, under this name or another.
-- Where a Feature of this repository stops and a Feature of another project takes over, say so in its boundary, naming that project and that Feature as written below.
+- Where a Feature of this repository stops and a Feature of another project takes over, say so in its boundary, naming that project and that Feature as written below, and add a hand-over to it: \`{ "project": "<its Project id>", "feature": "<its Feature id>" }\`.
 
 ${members || "(no other members could be read)"}
 `;
@@ -184,7 +200,8 @@ const ANSWER_SHAPE = `{
         "reason": "Why a State chart suits it, or does not, or why you cannot tell.",
         "linked": [],
         "toWrite": ["One sentence: the task whose user-visible states the chart should show."]
-      }
+      },
+      "handsOverTo": [{ "feature": "dashboard" }]
     }
   ],
   "judgments": [],
@@ -223,6 +240,10 @@ A Feature is one thing a user can do or get from the app, named from the user's 
 A State chart shows one task as its user sees it: the states the user can observe and what moves between them. For each Feature, say whether one suits it: \`applicable\` when the user passes through distinct visible states (waiting, review, failure and retry), \`not-applicable\` when there is nothing of the kind (a static setting, a single read), \`undetermined\` when you could not tell. Always give the reason.
 
 Ask for at most ${STATE_CHART_BUDGET} State charts to be written in this run (\`toWrite\`), for the Features where one would help a reader most. That number is a budget for this run. It is not a claim about the other Features, so judge them honestly all the same.
+
+## Hand-overs
+
+A hand-over says that a user who finishes one Feature goes on with another: signing in hands over to the dashboard, a checkout hands over to the payment. It has a direction, from the Feature the user finishes to the one they go on with. List them in \`handsOverTo\`, by the key of a Feature you propose (\`{ "feature": "dashboard" }\`) or the id of one the map holds. Add one only where the source shows the user being taken there, and never from a Feature to itself. A Feature that merely shares code with another does not hand over to it.
 
 ## What you must not write
 

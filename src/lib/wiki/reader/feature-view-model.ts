@@ -14,7 +14,12 @@ import { pageIdKey } from "@/lib/wiki/page/page-url";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import type { LinkStates } from "@/lib/wiki/feature-map/link-states";
 import { domainPath } from "@/lib/wiki/feature-map/outline";
-import { relatedFeatures, relateFeatures, type FeatureRelationReason } from "@/lib/wiki/feature-map/relations";
+import {
+  relatedFeatures,
+  relateFeatures,
+  type FeatureRelationReason,
+  type HandOverEnd,
+} from "@/lib/wiki/feature-map/relations";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
 
 /**
@@ -68,8 +73,66 @@ export type FeatureChartView =
  */
 export type RelationReasonView =
   | { kind: "state-chart"; chartId: string; owner: WikiPageRef | null; task: string | null }
+  | { kind: "hand-over"; from: HandOverEnd; to: HandOverEnd }
   | { kind: "page"; pageId: PageId; page: WikiPageRef | null }
   | { kind: "source-file"; path: string };
+
+/**
+ * Another project's Feature, as this machine finds it now:
+ * - `live`: its project is registered here and its map holds the Feature;
+ * - `retired`: that map retired it, with what took its place;
+ * - `missing`: that map holds no Feature of that id, live or retired;
+ * - `unreadable`: the project is registered and its map cannot be read;
+ * - `unregistered`: no checkout on this machine holds the Project id;
+ * - `ambiguous`: several do, and the user has bound none of them.
+ *
+ * `url` and `successors[].url` are canonical reader URLs (`/p/<id>/wiki/...`).
+ */
+export type ForeignFeatureView =
+  | { state: "live"; projectName: string; name: string; url: string }
+  | { state: "retired"; projectName: string; name: string; successors: { name: string; url: string }[] }
+  | { state: "missing"; projectName: string }
+  | { state: "unreadable"; projectName: string }
+  | { state: "unregistered" }
+  | { state: "ambiguous" };
+
+/** A Feature of another project that hands over to one of this map's. */
+export type ForeignSourceView = { projectName: string; name: string; url: string };
+
+/**
+ * The other end of each hand-over that crosses projects, read by the app
+ * from the other projects' maps when the request was served, and stored
+ * nowhere. Plain data, like {@link ResolvedLinks}.
+ */
+export type CrossProjectLinks = {
+  /** By {@link foreignKey} of each hand-over to another project this map holds. */
+  targets: Readonly<Record<string, ForeignFeatureView>>;
+  /** By Feature id of this map: the Features of other Workspace members that hand over to it. */
+  reachedFrom: Readonly<Record<string, readonly ForeignSourceView[]>>;
+};
+
+/** One hand-over to another project's Feature: its Project id and Feature id. */
+export function foreignKey(projectId: string, featureId: string): string {
+  return `${projectId} ${featureId}`;
+}
+
+/**
+ * Where the selected Feature hands over to: a Feature of this map, or one of
+ * another project, `unverified` when it was written without that project's
+ * map in view and `target` null when the app did not look.
+ */
+export type HandOverView =
+  | { kind: "local"; feature: Feature }
+  | {
+      kind: "foreign";
+      projectId: string;
+      featureId: string;
+      unverified: boolean;
+      target: ForeignFeatureView | null;
+    };
+
+/** A Feature that hands over to the selected one, in this map or another member's. */
+export type ReachedFromView = { kind: "local"; feature: Feature } | ({ kind: "foreign" } & ForeignSourceView);
 
 /** A Feature that relates to the one being read, and why. */
 export type RelatedFeatureView = {
@@ -88,8 +151,12 @@ export type FeatureView = {
   pages: FeaturePageView[];
   /** Empty unless a State chart is applicable to the Feature. */
   charts: FeatureChartView[];
-  /** The Features that share a State chart, a Page or a source file with it. */
+  /** The Features that share a State chart, a Page or a source file with it, or a hand-over. */
   related: RelatedFeatureView[];
+  /** Where it hands over to, in the map's order of its hand-overs. */
+  handsOverTo: HandOverView[];
+  /** What hands over to it: this map's Features in the map's order, then other projects'. Derived, stored nowhere. */
+  reachedFrom: ReachedFromView[];
 };
 
 /**
@@ -117,6 +184,7 @@ export function viewReason(reason: FeatureRelationReason, names: SharedThingName
       };
     case "page":
       return { kind: "page", pageId: reason.pageId, page: names.page(reason.pageId) };
+    case "hand-over":
     case "source-file":
       return reason;
   }
@@ -138,6 +206,8 @@ export type ResolvedLinks = {
    * recorded as its successor, when that Page is on disk.
    */
   successors?: Readonly<Record<string, WikiPageRef>>;
+  /** The other end of each hand-over that crosses projects; absent where the reader did not look. */
+  crossProject?: CrossProjectLinks;
 };
 
 /** One State chart's key: its identity is the owner Page id and the chart id. */
@@ -210,5 +280,33 @@ export function buildFeatureView(map: FeatureMap, feature: Feature, links: Resol
     }),
   );
 
-  return { feature, domains: domainPath(map, feature), pages, charts, related };
+  const byId = new Map(map.features.map((entry) => [entry.featureId as string, entry]));
+  const handsOverTo = feature.handsOverTo.flatMap((entry): HandOverView[] => {
+    if (!("projectId" in entry)) {
+      const target = byId.get(entry.featureId);
+      return target ? [{ kind: "local", feature: target }] : [];
+    }
+    return [
+      {
+        kind: "foreign",
+        projectId: entry.projectId,
+        featureId: entry.featureId,
+        unverified: entry.unverified === true,
+        target: links.crossProject?.targets[foreignKey(entry.projectId, entry.featureId)] ?? null,
+      },
+    ];
+  });
+  const reachedFrom: ReachedFromView[] = [
+    ...map.features
+      .filter((other) =>
+        other.handsOverTo.some((entry) => !("projectId" in entry) && entry.featureId === feature.featureId),
+      )
+      .map((other) => ({ kind: "local" as const, feature: other })),
+    ...(links.crossProject?.reachedFrom[feature.featureId] ?? []).map((source) => ({
+      kind: "foreign" as const,
+      ...source,
+    })),
+  ];
+
+  return { feature, domains: domainPath(map, feature), pages, charts, related, handsOverTo, reachedFrom };
 }

@@ -37,6 +37,7 @@ function feature(
     evidence: [
       { reference: { kind: "file", path: `src/${name}.ts` }, capture: { state: "uncaptured" } },
     ],
+    handsOverTo: [],
     ...links,
   };
 }
@@ -73,7 +74,7 @@ const stray = feature("Check freshness from a terminal", null, {
 
 /** Parsed through the schema, so the fixture is a map the loader would accept. */
 const map: FeatureMap = FeatureMapSchema.parse({
-  schemaVersion: 2,
+  schemaVersion: 3,
   mapId: newFeatureMapId(),
   appScope: "An app.",
   checkedScope: [],
