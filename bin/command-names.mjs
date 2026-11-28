@@ -17,5 +17,6 @@ export const RESERVED_COMMAND_NAMES = /** @type {const} */ ([
   "pr",
   "revalidate",
   "project-id",
+  "feature-map",
   "serve",
 ]);

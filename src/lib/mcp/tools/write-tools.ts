@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { repairCrossLinkOp, revalidatePageOp, savePageOp } from "@/lib/wiki/operations/operations";
+import { diffLines, editFeatureMapOp } from "@/lib/wiki/operations/feature-map-ops";
 import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import {
   crossLinkRepairOutcome,
@@ -159,6 +160,70 @@ export function registerWriteTools(
           return {
             content: text(summary),
             structuredContent: outcome,
+          };
+        }),
+    );
+  }
+
+  if (authority === "direct") {
+    addTool(server, "edit_feature_map",
+      {
+        title: "Edit the Feature map",
+        description:
+          "Change the Feature map against the revision get_feature_map returned. " +
+          "`change` lists Features the map holds by `featureId`, each with only " +
+          "the fields that change (name, userGoal, actor, expectedOutcome, " +
+          "boundary, nonGoals, domain, evidence, handsOverTo; a field given " +
+          "replaces the whole field). `add` lists new Features by a `key` " +
+          "(lowercase words joined by hyphens) with name, userGoal, actor, " +
+          "expectedOutcome, boundary and at least one evidence Reference " +
+          '(`{ "path", "symbol" }` or `{ "path", "lines": [start, end] }`). ' +
+          "`remove` lists Feature ids. A hand-over names the Feature the user " +
+          'goes on with: `{ "feature": "<Feature id or added key>" }`, or ' +
+          '`{ "project": "<Project id>", "feature": "<Feature id>" }` for ' +
+          "another Workspace member's Feature, which is stored unverified. Only " +
+          "a hand-over the source shows counts, never a Feature that is merely " +
+          "named. CodeWiki resolves and captures every Reference and writes " +
+          "through the Map integrator; `dryRun: true` returns the review diff " +
+          "and writes nothing. Use only as the direct change-author, for the " +
+          "Features your change touches.",
+        inputSchema: {
+          edit: z
+            .record(z.string(), z.unknown())
+            .describe("{ baseRevision, change?, add?, remove? } as described"),
+          dryRun: z.boolean().optional(),
+          cwd: z.string().optional(),
+        },
+        outputSchema: {
+          status: z.enum(["written", "preview"]),
+          revision: z.string(),
+          changed: z.boolean().optional(),
+          minted: z.record(z.string(), z.string()).optional(),
+          diff: z.unknown(),
+        },
+      },
+      async ({ edit, dryRun, cwd: callCwd }) =>
+        guard(async () => {
+          const result = await editFeatureMapOp(await resolveAgentWikiTarget(callCwd), edit, {
+            authority: "direct",
+            ...(dryRun ? { dryRun: true } : {}),
+          });
+          if (result.status === "refused") {
+            return errorResult(
+              result.problems
+                ? `${result.message}\n${result.problems.map((problem) => `- ${problem}`).join("\n")}`
+                : result.message,
+            );
+          }
+          const head =
+            result.status === "preview"
+              ? "Dry run: nothing was written. The edit would make these changes:"
+              : result.changed
+                ? `Written. The map is at revision ${result.revision}.`
+                : "Nothing to write: the map already reads as the edit says.";
+          return {
+            content: text([head, ...diffLines(result.diff)].join("\n")),
+            structuredContent: result,
           };
         }),
     );

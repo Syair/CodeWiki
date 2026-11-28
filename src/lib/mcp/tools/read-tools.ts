@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { buildAuthoringGuide } from "@/lib/wiki/generation/authoring-guide";
 import { parseLineRange } from "@/lib/source/window";
+import { featureMapOp } from "@/lib/wiki/operations/feature-map-ops";
 import {
   codeGraphOp,
   fileImportsOp,
@@ -347,4 +348,64 @@ export function registerReadTools(
       guard(async () => ({ content: text(buildAuthoringGuide(authority)) })),
   );
 
+  addTool(server, "get_feature_map",
+    {
+      title: "Read the Feature map, or one Feature in full",
+      description:
+        "The app's Feature map: what a user can do with the documented app. " +
+        "Without `feature`: the revision, the app scope, the Feature domains and " +
+        "every Feature by id, name, domain and goal. With `feature` (an id or the " +
+        "exact name): that Feature in full, with its actor, outcome, boundary, " +
+        "non-goals, Map evidence, Page and State chart links, the Features it " +
+        "hands over to (another project's by Project id and Feature id, " +
+        "`unverified` when nobody has checked that project's map), the Features " +
+        "of this map that hand over to it, and the Features related to it. " +
+        "Pass the revision to edit_feature_map to change the map.",
+      inputSchema: {
+        feature: z.string().min(1).optional().describe("A Feature id or exact name; omit for the whole map"),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        status: z.enum(["ok"]),
+        revision: z.string(),
+        appScope: z.string().optional(),
+        domains: z.array(z.unknown()).optional(),
+        features: z.array(z.unknown()).optional(),
+        unknowns: z.array(z.string()).optional(),
+        feature: z.unknown().optional(),
+      },
+    },
+    async ({ feature, cwd: callCwd }) =>
+      guard(async (): Promise<ToolResult<{ status: "ok"; revision: string }>> => {
+        const result = await featureMapOp(
+          await resolveAgentWikiTarget(callCwd),
+          feature === undefined ? {} : { feature },
+        );
+        if (result.status !== "ok") return errorResult(result.message);
+        if ("feature" in result) {
+          const detail = result.feature;
+          const handsOver = detail.handsOverTo.map((entry) =>
+            "name" in entry
+              ? entry.name
+              : `${entry.featureId} of project ${entry.projectId}${entry.unverified ? " (unverified)" : ""}`,
+          );
+          return {
+            content: text(
+              `${detail.name} (${detail.featureId}) — ${detail.userGoal}\n` +
+                `Hands over to: ${handsOver.join("; ") || "nothing"}\n` +
+                `Reached from: ${detail.reachedFrom.map((entry) => entry.name).join("; ") || "nothing"}\n` +
+                `Map revision: ${result.revision}`,
+            ),
+            structuredContent: result,
+          };
+        }
+        return {
+          content: text(
+            `${result.features.length} Features at map revision ${result.revision}:\n` +
+              result.features.map((entry) => `${entry.featureId} ${entry.name}: ${entry.userGoal}`).join("\n"),
+          ),
+          structuredContent: result,
+        };
+      }),
+  );
 }

@@ -27,6 +27,7 @@ export const MCP_READ_TOOL_NAMES = [
   "get_authoring_guide",
   "get_code_graph",
   "get_coverage",
+  "get_feature_map",
   "get_file_imports",
   "get_page",
   "get_routing_map",
@@ -40,6 +41,7 @@ export const MCP_READ_TOOL_NAMES = [
  * `expand`: the caller is itself an Agent.
  */
 const MCP_WRITE_TOOL_NAMES = [
+  "edit_feature_map",
   "repair_crosslink",
   "revalidate_page",
   "save_page",
@@ -55,6 +57,7 @@ export type McpToolName =
  * `revalidate_page`; `save_page` stays, refusing updates and taking creates.
  */
 const MCP_DIRECT_ONLY_TOOL_NAMES = [
+  "edit_feature_map",
   "revalidate_page",
 ] as const satisfies readonly (typeof MCP_WRITE_TOOL_NAMES)[number][];
 
