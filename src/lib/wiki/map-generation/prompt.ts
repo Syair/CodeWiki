@@ -78,6 +78,7 @@ function mapSection(map: FeatureMap | null): string {
         `\n  Actor: ${feature.actor}` +
         `\n  Expected outcome: ${feature.expectedOutcome}` +
         `\n  Boundary: ${feature.boundary}` +
+        (feature.nonGoals.length > 0 ? `\n  Not part of it: ${feature.nonGoals.join(" ")}` : "") +
         `\n  Asserted on: ${feature.evidence.map((entry) => referenceUnitKey(entry.reference as ReferenceAnchor)).join(", ")}` +
         (feature.handsOverTo.length > 0 ? `\n  Hands over to: ${feature.handsOverTo.map(handOver).join("; ")}` : ""),
     )

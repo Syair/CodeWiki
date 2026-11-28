@@ -931,6 +931,21 @@ describe("the Feature map generation run", () => {
       expect(agent.calls[0].prompt).toContain("Hands over to: Feature search");
     });
 
+    it("shows the Agent each Feature's non-goals, where a boundary often names the Feature that takes over", async () => {
+      await withPage();
+      const first = proposal({
+        features: [
+          proposed("search", { nonGoals: ["Signing in, which is Feature sign-in."] }),
+          proposed("sign-in", { evidence: [{ path: "src/auth.ts", symbol: "login" }] }),
+        ],
+      });
+      await approve(await run(createFakeAgent({ respond: answer(first) }), { trigger: "discovery" }));
+
+      const agent = createFakeAgent({ respond: answer(proposal({ domains: [], features: [] })) });
+      await run(agent, { trigger: "discovery" });
+      expect(agent.calls[0].prompt).toContain("Not part of it: Signing in, which is Feature sign-in.");
+    });
+
     it("refuses a hand-over to itself, to a name nothing holds, twice to one Feature, or to another project outside a Workspace run", async () => {
       const snapshot = await run(
         createFakeAgent({
