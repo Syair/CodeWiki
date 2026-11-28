@@ -49,7 +49,15 @@
     "The directory layout of 664 source files, to depth 3",
     "The Workspace Feature map run: its route, its client panel on the Workspace page and the run that prepares, skips and runs each member (src/app/api/workspaces/feature-map/route.ts, src/components/wiki/workspace-map-generation.tsx, src/lib/wiki/map-generation/workspace-run.ts).",
     "Hand-overs in the reader: the Hand-overs section of a Feature's detail and the cross-project resolver that reads other Workspace members' maps (src/components/wiki/feature-map/feature-detail-row.tsx, src/lib/wiki/workspace/hand-overs.ts).",
-    "The links a user follows out of a Feature's detail, the app root, the Coverage dashboard, the Feature update review and the drift banner, to confirm hand-overs between existing Features."
+    "The links a user follows out of a Feature's detail, the app root, the Coverage dashboard, the Feature update review and the drift banner, to confirm hand-overs between existing Features.",
+    "Live endpoint tool names and the CLI's reserved command list, looking for Feature map tools: none exist in this checkout (src/lib/mcp/tool-names.ts, bin/command-names.mjs).",
+    "Project-scoped reader URLs: the /p/[projectId]/wiki tree re-exporting the legacy /wiki routes, the reader layout, the reader scope resolution and the project-aware link layer.",
+    "The Planning shell's Cancel wiring: Cancel is offered while surveying and outlining, in review, while batching or categorizing, and at the Summary (src/components/wiki/plan/PlanShell.tsx, BatchProgressView.tsx).",
+    "The Planning Summary's links: View Coverage, and Plan the remaining gaps, which starts a Coverage plan after a bootstrap or Coverage run and a Discovery plan after Discovery.",
+    "The Coverage dashboard's links to the Coverage map and to Consolidate's Refresh Areas, and its Area-scoped planning links.",
+    "The Drift dashboard's row actions: a row's Refresh starts the same batch refresh run with that one Page, and a Broken row's Investigate opens the Page.",
+    "The search palette's navigation for Page, Feature and State chart results, and the selection toolbar's related-Page links.",
+    "Whether the Catch-up screen and the page-graph view still exist: neither src/lib/catchup nor src/components/wiki/graph is in this checkout, and no source file refers to either."
   ],
   "unknowns": [
     "The decision provider switches on the Model setup screen (src/app/api/decisions/route.ts) exist and are not asserted as a Feature here: their outcomes were read from README.md only.",
@@ -76,7 +84,17 @@
     "Can an external Agent or a headless command update, repair or recapture the Feature map? Every route found names human authority, and no Live endpoint tool or CLI command for it was found.",
     "After a Workspace run, when a member's proposal is approved in its own project, are the hand-overs it proposes to another member's Features checked against that member's map? The integrator takes a foreign-Feature check, but the approval path that passes it was not traced.",
     "Is there a way back from a member's proposal review to the Workspace run that produced it? Only the link from the Workspace page into the member's Feature map was seen.",
-    "Can a Workspace Feature map run be started from anywhere other than the Workspace page, for example the CLI or the Live endpoint? Only the web route was found."
+    "Can a Workspace Feature map run be started from anywhere other than the Workspace page, for example the CLI or the Live endpoint? Only the web route was found.",
+    "Pages that cite src/lib/catchup or src/components/wiki/graph describe screens that no longer exist in this checkout. Should those Pages be retired or regenerated?",
+    "Can an external Agent or a headless command read or write the Feature map? No Live endpoint tool or CLI command names it in this checkout.",
+    "Does the Model setup screen show the Decision acceleration review history, and how? The rendering was not read.",
+    "Where in the app is a project's wiki location chosen? The project switcher's output-management code was not read.",
+    "Does re-proposing during review keep the maintainer's earlier edits and hidden proposals, or does the new Outline pass replace the whole draft?",
+    "After a Workspace run, when a member's proposal is approved in its own project, are its hand-overs to another member's Features checked against that member's map?",
+    "When a Feature is retired through structural repair, what does a reader see of it on the map afterwards?",
+    "Does a reader ever see the Feature map's Extend path (bootstrap with a map)? The screen picks bootstrap only for a wiki with no Pages.",
+    "Ask answers link to Pages, but whether a reader follows them from the overlay to the Page was not traced, so no hand-over from Ask is recorded.",
+    "The shipped skills under skills/ and the bench commands were not judged as Features of the app."
   ],
   "featureDomains": [
     {
@@ -710,10 +728,10 @@
             "state": "captured",
             "contentHash": "cd49cd91a2103a6c",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:54:09.657Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -726,10 +744,10 @@
             "state": "captured",
             "contentHash": "20e6cf23db61eea1",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:54:09.657Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -742,10 +760,10 @@
             "state": "captured",
             "contentHash": "8fad30cd80082723",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:54:09.657Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -758,10 +776,10 @@
             "state": "captured",
             "contentHash": "08ae9d65f9161c1d",
             "snapshot": {
-              "commit": "b35ed4fe0d06",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:54:09.657Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         }
       ],
@@ -778,7 +796,12 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "Search as you type in the palette, with nothing to wait for or retry."
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7GY2WAT49E667MDGKBW6SG8"
+        }
+      ]
     },
     {
       "featureId": "01M7GY2WATZ18YYWYB26Y9K3ZV",
@@ -802,10 +825,10 @@
             "state": "captured",
             "contentHash": "2bcdf306f2db8721",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -818,10 +841,10 @@
             "state": "captured",
             "contentHash": "862cef011f1f3ba7",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         }
       ],
@@ -834,7 +857,12 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "One read-only request answers it. The reader takes no further step, and nothing the reader does changes what the server holds, so there is no task with distinct states to chart."
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7GY2WAT49E667MDGKBW6SG8"
+        }
+      ]
     },
     {
       "featureId": "01M7GY2WAT8PF8A0GX7M70JFJB",
@@ -972,10 +1000,10 @@
             "state": "captured",
             "contentHash": "77220ede70966b6c",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -988,10 +1016,10 @@
             "state": "captured",
             "contentHash": "7c1a41a537b0b1e5",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1004,10 +1032,10 @@
             "state": "captured",
             "contentHash": "a1f9d637b6842b77",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         }
       ],
@@ -1032,6 +1060,12 @@
       "handsOverTo": [
         {
           "featureId": "01M7GY2WATKGMAB02M7Z2T1DJ6"
+        },
+        {
+          "featureId": "01M7GY2WATTGYNDS08XSC6GAM3"
+        },
+        {
+          "featureId": "01M7GY2WATAT4N1MD7MGX7XJ5A"
         }
       ]
     },
@@ -1118,10 +1152,10 @@
             "state": "captured",
             "contentHash": "bb5af790d86a4f41",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1134,10 +1168,10 @@
             "state": "captured",
             "contentHash": "10e4b9d2a7225355",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1150,10 +1184,10 @@
             "state": "captured",
             "contentHash": "59c9d0a92b16412e",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1166,10 +1200,10 @@
             "state": "captured",
             "contentHash": "49f123784a4a6c40",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         }
       ],
@@ -1205,7 +1239,15 @@
             "chartId": "planning-run"
           }
         ]
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7GY2WATKGMAB02M7Z2T1DJ6"
+        },
+        {
+          "featureId": "01M7GY2WATGTCP3ZQFY42W2Y6J"
+        }
+      ]
     },
     {
       "featureId": "01M7GY2WATKGMAB02M7Z2T1DJ6",
@@ -1230,10 +1272,10 @@
             "state": "captured",
             "contentHash": "bb5af790d86a4f41",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1246,10 +1288,10 @@
             "state": "captured",
             "contentHash": "3f751d81c6ffd2cf",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1262,10 +1304,10 @@
             "state": "captured",
             "contentHash": "3fd9837854906461",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1278,10 +1320,10 @@
             "state": "captured",
             "contentHash": "e17bf0bba3dc719d",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1294,10 +1336,10 @@
             "state": "captured",
             "contentHash": "97b8012572ca0e3d",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         }
       ],
@@ -1333,7 +1375,12 @@
             "chartId": "planning-run"
           }
         ]
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7GY2WATGTCP3ZQFY42W2Y6J"
+        }
+      ]
     },
     {
       "featureId": "01M7GY2WAT0C6QDJJSPKHV1MX7",
@@ -1357,10 +1404,10 @@
             "state": "captured",
             "contentHash": "bb5af790d86a4f41",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1373,10 +1420,10 @@
             "state": "captured",
             "contentHash": "10e4b9d2a7225355",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1389,10 +1436,10 @@
             "state": "captured",
             "contentHash": "cecdc94ff6c2d491",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         }
       ],
@@ -1416,7 +1463,12 @@
             "chartId": "planning-run"
           }
         ]
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7GY2WATGTCP3ZQFY42W2Y6J"
+        }
+      ]
     },
     {
       "featureId": "01M7GY2WAT1RVDN2P5Q4ABME72",
@@ -1684,10 +1736,10 @@
             "state": "captured",
             "contentHash": "ffb196b308da56d9",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1700,10 +1752,10 @@
             "state": "captured",
             "contentHash": "6cee2e2e2953c97f",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1716,10 +1768,10 @@
             "state": "captured",
             "contentHash": "5d6ecf0703784222",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -1732,10 +1784,10 @@
             "state": "captured",
             "contentHash": "e65e0ddc94f32f7a",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         }
       ],
@@ -1760,6 +1812,9 @@
       "handsOverTo": [
         {
           "featureId": "01M7GY2WATVJ1AXHKMPR1RQT19"
+        },
+        {
+          "featureId": "01M7GY2WATADSB1FKY73KRG5RP"
         }
       ]
     },
@@ -3054,10 +3109,10 @@
             "state": "captured",
             "contentHash": "08ae9d65f9161c1d",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:46:31.252Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -3070,10 +3125,10 @@
             "state": "captured",
             "contentHash": "318811ba03bab0ae",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:46:31.252Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -3089,10 +3144,10 @@
             "state": "captured",
             "contentHash": "d991a357d01000b1",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:46:31.252Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -3105,10 +3160,10 @@
             "state": "captured",
             "contentHash": "42660468e9932ee2",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:46:31.252Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         },
         {
@@ -3121,10 +3176,10 @@
             "state": "captured",
             "contentHash": "cd49cd91a2103a6c",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "d6064e07fcc0",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:46:31.252Z"
+            "capturedAt": "2026-11-28T20:38:21.982Z"
           }
         }
       ],
@@ -3137,7 +3192,15 @@
       "stateCharts": {
         "applicability": "not-applicable",
         "reason": "A search as you type, with nothing to wait for or retry."
-      }
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7QX6PR6D19RBGP1DXN8G5VH"
+        },
+        {
+          "featureId": "01M7QX6PR6N2363MQ09K815R5Q"
+        }
+      ]
     },
     {
       "featureId": "01M7QX6PR6ZHKHAWXEJ12SNHGB",
@@ -4823,6 +4886,116 @@
       "handsOverTo": [
         {
           "featureId": "01M7QX6PR6ZHKHAWXEJ12SNHGB"
+        }
+      ]
+    },
+    {
+      "featureId": "01M8HY2QGYTWQS7VXHQWJJ6PY9",
+      "name": "Open a project's wiki at a link that names it",
+      "userGoal": "Keep a wiki link, or a browser tab, on one project, so that it opens that project's Pages whatever project the app currently has selected.",
+      "actor": "A reader in the web app, opening a link or working in several tabs.",
+      "expectedOutcome": "A reader link carries the project's Project id. Opening it reads that project's wiki and nothing else. Links followed from inside it stay in the same project, so two tabs can show two projects side by side. An old link without a project goes to the same view under the current project's id, keeping its query. A link whose project part is not a Project id is not found.",
+      "boundary": "Starts when a reader opens a link under a Project id that leads to exactly one registered checkout, or an old link of a project that has one. A Project id held by no checkout, or by several, is Choose which checkout opens a shared link. Giving a project its Project id is a separate Feature.",
+      "nonGoals": [
+        "It never falls back to the app's current project for a link that names another project.",
+        "It does not change the app's current project.",
+        "It does not register a project on this machine."
+      ],
+      "domainId": "01M7GY2WATQHMB9DVDJN49F0NF",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/workspace/reader-scope.ts",
+            "symbol": "resolveReaderScope"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "09d0f6cf9e46eb62",
+            "snapshot": {
+              "commit": "d6064e07fcc0",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T20:38:21.982Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/wiki/scope.ts",
+            "symbol": "servedScope"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "eec4d2f077128fd3",
+            "snapshot": {
+              "commit": "d6064e07fcc0",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T20:38:21.982Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/project-link.tsx",
+            "symbol": "scopedHref"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "3833b23b8ac87637",
+            "snapshot": {
+              "commit": "d6064e07fcc0",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T20:38:21.982Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/project-link.tsx",
+            "symbol": "useProjectScope"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "7bc82d72238a58ba",
+            "snapshot": {
+              "commit": "d6064e07fcc0",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T20:38:21.982Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "file",
+            "path": "src/app/(app)/p/[projectId]/wiki/layout.tsx"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "e98ac5c74ac46b64",
+            "snapshot": {
+              "commit": "d6064e07fcc0",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T20:38:21.982Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page on project-scoped reader URLs: how a link names its project, why it never falls back to the current project, and how old links move to the canonical address."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "The reader opens a link and sees the project's view, or is redirected once; there are no waiting, review or retry states. The unknown and ambiguous outcomes belong to another Feature."
+      },
+      "handsOverTo": [
+        {
+          "featureId": "01M7QX6PR6ZD1CR4HEA56XXH61"
         }
       ]
     }
