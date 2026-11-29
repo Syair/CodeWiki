@@ -57,7 +57,14 @@
     "The Coverage dashboard's links to the Coverage map and to Consolidate's Refresh Areas, and its Area-scoped planning links.",
     "The Drift dashboard's row actions: a row's Refresh starts the same batch refresh run with that one Page, and a Broken row's Investigate opens the Page.",
     "The search palette's navigation for Page, Feature and State chart results, and the selection toolbar's related-Page links.",
-    "Whether the Catch-up screen and the page-graph view still exist: neither src/lib/catchup nor src/components/wiki/graph is in this checkout, and no source file refers to either."
+    "Whether the Catch-up screen and the page-graph view still exist: neither src/lib/catchup nor src/components/wiki/graph is in this checkout, and no source file refers to either.",
+    "The paths of 104 screen, endpoint and command files",
+    "The directory layout of 666 source files, to depth 3",
+    "The Live endpoint's tool list and the Feature map read and edit tools it registers (read tools, write tools, tool names).",
+    "The headless `codewiki feature-map` command, its usage text, its authority check, and the reserved command names the launcher dispatches.",
+    "The shared Feature map read and edit operations: the revision guard, the dry run, the refusals and the minted ids.",
+    "The app shell's theme switcher and the root layout's boot script for the theme.",
+    "The Drift dashboard's sections: the malformed-Page list with Reformat, the per-Page rows, and the CrossLink health section with Re-point."
   ],
   "unknowns": [
     "The decision provider switches on the Model setup screen (src/app/api/decisions/route.ts) exist and are not asserted as a Feature here: their outcomes were read from README.md only.",
@@ -94,7 +101,10 @@
     "When a Feature is retired through structural repair, what does a reader see of it on the map afterwards?",
     "Does a reader ever see the Feature map's Extend path (bootstrap with a map)? The screen picks bootstrap only for a wiki with no Pages.",
     "Ask answers link to Pages, but whether a reader follows them from the overlay to the Page was not traced, so no hand-over from Ask is recorded.",
-    "The shipped skills under skills/ and the bench commands were not judged as Features of the app."
+    "The shipped skills under skills/ and the bench commands were not judged as Features of the app.",
+    "After an external Agent or a person at a terminal edits the Feature map, does the web app's Feature map screen show the change at once, or only after a reload? The read path of the screen was not traced against an outside write.",
+    "A Feature map edit from the Live endpoint or the CLI stores a hand-over to another project's Feature as unverified. Does anything later check those hand-overs against the other project's map?",
+    "Is the theme choice offered anywhere other than the app shell header, for example on the root page before a project is chosen?"
   ],
   "featureDomains": [
     {
@@ -1736,10 +1746,10 @@
             "state": "captured",
             "contentHash": "ffb196b308da56d9",
             "snapshot": {
-              "commit": "d6064e07fcc0",
+              "commit": "bad0f97851eb",
               "clean": true
             },
-            "capturedAt": "2026-11-28T20:38:21.982Z"
+            "capturedAt": "2026-11-28T23:52:27.280Z"
           }
         },
         {
@@ -1752,10 +1762,10 @@
             "state": "captured",
             "contentHash": "6cee2e2e2953c97f",
             "snapshot": {
-              "commit": "d6064e07fcc0",
+              "commit": "bad0f97851eb",
               "clean": true
             },
-            "capturedAt": "2026-11-28T20:38:21.982Z"
+            "capturedAt": "2026-11-28T23:52:27.280Z"
           }
         },
         {
@@ -1768,10 +1778,10 @@
             "state": "captured",
             "contentHash": "5d6ecf0703784222",
             "snapshot": {
-              "commit": "d6064e07fcc0",
+              "commit": "bad0f97851eb",
               "clean": true
             },
-            "capturedAt": "2026-11-28T20:38:21.982Z"
+            "capturedAt": "2026-11-28T23:52:27.280Z"
           }
         },
         {
@@ -1784,10 +1794,10 @@
             "state": "captured",
             "contentHash": "e65e0ddc94f32f7a",
             "snapshot": {
-              "commit": "d6064e07fcc0",
+              "commit": "bad0f97851eb",
               "clean": true
             },
-            "capturedAt": "2026-11-28T20:38:21.982Z"
+            "capturedAt": "2026-11-28T23:52:27.280Z"
           }
         }
       ],
@@ -1815,6 +1825,12 @@
         },
         {
           "featureId": "01M7GY2WATADSB1FKY73KRG5RP"
+        },
+        {
+          "featureId": "01M7QXJMKJ9CZ0SB8A51ZGKP6Z"
+        },
+        {
+          "featureId": "01M7GY2WATT70M69H527E2RAZ3"
         }
       ]
     },
@@ -2674,7 +2690,7 @@
       "userGoal": "Read the Routing map, Pages, source windows, related Pages and import-graph facts while working in the repository.",
       "actor": "External Agent through the Live endpoint",
       "expectedOutcome": "Read tools that answer from the wiki and the source tree and write nothing.",
-      "boundary": "The Live endpoint's read tools.",
+      "boundary": "The Live endpoint's read tools for the wiki, the source and the code graph. Reading the Feature map through the same endpoint is Let an external Agent read and edit the Feature map.",
       "nonGoals": [
         "Writing or revalidating a Page."
       ],
@@ -2688,12 +2704,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "8fe4e0f6a061d079",
+            "contentHash": "b14a820054309db2",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "bad0f97851eb",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T23:52:27.280Z"
           }
         },
         {
@@ -2704,12 +2720,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "e4988c0b73baf2fb",
+            "contentHash": "e5ee1d993b1413b1",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "bad0f97851eb",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T23:52:27.280Z"
           }
         },
         {
@@ -2722,10 +2738,10 @@
             "state": "captured",
             "contentHash": "61edd4c9f9449945",
             "snapshot": {
-              "commit": "8f3812a15791",
+              "commit": "bad0f97851eb",
               "clean": true
             },
-            "capturedAt": "2026-11-27T08:17:45.094Z"
+            "capturedAt": "2026-11-28T23:52:27.280Z"
           }
         }
       ],
@@ -4998,6 +5014,273 @@
           "featureId": "01M7QX6PR6ZD1CR4HEA56XXH61"
         }
       ]
+    },
+    {
+      "featureId": "01M8J963WGB0RCXZYSSHRWHBA6",
+      "name": "Let an external Agent read and edit the Feature map",
+      "userGoal": "While changing the code, read what the app does for its users and keep the Feature map in line with the change.",
+      "actor": "External Agent through the Live endpoint; editing needs a direct-authority endpoint.",
+      "expectedOutcome": "Reading returns the map's revision, its app scope, Feature domains and every Feature by id, name and goal, or one Feature in full with the Features it hands over to and the ones that hand over to it. An edit built on that revision changes, adds or removes Features. CodeWiki resolves and captures every Reference, mints the ids of added Features, and returns the change as a diff. A dry run only previews it. An edit is refused, with nothing written, when the map changed since the revision was read, when it is not well formed, or when a Reference does not resolve.",
+      "boundary": "The Feature map read tool and edit tool of the Live endpoint. A read-only endpoint offers only the read, and an Unattended endpoint does not offer the edit. Generating a map proposal for review in the web app is Generate or extend the Feature map.",
+      "nonGoals": [
+        "It does not write any Page or State chart.",
+        "It does not check a hand-over to another project's Feature against that project's map; such a hand-over is stored unverified."
+      ],
+      "domainId": "01M7GY2WATF3E67CQGVRHTBJ35",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/read-tools.ts",
+            "symbol": "registerReadTools"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "e5ee1d993b1413b1",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tools/write-tools.ts",
+            "symbol": "registerWriteTools"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "1d29f8eade230bb9",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/mcp/tool-names.ts",
+            "symbol": "MCP_UNATTENDED_TOOL_NAMES"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "8356f683c00f73ec",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/operations/feature-map-ops.ts",
+            "symbol": "featureMapOp"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a7cf1c55f943def1",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/operations/feature-map-ops.ts",
+            "symbol": "editFeatureMapOp"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "25c56ea1089590c4",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page on reading and editing the Feature map from outside the web app: the revision an edit is built on, the dry run, the refusals, and why an Unattended endpoint cannot edit."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "Each call is one exchange that returns a result or a refusal at once; the Agent passes through no waiting, review or retry state the endpoint keeps."
+      }
+    },
+    {
+      "featureId": "01M8J963WGPW9A7H520SJ88YMV",
+      "name": "Read or edit the Feature map from a terminal",
+      "userGoal": "See the app's Features, or one Feature in full, and change the map from a JSON edit without opening the web app.",
+      "actor": "Maintainer at a terminal; reading also works in a CI job.",
+      "expectedOutcome": "Without an edit, the command prints every Feature by id, name and domain, or one Feature named by id or exact name with its goal, actor, outcome, boundary, evidence and hand-overs, as text or JSON. With an edit from a file or standard input, a dry run prints the review diff and writes nothing, and a real run writes it against the map revision the edit names and prints the new revision. An edit is refused in a pipe, with --unattended or under unattended authority, and the refusal says an Agent edits the map through the Live endpoint.",
+      "boundary": "One command run against one WikiTarget. Generating a map proposal for review is Generate or extend the Feature map, and an Agent's edit is Let an external Agent read and edit the Feature map.",
+      "nonGoals": [
+        "It does not let an unattended job or an Agent write the map.",
+        "It does not commit the changed map to git."
+      ],
+      "domainId": "01M7GY2WAT7G3CYV3MBFCWC3QG",
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/feature-map.ts",
+            "symbol": "featureMapCommand"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "58ac193449d55e76",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/cli/feature-map.ts",
+            "symbol": "FEATURE_MAP_USAGE"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "bb524269dedc1bed",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "bin/command-names.mjs",
+            "symbol": "RESERVED_COMMAND_NAMES"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "9a1c33d06713579b",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/operations/feature-map-ops.ts",
+            "symbol": "editFeatureMapOp"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "25c56ea1089590c4",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A Page on the feature-map command: its read and edit forms, the dry run, and the authority rule that keeps unattended runs from writing the map."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "A single command run that prints a result or a refusal and exits; there are no intermediate states the person watches."
+      }
+    },
+    {
+      "featureId": "01M8J963WGRA1SNMWTH9RDGWG6",
+      "name": "Choose a light, dark or system theme",
+      "userGoal": "Read the app in light or dark colours, or let it follow the operating system.",
+      "actor": "Any reader in the web app.",
+      "expectedOutcome": "The header offers Light, Dark and System. System is the default and follows the operating system's preference live. An explicit choice is kept in this browser, applied before the first paint on the next visit, and followed by the app's other open tabs.",
+      "boundary": "The colour theme of the app in one browser.",
+      "nonGoals": [
+        "The choice is not shared with other browsers or machines.",
+        "It does not change how Pages or diagrams are written."
+      ],
+      "domainId": null,
+      "evidence": [
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/theme-toggle.tsx",
+            "symbol": "ThemeToggle"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a43b2f1a2a1dbb4b",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/theme.ts",
+            "symbol": "resolvesDark"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "e8a36e5e423a008b",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/theme.ts",
+            "symbol": "THEME_BOOT_SCRIPT"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "c6245e896c16e90c",
+            "snapshot": {
+              "commit": "bad0f97851eb",
+              "clean": true
+            },
+            "capturedAt": "2026-11-28T23:52:27.280Z"
+          }
+        }
+      ],
+      "pages": [
+        {
+          "state": "pending",
+          "description": "A short Page on the theme setting: the three choices, where the choice is kept, and how the first paint avoids a flash of the wrong theme."
+        }
+      ],
+      "stateCharts": {
+        "applicability": "not-applicable",
+        "reason": "A static setting picked from a menu; there is no waiting, failure or review state."
+      }
     }
   ],
   "retiredFeatures": []
