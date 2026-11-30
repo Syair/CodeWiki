@@ -38,10 +38,25 @@ const PACKAGE: SystemArrow = {
   evidence: [{ manifest: "package.json", packageName: "@shop/api-client", range: "workspace:*", field: "dependencies" }],
 };
 
+const CALL: SystemArrow = {
+  kind: "api",
+  id: "api:/repo/web>/repo/api",
+  from: WEB.identity,
+  to: API.identity,
+  certainty: "guess",
+  evidence: [
+    {
+      call: { path: "/orders/:id", segments: [], method: "GET", absolute: true, file: "src/orders.ts", line: 4, text: "fetch(`https://shop.example/orders/${id}`)" },
+      route: { path: "/orders/:id", segments: [], method: "GET", framework: "express", file: "server.js", line: 12 },
+      certainty: "guess",
+    },
+  ],
+};
+
 async function diagram(): Promise<SystemDiagram> {
   const members = [WEB, API, WORKER, GONE];
-  const arrows = [HAND_OVER, PACKAGE];
-  const labels = { [HAND_OVER.id]: "Issue a session +1", [PACKAGE.id]: "@shop/api-client" };
+  const arrows = [HAND_OVER, PACKAGE, CALL];
+  const labels = { [HAND_OVER.id]: "Issue a session +1", [PACKAGE.id]: "@shop/api-client", [CALL.id]: "GET /orders/:id" };
   const layout = await layoutFlow({
     boxes: members.map((m) => ({ id: m.identity, width: 200, height: 60 })),
     arrows: arrows.map((a) => ({ id: a.id, from: a.from, to: a.to, label: { text: labels[a.id]!, width: 120, height: 18 } })),
@@ -66,7 +81,7 @@ describe("WorkspaceSystemDiagram", () => {
     expect(notes.textContent).toContain("gone: No longer a registered project.");
   });
 
-  it("draws a hand-over dashed and a package solid, and says each as a sentence", async () => {
+  it("draws a hand-over dashed, a package solid and a guessed API call dotted, and says each as a sentence", async () => {
     render(<WorkspaceSystemDiagram diagram={await diagram()} titleId="t" />);
 
     const paths = [...document.querySelectorAll("g[data-flow-arrow]")].map((g) => [
@@ -76,6 +91,7 @@ describe("WorkspaceSystemDiagram", () => {
     expect(paths).toEqual([
       ["hand-over", "5 4"],
       ["package", null],
+      ["api", "1.5 3"],
     ]);
     const sentences = within(screen.getByRole("list", { name: "How the members relate, in words" }))
       .getAllByRole("listitem")
@@ -84,6 +100,7 @@ describe("WorkspaceSystemDiagram", () => {
       "Done with Log in in web, the user goes on to Issue a session in api.",
       "Done with Log in in web, the user goes on to Refund an order in api. Not verified.",
       "worker depends on @shop/api-client, a package of api.",
+      "web calls GET /orders/:id, a route of api. A guess.",
     ]);
   });
 
@@ -91,18 +108,26 @@ describe("WorkspaceSystemDiagram", () => {
     render(<WorkspaceSystemDiagram diagram={await diagram()} titleId="t" />);
 
     const handOver = document.querySelector<HTMLButtonElement>(`[data-arrow-label='${HAND_OVER.id}']`)!;
-    expect(handOver.hasAttribute("data-unverified")).toBe(true);
+    expect(handOver.hasAttribute("data-unsure")).toBe(true);
     await userEvent.click(handOver);
     const panel = screen.getByRole("region", { name: "Hand-overs from web to api" });
     expect(within(panel).getByRole("link", { name: "Issue a session" }).getAttribute("href")).toBe("/p/y/wiki/features/issue--2");
     expect(within(panel).getByText("not verified")).toBeTruthy();
 
     const pkg = document.querySelector<HTMLButtonElement>(`[data-arrow-label='${PACKAGE.id}']`)!;
-    expect(pkg.hasAttribute("data-unverified")).toBe(false);
+    expect(pkg.hasAttribute("data-unsure")).toBe(false);
     await userEvent.click(pkg);
     const evidence = screen.getByRole("region", { name: "Package dependencies from worker to api" });
     expect(evidence.querySelector("[data-arrow-evidence='package']")!.textContent).toContain('"@shop/api-client": "workspace:*"');
     expect(document.querySelector(`g[data-flow-arrow='${PACKAGE.id}']`)!.getAttribute("data-emphasis")).toBe("lit");
     expect(document.querySelector(`g[data-flow-arrow='${HAND_OVER.id}']`)!.getAttribute("data-emphasis")).toBe("faded");
+
+    const call = document.querySelector<HTMLButtonElement>(`[data-arrow-label='${CALL.id}']`)!;
+    expect(call.hasAttribute("data-unsure")).toBe(true);
+    await userEvent.click(call);
+    const request = screen.getByRole("region", { name: "API calls from web to api" });
+    expect(request.textContent).toContain("src/orders.ts:4");
+    expect(request.textContent).toContain("GET /orders/:id at server.js:12");
+    expect(within(request).getByText("a guess")).toBeTruthy();
   });
 });

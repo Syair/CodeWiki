@@ -8,6 +8,9 @@
  *   "+N", and says when a hand-over on it was written unverified.
  * - A *package* arrow is a **package dependency** (`package-dependencies.ts`),
  *   labelled with the package name.
+ * - An *API* arrow is an **API call** (`api-calls.ts`): the requests of one
+ *   member that another member's routes serve, labelled with the first route
+ *   it reaches and "+N", and a guess unless one request matched for certain.
  *
  * Everything is read off the members on every request, laid out on the
  * server with the same layout code as the Feature map's flow, and stored
@@ -26,8 +29,10 @@ import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import { featureMapUrl, featureUrl } from "@/lib/wiki/placement/reader-url";
 import { arrowLabel, FLOW_TYPE, wrappedLines } from "@/lib/wiki/reader/feature-map-flow";
 import { accessMember, memberName } from "./members";
+import { readApiCalls, type ApiCallCertainty, type ApiCallEvidence } from "./api-calls";
 import type { DeclaredDependency } from "./npm-manifests";
 import { readPackageDependencies } from "./package-dependencies";
+import { routeName, unsure } from "./system-arrows";
 
 /** One member's box. */
 export type SystemMember = {
@@ -50,11 +55,12 @@ export type SystemHandOver = { from: SystemFeature; to: SystemFeature; unverifie
 
 export type SystemArrow =
   | { kind: "hand-over"; id: string; from: string; to: string; handOvers: SystemHandOver[] }
-  | { kind: "package"; id: string; from: string; to: string; evidence: DeclaredDependency[] };
+  | { kind: "package"; id: string; from: string; to: string; evidence: DeclaredDependency[] }
+  | { kind: "api"; id: string; from: string; to: string; evidence: ApiCallEvidence[]; certainty: ApiCallCertainty };
 
 export type SystemDiagram = {
   members: SystemMember[];
-  /** Hand-overs first, then package dependencies, each by caller then callee in the workspace's order. */
+  /** Hand-overs, then package dependencies, then API calls, each by caller then callee in the workspace's order. */
   arrows: SystemArrow[];
   layout: FlowLayout;
   /** Each arrow's label, by id. */
@@ -137,6 +143,10 @@ function handOverArrows(readings: readonly Reading[]): SystemArrow[] {
 /** The label of an arrow: the first thing it names and how many more it carries. */
 export function systemLabel(arrow: SystemArrow): string {
   if (arrow.kind === "hand-over") return arrowLabel(arrow.handOvers[0]!.to.name, arrow.handOvers.length - 1);
+  if (arrow.kind === "api") {
+    const routes = [...new Set(arrow.evidence.map(({ route }) => routeName(route)))];
+    return arrowLabel(routes[0]!, routes.length - 1);
+  }
   const names = [...new Set(arrow.evidence.map((entry) => entry.packageName))];
   return arrowLabel(names[0]!, names.length - 1);
 }
@@ -147,9 +157,10 @@ export const MEMBER_BOX = { width: 208, nameChars: 26, nameLine: 20, padding: 12
 
 /** The Workspace's members and how they relate, laid out. Never throws for one member's fault. */
 export async function readSystemDiagram(members: readonly ResolvedMember[]): Promise<SystemDiagram> {
-  const [readings, packages] = await Promise.all([
+  const [readings, packages, api] = await Promise.all([
     Promise.all(members.map(readMember)),
     readPackageDependencies(members),
+    readApiCalls(members),
   ]);
   const unreadable = new Set(readings.filter((reading) => reading.member.gap).map((reading) => reading.member.identity));
   const arrows: SystemArrow[] = [
@@ -163,6 +174,18 @@ export async function readSystemDiagram(members: readonly ResolvedMember[]): Pro
           from: dependency.from,
           to: dependency.to,
           evidence: dependency.evidence,
+        }),
+      ),
+    ...api.calls
+      .filter((call) => !unreadable.has(call.from) && !unreadable.has(call.to))
+      .map(
+        (call): SystemArrow => ({
+          kind: "api",
+          id: `api:${call.from}>${call.to}`,
+          from: call.from,
+          to: call.to,
+          evidence: call.evidence,
+          certainty: call.certainty,
         }),
       ),
   ];
@@ -180,10 +203,10 @@ export async function readSystemDiagram(members: readonly ResolvedMember[]): Pro
       to: arrow.to,
       label: {
         text: labels[arrow.id]!,
-        // An arrow with a hand-over no one verified carries a mark before its words.
+        // An arrow that is not sure carries a mark before its words.
         width:
           Math.ceil(labels[arrow.id]!.length * label.charWidth + label.padding) +
-          (arrow.kind === "hand-over" && arrow.handOvers.some((handOver) => handOver.unverified) ? UNVERIFIED_MARK : 0),
+          (unsure(arrow) ? UNVERIFIED_MARK : 0),
         height: label.height,
       },
     })),

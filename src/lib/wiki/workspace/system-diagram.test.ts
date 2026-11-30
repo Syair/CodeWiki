@@ -1,5 +1,5 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addProject, getProjectByPath } from "@/lib/projects/registry";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
@@ -36,10 +36,14 @@ describe("readSystemDiagram", () => {
     await rm(scratch, { recursive: true, force: true });
   });
 
-  async function checkout(name: string, opts: { wiki: boolean; manifest: object }) {
+  async function checkout(name: string, opts: { wiki: boolean; manifest: object; files?: Record<string, string> }) {
     const path = join(scratch, "work", name);
     await mkdir(path, { recursive: true });
     await writeFile(join(path, "package.json"), JSON.stringify(opts.manifest));
+    for (const [file, text] of Object.entries(opts.files ?? {})) {
+      await mkdir(dirname(join(path, file)), { recursive: true });
+      await writeFile(join(path, file), text);
+    }
     await addProject({ path, name });
     let projectId: ProjectId | null = null;
     const wikiDir = join(path, WIKI_DIR);
@@ -56,9 +60,17 @@ describe("readSystemDiagram", () => {
 
   const writeMap = (wikiDir: string, map: FeatureMap) => writeFile(featureMapPath(wikiDir), serializeFeatureMap(map), "utf8");
 
-  it("draws each member, a hand-over arrow and a package arrow, each with its evidence", async () => {
-    const api = await checkout("api", { wiki: true, manifest: { name: "@shop/api-client" } });
-    const web = await checkout("web", { wiki: true, manifest: { name: "web", dependencies: { "@shop/api-client": "^1.2.0" } } });
+  it("draws each member, a hand-over arrow, a package arrow and an API call arrow, each with its evidence", async () => {
+    const api = await checkout("api", {
+      wiki: true,
+      manifest: { name: "@shop/api-client" },
+      files: { "src/app/api/orders/[id]/route.ts": "export async function GET() {}\n" },
+    });
+    const web = await checkout("web", {
+      wiki: true,
+      manifest: { name: "web", dependencies: { "@shop/api-client": "^1.2.0" } },
+      files: { "src/orders.ts": "export const order = (id: string) => fetch(`/api/orders/${id}`);\n" },
+    });
     const worker = await checkout("worker", { wiki: false, manifest: { name: "worker", dependencies: { "@shop/api-client": "workspace:*" } } });
     const session = testFeature("Issue a session");
     const refund = testFeature("Refund an order");
@@ -80,7 +92,8 @@ describe("readSystemDiagram", () => {
     expect(diagram.members[1]!.mapUrl).toBe(featureMapUrl(api.projectId!));
     expect(diagram.members[2]!.mapUrl).toBeNull();
 
-    const [handOver, ...packages] = diagram.arrows;
+    const [handOver, ...rest] = diagram.arrows;
+    const packages = rest.filter((arrow) => arrow.kind === "package");
     expect(handOver).toMatchObject({ kind: "hand-over", from: web.member.identity, to: api.member.identity });
     if (handOver!.kind !== "hand-over") throw new Error("not a hand-over");
     expect(handOver.handOvers.map((h) => [h.from.name, h.to.name, h.unverified])).toEqual([
@@ -95,6 +108,13 @@ describe("readSystemDiagram", () => {
       ["package", worker.member.identity, api.member.identity],
     ]);
     expect(diagram.labels[packages[0]!.id]).toBe("@shop/api-client");
+
+    const calls = rest.filter((arrow) => arrow.kind === "api");
+    expect(calls.map((arrow) => [arrow.from, arrow.to])).toEqual([[web.member.identity, api.member.identity]]);
+    if (calls[0]!.kind !== "api") throw new Error("not an API call");
+    expect(calls[0]!.certainty).toBe("certain");
+    expect(calls[0]!.evidence[0]).toMatchObject({ call: { file: "src/orders.ts", line: 1 }, route: { method: "GET" } });
+    expect(diagram.labels[calls[0]!.id]).toBe("GET /api/orders/:id");
     for (const arrow of diagram.arrows) expect(diagram.layout.arrows[arrow.id]!.points.length).toBeGreaterThanOrEqual(2);
   });
 
