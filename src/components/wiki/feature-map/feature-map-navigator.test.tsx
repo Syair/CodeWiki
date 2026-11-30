@@ -5,7 +5,8 @@ import { pageIdKey } from "@/lib/wiki/page/page-url";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import { featureMapWikiUrl, featureWikiUrl } from "@/lib/wiki/placement/reader-url";
 import type { MapVerdicts } from "@/lib/drift/map-verdict-model";
-import { chartLinkKey, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
+import { layOutFeatureMapFlows, type FeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
+import { chartLinkKey, linkStatesOf, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
 import { FIXTURE_CHART_ID, featureMapFixture } from "@/test/feature-map";
 import { FeatureMapNavigator, stopAt, type MapStop } from "./feature-map-navigator";
 import { PANEL_TITLE_ID, DETAIL_TITLE_ID } from "./feature-dom-id";
@@ -40,6 +41,9 @@ const links: ResolvedLinks = {
   charts: { [chartLinkKey(pages.chartOwner, FIXTURE_CHART_ID)]: { status: "ok", owner, model } },
 };
 
+/** Every level laid out once, as the server lays them out for one request. */
+let flows: FeatureMapFlows;
+
 const firstLevel: MapStop = { place: { domain: null, list: false, open: [] }, featureId: null };
 
 function Navigator(props: { initial?: MapStop; arrivalNotice?: React.ReactNode; verdicts?: MapVerdicts }) {
@@ -47,6 +51,7 @@ function Navigator(props: { initial?: MapStop; arrivalNotice?: React.ReactNode; 
     <FeatureMapNavigator
       map={map}
       links={links}
+      flows={flows}
       verdicts={props.verdicts ?? {}}
       initial={props.initial ?? firstLevel}
       failedBindings={[]}
@@ -60,8 +65,9 @@ const featureCard = (id: string) => document.querySelector<HTMLElement>(`a[data-
 const panelTitle = () => document.getElementById(PANEL_TITLE_ID);
 const detailTitle = () => document.getElementById(DETAIL_TITLE_ID);
 
-beforeAll(() => {
+beforeAll(async () => {
   Element.prototype.scrollIntoView = vi.fn();
+  flows = await layOutFeatureMapFlows(map, linkStatesOf(links));
 });
 beforeEach(() => {
   window.history.replaceState(null, "", "/wiki/features");
@@ -111,7 +117,7 @@ describe("FeatureMapNavigator", () => {
     expect(window.location.search).toBe(`?domain=${domains.growing}`);
   });
 
-  it("opens a Feature under its card, from links resolved once, and names it in the title", async () => {
+  it("opens a Feature beside its Feature domain's flow, from links resolved once, and names it in the title", async () => {
     window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
     render(<Navigator initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />);
 
@@ -120,8 +126,9 @@ describe("FeatureMapNavigator", () => {
     expect(detailTitle()).toHaveTextContent("Plan the next batch");
     expect(window.location.pathname).toBe(featureWikiUrl(features.plan));
     expect(document.title).toBe("Plan the next batch · Feature map");
-    // The related Feature is lit from the view built here, with what the two share.
-    expect(featureCard(features.build.featureId)).toHaveAttribute("data-lit", "related");
+    // Marked from the stop this view moved to, and read from the view built here, with what it shares.
+    expect(featureCard(features.plan.featureId)).toHaveAttribute("aria-current", "true");
+    expect(featureCard(features.build.featureId)).not.toHaveAttribute("aria-current");
     expect(screen.getAllByText("Outline pipeline").length).toBeGreaterThan(0);
   });
 
@@ -218,22 +225,13 @@ describe("FeatureMapNavigator", () => {
       [build.featureId]: { state: "fresh", evidence: [] },
     };
 
-    it("counts a Feature domain's Features by how their evidence reads, on its first-level card", () => {
-      render(<Navigator verdicts={verdicts} />);
-      const counts = domainCard(domains.growing).querySelector("[data-evidence-counts]")!;
-      expect(counts).toHaveTextContent("1 Stale");
-      expect(counts).toHaveTextContent("1 Fresh");
-    });
-
-    it("marks each Feature's card, and says what its own evidence reads on its level", async () => {
+    it("says what a Feature's own evidence reads on its level, and marks no box with it", async () => {
       window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
       render(
         <Navigator verdicts={verdicts} initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />,
       );
-      expect(featureCard(plan.featureId).querySelector("[data-evidence-state]")).toHaveAttribute(
-        "data-evidence-state",
-        "stale",
-      );
+      // A box carries the Feature's name only.
+      expect(featureCard(plan.featureId).querySelector("[data-evidence-state]")).toBeNull();
 
       await userEvent.click(featureCard(plan.featureId));
 
@@ -270,10 +268,10 @@ describe("FeatureMapNavigator", () => {
       expect(screen.queryByRole("option", { name: plan.name })).toBeNull();
     });
 
-    it("shows no mark for a Feature the server did not judge", () => {
-      window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
-      render(<Navigator initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />);
-      expect(featureCard(plan.featureId).querySelector("[data-evidence-state]")).toBeNull();
+    it("shows no evidence state for a Feature the server did not judge", () => {
+      window.history.replaceState(null, "", featureWikiUrl(plan));
+      render(<Navigator />);
+      expect(document.querySelector("[data-selected-feature] [data-evidence-state]")).toBeNull();
     });
   });
 });

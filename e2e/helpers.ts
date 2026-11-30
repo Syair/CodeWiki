@@ -180,22 +180,22 @@ export async function openFirstPageWhere(
 /** The Feature map view, at whichever level the URL names. */
 export const featureMap = (page: Page) => page.getByRole("region", { name: "Feature map" });
 
-/** The grid of Feature domains, on every level of the map. */
-const DOMAIN_GRID = "ol[aria-label='Feature domains']";
+/** The Feature domains of the first level's diagram, in the map's order. */
+const DOMAIN_BOXES = "ol[aria-label='Feature domains']";
 
-/** A Feature domain's card on the first level, or the chip that stands for it while one is open. */
-export const DOMAIN_CARD = `${DOMAIN_GRID} > li > a[data-domain-key]`;
+/** A Feature domain's box on the first level; an open Feature domain draws none. */
+export const DOMAIN_CARD = `${DOMAIN_BOXES} > li > a[data-domain-key]`;
 
-/** The cards of the Feature domains, in the map's order. */
+/** The boxes of the Feature domains, in the map's order. */
 export const domainCards = (page: Page) => featureMap(page).locator(DOMAIN_CARD);
 
-/** The open Feature domain, under its card; absent on the first level. */
+/** The open Feature domain, as the flow of its Features; absent on the first level. */
 export const domainPanel = (page: Page) => featureMap(page).locator("#panel");
 
 /** The open Feature domain's title, which takes the focus when it opens. */
 export const panelTitle = (page: Page) => featureMap(page).locator("#panel-title");
 
-/** The selected Feature, opened under its card inside its Feature domain. */
+/** The selected Feature, read in the panel beside its Feature domain's flow. */
 export const selectedFeature = (page: Page) => featureMap(page).locator("[data-selected-feature]");
 
 /** The selected Feature's title, which takes the focus when it opens. */
@@ -207,10 +207,10 @@ export const featureList = (page: Page) => featureMap(page).locator("[data-featu
 /** A Feature on the map or in the list: a link to `/wiki/features/<slug>--<id>`. A Feature domain's link has no such segment. */
 export const FEATURE_LINK = "a[href*='/wiki/features/']";
 
-/** A Feature's card in the open Feature domain. A Feature a tie or a chip of the panel names is no card. */
+/** A Feature of the open Feature domain: its box in the flow, or its name below it when no hand-over joins it. */
 export const FEATURE_CARD = "a[data-feature-id]";
 
-/** A Feature domain nested in the open one: a card of the panel that opens it. */
+/** Another Feature domain in the open one's panel: a box at the edge of the flow that opens it. */
 export const NESTED_DOMAIN_CARD = "a[data-domain-key]";
 
 /**

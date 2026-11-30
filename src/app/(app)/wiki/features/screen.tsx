@@ -10,6 +10,8 @@ import { pageUrl, type PageSearchParams } from "@/lib/wiki/page/page-url";
 import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import { readFeatureMapPlace } from "@/lib/wiki/placement/reader-url";
 import { indexWikiPages, resolveLinks } from "@/lib/wiki/reader/feature-view";
+import { layOutFeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
+import { linkStatesOf } from "@/lib/wiki/reader/feature-view-model";
 import { PAGE_FILE_EXTENSION } from "@/lib/wiki/store/layout";
 import { readPageSuccessors } from "@/lib/wiki/store/page-successors";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
@@ -117,10 +119,14 @@ export async function FeatureMapScreen({
     placement.then((opened) => findOffTrunkFeatures(map, opened)).catch(() => []),
   ]);
 
+  // Every level's layout, from the map and where its links lead now: the reader moves between levels without asking again.
+  const flows = await layOutFeatureMapFlows(map, linkStatesOf(links));
+
   return (
     <FeatureMapNavigator
       map={map}
       links={{ ...links, crossProject }}
+      flows={flows}
       verdicts={verdicts}
       initial={{ place: readFeatureMapPlace(query), featureId: feature?.featureId ?? null }}
       // A binding that was refused is shown on the Feature it was for.

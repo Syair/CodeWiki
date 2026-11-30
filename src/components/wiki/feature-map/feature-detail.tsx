@@ -222,10 +222,13 @@ const APPLICABILITY_LABEL = {
 export function FeatureFacts({
   view,
   failedBindings = [],
+  summarized = false,
 }: {
   view: FeatureView;
   /** The bindings of this Feature that were refused and can be retried. */
   failedBindings?: readonly FailedBinding[];
+  /** True where the outcome and the boundary are already said above, so they are not said twice. */
+  summarized?: boolean;
 }) {
   const { feature, domains, pages, charts } = view;
   const { stateCharts } = feature;
@@ -247,10 +250,14 @@ export function FeatureFacts({
       <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-[9rem_1fr]">
         <dt className="font-medium text-muted-foreground">Actor</dt>
         <dd>{feature.actor}</dd>
-        <dt className="font-medium text-muted-foreground">Expected outcome</dt>
-        <dd>{feature.expectedOutcome}</dd>
-        <dt className="font-medium text-muted-foreground">Boundary</dt>
-        <dd>{feature.boundary}</dd>
+        {!summarized && (
+          <>
+            <dt className="font-medium text-muted-foreground">Expected outcome</dt>
+            <dd>{feature.expectedOutcome}</dd>
+            <dt className="font-medium text-muted-foreground">Boundary</dt>
+            <dd>{feature.boundary}</dd>
+          </>
+        )}
         <dt className="font-medium text-muted-foreground">Not part of it</dt>
         <dd>
           {feature.nonGoals.length > 0 ? (

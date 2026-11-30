@@ -1,14 +1,15 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { domainNodeId, featureNodeId } from "@/lib/wiki/feature-map/flow";
 import { newFeatureDomainId, type FeatureDomainId } from "@/lib/wiki/feature-map/id";
-import { PEEK_SIZE, type DomainKey } from "@/lib/wiki/feature-map/layers";
+import type { DomainKey } from "@/lib/wiki/feature-map/layers";
 import type { LinkState, LinkStates } from "@/lib/wiki/feature-map/link-states";
+import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
-import { newPageId } from "@/lib/wiki/page/id";
-import type { PageId } from "@/lib/wiki/page/id-format";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
-import type { FeatureView, SharedThingNames, WikiPageRef } from "@/lib/wiki/reader/feature-view-model";
+import { layOutFeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
+import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
 import { FIXTURE_CHART_ID, featureMapFixture, testFeature, testMap } from "@/test/feature-map";
 import { FeatureGoneNotice } from "./feature-map-notices";
 import { FeatureMapUnavailable, type FeatureMapFailure } from "./feature-map-unavailable";
@@ -22,6 +23,24 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/features", useRout
 vi.mock("@/lib/wiki/freshness/drift-client", () => ({ readDriftRollup: async () => ({ ok: true, data: {} }) }));
 
 const { map, domains, pages, features } = featureMapFixture();
+
+/**
+ * The fixture with hand-overs, since it holds none: Build hands over to Plan
+ * inside Planning, Plan to Read a Page in Reading, and Read a Page back to
+ * Regenerate a Page in Growing the wiki, around Planning.
+ */
+const next: Record<string, Feature[]> = {
+  [features.build.featureId]: [features.plan],
+  [features.plan.featureId]: [features.read],
+  [features.read.featureId]: [features.regenerate],
+};
+const handed: FeatureMap = {
+  ...map,
+  features: map.features.map((feature) => ({
+    ...feature,
+    handsOverTo: (next[feature.featureId] ?? []).map(({ featureId }) => ({ featureId })),
+  })),
+};
 
 const owner = {
   id: pages.chartOwner,
@@ -37,19 +56,10 @@ const model = {
   transitions: [{}, {}],
 } as unknown as StateChartModel;
 
-/** What the wiki calls the fixture's Pages and its one chart; the deleted Page is gone. */
-const names: SharedThingNames = {
-  page: (pageId) =>
-    (({ [pages.plan]: outlinePage, [pages.chartOwner]: owner }) as Record<string, WikiPageRef>)[pageId] ?? null,
-  chartTask: (ownerPageId, chartId) =>
-    ownerPageId === pages.chartOwner && chartId === FIXTURE_CHART_ID ? model.task : null,
-};
-
 const API_PROJECT = `01M7E2E${"0".repeat(18)}B`;
 
 const domainOf = (id: string) => map.featureDomains.find((d) => d.domainId === id)!;
 
-/** "Plan the next batch" as the reader resolves it against a wiki that lost one Page. */
 const planView: FeatureView = {
   feature: features.plan,
   domains: [domainOf(domains.growing), domainOf(domains.planning)],
@@ -109,6 +119,17 @@ const bare = (feature: FeatureView["feature"], domainIds: string[] = []): Featur
 const opened = (domain: DomainKey) => ({ domain, list: false, open: [] });
 const list = (open: FeatureDomainId[] = []) => ({ domain: null, list: true, open });
 
+type ShowProps = Omit<React.ComponentProps<typeof FeatureMapView>, "map" | "selected" | "flows"> & {
+  map?: FeatureMap;
+  selected?: FeatureView | null;
+};
+
+/** The view as the server hands it over: every level laid out from the map and the link states it is shown with. */
+async function show({ map: shown = map, selected = null, ...props }: ShowProps = {}) {
+  const flows = await layOutFeatureMapFlows(shown, props.linkStates);
+  return render(<FeatureMapView map={shown} selected={selected} flows={flows} {...props} />);
+}
+
 beforeAll(() => {
   // jsdom implements neither; the view asks for them when a level opens.
   Element.prototype.scrollIntoView = vi.fn();
@@ -123,89 +144,113 @@ afterEach(() => {
 const href = (name: string | RegExp) => screen.getByRole("link", { name }).getAttribute("href");
 const hrefs = (links: Element[]) => links.map((link) => link.getAttribute("href"));
 const crumbs = () => within(screen.getByRole("navigation", { name: "Levels of the Feature map" }));
-const domainCards = () =>
+const domainBoxes = () =>
   [...document.querySelectorAll<HTMLAnchorElement>("ol[aria-label='Feature domains'] > li > a[data-domain-key]")];
-const domainCard = (key: DomainKey) => document.querySelector<HTMLAnchorElement>(`a[data-domain-key='${key}']`)!;
-const featureCard = (id: string) => document.querySelector<HTMLAnchorElement>(`a[data-feature-id='${id}']`)!;
+const domainBox = (key: DomainKey) =>
+  document.querySelector<HTMLAnchorElement>(`ol[aria-label='Feature domains'] a[data-domain-key='${key}']`)!;
+/** A Feature's box in the open Feature domain's diagram; a chip below it is no box. */
+const featureBoxes = () => [
+  ...document.querySelectorAll<HTMLAnchorElement>("#panel [data-flow-diagram] a[data-feature-id]"),
+];
+const featureBox = (id: string) =>
+  document.querySelector<HTMLAnchorElement>(`#panel [data-flow-diagram] a[data-feature-id='${id}']`)!;
+/** The open Feature domain: its title, its diagram, its chips and the selected Feature. The list a narrow screen reads instead sits outside it. */
+const panel = () => within(document.getElementById("panel")!);
+const chips = () => [...document.querySelectorAll<HTMLAnchorElement>("#panel a[data-feature-chip]")];
+const arrows = () => [...document.querySelectorAll<SVGGElement>("g[data-flow-arrow]")];
+/** The second level's arrows as their two ends. */
+const ends = () => arrows().map((arrow) => [arrow.dataset.handOverFrom, arrow.dataset.handOverTo]);
+const emphasisOf = (from: string, to: string) =>
+  document
+    .querySelector(`g[data-flow-arrow][data-hand-over-from='${from}'][data-hand-over-to='${to}']`)!
+    .getAttribute("data-emphasis");
 
 describe("the first level of the Feature map", () => {
-  it("shows the top-level Feature domains as cards in the map's order, then the Features of none, and links no Feature", () => {
-    render(<FeatureMapView map={map} selected={null} />);
+  it("shows the top-level Feature domains as boxes in the map's order, then the Features of none, and draws no Feature", async () => {
+    await show();
 
-    expect(hrefs(domainCards())).toEqual([
+    expect(hrefs(domainBoxes())).toEqual([
       `/wiki/features?domain=${domains.growing}`,
       `/wiki/features?domain=${domains.reading}`,
       "/wiki/features?domain=none",
     ]);
-    expect(domainCards().map((card) => card.getAttribute("aria-expanded"))).toEqual(["false", "false", "false"]);
-    // A Feature is named on its card and opened a level further down.
-    expect(document.querySelector("a[href*='/wiki/features/']")).toBeNull();
+    // A Feature is drawn a level further down.
+    expect(document.querySelector("[data-flow-diagram] a[href*='/wiki/features/']")).toBeNull();
     expect(document.getElementById("panel")).toBeNull();
     expect(screen.getByText("An app that documents a codebase.")).toBeTruthy();
     expect(screen.getByText("Every route under src/app.")).toBeTruthy();
     expect(screen.getByText("Whether the organize dialog is a Feature.")).toBeTruthy();
   });
 
-  it("names every Feature of a Feature domain at any depth, and counts its relations and its State charts", () => {
-    render(<FeatureMapView map={map} selected={null} />);
+  it("counts each Feature domain's Features at any depth and the hand-overs that stay inside it, and names no Feature on its box", async () => {
+    await show({ map: handed });
 
-    const growing = domainCard(domains.growing);
-    expect(growing.textContent).toContain("3 Features · 1 relation inside");
-    for (const name of ["Build the initial wiki", "Plan the next batch", "Regenerate a Page"]) {
-      expect(growing.textContent).toContain(name);
-    }
-    expect(growing.textContent).toContain("2 link a State chart");
+    const growing = domainBox(domains.growing);
+    expect(growing.textContent).toBe("Growing the wiki3 Features · 1 hand-over inside");
     expect(growing.hasAttribute("data-has-state-chart")).toBe(true);
-    const reading = domainCard(domains.reading);
-    expect(reading.textContent).toContain("1 Feature · 0 relations inside");
-    expect(reading.textContent).toContain("No State chart yet");
+    const reading = domainBox(domains.reading);
+    expect(reading.textContent).toBe("Reading1 Feature · 0 hand-overs inside");
     expect(reading.hasAttribute("data-has-state-chart")).toBe(false);
   });
 
-  it("names the Features with the most relations first, then every other one in small text after how many more there are", () => {
-    const home = newFeatureDomainId();
-    const [p1, p2] = [newPageId() as PageId, newPageId() as PageId];
-    const on = (...pageIds: PageId[]) => ({
-      domainId: home,
-      pages: pageIds.map((pageId) => ({ state: "linked" as const, pageId })),
-    });
-    // Five relates to three Features, Three and Four to two each, One to one and Two to none.
-    const busy = testMap(
-      [
-        testFeature("One", on(p2)),
-        testFeature("Two", on()),
-        testFeature("Three", on(p1)),
-        testFeature("Four", on(p1)),
-        testFeature("Five", on(p1, p2)),
-      ],
-      [{ domainId: home, name: "Home", parentDomainId: null }],
-    );
-    render(<FeatureMapView map={busy} selected={null} />);
+  it("draws one arrow each way for the hand-overs that cross between two Feature domains, and still draws a Feature domain none crosses", async () => {
+    await show({ map: handed });
 
-    const text = domainCard(home).textContent!;
-    const first = ["Five", "Three", "Four"].slice(0, PEEK_SIZE);
-    expect(first.map((name) => text.indexOf(name))).toEqual([...first.map((name) => text.indexOf(name))].sort((a, b) => a - b));
-    expect(text).toContain("Five" + "Three" + "Four");
-    expect(text).toContain("+ 2 more: One · Two");
-  });
-
-  it("says in words which Feature domains each one relates to, and of what kind", () => {
-    render(<FeatureMapView map={map} selected={null} />);
-
-    // Said once to a screen reader, with how many pairs: no visually hidden piece splices into the brackets.
-    expect(
-      screen.getByRole("link", { name: /Related to Features in Reading \(same Page, 1 pair of Features\)$/ }),
-    ).toBe(domainCard(domains.growing));
-    expect(domainCard(domains.reading).textContent).toContain("Related to Features in Growing the wiki (same Page");
-    expect(domainCard("none").textContent).toContain("No relation to another Feature domain");
-    // What the relation preview lights under the pointer, rendered by the view.
-    expect(JSON.parse(domainCard(domains.growing).dataset.related!)).toEqual([
-      { id: domains.reading, kind: "domain", tag: "1 relation" },
+    // In the map's order of the hand-overs: Read a Page is listed before Plan the next batch.
+    expect(arrows().map((arrow) => [arrow.dataset.fromDomain, arrow.dataset.toDomain])).toEqual([
+      [domains.reading, domains.growing],
+      [domains.growing, domains.reading],
     ]);
+    expect(domainBox("none")).toBeTruthy();
   });
 
-  it("says in one line how much of the map relates, and where nothing does", () => {
-    render(<FeatureMapView map={map} selected={null} />);
+  it("labels an arrow with the Feature it leads to, says it as a sentence, and lists its hand-overs on a click", async () => {
+    await show({ map: handed });
+
+    // What a screen reader hears is the hand-over itself, not the label's cut words.
+    const label = screen.getByRole("button", { name: "Plan the next batch goes on to Read a Page" });
+    expect(label.textContent).toBe("Read a Page");
+    expect(label.getAttribute("aria-expanded")).toBe("false");
+
+    await userEvent.click(label);
+
+    expect(label.getAttribute("aria-expanded")).toBe("true");
+    const listed = screen.getByRole("region", { name: "Hand-overs from Growing the wiki to Reading" });
+    expect(listed.querySelector("[data-arrow-hand-overs]")!.textContent).toBe(
+      "Done with Plan the next batch, the user goes on to Read a Page.",
+    );
+    expect(hrefs(within(listed).getAllByRole("link"))).toEqual([
+      `/wiki/features/plan-the-next-batch--${features.plan.featureId}`,
+      `/wiki/features/read-a-page--${features.read.featureId}`,
+    ]);
+    // The arrow it opened stays lit, and every other fades.
+    expect(arrows().map((arrow) => arrow.getAttribute("data-emphasis"))).toEqual(["faded", "lit"]);
+
+    await userEvent.click(within(listed).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: /^Hand-overs from/ })).toBeNull();
+    expect(arrows().map((arrow) => arrow.getAttribute("data-emphasis"))).toEqual(["plain", "plain"]);
+  });
+
+  it("shares one arrow among the hand-overs from one Feature domain to another, and counts the rest on its label", async () => {
+    const both: FeatureMap = {
+      ...map,
+      features: map.features.map((feature) =>
+        feature.featureId === features.build.featureId || feature.featureId === features.plan.featureId
+          ? { ...feature, handsOverTo: [{ featureId: features.read.featureId }] }
+          : feature,
+      ),
+    };
+    await show({ map: both });
+
+    expect(arrows()).toHaveLength(1);
+    const label = screen.getByRole("button", {
+      name: "Build the initial wiki goes on to Read a Page; Plan the next batch goes on to Read a Page",
+    });
+    expect(label.textContent).toBe("Read a Page +1");
+  });
+
+  it("says in one line how much of the map relates, and where nothing does", async () => {
+    await show();
     expect(
       screen.getByText(/^5 Features in 3 Feature domains\. 4 of them relate to another Feature, because one hands over to another or they share a State chart, a Page or a source file; 1 relates to nothing yet\./),
     ).toBeTruthy();
@@ -216,194 +261,158 @@ describe("the first level of the Feature map", () => {
       [...map.features, testFeature("Lonely", { domainId: quiet })],
       [...map.featureDomains, { domainId: quiet, name: "Quiet", parentDomainId: null }],
     );
-    render(<FeatureMapView map={withQuiet} selected={null} />);
+    await show({ map: withQuiet });
     expect(screen.getByText(/2 relate to nothing yet, and no Feature of Quiet relates to any other\./)).toBeTruthy();
   });
 
-  it("renders the same grid on every load", () => {
-    const grid = () => {
-      const { container, unmount } = render(<FeatureMapView map={map} selected={null} />);
-      const html = container.querySelector("ol[aria-label='Feature domains']")!.outerHTML;
+  it("draws the same diagram on every load", async () => {
+    const diagram = async () => {
+      const { container, unmount } = await show({ map: handed });
+      const html = container.querySelector("[data-flow-diagram]")!.outerHTML;
       unmount();
       return html;
     };
-    expect(grid()).toBe(grid());
+    expect(await diagram()).toBe(await diagram());
   });
 
-  it("offers the list as its other form", () => {
-    render(<FeatureMapView map={map} selected={null} />);
+  it("offers the list as its other form, and is read as that list on a narrow screen", async () => {
+    await show();
 
     const forms = within(screen.getByRole("navigation", { name: "Form of the Feature map" }));
     expect(forms.getByRole("link", { name: "Map" }).getAttribute("aria-current")).toBe("true");
     expect(forms.getByRole("link", { name: "List" }).getAttribute("href")).toBe("/wiki/features?view=list");
+    // Each is drawn for its own width: the diagram from md up, the list below it.
+    expect(document.querySelector("[data-flow-diagram]")!.closest("[class~='md:block']")).not.toBeNull();
+    expect(document.querySelector("[data-feature-list]")!.closest("[class~='md:hidden']")).not.toBeNull();
   });
 
-  it("says so when the URL opens a Feature domain the map does not hold, and shows the first level", () => {
+  it("says so when the URL opens a Feature domain the map does not hold, and shows the first level", async () => {
     const unknown = features.read.featureId as never;
-    render(<FeatureMapView map={map} place={opened(unknown)} selected={null} />);
+    await show({ place: opened(unknown) });
 
     expect(screen.getByRole("status").textContent).toContain("This Feature domain is not in the map");
     expect(screen.getByRole("status").textContent).toContain(unknown);
-    expect(domainCards()).toHaveLength(3);
+    expect(domainBoxes()).toHaveLength(3);
     expect(document.getElementById("panel")).toBeNull();
   });
 });
 
-describe("a Feature domain opened in place", () => {
-  it("expands its card, and puts its panel right after it with the other cards kept as chips", () => {
-    render(<FeatureMapView map={map} place={opened(domains.growing)} selected={null} names={names} />);
+describe("a Feature domain opened as the flow of its hand-overs", () => {
+  it("titles the level with the Feature domain, counts its Features and the hand-overs drawn, and draws no other first-level box", async () => {
+    await show({ map: handed, place: opened(domains.growing) });
 
-    const growing = domainCard(domains.growing);
-    expect(growing.getAttribute("aria-expanded")).toBe("true");
-    expect(growing.getAttribute("aria-controls")).toBe("panel");
-    // The open card closes it: up to the first level.
-    expect(growing.getAttribute("href")).toBe("/wiki/features");
-    expect(growing.closest("li")!.nextElementSibling!.id).toBe("panel");
-    expect(domainCard(domains.reading).getAttribute("aria-expanded")).toBe("false");
-    expect(domainCards()).toHaveLength(3);
-    expect(screen.getByRole("heading", { level: 2, name: "Growing the wiki" }).id).toBe("panel-title");
+    expect(panel().getByRole("heading", { level: 2, name: "Growing the wiki" }).id).toBe("panel-title");
+    expect(screen.getByText("3 Features · 3 hand-overs drawn")).toBeTruthy();
+    expect(domainBoxes()).toHaveLength(0);
   });
 
-  it("shows its own Features and its nested Feature domains as cards, and no Feature of another Feature domain among them", () => {
-    render(<FeatureMapView map={map} place={opened(domains.growing)} selected={null} names={names} />);
+  it("draws a box for each of its Features a hand-over joins, at any depth, and another Feature domain a hand-over reaches at the edge", async () => {
+    await show({ map: handed, place: opened(domains.growing) });
 
-    const cards = within(screen.getByRole("list", { name: "Features of Growing the wiki" })).getAllByRole("link");
-    expect(hrefs(cards)).toEqual([
+    expect(hrefs(featureBoxes())).toEqual([
+      `/wiki/features/build-the-initial-wiki--${features.build.featureId}`,
+      `/wiki/features/plan-the-next-batch--${features.plan.featureId}`,
       `/wiki/features/regenerate-a-page--${features.regenerate.featureId}`,
-      `/wiki/features?domain=${domains.planning}`,
     ]);
-    expect(cards[1]!.textContent).toContain("Feature domain, 2 Features");
-    // Its head counts what its card counted: its Features at any depth.
-    expect(screen.getByText(/^3 Features · 2 link a State chart · 1 relation between them$/)).toBeTruthy();
-    expect(featureCard(features.regenerate.featureId).textContent).toContain("1 related");
+    // A box carries the Feature's name only.
+    expect(featureBox(features.regenerate.featureId).textContent).toBe("Regenerate a Page");
+    const edge = [...document.querySelectorAll<HTMLAnchorElement>("#panel a[data-edge-domain]")];
+    expect(hrefs(edge)).toEqual([`/wiki/features?domain=${domains.reading}`]);
+    expect(edge[0]!.textContent).toBe("ReadingAnother Feature domain");
+    expect(ends()).toEqual([
+      [featureNodeId(features.build.featureId), featureNodeId(features.plan.featureId)],
+      [domainNodeId(domains.reading), featureNodeId(features.regenerate.featureId)],
+      [featureNodeId(features.plan.featureId), domainNodeId(domains.reading)],
+    ]);
   });
 
-  it("names the Features of other Feature domains that relate to its own, grouped by Feature", () => {
-    render(<FeatureMapView map={map} place={opened(domains.growing)} selected={null} names={names} />);
+  it("labels an arrow to or from another Feature domain with the Feature there, and leaves one inside unlabelled", async () => {
+    await show({ map: handed, place: opened(domains.growing) });
 
-    const outside = screen.getByRole("link", { name: /^Read a Page/ });
-    expect(outside.getAttribute("href")).toBe(`/wiki/features/read-a-page--${features.read.featureId}`);
-    expect(outside.textContent).toContain("in Reading, with Regenerate a Page (same Page)");
-    // And the chip of that Feature domain says so.
-    expect(domainCard(domains.reading).textContent).toContain("1 relation");
+    const labels = [...document.querySelectorAll("#panel [data-flow-diagram] span[title]")];
+    expect(labels.map((label) => label.textContent)).toEqual(["Read a Page", "Read a Page"]);
+    expect(labels.map((label) => label.getAttribute("title"))).toEqual([
+      "Read a Page goes on to Regenerate a Page",
+      "Plan the next batch goes on to Read a Page",
+    ]);
   });
 
-  it("opens a nested Feature domain under the card of the Feature domain around it, and names the levels above", () => {
-    render(<FeatureMapView map={map} place={opened(domains.planning)} selected={null} names={names} />);
+  it("says every hand-over it draws in a sentence", async () => {
+    await show({ map: handed, place: opened(domains.growing) });
 
-    expect(domainCard(domains.growing).getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Planning");
+    const said = within(screen.getByRole("list", { name: "Hand-overs of Growing the wiki" }));
+    expect(said.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Build the initial wiki goes on to Plan the next batch",
+      "Read a Page goes on to Regenerate a Page",
+      "Plan the next batch goes on to Read a Page",
+    ]);
+  });
+
+  it("names its Features with no hand-over below, each a chip that opens it, and draws no diagram when none has one", async () => {
+    await show({ place: opened(domains.planning) });
+
+    expect(document.querySelector("#panel [data-flow-diagram]")).toBeNull();
+    expect(screen.getByText("No hand-over joins a Feature of Planning to another Feature.")).toBeTruthy();
+    expect(screen.getByText("2 Features with no hand-over:")).toBeTruthy();
+    expect(hrefs(chips())).toEqual([
+      `/wiki/features/build-the-initial-wiki--${features.build.featureId}`,
+      `/wiki/features/plan-the-next-batch--${features.plan.featureId}`,
+    ]);
+    // The chip says so apart from its words, since a Feature's name may hold them.
+    expect(chips()[0]!.hasAttribute("data-links-state-chart")).toBe(true);
+  });
+
+  it("marks a box that links a State chart, and leaves one that does not unmarked", async () => {
+    await show({ map: handed, place: opened(domains.growing) });
+
+    const build = featureBox(features.build.featureId);
+    expect(build.hasAttribute("data-links-state-chart")).toBe(true);
+    expect(build.textContent).toBe("Build the initial wikiState chart");
+    const regenerate = featureBox(features.regenerate.featureId);
+    expect(regenerate.hasAttribute("data-links-state-chart")).toBe(false);
+    expect(regenerate.textContent).not.toContain("State chart");
+  });
+
+  it("opens a nested Feature domain, and names the levels above", async () => {
+    await show({ map: handed, place: opened(domains.planning) });
+
+    expect(panel().getByRole("heading", { level: 2 }).textContent).toBe("Planning");
     expect(hrefs(crumbs().getAllByRole("link"))).toEqual(["/wiki/features", `/wiki/features?domain=${domains.growing}`]);
     expect(crumbs().getByText("Planning").getAttribute("aria-current")).toBe("page");
-    // Closing it goes up one level: to the Feature domain around it.
-    expect(href(/^Close/)).toBe(`/wiki/features?domain=${domains.growing}`);
+    // Regenerate a Page sits in Growing the wiki, outside it: a hand-over to it is not drawn here.
+    expect(featureBoxes()).toHaveLength(2);
   });
 
-  it("marks a Feature that links a State chart, and leaves one that does not unmarked", () => {
-    render(<FeatureMapView map={map} place={opened(domains.planning)} selected={null} names={names} />);
+  it("opens the Features of no Feature domain as a Feature domain of their own", async () => {
+    await show({ place: opened("none") });
 
-    const build = featureCard(features.build.featureId);
-    // The card says so apart from its words, since a Feature's name may hold them.
-    expect(build.hasAttribute("data-links-state-chart")).toBe(true);
-    expect(build.querySelector("[data-chart-mark='linked']")?.textContent).toBe("State chart");
-    expect(JSON.parse(build.dataset.related!)).toEqual([
-      { id: features.plan.featureId, kind: "state-chart", tag: "Same State chart" },
-    ]);
-    cleanup();
-
-    render(<FeatureMapView map={map} place={opened(domains.growing)} selected={null} names={names} />);
-    const regenerate = featureCard(features.regenerate.featureId);
-    expect(regenerate.hasAttribute("data-links-state-chart")).toBe(false);
-    expect(regenerate.querySelector("[data-chart-mark]")).toBeNull();
+    expect(panel().getByRole("heading", { level: 2 }).textContent).toBe("Not in a Feature domain");
+    expect(hrefs(chips())).toEqual([`/wiki/features/check-freshness-from-a-terminal--${features.stray.featureId}`]);
   });
 
-  it("says what ties its Features together, each shared thing named as the wiki holds it now, merged where the same Features share it", () => {
-    render(<FeatureMapView map={map} place={opened(domains.planning)} selected={null} names={names} />);
-
-    const ties = within(screen.getByRole("region", { name: "What ties these Features together" }));
-    const [tie, ...rest] = ties.getAllByRole("listitem").filter((item) => item.hasAttribute("data-tie"));
-    expect(rest).toEqual([]);
-    expect(tie!.textContent).toContain("The State chart “Plan and generate new Pages”");
-    expect(tie!.textContent).toContain("Also the Page “Outline pipeline”.");
-    expect(within(tie!).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Build the initial wiki",
-      "Plan the next batch",
-    ]);
-    expect(JSON.parse(tie!.dataset.related!)).toEqual([
-      { id: features.build.featureId, kind: "state-chart", tag: "Links this State chart" },
-      { id: features.plan.featureId, kind: "state-chart", tag: "Links this State chart" },
-    ]);
-  });
-
-  it("keeps the ties that are only source files in a closed list, strongest ties first, and the Features that relate to nothing last", () => {
-    const home = newFeatureDomainId();
-    const shared = newPageId() as PageId;
-    const byPage = (name: string) => testFeature(name, { domainId: home, pages: [{ state: "linked", pageId: shared }] });
-    const byFile = (name: string) => testFeature(name, { domainId: home, files: ["src/shared/both.ts"] });
-    const mixed = testMap(
-      [byPage("One"), byPage("Two"), byFile("Three"), byFile("Four"), testFeature("Alone", { domainId: home })],
-      [{ domainId: home, name: "Home", parentDomainId: null }],
-    );
-    render(<FeatureMapView map={mixed} place={opened(home)} selected={null} names={names} />);
-
-    const region = screen.getByRole("region", { name: "What ties these Features together" });
-    const ties = [...region.querySelectorAll("[data-tie]")];
-    expect(ties.map((tie) => tie.textContent?.slice(0, 40))).toEqual([
-      expect.stringContaining("A Page that is not in this wiki any more"),
-      expect.stringContaining("The source file src/shared/both.ts"),
-    ]);
-    const details = region.querySelector("details")!;
-    expect(details.open).toBe(false);
-    expect(details.querySelector("summary")!.textContent).toBe("1 source file cited by more than one of them");
-    expect(details.contains(ties[1]!)).toBe(true);
-    expect(region.textContent).toContain("Relate to nothing yet: Alone");
-    cleanup();
-
-    // With nothing stronger to show, the source files are listed open.
-    const filesOnly = testMap(
-      [byFile("Three"), byFile("Four")],
-      [{ domainId: home, name: "Home", parentDomainId: null }],
-    );
-    render(<FeatureMapView map={filesOnly} place={opened(home)} selected={null} names={names} />);
-    expect(document.querySelector("details")!.open).toBe(true);
-  });
-
-  it("opens the Features of no Feature domain as a Feature domain of their own", () => {
-    render(<FeatureMapView map={map} place={opened("none")} selected={null} names={names} />);
-
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Not in a Feature domain");
-    expect(featureCard(features.stray.featureId).getAttribute("href")).toBe(
-      `/wiki/features/check-freshness-from-a-terminal--${features.stray.featureId}`,
-    );
-    expect(screen.getByRole("region", { name: "What ties these Features together" }).textContent).toContain(
-      "Relate to nothing yet: Check freshness from a terminal",
-    );
-    expect(screen.getByText("no relation")).toBeTruthy();
-  });
-
-  it("keeps the list one click away", () => {
-    render(<FeatureMapView map={map} place={opened(domains.growing)} selected={null} names={names} />);
+  it("keeps the list one click away", async () => {
+    await show({ place: opened(domains.growing) });
     expect(href("List")).toBe("/wiki/features?view=list");
   });
 });
 
 describe("the Feature map as a list", () => {
-  it("shows every top-level Feature domain with its Features, and the Features in none", () => {
-    render(<FeatureMapView map={map} place={list()} selected={null} />);
+  it("shows every top-level Feature domain with its Features, and the Features in none", async () => {
+    await show({ place: list() });
 
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Growing the wiki",
       "Reading",
       "Not in a Feature domain",
     ]);
-    // A row leads to the Feature's level: the same URL its card on the map has.
+    // A row leads to the Feature's level: the same URL its box on the map has.
     expect(href(/Regenerate a Page/)).toBe(`/wiki/features/regenerate-a-page--${features.regenerate.featureId}`);
     expect(screen.getByRole("link", { name: /Check freshness from a terminal/ })).toBeTruthy();
     expect(href("Map")).toBe("/wiki/features");
   });
 
-  it("holds the same Features as the map, once every Feature domain is open", () => {
-    render(<FeatureMapView map={map} place={list([domains.planning])} selected={null} />);
+  it("holds the same Features as the map, once every Feature domain is open", async () => {
+    await show({ place: list([domains.planning]) });
 
     const listed = [...document.querySelectorAll("[data-feature-list] a[href*='/wiki/features/']")].map((link) =>
       link.getAttribute("href"),
@@ -415,8 +424,8 @@ describe("the Feature map as a list", () => {
     );
   });
 
-  it("keeps a nested Feature domain closed until the URL opens it", () => {
-    render(<FeatureMapView map={map} place={list()} selected={null} />);
+  it("keeps a nested Feature domain closed until the URL opens it", async () => {
+    await show({ place: list() });
 
     const planning = screen.getByRole("link", { name: /Planning/ });
     expect(planning.getAttribute("aria-expanded")).toBe("false");
@@ -424,8 +433,8 @@ describe("the Feature map as a list", () => {
     expect(screen.queryByRole("link", { name: /Build the initial wiki/ })).toBeNull();
   });
 
-  it("opens a nested Feature domain the URL names, and offers the URL that closes it", () => {
-    render(<FeatureMapView map={map} place={list([domains.planning])} selected={null} />);
+  it("opens a nested Feature domain the URL names, and offers the URL that closes it", async () => {
+    await show({ place: list([domains.planning]) });
 
     const planning = screen.getByRole("link", { name: /^Planning/ });
     expect(planning.getAttribute("aria-expanded")).toBe("true");
@@ -433,18 +442,18 @@ describe("the Feature map as a list", () => {
     expect(href(/Build the initial wiki/)).toBe(`/wiki/features/build-the-initial-wiki--${features.build.featureId}`);
   });
 
-  it("ignores an open Feature domain the map does not hold", () => {
-    render(<FeatureMapView map={map} place={list([features.read.featureId as never])} selected={null} />);
+  it("ignores an open Feature domain the map does not hold", async () => {
+    await show({ place: list([features.read.featureId as never]) });
     expect(href(/^Planning/)).toBe(`/wiki/features?view=list&open=${domains.planning}`);
   });
 
-  it("keeps a top-level Feature domain out of the URL: it is always open", () => {
-    render(<FeatureMapView map={map} place={list([domains.growing, domains.reading])} selected={null} />);
+  it("keeps a top-level Feature domain out of the URL: it is always open", async () => {
+    await show({ place: list([domains.growing, domains.reading]) });
     expect(href(/^Planning/)).toBe(`/wiki/features?view=list&open=${domains.planning}`);
   });
 
-  it("marks a Feature that links a State chart", () => {
-    render(<FeatureMapView map={map} place={list([domains.planning])} selected={null} />);
+  it("marks a Feature that links a State chart", async () => {
+    await show({ place: list([domains.planning]) });
 
     expect(screen.getByRole("link", { name: /Build the initial wiki/ }).textContent).toContain("State chart");
     expect(screen.getByRole("link", { name: /Regenerate a Page/ }).textContent).not.toContain("State chart");
@@ -455,34 +464,42 @@ describe("the Feature map as a list", () => {
 });
 
 describe("a Feature selected inside its Feature domain", () => {
-  function renderSelected() {
-    render(<FeatureMapView map={map} selected={planView} names={names} />);
+  async function renderSelected(shown: FeatureMap = map) {
+    await show({ map: shown, selected: planView });
     return within(screen.getByRole("article", { name: "Plan the next batch" }));
   }
 
-  it("opens its Feature domain, marks its card, and puts the detail right after the card", () => {
-    renderSelected();
+  it("opens its Feature domain, marks its box, and is read in the panel beside the flow", async () => {
+    await renderSelected(handed);
 
-    expect(domainCard(domains.growing).getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Planning");
-    const card = featureCard(features.plan.featureId);
-    expect(card.getAttribute("aria-current")).toBe("true");
-    expect(card.getAttribute("aria-expanded")).toBe("true");
-    expect(card.getAttribute("aria-controls")).toBe("detail");
-    // The selected card closes it: up one level, to its Feature domain.
-    expect(card.getAttribute("href")).toBe(`/wiki/features?domain=${domains.planning}`);
-    expect(card.closest("li")!.nextElementSibling!.id).toBe("detail");
+    expect(panel().getByRole("heading", { level: 2 }).textContent).toBe("Planning");
+    const box = featureBox(features.plan.featureId);
+    expect(box.getAttribute("aria-current")).toBe("true");
+    expect(box.getAttribute("data-emphasis")).toBe("selected");
+    const detail = screen.getByRole("article", { name: "Plan the next batch" });
+    expect(detail.id).toBe("detail");
+    expect(detail.hasAttribute("data-selected-feature")).toBe(true);
     expect(screen.getByRole("heading", { level: 3, name: "Plan the next batch" }).id).toBe("detail-title");
   });
 
-  it("is selected whatever level or form the query names", () => {
-    render(<FeatureMapView map={map} place={list([domains.planning])} selected={planView} names={names} />);
+  it("marks its chip when no hand-over joins it", async () => {
+    await renderSelected();
+
+    const chip = chips().find((link) => link.dataset.featureId === features.plan.featureId)!;
+    expect(chip.getAttribute("aria-current")).toBe("true");
+    expect(chips().find((link) => link.dataset.featureId === features.build.featureId)!.hasAttribute("aria-current")).toBe(
+      false,
+    );
+  });
+
+  it("is selected whatever level or form the query names", async () => {
+    await show({ place: list([domains.planning]), selected: planView });
     expect(screen.getByRole("article", { name: "Plan the next batch" })).toBeTruthy();
     expect(document.querySelector("[data-feature-list]")).toBeNull();
   });
 
-  it("names the levels above it, outermost first, each a link back to its level", () => {
-    renderSelected();
+  it("names the levels above it, outermost first, each a link back to its level", async () => {
+    await renderSelected();
 
     expect(crumbs().getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Feature map",
@@ -497,47 +514,48 @@ describe("a Feature selected inside its Feature domain", () => {
     expect(crumbs().getByText("Plan the next batch").getAttribute("aria-current")).toBe("page");
   });
 
-  it("lights the cards of its related Features, with the reason in their names, and fades the rest", () => {
-    renderSelected();
+  it("keeps its hand-overs both ways lit and fades the rest", async () => {
+    const regenerate: FeatureView = { ...bare(features.regenerate, [domains.growing]) };
+    await show({ map: handed, selected: regenerate });
 
-    const build = featureCard(features.build.featureId);
-    expect(build.getAttribute("data-lit")).toBe("related");
-    expect(build.getAttribute("data-relation-kind")).toBe("state-chart");
-    expect(build.textContent).toContain("Same State chart");
-    expect(build.textContent).toContain(
-      "Related to Plan the next batch: Both link the State chart “Plan and generate new Pages”, the Page “Outline pipeline” and a Page that is not in this wiki any more, and cite src/plan.ts and src/lib/outline.ts as Map evidence.",
-    );
-    expect(screen.getByRole("list", { name: "Features of Planning" }).hasAttribute("data-previewing")).toBe(true);
-    // The selection is the server's: no card offers a preview of its own.
-    expect(document.querySelector("a[data-feature-id][data-related]")).toBeNull();
+    const [build, plan, reading, regen] = [
+      featureNodeId(features.build.featureId),
+      featureNodeId(features.plan.featureId),
+      domainNodeId(domains.reading),
+      featureNodeId(features.regenerate.featureId),
+    ];
+    expect(emphasisOf(reading, regen)).toBe("lit");
+    expect(emphasisOf(build, plan)).toBe("faded");
+    expect(emphasisOf(plan, reading)).toBe("faded");
+    expect(featureBox(features.regenerate.featureId).getAttribute("data-emphasis")).toBe("selected");
+    expect(featureBox(features.build.featureId).getAttribute("data-emphasis")).toBe("faded");
+    expect(featureBox(features.plan.featureId).getAttribute("data-emphasis")).toBe("faded");
+    cleanup();
+
+    // Selected in the middle of a path, both its hand-overs are lit: the one in and the one out.
+    await renderSelected(handed);
+    expect(arrows().map((arrow) => arrow.getAttribute("data-emphasis"))).toEqual(["lit", "lit"]);
+    expect(featureBox(features.build.featureId).getAttribute("data-emphasis")).toBe("lit");
   });
 
-  it("says on the other Feature domains' chips how many of its related Features they hold", () => {
-    const regenerate: FeatureView = {
-      ...bare(features.regenerate, [domains.growing]),
-      related: [{ feature: features.read, domains: [domainOf(domains.reading)], reasons: [{ kind: "page", pageId: pages.reader, page: null }] }],
-    };
-    render(<FeatureMapView map={map} selected={regenerate} names={names} />);
-    expect(domainCard(domains.reading).textContent).toContain("1 related");
-    expect(domainCard("none").textContent).not.toContain("related");
-  });
-
-  it("shows the goal, the actor, the outcome, the boundary and the Feature domain", () => {
-    const detail = renderSelected();
+  it("shows the goal, the outcome, the boundary and how many of its links lead somewhere, then the actor and the Feature domain", async () => {
+    const detail = await renderSelected();
     expect(detail.getByText("Goal of Plan the next batch.")).toBeTruthy();
+    expect(detail.getByText("Outcome of Plan the next batch.")).toBeTruthy();
+    expect(detail.getByText("Boundary of Plan the next batch.")).toBeTruthy();
+    // The deleted Page and the pending links lead nowhere: only one Page and one chart count.
+    expect(document.querySelector("[data-link-counts]")!.textContent).toBe("1 Page · 1 State chart · 2 source files");
     const about = within(detail.getByRole("region", { name: "About this Feature" }));
-    for (const text of [
-      "A maintainer",
-      "Outcome of Plan the next batch.",
-      "Boundary of Plan the next batch.",
-      "Growing the wiki › Planning",
-    ]) {
+    for (const text of ["A maintainer", "Growing the wiki › Planning"]) {
       expect(about.getByText(text)).toBeTruthy();
     }
+    // Said once, above, and not again in the facts.
+    expect(about.queryByText("Outcome of Plan the next batch.")).toBeNull();
+    expect(about.queryByText("Boundary of Plan the next batch.")).toBeNull();
   });
 
-  it("links a Page and a State chart with the Feature as return context", () => {
-    const explains = within(renderSelected().getByRole("region", { name: "What explains it" }));
+  it("links a Page and a State chart with the Feature as return context", async () => {
+    const explains = within((await renderSelected()).getByRole("region", { name: "What explains it" }));
     expect(explains.getByRole("link", { name: "Outline pipeline" }).getAttribute("href")).toBe(
       `/wiki/outline-pipeline--${pages.plan}?feature=${features.plan.featureId}`,
     );
@@ -547,8 +565,8 @@ describe("a Feature selected inside its Feature domain", () => {
     expect(explains.getByText(/3 states, 2 transitions/)).toBeTruthy();
   });
 
-  it("shows a deleted Page as missing, with no link to it", () => {
-    const detail = renderSelected();
+  it("shows a deleted Page as missing, with no link to it", async () => {
+    const detail = await renderSelected();
     expect(detail.getByText(pages.deleted)).toBeTruthy();
     const said = (_: string, node: Element | null) =>
       node?.tagName === "SPAN" && /^Page \S+ is not in this wiki any more\.$/.test(node.textContent ?? "");
@@ -557,8 +575,8 @@ describe("a Feature selected inside its Feature domain", () => {
     expect(links.some((link) => link.includes(pages.deleted))).toBe(false);
   });
 
-  it("says what a pending link is waiting for, and it is no link", () => {
-    const explains = within(renderSelected().getByRole("region", { name: "What explains it" }));
+  it("says what a pending link is waiting for, and it is no link", async () => {
+    const explains = within((await renderSelected()).getByRole("region", { name: "What explains it" }));
 
     expect(explains.getByText("Waiting for a Page:")).toBeTruthy();
     expect(explains.getByText("A Page on the review queue.")).toBeTruthy();
@@ -567,18 +585,34 @@ describe("a Feature selected inside its Feature domain", () => {
     expect(explains.getAllByRole("link")).toHaveLength(2);
   });
 
-  it("offers to write a State chart the Feature waits for into a Page it links", () => {
-    const detail = renderSelected();
+  it("offers to write a State chart the Feature waits for into a Page it links", async () => {
+    const detail = await renderSelected();
     expect(detail.getByRole("heading", { name: "State charts to write" })).toBeTruthy();
     expect(detail.getByRole("button", { name: "Add this chart to a Page" })).toBeTruthy();
   });
 
-  it("groups its related Features under the strongest kind of each pair, each with one sentence that names every reason", () => {
-    const related = within(renderSelected().getByRole("region", { name: "Related Features, and why" }));
+  it("says in words what it shares with other Features, each with one sentence that names every reason, and no hand-over among them", async () => {
+    const withHandOver: FeatureView = {
+      ...planView,
+      related: [
+        ...planView.related,
+        {
+          feature: features.read,
+          domains: [domainOf(domains.reading)],
+          reasons: [
+            {
+              kind: "hand-over",
+              from: { featureId: features.plan.featureId, name: features.plan.name },
+              to: { featureId: features.read.featureId, name: features.read.name },
+            },
+          ],
+        },
+      ],
+    };
+    await show({ selected: withHandOver });
+    const shared = within(screen.getByRole("region", { name: "Shares a State chart, a Page or a source file with" }));
 
-    expect(related.getByText("Same State chart")).toBeTruthy();
-    expect(related.getByText("steps of one task")).toBeTruthy();
-    const other = related.getByRole("link", { name: "Build the initial wiki" });
+    const other = shared.getByRole("link", { name: "Build the initial wiki" });
     expect(other.getAttribute("href")).toBe(`/wiki/features/build-the-initial-wiki--${features.build.featureId}`);
     const row = other.closest("li")!;
     expect(row.getAttribute("data-relation-kind")).toBe("state-chart");
@@ -587,9 +621,11 @@ describe("a Feature selected inside its Feature domain", () => {
     expect(row.querySelector("p")!.textContent).toBe(
       "Both link the State chart “Plan and generate new Pages”, the Page “Outline pipeline” and a Page that is not in this wiki any more, and cite src/plan.ts and src/lib/outline.ts as Map evidence.",
     );
+    // A hand-over is drawn and listed under Hand-overs: it is not said again here.
+    expect(shared.queryByRole("link", { name: "Read a Page" })).toBeNull();
   });
 
-  it("names a shared State chart by its id when the chart cannot be read, and a related Feature's Feature domain when it is elsewhere", () => {
+  it("names a shared State chart by its id when the chart cannot be read, and a related Feature's Feature domain when it is elsewhere", async () => {
     const unreadable: FeatureView = {
       ...planView,
       related: [
@@ -600,23 +636,23 @@ describe("a Feature selected inside its Feature domain", () => {
         },
       ],
     };
-    render(<FeatureMapView map={map} selected={unreadable} names={names} />);
+    await show({ selected: unreadable });
 
     const row = screen.getByRole("link", { name: "Read a Page" }).closest("li")!;
     expect(row.textContent).toContain("in Reading");
     expect(row.querySelector("p")!.textContent).toBe(`Both link the State chart “${FIXTURE_CHART_ID}”.`);
   });
 
-  it("says so when no Feature relates to it", () => {
-    render(<FeatureMapView map={map} selected={bare(features.stray)} names={names} />);
+  it("says so when it shares nothing with another Feature", async () => {
+    await show({ selected: bare(features.stray) });
 
-    const related = within(screen.getByRole("region", { name: "Related Features, and why" }));
-    expect(related.getByText("No other Feature hands over to it or from it, links the same State chart or Page, or cites the same source file.")).toBeTruthy();
-    expect(related.queryByRole("link")).toBeNull();
+    const shared = within(screen.getByRole("region", { name: "Shares a State chart, a Page or a source file with" }));
+    expect(shared.getByText("No other Feature links the same State chart or Page, or cites the same source file.")).toBeTruthy();
+    expect(shared.queryByRole("link")).toBeNull();
   });
 
-  it("says where it hands over to and where it is reached from, a target not found here as a named gap", () => {
-    render(<FeatureMapView map={map} selected={planView} names={names} />);
+  it("says where it goes on to and where it is reached from, a target not found here as a named gap", async () => {
+    await show({ selected: planView });
     const section = within(screen.getByRole("region", { name: "Hand-overs" }));
 
     const to = section.getAllByRole("link").filter((link) => link.hasAttribute("data-hand-over"));
@@ -626,18 +662,20 @@ describe("a Feature selected inside its Feature domain", () => {
       section.getByText(/Feature 01M7E2E000000000000000000G in project .*: that project is not registered on this machine\./),
     ).toBeTruthy();
     expect(section.getByText("Unverified")).toBeTruthy();
-    expect(section.getByRole("link", { name: "Log in" }).getAttribute("href")).toBe(`/p/${API_PROJECT}/wiki/features/y`);
+    const from = section.getByRole("link", { name: "Log in" });
+    expect(from.getAttribute("href")).toBe(`/p/${API_PROJECT}/wiki/features/y`);
+    expect(from.hasAttribute("data-reached-from")).toBe(true);
   });
 
-  it("says an uncaptured piece of Map evidence is not captured, and never calls it Fresh", () => {
-    const detail = renderSelected();
+  it("says an uncaptured piece of Map evidence is not captured, and never calls it Fresh", async () => {
+    const detail = await renderSelected();
     expect(detail.getByText("src/plan.ts # runBatch")).toBeTruthy();
     expect(detail.getByText("Not captured")).toBeTruthy();
     expect(detail.queryByText(/fresh/i)).toBeNull();
   });
 
-  it("says when Map evidence was captured, against which commit, and that the tree had changes", () => {
-    const detail = renderSelected();
+  it("says when Map evidence was captured, against which commit, and that the tree had changes", async () => {
+    const detail = await renderSelected();
     const time = detail.getByText("2026-11-01 08:00 UTC");
     expect(time.getAttribute("datetime")).toBe("2026-11-01T08:00:00.000Z");
     expect(time.parentElement?.textContent).toBe(
@@ -662,7 +700,7 @@ describe("a Feature selected inside its Feature domain", () => {
         : Response.json({ run: null }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const detail = renderSelected();
+    const detail = await renderSelected();
 
     await userEvent.click(detail.getByRole("button", { name: "Open the source of src/plan.ts # runBatch" }));
 
@@ -694,7 +732,7 @@ describe("a Feature selected inside its Feature domain", () => {
         : Response.json({ run: null }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    render(<FeatureMapView map={map} selected={planView} failedBindings={[failed]} names={names} />);
+    await show({ selected: planView, failedBindings: [failed] });
     const detail = within(screen.getByRole("article", { name: "Plan the next batch" }));
 
     expect(detail.getByText("A Page was published and is not linked to this Feature")).toBeTruthy();
@@ -708,65 +746,65 @@ describe("a Feature selected inside its Feature domain", () => {
     expect(JSON.parse(String(bind[1]?.body))).toEqual({ id: "binding-1" });
   });
 
-  it("shows no binding notice on a Feature whose bindings held", () => {
-    const detail = renderSelected();
+  it("shows no binding notice on a Feature whose bindings held", async () => {
+    const detail = await renderSelected();
     expect(detail.queryByRole("button", { name: "Retry binding" })).toBeNull();
   });
 
-  it("gives the reason where a State chart suits it, does not apply or was not judged", () => {
-    renderSelected();
+  it("gives the reason where a State chart suits it, does not apply or was not judged", async () => {
+    await renderSelected();
     expect(screen.getByText(/A State chart suits this Feature\./)).toBeTruthy();
     expect(screen.getAllByText("It moves through screens.").length).toBeGreaterThan(0);
     cleanup();
 
-    render(<FeatureMapView map={map} selected={bare(features.read, [domains.reading])} names={names} />);
+    await show({ selected: bare(features.read, [domains.reading]) });
     expect(screen.getByText("There is nothing to wait for.")).toBeTruthy();
     expect(screen.getByText(/No State chart suits this Feature/)).toBeTruthy();
     cleanup();
 
-    render(<FeatureMapView map={map} selected={bare(features.regenerate, [domains.growing])} names={names} />);
+    await show({ selected: bare(features.regenerate, [domains.growing]) });
     expect(screen.getByText("Its steps were not examined.")).toBeTruthy();
     expect(screen.getByText(/Nobody has judged yet/)).toBeTruthy();
   });
 
-  it("reads a Feature with no Page, inside the Features of no Feature domain", () => {
-    render(<FeatureMapView map={map} selected={bare(features.stray)} names={names} />);
+  it("reads a Feature with no Page, inside the Features of no Feature domain", async () => {
+    await show({ selected: bare(features.stray) });
 
     const detail = within(screen.getByRole("article", { name: "Check freshness from a terminal" }));
     expect(detail.getByText("No Page explains this Feature yet.")).toBeTruthy();
     expect(detail.getByText("Not in a Feature domain.")).toBeTruthy();
-    expect(domainCard("none").getAttribute("aria-expanded")).toBe("true");
+    expect(panel().getByRole("heading", { level: 2 }).textContent).toBe("Not in a Feature domain");
+    expect(chips()[0]!.getAttribute("aria-current")).toBe("true");
     expect(hrefs(crumbs().getAllByRole("link"))).toEqual(["/wiki/features", "/wiki/features?domain=none"]);
   });
 });
 
 describe("going up a level", () => {
-  it("moves focus to the title of what opened", () => {
-    render(<FeatureMapView map={map} selected={planView} names={names} />);
+  it("moves focus to the title of what opened", async () => {
+    await show({ selected: planView });
     expect(document.activeElement?.id).toBe("detail-title");
     cleanup();
 
-    render(<FeatureMapView map={map} place={opened(domains.growing)} selected={null} names={names} />);
+    await show({ place: opened(domains.growing) });
     expect(document.activeElement?.id).toBe("panel-title");
   });
 
   it("goes up one level on Escape: from a Feature to its Feature domain, and from there to the first level", async () => {
-    render(<FeatureMapView map={map} selected={planView} names={names} />);
+    await show({ selected: planView });
     await userEvent.keyboard("{Escape}");
     expect(router.push).toHaveBeenLastCalledWith(`/wiki/features?domain=${domains.planning}`, { scroll: false });
     cleanup();
 
-    render(<FeatureMapView map={map} place={opened(domains.growing)} selected={null} names={names} />);
+    await show({ place: opened(domains.growing) });
     await userEvent.keyboard("{Escape}");
     expect(router.push).toHaveBeenLastCalledWith("/wiki/features", { scroll: false });
   });
-
 });
 
 describe("the action that grows the map", () => {
-  it("sits below the first level and below the list, so a run and its result are seen from the Feature map", () => {
+  it("sits below the first level and below the list, so a run and its result are seen from the Feature map", async () => {
     for (const place of [opened(null as never), list()]) {
-      render(<FeatureMapView map={map} place={place} selected={null} generate={<p>Discover Features here</p>} />);
+      await show({ place, generate: <p>Discover Features here</p> });
       expect(within(screen.getByRole("region", { name: "Feature map" })).getByText("Discover Features here")).toBeTruthy();
       cleanup();
     }
@@ -774,31 +812,25 @@ describe("the action that grows the map", () => {
 });
 
 describe("a Feature id the map does not hold", () => {
-  it("says the Feature moved or was removed and names the id, above the first level", () => {
-    render(
-      <FeatureMapView map={map} selected={null} notice={<FeatureGoneNotice featureId="01M7GY2WATNX0BQY4JGB736BC8" />} />,
-    );
+  it("says the Feature moved or was removed and names the id, above the first level", async () => {
+    await show({ notice: <FeatureGoneNotice featureId="01M7GY2WATNX0BQY4JGB736BC8" /> });
     const notice = screen.getByRole("status");
     expect(notice.textContent).toContain("This Feature moved or was removed");
     expect(notice.textContent).toContain("01M7GY2WATNX0BQY4JGB736BC8");
     expect(screen.queryByRole("article")).toBeNull();
-    expect(domainCards()).toHaveLength(3);
+    expect(domainBoxes()).toHaveLength(3);
   });
 
-  it("says a retired Feature was removed, with its name and a link to the Feature that took its place", () => {
+  it("says a retired Feature was removed, with its name and a link to the Feature that took its place", async () => {
     const successor = map.features[0]!;
-    render(
-      <FeatureMapView
-        map={map}
-        selected={null}
-        notice={
-          <FeatureGoneNotice
-            featureId="01M7GY2WATNX0BQY4JGB736BC8"
-            retired={{ name: "Export", successors: [{ featureId: successor.featureId, name: successor.name }] }}
-          />
-        }
-      />,
-    );
+    await show({
+      notice: (
+        <FeatureGoneNotice
+          featureId="01M7GY2WATNX0BQY4JGB736BC8"
+          retired={{ name: "Export", successors: [{ featureId: successor.featureId, name: successor.name }] }}
+        />
+      ),
+    });
     const notice = screen.getByRole("status");
     expect(notice.textContent).toContain("This Feature was removed");
     expect(notice.textContent).toContain("“Export”");
@@ -807,14 +839,10 @@ describe("a Feature id the map does not hold", () => {
     );
   });
 
-  it("says a retired Feature with nothing in its place is gone from the product", () => {
-    render(
-      <FeatureMapView
-        map={map}
-        selected={null}
-        notice={<FeatureGoneNotice featureId="01M7GY2WATNX0BQY4JGB736BC8" retired={{ name: "Export", successors: [] }} />}
-      />,
-    );
+  it("says a retired Feature with nothing in its place is gone from the product", async () => {
+    await show({
+      notice: <FeatureGoneNotice featureId="01M7GY2WATNX0BQY4JGB736BC8" retired={{ name: "Export", successors: [] }} />,
+    });
     expect(screen.getByRole("status").textContent).toContain("Nothing took its place");
   });
 });
@@ -888,26 +916,20 @@ describe("a Feature whose links lead nowhere since a merge", () => {
     chart: (): LinkState => "missing",
   };
 
-  it("says Needs repair and Missing on its card, and shows no State chart or relation it no longer has", () => {
-    render(
-      <FeatureMapView map={map} place={opened(domains.planning)} selected={null} names={names} linkStates={afterMerge} />,
-    );
+  it("draws no State chart on its box or its Feature domain's once the chart leads nowhere", async () => {
+    await show({ map: handed, place: opened(domains.growing), linkStates: afterMerge });
 
-    const build = featureCard(features.build.featureId);
+    const build = featureBox(features.build.featureId);
     expect(build.hasAttribute("data-links-state-chart")).toBe(false);
-    expect(build.querySelector("[data-chart-mark]")).toBeNull();
-    expect(build.querySelector("[data-link-repair-mark='needs-repair']")?.textContent).toBe("Needs repair");
-    expect(build.querySelector("[data-link-repair-mark='missing']")?.textContent).toBe("Missing");
-    // It shared only the chart and the plan Page with "Plan the next batch": no relation is left.
-    expect(JSON.parse(build.dataset.related!)).toEqual([]);
-    expect(build.textContent).toContain("no relation");
-    expect(featureCard(features.plan.featureId).querySelector("[data-link-repair-mark='missing']")?.textContent).toBe(
-      "Missing (2)",
-    );
+    expect(build.textContent).toBe("Build the initial wiki");
+    cleanup();
+
+    await show({ map: handed, linkStates: afterMerge });
+    expect(domainBox(domains.growing).hasAttribute("data-has-state-chart")).toBe(false);
   });
 
-  it("says the same on its list row", () => {
-    render(<FeatureMapView map={map} place={list([domains.planning])} selected={null} linkStates={afterMerge} />);
+  it("says Needs repair and Missing on its list row", async () => {
+    await show({ place: list([domains.planning]), linkStates: afterMerge });
 
     const build = screen.getByRole("link", { name: /Build the initial wiki/ });
     expect(build.hasAttribute("data-links-state-chart")).toBe(false);

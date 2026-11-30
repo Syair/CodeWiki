@@ -18,7 +18,8 @@ import {
   splitProjectPath,
   type FeatureMapPlace,
 } from "@/lib/wiki/placement/reader-url";
-import { buildFeatureView, linkStatesOf, namesOf, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
+import type { FeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
+import { buildFeatureView, linkStatesOf, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
 import { useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { DETAIL_ID, PANEL_ID, transitionName } from "./feature-dom-id";
 import { FeatureMapView } from "./feature-map-view";
@@ -108,13 +109,14 @@ const sameStop = (a: MapStop, b: MapStop) =>
  *
  * The change runs inside a View Transition where the browser has one: the
  * cards that stay are the same elements, named by their key (see the
- * `view-transition-name`s in domain-grid.tsx and domain-panel.tsx), so the
+ * `view-transition-name`s in app-flow.tsx and domain-flow.tsx), so the
  * open card grows into its place and the others slide to theirs. A reader
  * who asks for reduced motion gets the same change with no movement.
  */
 export function FeatureMapNavigator({
   map,
   links,
+  flows,
   verdicts,
   initial,
   failedBindings,
@@ -125,6 +127,8 @@ export function FeatureMapNavigator({
   map: FeatureMap;
   /** Every Page and State chart the map links, as the wiki held them for this request. */
   links: ResolvedLinks;
+  /** Every level of the flow diagram, laid out by the server for this request. */
+  flows: FeatureMapFlows;
   /** Every Feature's own evidence, as it read against the checkout for this request. */
   verdicts: MapVerdicts;
   /** The stop the server rendered, from the URL it was asked for. */
@@ -154,7 +158,6 @@ export function FeatureMapNavigator({
     return here && !sameStop(here, initial) ? { stop: here, moved: true } : { stop: initial, moved: false };
   });
   const setStop = useCallback((next: MapStop, byReader = true) => setShown({ stop: next, moved: byReader }), []);
-  const names = useMemo(() => namesOf(links), [links]);
   const linkStates = useMemo(() => linkStatesOf(links), [links]);
   const featureChoices = useMemo(
     () => map.features.map(({ featureId, name }) => ({ featureId, name })),
@@ -305,7 +308,7 @@ export function FeatureMapNavigator({
                 map={map}
                 place={stop.place}
                 selected={selected}
-                names={names}
+                flows={flows}
                 linkStates={linkStates}
                 failedBindings={ownBindings}
                 generate={generate}

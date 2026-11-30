@@ -1,23 +1,23 @@
-import { ChevronRight, LayoutGrid, Waypoints } from "lucide-react";
+import { ChevronRight, LayoutGrid } from "lucide-react";
 import {
-  appLayer,
   domainLayer,
   mapOrientation,
   NO_DOMAIN,
   type DomainKey,
 } from "@/lib/wiki/feature-map/layers";
 import { ALL_LINKS_LIVE, type LinkStates } from "@/lib/wiki/feature-map/link-states";
-import { RELATION_KINDS } from "@/lib/wiki/feature-map/relations";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureMapWikiUrl, type FeatureMapPlace } from "@/lib/wiki/placement/reader-url";
-import { NO_NAMES, type FeatureView, type SharedThingNames } from "@/lib/wiki/reader/feature-view-model";
-import { DomainGrid } from "./domain-grid";
-import { DETAIL_TITLE_ID, OPEN_CARD_ID, PANEL_TITLE_ID, SELECTED_CARD_ID } from "./feature-dom-id";
+import type { FeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
+import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
+import { AppFlowDiagram } from "./app-flow";
+import { DomainFlowView } from "./domain-flow";
+import { DETAIL_ID, DETAIL_TITLE_ID, PANEL_ID, PANEL_TITLE_ID } from "./feature-dom-id";
 import { FeatureMapList } from "./feature-map-list";
 import { FeatureDomainGoneNotice } from "./feature-map-notices";
 import { LayerBreadcrumb, MapFormSwitch, type Crumb } from "./layer-nav";
-import { KIND_NOTE, KIND_TAG, KindSample, MAP_CONTAINER } from "./map-drawing";
+import { MAP_CONTAINER } from "./map-drawing";
 import { plural } from "./plural";
 import { RelationPreview } from "./relation-preview";
 
@@ -66,22 +66,20 @@ function orientation(map: FeatureMap, states: LinkStates): string {
   return `${head} ${who} relate to another Feature, because one hands over to another or they share a State chart, a Page or a source file${rest}.`;
 }
 
-/** The kinds of relation and the State chart mark, as the cards show them. A picture of what the words say. */
+/** What an arrow and a dashed box are. A picture of what the words say. */
 function Legend() {
   return (
-    <ul
-      aria-hidden
-      className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground"
-    >
-      {RELATION_KINDS.map((kind) => (
-        <li key={kind} className="flex items-center gap-1.5">
-          <KindSample kind={kind} />
-          {KIND_TAG[kind]}: {KIND_NOTE[kind]}
-        </li>
-      ))}
+    <ul aria-hidden className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
       <li className="flex items-center gap-1.5">
-        <Waypoints className="size-3.5 text-primary" />
-        links a State chart
+        <svg width="28" height="8" className="stroke-muted-foreground fill-muted-foreground">
+          <path d="M1 4 H21" strokeWidth="1.5" fill="none" />
+          <polygon points="27,4 20,0.5 20,7.5" stroke="none" />
+        </svg>
+        hand-over: the user goes on to the Feature it points at
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span className="inline-block h-3 w-5 rounded-sm border border-dashed border-muted-foreground/60" />
+        another Feature domain
       </li>
     </ul>
   );
@@ -94,17 +92,18 @@ const FIRST_LEVEL: Place = { domain: null, list: false, open: [] };
 const APP: Crumb = { name: "Feature map", domain: null };
 
 /**
- * The Feature map of one project, as a grid that opens in place one level
- * at a time: the app as its Feature domains, one Feature domain opened under
- * its card as its Features, and one Feature opened under its own card with
- * what explains it and what relates to it. The three levels are one tree,
- * so going down or up changes what is open and nothing moves away.
+ * The Feature map of one project, as a flow of hand-overs that opens one
+ * level at a time: the app as its Feature domains with the hand-overs that
+ * cross between them, one Feature domain as the flow of its Features, and
+ * one Feature selected in it, read in the panel beside the flow. An arrow is
+ * a hand-over and nothing else; the other relations are said in words on the
+ * Feature. A narrow screen reads the same Features in the list form.
  *
  * It has no state of its own: what is open and selected is the stop
- * feature-map-navigator.tsx holds, which is always the one the URL names, and
- * relation-preview.tsx only previews relations under the pointer or focus and
- * never holds the selection. Every card is a link with the URL of its stop,
- * the layout is the map's order, and nothing here asks an Agent anything.
+ * feature-map-navigator.tsx holds, which is always the one the URL names.
+ * Every box is a link with the URL of its stop, the layout was computed on
+ * the server from the map (feature-map-flow.ts), and nothing here asks an
+ * Agent anything.
  */
 export function FeatureMapView({
   map,
@@ -113,7 +112,7 @@ export function FeatureMapView({
   notice,
   failedBindings = [],
   generate,
-  names = NO_NAMES,
+  flows,
   linkStates = ALL_LINKS_LIVE,
 }: {
   map: FeatureMap;
@@ -126,8 +125,8 @@ export function FeatureMapView({
   failedBindings?: readonly FailedBinding[];
   /** The action that grows the map, with its run, shown below the first level and the list. */
   generate?: React.ReactNode;
-  /** What the wiki calls the Pages and State charts an open Feature domain's Features share. */
-  names?: SharedThingNames;
+  /** Every level of the flow diagram, laid out for this request. */
+  flows: FeatureMapFlows;
   /** Where each Page and State chart link leads now; without it every link reads as live. */
   linkStates?: LinkStates;
 }) {
@@ -166,7 +165,7 @@ export function FeatureMapView({
       data-relation-root
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <div className={`mx-auto px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${list ? "max-w-3xl" : "max-w-5xl"}`}>
+      <div className={`mx-auto px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${list ? "max-w-3xl" : "max-w-7xl"}`}>
         <div className={MAP_CONTAINER}>
           <div className="mb-2 flex items-center gap-2">
             <LayoutGrid className="size-4 text-muted-foreground" aria-hidden />
@@ -195,7 +194,12 @@ export function FeatureMapView({
                 {orientation(map, linkStates)}{" "}
                 {list
                   ? "Pick a Feature to read what it is for, then follow it to its Pages and State charts."
-                  : "Open a Feature domain to see its Features where it stands; pick a Feature to see what explains it, and which Features relate to it and why."}
+                  : (
+                      <span className="hidden md:inline">
+                        Each arrow is a hand-over: where the user goes on to. Open a Feature domain to see the flow of
+                        its Features; pick a Feature to read it.
+                      </span>
+                    )}
               </p>
             </>
           )}
@@ -211,14 +215,25 @@ export function FeatureMapView({
             </div>
           ) : (
             <div className={open ? "mt-2" : "mt-8"}>
-              <DomainGrid
-                domains={appLayer(map, linkStates).domains}
-                open={open}
-                selected={open ? selected : null}
-                failedBindings={failedBindings}
-                names={names}
-              />
-              <Legend />
+              {open && flows.domains[open.key] ? (
+                <DomainFlowView
+                  laid={flows.domains[open.key]!}
+                  selected={selected}
+                  failedBindings={failedBindings}
+                />
+              ) : (
+                <div className="hidden md:block">
+                  <AppFlowDiagram laid={flows.app} />
+                </div>
+              )}
+              {!selected && (
+                <div className="mt-4 md:hidden">
+                  <FeatureMapList map={map} open={[]} linkStates={linkStates} />
+                </div>
+              )}
+              <div className="hidden md:block">
+                <Legend />
+              </div>
             </div>
           )}
 
@@ -249,9 +264,9 @@ export function FeatureMapView({
         from={selected && open ? selected.feature.featureId : (open?.key ?? null)}
         arrival={
           selected && open
-            ? { scrollId: SELECTED_CARD_ID, focusId: DETAIL_TITLE_ID, block: "start" }
+            ? { scrollId: DETAIL_ID, focusId: DETAIL_TITLE_ID, block: "nearest" }
             : open
-              ? { scrollId: OPEN_CARD_ID, focusId: PANEL_TITLE_ID, block: "nearest" }
+              ? { scrollId: PANEL_ID, focusId: PANEL_TITLE_ID, block: "nearest" }
               : null
         }
       />
