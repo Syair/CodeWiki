@@ -1,6 +1,7 @@
 import { ArrowRightLeft, FileText, Link2, Waypoints } from "lucide-react";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureWikiUrl } from "@/lib/wiki/placement/reader-url";
+import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import type {
   FeatureView,
   ForeignFeatureView,
@@ -43,11 +44,14 @@ function foreignGap(target: ForeignFeatureView | null): string {
   }
 }
 
-function HandOverItem({ entry }: { entry: HandOverView }) {
+/** Where a link to another Feature of this map leads: its level, or its place in the view the reader is in. */
+type FeatureHref = (feature: { featureId: FeatureId; name: string }) => string;
+
+function HandOverItem({ entry, hrefOf }: { entry: HandOverView; hrefOf: FeatureHref }) {
   if (entry.kind === "local") {
     return (
       <li>
-        <Link href={featureWikiUrl(entry.feature)} data-hand-over className={LINK}>
+        <Link href={hrefOf(entry.feature)} data-hand-over className={LINK}>
           {entry.feature.name}
         </Link>
       </li>
@@ -94,10 +98,10 @@ function HandOverItem({ entry }: { entry: HandOverView }) {
   );
 }
 
-function ReachedFromItem({ entry }: { entry: ReachedFromView }) {
+function ReachedFromItem({ entry, hrefOf }: { entry: ReachedFromView; hrefOf: FeatureHref }) {
   return entry.kind === "local" ? (
     <li>
-      <Link href={featureWikiUrl(entry.feature)} data-reached-from className={LINK}>
+      <Link href={hrefOf(entry.feature)} data-reached-from className={LINK}>
         {entry.feature.name}
       </Link>
     </li>
@@ -112,7 +116,7 @@ function ReachedFromItem({ entry }: { entry: ReachedFromView }) {
 }
 
 /** The Features it shares something with but no hand-over, said in words: those relations have no direction to draw. */
-function SharedWith({ view, home }: { view: FeatureView; home: string | null }) {
+function SharedWith({ view, home, hrefOf }: { view: FeatureView; home: string | null; hrefOf: FeatureHref }) {
   const shared = view.related.flatMap((other) => {
     const reasons = other.reasons.filter((reason) => reason.kind !== "hand-over");
     return reasons.length > 0 ? [{ ...other, reasons }] : [];
@@ -133,7 +137,7 @@ function SharedWith({ view, home }: { view: FeatureView; home: string | null }) 
                 data-relation-kind={other.reasons[0]!.kind}
                 className="rounded-lg border border-border px-3 py-2 text-sm"
               >
-                <Link href={featureWikiUrl(other.feature)} data-related-feature className={LINK}>
+                <Link href={hrefOf(other.feature)} data-related-feature className={LINK}>
                   {other.feature.name}
                 </Link>
                 {where && <span className="ml-1.5 text-xs text-muted-foreground">{where}</span>}
@@ -173,12 +177,15 @@ export function FeatureFlowDetail({
   view,
   failedBindings = [],
   up,
+  hrefOf = featureWikiUrl,
 }: {
   view: FeatureView;
   /** The bindings of this Feature that were refused and can be retried. */
   failedBindings?: readonly FailedBinding[];
   /** The URL that closes it: its Feature domain, open. */
   up: string;
+  /** Where a link to another Feature of this map leads; its own level unless the view keeps the reader. */
+  hrefOf?: FeatureHref;
 }) {
   const { feature, pages, charts, handsOverTo, reachedFrom } = view;
   const applicable = feature.stateCharts.applicability === "applicable";
@@ -218,7 +225,7 @@ export function FeatureFlowDetail({
         {handsOverTo.length > 0 ? (
           <ul className="mt-1 space-y-1 text-sm">
             {handsOverTo.map((entry, index) => (
-              <HandOverItem key={index} entry={entry} />
+              <HandOverItem key={index} entry={entry} hrefOf={hrefOf} />
             ))}
           </ul>
         ) : (
@@ -228,7 +235,7 @@ export function FeatureFlowDetail({
         {reachedFrom.length > 0 ? (
           <ul className="mt-1 space-y-1 text-sm">
             {reachedFrom.map((entry, index) => (
-              <ReachedFromItem key={index} entry={entry} />
+              <ReachedFromItem key={index} entry={entry} hrefOf={hrefOf} />
             ))}
           </ul>
         ) : (
@@ -284,7 +291,7 @@ export function FeatureFlowDetail({
         )}
       </section>
 
-      <SharedWith view={view} home={home} />
+      <SharedWith view={view} home={home} hrefOf={hrefOf} />
 
       <FeatureFacts view={view} failedBindings={failedBindings} summarized />
     </article>

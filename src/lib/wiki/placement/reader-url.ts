@@ -187,21 +187,23 @@ export function readerPageUrl(
  * - `domain`: the Feature domain the Feature map is opened on, or `NO_DOMAIN`
  *   for the Features of no Feature domain. Absent on the first level.
  * - `list`: the map read as a list, every Feature on one screen.
+ * - `overview`: every hand-over path of the map in one diagram.
  * - `open`: the nested Feature domains a reader expanded in that list.
  */
 export type FeatureMapPlace = {
   domain?: DomainKey | null;
   list?: boolean;
+  overview?: boolean;
   open?: readonly FeatureDomainId[];
 };
 
 /** The Feature map, at the level and in the form `place` says. */
 export function featureMapWikiUrl(place: FeatureMapPlace = {}): string {
-  const { domain, list = false, open = [] } = place;
+  const { domain, list = false, overview = false, open = [] } = place;
   return withSearchParams(`/${WIKI_SEGMENT}/${FEATURES_SEGMENT}`, {
-    [VIEW_PARAM]: list ? LIST_VIEW : undefined,
-    // The list shows every Feature domain, so it has no level to keep.
-    [DOMAIN_PARAM]: list ? undefined : (domain ?? undefined),
+    [VIEW_PARAM]: list ? LIST_VIEW : overview ? OVERVIEW_VIEW : undefined,
+    // The list and the overview show every Feature domain, so they have no level to keep.
+    [DOMAIN_PARAM]: list || overview ? undefined : (domain ?? undefined),
     [OPEN_PARAM]: list && open.length > 0 ? open.join(OPEN_SEPARATOR) : undefined,
   });
 }
@@ -219,6 +221,15 @@ export function featureWikiUrl(feature: { featureId: FeatureId; name: string }):
   return `/${WIKI_SEGMENT}/${FEATURES_SEGMENT}/${slugify(feature.name)}--${feature.featureId}`;
 }
 
+/**
+ * A Feature selected in the overview: its own URL, which the overview keeps
+ * around it. The only Feature URL that carries a view, and only the one the
+ * overview's own links make.
+ */
+export function overviewFeatureWikiUrl(feature: { featureId: FeatureId; name: string }): string {
+  return withSearchParams(featureWikiUrl(feature), { [VIEW_PARAM]: OVERVIEW_VIEW });
+}
+
 export function featureUrl(
   projectId: ProjectId,
   feature: { featureId: FeatureId; name: string },
@@ -228,6 +239,7 @@ export function featureUrl(
 
 const VIEW_PARAM = "view";
 const LIST_VIEW = "list";
+const OVERVIEW_VIEW = "overview";
 const DOMAIN_PARAM = "domain";
 const OPEN_PARAM = "open";
 /** Not a character of a minted id, and one a query string carries unescaped. */
@@ -241,9 +253,10 @@ const OPEN_SEPARATOR = ".";
  */
 export function readFeatureMapPlace(params: ReaderSearchParams): Required<FeatureMapPlace> {
   const list = param(params, VIEW_PARAM) === LIST_VIEW;
+  const overview = param(params, VIEW_PARAM) === OVERVIEW_VIEW;
   const rawDomain = param(params, DOMAIN_PARAM);
   const domain =
-    list || rawDomain === null
+    list || overview || rawDomain === null
       ? null
       : rawDomain === NO_DOMAIN
         ? NO_DOMAIN
@@ -253,7 +266,7 @@ export function readFeatureMapPlace(params: ReaderSearchParams): Required<Featur
         .split(OPEN_SEPARATOR)
         .flatMap((raw) => mintedId<FeatureDomainId>(raw) ?? [])
     : [];
-  return { domain, list, open: [...new Set(open)] };
+  return { domain, list, overview, open: [...new Set(open)] };
 }
 
 /** The Feature a reader came from, when the URL carries one (`?feature=<featureId>`). */

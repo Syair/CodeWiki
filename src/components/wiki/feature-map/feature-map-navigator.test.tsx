@@ -44,7 +44,7 @@ const links: ResolvedLinks = {
 /** Every level laid out once, as the server lays them out for one request. */
 let flows: FeatureMapFlows;
 
-const firstLevel: MapStop = { place: { domain: null, list: false, open: [] }, featureId: null };
+const firstLevel: MapStop = { place: { domain: null, list: false, overview: false, open: [] }, featureId: null };
 
 function Navigator(props: { initial?: MapStop; arrivalNotice?: React.ReactNode; verdicts?: MapVerdicts }) {
   return (
@@ -85,7 +85,7 @@ describe("stopAt", () => {
   it("reads the first level and an open Feature domain from the map's own URL", () => {
     expect(stopAt(map, "/wiki/features", search())).toEqual(firstLevel);
     expect(stopAt(map, "/wiki/features", search(`domain=${domains.reading}`))).toEqual({
-      place: { domain: domains.reading, list: false, open: [] },
+      place: { domain: domains.reading, list: false, overview: false, open: [] },
       featureId: null,
     });
   });

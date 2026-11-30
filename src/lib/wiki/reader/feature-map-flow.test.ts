@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { domainNodeId } from "@/lib/wiki/feature-map/flow";
+import { domainNodeId, featureNodeId } from "@/lib/wiki/feature-map/flow";
+import { aloneNodeId, frameNodeId } from "@/lib/wiki/feature-map/overview";
 import { FeatureMapSchema } from "@/lib/wiki/feature-map/schema";
 import type { Rect } from "@/lib/util/flow-layout";
 import { arrowLabel, layOutFeatureMapFlows, wrappedLines } from "./feature-map-flow";
@@ -37,6 +38,28 @@ describe("layOutFeatureMapFlows", () => {
     expect(Object.keys(flows.app.layout.boxes).sort()).toEqual(
       flows.app.flow.domains.map((domain) => domainNodeId(domain.key)).sort(),
     );
+  });
+
+  it("lays out the overview as frames apart from each other, each holding its own boxes", async () => {
+    const map = await committedMap();
+
+    const { flow, layout } = (await layOutFeatureMapFlows(map)).overview;
+
+    const frames = flow.frames.map((frame) => layout.boxes[frameNodeId(frame.key)]!);
+    for (let i = 0; i < frames.length; i++) {
+      for (let j = i + 1; j < frames.length; j++) expect(overlap(frames[i]!, frames[j]!)).toBe(false);
+    }
+    const within = (box: Rect, frame: Rect) =>
+      box.x >= frame.x && box.y >= frame.y && box.x + box.width <= frame.x + frame.width && box.y + box.height <= frame.y + frame.height;
+    for (const [index, frame] of flow.frames.entries()) {
+      const inner = [
+        ...frame.features.map((feature) => featureNodeId(feature.featureId)),
+        ...(frame.alone.length > 0 ? [aloneNodeId(frame.key)] : []),
+      ];
+      for (const id of inner) expect(within(layout.boxes[id]!, frames[index]!)).toBe(true);
+    }
+    expect(flow.arrows.length).toBeGreaterThan(0);
+    for (const arrow of flow.arrows) expect(layout.arrows[arrow.id]!.points.length).toBeGreaterThanOrEqual(2);
   });
 
   it("lays out the same map the same way twice", async () => {

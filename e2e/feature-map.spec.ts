@@ -203,6 +203,60 @@ test("the list is reachable from the map and holds the same Features", async ({ 
   await expect(domainCards(page).first()).toBeVisible();
 });
 
+test("the overview draws every hand-over at once and lights the whole path through a Feature", async ({ page }) => {
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  await expect(domainCards(page).first()).toBeVisible();
+  await featureMap(page).getByRole("navigation", { name: "Form of the Feature map" }).getByRole("link", { name: "Overview" }).click();
+  await expect(page).toHaveURL(/\/wiki\/features\?view=overview$/);
+  const overview = featureMap(page).locator("[data-overview]");
+  await expect(overview.locator("[data-frame]").first()).toBeVisible();
+
+  // Every hand-over is one arrow, from one Feature to another.
+  const arrows = overview.locator("g[data-flow-arrow]");
+  const edges = await arrows.evaluateAll((all) =>
+    all.map((arrow) => [arrow.getAttribute("data-hand-over-from")!, arrow.getAttribute("data-hand-over-to")!]),
+  );
+  expect(edges.length).toBeGreaterThan(0);
+  await expect(overview.getByRole("list", { name: "Hand-overs of the map" }).getByRole("listitem")).toHaveCount(edges.length);
+
+  const box = overview.locator(`[data-flow-diagram] ${FEATURE_CARD}`).first();
+  const node = `feature:${await box.getAttribute("data-feature-id")}`;
+  await box.click();
+  await expect(featureTitle(page)).toBeFocused();
+  await expect(page).toHaveURL(/[?&]view=overview(&|$)/);
+  await expect(overview.locator(`${FEATURE_CARD}[aria-current='true']`)).toHaveAttribute("data-emphasis", "selected");
+
+  // What the Feature leads to and what leads to it, at any distance.
+  const reach = (step: (edge: string[]) => [string, string]) => {
+    const seen = new Set([node]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const edge of edges) {
+        const [here, next] = step(edge);
+        if (seen.has(here) && !seen.has(next)) [grew] = [true, seen.add(next)];
+      }
+    }
+    return seen;
+  };
+  const after = reach(([from, to]) => [from!, to!]);
+  const before = reach(([from, to]) => [to!, from!]);
+  for (const [index, arrow] of (await arrows.all()).entries()) {
+    const [from, to] = edges[index]!;
+    const onPath = (after.has(from!) && after.has(to!)) || (before.has(from!) && before.has(to!));
+    await expect(arrow).toHaveAttribute("data-emphasis", onPath ? "lit" : "faded");
+  }
+
+  // The Features with no hand-over are one box per Feature domain, which lists them.
+  const alone = overview.locator("button[data-alone-box]").first();
+  const count = Number((await alone.innerText()).match(/\+(\d+)/)![1]);
+  await alone.click();
+  await expect(alone).toHaveAttribute("aria-expanded", "true");
+  await expect(overview.locator("[data-alone-list] a")).toHaveCount(count);
+  await overview.locator("[data-alone-list] a").first().click();
+  await expect(featureTitle(page)).toBeVisible();
+  await expect(page).toHaveURL(/[?&]view=overview(&|$)/);
+});
+
 test("a Feature names the Features it shares a State chart, a Page or a source file with, each with a reason", async ({
   page,
 }) => {
@@ -523,6 +577,10 @@ test("no serious accessibility violations on any level of the map, the list or a
 
   await page.goto(await projectUrl(page, "/wiki/features?view=list"));
   await expect(featureList(page)).toBeVisible();
+  expect(await blockingViolations(page)).toEqual([]);
+
+  await page.goto(await projectUrl(page, "/wiki/features?view=overview"));
+  await expect(featureMap(page).locator("[data-overview] [data-frame]").first()).toBeVisible();
   expect(await blockingViolations(page)).toEqual([]);
 });
 

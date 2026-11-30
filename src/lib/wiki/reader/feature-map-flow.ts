@@ -10,7 +10,7 @@
  * would not fit, so an estimate a little off never breaks the diagram.
  */
 
-import { layoutFlow, type FlowArrow as LayoutArrow, type FlowBox, type FlowLayout } from "@/lib/util/flow-layout";
+import { layoutFlow, routeBetween, type FlowArrow as LayoutArrow, type FlowBox, type FlowLayout } from "@/lib/util/flow-layout";
 import {
   appFlow,
   domainFlow,
@@ -22,6 +22,7 @@ import {
   type DomainFlow,
 } from "@/lib/wiki/feature-map/flow";
 import { ALL_LINKS_LIVE, type LinkStates } from "@/lib/wiki/feature-map/link-states";
+import { aloneNodeId, frameNodeId, overviewFlow, type OverviewFlow } from "@/lib/wiki/feature-map/overview";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 
 /** The sizes the view draws a diagram's words in, which the layout sizes its boxes for. */
@@ -29,6 +30,8 @@ export const FLOW_TYPE = {
   domain: { width: 208, nameChars: 26, nameLine: 20, padding: 12, countLine: 18 },
   feature: { width: 168, nameChars: 21, nameLine: 18, padding: 10, chartLine: 16, maxLines: 4 },
   label: { maxChars: 24, charWidth: 6.2, padding: 10, height: 18 },
+  frame: { titleHeight: 26, titleCharWidth: 7.4, padding: 8, laneGap: 8 },
+  alone: { width: 176, height: 40 },
 } as const;
 
 /** How many lines `text` wraps to at `chars` a line, word by word. */
@@ -76,6 +79,8 @@ export type LaidOut<Flow> = { flow: Flow; layout: FlowLayout; labels: Record<str
 
 export type FeatureMapFlows = {
   app: LaidOut<AppFlow>;
+  /** Every hand-over path in one diagram, framed by Feature domain. */
+  overview: LaidOut<OverviewFlow>;
   /** By Feature domain key; a key the map does not hold has none. */
   domains: Record<string, LaidOut<DomainFlow>>;
 };
@@ -133,20 +138,94 @@ async function layOutDomain(flow: DomainFlow): Promise<LaidOut<DomainFlow>> {
   return { flow, layout: await layoutFlow({ boxes, arrows }), labels };
 }
 
+/**
+ * The overview, composed from flows: each frame's Features laid out on their
+ * own with the hand-overs inside it, then the frames laid out as boxes by the
+ * hand-overs between them, so frames that hand over sit in the order they do
+ * and a frame no hand-over leaves or reaches goes in the rows below. A
+ * hand-over between two frames is routed from box to box across the gap.
+ */
+async function layOutOverview(flow: OverviewFlow): Promise<LaidOut<OverviewFlow>> {
+  const { frame, alone } = FLOW_TYPE;
+  const frameOf = new Map<string, string>();
+  for (const domain of flow.frames) {
+    for (const feature of domain.features) frameOf.set(featureNodeId(feature.featureId), domain.key);
+  }
+  const insideOf = (arrow: OverviewFlow["arrows"][number]) => {
+    const key = frameOf.get(arrow.from);
+    return key !== undefined && key === frameOf.get(arrow.to) ? key : null;
+  };
+
+  const insides = await Promise.all(
+    flow.frames.map((domain) =>
+      layoutFlow({
+        boxes: [
+          ...domain.features.map((feature) => ({
+            id: featureNodeId(feature.featureId),
+            width: FLOW_TYPE.feature.width,
+            height: featureBoxHeight(feature.name, feature.chart !== null),
+          })),
+          ...(domain.alone.length > 0 ? [{ id: aloneNodeId(domain.key), ...alone }] : []),
+        ],
+        arrows: flow.arrows
+          .filter((arrow) => insideOf(arrow) === domain.key)
+          .map((arrow) => ({ id: arrow.id, from: arrow.from, to: arrow.to })),
+      }),
+    ),
+  );
+
+  const between = new Map<string, { id: string; from: string; to: string }>();
+  for (const arrow of flow.arrows) {
+    if (insideOf(arrow) !== null) continue;
+    const [from, to] = [frameNodeId(frameOf.get(arrow.from)!), frameNodeId(frameOf.get(arrow.to)!)];
+    between.set(`${from}>${to}`, { id: `${from}>${to}`, from, to });
+  }
+  const frames = await layoutFlow({
+    boxes: flow.frames.map((domain, index) => ({
+      id: frameNodeId(domain.key),
+      width: Math.max(insides[index]!.width + 2 * frame.padding, Math.ceil(domain.name.length * frame.titleCharWidth) + 3 * frame.padding),
+      height: frame.titleHeight + insides[index]!.height + frame.padding,
+    })),
+    arrows: [...between.values()],
+  });
+
+  const boxes: FlowLayout["boxes"] = { ...frames.boxes };
+  const arrows: FlowLayout["arrows"] = {};
+  flow.frames.forEach((domain, index) => {
+    const at = frames.boxes[frameNodeId(domain.key)]!;
+    const [dx, dy] = [at.x + frame.padding, at.y + frame.titleHeight];
+    const inner = insides[index]!;
+    for (const [id, rect] of Object.entries(inner.boxes)) boxes[id] = { ...rect, x: rect.x + dx, y: rect.y + dy };
+    for (const [id, arrow] of Object.entries(inner.arrows)) {
+      arrows[id] = { points: arrow.points.map(({ x, y }) => ({ x: x + dx, y: y + dy })), label: null };
+    }
+  });
+  // The arrows that cross one gap, either way, each take a lane of their own across it.
+  const crossing = flow.arrows.filter((arrow) => insideOf(arrow) === null);
+  const gapOf = (arrow: OverviewFlow["arrows"][number]) =>
+    [frameOf.get(arrow.from)!, frameOf.get(arrow.to)!].sort().join(" ");
+  for (const arrow of crossing) {
+    const sharing = crossing.filter((other) => gapOf(other) === gapOf(arrow));
+    const lane = (sharing.indexOf(arrow) - (sharing.length - 1) / 2) * frame.laneGap;
+    arrows[arrow.id] = { points: routeBetween(boxes[arrow.from]!, boxes[arrow.to]!, lane), label: null };
+  }
+  return { flow, layout: { width: frames.width, height: frames.height, boxes, arrows }, labels: {} };
+}
+
 /** Every level of `map`'s flow diagram, laid out. */
 export async function layOutFeatureMapFlows(
   map: FeatureMap,
   states: LinkStates = ALL_LINKS_LIVE,
 ): Promise<FeatureMapFlows> {
-  const [app, ...domains] = await Promise.all([
+  const [app, overview, domains] = await Promise.all([
     layOutApp(appFlow(map, states)),
-    ...openableDomains(map).map(async (key) => {
-      const flow = domainFlow(map, key, states);
-      return flow ? ([key, await layOutDomain(flow)] as const) : null;
-    }),
+    layOutOverview(overviewFlow(map, states)),
+    Promise.all(
+      openableDomains(map).map(async (key) => {
+        const flow = domainFlow(map, key, states);
+        return flow ? [[key, await layOutDomain(flow)] as const] : [];
+      }),
+    ),
   ]);
-  return {
-    app: app as LaidOut<AppFlow>,
-    domains: Object.fromEntries(domains.filter((entry) => entry !== null)),
-  };
+  return { app, overview, domains: Object.fromEntries(domains.flat()) };
 }
