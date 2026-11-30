@@ -7,6 +7,7 @@ import { describeFailure } from "@/lib/http/action-result";
 import { pageUrl, slugPageUrl, withSearchParams } from "@/lib/wiki/page/page-url";
 import { inProject } from "@/lib/wiki/placement/reader-url";
 import type { WorkspaceMemberStatus } from "@/lib/wiki/workspace/members";
+import type { SystemDiagram } from "@/lib/wiki/workspace/system-diagram";
 import {
   createWorkspace,
   deleteWorkspace,
@@ -19,11 +20,12 @@ import type {
 } from "@/lib/wiki/workspace/workspace-search";
 import { useRouter } from "@/components/wiki/project-link";
 import { WorkspaceMapGeneration } from "@/components/wiki/workspace-map-generation";
+import { WorkspaceSystemDiagram } from "@/components/wiki/workspace-system-diagram";
 
 type Props = {
   workspaces: { id: string; name: string }[];
   /** The workspace on screen and what each member is right now; null when there is none yet. */
-  selected: { id: string; name: string; members: WorkspaceMemberStatus[] } | null;
+  selected: { id: string; name: string; members: WorkspaceMemberStatus[]; system: SystemDiagram } | null;
   /** Every registered project, for the member picker. */
   projects: { path: string; name: string }[];
   currentPath: string | null;
@@ -40,8 +42,9 @@ const CHIP_WARN =
   "inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100";
 
 /**
- * The **Workspace** view: a group of registered projects, what
- * each member is right now, and one search across their wikis. Members stay
+ * The **Workspace** view: a group of registered projects, how they relate
+ * as one diagram, what each member is right now, and one search across their
+ * wikis. Members stay
  * separate wikis, so a result names its project and opens at that project's
  * own address (`/p/<projectId>/wiki/…`), whichever project is current. A
  * member with no Project id to open under says so, and its results are not
@@ -317,6 +320,8 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
 
         {selected && (
           <>
+            <WorkspaceSystemDiagram diagram={selected.system} titleId={`${ids}-system-title`} />
+
             <section aria-labelledby={`${ids}-search-title`} className="mt-8">
               <h2 id={`${ids}-search-title`} className="text-base font-semibold">
                 Search {selected.name}

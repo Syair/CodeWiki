@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { WorkspaceMemberStatus } from "@/lib/wiki/workspace/members";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
+import type { SystemDiagram } from "@/lib/wiki/workspace/system-diagram";
 import type { WorkspaceSearchAnswer } from "@/lib/wiki/workspace/workspace-search";
 
 const FRONTEND = "01M7PK86KVDGX0ZMQ0XSJ84VEA" as ProjectId;
@@ -97,11 +98,14 @@ const ANSWER: WorkspaceSearchAnswer = {
   ],
 };
 
+/** The members as the diagram draws them, with nothing between them: the diagram's own tests are its file's. */
+const NO_RELATION: SystemDiagram = { members: [], arrows: [], layout: { width: 0, height: 0, boxes: {}, arrows: {} }, labels: {} };
+
 function renderView() {
   render(
     <WorkspaceView
       workspaces={[{ id: "w1", name: "Shop" }]}
-      selected={{ id: "w1", name: "Shop", members: MEMBERS }}
+      selected={{ id: "w1", name: "Shop", members: MEMBERS, system: NO_RELATION }}
       projects={MEMBERS.map(({ path, name }) => ({ path, name }))}
       currentPath="/repo/frontend"
     />,

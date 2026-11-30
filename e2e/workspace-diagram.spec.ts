@@ -1,0 +1,156 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { blockingViolations, projectUrl } from "./helpers";
+
+/**
+ * Journey: a Workspace drawn as one diagram of its members (COD-280). Two
+ * scratch checkouts are registered for the run: `shop-web` hands over from
+ * one of its Features to one of `shop-api`'s, and depends on the package
+ * `shop-api` publishes. The diagram has to draw both arrows, a dashed one and
+ * a solid one, and list the evidence of each.
+ *
+ * The suite's server reads the machine's registry, so this spec registers the
+ * two checkouts and a workspace over them, and removes all three when done.
+ */
+
+const WEB_FEATURE = "01M9WS0000000000000000000A";
+const API_FEATURE = "01M9WS0000000000000000000B";
+
+let origin: string;
+let api: APIRequestContext;
+let scratch: string;
+let workspaceId: string;
+const paths: string[] = [];
+
+/** A Feature map of one Feature, written as a person would commit it. */
+function featureMap(mapId: string, feature: { featureId: string; name: string; handsOverTo: unknown[] }) {
+  return JSON.stringify({
+    schemaVersion: 3,
+    mapId,
+    appScope: "A shop.",
+    checkedScope: [],
+    unknowns: [],
+    featureDomains: [],
+    features: [
+      {
+        ...feature,
+        userGoal: `Goal of ${feature.name}.`,
+        actor: "A shopper",
+        expectedOutcome: `Outcome of ${feature.name}.`,
+        boundary: `Boundary of ${feature.name}.`,
+        nonGoals: [],
+        domainId: null,
+        evidence: [{ reference: { kind: "file", path: "package.json" }, capture: { state: "uncaptured" } }],
+        pages: [],
+        stateCharts: { applicability: "not-applicable", reason: "One step." },
+      },
+    ],
+    retiredFeatures: [],
+  });
+}
+
+/** Register a scratch checkout with a wiki, and give that wiki its Project id. */
+async function checkout(name: string, manifest: object): Promise<{ path: string; projectId: string }> {
+  const path = join(scratch, name);
+  await mkdir(join(path, ".codewiki"), { recursive: true });
+  await writeFile(join(path, "package.json"), JSON.stringify(manifest));
+  const added = await api.post("/api/projects", { data: { path, name }, headers: { Origin: origin } });
+  expect(added.ok()).toBe(true);
+  paths.push(path);
+  const minted = await api.post("/api/projects/id", { data: { path }, headers: { Origin: origin } });
+  expect(minted.ok()).toBe(true);
+  return { path, projectId: ((await minted.json()) as { projectId: string }).projectId };
+}
+
+test.beforeAll(async ({ playwright, baseURL }) => {
+  origin = baseURL!;
+  api = await playwright.request.newContext({ baseURL });
+  scratch = await mkdtemp(join(tmpdir(), "codewiki-e2e-workspace-"));
+  const shopApi = await checkout("shop-api", { name: "@shop/api-client", version: "1.2.0" });
+  const shopWeb = await checkout("shop-web", { name: "shop-web", dependencies: { "@shop/api-client": "^1.2.0" } });
+  await writeFile(
+    join(shopApi.path, ".codewiki", "feature-map.json"),
+    featureMap("01M9WS00000000000000000M0B", { featureId: API_FEATURE, name: "Issue a session", handsOverTo: [] }),
+  );
+  await writeFile(
+    join(shopWeb.path, ".codewiki", "feature-map.json"),
+    featureMap("01M9WS00000000000000000M0A", {
+      featureId: WEB_FEATURE,
+      name: "Log in",
+      handsOverTo: [{ projectId: shopApi.projectId, featureId: API_FEATURE }],
+    }),
+  );
+  const created = await api.post("/api/workspaces", {
+    data: { name: "E2E workspace diagram", members: [shopWeb.path, shopApi.path] },
+    headers: { Origin: origin },
+  });
+  expect(created.ok()).toBe(true);
+  workspaceId = ((await created.json()) as { id: string }).id;
+});
+
+test.afterAll(async () => {
+  await api.delete("/api/workspaces", { data: { id: workspaceId }, headers: { Origin: origin } });
+  for (const path of paths) await api.delete("/api/projects", { data: { path }, headers: { Origin: origin } });
+  await api.dispose();
+  await rm(scratch, { recursive: true, force: true });
+});
+
+test("a Workspace draws its members, a hand-over and a package dependency between them, each with its evidence", async ({
+  page,
+}) => {
+  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(workspaceId)}`));
+  const diagram = page.locator("[data-system-diagram]");
+  await expect(diagram.getByRole("heading", { name: "How the members relate" })).toBeVisible();
+
+  const members = diagram.getByRole("list", { name: "Members" });
+  await expect(members.getByRole("link", { name: /shop-web.*1 Feature/ })).toBeVisible();
+  await expect(members.getByRole("link", { name: /shop-api.*1 Feature/ })).toHaveAttribute(
+    "href",
+    /^\/p\/[0-9A-Z]{26}\/wiki\/features$/,
+  );
+
+  // The diagram sits above the search and the members' rows.
+  const top = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
+  expect(await top("[data-system-diagram]")).toBeLessThan(await top("form[role=search]"));
+
+  const handOver = diagram.locator("g[data-flow-arrow][data-arrow-kind='hand-over']");
+  const dependency = diagram.locator("g[data-flow-arrow][data-arrow-kind='package']");
+  await expect(handOver).toHaveCount(1);
+  await expect(dependency).toHaveCount(1);
+  await expect(handOver.locator("path")).toHaveAttribute("stroke-dasharray", /\d/);
+  await expect(dependency.locator("path")).not.toHaveAttribute("stroke-dasharray", /./);
+
+  // Each arrow is read as a sentence, and its label lists its evidence.
+  const handOverLabel = diagram.getByRole("button", {
+    name: "Done with Log in in shop-web, the user goes on to Issue a session in shop-api.",
+  });
+  await handOverLabel.click();
+  const handOvers = diagram.getByRole("region", { name: "Hand-overs from shop-web to shop-api" });
+  await expect(handOvers.locator("[data-arrow-evidence='hand-over'] li")).toHaveText(
+    "Done with Log in in shop-web, the user goes on to Issue a session in shop-api.",
+  );
+  await expect(handOvers.getByRole("link", { name: "Issue a session" })).toHaveAttribute(
+    "href",
+    new RegExp(`/wiki/features/issue-a-session--${API_FEATURE}$`),
+  );
+
+  // The keyboard reaches the other label and opens it too.
+  const dependencyLabel = diagram.getByRole("button", { name: "shop-web depends on @shop/api-client, a package of shop-api." });
+  await dependencyLabel.focus();
+  await page.keyboard.press("Enter");
+  const manifest = diagram.getByRole("region", { name: "Package dependencies from shop-web to shop-api" });
+  await expect(manifest.locator("[data-arrow-evidence='package'] li")).toHaveText(
+    /package\.json\s+dependencies\s+"@shop\/api-client": "\^1\.2\.0"/,
+  );
+
+  expect(await blockingViolations(page)).toEqual([]);
+
+  // For visual review, as screenshots.spec.ts does: only the registered members make this picture.
+  if (process.env.CODEWIKI_SHOTS) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await handOverLabel.click();
+    await diagram.screenshot({ path: "screenshots/desktop-11-workspace-diagram.png" });
+  }
+});
