@@ -179,6 +179,19 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+test("desktop: the overview of every hand-over, and a path lit through one Feature", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await page.goto(await projectUrl(page, "/wiki/features?view=overview"));
+  const overview = featureMap(page).locator("[data-overview]");
+  await expect(overview.locator("[data-frame]").first()).toBeVisible();
+  await overview.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: shot("desktop-07c-overview") });
+  await overview.locator("[data-flow-diagram] a[data-feature-id]").nth(4).click();
+  await expect(page.locator("#detail-title")).toBeVisible();
+  await overview.locator("[data-flow-diagram]").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: shot("desktop-07d-overview-path") });
+});
+
 test("desktop: the Feature map as a list", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(await projectUrl(page, "/wiki/features?view=list"));

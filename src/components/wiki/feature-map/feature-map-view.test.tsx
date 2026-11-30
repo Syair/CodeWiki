@@ -116,8 +116,8 @@ const bare = (feature: FeatureView["feature"], domainIds: string[] = []): Featur
   reachedFrom: [],
 });
 
-const opened = (domain: DomainKey) => ({ domain, list: false, open: [] });
-const list = (open: FeatureDomainId[] = []) => ({ domain: null, list: true, open });
+const opened = (domain: DomainKey) => ({ domain, list: false, overview: false, open: [] });
+const list = (open: FeatureDomainId[] = []) => ({ domain: null, list: true, overview: false, open });
 
 type ShowProps = Omit<React.ComponentProps<typeof FeatureMapView>, "map" | "selected" | "flows"> & {
   map?: FeatureMap;
@@ -460,6 +460,47 @@ describe("the Feature map as a list", () => {
     // The row says so apart from its words, since a Feature's name may hold them.
     expect(screen.getByRole("link", { name: /Build the initial wiki/ }).hasAttribute("data-links-state-chart")).toBe(true);
     expect(screen.getByRole("link", { name: /Regenerate a Page/ }).hasAttribute("data-links-state-chart")).toBe(false);
+  });
+});
+
+const overview = { domain: null, list: false, overview: true, open: [] };
+
+describe("the overview of every hand-over", () => {
+  it("frames each Feature domain that holds a hand-over, draws every hand-over, and counts the rest in one box", async () => {
+    await show({ map: handed, place: overview });
+
+    expect(screen.getByRole("link", { name: "Overview" }).getAttribute("aria-current")).toBe("true");
+    expect(panel().getByRole("heading", { level: 2 }).textContent).toBe("Every hand-over path");
+    expect(ends().map(String).sort()).toEqual(
+      [
+        [features.build, features.plan],
+        [features.plan, features.read],
+        [features.read, features.regenerate],
+      ]
+        .map((pair) => String(pair.map((feature) => featureNodeId(feature.featureId))))
+        .sort(),
+    );
+    for (const box of featureBoxes()) expect(box.getAttribute("href")).toMatch(/\?view=overview$/);
+  });
+
+  it("lists the Features with no hand-over of a Feature domain on a click of its box", async () => {
+    await show({ map: handed, place: overview });
+
+    const alone = document.querySelector<HTMLButtonElement>("button[data-alone-box]")!;
+    const count = Number(alone.textContent!.match(/\+(\d+)/)![1]);
+    await userEvent.click(alone);
+
+    expect(alone.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelectorAll("[data-alone-list] a")).toHaveLength(count);
+  });
+
+  it("lights the whole path through a selected Feature and keeps the overview around it", async () => {
+    await show({ map: handed, place: overview, selected: planView });
+
+    expect(featureBox(features.plan.featureId).getAttribute("data-emphasis")).toBe("selected");
+    for (const arrow of arrows()) expect(arrow.getAttribute("data-emphasis")).toBe("lit");
+    expect(screen.getByRole("article", { name: "Plan the next batch" }).id).toBe("detail");
+    expect(screen.queryByRole("navigation", { name: "Levels of the Feature map" })).toBeNull();
   });
 });
 

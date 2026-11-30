@@ -81,6 +81,7 @@ function unfold(kind: "panel" | "detail", opening: boolean) {
 
 /** The Feature domain a stop opens, as feature-map-view.tsx opens it; null for the first level and the list. */
 function openDomainOf(map: FeatureMap, stop: MapStop): DomainKey | null {
+  if (stop.place.overview) return null;
   const feature = stop.featureId ? findFeature(map, stop.featureId) : null;
   if (feature) return domainPath(map, feature).at(-1)?.domainId ?? NO_DOMAIN;
   return stop.place.list ? null : stop.place.domain;
@@ -96,6 +97,7 @@ const sameStop = (a: MapStop, b: MapStop) =>
   a.featureId === b.featureId &&
   a.place.domain === b.place.domain &&
   a.place.list === b.place.list &&
+  a.place.overview === b.place.overview &&
   a.place.open.join() === b.place.open.join();
 
 /**

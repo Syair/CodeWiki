@@ -24,6 +24,7 @@ import {
   parseReaderUrl,
   readChartFocus,
   readerPageUrl,
+  overviewFeatureWikiUrl,
   readFeatureMapPlace,
   readReturnContext,
   scopedWikiUrl,
@@ -269,12 +270,13 @@ describe("project-relative reader URLs", () => {
     expect(readFeatureMapPlace(new URL(url, "http://reader.test").searchParams)).toEqual({
       domain: DOMAIN_A,
       list: false,
+      overview: false,
       open: [],
     });
     expect(featureMapWikiUrl({ domain: "none" })).toBe("/wiki/features?domain=none");
     expect(readFeatureMapPlace({ domain: "none" }).domain).toBe("none");
     expect(featureMapWikiUrl({})).toBe("/wiki/features");
-    expect(readFeatureMapPlace({})).toEqual({ domain: null, list: false, open: [] });
+    expect(readFeatureMapPlace({})).toEqual({ domain: null, list: false, overview: false, open: [] });
   });
 
   it("keep the list and its open Feature domains in the query and read them back", () => {
@@ -283,9 +285,22 @@ describe("project-relative reader URLs", () => {
     expect(readFeatureMapPlace(new URL(url, "http://reader.test").searchParams)).toEqual({
       domain: null,
       list: true,
+      overview: false,
       open: [DOMAIN_A, DOMAIN_B],
     });
     expect(featureMapWikiUrl({ list: true })).toBe("/wiki/features?view=list");
+  });
+
+  it("keep the overview in the query with no level, and a Feature selected in it", () => {
+    expect(featureMapWikiUrl({ overview: true, domain: DOMAIN_A })).toBe("/wiki/features?view=overview");
+    expect(readFeatureMapPlace({ view: "overview", domain: DOMAIN_A })).toEqual({
+      domain: null,
+      list: false,
+      overview: true,
+      open: [],
+    });
+    const feature = { featureId: FEATURE, name: "Read a Page" };
+    expect(overviewFeatureWikiUrl(feature)).toBe(`${featureWikiUrl(feature)}?view=overview`);
   });
 
   it("give the list no level and the grid no open Feature domain", () => {

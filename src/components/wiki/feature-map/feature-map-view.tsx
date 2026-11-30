@@ -18,6 +18,7 @@ import { FeatureMapList } from "./feature-map-list";
 import { FeatureDomainGoneNotice } from "./feature-map-notices";
 import { LayerBreadcrumb, MapFormSwitch, type Crumb } from "./layer-nav";
 import { MAP_CONTAINER } from "./map-drawing";
+import { OverviewFlowView } from "./overview-flow";
 import { plural } from "./plural";
 import { RelationPreview } from "./relation-preview";
 
@@ -66,8 +67,11 @@ function orientation(map: FeatureMap, states: LinkStates): string {
   return `${head} ${who} relate to another Feature, because one hands over to another or they share a State chart, a Page or a source file${rest}.`;
 }
 
-/** What an arrow and a dashed box are. A picture of what the words say. */
-function Legend() {
+/**
+ * What an arrow and a dashed box are. A picture of what the words say. The
+ * overview frames each Feature domain instead, so it has no dashed box for one.
+ */
+function Legend({ overview }: { overview: boolean }) {
   return (
     <ul aria-hidden className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
       <li className="flex items-center gap-1.5">
@@ -77,10 +81,12 @@ function Legend() {
         </svg>
         hand-over: the user goes on to the Feature it points at
       </li>
-      <li className="flex items-center gap-1.5">
-        <span className="inline-block h-3 w-5 rounded-sm border border-dashed border-muted-foreground/60" />
-        another Feature domain
-      </li>
+      {!overview && (
+        <li className="flex items-center gap-1.5">
+          <span className="inline-block h-3 w-5 rounded-sm border border-dashed border-muted-foreground/60" />
+          another Feature domain
+        </li>
+      )}
     </ul>
   );
 }
@@ -88,7 +94,7 @@ function Legend() {
 /** Where the reader stands on the map, as the URL says it. */
 type Place = Required<FeatureMapPlace>;
 
-const FIRST_LEVEL: Place = { domain: null, list: false, open: [] };
+const FIRST_LEVEL: Place = { domain: null, list: false, overview: false, open: [] };
 const APP: Crumb = { name: "Feature map", domain: null };
 
 /**
@@ -131,13 +137,17 @@ export function FeatureMapView({
   linkStates?: LinkStates;
 }) {
   const list = !selected && place.list;
-  const openKey: DomainKey | null = selected
-    ? (selected.domains.at(-1)?.domainId ?? NO_DOMAIN)
-    : list
-      ? null
-      : place.domain;
+  // The overview keeps a Feature selected in it: it opens no Feature domain.
+  const overview = place.overview && !place.list;
+  const openKey: DomainKey | null = overview
+    ? null
+    : selected
+      ? (selected.domains.at(-1)?.domainId ?? NO_DOMAIN)
+      : list
+        ? null
+        : place.domain;
   const open = openKey === null ? null : domainLayer(map, openKey, linkStates);
-  const domainGone = !selected && !list && place.domain !== null && open === null;
+  const domainGone = !selected && !list && !overview && place.domain !== null && open === null;
   const parent = open?.ancestors.at(-1)?.domainId ?? null;
 
   // Each crumb returns focus to the card the reader went down through from it.
@@ -152,7 +162,15 @@ export function FeatureMapView({
         })),
       ]
     : [];
-  const level = selected ? `feature ${selected.feature.featureId}` : open ? `domain ${open.key}` : list ? "list" : "map";
+  const level = selected
+    ? `feature ${selected.feature.featureId}${overview ? " overview" : ""}`
+    : open
+      ? `domain ${open.key}`
+      : list
+        ? "list"
+        : overview
+          ? "overview"
+          : "map";
 
   return (
     // The route's only scrollable region, so it takes a tab stop of its own
@@ -173,7 +191,7 @@ export function FeatureMapView({
           </div>
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <h1 className="text-3xl font-semibold tracking-tight">Feature map</h1>
-            <MapFormSwitch list={list} domain={open?.key ?? null} />
+            <MapFormSwitch form={list ? "list" : overview ? "overview" : "map"} domain={open?.key ?? null} />
           </div>
 
           {open ? (
@@ -194,7 +212,12 @@ export function FeatureMapView({
                 {orientation(map, linkStates)}{" "}
                 {list
                   ? "Pick a Feature to read what it is for, then follow it to its Pages and State charts."
-                  : (
+                  : overview ? (
+                      <span className="hidden md:inline">
+                        Every hand-over of the map at once, each Feature domain in its frame. Pick a Feature to light
+                        every path through it.
+                      </span>
+                    ) : (
                       <span className="hidden md:inline">
                         Each arrow is a hand-over: where the user goes on to. Open a Feature domain to see the flow of
                         its Features; pick a Feature to read it.
@@ -215,7 +238,9 @@ export function FeatureMapView({
             </div>
           ) : (
             <div className={open ? "mt-2" : "mt-8"}>
-              {open && flows.domains[open.key] ? (
+              {overview ? (
+                <OverviewFlowView laid={flows.overview} selected={selected} failedBindings={failedBindings} />
+              ) : open && flows.domains[open.key] ? (
                 <DomainFlowView
                   laid={flows.domains[open.key]!}
                   selected={selected}
@@ -232,7 +257,7 @@ export function FeatureMapView({
                 </div>
               )}
               <div className="hidden md:block">
-                <Legend />
+                <Legend overview={overview} />
               </div>
             </div>
           )}
@@ -255,15 +280,17 @@ export function FeatureMapView({
       <RelationPreview
         level={level}
         up={
-          selected && open
-            ? featureMapWikiUrl({ domain: open.key })
-            : open
-              ? featureMapWikiUrl({ domain: parent })
-              : null
+          selected && overview
+            ? featureMapWikiUrl({ overview: true })
+            : selected && open
+              ? featureMapWikiUrl({ domain: open.key })
+              : open
+                ? featureMapWikiUrl({ domain: parent })
+                : null
         }
-        from={selected && open ? selected.feature.featureId : (open?.key ?? null)}
+        from={selected && (open || overview) ? selected.feature.featureId : (open?.key ?? null)}
         arrival={
-          selected && open
+          selected && (open || overview)
             ? { scrollId: DETAIL_ID, focusId: DETAIL_TITLE_ID, block: "nearest" }
             : open
               ? { scrollId: PANEL_ID, focusId: PANEL_TITLE_ID, block: "nearest" }

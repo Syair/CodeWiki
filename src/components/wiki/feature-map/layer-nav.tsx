@@ -67,33 +67,37 @@ export function CloseLink({ href, returnFocus }: { href: string; returnFocus: st
 
 const FORM = "rounded px-2.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+/** The forms the map is read in. */
+export type MapForm = "map" | "overview" | "list";
+
 /**
- * The two forms of the map: the grid that opens in place, or every Feature
- * in one list. Both are links, so the form is part of the address like the
- * open Feature domain is.
+ * The forms of the map: the flow that opens one level at a time, every
+ * hand-over path at once, or every Feature in one list. Each is a link, so
+ * the form is part of the address like the open Feature domain is.
  */
-export function MapFormSwitch({ list, domain = null }: { list: boolean; domain?: DomainKey | null }) {
+export function MapFormSwitch({ form, domain = null }: { form: MapForm; domain?: DomainKey | null }) {
+  const forms: { form: MapForm; name: string; href: string }[] = [
+    { form: "map", name: "Map", href: featureMapWikiUrl({ domain }) },
+    { form: "overview", name: "Overview", href: featureMapWikiUrl({ overview: true }) },
+    { form: "list", name: "List", href: featureMapWikiUrl({ list: true }) },
+  ];
   return (
     <nav aria-label="Form of the Feature map">
       <ul className="inline-flex rounded-md border border-border p-0.5 text-xs font-medium">
-        <li>
-          <Link
-            href={featureMapWikiUrl({ domain })}
-            aria-current={list ? undefined : "true"}
-            className={`block ${FORM} ${list ? "text-muted-foreground hover:text-foreground" : "bg-muted text-foreground"}`}
-          >
-            Map
-          </Link>
-        </li>
-        <li>
-          <Link
-            href={featureMapWikiUrl({ list: true })}
-            aria-current={list ? "true" : undefined}
-            className={`block ${FORM} ${list ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            List
-          </Link>
-        </li>
+        {forms.map((entry) => {
+          const here = entry.form === form;
+          return (
+            <li key={entry.form}>
+              <Link
+                href={entry.href}
+                aria-current={here ? "true" : undefined}
+                className={`block ${FORM} ${here ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {entry.name}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
