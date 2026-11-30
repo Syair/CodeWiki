@@ -2938,7 +2938,7 @@
       "name": "Browse the Feature map and open a Feature",
       "userGoal": "See what the app does for its users, grouped by product area, and open one Feature to see the Pages and State charts that explain it and the code evidence behind it.",
       "actor": "A reader of the wiki in the web app.",
-      "expectedOutcome": "The reader sees the Feature domains and their Features. A selected Feature shows its linked Pages, its State charts, links that are still pending or missing, its captured evidence, and its hand-overs: the Features the user goes on with and the Features that hand over to it, including Features in the projects of other members of its Workspaces, with a named reason in place of a link when the other project's Feature cannot be found on this machine. From any linked Page, the reader can get back to the Feature they came from.",
+      "expectedOutcome": "The reader sees the Feature domains as boxes and the hand-overs between them as arrows, opens one Feature domain as the flow of its Features, and selects a Feature to read it beside the flow. A selected Feature shows where the user goes on to and comes from, including Features in the projects of other members of its Workspaces with a named reason in place of a link when the other project's Feature cannot be found on this machine, its outcome and boundary, its linked Pages and State charts, links that are still pending or missing, and its captured evidence. From any linked Page, the reader can get back to the Feature they came from.",
       "boundary": "Starts when the reader opens the Feature map and ends when they follow a link to a Page or a State chart. Writing or extending the map is a separate Feature.",
       "nonGoals": [
         "It does not change the map or any Page.",
@@ -2954,12 +2954,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "fe78fa9230cd0179",
+            "contentHash": "8470a40d3584c7ef",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "51b33e795cd6",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-30T08:16:47.310Z"
           }
         },
         {
@@ -2972,10 +2972,106 @@
             "state": "captured",
             "contentHash": "d316056d7ec972f8",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "51b33e795cd6",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-30T08:16:47.310Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/feature-map/flow.ts",
+            "symbol": "appFlow"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "3d5ab27bd36c0782",
+            "snapshot": {
+              "commit": "51b33e795cd6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-30T08:16:47.310Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/feature-map/flow.ts",
+            "symbol": "domainFlow"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "a78891f1040da3ef",
+            "snapshot": {
+              "commit": "51b33e795cd6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-30T08:16:47.310Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/lib/wiki/reader/feature-map-flow.ts",
+            "symbol": "layOutFeatureMapFlows"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "dc4cc14150391aa4",
+            "snapshot": {
+              "commit": "51b33e795cd6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-30T08:16:47.310Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/app-flow.tsx",
+            "symbol": "AppFlowDiagram"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "d78e8d47cf9d756d",
+            "snapshot": {
+              "commit": "51b33e795cd6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-30T08:16:47.310Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/domain-flow.tsx",
+            "symbol": "DomainFlowView"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "e950da94a334ac4d",
+            "snapshot": {
+              "commit": "51b33e795cd6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-30T08:16:47.310Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/components/wiki/feature-map/feature-flow-detail.tsx",
+            "symbol": "FeatureFlowDetail"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "bb6a76d000393634",
+            "snapshot": {
+              "commit": "51b33e795cd6",
+              "clean": true
+            },
+            "capturedAt": "2026-11-30T08:16:47.310Z"
           }
         },
         {
@@ -2988,10 +3084,10 @@
             "state": "captured",
             "contentHash": "797a3ee945c52665",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "51b33e795cd6",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-30T08:16:47.310Z"
           }
         },
         {
@@ -3004,10 +3100,10 @@
             "state": "captured",
             "contentHash": "156213d0aac95dc3",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "51b33e795cd6",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-30T08:16:47.310Z"
           }
         },
         {
@@ -3020,10 +3116,10 @@
             "state": "captured",
             "contentHash": "54c89b3cd11d1290",
             "snapshot": {
-              "commit": "58d584aee7a4",
+              "commit": "51b33e795cd6",
               "clean": true
             },
-            "capturedAt": "2026-11-28T19:42:20.044Z"
+            "capturedAt": "2026-11-30T08:16:47.310Z"
           }
         }
       ],
