@@ -7,8 +7,8 @@ export type FlowEmphasis = "lit" | "faded" | "plain";
 export type CanvasArrow = {
   id: string;
   emphasis: FlowEmphasis;
-  /** Drawn dashed: an arrow that stands for a relation no person checked. */
-  dashed?: boolean;
+  /** How the line is drawn when it is not solid, so two kinds of arrow on one diagram read apart. */
+  line?: "dashed" | "dotted";
   data?: Record<`data-${string}`, string>;
 };
 
@@ -44,6 +44,8 @@ function route(points: readonly Point[]): string {
   };
   return [...points.slice(0, -1), short].map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${x} ${y}`).join(" ");
 }
+
+const DASHES = { dashed: "5 4", dotted: "1.5 3" } as const;
 
 const STROKE: Record<FlowEmphasis, string> = {
   lit: "stroke-primary fill-primary",
@@ -94,7 +96,7 @@ export function FlowCanvas({
                   d={route(points)}
                   fill="none"
                   strokeWidth={arrow.emphasis === "lit" ? 2 : 1.5}
-                  strokeDasharray={arrow.dashed ? "5 4" : undefined}
+                  strokeDasharray={arrow.line ? DASHES[arrow.line] : undefined}
                   className="transition-[stroke] duration-150"
                 />
                 <polygon points={head(points)} stroke="none" />

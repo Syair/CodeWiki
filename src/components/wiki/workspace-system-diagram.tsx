@@ -10,6 +10,7 @@ import type {
   SystemHandOver,
   SystemMember,
 } from "@/lib/wiki/workspace/system-diagram";
+import { routeName, unsure } from "@/lib/wiki/workspace/system-arrows";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
 import { plural } from "@/components/wiki/feature-map/plural";
@@ -33,12 +34,38 @@ function packageSentence(from: string, to: string, packageName: string): string 
   return `${from} depends on ${packageName}, a package of ${to}.`;
 }
 
+/** One route a member's code requests of another's, as a reader says it. */
+function apiSentence(from: string, to: string, route: string, guess: boolean): string {
+  return `${from} calls ${route}, a route of ${to}.${guess ? " A guess." : ""}`;
+}
+
+const CHIP =
+  "ml-1.5 rounded border border-amber-600/50 px-1 text-[11px] font-medium text-amber-800 dark:border-amber-400/50 dark:text-amber-300";
+
+/** What each kind of arrow is called where its evidence is listed. */
+const EVIDENCE_TITLE: Record<SystemArrow["kind"], string> = {
+  "hand-over": "Hand-overs",
+  package: "Package dependencies",
+  api: "API calls",
+};
+
 /** Every sentence an arrow stands for, so a screen reader hears what the line shows. */
 export function arrowSentences(arrow: SystemArrow, names: ReadonlyMap<string, string>): string[] {
   const [from, to] = [names.get(arrow.from)!, names.get(arrow.to)!];
   if (arrow.kind === "hand-over") {
     return arrow.handOvers.map(
       (handOver) => `${handOverSentence(handOver, from, to)}${handOver.unverified ? " Not verified." : ""}`,
+    );
+  }
+  if (arrow.kind === "api") {
+    const routes = [...new Set(arrow.evidence.map(({ route }) => routeName(route)))];
+    return routes.map((route) =>
+      apiSentence(
+        from,
+        to,
+        route,
+        arrow.evidence.every((entry) => routeName(entry.route) !== route || entry.certainty === "guess"),
+      ),
     );
   }
   return [...new Set(arrow.evidence.map((entry) => entry.packageName))].map((name) => packageSentence(from, to, name));
@@ -63,11 +90,27 @@ function Evidence({ arrow, names }: { arrow: SystemArrow; names: ReadonlyMap<str
           <li key={index}>
             Done with <FeatureName feature={handOver.from} /> in {from}, the user goes on to{" "}
             <FeatureName feature={handOver.to} /> in {to}.
-            {handOver.unverified && (
-              <span className="ml-1.5 rounded border border-amber-600/50 px-1 text-[11px] font-medium text-amber-800 dark:border-amber-400/50 dark:text-amber-300">
-                not verified
-              </span>
-            )}
+            {handOver.unverified && <span className={CHIP}>not verified</span>}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (arrow.kind === "api") {
+    return (
+      <ul className="mt-2 space-y-2 text-sm" data-arrow-evidence="api">
+        {arrow.evidence.map(({ call, route, certainty }, index) => (
+          <li key={index}>
+            <span className="text-muted-foreground">{from}</span> <code className="font-mono text-xs">{call.file}:{call.line}</code>{" "}
+            <code className="break-all font-mono text-xs">{call.text}</code>
+            <br />
+            <span className="text-muted-foreground">reaches {to}</span>{" "}
+            <code className="font-mono text-xs">{routeName(route)}</code>{" "}
+            <span className="text-muted-foreground">at</span>{" "}
+            <code className="font-mono text-xs">
+              {route.file}:{route.line}
+            </code>
+            {certainty === "guess" && <span className={CHIP}>a guess</span>}
           </li>
         ))}
       </ul>
@@ -91,10 +134,12 @@ function Evidence({ arrow, names }: { arrow: SystemArrow; names: ReadonlyMap<str
 /**
  * A **Workspace** as one diagram: each member a box with its name and how
  * many Features its map holds, a dashed arrow for the **Hand-over**s from one
- * member's Features to another's, and a solid arrow for a package one member
- * takes from another. A click on an arrow's label lists its evidence: each
- * hand-over as a sentence, each package dependency as the manifest line that
- * declares it. A member's box opens that member's own Feature map; a member
+ * member's Features to another's, a solid arrow for a package one member
+ * takes from another, and one for a route of another member its code
+ * requests (an **API call**), dotted when that match is a guess. A click on
+ * an arrow's label lists its evidence: each hand-over as a sentence, each
+ * package dependency as the manifest line that declares it, each API call as
+ * the request and the route it reaches. A member's box opens that member's own Feature map; a member
  * with no Project id, or one that cannot be read, says why it opens nothing.
  * Laid out on the server with the Feature map's layout code, and no **Agent**
  * is asked anything.
@@ -117,7 +162,8 @@ export function WorkspaceSystemDiagram({ diagram, titleId }: { diagram: SystemDi
       </h2>
       <p className="mt-1 text-xs text-muted-foreground">
         A dashed arrow is a hand-over from one member&rsquo;s Features to another&rsquo;s; a solid arrow is a package
-        one member depends on. Pick a label to read its evidence.
+        one member depends on, or a route of another member its code requests, dotted when that match is a guess. Pick a
+        label to read its evidence.
       </p>
 
       <div className="mt-3">
@@ -127,7 +173,7 @@ export function WorkspaceSystemDiagram({ diagram, titleId }: { diagram: SystemDi
           arrows={arrows.map((arrow) => ({
             id: arrow.id,
             emphasis: emphasis(arrow),
-            dashed: arrow.kind === "hand-over",
+            line: arrow.kind === "hand-over" ? "dashed" : unsure(arrow) ? "dotted" : undefined,
             data: { "data-arrow-kind": arrow.kind, "data-from-member": arrow.from, "data-to-member": arrow.to },
           }))}
         >
@@ -165,7 +211,7 @@ export function WorkspaceSystemDiagram({ diagram, titleId }: { diagram: SystemDi
             const rect = layout.arrows[arrow.id]?.label;
             if (!rect) return null;
             const isOpen = arrow.id === openArrow;
-            const unverified = arrow.kind === "hand-over" && arrow.handOvers.some((handOver) => handOver.unverified);
+            const unverified = unsure(arrow);
             return (
               <button
                 key={arrow.id}
@@ -175,7 +221,7 @@ export function WorkspaceSystemDiagram({ diagram, titleId }: { diagram: SystemDi
                 aria-controls={isOpen ? ARROW_PANEL_ID : undefined}
                 aria-label={arrowSentences(arrow, names).join(" ")}
                 data-arrow-label={arrow.id}
-                data-unverified={unverified ? "" : undefined}
+                data-unsure={unverified ? "" : undefined}
                 onClick={() => setOpenArrow(isOpen ? null : arrow.id)}
                 className={`inline-flex items-center gap-1 truncate rounded border px-1 text-left text-[11px] leading-4 ${FOCUS} ${
                   isOpen
@@ -201,7 +247,7 @@ export function WorkspaceSystemDiagram({ diagram, titleId }: { diagram: SystemDi
       {open && (
         <section
           id={ARROW_PANEL_ID}
-          aria-label={`${open.kind === "hand-over" ? "Hand-overs" : "Package dependencies"} from ${names.get(open.from)} to ${names.get(open.to)}`}
+          aria-label={`${EVIDENCE_TITLE[open.kind]} from ${names.get(open.from)} to ${names.get(open.to)}`}
           className="mt-3 rounded-lg border border-border bg-card px-4 py-3"
         >
           <div className="flex items-start justify-between gap-3">
@@ -209,7 +255,9 @@ export function WorkspaceSystemDiagram({ diagram, titleId }: { diagram: SystemDi
               From {names.get(open.from)} to {names.get(open.to)}:{" "}
               {open.kind === "hand-over"
                 ? plural(open.handOvers.length, "hand-over")
-                : plural(open.evidence.length, "manifest line")}
+                : open.kind === "api"
+                  ? plural(open.evidence.length, "request")
+                  : plural(open.evidence.length, "manifest line")}
             </p>
             <button
               type="button"

@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { blockingViolations, projectUrl } from "./helpers";
 
@@ -10,6 +10,8 @@ import { blockingViolations, projectUrl } from "./helpers";
  * one of its Features to one of `shop-api`'s, and depends on the package
  * `shop-api` publishes. The diagram has to draw both arrows, a dashed one and
  * a solid one, and list the evidence of each.
+ *
+ * `shop-web` also requests a route `shop-api` serves, an API call (COD-281).
  *
  * The suite's server reads the machine's registry, so this spec registers the
  * two checkouts and a workspace over them, and removes all three when done.
@@ -52,10 +54,14 @@ function featureMap(mapId: string, feature: { featureId: string; name: string; h
 }
 
 /** Register a scratch checkout with a wiki, and give that wiki its Project id. */
-async function checkout(name: string, manifest: object): Promise<{ path: string; projectId: string }> {
+async function checkout(name: string, manifest: object, source: Record<string, string>): Promise<{ path: string; projectId: string }> {
   const path = join(scratch, name);
   await mkdir(join(path, ".codewiki"), { recursive: true });
   await writeFile(join(path, "package.json"), JSON.stringify(manifest));
+  for (const [file, text] of Object.entries(source)) {
+    await mkdir(dirname(join(path, file)), { recursive: true });
+    await writeFile(join(path, file), text);
+  }
   const added = await api.post("/api/projects", { data: { path, name }, headers: { Origin: origin } });
   expect(added.ok()).toBe(true);
   paths.push(path);
@@ -68,8 +74,16 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   origin = baseURL!;
   api = await playwright.request.newContext({ baseURL });
   scratch = await mkdtemp(join(tmpdir(), "codewiki-e2e-workspace-"));
-  const shopApi = await checkout("shop-api", { name: "@shop/api-client", version: "1.2.0" });
-  const shopWeb = await checkout("shop-web", { name: "shop-web", dependencies: { "@shop/api-client": "^1.2.0" } });
+  const shopApi = await checkout(
+    "shop-api",
+    { name: "@shop/api-client", version: "1.2.0" },
+    { "src/app/api/orders/route.ts": "export async function GET() {\n  return Response.json([]);\n}\n" },
+  );
+  const shopWeb = await checkout(
+    "shop-web",
+    { name: "shop-web", dependencies: { "@shop/api-client": "^1.2.0" } },
+    { "src/orders.ts": 'export const orders = () => fetch("/api/orders");\n' },
+  );
   await writeFile(
     join(shopApi.path, ".codewiki", "feature-map.json"),
     featureMap("01M9WS00000000000000000M0B", { featureId: API_FEATURE, name: "Issue a session", handsOverTo: [] }),
@@ -119,6 +133,9 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
   const dependency = diagram.locator("g[data-flow-arrow][data-arrow-kind='package']");
   await expect(handOver).toHaveCount(1);
   await expect(dependency).toHaveCount(1);
+  const call = diagram.locator("g[data-flow-arrow][data-arrow-kind='api']");
+  await expect(call).toHaveCount(1);
+  await expect(call.locator("path")).not.toHaveAttribute("stroke-dasharray", /./);
   await expect(handOver.locator("path")).toHaveAttribute("stroke-dasharray", /\d/);
   await expect(dependency.locator("path")).not.toHaveAttribute("stroke-dasharray", /./);
 
@@ -145,6 +162,12 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
     /package\.json\s+dependencies\s+"@shop\/api-client": "\^1\.2\.0"/,
   );
 
+  await diagram.getByRole("button", { name: "shop-web calls GET /api/orders, a route of shop-api." }).click();
+  const request = diagram.getByRole("region", { name: "API calls from shop-web to shop-api" });
+  await expect(request.locator("[data-arrow-evidence='api'] li")).toHaveText(
+    /src\/orders\.ts:1\s+fetch\("\/api\/orders"\).*GET \/api\/orders at src\/app\/api\/orders\/route\.ts:1/s,
+  );
+
   expect(await blockingViolations(page)).toEqual([]);
 
   // For visual review, as screenshots.spec.ts does: only the registered members make this picture.
@@ -152,5 +175,7 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
     await page.setViewportSize({ width: 1280, height: 900 });
     await handOverLabel.click();
     await diagram.screenshot({ path: "screenshots/desktop-11-workspace-diagram.png" });
+    await diagram.getByRole("button", { name: /^shop-web calls / }).click();
+    await diagram.screenshot({ path: "screenshots/desktop-11b-workspace-api-call.png" });
   }
 });
