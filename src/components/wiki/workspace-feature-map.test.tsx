@@ -7,9 +7,12 @@ import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
 import {
-  workspaceLevel,
+  aloneNodeId,
+  frameNodeId,
+  noteNodeId,
   workspaceMapModel,
   workspaceMapStop,
+  workspaceOverview,
   type MapMember,
 } from "@/lib/wiki/workspace/workspace-map";
 import { testFeature, testMap } from "@/test/feature-map";
@@ -23,126 +26,119 @@ const W = newFeatureId() as string as ProjectId;
 const A = newFeatureId() as string as ProjectId;
 const WORKSPACE = { id: "ws1", name: "Shop" };
 
-/** `web`'s "Log in" hands over to `api`'s "Issue a session"; `worker` is not on the map. */
-function model() {
-  const [account, auth] = [newFeatureDomainId(), newFeatureDomainId()];
+/**
+ * `web`'s "Log in" hands over to `api`'s "Issue a session", which hands over
+ * to "Refresh a token"; `web`'s "Browse" hands over to "Log in" too, and
+ * `api`'s "Report health" has no hand-over. `worker` is not on the map.
+ */
+function shop() {
+  const auth = newFeatureDomainId();
+  const refresh = testFeature("Refresh a token", { domainId: auth });
   const session = testFeature("Issue a session", { domainId: auth });
-  const logIn = testFeature("Log in", { domainId: account });
+  session.handsOverTo = [{ featureId: refresh.featureId }];
+  const health = testFeature("Report health");
+  const logIn = testFeature("Log in");
   logIn.handsOverTo = [{ projectId: A, featureId: session.featureId, unverified: true }];
+  const browse = testFeature("Browse");
+  browse.handsOverTo = [{ featureId: logIn.featureId }];
   const members: MapMember[] = [
-    {
-      identity: "/web",
-      name: "web",
-      projectId: W,
-      note: null,
-      map: testMap([logIn], [{ domainId: account, name: "Account", parentDomainId: null }]),
-    },
+    { identity: "/web", name: "web", projectId: W, note: null, map: testMap([logIn, browse]) },
     {
       identity: "/api",
       name: "api",
       projectId: A,
       note: null,
-      map: testMap([session], [{ domainId: auth, name: "Auth", parentDomainId: null }]),
+      map: testMap([session, refresh, health], [{ domainId: auth, name: "Auth", parentDomainId: null }]),
     },
     { identity: "/worker", name: "worker", projectId: null, map: null, note: "Its wiki has no Project id." },
   ];
-  return { model: workspaceMapModel(members), account, auth, session, logIn };
+  return { model: workspaceMapModel(members), session, logIn, browse, refresh, health };
 }
 
-/** A layout that places every box it is given; the view only needs each one to have a place. */
-function layout(boxes: readonly string[], arrows: readonly string[]): FlowLayout {
-  return {
-    width: 600,
+/** The view as the server hands it over, with a layout that gives every box a place. */
+function viewOf(built: ReturnType<typeof workspaceMapModel>, place = { member: null, feature: null } as Parameters<typeof workspaceMapStop>[1]): WorkspaceMapView {
+  const flow = workspaceOverview(built);
+  // The boxes the layout gives a frame: a note only when it has no Feature, a "+N" only when some have no hand-over.
+  const ids = flow.frames.flatMap((frame) => [
+    frameNodeId(frame.identity),
+    ...(frame.features.length + frame.alone.length === 0 ? [noteNodeId(frame.identity)] : []),
+    ...(frame.alone.length > 0 ? [aloneNodeId(frame.identity)] : []),
+    ...frame.features.map((box) => box.id),
+  ]);
+  const layout: FlowLayout = {
+    width: 800,
     height: 400,
-    boxes: Object.fromEntries(boxes.map((id, index) => [id, { x: index * 10, y: 0, width: 100, height: 40 }])),
-    arrows: Object.fromEntries(
-      arrows.map((id) => [id, { points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], label: { x: 0, y: 0, width: 60, height: 18 } }]),
-    ),
+    boxes: Object.fromEntries(ids.map((id, index) => [id, { x: index * 10, y: 0, width: 100, height: 40 }])),
+    arrows: Object.fromEntries(flow.arrows.map((arrow) => [arrow.id, { points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], label: null }])),
   };
+  const { selection, missing } = workspaceMapStop(built, place);
+  return { laid: { flow, layout, labels: {} }, selection, missing, gaps: built.gaps };
 }
 
 describe("WorkspaceFeatureMap", () => {
-  it("frames each member's Feature domains as links down a level, and lists the hand-overs between members", () => {
-    const { model: built, account, session, logIn } = model();
-    const flow = workspaceLevel(built);
-    const ids = flow.frames.flatMap((frame) => [
-      `frame:${frame.identity}`,
-      ...(frame.domains.length ? frame.domains.map((domain) => domain.id) : [`note:${frame.identity}`]),
-    ]);
-    const view: WorkspaceMapView = {
-      level: "workspace",
-      missing: null,
-      laid: { flow, layout: layout(ids, flow.arrows.map((arrow) => arrow.id)), labels: {} },
-      gaps: [],
-    };
-    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={view} />);
+  it("draws every member's Features as boxes that select them, with a hand-over across members dashed and said in words", () => {
+    const { model, session, logIn } = shop();
+    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model)} />);
 
-    const web = within(screen.getByRole("list", { name: "Feature domains of web" }));
-    expect(web.getByRole("link", { name: /Account.*1 Feature/ }).getAttribute("href")).toBe(
-      workspaceMapWikiUrl("ws1", { member: W, domain: account }),
-    );
-    expect(document.querySelector("[data-member-note]")!.textContent).toBe("Its wiki has no Project id.");
-    expect(document.querySelector("g[data-flow-arrow]")!.getAttribute("data-across-members")).toBe("true");
-
-    const across = document.querySelector("[data-across-hand-overs]")!;
-    expect(across.textContent).toBe("Done with Log in in web, the user goes on to Issue a session in api.not verified");
-    expect(within(across as HTMLElement).getByRole("link", { name: "Issue a session" }).getAttribute("href")).toBe(
-      workspaceMapWikiUrl("ws1", { member: A, feature: session.featureId }),
-    );
-    expect(within(across as HTMLElement).getByRole("link", { name: logIn.name })).toBeTruthy();
-    // Where the reader stands is the last crumb, and no link.
-    const crumbs = within(screen.getByRole("navigation", { name: "Levels of the Workspace map" }));
-    expect(crumbs.getByRole("link", { name: "Shop" }).getAttribute("href")).toBe("/wiki/workspace?w=ws1");
-    expect(crumbs.queryByRole("link", { name: "Feature map" })).toBeNull();
-  });
-
-  it("opens a selected Feature beside its Feature domain, with its hand-overs across members and its own project", () => {
-    const { model: built, auth, session, logIn } = model();
-    const stop = workspaceMapStop(built, { member: A, domain: null, feature: session.featureId });
-    if (stop.level !== "domain") throw new Error(stop.level);
-    const flow = stop.domain;
-    const view: WorkspaceMapView = {
-      level: "domain",
-      laid: {
-        flow,
-        layout: layout([...flow.features.map((box) => box.id), ...flow.others.map((box) => box.id)], flow.arrows.map((arrow) => arrow.id)),
-        labels: Object.fromEntries(flow.arrows.map((arrow) => [arrow.id, "Log in"])),
-      },
-      selection: stop.selection,
-    };
-    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={view} />);
-
-    const box = screen.getByRole("link", { name: "Issue a session", current: true });
-    // A selected box closes the selection, as the member's own map does.
-    expect(box.getAttribute("href")).toBe(workspaceMapWikiUrl("ws1", { member: A, domain: auth }));
-    const edge = screen.getByRole("list", { name: "Other Feature domains it hands over with" });
-    expect(within(edge).getByRole("link", { name: /Account.*in web/ })).toBeTruthy();
-
-    const detail = within(document.querySelector("[data-selected-feature]") as HTMLElement);
-    expect(detail.getByRole("heading", { name: "Issue a session" })).toBeTruthy();
-    expect(document.querySelector("[data-reached-from]")!.textContent).toBe("Log in in web");
-    expect(detail.getByRole("link", { name: logIn.name }).getAttribute("href")).toBe(
+    const web = within(screen.getByRole("list", { name: "Features of web that hand over" }));
+    expect(web.getByRole("link", { name: "Log in" }).getAttribute("href")).toBe(
       workspaceMapWikiUrl("ws1", { member: W, feature: logIn.featureId }),
     );
-    expect(detail.getByRole("link", { name: "Close" }).getAttribute("href")).toBe(workspaceMapWikiUrl("ws1", { member: A, domain: auth }));
+    // A box names the top-level Feature domain its Feature sits in.
+    expect(screen.getByRole("link", { name: /Issue a session\s*Auth/ })).toBeTruthy();
+    expect(document.querySelector("[data-member-note]")!.textContent).toBe("Its wiki has no Project id.");
+
+    const lines = [...document.querySelectorAll("g[data-flow-arrow]")];
+    expect(lines.map((line) => line.getAttribute("data-across-members"))).toEqual(["true", "false", "false"]);
+    expect(lines[0]!.querySelector("path")!.getAttribute("stroke-dasharray")).toMatch(/\d/);
+
+    const across = document.querySelector<HTMLElement>("[data-across-hand-overs]")!;
+    expect(across.textContent).toBe("Done with Log in in web, the user goes on to Issue a session in api.not verified");
+    expect(within(across).getByRole("link", { name: "Issue a session" }).getAttribute("href")).toBe(
+      workspaceMapWikiUrl("ws1", { member: A, feature: session.featureId }),
+    );
+  });
+
+  it("puts a member's Features with no hand-over in one +N box that leads to their list", () => {
+    const { model, health } = shop();
+    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model)} />);
+
+    const box = document.querySelector<HTMLAnchorElement>("[data-alone-box='api']")!;
+    expect(box.textContent).toBe("+1with no hand-over");
+    const list = document.getElementById(box.getAttribute("href")!.slice(1))!;
+    expect(within(list).getByRole("link", { name: health.name }).getAttribute("href")).toBe(
+      workspaceMapWikiUrl("ws1", { member: A, feature: health.featureId }),
+    );
+  });
+
+  it("lights the whole path through a selected Feature across members, and reads it beside the map", () => {
+    const { model, session, logIn, browse, refresh } = shop();
+    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: A, feature: session.featureId })} />);
+
+    const box = screen.getByRole("link", { name: /Issue a session/, current: true });
+    // A selected box closes the selection, as the member's own overview does.
+    expect(box.getAttribute("href")).toBe(workspaceMapWikiUrl("ws1"));
+    const emphasis = (name: string) => document.querySelector(`[data-feature-box='${name}']`)!.getAttribute("data-emphasis");
+    expect([browse.name, logIn.name, refresh.name].map(emphasis)).toEqual(["lit", "lit", "lit"]);
+    expect(document.querySelector("[data-alone-box='api']")!.className).toContain("text-muted-foreground");
+
+    const detail = within(document.querySelector<HTMLElement>("[data-selected-feature]")!);
+    expect(detail.getByText("Feature of api · Auth")).toBeTruthy();
+    expect(document.querySelector("[data-reached-from]")!.textContent).toBe("Log in in web");
+    expect(document.querySelector("[data-goes-to]")!.textContent).toBe(refresh.name);
+    expect(detail.getByRole("link", { name: "Close" }).getAttribute("href")).toBe(workspaceMapWikiUrl("ws1"));
     expect(detail.getByRole("link", { name: /Open in api.s Feature map/ }).getAttribute("href")).toBe(featureUrl(A, session));
 
     const crumbs = within(screen.getByRole("navigation", { name: "Levels of the Workspace map" }));
-    expect(crumbs.getByRole("link", { name: "Auth" }).getAttribute("href")).toBe(workspaceMapWikiUrl("ws1", { member: A, domain: auth }));
+    expect(crumbs.getByRole("link", { name: "Shop" }).getAttribute("href")).toBe("/wiki/workspace?w=ws1");
+    expect(crumbs.getByRole("link", { name: "Feature map" }).getAttribute("href")).toBe(workspaceMapWikiUrl("ws1"));
     expect(crumbs.getByText("Issue a session").getAttribute("aria-current")).toBe("location");
   });
 
-  it("says what a URL named that the map does not hold, over the first level", () => {
-    const { model: built } = model();
-    const flow = workspaceLevel(built);
-    render(
-      <WorkspaceFeatureMap
-        workspace={WORKSPACE}
-        view={{ level: "workspace", missing: "web's Feature map does not hold that Feature now.", laid: { flow, layout: layout([], []), labels: {} }, gaps: [] }}
-      />,
-    );
-    expect(screen.getByRole("status").textContent).toBe(
-      "web's Feature map does not hold that Feature now. The first level is open instead.",
-    );
+  it("says what a URL named that the map does not hold, and selects nothing", () => {
+    const { model } = shop();
+    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: W, feature: newFeatureId() })} />);
+    expect(screen.getByRole("status").textContent).toBe("web's Feature map does not hold that Feature now. Nothing is selected.");
+    expect(document.querySelector("[data-selected-feature]")).toBeNull();
   });
 });

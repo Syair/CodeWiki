@@ -13,8 +13,8 @@ import { blockingViolations, projectUrl } from "./helpers";
  *
  * `shop-web` also requests a route `shop-api` serves, an API call (COD-281).
  *
- * The same two members are read as one Feature map that opens level by level
- * (COD-282), from the Workspace down to a Feature and across to the other member.
+ * The same two members are read as one Feature map (COD-282): each member's
+ * Features as boxes, the hand-over drawn from one Feature to the other.
  *
  * The suite's server reads the machine's registry, so this spec registers the
  * two checkouts and a workspace over them, and removes all three when done.
@@ -183,32 +183,32 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
   }
 });
 
-test("a Workspace's Feature map opens level by level across members, and leaves each Feature to its own project", async ({
+test("a Workspace's Feature map joins the Features of its members, and leaves each Feature to its own project", async ({
   page,
 }) => {
   await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(workspaceId)}`));
   await page.getByRole("link", { name: /every member.s Features on one map/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E workspace diagram: Feature map" })).toBeVisible();
 
-  // The first level: a frame per member, and the hand-over between them dashed and said in words.
-  const web = page.getByRole("list", { name: "Feature domains of shop-web" });
-  await expect(page.getByRole("list", { name: "Feature domains of shop-api" }).getByRole("link")).toBeVisible();
-  await expect(page.locator("g[data-flow-arrow][data-across-members='true'] path")).toHaveAttribute("stroke-dasharray", /\d/);
+  // Each member's Features are boxes, and the hand-over joins the two Features themselves, dashed across members.
+  const web = page.getByRole("list", { name: "Features of shop-web that hand over" });
+  await expect(web.getByRole("link", { name: "Log in" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Features of shop-api that hand over" }).getByRole("link", { name: "Issue a session" })).toBeVisible();
+  const arrow = page.locator("g[data-flow-arrow][data-across-members='true']");
+  await expect(arrow).toHaveCount(1);
+  await expect(arrow.locator("path")).toHaveAttribute("stroke-dasharray", /\d/);
   await expect(page.locator("[data-across-hand-overs] li")).toHaveText(
     "Done with Log in in shop-web, the user goes on to Issue a session in shop-api.",
   );
   expect(await blockingViolations(page)).toEqual([]);
 
-  // Down a level: shop-web's Features, with shop-api's Feature domain at the edge.
-  await web.getByRole("link", { name: /Not in a Feature domain/ }).click();
-  await expect(page.getByRole("list", { name: "Other Feature domains it hands over with" }).getByRole("link")).toHaveText(
-    /in shop-api/,
-  );
-
-  // Select a Feature, then follow its hand-over into the other member.
-  await page.getByRole("list", { name: /^Features of / }).getByRole("link", { name: "Log in" }).click();
+  // Select a Feature: the path through it is lit, and it is read beside the map.
+  await web.getByRole("link", { name: "Log in" }).click();
   const detail = page.locator("[data-selected-feature]");
   await expect(detail.getByRole("heading", { name: "Log in" })).toBeVisible();
+  await expect(arrow).toHaveAttribute("data-emphasis", "lit");
+
+  // Follow its hand-over into the other member.
   await detail.locator("[data-goes-to]").getByRole("link", { name: "Issue a session" }).click();
   await expect(detail.getByRole("heading", { name: "Issue a session" })).toBeVisible();
   await expect(detail.locator("[data-reached-from]")).toHaveText("Log in in shop-web");
@@ -218,7 +218,7 @@ test("a Workspace's Feature map opens level by level across members, and leaves 
   );
   expect(await blockingViolations(page)).toEqual([]);
 
-  // Every place is a URL: Back returns to the Feature it came from.
+  // Every selection is a URL: Back returns to the Feature it came from.
   await page.goBack();
   await expect(detail.getByRole("heading", { name: "Log in" })).toBeVisible();
 
@@ -226,7 +226,7 @@ test("a Workspace's Feature map opens level by level across members, and leaves 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.screenshot({ path: "screenshots/desktop-11c-workspace-feature-map-feature.png", fullPage: true });
     await page.getByRole("navigation", { name: "Levels of the Workspace map" }).getByRole("link", { name: "Feature map" }).click();
-    await expect(web.getByRole("link")).toBeVisible();
+    await expect(detail).toHaveCount(0);
     await page.screenshot({ path: "screenshots/desktop-11d-workspace-feature-map.png", fullPage: true });
   }
 });
