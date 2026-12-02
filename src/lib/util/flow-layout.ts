@@ -141,6 +141,56 @@ async function layoutGraph(input: FlowLayoutInput): Promise<FlowLayout> {
   return { width: laid.width ?? 0, height: laid.height ?? 0, boxes, arrows };
 }
 
+/** A frame of boxes laid out as one box of a larger flow: room above its boxes for its title, and at least its title's width. */
+export type FlowGroup = { id: string; boxes: FlowBox[]; titleHeight: number; minWidth: number; padding: number };
+
+/**
+ * Lays out boxes framed in groups as one flow: ELK places every box and its
+ * frame together and routes every arrow, one between two frames included,
+ * around the boxes in its way. For a diagram whose arrows cross frames as
+ * often as they stay inside one, where composing frames laid out apart
+ * ({@link routeBetween}) would draw arrows through boxes. Every coordinate
+ * is absolute, the frames' and their boxes' alike; a frame's id is a box of
+ * the result.
+ */
+export async function layoutGroupedFlow(input: { groups: FlowGroup[]; arrows: FlowArrow[] }): Promise<FlowLayout> {
+  if (input.groups.length === 0) return EMPTY;
+  const graph: ElkNode = {
+    id: "root",
+    layoutOptions: {
+      ...LAYOUT_OPTIONS,
+      "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+      "elk.json.shapeCoords": "ROOT",
+      "elk.json.edgeCoords": "ROOT",
+    },
+    children: input.groups.map((group) => ({
+      id: group.id,
+      layoutOptions: {
+        "elk.padding": `[top=${group.titleHeight},left=${group.padding},bottom=${group.padding},right=${group.padding}]`,
+        "elk.nodeSize.constraints": "MINIMUM_SIZE",
+        "elk.nodeSize.minimum": `(${group.minWidth}, ${group.titleHeight})`,
+      },
+      children: group.boxes.map(({ id, width, height }) => ({ id, width, height })),
+    })),
+    edges: input.arrows.map((arrow) => ({ id: arrow.id, sources: [arrow.from], targets: [arrow.to] })),
+  };
+  const laid: ElkNode = await new ELK().layout(graph);
+
+  const boxes: Record<string, Rect> = {};
+  for (const group of laid.children ?? []) {
+    for (const node of [group, ...(group.children ?? [])]) {
+      boxes[node.id] = { x: node.x ?? 0, y: node.y ?? 0, width: node.width ?? 0, height: node.height ?? 0 };
+    }
+  }
+  const arrows: FlowLayout["arrows"] = {};
+  for (const edge of (laid.edges ?? []) as ElkExtendedEdge[]) {
+    const section = edge.sections?.[0];
+    const points = section ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint] : [];
+    arrows[edge.id] = { points: points.map(({ x, y }) => ({ x, y })), label: null };
+  }
+  return { width: laid.width ?? 0, height: laid.height ?? 0, boxes, arrows };
+}
+
 /**
  * A right-angled route from one box to another that were laid out apart:
  * out of the side of `from` that faces `to`, across, and into the facing

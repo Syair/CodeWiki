@@ -71,13 +71,20 @@ export function overviewFlow(map: FeatureMap, states: LinkStates = ALL_LINKS_LIV
  * is not.
  */
 export function pathThrough(flow: Pick<OverviewFlow, "arrows">, featureId: string): { boxes: Set<string>; arrows: Set<string> } {
-  const start = featureNodeId(featureId);
+  return pathThroughBox(flow.arrows, featureNodeId(featureId));
+}
+
+/** {@link pathThrough} for any diagram whose arrows join boxes by id: every box and arrow on a path through `start`. */
+export function pathThroughBox(
+  edges: readonly { id: string; from: string; to: string }[],
+  start: string,
+): { boxes: Set<string>; arrows: Set<string> } {
   const reach = (forward: boolean): Set<string> => {
     const seen = new Set<string>([start]);
     const queue = [start];
     while (queue.length > 0) {
       const at = queue.shift()!;
-      for (const arrow of flow.arrows) {
+      for (const arrow of edges) {
         const [here, there] = forward ? [arrow.from, arrow.to] : [arrow.to, arrow.from];
         if (here === at && !seen.has(there)) {
           seen.add(there);
@@ -90,7 +97,7 @@ export function pathThrough(flow: Pick<OverviewFlow, "arrows">, featureId: strin
   const after = reach(true);
   const before = reach(false);
   const arrows = new Set(
-    flow.arrows
+    edges
       .filter((arrow) => (after.has(arrow.from) && after.has(arrow.to)) || (before.has(arrow.from) && before.has(arrow.to)))
       .map((arrow) => arrow.id),
   );

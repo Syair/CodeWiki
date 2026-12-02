@@ -1,15 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { newFeatureDomainId, newFeatureId } from "@/lib/wiki/feature-map/id";
-import { NO_DOMAIN } from "@/lib/wiki/feature-map/layers";
+import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { testFeature, testMap } from "@/test/feature-map";
 import {
-  domainNodeId,
   featureNodeId,
-  workspaceDomainLevel,
-  workspaceLevel,
   workspaceMapModel,
   workspaceMapStop,
+  workspaceOverview,
   workspaceSelection,
   type MapMember,
 } from "./workspace-map";
@@ -61,7 +59,7 @@ function shop() {
     },
     { identity: "/work/worker", name: "worker", projectId: null, map: null, note: "Its wiki has no Project id." },
   ];
-  return { W, A, OUTSIDE, account, catalogue, auth, issue, refresh, health, browse, signUp, logIn, elsewhere, members };
+  return { W, A, OUTSIDE, issue, refresh, health, browse, signUp, logIn, elsewhere, members };
 }
 
 describe("workspaceMapModel", () => {
@@ -90,61 +88,41 @@ describe("workspaceMapModel", () => {
   });
 });
 
-describe("workspaceLevel", () => {
-  it("frames each member's top-level Feature domains, with an arrow per pair of boxes a hand-over joins", () => {
-    const { members, W, A, account, catalogue, auth } = shop();
-    const level = workspaceLevel(workspaceMapModel(members));
+describe("workspaceOverview", () => {
+  it("frames each member's Features a hand-over joins, and counts the rest apart, every Feature somewhere", () => {
+    const { members, logIn, signUp, browse, issue, refresh, health } = shop();
+    const { frames } = workspaceOverview(workspaceMapModel(members));
 
-    expect(level.frames.map((frame) => [frame.name, frame.domains.map((domain) => domain.name), frame.note])).toEqual([
-      ["web", ["Account", "Catalogue"], null],
-      ["api", ["Auth", expect.any(String)], null],
-      ["worker", [], "Its wiki has no Project id."],
+    expect(frames.map((frame) => [frame.name, frame.features.map((box) => box.name), frame.alone.map((box) => box.name), frame.note])).toEqual([
+      ["web", [logIn.name, browse.name], [signUp.name], null],
+      ["api", [issue.name, refresh.name], [health.name], null],
+      ["worker", [], [], "Its wiki has no Project id."],
     ]);
-    expect(level.frames[1]!.domains.map((domain) => [domain.key, domain.features, domain.handOversInside])).toEqual([
-      [auth, 2, 1],
-      [NO_DOMAIN, 1, 0],
-    ]);
-    expect(level.arrows.map(({ from, to, acrossMembers, handOvers }) => [from, to, acrossMembers, handOvers.length])).toEqual([
-      [domainNodeId(W, account), domainNodeId(W, catalogue), false, 1],
-      [domainNodeId(W, account), domainNodeId(A, auth), true, 1],
-    ]);
-  });
-});
-
-describe("workspaceDomainLevel", () => {
-  it("opens one member's Feature domain, with the Feature domains it hands over to at the edge, in any member", () => {
-    const { members, W, A, account, catalogue, auth, logIn, signUp } = shop();
-    const level = workspaceDomainLevel(workspaceMapModel(members), W, account)!;
-
-    expect(level.features.map((box) => box.name)).toEqual([logIn.name]);
-    expect(level.alone.map((box) => box.name)).toEqual([signUp.name]);
-    expect(level.others.map(({ id, name, memberName, otherMember }) => [id, name, memberName, otherMember])).toEqual([
-      [domainNodeId(W, catalogue), "Catalogue", "web", false],
-      [domainNodeId(A, auth), "Auth", "api", true],
-    ]);
-    expect(level.arrows.map(({ from, to, crosses, acrossMembers }) => [from, to, crosses, acrossMembers])).toEqual([
-      [featureNodeId(W, logIn.featureId), domainNodeId(W, catalogue), true, false],
-      [featureNodeId(W, logIn.featureId), domainNodeId(A, auth), true, true],
-    ]);
+    // A box names its top-level Feature domain, and none for a Feature in none.
+    expect(frames[0]!.features.map((box) => box.domainName)).toEqual(["Account", "Catalogue"]);
+    expect(frames[1]!.alone[0]!.domainName).toBeNull();
   });
 
-  it("draws a hand-over that arrives from another member at the edge it comes from", () => {
-    const { members, W, A, account, auth, issue, refresh } = shop();
-    const level = workspaceDomainLevel(workspaceMapModel(members), A, auth)!;
+  it("draws every hand-over from one Feature's box to the other's, marking the ones across members", () => {
+    const { members, W, A, logIn, browse, issue, refresh } = shop();
+    const { arrows } = workspaceOverview(workspaceMapModel(members));
 
-    expect(level.features.map((box) => box.name)).toEqual([issue.name, refresh.name]);
-    expect(level.arrows.map(({ from, to, crosses }) => [from, to, crosses])).toEqual([
-      [domainNodeId(W, account), featureNodeId(A, issue.featureId), true],
+    expect(arrows.map(({ from, to, acrossMembers }) => [from, to, acrossMembers])).toEqual([
+      [featureNodeId(W, logIn.featureId), featureNodeId(W, browse.featureId), false],
+      [featureNodeId(W, logIn.featureId), featureNodeId(A, issue.featureId), true],
       [featureNodeId(A, issue.featureId), featureNodeId(A, refresh.featureId), false],
     ]);
   });
 
-  it("holds no level for a Feature domain or a member the map does not hold", () => {
-    const { members, W, A, auth } = shop();
-    const model = workspaceMapModel(members);
-    expect(workspaceDomainLevel(model, W, auth)).toBeNull();
-    expect(workspaceDomainLevel(model, projectId(), auth)).toBeNull();
-    expect(workspaceDomainLevel(model, A, NO_DOMAIN)!.alone.map((box) => box.name)).toEqual(["Report health"]);
+  it("lights the whole path through a Feature across members, and leaves a side branch out", () => {
+    const { members, W, A, logIn, browse, issue, refresh } = shop();
+    const { arrows } = workspaceOverview(workspaceMapModel(members));
+
+    const path = pathThroughBox(arrows, featureNodeId(A, issue.featureId));
+    expect([...path.boxes].sort()).toEqual(
+      [featureNodeId(W, logIn.featureId), featureNodeId(A, issue.featureId), featureNodeId(A, refresh.featureId)].sort(),
+    );
+    expect(path.boxes.has(featureNodeId(W, browse.featureId))).toBe(false);
   });
 });
 
@@ -167,26 +145,23 @@ describe("workspaceSelection", () => {
 });
 
 describe("workspaceMapStop", () => {
-  it("opens a Feature in its top-level Feature domain, whatever domain the URL names", () => {
-    const { members, A, auth, issue } = shop();
-    const stop = workspaceMapStop(workspaceMapModel(members), { member: A, domain: null, feature: issue.featureId });
-    expect(stop.level === "domain" && [stop.domain.key, stop.selection?.feature.name]).toEqual([auth, issue.name]);
+  it("selects the Feature a place names", () => {
+    const { members, A, issue } = shop();
+    expect(workspaceMapStop(workspaceMapModel(members), { member: A, feature: issue.featureId }).selection?.feature.name).toBe(
+      issue.name,
+    );
   });
 
-  it("opens the first level, saying what it could not find, for a place the map does not hold", () => {
-    const { members, W, auth } = shop();
+  it("selects nothing, saying what it could not find, for a place the map does not hold", () => {
+    const { members, W } = shop();
     const model = workspaceMapModel(members);
-    expect(workspaceMapStop(model, { member: null, domain: null, feature: null })).toEqual({ level: "workspace", missing: null });
-    expect(workspaceMapStop(model, { member: projectId(), domain: null, feature: null })).toEqual({
-      level: "workspace",
+    expect(workspaceMapStop(model, { member: null, feature: null })).toEqual({ selection: null, missing: null });
+    expect(workspaceMapStop(model, { member: projectId(), feature: newFeatureId() })).toEqual({
+      selection: null,
       missing: "That project is not a member of this Workspace.",
     });
-    expect(workspaceMapStop(model, { member: W, domain: auth, feature: null })).toEqual({
-      level: "workspace",
-      missing: "web's Feature map has no such top-level Feature domain now.",
-    });
-    expect(workspaceMapStop(model, { member: W, domain: null, feature: newFeatureId() })).toEqual({
-      level: "workspace",
+    expect(workspaceMapStop(model, { member: W, feature: newFeatureId() })).toEqual({
+      selection: null,
       missing: "web's Feature map does not hold that Feature now.",
     });
   });
