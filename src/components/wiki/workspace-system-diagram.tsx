@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CircleHelp, X } from "lucide-react";
+import { CircleHelp, Map as MapIcon, X } from "lucide-react";
 // Types only: the diagram is read on the server, and its module reads the members' checkouts.
 import type {
   SystemArrow,
@@ -11,6 +11,7 @@ import type {
   SystemMember,
 } from "@/lib/wiki/workspace/system-diagram";
 import { routeName, unsure } from "@/lib/wiki/workspace/system-arrows";
+import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
 import { plural } from "@/components/wiki/feature-map/plural";
@@ -144,7 +145,16 @@ function Evidence({ arrow, names }: { arrow: SystemArrow; names: ReadonlyMap<str
  * Laid out on the server with the Feature map's layout code, and no **Agent**
  * is asked anything.
  */
-export function WorkspaceSystemDiagram({ diagram, titleId }: { diagram: SystemDiagram; titleId: string }) {
+export function WorkspaceSystemDiagram({
+  diagram,
+  titleId,
+  mapUrl,
+}: {
+  diagram: SystemDiagram;
+  titleId: string;
+  /** The Workspace's Feature map, which draws every member's Features. */
+  mapUrl: string;
+}) {
   const { members, arrows, layout, labels } = diagram;
   const [openArrow, setOpenArrow] = useState<string | null>(null);
   const names = new Map(members.map((member) => [member.identity, member.name]));
@@ -157,9 +167,15 @@ export function WorkspaceSystemDiagram({ diagram, titleId }: { diagram: SystemDi
 
   return (
     <section aria-labelledby={titleId} data-system-diagram className="mt-8">
-      <h2 id={titleId} className="text-base font-semibold">
-        How the members relate
-      </h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id={titleId} className="text-base font-semibold">
+          How the members relate
+        </h2>
+        <Link href={mapUrl} data-workspace-map-link className={`inline-flex items-center gap-1.5 text-sm ${LINK}`}>
+          <MapIcon className="size-3.5" aria-hidden />
+          Open every member&rsquo;s Features on one map
+        </Link>
+      </div>
       <p className="mt-1 text-xs text-muted-foreground">
         A dashed arrow is a hand-over from one member&rsquo;s Features to another&rsquo;s; a solid arrow is a package
         one member depends on, or a route of another member its code requests, dotted when that match is a guess. Pick a

@@ -7,6 +7,7 @@ import { describeFailure } from "@/lib/http/action-result";
 import { pageUrl, slugPageUrl, withSearchParams } from "@/lib/wiki/page/page-url";
 import { inProject } from "@/lib/wiki/placement/reader-url";
 import type { WorkspaceMemberStatus } from "@/lib/wiki/workspace/members";
+import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import type { SystemDiagram } from "@/lib/wiki/workspace/system-diagram";
 import {
   createWorkspace,
@@ -320,7 +321,11 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
 
         {selected && (
           <>
-            <WorkspaceSystemDiagram diagram={selected.system} titleId={`${ids}-system-title`} />
+            <WorkspaceSystemDiagram
+              diagram={selected.system}
+              titleId={`${ids}-system-title`}
+              mapUrl={workspaceMapWikiUrl(selected.id)}
+            />
 
             <section aria-labelledby={`${ids}-search-title`} className="mt-8">
               <h2 id={`${ids}-search-title`} className="text-base font-semibold">
