@@ -3,6 +3,7 @@ import { newFeatureDomainId, newFeatureId } from "@/lib/wiki/feature-map/id";
 import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { testFeature, testMap } from "@/test/feature-map";
+import type { ApiCallEvidence } from "./api-calls";
 import {
   featureNodeId,
   workspaceMapModel,
@@ -13,6 +14,16 @@ import {
 } from "./workspace-map";
 
 const projectId = () => newFeatureId() as string as ProjectId;
+
+/** A request in `file` of the calling member that the route in `routeFile` serves. */
+function request(file: string, routeFile: string, path: string, certainty: ApiCallEvidence["certainty"] = "certain"): ApiCallEvidence {
+  const segments = path.split("/").filter(Boolean).map((text) => ({ kind: "literal" as const, text }));
+  return {
+    call: { path, segments, method: "GET", absolute: false, file, line: 3, text: `fetch("${path}")` },
+    route: { path, segments, method: "GET", framework: "next-app", file: routeFile, line: 1 },
+    certainty,
+  };
+}
 
 /**
  * `web` and `api` are on the map; `worker` has no Project id. In `web`,
@@ -164,5 +175,69 @@ describe("workspaceMapStop", () => {
       selection: null,
       missing: "web's Feature map does not hold that Feature now.",
     });
+  });
+});
+
+describe("API calls on the map", () => {
+  /**
+   * `checkout` (in `web`) cites `src/cart.ts`, which requests `/api/orders`;
+   * `orders` (in `api`) cites the route file that serves it. `src/stray.ts`
+   * requests `/api/orders` too, and no Feature of `web` cites it.
+   */
+  function calling() {
+    const [W, A] = [projectId(), projectId()];
+    const checkout = testFeature("Check out", { files: ["src/cart.ts"] });
+    const browse = testFeature("Browse");
+    const orders = testFeature("Create an order", { files: ["src/app/api/orders/route.ts"] });
+    const members: MapMember[] = [
+      { identity: "/web", name: "web", projectId: W, note: null, map: testMap([checkout, browse]) },
+      { identity: "/api", name: "api", projectId: A, note: null, map: testMap([orders]) },
+    ];
+    const evidence = [
+      request("src/cart.ts", "src/app/api/orders/route.ts", "/api/orders"),
+      request("src/cart.ts", "src/app/api/orders/route.ts", "/api/orders", "guess"),
+      request("src/stray.ts", "src/app/api/orders/route.ts", "/api/orders"),
+    ];
+    return { W, A, checkout, browse, orders, members, calls: [{ from: "/web", to: "/api", evidence }] };
+  }
+
+  it("puts each request on the Feature citing its file and the Feature citing its route's, one line per pair", () => {
+    const { W, A, checkout, orders, members, calls } = calling();
+    const model = workspaceMapModel(members, calls);
+
+    expect(model.calls).toHaveLength(1);
+    expect(model.calls[0]).toMatchObject({
+      from: { name: checkout.name, memberName: "web" },
+      to: { name: orders.name, memberName: "api" },
+      certainty: "certain",
+    });
+    expect(model.calls[0]!.evidence).toHaveLength(2);
+    const [arrow] = workspaceOverview(model).arrows;
+    expect(arrow).toMatchObject({
+      kind: "call",
+      from: featureNodeId(W, checkout.featureId),
+      to: featureNodeId(A, orders.featureId),
+      acrossMembers: true,
+    });
+  });
+
+  it("names a request no Feature cites as a gap, and never guesses a Feature for it", () => {
+    const { members, calls } = calling();
+    expect(workspaceMapModel(members, calls).callGaps).toEqual([
+      expect.objectContaining({ fromMember: "web", toMember: "api", reason: "No Feature of web cites src/stray.ts in its Map evidence." }),
+    ]);
+  });
+
+  it("draws a Feature a call joins as a box, and lists its calls when it is selected", () => {
+    const { A, browse, orders, members, calls } = calling();
+    const model = workspaceMapModel(members, calls);
+    const [web, api] = workspaceOverview(model).frames;
+    expect(web!.features.map((box) => box.name)).toEqual(["Check out"]);
+    expect(web!.alone.map((box) => box.name)).toEqual([browse.name]);
+    expect(api!.features.map((box) => box.name)).toEqual([orders.name]);
+
+    const selected = workspaceSelection(model, A, orders.featureId)!;
+    expect(selected.calledBy.map((call) => call.from.name)).toEqual(["Check out"]);
+    expect(selected.calls).toEqual([]);
   });
 });
