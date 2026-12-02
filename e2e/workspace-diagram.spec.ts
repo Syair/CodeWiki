@@ -14,7 +14,8 @@ import { blockingViolations, projectUrl } from "./helpers";
  * `shop-web` also requests a route `shop-api` serves, an API call (COD-281).
  *
  * The same two members are read as one Feature map (COD-282): each member's
- * Features as boxes, the hand-over drawn from one Feature to the other.
+ * Features as boxes, the hand-over drawn from one Feature to the other, and
+ * the API call between the Features whose files make and serve it (COD-284).
  *
  * The suite's server reads the machine's registry, so this spec registers the
  * two checkouts and a workspace over them, and removes all three when done.
@@ -29,8 +30,8 @@ let scratch: string;
 let workspaceId: string;
 const paths: string[] = [];
 
-/** A Feature map of one Feature, written as a person would commit it. */
-function featureMap(mapId: string, feature: { featureId: string; name: string; handsOverTo: unknown[] }) {
+/** A Feature map of one Feature citing `file`, written as a person would commit it. */
+function featureMap(mapId: string, feature: { featureId: string; name: string; handsOverTo: unknown[] }, file: string) {
   return JSON.stringify({
     schemaVersion: 3,
     mapId,
@@ -47,7 +48,7 @@ function featureMap(mapId: string, feature: { featureId: string; name: string; h
         boundary: `Boundary of ${feature.name}.`,
         nonGoals: [],
         domainId: null,
-        evidence: [{ reference: { kind: "file", path: "package.json" }, capture: { state: "uncaptured" } }],
+        evidence: [{ reference: { kind: "file", path: file }, capture: { state: "uncaptured" } }],
         pages: [],
         stateCharts: { applicability: "not-applicable", reason: "One step." },
       },
@@ -89,7 +90,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   );
   await writeFile(
     join(shopApi.path, ".codewiki", "feature-map.json"),
-    featureMap("01M9WS00000000000000000M0B", { featureId: API_FEATURE, name: "Issue a session", handsOverTo: [] }),
+    featureMap("01M9WS00000000000000000M0B", { featureId: API_FEATURE, name: "Issue a session", handsOverTo: [] }, "src/app/api/orders/route.ts"),
   );
   await writeFile(
     join(shopWeb.path, ".codewiki", "feature-map.json"),
@@ -97,7 +98,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
       featureId: WEB_FEATURE,
       name: "Log in",
       handsOverTo: [{ projectId: shopApi.projectId, featureId: API_FEATURE }],
-    }),
+    }, "src/orders.ts"),
   );
   const created = await api.post("/api/workspaces", {
     data: { name: "E2E workspace diagram", members: [shopWeb.path, shopApi.path] },
@@ -194,11 +195,19 @@ test("a Workspace's Feature map joins the Features of its members, and leaves ea
   const web = page.getByRole("list", { name: "Features of shop-web that hand over" });
   await expect(web.getByRole("link", { name: "Log in" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Features of shop-api that hand over" }).getByRole("link", { name: "Issue a session" })).toBeVisible();
-  const arrow = page.locator("g[data-flow-arrow][data-across-members='true']");
+  const arrow = page.locator("g[data-flow-arrow][data-arrow-kind='hand-over'][data-across-members='true']");
   await expect(arrow).toHaveCount(1);
   await expect(arrow.locator("path")).toHaveAttribute("stroke-dasharray", /\d/);
   await expect(page.locator("[data-across-hand-overs] li")).toHaveText(
     "Done with Log in in shop-web, the user goes on to Issue a session in shop-api.",
+  );
+  // The request in shop-web's src/orders.ts reaches the route shop-api's Feature cites: a dotted line between the two Features.
+  const call = page.locator("g[data-flow-arrow][data-arrow-kind='call']");
+  await expect(call).toHaveCount(1);
+  await expect(call.locator("path")).toHaveAttribute("stroke-dasharray", "1.5 3");
+  await expect(page.locator("[data-calls] > li")).toHaveAttribute(
+    "aria-label",
+    "Log in in shop-web calls GET /api/orders, served by Issue a session in shop-api.",
   );
   expect(await blockingViolations(page)).toEqual([]);
 
@@ -212,6 +221,7 @@ test("a Workspace's Feature map joins the Features of its members, and leaves ea
   await detail.locator("[data-goes-to]").getByRole("link", { name: "Issue a session" }).click();
   await expect(detail.getByRole("heading", { name: "Issue a session" })).toBeVisible();
   await expect(detail.locator("[data-reached-from]")).toHaveText("Log in in shop-web");
+  await expect(detail.locator("[data-called-by]")).toContainText("Log in in shop-web, on GET /api/orders");
   await expect(detail.getByRole("link", { name: /Open in shop-api.s Feature map/ })).toHaveAttribute(
     "href",
     new RegExp(`^/p/[0-9A-Z]{26}/wiki/features/issue-a-session--${API_FEATURE}$`),

@@ -72,7 +72,7 @@ function viewOf(built: ReturnType<typeof workspaceMapModel>, place = { member: n
     arrows: Object.fromEntries(flow.arrows.map((arrow) => [arrow.id, { points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], label: null }])),
   };
   const { selection, missing } = workspaceMapStop(built, place);
-  return { laid: { flow, layout, labels: {} }, selection, missing, gaps: built.gaps };
+  return { laid: { flow, layout, labels: {} }, selection, missing, gaps: built.gaps, callGaps: built.callGaps };
 }
 
 describe("WorkspaceFeatureMap", () => {
@@ -140,5 +140,37 @@ describe("WorkspaceFeatureMap", () => {
     render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: W, feature: newFeatureId() })} />);
     expect(screen.getByRole("status").textContent).toBe("web's Feature map does not hold that Feature now. Nothing is selected.");
     expect(document.querySelector("[data-selected-feature]")).toBeNull();
+  });
+
+  it("draws an API call dotted from the calling Feature to the serving one, lists it with its evidence, and reads it on both ends", () => {
+    const checkout = testFeature("Check out", { files: ["src/cart.ts"] });
+    const orders = testFeature("Create an order", { files: ["src/app/api/orders/route.ts"] });
+    const segments = [{ kind: "literal" as const, text: "api" }, { kind: "literal" as const, text: "orders" }];
+    const evidence = {
+      call: { path: "/api/orders", segments, method: "POST" as const, absolute: false, file: "src/cart.ts", line: 7, text: 'fetch("/api/orders")' },
+      route: { path: "/api/orders", segments, method: "POST" as const, framework: "next-app" as const, file: "src/app/api/orders/route.ts", line: 2 },
+      certainty: "certain" as const,
+    };
+    const built = workspaceMapModel(
+      [
+        { identity: "/web", name: "web", projectId: W, note: null, map: testMap([checkout]) },
+        { identity: "/api", name: "api", projectId: A, note: null, map: testMap([orders]) },
+      ],
+      [{ from: "/web", to: "/api", evidence: [evidence] }],
+    );
+    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, { member: A, feature: orders.featureId })} />);
+
+    const line = document.querySelector("g[data-flow-arrow][data-arrow-kind='call']")!;
+    expect(line.querySelector("path")!.getAttribute("stroke-dasharray")).toBe("1.5 3");
+    expect(line.getAttribute("data-emphasis")).toBe("lit");
+
+    const listed = document.querySelector<HTMLElement>("[data-calls] li")!;
+    expect(listed.getAttribute("aria-label")).toBe("Check out in web calls POST /api/orders, served by Create an order in api.");
+    expect(listed.textContent).toContain('src/cart.ts:7 fetch("/api/orders") → src/app/api/orders/route.ts:2');
+
+    const calledBy = document.querySelector<HTMLElement>("[data-called-by]")!;
+    expect(within(calledBy).getByRole("link", { name: "Check out" }).getAttribute("href")).toBe(
+      workspaceMapWikiUrl("ws1", { member: W, feature: checkout.featureId }),
+    );
   });
 });

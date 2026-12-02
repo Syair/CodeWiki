@@ -1,11 +1,15 @@
 /**
- * A **Workspace**'s Feature map: every member's Features on one map, with
- * every **Hand-over** between two of them drawn from one Feature to the
- * other, inside one member or across two. Each member is a frame of its
- * Features that a hand-over joins; its Features with no hand-over are one
- * "+N" box in its frame, so every Feature is somewhere on it. Selecting a
- * Feature lights the whole path through it, across members, and says where
- * its user goes on to and comes from.
+ * A **Workspace**'s Feature map: every member's Features on one map, joined
+ * two ways. A **Hand-over** is drawn from one Feature to the other, inside
+ * one member or across two, as the members' maps store it. An **API call**
+ * between two members is drawn from the Feature whose Map evidence cites the
+ * calling file to the Feature whose evidence cites the route's file: read
+ * off the code, so two members are joined even before anyone writes a
+ * hand-over between them. Each member is a frame of its Features that a
+ * line joins; the rest are one "+N" box in its frame, so every Feature is
+ * somewhere on it. Selecting a Feature lights the whole path through it,
+ * across members, and says where its user goes on to and comes from and
+ * what it calls.
  *
  * Derived from the members' own maps on every ask and stored nowhere: each
  * member keeps its own `feature-map.json`, and a change to the map is made
@@ -19,6 +23,7 @@ import { appLayer, NO_DOMAIN, type DomainKey } from "@/lib/wiki/feature-map/laye
 import { domainPath, findFeature } from "@/lib/wiki/feature-map/outline";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
+import type { ApiCallCertainty, ApiCallEvidence } from "./api-calls";
 import type { WorkspaceMapPlace } from "./map-url";
 
 /** A member as the map reads it: its map, or why it has none to draw. */
@@ -47,6 +52,22 @@ export type HandOverGap = {
   unverified: boolean;
 };
 
+/** The API calls from one member to another, as `api-calls.ts` reads them, by member identity. */
+export type MemberCalls = { from: string; to: string; evidence: readonly ApiCallEvidence[] };
+
+/** The requests from one Feature's files that another Feature's routes serve. */
+export type WorkspaceCall = {
+  from: WorkspaceFeature;
+  to: WorkspaceFeature;
+  /** In the calling member's file order; never empty. */
+  evidence: ApiCallEvidence[];
+  /** Certain when any one request is certain. */
+  certainty: ApiCallCertainty;
+};
+
+/** A request between two members that the map cannot put on a Feature, and why. */
+export type CallGap = { fromMember: string; toMember: string; evidence: ApiCallEvidence; reason: string };
+
 export const frameNodeId = (identity: string) => `frame:${identity}`;
 export const noteNodeId = (identity: string) => `note:${identity}`;
 export const aloneNodeId = (identity: string) => `alone:${identity}`;
@@ -68,21 +89,17 @@ export type WorkspaceFrame = {
   /** Null for a member that is not on the map; `note` then says why. */
   projectId: ProjectId | null;
   note: string | null;
-  /** Its Features that a drawn hand-over joins, in its map's order. */
+  /** Its Features that a drawn line joins, in its map's order. */
   features: WorkspaceFeatureBox[];
-  /** Its Features with no hand-over on the map, in its map's order: one "+N" box. */
+  /** Its Features no line joins, in its map's order: one "+N" box. */
   alone: WorkspaceFeatureBox[];
 };
 
-/** One hand-over, drawn from one Feature's box to the other's. */
-export type WorkspaceArrow = {
-  id: string;
-  from: string;
-  to: string;
-  handOver: WorkspaceHandOver;
-  /** True when its two Features are of two members. */
-  acrossMembers: boolean;
-};
+/** One line, drawn from one Feature's box to the other's: a hand-over, or the API calls between them. */
+export type WorkspaceArrow = { id: string; from: string; to: string; acrossMembers: boolean } & (
+  | { kind: "hand-over"; handOver: WorkspaceHandOver }
+  | { kind: "call"; call: WorkspaceCall }
+);
 
 export type WorkspaceOverview = { frames: WorkspaceFrame[]; arrows: WorkspaceArrow[] };
 
@@ -99,6 +116,10 @@ export type WorkspaceSelection = {
   domains: FeatureDomain[];
   goesTo: SelectedEnd[];
   reachedFrom: WorkspaceFeature[];
+  /** The calls its files make that another member's Features serve. */
+  calls: WorkspaceCall[];
+  /** The calls of another member's Features that its routes serve. */
+  calledBy: WorkspaceCall[];
 };
 
 /** The place a URL names, as the map holds it now: a Feature selected, or none. */
@@ -118,13 +139,15 @@ type Drawn = {
   topOf: Map<string, DomainKey>;
 };
 
-/** The Workspace's members and every hand-over between their Features, read once per request. */
+/** The Workspace's members and every line between their Features, read once per request. */
 export type WorkspaceMapModel = {
   members: MapMember[];
   /** The members on the map, in the Workspace's order. */
   drawn: Drawn[];
   handOvers: WorkspaceHandOver[];
   gaps: HandOverGap[];
+  calls: WorkspaceCall[];
+  callGaps: CallGap[];
 };
 
 function featureOf(member: Drawn, feature: Feature): WorkspaceFeature {
@@ -136,7 +159,7 @@ function featureOf(member: Drawn, feature: Feature): WorkspaceFeature {
  * already has is a gap: two checkouts of one project cannot both answer a
  * hand-over to it.
  */
-export function workspaceMapModel(members: readonly MapMember[]): WorkspaceMapModel {
+export function workspaceMapModel(members: readonly MapMember[], memberCalls: readonly MemberCalls[] = []): WorkspaceMapModel {
   const drawn: Drawn[] = [];
   const byProject = new Map<string, Drawn>();
   const noted = members.map((member): MapMember => {
@@ -176,7 +199,73 @@ export function workspaceMapModel(members: readonly MapMember[]): WorkspaceMapMo
       }
     }
   }
-  return { members: noted, drawn, handOvers, gaps };
+  const { calls, callGaps } = placeCalls(drawn, memberCalls);
+  return { members: noted, drawn, handOvers, gaps, calls, callGaps };
+}
+
+/** A path as Map evidence and the HTTP reader both name it: relative to the checkout, `/` separated. */
+const posix = (path: string) => path.replace(/\\/g, "/").replace(/^\.\//, "");
+
+/** By file, the Features whose Map evidence cites it, in the map's order. */
+function citedBy(member: Drawn): Map<string, Feature[]> {
+  const index = new Map<string, Feature[]>();
+  for (const feature of member.map.features) {
+    for (const path of new Set(feature.evidence.map((entry) => posix(entry.reference.path)))) {
+      const list = index.get(path);
+      if (list) list.push(feature);
+      else index.set(path, [feature]);
+    }
+  }
+  return index;
+}
+
+/**
+ * Each request between two members on the Features at its two ends: every
+ * Feature whose evidence cites the calling file, to every Feature whose
+ * evidence cites the route's file. A request no Feature at one end cites is
+ * a gap, never guessed onto a Feature; a member that is not on the map draws
+ * none of its calls, as it draws none of its Features.
+ */
+function placeCalls(drawn: readonly Drawn[], memberCalls: readonly MemberCalls[]) {
+  const byIdentity = new Map(drawn.map((member) => [member.identity, { member, cited: citedBy(member) }]));
+  const pairs = new Map<string, WorkspaceCall>();
+  const callGaps: CallGap[] = [];
+  for (const between of memberCalls) {
+    const [from, to] = [byIdentity.get(between.from), byIdentity.get(between.to)];
+    if (!from || !to) continue;
+    for (const evidence of between.evidence) {
+      const callers = from.cited.get(posix(evidence.call.file)) ?? [];
+      const callees = to.cited.get(posix(evidence.route.file)) ?? [];
+      if (callers.length === 0 || callees.length === 0) {
+        const [member, file] = callers.length === 0 ? [from.member, evidence.call.file] : [to.member, evidence.route.file];
+        callGaps.push({
+          fromMember: from.member.name,
+          toMember: to.member.name,
+          evidence,
+          reason: `No Feature of ${member.name} cites ${file} in its Map evidence.`,
+        });
+        continue;
+      }
+      for (const caller of callers) {
+        for (const callee of callees) {
+          const key = `${from.member.projectId}/${caller.featureId}>${to.member.projectId}/${callee.featureId}`;
+          const call = pairs.get(key);
+          if (call) {
+            call.evidence.push(evidence);
+            if (evidence.certainty === "certain") call.certainty = "certain";
+          } else {
+            pairs.set(key, {
+              from: featureOf(from.member, caller),
+              to: featureOf(to.member, callee),
+              evidence: [evidence],
+              certainty: evidence.certainty,
+            });
+          }
+        }
+      }
+    }
+  }
+  return { calls: [...pairs.values()], callGaps };
 }
 
 function find(model: WorkspaceMapModel, projectId: string): Drawn | null {
@@ -186,7 +275,10 @@ function find(model: WorkspaceMapModel, projectId: string): Drawn | null {
 /** Every member's frame of Features, and every hand-over the map draws. */
 export function workspaceOverview(model: WorkspaceMapModel): WorkspaceOverview {
   const joined = new Set(
-    model.handOvers.flatMap(({ from, to }) => [featureNodeId(from.projectId, from.featureId), featureNodeId(to.projectId, to.featureId)]),
+    [...model.handOvers, ...model.calls].flatMap(({ from, to }) => [
+      featureNodeId(from.projectId, from.featureId),
+      featureNodeId(to.projectId, to.featureId),
+    ]),
   );
   const frames = model.members.map((member): WorkspaceFrame => {
     const entry = model.drawn.find((drawn) => drawn.identity === member.identity);
@@ -213,13 +305,28 @@ export function workspaceOverview(model: WorkspaceMapModel): WorkspaceOverview {
   });
   return {
     frames,
-    arrows: model.handOvers.map((handOver, index) => ({
-      id: `hand-over:${index}`,
-      from: featureNodeId(handOver.from.projectId, handOver.from.featureId),
-      to: featureNodeId(handOver.to.projectId, handOver.to.featureId),
-      handOver,
-      acrossMembers: handOver.from.projectId !== handOver.to.projectId,
-    })),
+    arrows: [
+      ...model.handOvers.map(
+        (handOver, index): WorkspaceArrow => ({
+          kind: "hand-over",
+          id: `hand-over:${index}`,
+          from: featureNodeId(handOver.from.projectId, handOver.from.featureId),
+          to: featureNodeId(handOver.to.projectId, handOver.to.featureId),
+          handOver,
+          acrossMembers: handOver.from.projectId !== handOver.to.projectId,
+        }),
+      ),
+      ...model.calls.map(
+        (call, index): WorkspaceArrow => ({
+          kind: "call",
+          id: `call:${index}`,
+          from: featureNodeId(call.from.projectId, call.from.featureId),
+          to: featureNodeId(call.to.projectId, call.to.featureId),
+          call,
+          acrossMembers: true,
+        }),
+      ),
+    ],
   };
 }
 
@@ -247,6 +354,8 @@ export function workspaceSelection(
         .map((gap): SelectedEnd => ({ kind: "gap", featureId: gap.featureId, reason: gap.reason, unverified: gap.unverified })),
     ],
     reachedFrom: model.handOvers.filter((handOver) => isIt(handOver.to)).map((handOver) => handOver.from),
+    calls: model.calls.filter((call) => isIt(call.from)),
+    calledBy: model.calls.filter((call) => isIt(call.to)),
   };
 }
 

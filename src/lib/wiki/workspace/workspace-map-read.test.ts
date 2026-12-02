@@ -1,5 +1,5 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addProject, getProjectByPath } from "@/lib/projects/registry";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
@@ -35,9 +35,13 @@ describe("readWorkspaceMap", () => {
     await rm(scratch, { recursive: true, force: true });
   });
 
-  async function checkout(name: string, wiki: boolean) {
+  async function checkout(name: string, wiki: boolean, files: Record<string, string> = {}) {
     const path = join(scratch, "work", name);
     await mkdir(path, { recursive: true });
+    for (const [file, text] of Object.entries(files)) {
+      await mkdir(dirname(join(path, file)), { recursive: true });
+      await writeFile(join(path, file), text);
+    }
     await addProject({ path, name });
     const wikiDir = join(path, WIKI_DIR);
     let projectId: ProjectId | null = null;
@@ -54,15 +58,15 @@ describe("readWorkspaceMap", () => {
 
   const writeMap = (wikiDir: string, map: FeatureMap) => writeFile(featureMapPath(wikiDir), serializeFeatureMap(map), "utf8");
 
-
+  /** `web`'s "Log in" hands over to `api`'s "Issue a session", and its file requests the route that Feature's file serves. */
   async function shop() {
-    const api = await checkout("api", true);
-    const web = await checkout("web", true);
+    const api = await checkout("api", true, { "src/app/api/session/route.ts": "export async function POST() {}\n" });
+    const web = await checkout("web", true, { "src/login.ts": 'export const logIn = () => fetch("/api/session", { method: "POST" });\n' });
     const worker = await checkout("worker", false);
-    const session = testFeature("Issue a session");
+    const session = testFeature("Issue a session", { files: ["src/app/api/session/route.ts"] });
     const health = testFeature("Report health");
     await writeMap(api.wikiDir, testMap([session, health]));
-    const logIn = testFeature("Log in");
+    const logIn = testFeature("Log in", { files: ["src/login.ts"] });
     logIn.handsOverTo = [{ projectId: api.projectId!, featureId: session.featureId }];
     await writeMap(web.wikiDir, testMap([logIn]));
     return { api, web, worker, session, logIn, members: [web.member, api.member, worker.member] };
@@ -82,7 +86,7 @@ describe("readWorkspaceMap", () => {
     for (const member of [web, api, worker]) expect(boxes[frameNodeId(member.member.identity)]).toBeDefined();
     expect(boxes[noteNodeId(worker.member.identity)]).toBeDefined();
     expect(boxes[aloneNodeId(api.member.identity)]).toBeDefined();
-    const [across] = view.laid.flow.arrows;
+    const across = view.laid.flow.arrows.find((arrow) => arrow.kind === "hand-over");
     expect(across).toMatchObject({
       from: featureNodeId(web.projectId!, logIn.featureId),
       to: featureNodeId(api.projectId!, session.featureId),
@@ -100,6 +104,23 @@ describe("readWorkspaceMap", () => {
     const [from, to] = [boxes[across!.from]!, boxes[across!.to]!];
     expect(points[0]!.x).toBe(from.x + from.width);
     expect(points.at(-1)!.x).toBe(to.x);
+  });
+
+  it("draws the request one member's Feature makes of another's route as a call between the two Features", async () => {
+    const { api, web, session, logIn, members } = await shop();
+    const view = await readWorkspaceMap(members, { member: null, feature: null });
+
+    const call = view.laid.flow.arrows.find((arrow) => arrow.kind === "call");
+    expect(call).toMatchObject({
+      from: featureNodeId(web.projectId!, logIn.featureId),
+      to: featureNodeId(api.projectId!, session.featureId),
+    });
+    if (call?.kind !== "call") throw new Error("no call");
+    expect(call.call.evidence.map(({ call: request, route }) => [request.file, route.file])).toEqual([
+      ["src/login.ts", "src/app/api/session/route.ts"],
+    ]);
+    expect(view.laid.layout.arrows[call.id]!.points.length).toBeGreaterThanOrEqual(2);
+    expect(view.callGaps).toEqual([]);
   });
 
   it("selects the Feature the place names, with the map around it", async () => {

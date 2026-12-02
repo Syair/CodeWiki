@@ -1,8 +1,9 @@
-import { ArrowRightLeft, ChevronRight, ExternalLink, Map as MapIcon, X } from "lucide-react";
+import { ArrowRightLeft, ChevronRight, ExternalLink, Map as MapIcon, Unplug, X } from "lucide-react";
 import type { Rect } from "@/lib/util/flow-layout";
 import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
+import { routeName } from "@/lib/wiki/workspace/system-arrows";
 // Types only: the map is read on the server, and its module reads the members' checkouts.
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
 import {
@@ -10,7 +11,9 @@ import {
   featureNodeId,
   frameNodeId,
   noteNodeId,
+  type CallGap,
   type HandOverGap,
+  type WorkspaceCall,
   type WorkspaceFeature,
   type WorkspaceFeatureBox,
   type WorkspaceHandOver,
@@ -59,6 +62,46 @@ function HandOverWords({ workspace, handOver }: { workspace: string; handOver: W
       Done with <FeatureLink workspace={workspace} feature={handOver.from} member={across} />, the user goes on to{" "}
       <FeatureLink workspace={workspace} feature={handOver.to} member={across} />.
       {handOver.unverified && <span className={CHIP}>not verified</span>}
+    </>
+  );
+}
+
+/** The routes a call reaches, each once, in the order its requests reach them. */
+const routesOf = (call: WorkspaceCall) => [...new Set(call.evidence.map(({ route }) => routeName(route)))];
+
+/** The calls from one Feature to another as a reader says them. */
+export function callSentence(call: WorkspaceCall): string {
+  const guess = call.certainty === "guess" ? " A guess." : "";
+  return `${call.from.name} in ${call.from.memberName} calls ${routesOf(call).join(", ")}, served by ${call.to.name} in ${call.to.memberName}.${guess}`;
+}
+
+/** One request and the route it reaches, where each is written. */
+function CallEvidence({ call }: { call: WorkspaceCall }) {
+  return (
+    <ul className="mt-0.5 space-y-0.5 pl-4 text-xs text-muted-foreground">
+      {call.evidence.map(({ call: request, route }, index) => (
+        <li key={index}>
+          <code className="font-mono">
+            {request.file}:{request.line}
+          </code>{" "}
+          <code className="break-all font-mono">{request.text}</code> &rarr;{" "}
+          <code className="font-mono">
+            {route.file}:{route.line}
+          </code>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CallWords({ workspace, call }: { workspace: string; call: WorkspaceCall }) {
+  return (
+    <>
+      <FeatureLink workspace={workspace} feature={call.from} member /> calls{" "}
+      <code className="font-mono text-xs">{routesOf(call).join(", ")}</code>, served by{" "}
+      <FeatureLink workspace={workspace} feature={call.to} member />.
+      {call.certainty === "guess" && <span className={CHIP}>a guess</span>}
+      <CallEvidence call={call} />
     </>
   );
 }
@@ -130,9 +173,10 @@ function FeatureNode({
 
 /**
  * Every member's Features on one diagram: each member a frame of its
- * Features that a hand-over joins, every hand-over an arrow from one Feature
- * to the next, dashed across members, and each member's Features with no
- * hand-over one "+N" box that leads to their list. A selected Feature lights
+ * Features that a line joins, every hand-over an arrow from one Feature to
+ * the next, dashed across members, every API call a dotted arrow from the
+ * calling Feature to the one that serves it, and each member's other
+ * Features one "+N" box that leads to their list. A selected Feature lights
  * the whole path through it, in any member, and fades the rest.
  */
 function OverviewDiagram({
@@ -150,8 +194,10 @@ function OverviewDiagram({
   const selectedId = selection ? featureNodeId(selection.projectId, selection.feature.featureId) : null;
   const path = selectedId ? pathThroughBox(flow.arrows, selectedId) : null;
   const emphasis = (id: string): FlowEmphasis => (path === null ? "plain" : path.boxes.has(id) ? "lit" : "faded");
-  const across = flow.arrows.filter((arrow) => arrow.acrossMembers);
-  const within = flow.arrows.filter((arrow) => !arrow.acrossMembers);
+  const handOvers = flow.arrows.flatMap((arrow) => (arrow.kind === "hand-over" ? [arrow] : []));
+  const across = handOvers.filter((arrow) => arrow.acrossMembers);
+  const within = handOvers.filter((arrow) => !arrow.acrossMembers);
+  const calls = flow.arrows.flatMap((arrow) => (arrow.kind === "call" ? [arrow] : []));
   const lonely = flow.frames.filter((frame) => frame.alone.length > 0);
   return (
     <>
@@ -161,8 +207,13 @@ function OverviewDiagram({
         arrows={flow.arrows.map((arrow) => ({
           id: arrow.id,
           emphasis: path === null ? "plain" : path.arrows.has(arrow.id) ? "lit" : "faded",
-          line: arrow.acrossMembers ? "dashed" : undefined,
-          data: { "data-across-members": arrow.acrossMembers ? "true" : "false", "data-from": arrow.from, "data-to": arrow.to },
+          line: arrow.kind === "call" ? "dotted" : arrow.acrossMembers ? "dashed" : undefined,
+          data: {
+            "data-arrow-kind": arrow.kind,
+            "data-across-members": arrow.acrossMembers ? "true" : "false",
+            "data-from": arrow.from,
+            "data-to": arrow.to,
+          },
         }))}
       >
         <ul aria-label="Members">
@@ -250,6 +301,26 @@ function OverviewDiagram({
         )}
       </section>
 
+      <section aria-labelledby="workspace-map-calls" className="mt-5">
+        <h2 id="workspace-map-calls" className="flex items-center gap-1.5 text-sm font-semibold">
+          <Unplug className="size-3.5" aria-hidden />
+          Calls between members
+        </h2>
+        {calls.length > 0 ? (
+          <ul className="mt-2 space-y-2 text-sm" data-calls>
+            {calls.map((arrow) => (
+              <li key={arrow.id} aria-label={callSentence(arrow.call)}>
+                <CallWords workspace={workspace} call={arrow.call} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No member&rsquo;s code requests a route another member serves, from a file a Feature cites.
+          </p>
+        )}
+      </section>
+
       {/* What the solid arrows inside a frame show, for a screen reader. */}
       <ul aria-label="Hand-overs inside one member" className="sr-only">
         {within.map((arrow) => (
@@ -260,7 +331,7 @@ function OverviewDiagram({
       {lonely.length > 0 && (
         <section aria-labelledby="workspace-map-alone" className="mt-5">
           <h2 id="workspace-map-alone" className="text-sm font-semibold">
-            Features with no hand-over
+            Features with no line
           </h2>
           <dl className="mt-2 space-y-2 text-sm">
             {flow.frames.map((frame, index) =>
@@ -290,6 +361,7 @@ function OverviewDiagram({
       )}
 
       {view.gaps.length > 0 && <Gaps workspace={workspace} gaps={view.gaps} />}
+      {view.callGaps.length > 0 && <CallGaps gaps={view.callGaps} />}
     </>
   );
 }
@@ -313,6 +385,26 @@ function Gaps({ workspace, gaps }: { workspace: string; gaps: readonly HandOverG
   );
 }
 
+/** Requests between members that land on no Feature: the map says so rather than guess one. */
+function CallGaps({ gaps }: { gaps: readonly CallGap[] }) {
+  return (
+    <section aria-labelledby="workspace-map-call-gaps" className="mt-5">
+      <h2 id="workspace-map-call-gaps" className="text-sm font-semibold">
+        Calls the map cannot put on a Feature
+      </h2>
+      <ul className="mt-2 space-y-1 text-sm" data-call-gaps>
+        {gaps.map(({ fromMember, toMember, evidence, reason }, index) => (
+          <li key={index}>
+            {fromMember} <code className="font-mono text-xs">{evidence.call.file}:{evidence.call.line}</code> calls{" "}
+            <code className="font-mono text-xs">{routeName(evidence.route)}</code> of {toMember}:{" "}
+            <span className="text-muted-foreground">{reason}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The selected Feature: where its user goes on to and comes from on the whole map, and the way to its own project. */
 function SelectionDetail({
   workspace,
@@ -324,7 +416,7 @@ function SelectionDetail({
   /** The URL that closes it: the map with nothing selected. */
   up: string;
 }) {
-  const { feature, projectId, memberName, goesTo, reachedFrom } = selection;
+  const { feature, projectId, memberName, goesTo, reachedFrom, calls, calledBy } = selection;
   const memberOf = (other: WorkspaceFeature) => other.projectId !== projectId;
   const domain = selection.domains[0]?.name ?? null;
   return (
@@ -386,6 +478,36 @@ function SelectionDetail({
       ) : (
         <p className="mt-1 text-sm text-muted-foreground">No Feature on this map hands over to this one.</p>
       )}
+      {calls.length > 0 && (
+        <>
+          <p className="mt-3 text-sm font-semibold">Calls</p>
+          <ul className="mt-1 space-y-1.5 text-sm" data-calls-out>
+            {calls.map((call, index) => (
+              <li key={index}>
+                <code className="font-mono text-xs">{routesOf(call).join(", ")}</code> of{" "}
+                <FeatureLink workspace={workspace} feature={call.to} member />
+                {call.certainty === "guess" && <span className={CHIP}>a guess</span>}
+                <CallEvidence call={call} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {calledBy.length > 0 && (
+        <>
+          <p className="mt-3 text-sm font-semibold">Called by</p>
+          <ul className="mt-1 space-y-1.5 text-sm" data-called-by>
+            {calledBy.map((call, index) => (
+              <li key={index}>
+                <FeatureLink workspace={workspace} feature={call.from} member />, on{" "}
+                <code className="font-mono text-xs">{routesOf(call).join(", ")}</code>
+                {call.certainty === "guess" && <span className={CHIP}>a guess</span>}
+                <CallEvidence call={call} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <dl className="mt-4 space-y-2 text-sm">
         <div>
@@ -409,7 +531,8 @@ function SelectionDetail({
 
 /**
  * A **Workspace**'s Feature map: every member's Features on one diagram, with
- * every hand-over between two of them, and the selected Feature beside it.
+ * every hand-over and API call between two of them, and the selected Feature
+ * under it.
  * Each selection is a link, so Back, a reload and a shared URL land on the
  * same place. It changes nothing: a Feature opens in its own project, where
  * its member's map is changed.
@@ -430,9 +553,10 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
           {workspace.name}: Feature map
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Every member&rsquo;s Features on one map, read from each member&rsquo;s own Feature map. An arrow is a
-          hand-over from one Feature to the next, dashed when it crosses members. Pick a Feature to light every path
-          through it. Nothing is changed here: a Feature opens in its own project to change its map.
+          Every member&rsquo;s Features on one map, read from each member&rsquo;s own Feature map and code. A solid or
+          dashed arrow is a hand-over from one Feature to the next, dashed when it crosses members; a dotted arrow is an
+          API call, from the Feature whose files make the request to the Feature whose files serve it. Pick a Feature to
+          light every path through it. Nothing is changed here: a Feature opens in its own project to change its map.
         </p>
 
         {view.missing && (

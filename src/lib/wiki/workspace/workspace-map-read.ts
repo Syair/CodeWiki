@@ -1,7 +1,8 @@
 /**
  * The **Workspace**'s Feature map as one request reads it: each member's own
- * map, read off its checkout now, laid out with the Feature map's layout code
- * (`workspace-map.ts` says what it draws). Stored nowhere and asks no
+ * map and the **API call**s between the members, read off their checkouts
+ * now, laid out with the Feature map's layout code (`workspace-map.ts` says
+ * what it draws). Stored nowhere and asks no
  * **Agent**. App only, as everything that reads the registry.
  */
 
@@ -11,6 +12,7 @@ import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { readWikiProjectId } from "@/lib/wiki/placement/policy";
 import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature-map-flow";
 import type { WorkspaceMapPlace } from "./map-url";
+import { readApiCalls } from "./api-calls";
 import { accessMember, memberName } from "./members";
 import {
   aloneNodeId,
@@ -19,6 +21,7 @@ import {
   workspaceMapModel,
   workspaceMapStop,
   workspaceOverview,
+  type CallGap,
   type HandOverGap,
   type MapMember,
   type WorkspaceOverview,
@@ -32,6 +35,8 @@ export type WorkspaceMapView = {
   missing: string | null;
   /** Hand-overs the map holds no target for, so it does not draw them. */
   gaps: HandOverGap[];
+  /** Requests between two members that no Feature at one end cites, so the map does not draw them. */
+  callGaps: CallGap[];
 };
 
 /** The sizes the view draws a member's note in. */
@@ -100,7 +105,14 @@ async function layOutOverview(flow: WorkspaceOverview): Promise<LaidOut<Workspac
 
 /** The Workspace's map, laid out, with the Feature `place` selects. Never throws for one member's fault. */
 export async function readWorkspaceMap(members: readonly ResolvedMember[], place: WorkspaceMapPlace): Promise<WorkspaceMapView> {
-  const model = workspaceMapModel(await Promise.all(members.map(readMember)));
+  const [read, api] = await Promise.all([Promise.all(members.map(readMember)), readApiCalls(members)]);
+  const model = workspaceMapModel(read, api.calls);
   const { selection, missing } = workspaceMapStop(model, place);
-  return { laid: await layOutOverview(workspaceOverview(model)), selection, missing, gaps: model.gaps };
+  return {
+    laid: await layOutOverview(workspaceOverview(model)),
+    selection,
+    missing,
+    gaps: model.gaps,
+    callGaps: model.callGaps,
+  };
 }
