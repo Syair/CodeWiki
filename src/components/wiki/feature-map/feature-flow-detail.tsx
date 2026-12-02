@@ -1,4 +1,4 @@
-import { ArrowRightLeft, FileText, Link2, Waypoints } from "lucide-react";
+import { ArrowRightLeft, FileText, Link2, Map as MapIcon, Waypoints } from "lucide-react";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureWikiUrl } from "@/lib/wiki/placement/reader-url";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
@@ -9,7 +9,8 @@ import type {
   ReachedFromView,
   RelatedFeatureView,
 } from "@/lib/wiki/reader/feature-view-model";
-import { Link } from "@/components/wiki/project-link";
+import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
+import { Link, useProjectScope } from "@/components/wiki/project-link";
 import { ChartLinkRow, FeatureFacts, LINK, PageLinkRow } from "./feature-detail";
 import { DETAIL_ID, DETAIL_TITLE_ID, transitionName } from "./feature-dom-id";
 import { CloseLink } from "./layer-nav";
@@ -166,6 +167,31 @@ function linkCounts(view: FeatureView): string {
 }
 
 /**
+ * Where the Feature is on the Feature map of each Workspace its project is a
+ * member of: every member's Features on one map, read-only.
+ */
+function WorkspaceMaps({ view }: { view: FeatureView }) {
+  const { projectId } = useProjectScope();
+  // A project with no Project id is on no Workspace map: a hand-over cannot name its Features.
+  if (!projectId || !view.workspaces?.length) return null;
+  return (
+    <ul className="mt-3 space-y-1 text-sm" data-workspace-maps>
+      {view.workspaces.map((workspace) => (
+        <li key={workspace.id}>
+          <Link
+            href={workspaceMapWikiUrl(workspace.id, { member: projectId, feature: view.feature.featureId })}
+            className={`inline-flex items-center gap-1.5 ${LINK}`}
+          >
+            <MapIcon className="size-3.5" aria-hidden />
+            Show in the {workspace.name} Workspace map
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * The selected Feature, beside the flow of its Feature domain: what it is
  * for, where the user goes on to and comes from, its outcome and its
  * boundary, then what explains it. Its box carries its name only, so this is
@@ -242,6 +268,8 @@ export function FeatureFlowDetail({
           <p className="mt-1 text-sm text-muted-foreground">No Feature hands over to this one.</p>
         )}
       </section>
+
+      <WorkspaceMaps view={view} />
 
       <dl className="mt-5 space-y-2 text-sm">
         <div>

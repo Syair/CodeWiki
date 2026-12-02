@@ -83,12 +83,16 @@ describe("hand-overs across the members of a Workspace", () => {
     expect(back.reachedFrom).toEqual({
       [session.featureId]: [{ projectName: "web", name: "Log in", url: featureUrl(web.projectId, logIn) }],
     });
+    // The Workspace whose Feature map shows its Features, for the reader's link to it.
+    expect(back.workspaces).toEqual([{ id: expect.any(String), name: "Shop" }]);
   });
 
   it("derives no “reached from” outside a Workspace: the registry alone relates no two projects", async () => {
     const { api, apiMap } = await shop();
 
-    expect((await resolveCrossProjectLinks(apiMap, { cwd: api.path, projectId: api.projectId })).reachedFrom).toEqual({});
+    const links = await resolveCrossProjectLinks(apiMap, { cwd: api.path, projectId: api.projectId });
+    expect(links.reachedFrom).toEqual({});
+    expect(links.workspaces).toEqual([]);
   });
 
   it("names a retired target with what took its place, and one no checkout here holds as a gap", async () => {

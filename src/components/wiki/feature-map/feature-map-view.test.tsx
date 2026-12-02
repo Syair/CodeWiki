@@ -8,16 +8,20 @@ import type { LinkState, LinkStates } from "@/lib/wiki/feature-map/link-states";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import type { StateChartModel } from "@/lib/wiki/page/state-chart";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { layOutFeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
 import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
+import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import { FIXTURE_CHART_ID, featureMapFixture, testFeature, testMap } from "@/test/feature-map";
 import { FeatureGoneNotice } from "./feature-map-notices";
 import { FeatureMapUnavailable, type FeatureMapFailure } from "./feature-map-unavailable";
 import { FeatureMapView } from "./feature-map-view";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+/** The tab's path: a legacy one, which names no project, unless a test serves the map in one. */
+const tab = vi.hoisted(() => ({ pathname: "/wiki/features" }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/features", useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => tab.pathname, useRouter: () => router }));
 
 // The linked Pages' own freshness comes from the sidebar's rollup, which these tests do not exercise.
 vi.mock("@/lib/wiki/freshness/drift-client", () => ({ readDriftRollup: async () => ({ ok: true, data: {} }) }));
@@ -139,6 +143,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   router.refresh.mockReset();
   router.push.mockReset();
+  tab.pathname = "/wiki/features";
 });
 
 const href = (name: string | RegExp) => screen.getByRole("link", { name }).getAttribute("href");
@@ -706,6 +711,19 @@ describe("a Feature selected inside its Feature domain", () => {
     const from = section.getByRole("link", { name: "Log in" });
     expect(from.getAttribute("href")).toBe(`/p/${API_PROJECT}/wiki/features/y`);
     expect(from.hasAttribute("data-reached-from")).toBe(true);
+  });
+
+  it("shows the Feature on the Feature map of each Workspace its project is in, and offers none outside a project", async () => {
+    const view = { ...planView, workspaces: [{ id: "ws1", name: "Shop" }] };
+    await show({ selected: view });
+    expect(screen.queryByRole("link", { name: /Workspace map/ })).toBeNull();
+    cleanup();
+
+    tab.pathname = `/p/${API_PROJECT}/wiki/features`;
+    await show({ selected: view });
+    expect(href("Show in the Shop Workspace map")).toBe(
+      `/p/${API_PROJECT}${workspaceMapWikiUrl("ws1", { member: API_PROJECT as ProjectId, feature: features.plan.featureId })}`,
+    );
   });
 
   it("says an uncaptured piece of Map evidence is not captured, and never calls it Fresh", async () => {

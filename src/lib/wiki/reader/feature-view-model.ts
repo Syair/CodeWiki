@@ -109,7 +109,12 @@ export type CrossProjectLinks = {
   targets: Readonly<Record<string, ForeignFeatureView>>;
   /** By Feature id of this map: the Features of other Workspace members that hand over to it. */
   reachedFrom: Readonly<Record<string, readonly ForeignSourceView[]>>;
+  /** The Workspaces this project is a member of, each with a Feature map of all its members. */
+  workspaces?: readonly WorkspaceRef[];
 };
+
+/** A **Workspace**, as a link to its Feature map names it. */
+export type WorkspaceRef = { id: string; name: string };
 
 /** One hand-over to another project's Feature: its Project id and Feature id. */
 export function foreignKey(projectId: string, featureId: string): string {
@@ -157,6 +162,8 @@ export type FeatureView = {
   handsOverTo: HandOverView[];
   /** What hands over to it: this map's Features in the map's order, then other projects'. Derived, stored nowhere. */
   reachedFrom: ReachedFromView[];
+  /** The Workspaces whose Feature map shows it; absent where the reader did not look. */
+  workspaces?: readonly WorkspaceRef[];
 };
 
 /**
@@ -308,5 +315,14 @@ export function buildFeatureView(map: FeatureMap, feature: Feature, links: Resol
     })),
   ];
 
-  return { feature, domains: domainPath(map, feature), pages, charts, related, handsOverTo, reachedFrom };
+  return {
+    feature,
+    domains: domainPath(map, feature),
+    pages,
+    charts,
+    related,
+    handsOverTo,
+    reachedFrom,
+    ...(links.crossProject?.workspaces ? { workspaces: links.crossProject.workspaces } : {}),
+  };
 }

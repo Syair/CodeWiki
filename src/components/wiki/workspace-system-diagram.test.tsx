@@ -68,7 +68,7 @@ afterEach(cleanup);
 
 describe("WorkspaceSystemDiagram", () => {
   it("draws each member as a box that opens its own Feature map, or says why it opens nothing", async () => {
-    render(<WorkspaceSystemDiagram diagram={await diagram()} titleId="t" />);
+    render(<WorkspaceSystemDiagram diagram={await diagram()} titleId="t" mapUrl="/wiki/workspace/map?w=w1" />);
 
     const boxes = within(screen.getByRole("list", { name: "Members" }));
     expect(boxes.getByRole("link", { name: /web.*3 Features/ }).getAttribute("href")).toBe(WEB.mapUrl);
@@ -79,10 +79,13 @@ describe("WorkspaceSystemDiagram", () => {
     const notes = document.querySelector("[data-member-notes]")!;
     expect(notes.textContent).toContain("worker: Its wiki has no Project id");
     expect(notes.textContent).toContain("gone: No longer a registered project.");
+    expect(screen.getByRole("link", { name: /every member.s Features on one map/ }).getAttribute("href")).toBe(
+      "/wiki/workspace/map?w=w1",
+    );
   });
 
   it("draws a hand-over dashed, a package solid and a guessed API call dotted, and says each as a sentence", async () => {
-    render(<WorkspaceSystemDiagram diagram={await diagram()} titleId="t" />);
+    render(<WorkspaceSystemDiagram diagram={await diagram()} titleId="t" mapUrl="/wiki/workspace/map?w=w1" />);
 
     const paths = [...document.querySelectorAll("g[data-flow-arrow]")].map((g) => [
       g.getAttribute("data-arrow-kind"),
@@ -105,7 +108,7 @@ describe("WorkspaceSystemDiagram", () => {
   });
 
   it("lists an arrow's evidence on a click of its label, and marks one with a hand-over no one verified", async () => {
-    render(<WorkspaceSystemDiagram diagram={await diagram()} titleId="t" />);
+    render(<WorkspaceSystemDiagram diagram={await diagram()} titleId="t" mapUrl="/wiki/workspace/map?w=w1" />);
 
     const handOver = document.querySelector<HTMLButtonElement>(`[data-arrow-label='${HAND_OVER.id}']`)!;
     expect(handOver.hasAttribute("data-unsure")).toBe(true);

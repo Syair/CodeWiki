@@ -24,6 +24,7 @@ import {
   type CrossProjectLinks,
   type ForeignFeatureView,
   type ForeignSourceView,
+  type WorkspaceRef,
 } from "@/lib/wiki/reader/feature-view-model";
 import { accessMember, memberName } from "./members";
 import { resolveRegisteredProjectId, type ProjectIdResolution } from "./project-checkouts";
@@ -86,8 +87,9 @@ export function foreignFeatureCheck(resolve: Resolve = resolveRegisteredProjectI
 /**
  * Both ends of `map`'s hand-overs that cross projects: what each target is
  * now, and the Features of other Workspace members that hand over to one of
- * `map`'s. `self` is the project `map` belongs to; one with no Project id is
- * named by no hand-over, so nothing reaches it.
+ * `map`'s, and the Workspaces whose Feature map shows its Features. `self` is
+ * the project `map` belongs to; one with no Project id is named by no
+ * hand-over, so nothing reaches it and no Workspace map shows it.
  */
 export async function resolveCrossProjectLinks(
   map: FeatureMap,
@@ -107,14 +109,21 @@ export async function resolveCrossProjectLinks(
       ),
     ),
   );
-  return { targets, reachedFrom: self.projectId ? await reachedFrom(self.cwd, self.projectId) : {} };
+  if (!self.projectId) return { targets, reachedFrom: {}, workspaces: [] };
+  return { targets, ...(await membership(self.cwd, self.projectId)) };
 }
 
-/** By Feature id of the project at `cwd`: the other members' Features that hand over to it. */
-async function reachedFrom(cwd: string, self: ProjectId): Promise<Record<string, ForeignSourceView[]>> {
+/**
+ * The Workspaces the project at `cwd` is a member of, and by its Feature id
+ * the other members' Features that hand over to it.
+ */
+async function membership(
+  cwd: string,
+  self: ProjectId,
+): Promise<{ reachedFrom: Record<string, ForeignSourceView[]>; workspaces: WorkspaceRef[] }> {
   const project = await getProjectByPath(cwd);
   const identity = project?.canonicalPath;
-  if (!identity) return {};
+  if (!identity) return { reachedFrom: {}, workspaces: [] };
   const workspaces = (await listWorkspaces()).filter((workspace) => workspace.members.includes(identity));
   const out: Record<string, ForeignSourceView[]> = {};
   const read = new Set<string>([identity]);
@@ -142,5 +151,5 @@ async function reachedFrom(cwd: string, self: ProjectId): Promise<Record<string,
       }
     }
   }
-  return out;
+  return { reachedFrom: out, workspaces: workspaces.map(({ id, name }) => ({ id, name })) };
 }
