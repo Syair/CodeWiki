@@ -99,7 +99,7 @@ const ANSWER: WorkspaceSearchAnswer = {
 };
 
 /** The members as the diagram draws them, with nothing between them: the diagram's own tests are its file's. */
-const NO_RELATION: SystemDiagram = { members: [], arrows: [], layout: { width: 0, height: 0, boxes: {}, arrows: {} }, labels: {} };
+const NO_RELATION: SystemDiagram = { members: [], externals: { count: 0, problem: null }, arrows: [], layout: { width: 0, height: 0, boxes: {}, arrows: {} }, labels: {} };
 
 function renderView() {
   render(

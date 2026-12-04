@@ -9,11 +9,13 @@
  * line joins; the rest are one "+N" box in its frame, so every Feature is
  * somewhere on it. Selecting a Feature lights the whole path through it,
  * across members, and says where its user goes on to and comes from and
- * what it calls.
+ * what it calls. Each **External** of the Workspace is a box of its own,
+ * outside every member's frame, drawn whether or not anything reaches it.
  *
  * Derived from the members' own maps on every ask and stored nowhere: each
  * member keeps its own `feature-map.json`, and a change to the map is made
- * there. A member is on the map only by its **Project id**, the name a
+ * there; the Externals are read from the Workspace's `workspace-map.json`.
+ * A member is on the map only by its **Project id**, the name a
  * hand-over gives another project; a member with none, or whose map cannot be
  * read, is a named gap. Free of Node imports and asks no **Agent**.
  */
@@ -25,6 +27,7 @@ import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ApiCallCertainty, ApiCallEvidence } from "./api-calls";
 import type { WorkspaceMapPlace } from "./map-url";
+import type { External, ExternalKind } from "./workspace-map-file";
 
 /** A member as the map reads it: its map, or why it has none to draw. */
 export type MapMember = {
@@ -72,6 +75,9 @@ export const frameNodeId = (identity: string) => `frame:${identity}`;
 export const noteNodeId = (identity: string) => `note:${identity}`;
 export const aloneNodeId = (identity: string) => `alone:${identity}`;
 export const featureNodeId = (projectId: string, featureId: string) => `feature:${projectId}/${featureId}`;
+export const externalNodeId = (key: string) => `external:${key}`;
+/** The anchor an External's box leads to: its entry under the map, where it is edited. */
+export const externalAnchor = (index: number) => `workspace-external-${index}`;
 
 /** A Feature's box: its name, and the top-level Feature domain it sits in, null for none. */
 export type WorkspaceFeatureBox = {
@@ -101,7 +107,15 @@ export type WorkspaceArrow = { id: string; from: string; to: string; acrossMembe
   | { kind: "call"; call: WorkspaceCall }
 );
 
-export type WorkspaceOverview = { frames: WorkspaceFrame[]; arrows: WorkspaceArrow[] };
+/** An External's box, outside every member's frame. */
+export type WorkspaceExternalBox = { id: string; key: string; kind: ExternalKind; name: string; note: string };
+
+export type WorkspaceOverview = {
+  frames: WorkspaceFrame[];
+  /** In the order the Workspace's `workspace-map.json` holds them. */
+  externals: WorkspaceExternalBox[];
+  arrows: WorkspaceArrow[];
+};
 
 /** One end of a selected Feature's hand-over: a Feature on the map, or a gap that says why it is not. */
 export type SelectedEnd =
@@ -272,8 +286,8 @@ function find(model: WorkspaceMapModel, projectId: string): Drawn | null {
   return model.drawn.find((member) => member.projectId === projectId) ?? null;
 }
 
-/** Every member's frame of Features, and every hand-over the map draws. */
-export function workspaceOverview(model: WorkspaceMapModel): WorkspaceOverview {
+/** Every member's frame of Features, every External's box, and every line the map draws. */
+export function workspaceOverview(model: WorkspaceMapModel, externals: readonly External[] = []): WorkspaceOverview {
   const joined = new Set(
     [...model.handOvers, ...model.calls].flatMap(({ from, to }) => [
       featureNodeId(from.projectId, from.featureId),
@@ -305,6 +319,7 @@ export function workspaceOverview(model: WorkspaceMapModel): WorkspaceOverview {
   });
   return {
     frames,
+    externals: externals.map(({ key, kind, name, note }) => ({ id: externalNodeId(key), key, kind, name, note })),
     arrows: [
       ...model.handOvers.map(
         (handOver, index): WorkspaceArrow => ({

@@ -4,16 +4,19 @@ import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
+import { EXTERNAL_KIND_LABELS } from "@/lib/wiki/workspace/workspace-map-file";
 // Types only: the map is read on the server, and its module reads the members' checkouts.
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
 import {
   aloneNodeId,
+  externalAnchor,
   featureNodeId,
   frameNodeId,
   noteNodeId,
   type CallGap,
   type HandOverGap,
   type WorkspaceCall,
+  type WorkspaceExternalBox,
   type WorkspaceFeature,
   type WorkspaceFeatureBox,
   type WorkspaceHandOver,
@@ -23,6 +26,7 @@ import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
 import { plural } from "@/components/wiki/feature-map/plural";
+import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const KICKER = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
@@ -171,23 +175,52 @@ function FeatureNode({
   );
 }
 
+/** An External as a reader hears its box. */
+export function externalSentence(external: Pick<WorkspaceExternalBox, "name" | "kind" | "key">): string {
+  return `External ${external.name}: ${EXTERNAL_KIND_LABELS[external.kind].toLowerCase()}, key ${external.key}.`;
+}
+
+/** An External's box, outside every frame: a link to its entry under the map, where it is edited. */
+function ExternalNode({ external, index, faded }: { external: WorkspaceExternalBox; index: number; faded: boolean }) {
+  return (
+    <a
+      href={`#${externalAnchor(index)}`}
+      aria-label={externalSentence(external)}
+      data-external-box={external.key}
+      className={`flex h-full flex-col justify-center rounded-lg border-2 border-double px-2.5 text-center shadow-sm transition-colors hover:border-foreground/50 ${FOCUS} ${
+        faded ? BOX_EMPHASIS.faded : "border-sky-700/60 bg-card dark:border-sky-300/60"
+      }`}
+    >
+      <span className="text-[11px] font-semibold uppercase leading-4 tracking-wider text-muted-foreground">
+        {EXTERNAL_KIND_LABELS[external.kind]}
+      </span>
+      <span className="line-clamp-3 text-[13px] font-medium leading-[18px]">{external.name}</span>
+      <span className="truncate font-mono text-[11px] leading-4 text-muted-foreground">{external.key}</span>
+    </a>
+  );
+}
+
 /**
  * Every member's Features on one diagram: each member a frame of its
  * Features that a line joins, every hand-over an arrow from one Feature to
  * the next, dashed across members, every API call a dotted arrow from the
  * calling Feature to the one that serves it, and each member's other
- * Features one "+N" box that leads to their list. A selected Feature lights
- * the whole path through it, in any member, and fades the rest.
+ * Features one "+N" box that leads to their list. Each External is a box
+ * outside every frame. A selected Feature lights the whole path through it,
+ * in any member, and fades the rest.
  */
 function OverviewDiagram({
   workspace,
   view,
   detail,
+  externals,
 }: {
   workspace: string;
   view: WorkspaceMapView;
   /** The selected Feature, read under the diagram: a map of a whole product is too wide to share its row. */
   detail: React.ReactNode;
+  /** Where the Externals are read and edited, under the diagram that draws them. */
+  externals: React.ReactNode;
 }) {
   const { flow, layout } = view.laid;
   const { selection } = view;
@@ -203,7 +236,7 @@ function OverviewDiagram({
     <>
       <FlowCanvas
         layout={layout}
-        label="Every member's Features, and every hand-over between two of them"
+        label="Every member's Features, every External, and every line between two of them"
         arrows={flow.arrows.map((arrow) => ({
           id: arrow.id,
           emphasis: path === null ? "plain" : path.arrows.has(arrow.id) ? "lit" : "faded",
@@ -279,9 +312,25 @@ function OverviewDiagram({
             );
           })}
         </ul>
+        {flow.externals.length > 0 && (
+          <ul aria-label="Externals on the map">
+            {flow.externals.map((external, index) => {
+              const box = layout.boxes[external.id];
+              if (!box) return null;
+              return (
+                <li key={external.id} style={placed(box)}>
+                  {/* Nothing links to an External yet, so a selected Feature's path never reaches one. */}
+                  <ExternalNode external={external} index={index} faded={path !== null} />
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </FlowCanvas>
 
       {detail && <div className="mt-4 max-w-2xl">{detail}</div>}
+
+      {externals}
 
       <section aria-labelledby="workspace-map-across" className="mt-5">
         <h2 id="workspace-map-across" className="flex items-center gap-1.5 text-sm font-semibold">
@@ -555,8 +604,10 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Every member&rsquo;s Features on one map, read from each member&rsquo;s own Feature map and code. A solid or
           dashed arrow is a hand-over from one Feature to the next, dashed when it crosses members; a dotted arrow is an
-          API call, from the Feature whose files make the request to the Feature whose files serve it. Pick a Feature to
-          light every path through it. Nothing is changed here: a Feature opens in its own project to change its map.
+          API call, from the Feature whose files make the request to the Feature whose files serve it. A box outside
+          every member is an External, a system the members work with. Pick a Feature to light every path through it.
+          Features are not changed here: a Feature opens in its own project to change its map. The Externals are this
+          Workspace&rsquo;s, and are added and changed below the map.
         </p>
 
         {view.missing && (
@@ -570,6 +621,14 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
             workspace={workspace.id}
             view={view}
             detail={selection && <SelectionDetail workspace={workspace.id} selection={selection} up={workspaceMapWikiUrl(workspace.id)} />}
+            externals={
+              <WorkspaceExternals
+                // A refresh after a write hands down the file as it is now, and starts the editor from it.
+                key={view.externals.status === "ok" ? view.externals.revision : view.externals.status}
+                workspaceId={workspace.id}
+                state={view.externals}
+              />
+            }
           />
         </div>
       </div>

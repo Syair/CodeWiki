@@ -82,7 +82,17 @@ describe("readSystemDiagram", () => {
     ];
     await writeMap(web.wikiDir, testMap([logIn]));
 
-    const diagram = await readSystemDiagram([web.member, api.member, worker.member]);
+    const location = join(scratch, "saved");
+    await mkdir(location, { recursive: true });
+    await writeFile(
+      join(location, "workspace-map.json"),
+      JSON.stringify({ schemaVersion: 1, externals: [{ key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "" }] }),
+    );
+
+    const diagram = await readSystemDiagram([web.member, api.member, worker.member], location);
+
+    // Counted, not drawn: an External is a box of the Workspace Feature map.
+    expect(diagram.externals).toEqual({ count: 1, problem: null });
 
     expect(diagram.members.map((m) => [m.name, m.features, m.gap])).toEqual([
       ["web", 1, false],
@@ -123,7 +133,7 @@ describe("readSystemDiagram", () => {
     await writeMap(api.wikiDir, testMap([testFeature("Serve")]));
     const gone: ResolvedMember = { identity: join(scratch, "work", "gone"), project: null };
 
-    const diagram = await readSystemDiagram([api.member, gone]);
+    const diagram = await readSystemDiagram([api.member, gone], null);
 
     expect(diagram.members[1]).toMatchObject({ name: "gone", gap: true, features: null, mapUrl: null });
     expect(diagram.members[1]!.note).toContain("No longer a registered project");
