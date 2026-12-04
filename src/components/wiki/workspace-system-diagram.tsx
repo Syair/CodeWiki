@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CircleHelp, Map as MapIcon, X } from "lucide-react";
+import { CircleHelp, Map as MapIcon, TriangleAlert, X } from "lucide-react";
 // Types only: the diagram is read on the server, and its module reads the members' checkouts.
 import type {
   SystemArrow,
@@ -155,7 +155,7 @@ export function WorkspaceSystemDiagram({
   /** The Workspace's Feature map, which draws every member's Features. */
   mapUrl: string;
 }) {
-  const { members, arrows, layout, labels } = diagram;
+  const { members, externals, arrows, layout, labels } = diagram;
   const [openArrow, setOpenArrow] = useState<string | null>(null);
   const names = new Map(members.map((member) => [member.identity, member.name]));
   const open = arrows.find((arrow) => arrow.id === openArrow) ?? null;
@@ -180,6 +180,18 @@ export function WorkspaceSystemDiagram({
         A dashed arrow is a hand-over from one member&rsquo;s Features to another&rsquo;s; a solid arrow is a package
         one member depends on, or a route of another member its code requests, dotted when that match is a guess. Pick a
         label to read its evidence.
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground" data-external-count={externals.count ?? undefined}>
+        {externals.problem !== null ? (
+          <>
+            <TriangleAlert className="mr-1 inline size-3 text-amber-700 dark:text-amber-300" aria-hidden />
+            {externals.problem}
+          </>
+        ) : externals.count === 0 ? (
+          "No External yet: a system outside every member, such as a workflow or a queue, is added on the Feature map."
+        ) : (
+          `${plural(externals.count, "External")} outside every member, each drawn on the Feature map as its own box.`
+        )}
       </p>
 
       <div className="mt-3">

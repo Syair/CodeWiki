@@ -336,6 +336,30 @@ export async function updateWorkspace(
 ): Promise<Workspace> {
   const name = change.name === undefined ? undefined : cleanName(change.name);
   const members = change.members === undefined ? undefined : await memberIdentities(change.members);
+  return withWorkspaceLocation(id, async (location, current) => {
+    const next: WorkspaceDefinition = {
+      ...current,
+      ...(name !== undefined && { name }),
+      ...(members !== undefined && { members }),
+    };
+    await writeDefinition(location, next);
+    return asWorkspace(next, location);
+  });
+}
+
+/**
+ * Run `work` holding the Workspace `id`'s save location lock, with the folder
+ * it saves to and the definition read there. Every edit of a file a
+ * Workspace's save location already holds goes through here (a create and a
+ * move lock both folders themselves): the lock is taken before the folder is
+ * re-checked, so a move cannot carry the files away mid-write, and a folder
+ * whose `workspace.json` is a gap is never written into. A Workspace not yet
+ * moved over has no folder to write, so it is read-only until it is.
+ */
+export async function withWorkspaceLocation<T>(
+  id: string,
+  work: (location: string, definition: WorkspaceDefinition) => Promise<T>,
+): Promise<T> {
   const entry = await requireEntry(id);
   if (!("location" in entry)) {
     throw new OperationError(
@@ -346,14 +370,7 @@ export async function updateWorkspace(
   const { location } = entry;
   return withLocationLocks([location], async () => {
     await requireStillAt(id, location);
-    const current = await requireDefinition(id, location);
-    const next: WorkspaceDefinition = {
-      ...current,
-      ...(name !== undefined && { name }),
-      ...(members !== undefined && { members }),
-    };
-    await writeDefinition(location, next);
-    return asWorkspace(next, location);
+    return work(location, await requireDefinition(id, location));
   });
 }
 

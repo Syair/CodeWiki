@@ -151,10 +151,16 @@ export type FlowGroup = { id: string; boxes: FlowBox[]; titleHeight: number; min
  * often as they stay inside one, where composing frames laid out apart
  * ({@link routeBetween}) would draw arrows through boxes. Every coordinate
  * is absolute, the frames' and their boxes' alike; a frame's id is a box of
- * the result.
+ * the result. `loose` boxes sit in no frame and are laid out beside them, in
+ * the same flow, so an arrow to one is routed like any other.
  */
-export async function layoutGroupedFlow(input: { groups: FlowGroup[]; arrows: FlowArrow[] }): Promise<FlowLayout> {
-  if (input.groups.length === 0) return EMPTY;
+export async function layoutGroupedFlow(input: {
+  groups: FlowGroup[];
+  loose?: FlowBox[];
+  arrows: FlowArrow[];
+}): Promise<FlowLayout> {
+  const loose = input.loose ?? [];
+  if (input.groups.length === 0 && loose.length === 0) return EMPTY;
   const graph: ElkNode = {
     id: "root",
     layoutOptions: {
@@ -163,15 +169,20 @@ export async function layoutGroupedFlow(input: { groups: FlowGroup[]; arrows: Fl
       "elk.json.shapeCoords": "ROOT",
       "elk.json.edgeCoords": "ROOT",
     },
-    children: input.groups.map((group) => ({
-      id: group.id,
-      layoutOptions: {
-        "elk.padding": `[top=${group.titleHeight},left=${group.padding},bottom=${group.padding},right=${group.padding}]`,
-        "elk.nodeSize.constraints": "MINIMUM_SIZE",
-        "elk.nodeSize.minimum": `(${group.minWidth}, ${group.titleHeight})`,
-      },
-      children: group.boxes.map(({ id, width, height }) => ({ id, width, height })),
-    })),
+    children: [
+      ...input.groups.map(
+        (group): ElkNode => ({
+          id: group.id,
+          layoutOptions: {
+            "elk.padding": `[top=${group.titleHeight},left=${group.padding},bottom=${group.padding},right=${group.padding}]`,
+            "elk.nodeSize.constraints": "MINIMUM_SIZE",
+            "elk.nodeSize.minimum": `(${group.minWidth}, ${group.titleHeight})`,
+          },
+          children: group.boxes.map(({ id, width, height }) => ({ id, width, height })),
+        }),
+      ),
+      ...loose.map(({ id, width, height }): ElkNode => ({ id, width, height })),
+    ],
     edges: input.arrows.map((arrow) => ({ id: arrow.id, sources: [arrow.from], targets: [arrow.to] })),
   };
   const laid: ElkNode = await new ELK().layout(graph);

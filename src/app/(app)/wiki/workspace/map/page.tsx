@@ -38,6 +38,6 @@ export default async function WorkspaceMapPage({
     );
   }
   const { workspace } = entry;
-  const view = await readWorkspaceMap(await resolveWorkspaceMembers(workspace), place);
+  const view = await readWorkspaceMap(await resolveWorkspaceMembers(workspace), place, workspace.location);
   return <WorkspaceFeatureMap workspace={{ id: workspace.id, name: workspace.name }} view={view} />;
 }

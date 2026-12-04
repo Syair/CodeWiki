@@ -1,9 +1,10 @@
 /**
  * The **Workspace**'s Feature map as one request reads it: each member's own
  * map and the **API call**s between the members, read off their checkouts
- * now, laid out with the Feature map's layout code (`workspace-map.ts` says
- * what it draws). Stored nowhere and asks no
- * **Agent**. App only, as everything that reads the registry.
+ * now, and the Workspace's **External**s from its save location, laid out
+ * with the Feature map's layout code (`workspace-map.ts` says what it draws).
+ * Stored nowhere and asks no **Agent**. App only, as everything that reads
+ * the registry.
  */
 
 import { layoutGroupedFlow } from "@/lib/util/flow-layout";
@@ -14,6 +15,7 @@ import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature
 import type { WorkspaceMapPlace } from "./map-url";
 import { readApiCalls } from "./api-calls";
 import { accessMember, memberName } from "./members";
+import { readExternals, type ExternalsState } from "./workspace-map-store";
 import {
   aloneNodeId,
   frameNodeId,
@@ -37,10 +39,20 @@ export type WorkspaceMapView = {
   gaps: HandOverGap[];
   /** Requests between two members that no Feature at one end cites, so the map does not draw them. */
   callGaps: CallGap[];
+  /** The Externals with the revision they were read at, for an edit to build on; or why there are none. */
+  externals: ExternalsState;
 };
 
 /** The sizes the view draws a member's note in. */
 export const NOTE_BOX = { width: 208, chars: 30, line: 16, padding: 10 } as const;
+
+/** The sizes the view draws an External in: its kind above its name, its key below. */
+export const EXTERNAL_BOX = { width: 184, nameChars: 22, nameLine: 18, kindLine: 16, keyLine: 16, padding: 10, maxLines: 3 } as const;
+
+export function externalBoxHeight(name: string): number {
+  const { nameChars, nameLine, kindLine, keyLine, padding, maxLines } = EXTERNAL_BOX;
+  return padding * 2 + kindLine + Math.min(wrappedLines(name, nameChars), maxLines) * nameLine + keyLine;
+}
 
 async function readMember(resolved: ResolvedMember): Promise<MapMember> {
   const name = memberName(resolved);
@@ -98,21 +110,41 @@ async function layOutOverview(flow: WorkspaceOverview): Promise<LaidOut<Workspac
           : []),
       ],
     })),
+    // Outside every frame: an External is no member's.
+    loose: flow.externals.map((external) => ({
+      id: external.id,
+      width: EXTERNAL_BOX.width,
+      height: externalBoxHeight(external.name),
+    })),
     arrows: flow.arrows.map((arrow) => ({ id: arrow.id, from: arrow.from, to: arrow.to })),
   });
   return { flow, layout, labels: {} };
 }
 
-/** The Workspace's map, laid out, with the Feature `place` selects. Never throws for one member's fault. */
-export async function readWorkspaceMap(members: readonly ResolvedMember[], place: WorkspaceMapPlace): Promise<WorkspaceMapView> {
-  const [read, api] = await Promise.all([Promise.all(members.map(readMember)), readApiCalls(members)]);
+/**
+ * The Workspace's map, laid out, with the Feature `place` selects. `location`
+ * is the Workspace's save location, null for one not yet moved over. Never
+ * throws for one member's fault, nor for a `workspace-map.json` that cannot
+ * be used: that is reported in `externals`, and the members are still drawn.
+ */
+export async function readWorkspaceMap(
+  members: readonly ResolvedMember[],
+  place: WorkspaceMapPlace,
+  location: string | null,
+): Promise<WorkspaceMapView> {
+  const [read, api, externals] = await Promise.all([
+    Promise.all(members.map(readMember)),
+    readApiCalls(members),
+    readExternals(location),
+  ]);
   const model = workspaceMapModel(read, api.calls);
   const { selection, missing } = workspaceMapStop(model, place);
   return {
-    laid: await layOutOverview(workspaceOverview(model)),
+    laid: await layOutOverview(workspaceOverview(model, externals.status === "ok" ? externals.externals : [])),
     selection,
     missing,
     gaps: model.gaps,
     callGaps: model.callGaps,
+    externals,
   };
 }

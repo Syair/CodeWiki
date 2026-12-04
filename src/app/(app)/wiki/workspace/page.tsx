@@ -33,7 +33,7 @@ export default async function WorkspacePage({
   const resolved = readable ? await resolveWorkspaceMembers(readable) : [];
   const [members, system] = await Promise.all([
     readMemberStatuses(resolved),
-    readable ? readSystemDiagram(resolved) : null,
+    readable ? readSystemDiagram(resolved, readable.location) : null,
   ]);
   return (
     <WorkspaceView

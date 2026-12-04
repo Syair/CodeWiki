@@ -6,6 +6,7 @@ import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
+import type { ExternalsState } from "@/lib/wiki/workspace/workspace-map-store";
 import {
   aloneNodeId,
   frameNodeId,
@@ -18,7 +19,7 @@ import {
 import { testFeature, testMap } from "@/test/feature-map";
 import { WorkspaceFeatureMap } from "./workspace-feature-map";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/workspace/map", useRouter: () => ({}) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/workspace/map", useRouter: () => ({ refresh: vi.fn() }) }));
 
 afterEach(cleanup);
 
@@ -56,15 +57,19 @@ function shop() {
 }
 
 /** The view as the server hands it over, with a layout that gives every box a place. */
-function viewOf(built: ReturnType<typeof workspaceMapModel>, place = { member: null, feature: null } as Parameters<typeof workspaceMapStop>[1]): WorkspaceMapView {
-  const flow = workspaceOverview(built);
+function viewOf(
+  built: ReturnType<typeof workspaceMapModel>,
+  place = { member: null, feature: null } as Parameters<typeof workspaceMapStop>[1],
+  externals: ExternalsState = { status: "ok", externals: [], revision: "none" },
+): WorkspaceMapView {
+  const flow = workspaceOverview(built, externals.status === "ok" ? externals.externals : []);
   // The boxes the layout gives a frame: a note only when it has no Feature, a "+N" only when some have no hand-over.
   const ids = flow.frames.flatMap((frame) => [
     frameNodeId(frame.identity),
     ...(frame.features.length + frame.alone.length === 0 ? [noteNodeId(frame.identity)] : []),
     ...(frame.alone.length > 0 ? [aloneNodeId(frame.identity)] : []),
     ...frame.features.map((box) => box.id),
-  ]);
+  ]).concat(flow.externals.map((box) => box.id));
   const layout: FlowLayout = {
     width: 800,
     height: 400,
@@ -72,7 +77,7 @@ function viewOf(built: ReturnType<typeof workspaceMapModel>, place = { member: n
     arrows: Object.fromEntries(flow.arrows.map((arrow) => [arrow.id, { points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], label: null }])),
   };
   const { selection, missing } = workspaceMapStop(built, place);
-  return { laid: { flow, layout, labels: {} }, selection, missing, gaps: built.gaps, callGaps: built.callGaps };
+  return { laid: { flow, layout, labels: {} }, selection, missing, gaps: built.gaps, callGaps: built.callGaps, externals };
 }
 
 describe("WorkspaceFeatureMap", () => {
@@ -172,5 +177,43 @@ describe("WorkspaceFeatureMap", () => {
     expect(within(calledBy).getByRole("link", { name: "Check out" }).getAttribute("href")).toBe(
       workspaceMapWikiUrl("ws1", { member: W, feature: checkout.featureId }),
     );
+  });
+
+  it("draws each External as its own box outside every frame, which a screen reader hears and which leads to its entry", () => {
+    const { model } = shop();
+    const externals: ExternalsState = {
+      status: "ok",
+      revision: "sha256:0123",
+      externals: [
+        { key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Pulls orders every hour." },
+        { key: "stripe", kind: "third-party-api", name: "Stripe", note: "" },
+      ],
+    };
+    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, externals)} />);
+
+    const onMap = within(screen.getByRole("list", { name: "Externals on the map" }));
+    const box = onMap.getByRole("link", { name: "External Order sync: workflow, key n8n:order-sync." });
+    expect(box.closest("[data-member-frame]")).toBeNull();
+    expect(onMap.getByRole("link", { name: "External Stripe: third-party api, key stripe." })).toBeTruthy();
+    const entry = document.getElementById(box.getAttribute("href")!.slice(1))!;
+    expect(entry.getAttribute("data-external")).toBe("n8n:order-sync");
+    expect(entry.textContent).toContain("Pulls orders every hour.");
+    expect(within(entry).getByRole("button", { name: "Edit Order sync" })).toBeTruthy();
+    expect(within(entry).getByRole("button", { name: "Remove Order sync" })).toBeTruthy();
+  });
+
+  it("reports a workspace-map.json it cannot use, offers no change, and still draws the members", () => {
+    const { model } = shop();
+    const externals: ExternalsState = {
+      status: "unavailable",
+      path: "/saved/workspace-map.json",
+      message: "/saved/workspace-map.json was written by a newer CodeWiki (schemaVersion 2; this one reads 1). It is kept as it is.",
+    };
+    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, externals)} />);
+
+    expect(document.querySelector("[data-externals-problem]")!.textContent).toContain("written by a newer CodeWiki");
+    expect(screen.queryByRole("button", { name: "Add External" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Externals on the map" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Features of web that hand over" })).toBeTruthy();
   });
 });

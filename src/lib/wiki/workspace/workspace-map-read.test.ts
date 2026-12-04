@@ -11,7 +11,7 @@ import { featureMapPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
 import { readWorkspaceMap } from "./workspace-map-read";
-import { aloneNodeId, featureNodeId, frameNodeId, noteNodeId } from "./workspace-map";
+import { aloneNodeId, externalNodeId, featureNodeId, frameNodeId, noteNodeId } from "./workspace-map";
 
 /**
  * A real registry in a scratch home: `web` hands over to `api`, each with its
@@ -74,7 +74,7 @@ describe("readWorkspaceMap", () => {
 
   it("lays out each member as a frame of its Features, a hand-over from one Feature to another across frames", async () => {
     const { api, web, worker, session, logIn, members } = await shop();
-    const view = await readWorkspaceMap(members, { member: null, feature: null });
+    const view = await readWorkspaceMap(members, { member: null, feature: null }, null);
 
     expect(view.selection).toBeNull();
     expect(view.laid.flow.frames.map((frame) => [frame.name, frame.features.length, frame.alone.length, frame.note])).toEqual([
@@ -108,7 +108,7 @@ describe("readWorkspaceMap", () => {
 
   it("draws the request one member's Feature makes of another's route as a call between the two Features", async () => {
     const { api, web, session, logIn, members } = await shop();
-    const view = await readWorkspaceMap(members, { member: null, feature: null });
+    const view = await readWorkspaceMap(members, { member: null, feature: null }, null);
 
     const call = view.laid.flow.arrows.find((arrow) => arrow.kind === "call");
     expect(call).toMatchObject({
@@ -125,10 +125,50 @@ describe("readWorkspaceMap", () => {
 
   it("selects the Feature the place names, with the map around it", async () => {
     const { web, logIn, members } = await shop();
-    const view = await readWorkspaceMap(members, { member: web.projectId, feature: logIn.featureId });
+    const view = await readWorkspaceMap(members, { member: web.projectId, feature: logIn.featureId }, null);
 
     expect(view.selection?.feature.name).toBe("Log in");
     expect(view.selection?.goesTo.map((end) => end.kind === "feature" && end.feature.memberName)).toEqual(["api"]);
+    expect(view.laid.flow.frames).toHaveLength(3);
+  });
+
+  it("lays out each External of the save location as a box of its own, outside every member's frame", async () => {
+    const { members } = await shop();
+    const location = join(scratch, "saved");
+    await mkdir(location, { recursive: true });
+    await writeFile(
+      join(location, "workspace-map.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        externals: [{ key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Pulls orders hourly." }],
+      }),
+    );
+
+    const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
+
+    expect(view.externals).toMatchObject({ status: "ok", externals: [{ key: "n8n:order-sync" }] });
+    expect(view.laid.flow.externals.map((box) => [box.id, box.name, box.kind])).toEqual([
+      [externalNodeId("n8n:order-sync"), "Order sync", "workflow"],
+    ]);
+    const box = view.laid.layout.boxes[externalNodeId("n8n:order-sync")]!;
+    expect(box).toBeDefined();
+    const overlaps = (a: typeof box, b: typeof box) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    for (const frame of view.laid.flow.frames) {
+      expect(overlaps(box, view.laid.layout.boxes[frameNodeId(frame.identity)]!)).toBe(false);
+    }
+  });
+
+  it("reports a workspace-map.json it cannot use, and still draws the members", async () => {
+    const { members } = await shop();
+    const location = join(scratch, "saved");
+    await mkdir(location, { recursive: true });
+    await writeFile(join(location, "workspace-map.json"), '{ "schemaVersion": 1, "externals": [ trunc');
+
+    const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
+
+    expect(view.externals).toMatchObject({ status: "unavailable", path: join(location, "workspace-map.json") });
+    expect(view.laid.flow.externals).toEqual([]);
     expect(view.laid.flow.frames).toHaveLength(3);
   });
 });

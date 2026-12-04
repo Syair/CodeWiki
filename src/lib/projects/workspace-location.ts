@@ -21,13 +21,19 @@ import { containsPath, pathIdentity } from "@/lib/util/path";
 import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
 
 export const WORKSPACE_FILE = "workspace.json";
+/**
+ * What crosses members: the Workspace's **External**s today, and the
+ * **Connection**s and cross-member **Hand-over**s beside them. Its schema and
+ * store are the Workspace Feature map's (`wiki/workspace/workspace-map-file.ts`);
+ * only its name is here, so a move and a create know it is the folder's.
+ */
+export const WORKSPACE_MAP_FILE = "workspace-map.json";
 
 /**
  * Every file a save location holds, in the order a move copies them. Each is
- * written under the location's one lock, so a sibling such as
- * `workspace-map.json` joins this list and moves with the Workspace.
+ * written under the location's one lock, and a move carries every one along.
  */
-export const LOCATION_FILES: readonly string[] = [WORKSPACE_FILE];
+export const LOCATION_FILES: readonly string[] = [WORKSPACE_FILE, WORKSPACE_MAP_FILE];
 
 /** What `workspace.json` holds: the Workspace's name and members, nothing derived. */
 export type WorkspaceDefinition = {

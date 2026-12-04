@@ -61,7 +61,7 @@ async function diagram(): Promise<SystemDiagram> {
     boxes: members.map((m) => ({ id: m.identity, width: 200, height: 60 })),
     arrows: arrows.map((a) => ({ id: a.id, from: a.from, to: a.to, label: { text: labels[a.id]!, width: 120, height: 18 } })),
   });
-  return { members, arrows, layout, labels };
+  return { members, externals: { count: 2, problem: null }, arrows, layout, labels };
 }
 
 afterEach(cleanup);

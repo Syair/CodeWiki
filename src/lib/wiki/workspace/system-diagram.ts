@@ -12,6 +12,9 @@
  *   member that another member's routes serve, labelled with the first route
  *   it reaches and "+N", and a guess unless one request matched for certain.
  *
+ * The Workspace's **External**s are counted, not drawn: they are boxes of the
+ * Workspace Feature map, and the diagram says how many there are.
+ *
  * Everything is read off the members on every request, laid out on the
  * server with the same layout code as the Feature map's flow, and stored
  * nowhere. A member that cannot be read is still a box, a named gap with no
@@ -33,6 +36,7 @@ import { readApiCalls, type ApiCallCertainty, type ApiCallEvidence } from "./api
 import type { DeclaredDependency } from "./npm-manifests";
 import { readPackageDependencies } from "./package-dependencies";
 import { routeName, unsure } from "./system-arrows";
+import { readExternals } from "./workspace-map-store";
 
 /** One member's box. */
 export type SystemMember = {
@@ -58,8 +62,12 @@ export type SystemArrow =
   | { kind: "package"; id: string; from: string; to: string; evidence: DeclaredDependency[] }
   | { kind: "api"; id: string; from: string; to: string; evidence: ApiCallEvidence[]; certainty: ApiCallCertainty };
 
+/** How many Externals the Workspace holds, or why that cannot be said. */
+export type SystemExternals = { count: number; problem: null } | { count: null; problem: string };
+
 export type SystemDiagram = {
   members: SystemMember[];
+  externals: SystemExternals;
   /** Hand-overs, then package dependencies, then API calls, each by caller then callee in the workspace's order. */
   arrows: SystemArrow[];
   layout: FlowLayout;
@@ -155,13 +163,24 @@ const UNVERIFIED_MARK = 16;
 
 export const MEMBER_BOX = { width: 208, nameChars: 26, nameLine: 20, padding: 12, countLine: 18 } as const;
 
-/** The Workspace's members and how they relate, laid out. Never throws for one member's fault. */
-export async function readSystemDiagram(members: readonly ResolvedMember[]): Promise<SystemDiagram> {
-  const [readings, packages, api] = await Promise.all([
+/**
+ * The Workspace's members and how they relate, laid out, and how many
+ * Externals it holds at `location`, its save location (null for one not yet
+ * moved over). Never throws for one member's fault, nor for the file's.
+ */
+export async function readSystemDiagram(members: readonly ResolvedMember[], location: string | null): Promise<SystemDiagram> {
+  const [readings, packages, api, held] = await Promise.all([
     Promise.all(members.map(readMember)),
     readPackageDependencies(members),
     readApiCalls(members),
+    readExternals(location),
   ]);
+  const externals: SystemExternals =
+    held.status === "ok"
+      ? { count: held.externals.length, problem: null }
+      : held.status === "no-location"
+        ? { count: 0, problem: null }
+        : { count: null, problem: held.message };
   const unreadable = new Set(readings.filter((reading) => reading.member.gap).map((reading) => reading.member.identity));
   const arrows: SystemArrow[] = [
     ...handOverArrows(readings),
@@ -211,5 +230,5 @@ export async function readSystemDiagram(members: readonly ResolvedMember[]): Pro
       },
     })),
   });
-  return { members: readings.map(({ member }) => member), arrows, layout, labels };
+  return { members: readings.map(({ member }) => member), externals, arrows, layout, labels };
 }
