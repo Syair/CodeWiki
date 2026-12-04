@@ -1,6 +1,8 @@
 /**
- * **Workspaces**: named groups of registered projects, stored at
- * `~/.codewiki/workspaces.json` beside the registry. Machine-local and
+ * **Workspaces**: named groups of registered projects. `~/.codewiki/workspaces.json`
+ * beside the registry keeps only each Workspace's id and the exact path of its
+ * **Workspace save location**; the name and the member list live in that
+ * folder's `workspace.json` (`workspace-location.ts`). Machine-local and
  * per-user like the registry, and never part of any wiki dir.
  *
  * A workspace holds a name and a member list, nothing derived. A member is
@@ -8,28 +10,71 @@
  * so every spelling of one directory names one member. Membership is not
  * edited when a project leaves the registry: the member then resolves to no
  * project, and the reader shows that as a gap rather than a shorter list.
+ *
+ * A Workspace created before save locations (a version-1 `workspaces.json`
+ * entry holding its name and members) is kept verbatim, read-only, until the
+ * user picks a folder for it; moving it over writes its definition there and
+ * only then drops the old entry, so no step can lose its name or members.
+ *
+ * Lock order: every save location's lock before the `workspaces.json` lock,
+ * so no two writes can wait on each other.
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rename, unlink } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
+import { containsPath, samePath } from "@/lib/util/path";
 import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
-import { getProjectByPath, loadRegistry, type Project } from "./registry";
+import { effectiveWikiDir, getProjectByPath, loadRegistry, type Project } from "./registry";
+import {
+  definitionPath,
+  LOCATION_FILES,
+  prepareLocation,
+  readDefinition,
+  saveLocationPath,
+  withLocationLocks,
+  writeDefinition,
+  type LocationGap,
+  type WorkspaceDefinition,
+} from "./workspace-location";
+
+export type { LocationGap } from "./workspace-location";
 
 export type Workspace = {
-  /** Opaque and stable: a rename keeps every link to the workspace working. */
+  /** Opaque and stable: a rename or a move keeps every link to the workspace working. */
   id: string;
   name: string;
   /** Canonical project identities, in the order the user listed them. */
   members: string[];
   /** ISO-8601 timestamp when this workspace was created. */
   createdAt: string;
+  /**
+   * The exact path of its save location; null for a Workspace not yet moved
+   * over, which is read from its old entry and cannot be edited until it is.
+   */
+  location: string | null;
 };
 
-type WorkspacesFile = { version: 1; workspaces: Workspace[] };
+/** One Workspace as the store finds it: its definition, or the named gap its save location is. */
+export type WorkspaceListing =
+  | { id: string; workspace: Workspace; gap: null }
+  | { id: string; workspace: null; gap: LocationGap };
+
+/** A version-1 entry: the definition itself, kept until it is moved over. */
+type UnmovedWorkspace = Omit<Workspace, "location">;
+type LocatedEntry = { id: string; location: string };
+
+type WorkspacesFile = {
+  version: 2;
+  workspaces: LocatedEntry[];
+  /** Version-1 entries not yet given a save location; absent once every one is moved over. */
+  unmoved?: UnmovedWorkspace[];
+};
+
+type IndexState = { located: LocatedEntry[]; unmoved: UnmovedWorkspace[] };
 
 /** A member as the registry resolves it now; `project` is null once it is no longer registered. */
 export type ResolvedMember = { identity: string; project: Project | null };
@@ -45,9 +90,9 @@ export const MAX_WORKSPACE_MEMBERS = 12;
 const filePath = (): string => join(userStateDir(), "workspaces.json");
 const lockDir = (): string => userStateLockDir("workspaces");
 
-function isWorkspace(value: unknown): value is Workspace {
+function isUnmoved(value: unknown): value is UnmovedWorkspace {
   if (value === null || typeof value !== "object") return false;
-  const candidate = value as Partial<Workspace>;
+  const candidate = value as Partial<UnmovedWorkspace>;
   return (
     typeof candidate.id === "string" &&
     typeof candidate.name === "string" &&
@@ -57,21 +102,28 @@ function isWorkspace(value: unknown): value is Workspace {
   );
 }
 
-async function readFileState(): Promise<WorkspacesFile> {
+function isLocated(value: unknown): value is LocatedEntry {
+  if (value === null || typeof value !== "object") return false;
+  const candidate = value as Partial<LocatedEntry>;
+  return typeof candidate.id === "string" && typeof candidate.location === "string";
+}
+
+async function readIndex(): Promise<IndexState> {
   let text: string;
   try {
     text = await readFile(filePath(), "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { version: 1, workspaces: [] };
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { located: [], unmoved: [] };
     throw err;
   }
   try {
-    const parsed = JSON.parse(text) as Partial<WorkspacesFile>;
-    if (parsed.version !== 1 || !Array.isArray(parsed.workspaces)) {
-      throw new Error("not a workspaces file");
-    }
+    const parsed = JSON.parse(text) as { version?: unknown; workspaces?: unknown; unmoved?: unknown };
+    if (!Array.isArray(parsed.workspaces)) throw new Error("not a workspaces file");
     // One malformed entry must not take the others with it.
-    return { version: 1, workspaces: parsed.workspaces.filter(isWorkspace) };
+    if (parsed.version === 1) return { located: [], unmoved: parsed.workspaces.filter(isUnmoved) };
+    if (parsed.version !== 2) throw new Error("not a workspaces file");
+    const unmoved = Array.isArray(parsed.unmoved) ? parsed.unmoved.filter(isUnmoved) : [];
+    return { located: parsed.workspaces.filter(isLocated), unmoved };
   } catch {
     // Same rule as the registry: an unreadable file must not fail the view,
     // and the user's bytes are kept beside it rather than lost to the next
@@ -79,17 +131,19 @@ async function readFileState(): Promise<WorkspacesFile> {
     const path = filePath();
     await rename(path, `${path}.corrupt-${Date.now()}`).catch(() => {});
     console.warn(`codewiki: ${path} was not readable; backed it up and started fresh`);
-    return { version: 1, workspaces: [] };
+    return { located: [], unmoved: [] };
   }
 }
 
 /** Read-modify-write under one lock, so two overlapping edits compose. */
-async function mutate<T>(change: (state: WorkspacesFile) => T | Promise<T>): Promise<T> {
+async function mutate<T>(change: (state: IndexState) => T | Promise<T>): Promise<T> {
   return withCrossProcessLock(lockDir(), async () => {
-    const state = await readFileState();
+    const state = await readIndex();
     const result = await change(state);
+    const file: WorkspacesFile = { version: 2, workspaces: state.located };
+    if (state.unmoved.length > 0) file.unmoved = state.unmoved;
     await mkdir(userStateDir(), { recursive: true });
-    await atomicReplace(filePath(), JSON.stringify(state, null, 2));
+    await atomicReplace(filePath(), JSON.stringify(file, null, 2));
     return result;
   });
 }
@@ -134,43 +188,147 @@ async function memberIdentities(paths: readonly string[]): Promise<string[]> {
   return identities;
 }
 
-function requireWorkspace(state: WorkspacesFile, id: string): Workspace {
-  const found = state.workspaces.find((workspace) => workspace.id === id);
+/**
+ * A save location is never part of a member's wiki dir: the wiki is that
+ * project's, and a move of its wiki dir would carry the Workspace along.
+ */
+async function assertOutsideMemberWikis(location: string, members: readonly string[]): Promise<void> {
+  const { projects } = await loadRegistry();
+  for (const project of projects) {
+    if (!project.canonicalPath || !members.includes(project.canonicalPath)) continue;
+    if (containsPath(effectiveWikiDir(project), location)) {
+      throw new OperationError(
+        "bad-request",
+        `Save location must not be inside ${project.name}'s wiki dir: ${location}`,
+      );
+    }
+  }
+}
+
+/** One save location per Workspace: a second entry on one folder would read the other's file as a gap. */
+function assertUnclaimed(state: IndexState, location: string, self: string): void {
+  const other = state.located.find((entry) => entry.id !== self && samePath(entry.location, location));
+  if (other) throw new OperationError("conflict", `Another Workspace already saves to ${location}`);
+}
+
+const asWorkspace = (definition: WorkspaceDefinition, location: string): Workspace => ({
+  id: definition.id,
+  name: definition.name,
+  members: definition.members,
+  createdAt: definition.createdAt,
+  location,
+});
+
+async function listing({ id, location }: LocatedEntry): Promise<WorkspaceListing> {
+  const read = await readDefinition(location, id);
+  return read.ok
+    ? { id, workspace: asWorkspace(read.definition, location), gap: null }
+    : { id, workspace: null, gap: read.gap };
+}
+
+/**
+ * Every Workspace, each read from its save location now. A location that
+ * cannot be read is that Workspace's gap and never fails the others.
+ */
+export async function listWorkspaces(): Promise<WorkspaceListing[]> {
+  const { located, unmoved } = await readIndex();
+  return [
+    ...unmoved.map((workspace): WorkspaceListing => ({
+      id: workspace.id,
+      workspace: { ...workspace, location: null },
+      gap: null,
+    })),
+    ...(await Promise.all(located.map(listing))),
+  ];
+}
+
+/** The name a Workspace is listed by: its own, or its save location's folder name while that cannot be read. */
+export function workspaceLabel(entry: WorkspaceListing): string {
+  if (entry.workspace) return entry.workspace.name;
+  return `${basename(entry.gap.location) || entry.gap.location} (cannot be read)`;
+}
+
+export async function getWorkspace(id: string): Promise<WorkspaceListing | null> {
+  return (await listWorkspaces()).find((entry) => entry.id === id) ?? null;
+}
+
+/** The Workspace `id`, refused when there is none or its save location cannot be read. */
+export async function readWorkspace(id: string): Promise<Workspace> {
+  const found = await getWorkspace(id);
   if (!found) throw new OperationError("not-found", `Workspace not found: ${id}`);
-  return found;
+  if (found.gap) throw new OperationError("conflict", found.gap.message);
+  return found.workspace;
 }
 
-export async function listWorkspaces(): Promise<Workspace[]> {
-  return (await readFileState()).workspaces;
+/** Every Workspace whose definition can be read now; one that cannot is left out. */
+export async function readableWorkspaces(): Promise<Workspace[]> {
+  return (await listWorkspaces()).flatMap((entry) => (entry.workspace ? [entry.workspace] : []));
 }
 
-export async function getWorkspace(id: string): Promise<Workspace | null> {
-  return (await listWorkspaces()).find((workspace) => workspace.id === id) ?? null;
-}
-
-/** Create a workspace over registered projects, named by their source roots. */
+/**
+ * Create a workspace over registered projects, named by their source roots,
+ * and write its definition into `location`, which is created when missing.
+ */
 export async function createWorkspace(input: {
   name: string;
   members: readonly string[];
+  location: string;
 }): Promise<Workspace> {
   const name = cleanName(input.name);
   const members = await memberIdentities(input.members);
-  return mutate((state) => {
-    const workspace: Workspace = {
+  const location = saveLocationPath(input.location);
+  await assertOutsideMemberWikis(location, members);
+  return withLocationLocks([location], async () => {
+    await prepareLocation(location);
+    const definition: WorkspaceDefinition = {
+      version: 1,
       id: randomUUID(),
       name,
       members,
       createdAt: new Date().toISOString(),
     };
-    state.workspaces.push(workspace);
-    return workspace;
+    await writeDefinition(location, definition);
+    try {
+      await mutate((state) => {
+        assertUnclaimed(state, location, definition.id);
+        state.located.push({ id: definition.id, location });
+      });
+    } catch (err) {
+      // No entry names the file, so nothing would ever read it: take it back.
+      await unlink(definitionPath(location)).catch(() => {});
+      throw err;
+    }
+    return asWorkspace(definition, location);
   });
+}
+
+async function requireEntry(id: string): Promise<LocatedEntry | UnmovedWorkspace> {
+  const { located, unmoved } = await readIndex();
+  const found = located.find((entry) => entry.id === id) ?? unmoved.find((entry) => entry.id === id);
+  if (!found) throw new OperationError("not-found", `Workspace not found: ${id}`);
+  return found;
+}
+
+/** Under a location's lock, that the Workspace still saves there: a move may have run meanwhile. */
+async function requireStillAt(id: string, location: string): Promise<void> {
+  const entry = (await readIndex()).located.find((candidate) => candidate.id === id);
+  if (!entry || entry.location !== location) {
+    throw new OperationError("conflict", "The Workspace was moved or deleted meanwhile. Reload and try again.");
+  }
+}
+
+/** The definition at `location`, or a refusal naming its gap: a gap is never written over. */
+async function requireDefinition(id: string, location: string): Promise<WorkspaceDefinition> {
+  const read = await readDefinition(location, id);
+  if (!read.ok) throw new OperationError("conflict", read.gap.message);
+  return read.definition;
 }
 
 /**
  * Rename a workspace, replace its member list, or both. `members` are source
  * roots of registered projects and replace the whole list, so a member that
- * is no longer registered leaves the workspace by being left out.
+ * is no longer registered leaves the workspace by being left out. A Workspace
+ * not yet moved over is read-only until it is.
  */
 export async function updateWorkspace(
   id: string,
@@ -178,18 +336,110 @@ export async function updateWorkspace(
 ): Promise<Workspace> {
   const name = change.name === undefined ? undefined : cleanName(change.name);
   const members = change.members === undefined ? undefined : await memberIdentities(change.members);
-  return mutate((state) => {
-    const workspace = requireWorkspace(state, id);
-    if (name !== undefined) workspace.name = name;
-    if (members !== undefined) workspace.members = members;
-    return workspace;
+  const entry = await requireEntry(id);
+  if (!("location" in entry)) {
+    throw new OperationError(
+      "conflict",
+      "This Workspace has no save location yet. Pick a folder for it first; until then it is read-only.",
+    );
+  }
+  const { location } = entry;
+  return withLocationLocks([location], async () => {
+    await requireStillAt(id, location);
+    const current = await requireDefinition(id, location);
+    const next: WorkspaceDefinition = {
+      ...current,
+      ...(name !== undefined && { name }),
+      ...(members !== undefined && { members }),
+    };
+    await writeDefinition(location, next);
+    return asWorkspace(next, location);
   });
 }
 
-/** Delete a workspace. Its members, their projects and their wikis are untouched. */
+/**
+ * Give a Workspace a save location: move one that has a save location there,
+ * or move over one from before save locations by writing its old entry's
+ * definition there. The new folder is created when missing and must hold none
+ * of a save location's files. Moving copies every file the old folder holds,
+ * then changes the stored path, then removes the old copies, so a failure
+ * part-way leaves the Workspace readable where `workspaces.json` points.
+ */
+export async function moveWorkspace(id: string, rawLocation: string): Promise<Workspace> {
+  const target = saveLocationPath(rawLocation);
+  const entry = await requireEntry(id);
+  if (!("location" in entry)) return moveOver(entry, target);
+
+  const from = entry.location;
+  if (samePath(from, target)) return asWorkspace(await requireDefinition(id, from), from);
+  return withLocationLocks([from, target], async () => {
+    await requireStillAt(id, from);
+    const definition = await requireDefinition(id, from);
+    await assertOutsideMemberWikis(target, definition.members);
+    await prepareLocation(target);
+    const moved: string[] = [];
+    for (const name of LOCATION_FILES) {
+      let bytes: string;
+      try {
+        bytes = await readFile(join(from, name), "utf8");
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw err;
+      }
+      await atomicReplace(join(target, name), bytes);
+      moved.push(name);
+    }
+    try {
+      await mutate((state) => {
+        assertUnclaimed(state, target, id);
+        const stored = state.located.find((candidate) => candidate.id === id);
+        if (stored) stored.location = target;
+      });
+    } catch (err) {
+      // The stored path still names `from`, whose files are untouched: the copies are taken back.
+      for (const name of moved) await unlink(join(target, name)).catch(() => {});
+      throw err;
+    }
+    for (const name of moved) {
+      // The Workspace already reads from `target`; a copy left behind is clutter, not loss.
+      await unlink(join(from, name)).catch((err: NodeJS.ErrnoException) =>
+        console.warn(`codewiki: could not remove ${join(from, name)} after the move (${err.code ?? err.message})`),
+      );
+    }
+    return asWorkspace(definition, target);
+  });
+}
+
+/** A version-1 Workspace written into its first save location, then dropped from the old entries. */
+async function moveOver(workspace: UnmovedWorkspace, target: string): Promise<Workspace> {
+  await assertOutsideMemberWikis(target, workspace.members);
+  return withLocationLocks([target], async () => {
+    await prepareLocation(target);
+    return mutate(async (state) => {
+      const index = state.unmoved.findIndex((candidate) => candidate.id === workspace.id);
+      if (index < 0) {
+        throw new OperationError("conflict", "The Workspace was moved over or deleted meanwhile. Reload and try again.");
+      }
+      assertUnclaimed(state, target, workspace.id);
+      const { id, name, members, createdAt } = state.unmoved[index]!;
+      const definition: WorkspaceDefinition = { version: 1, id, name, members, createdAt };
+      await writeDefinition(target, definition);
+      state.unmoved.splice(index, 1);
+      state.located.push({ id, location: target });
+      return asWorkspace(definition, target);
+    });
+  });
+}
+
+/**
+ * Delete a workspace from this machine's list. Its members, their projects
+ * and their wikis are untouched, and so is its save location: the folder is
+ * the user's, and may be a repository they keep.
+ */
 export async function deleteWorkspace(id: string): Promise<void> {
   await mutate((state) => {
-    state.workspaces = state.workspaces.filter((workspace) => workspace.id !== id);
+    state.located = state.located.filter((entry) => entry.id !== id);
+    state.unmoved = state.unmoved.filter((entry) => entry.id !== id);
   });
 }
 

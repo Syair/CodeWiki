@@ -1,10 +1,11 @@
 "use client";
 
 import { useId, useRef, useState, useTransition } from "react";
-import { FolderGit2, GitBranch, Pencil, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
+import { FolderGit2, FolderInput, GitBranch, Pencil, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { describeFailure } from "@/lib/http/action-result";
 import { pageUrl, slugPageUrl, withSearchParams } from "@/lib/wiki/page/page-url";
+import type { LocationGap } from "@/lib/projects/workspace-location";
 import { inProject } from "@/lib/wiki/placement/reader-url";
 import type { WorkspaceMemberStatus } from "@/lib/wiki/workspace/members";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
@@ -12,6 +13,7 @@ import type { SystemDiagram } from "@/lib/wiki/workspace/system-diagram";
 import {
   createWorkspace,
   deleteWorkspace,
+  moveWorkspace,
   searchWorkspace,
   updateWorkspace,
 } from "@/lib/wiki/workspace/workspace-client";
@@ -20,21 +22,38 @@ import type {
   WorkspaceSearchAnswer,
 } from "@/lib/wiki/workspace/workspace-search";
 import { useRouter } from "@/components/wiki/project-link";
+import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
 import { WorkspaceMapGeneration } from "@/components/wiki/workspace-map-generation";
 import { WorkspaceSystemDiagram } from "@/components/wiki/workspace-system-diagram";
+
+/** A Workspace read from its save location, or from its old entry while `location` is null. */
+type ReadableSelection = {
+  id: string;
+  name: string;
+  location: string | null;
+  members: WorkspaceMemberStatus[];
+  system: SystemDiagram;
+  gap: null;
+};
+/** A Workspace whose save location cannot be read: its members are unknown. */
+type GapSelection = { id: string; name: string; gap: LocationGap };
 
 type Props = {
   workspaces: { id: string; name: string }[];
   /** The workspace on screen and what each member is right now; null when there is none yet. */
-  selected: { id: string; name: string; members: WorkspaceMemberStatus[]; system: SystemDiagram } | null;
+  selected: ReadableSelection | GapSelection | null;
   /** Every registered project, for the member picker. */
   projects: { path: string; name: string }[];
   currentPath: string | null;
 };
 
-type Editor = { mode: "create" | "edit"; name: string; picked: string[] };
+type Editor = { mode: "create" | "edit"; name: string; picked: string[]; location: string };
 
 const WORKSPACE_URL = "/wiki/workspace";
+
+const LOCATION_PLACEHOLDER = "/home/you/workspaces/checkout  or  C:\\Users\\you\\workspaces\\checkout";
+const LOCATION_HELP =
+  "The exact absolute path of a folder on this machine. It is created if missing and must not already hold a workspace.json. The workspace's name and members are saved there; this machine keeps only the path.";
 const workspaceUrl = (id: string): string => `${WORKSPACE_URL}?w=${encodeURIComponent(id)}`;
 
 const FIELD =
@@ -52,11 +71,15 @@ const CHIP_WARN =
  * links: nothing guesses where they live.
  */
 export function WorkspaceView({ workspaces, selected, projects, currentPath }: Props) {
+  const readable = selected?.gap === null ? selected : null;
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  /** Whether the form that moves the save location is open. */
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [answer, setAnswer] = useState<{ query: string; result: WorkspaceSearchAnswer } | null>(null);
@@ -73,18 +96,21 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
   const startCreate = () => {
     setEditorError(null);
     setConfirmingDelete(false);
-    setEditor({ mode: "create", name: "", picked: [] });
+    setMoving(false);
+    setEditor({ mode: "create", name: "", picked: [], location: "" });
   };
   const startEdit = () => {
-    if (!selected) return;
+    if (!readable) return;
     setEditorError(null);
     setConfirmingDelete(false);
+    setMoving(false);
     setEditor({
       mode: "edit",
-      name: selected.name,
+      name: readable.name,
+      location: readable.location ?? "",
       // A member that is no longer registered has no project to tick, so
       // saving the list is also what removes it.
-      picked: selected.members
+      picked: readable.members
         .filter((member) => member.gap?.kind !== "not-registered")
         .map((member) => member.path),
     });
@@ -97,13 +123,25 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
     const result =
       editor.mode === "edit" && selected
         ? await updateWorkspace({ id: selected.id, ...input })
-        : await createWorkspace(input);
+        : await createWorkspace({ ...input, location: editor.location });
     if (!result.ok) {
       setEditorError(describeFailure(result, "Could not save the workspace"));
       return;
     }
     setEditor(null);
     setAnswer(null);
+    go(workspaceUrl(result.data.id));
+  };
+
+  const move = async (location: string) => {
+    if (!selected) return;
+    setMoveError(null);
+    const result = await moveWorkspace({ id: selected.id, location });
+    if (!result.ok) {
+      setMoveError(describeFailure(result, "Could not move the workspace"));
+      return;
+    }
+    setMoving(false);
     go(workspaceUrl(result.data.id));
   };
 
@@ -137,7 +175,7 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
     setAnswer({ query: asked, result: result.data });
   };
 
-  const unregistered = selected?.members.filter((m) => m.gap?.kind === "not-registered").length ?? 0;
+  const unregistered = readable?.members.filter((m) => m.gap?.kind === "not-registered").length ?? 0;
 
   return (
     <div
@@ -154,7 +192,7 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
         <h1 className="text-2xl font-semibold">Workspace</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Group projects you have registered and search their wikis together. Each project keeps
-          its own wiki, trunk and freshness; a workspace only names the group.
+          its own wiki, trunk and freshness; a workspace keeps its group in a folder you pick.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
@@ -169,6 +207,7 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
                 onChange={(event) => {
                   setAnswer(null);
                   setEditor(null);
+                  setMoving(false);
                   go(workspaceUrl(event.target.value));
                 }}
                 className={`${FIELD} w-auto max-w-full`}
@@ -179,15 +218,19 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
                   </option>
                 ))}
               </select>
-              <Button variant="outline" size="sm" onClick={startEdit}>
-                <Pencil className="size-3.5" aria-hidden="true" />
-                Edit
-              </Button>
+              {/* One with no save location yet is read-only until it is moved over. */}
+              {readable?.location && (
+                <Button variant="outline" size="sm" onClick={startEdit}>
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                  Edit
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   setEditor(null);
+                  setMoving(false);
                   setConfirmingDelete(true);
                 }}
               >
@@ -212,7 +255,8 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
               Delete the workspace &ldquo;{selected.name}&rdquo;?
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Only the group is deleted. Its projects and their wikis are not touched.
+              Only the group is removed from this machine&rsquo;s list. Its projects, their wikis and the files in
+              its save location are not touched.
             </p>
             <div className="mt-3 flex gap-2">
               <Button variant="destructive" size="sm" onClick={remove}>
@@ -246,6 +290,13 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
               placeholder="Checkout product"
               className={`${FIELD} mt-1`}
             />
+            {editor.mode === "create" && (
+              <LocationField
+                id={`${ids}-location`}
+                value={editor.location}
+                onChange={(location) => setEditor({ ...editor, location })}
+              />
+            )}
             <fieldset className="mt-4">
               <legend className="text-xs font-medium">Projects</legend>
               {projects.length === 0 ? (
@@ -319,17 +370,75 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
           </p>
         )}
 
-        {selected && (
+        {selected?.gap && <WorkspaceLocationGap gap={selected.gap} />}
+
+        {readable && !readable.location && (
+          <section
+            aria-labelledby={`${ids}-move-over-title`}
+            data-move-over
+            className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-50"
+          >
+            <h2 id={`${ids}-move-over-title`} className="text-sm font-semibold">
+              Pick a save location for {readable.name}
+            </h2>
+            <p className="mt-1 text-xs">
+              This workspace was made before workspaces had a folder of their own. Until it has one it is read-only:
+              search and the diagram work, editing does not.
+            </p>
+            <LocationForm id={`${ids}-move-over`} submitLabel="Save it here" error={moveError} onSubmit={move} />
+          </section>
+        )}
+
+        {readable?.location && (
+          <div className="mt-4 text-xs text-muted-foreground" data-save-location>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>Saved in</span>
+              <code className="break-all font-mono text-foreground">{readable.location}</code>
+              {!moving && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setEditor(null);
+                    setConfirmingDelete(false);
+                    setMoveError(null);
+                    setMoving(true);
+                  }}
+                >
+                  <FolderInput className="size-3.5" aria-hidden="true" />
+                  Move
+                </Button>
+              )}
+            </div>
+            {moving && (
+              <div className="mt-2 rounded-lg border border-border bg-card p-4 text-foreground">
+                <h2 className="text-sm font-semibold">Move to another folder</h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Its files are copied there, the stored path changes, and the old copies are removed.
+                </p>
+                <LocationForm
+                  id={`${ids}-move`}
+                  submitLabel="Move workspace"
+                  error={moveError}
+                  onSubmit={move}
+                  onCancel={() => setMoving(false)}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {readable && (
           <>
             <WorkspaceSystemDiagram
-              diagram={selected.system}
+              diagram={readable.system}
               titleId={`${ids}-system-title`}
-              mapUrl={workspaceMapWikiUrl(selected.id)}
+              mapUrl={workspaceMapWikiUrl(readable.id)}
             />
 
             <section aria-labelledby={`${ids}-search-title`} className="mt-8">
               <h2 id={`${ids}-search-title`} className="text-base font-semibold">
-                Search {selected.name}
+                Search {readable.name}
               </h2>
               <form
                 role="search"
@@ -369,7 +478,7 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
               )}
             </section>
 
-            <WorkspaceMapGeneration key={selected.id} workspaceId={selected.id} members={selected.members} />
+            <WorkspaceMapGeneration key={readable.id} workspaceId={readable.id} members={readable.members} />
 
             <section aria-labelledby={`${ids}-members-title`} className="mt-10">
               <h2 id={`${ids}-members-title`} className="text-base font-semibold">
@@ -379,7 +488,7 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
                 Read just now from each project&rsquo;s own checkout. Nothing here is stored.
               </p>
               <ul className="mt-3 space-y-2">
-                {selected.members.map((member) => (
+                {readable.members.map((member) => (
                   <MemberRow key={member.identity} member={member} current={member.path === currentPath} />
                 ))}
               </ul>
@@ -388,6 +497,77 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * A save location typed as an exact absolute path: a browser cannot hand the
+ * server the path of a folder it picked.
+ */
+function LocationField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <>
+      <label htmlFor={id} className="mt-3 block text-xs font-medium">
+        Save location
+      </label>
+      <input
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={LOCATION_PLACEHOLDER}
+        aria-describedby={`${id}-help`}
+        spellCheck={false}
+        autoComplete="off"
+        className={`${FIELD} mt-1 font-mono text-foreground`}
+      />
+      <p id={`${id}-help`} className="mt-1 text-xs opacity-80">
+        {LOCATION_HELP}
+      </p>
+    </>
+  );
+}
+
+function LocationForm({
+  id,
+  submitLabel,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  id: string;
+  submitLabel: string;
+  error: string | null;
+  onSubmit: (location: string) => Promise<void>;
+  onCancel?: () => void;
+}) {
+  const [location, setLocation] = useState("");
+  const [saving, setSaving] = useState(false);
+  return (
+    <form
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        await onSubmit(location);
+        setSaving(false);
+      }}
+    >
+      <LocationField id={`${id}-location`} value={location} onChange={setLocation} />
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="mt-3 flex gap-2">
+        <Button type="submit" size="sm" disabled={saving || location.trim() === ""}>
+          {submitLabel}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
   );
 }
 

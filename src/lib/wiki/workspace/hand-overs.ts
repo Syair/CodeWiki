@@ -11,7 +11,7 @@
  */
 
 import { getProjectByPath } from "@/lib/projects/registry";
-import { listWorkspaces, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
+import { readableWorkspaces, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
@@ -124,7 +124,8 @@ async function membership(
   const project = await getProjectByPath(cwd);
   const identity = project?.canonicalPath;
   if (!identity) return { reachedFrom: {}, workspaces: [] };
-  const workspaces = (await listWorkspaces()).filter((workspace) => workspace.members.includes(identity));
+  // A Workspace whose save location cannot be read names no members here; its own view says why.
+  const workspaces = (await readableWorkspaces()).filter((workspace) => workspace.members.includes(identity));
   const out: Record<string, ForeignSourceView[]> = {};
   const read = new Set<string>([identity]);
   for (const workspace of workspaces) {

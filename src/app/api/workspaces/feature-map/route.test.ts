@@ -40,7 +40,7 @@ beforeEach(async () => {
   vi.stubEnv("CODEWIKI_TARGET", work);
   const web = await project("web");
   const api = await project("api");
-  workspace = await createWorkspace({ name: "Shop", members: [web, api] });
+  workspace = await createWorkspace({ name: "Shop", members: [web, api], location: join(work, "shop-workspace") });
 });
 
 afterEach(async () => {

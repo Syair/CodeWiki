@@ -1,6 +1,6 @@
 /**
  * Browser transport for **Workspaces** (`/api/workspaces`): create,
- * rename, re-member and delete a workspace, and search across its members.
+ * rename, re-member, move and delete a workspace, and search across its members.
  */
 
 import { fetchJson, getJson, postJson, type ActionResult } from "@/lib/http/action-result";
@@ -9,10 +9,11 @@ import type { WorkspaceSearchAnswer } from "./workspace-search";
 
 const WORKSPACES = "/api/workspaces";
 
-/** `members` are source roots of registered projects. */
+/** `members` are source roots of registered projects; `location` is the save location's exact absolute path. */
 export function createWorkspace(input: {
   name: string;
   members: string[];
+  location: string;
 }): Promise<ActionResult<Workspace>> {
   return postJson<Workspace>(WORKSPACES, input);
 }
@@ -23,6 +24,11 @@ export function updateWorkspace(input: {
   name?: string;
   members?: string[];
 }): Promise<ActionResult<Workspace>> {
+  return fetchJson<Workspace>(WORKSPACES, { method: "PATCH", body: input });
+}
+
+/** Move the save location to `location`, or give a Workspace from before save locations its first one. */
+export function moveWorkspace(input: { id: string; location: string }): Promise<ActionResult<Workspace>> {
   return fetchJson<Workspace>(WORKSPACES, { method: "PATCH", body: input });
 }
 

@@ -16,7 +16,7 @@ import { z } from "zod";
 import { AgentSelectionFields } from "@/app/api/preamble";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
 import { OperationError } from "@/lib/outcome";
-import { getWorkspace, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
+import { readWorkspace, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
 import type { RunRead } from "@/lib/runs/run-model";
 import {
   cancelWorkspaceMapRun,
@@ -44,8 +44,7 @@ export async function POST(req: Request) {
       req,
       z.object({ ...AgentSelectionFields, members: z.array(z.string().min(1)).min(1) }),
     );
-    const workspace = await getWorkspace(workspaceId(req));
-    if (!workspace) throw new HttpError(404, "Workspace not found");
+    const workspace = await readWorkspace(workspaceId(req));
     const outside = picked.filter((identity) => !workspace.members.includes(identity));
     if (outside.length > 0) throw new HttpError(400, `Not a member of this workspace: ${outside.join(", ")}`);
     // The workspace's order, whatever order the request listed them in.

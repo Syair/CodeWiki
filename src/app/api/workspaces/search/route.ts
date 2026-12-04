@@ -9,8 +9,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { handle, HttpError } from "@/app/api/http-errors";
-import { getWorkspace, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
+import { handle } from "@/app/api/http-errors";
+import { readWorkspace, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
 import { MAX_BODY_QUERY_CHARS } from "@/lib/wiki/search/body-search";
 import {
   searchWorkspace,
@@ -25,8 +25,8 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const id = url.searchParams.get("id") ?? "";
     const query = (url.searchParams.get("q") ?? "").slice(0, MAX_BODY_QUERY_CHARS);
-    const workspace = await getWorkspace(id);
-    if (!workspace) throw new HttpError(404, "Workspace not found");
+    // Not found is a 404, and a save location that cannot be read a 409 naming its gap.
+    const workspace = await readWorkspace(id);
     const members = await resolveWorkspaceMembers(workspace);
     return NextResponse.json(
       (await searchWorkspace(members, query)) satisfies WorkspaceSearchAnswer,

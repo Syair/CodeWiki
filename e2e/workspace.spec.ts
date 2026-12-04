@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { blockingViolations, projectUrl } from "./helpers";
 import { NOW, RUN } from "./generation-fixtures";
@@ -9,7 +12,8 @@ import { NOW, RUN } from "./generation-fixtures";
  * to that member's own Feature map.
  *
  * The suite's server reads the machine's registry, so this spec makes one
- * workspace over the project under test and deletes it when it is done.
+ * workspace over the project under test, saved in a scratch folder, and
+ * deletes both when it is done.
  */
 
 type Registry = { projects: { path: string; canonicalPath?: string; projectId: string | null }[]; currentPath: string | null };
@@ -17,6 +21,7 @@ type Registry = { projects: { path: string; canonicalPath?: string; projectId: s
 let origin: string;
 let api: APIRequestContext;
 let workspaceId: string;
+let scratch: string;
 let member: { identity: string; projectId: string | null };
 
 test.beforeAll(async ({ playwright, baseURL }) => {
@@ -24,8 +29,9 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   api = await playwright.request.newContext({ baseURL });
   const registry = (await (await api.get("/api/projects")).json()) as Registry;
   const current = registry.projects.find((p) => p.path === registry.currentPath)!;
+  scratch = await mkdtemp(join(tmpdir(), "codewiki-e2e-workspace-run-"));
   const created = await api.post("/api/workspaces", {
-    data: { name: "E2E workspace generation", members: [current.path] },
+    data: { name: "E2E workspace generation", members: [current.path], location: join(scratch, "workspace") },
     headers: { Origin: origin },
   });
   expect(created.ok()).toBe(true);
@@ -37,6 +43,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 test.afterAll(async () => {
   await api.delete("/api/workspaces", { data: { id: workspaceId }, headers: { Origin: origin } });
   await api.dispose();
+  await rm(scratch, { recursive: true, force: true });
 });
 
 test("a Workspace starts its members' Feature map generation, and sends each review to its member", async ({ page }) => {
