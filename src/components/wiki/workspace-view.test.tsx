@@ -105,7 +105,7 @@ function renderView() {
   render(
     <WorkspaceView
       workspaces={[{ id: "w1", name: "Shop" }]}
-      selected={{ id: "w1", name: "Shop", members: MEMBERS, system: NO_RELATION }}
+      selected={{ id: "w1", name: "Shop", location: "/home/me/workspaces/shop", members: MEMBERS, system: NO_RELATION, gap: null }}
       projects={MEMBERS.map(({ path, name }) => ({ path, name }))}
       currentPath="/repo/frontend"
     />,
@@ -199,6 +199,78 @@ describe("WorkspaceView", () => {
     } finally {
       ANSWER.members[1] = { ...ANSWER.members[1]!, projectId: BACKEND, unopenable: null };
     }
+  });
+
+  it("asks for a save location when creating a workspace, and sends it", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await user.click(screen.getByRole("button", { name: /New workspace/ }));
+    await user.type(screen.getByLabelText("Name"), "Checkout");
+    const projects = screen.getByRole("group", { name: "Projects" });
+    await user.click(within(projects).getByRole("checkbox", { name: /frontend/ }));
+    await user.type(screen.getByLabelText("Save location"), "/home/me/workspaces/checkout");
+    await user.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "POST");
+    expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({
+      name: "Checkout",
+      members: ["/repo/frontend"],
+      location: "/home/me/workspaces/checkout",
+    });
+  });
+
+  it("shows where a workspace is saved, and moves it to the folder typed", async () => {
+    const user = userEvent.setup();
+    renderView();
+    expect(screen.getByText("/home/me/workspaces/shop")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Move" }));
+    await user.type(screen.getByLabelText("Save location"), "/srv/shop");
+    await user.click(screen.getByRole("button", { name: "Move workspace" }));
+
+    const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
+    expect(JSON.parse(String((patch![1] as RequestInit).body))).toEqual({ id: "w1", location: "/srv/shop" });
+  });
+
+  it("names a save location that cannot be read as a gap, and draws nothing of the workspace", () => {
+    render(
+      <WorkspaceView
+        workspaces={[{ id: "w1", name: "shop (cannot be read)" }]}
+        selected={{
+          id: "w1",
+          name: "shop (cannot be read)",
+          gap: { kind: "corrupt", location: "/srv/shop", message: "/srv/shop/workspace.json is not valid JSON." },
+        }}
+        projects={[]}
+        currentPath={null}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: /cannot be used/ })).toBeInTheDocument();
+    expect(screen.getByText("/srv/shop/workspace.json is not valid JSON.")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  });
+
+  it("asks for a save location for a workspace that has none, and keeps it read-only until then", async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkspaceView
+        workspaces={[{ id: "w1", name: "Shop" }]}
+        selected={{ id: "w1", name: "Shop", location: null, members: MEMBERS, system: NO_RELATION, gap: null }}
+        projects={MEMBERS.map(({ path, name }) => ({ path, name }))}
+        currentPath="/repo/frontend"
+      />,
+    );
+    const prompt = screen.getByRole("region", { name: "Pick a save location for Shop" });
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    // Search still reads the old entry's members.
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+
+    await user.type(within(prompt).getByLabelText("Save location"), "/home/me/workspaces/shop");
+    await user.click(within(prompt).getByRole("button", { name: "Save it here" }));
+    const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
+    expect(JSON.parse(String((patch![1] as RequestInit).body))).toEqual({ id: "w1", location: "/home/me/workspaces/shop" });
   });
 
   it("offers to create a workspace when there is none", () => {

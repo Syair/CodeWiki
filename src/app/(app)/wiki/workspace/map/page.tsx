@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
-import { listWorkspaces, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
+import { getWorkspace, resolveWorkspaceMembers, workspaceLabel } from "@/lib/projects/workspaces";
 import type { PageSearchParams } from "@/lib/wiki/page/page-url";
 import { readWorkspaceMapPlace, WORKSPACE_MAP_PATH } from "@/lib/wiki/workspace/map-url";
 import { readWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-read";
 import { WorkspaceFeatureMap } from "@/components/wiki/workspace-feature-map";
+import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
 import { servedScope, type ReaderParams } from "../../scope";
 
 // Every member's map is read off its checkout on every request: nothing of it is stored.
@@ -23,9 +24,20 @@ export default async function WorkspaceMapPage({
     return null;
   }
   const { workspace: id, place } = readWorkspaceMapPlace(query);
-  const workspace = (await listWorkspaces()).find((entry) => entry.id === id);
+  const entry = id === null ? null : await getWorkspace(id);
   // A map belongs to one Workspace: a URL that names none, or one deleted since, has nothing to draw.
-  if (!workspace) notFound();
+  if (!entry) notFound();
+  if (entry.gap) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-4xl px-5 pb-24 pt-10 sm:px-8">
+          <h1 className="text-2xl font-semibold">{workspaceLabel(entry)}: Feature map</h1>
+          <WorkspaceLocationGap gap={entry.gap} />
+        </div>
+      </div>
+    );
+  }
+  const { workspace } = entry;
   const view = await readWorkspaceMap(await resolveWorkspaceMembers(workspace), place);
   return <WorkspaceFeatureMap workspace={{ id: workspace.id, name: workspace.name }} view={view} />;
 }

@@ -69,7 +69,7 @@ describe("hand-overs across the members of a Workspace", () => {
 
   it("finds the target in the other project's map, and says where the target is reached from", async () => {
     const { web, api, session, logIn, webMap, apiMap } = await shop();
-    await createWorkspace({ name: "Shop", members: [web.path, api.path] });
+    await createWorkspace({ name: "Shop", members: [web.path, api.path], location: join(scratch, "shop-workspace") });
 
     const forward = await resolveCrossProjectLinks(webMap, { cwd: web.path, projectId: web.projectId });
     expect(forward.targets[foreignKey(api.projectId, session.featureId)]).toEqual({

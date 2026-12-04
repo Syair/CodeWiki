@@ -18,7 +18,8 @@ import { blockingViolations, projectUrl } from "./helpers";
  * the API call between the Features whose files make and serve it (COD-284).
  *
  * The suite's server reads the machine's registry, so this spec registers the
- * two checkouts and a workspace over them, and removes all three when done.
+ * two checkouts and a workspace over them, saved in the same scratch folder,
+ * and removes all three when done.
  */
 
 const WEB_FEATURE = "01M9WS0000000000000000000A";
@@ -101,7 +102,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     }, "src/orders.ts"),
   );
   const created = await api.post("/api/workspaces", {
-    data: { name: "E2E workspace diagram", members: [shopWeb.path, shopApi.path] },
+    data: { name: "E2E workspace diagram", members: [shopWeb.path, shopApi.path], location: join(scratch, "workspace") },
     headers: { Origin: origin },
   });
   expect(created.ok()).toBe(true);
