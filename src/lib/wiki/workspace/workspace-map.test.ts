@@ -4,8 +4,12 @@ import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { testFeature, testMap } from "@/test/feature-map";
 import type { ApiCallEvidence } from "./api-calls";
+import type { Connection, ConnectionId, External } from "./workspace-map-file";
 import {
+  externalNodeId,
   featureNodeId,
+  isDrawn,
+  workspacePath,
   workspaceMapModel,
   workspaceMapStop,
   workspaceOverview,
@@ -239,5 +243,114 @@ describe("API calls on the map", () => {
     const selected = workspaceSelection(model, A, orders.featureId)!;
     expect(selected.calledBy.map((call) => call.from.name)).toEqual(["Check out"]);
     expect(selected.calls).toEqual([]);
+  });
+});
+
+describe("Connections on the Workspace map", () => {
+  const QUEUE: External = { key: "sqs:orders", kind: "queue", name: "Orders queue", note: "" };
+  const cid = () => newFeatureId() as string as ConnectionId;
+
+  /**
+   * `web`'s "Log in" publishes to the Orders queue, which `api`'s "Report
+   * health" consumes from; "Sign up" calls a Feature `api` does not hold,
+   * and the queue triggers a Feature of `worker`, which is not on the map.
+   */
+  function connected() {
+    const built = shop();
+    const { W, A, logIn, health, signUp } = built;
+    const connections: Connection[] = [
+      {
+        connectionId: cid(),
+        from: { kind: "feature", projectId: W, featureId: logIn.featureId },
+        to: { kind: "external", key: QUEUE.key },
+        verb: "publishes-to",
+        note: "",
+        evidence: [],
+      },
+      {
+        connectionId: cid(),
+        from: { kind: "feature", projectId: A, featureId: health.featureId },
+        to: { kind: "external", key: QUEUE.key },
+        verb: "consumes-from",
+        note: "",
+        evidence: [],
+      },
+      {
+        connectionId: cid(),
+        from: { kind: "feature", projectId: W, featureId: signUp.featureId },
+        to: { kind: "feature", projectId: A, featureId: newFeatureId() },
+        verb: "calls",
+        note: "",
+        evidence: [],
+      },
+      {
+        connectionId: cid(),
+        from: { kind: "external", key: QUEUE.key },
+        to: { kind: "feature", projectId: newFeatureId() as string as ProjectId, featureId: newFeatureId() },
+        verb: "triggers",
+        note: "",
+        evidence: [],
+      },
+    ];
+    const model = workspaceMapModel(built.members, [], { externals: [QUEUE], connections });
+    return { ...built, model, connections };
+  }
+
+  it("finds each end on the map, and names a Feature or a member it does not hold as a gap", () => {
+    const { model, logIn } = connected();
+    const [published, consumed, missing, stranger] = model.connections;
+    expect(published!.from).toEqual({ kind: "feature", feature: expect.objectContaining({ name: logIn.name, memberName: "web" }) });
+    expect(published!.to).toEqual({ kind: "external", key: QUEUE.key, name: "Orders queue", externalKind: "queue" });
+    expect(isDrawn(consumed!)).toBe(true);
+    expect(missing!.to).toMatchObject({ kind: "gap", reason: "api's Feature map does not hold it now." });
+    expect(stranger!.to).toMatchObject({ kind: "gap", reason: expect.stringContaining("may not be registered here") });
+    expect(model.connections.filter(isDrawn)).toHaveLength(2);
+  });
+
+  it("draws only the Connections it can, and puts each Feature they reach in its frame", () => {
+    const { model, W, A, logIn, health, signUp } = connected();
+    const overview = workspaceOverview(model);
+    expect(overview.externals.map((box) => box.id)).toEqual([externalNodeId(QUEUE.key)]);
+    expect(overview.arrows.filter((arrow) => arrow.kind === "connection").map((arrow) => [arrow.from, arrow.to])).toEqual([
+      [featureNodeId(W, logIn.featureId), externalNodeId(QUEUE.key)],
+      [featureNodeId(A, health.featureId), externalNodeId(QUEUE.key)],
+    ]);
+    const api = overview.frames.find((frame) => frame.name === "api")!;
+    expect(api.features.map((box) => box.name)).toContain("Report health");
+    // A Connection with a gap at one end joins nothing on the map.
+    const web = overview.frames.find((frame) => frame.name === "web")!;
+    expect(web.alone.map((box) => box.featureId)).toContain(signUp.featureId);
+  });
+
+  it("lights one path from a Feature that publishes to a queue to the Feature that consumes from it", () => {
+    const { model, W, A, logIn, health } = connected();
+    const overview = workspaceOverview(model);
+    const path = workspacePath(overview.arrows, featureNodeId(W, logIn.featureId));
+    expect(path.boxes.has(externalNodeId(QUEUE.key))).toBe(true);
+    expect(path.boxes.has(featureNodeId(A, health.featureId))).toBe(true);
+    // From the queue, both ways.
+    const fromQueue = workspacePath(overview.arrows, externalNodeId(QUEUE.key));
+    expect(fromQueue.boxes.has(featureNodeId(W, logIn.featureId))).toBe(true);
+    expect(fromQueue.boxes.has(featureNodeId(A, health.featureId))).toBe(true);
+  });
+
+  it("lists a selected Feature's Connections both ways, and a selected External's", () => {
+    const { model, W, A, logIn, health } = connected();
+    const feature = workspaceSelection(model, W, logIn.featureId)!;
+    expect(feature.connectionsOut.map(({ connection }) => connection.verb)).toEqual(["publishes-to"]);
+    expect(feature.connectionsIn).toEqual([]);
+    expect(workspaceSelection(model, A, health.featureId)!.connectionsOut.map(({ connection }) => connection.verb)).toEqual([
+      "consumes-from",
+    ]);
+
+    const stop = workspaceMapStop(model, { member: null, feature: null, external: QUEUE.key });
+    expect(stop.selection).toBeNull();
+    expect(stop.externalSelection!.external).toEqual(QUEUE);
+    expect(stop.externalSelection!.connectionsIn.map(({ connection }) => connection.verb)).toEqual(["publishes-to", "consumes-from"]);
+    expect(stop.externalSelection!.connectionsOut.map(({ connection }) => connection.verb)).toEqual(["triggers"]);
+    expect(workspaceMapStop(model, { member: null, feature: null, external: "stripe" })).toMatchObject({
+      externalSelection: null,
+      missing: "This Workspace has no External with that key now.",
+    });
   });
 });

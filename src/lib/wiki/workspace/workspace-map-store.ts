@@ -1,31 +1,42 @@
 /**
  * The store of `workspace-map.json`, the file in a **Workspace save location**
- * that holds the Workspace's **External**s (`workspace-map-file.ts` is its
- * format). App only, like everything that reads the registry: the app reaches
- * the file through the Workspace's stored path.
+ * that holds the Workspace's **External**s and **Connection**s
+ * (`workspace-map-file.ts` is its format). App only, like everything that
+ * reads the registry: the app reaches the file through the Workspace's stored
+ * path.
  *
- * Reading never writes. A missing file is "no Externals yet"; a corrupt one,
- * one of a version this build does not read and one that cannot be read are
- * each reported with its path, and no write lands on them. A write holds the
- * Workspace's save-location lock, re-reads the file under it, refuses when its
- * bytes are not the revision the change was built on (as the Map integrator's
- * revision guard does), and replaces the file atomically.
+ * Reading never writes. A missing file is "nothing crosses members yet"; a
+ * corrupt one, one of a version this build does not read and one that cannot
+ * be read are each reported with its path, and no write lands on them. A
+ * write holds the Workspace's save-location lock, re-reads the file under it,
+ * refuses when its bytes are not the revision the change was built on (as the
+ * Map integrator's revision guard does), and replaces the file atomically. A
+ * file of an older version is rewritten in this one by its first write.
  */
 
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
+import type { GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
-import { WORKSPACE_MAP_FILE } from "@/lib/projects/workspace-location";
-import { withWorkspaceLocation } from "@/lib/projects/workspaces";
+import { WORKSPACE_MAP_FILE, type WorkspaceDefinition } from "@/lib/projects/workspace-location";
+import { resolveWorkspaceMembers, withWorkspaceLocation } from "@/lib/projects/workspaces";
+import { newUlid } from "@/lib/wiki/page/id";
+import { checkConnection, type ConnectionInput } from "./connection-check";
+import { readMapMember } from "./map-members";
+import type { MapMember } from "./workspace-map";
 import {
   EMPTY_WORKSPACE_MAP,
   ExternalSchema,
+  MAX_CONNECTIONS,
   MAX_EXTERNALS,
   NO_WORKSPACE_MAP,
   parseWorkspaceMap,
+  sameEnd,
   serializeWorkspaceMap,
+  type Connection,
+  type ConnectionId,
   type External,
   type WorkspaceMapFile,
   type WorkspaceMapParse,
@@ -40,20 +51,38 @@ export type WorkspaceMapLoad = { path: string } & (
   | { status: "unreadable"; reason: string }
 );
 
-/** The Externals as the reader shows them, or why there are none to show. */
-export type ExternalsState =
-  | { status: "ok"; externals: External[]; revision: WorkspaceMapRevision }
+/** What crosses members as the reader shows it, or why there is nothing to show. */
+export type WorkspaceMapState =
+  | { status: "ok"; externals: External[]; connections: Connection[]; revision: WorkspaceMapRevision }
   /** A Workspace from before save locations: it has no folder to hold the file yet. */
   | { status: "no-location"; message: string }
   /** The file is there and cannot be used; it is kept as it is. */
   | { status: "unavailable"; path: string; message: string };
+
+/** What a write leaves: the file's lists, and the revision of its new bytes. */
+export type WorkspaceMapWritten = { externals: External[]; connections: Connection[]; revision: WorkspaceMapRevision };
 
 /** One change a person makes to the Externals, built on the revision they read. */
 export type ExternalChange =
   | { op: "add"; external: { key: string; kind: string; name: string; note?: string } }
   /** The key is never edited: a Connection names the External by it. */
   | { op: "edit"; key: string; kind: string; name: string; note?: string }
+  /** Takes every Connection to and from it along, which the person is shown before they confirm. */
   | { op: "remove"; key: string };
+
+/** One change a person makes to the Connections, built on the revision they read. */
+export type ConnectionChange =
+  | { op: "add"; connection: ConnectionInput }
+  /** Everything but the id is given again, and checked and captured again. */
+  | { op: "edit"; connectionId: string; connection: ConnectionInput }
+  | { op: "remove"; connectionId: string };
+
+/** What a Connection write reads besides the file: the members as the map reads them, and the git and clock it captures with. */
+export type ConnectionWriteDeps = {
+  members?: (definition: WorkspaceDefinition) => Promise<MapMember[]>;
+  git?: GitPort;
+  now?: Date;
+};
 
 export const workspaceMapPath = (location: string): string => join(location, WORKSPACE_MAP_FILE);
 
@@ -92,14 +121,19 @@ export function workspaceMapProblem(load: WorkspaceMapLoad): string | null {
 }
 
 const NO_LOCATION =
-  "This Workspace has no save location yet, so it has no workspace-map.json to hold Externals. Pick a folder for it first.";
+  "This Workspace has no save location yet, so it has no workspace-map.json to hold Externals and Connections. Pick a folder for it first.";
 
-/** The Externals of a Workspace saved at `location`; null for one not yet moved over. Never throws for the file's fault. */
-export async function readExternals(location: string | null): Promise<ExternalsState> {
+/**
+ * What crosses the members of a Workspace saved at `location`; null for one
+ * not yet moved over. Never throws for the file's fault.
+ */
+export async function readWorkspaceMapState(location: string | null): Promise<WorkspaceMapState> {
   if (location === null) return { status: "no-location", message: NO_LOCATION };
   const load = await readWorkspaceMapFile(location);
-  if (load.status === "ok") return { status: "ok", externals: load.file.externals, revision: load.revision };
-  if (load.status === "missing") return { status: "ok", externals: [], revision: NO_WORKSPACE_MAP };
+  if (load.status === "ok") {
+    return { status: "ok", externals: load.file.externals, connections: load.file.connections, revision: load.revision };
+  }
+  if (load.status === "missing") return { status: "ok", externals: [], connections: [], revision: NO_WORKSPACE_MAP };
   return { status: "unavailable", path: load.path, message: workspaceMapProblem(load)! };
 }
 
@@ -123,6 +157,12 @@ function requireExternal(file: WorkspaceMapFile, key: string): number {
   return index;
 }
 
+/** Whether `connection` has the External `key` at either end. */
+export function reachesExternal(connection: Connection, key: string): boolean {
+  const external = { kind: "external", key } as const;
+  return sameEnd(connection.from, external) || sameEnd(connection.to, external);
+}
+
 function applyChange(file: WorkspaceMapFile, change: ExternalChange): WorkspaceMapFile {
   const externals = [...file.externals];
   if (change.op === "add") {
@@ -138,27 +178,31 @@ function applyChange(file: WorkspaceMapFile, change: ExternalChange): WorkspaceM
       throw new OperationError("bad-request", `A Workspace holds at most ${MAX_EXTERNALS} Externals.`);
     }
     externals.push(external);
-  } else if (change.op === "edit") {
+    return { ...file, externals };
+  }
+  if (change.op === "edit") {
     const index = requireExternal(file, change.key);
     externals[index] = cleanExternal(change);
-  } else {
-    externals.splice(requireExternal(file, change.key), 1);
+    return { ...file, externals };
   }
-  return { ...file, externals };
+  // The person was shown the Connections that go with it, and the revision guard
+  // refuses the removal when one was added since: they never lose one unseen.
+  externals.splice(requireExternal(file, change.key), 1);
+  return { ...file, externals, connections: file.connections.filter((connection) => !reachesExternal(connection, change.key)) };
 }
 
 /**
- * Apply one change to the Externals of the Workspace `id`, built on the file
- * at `baseRevision` ({@link NO_WORKSPACE_MAP} when there was none). Refused,
+ * Write the file of the Workspace `id` that `change` makes of the one at
+ * `baseRevision` ({@link NO_WORKSPACE_MAP} when there was none). Refused,
  * with nothing written, when the file is not one this version can write, or
  * when it changed since that revision: nothing is merged.
  */
-export async function changeExternals(
+async function writeWorkspaceMap(
   id: string,
   baseRevision: WorkspaceMapRevision,
-  change: ExternalChange,
-): Promise<{ externals: External[]; revision: WorkspaceMapRevision }> {
-  return withWorkspaceLocation(id, async (location) => {
+  change: (file: WorkspaceMapFile, definition: WorkspaceDefinition) => WorkspaceMapFile | Promise<WorkspaceMapFile>,
+): Promise<WorkspaceMapWritten> {
+  return withWorkspaceLocation(id, async (location, definition) => {
     const load = await readWorkspaceMapFile(location);
     const problem = workspaceMapProblem(load);
     if (problem !== null) throw new OperationError("conflict", `${problem} Nothing was written.`);
@@ -167,13 +211,82 @@ export async function changeExternals(
       throw new OperationError(
         "conflict",
         found === NO_WORKSPACE_MAP
-          ? `${load.path} is gone since this change was made. Nothing was written; reload to see the current Externals.`
-          : `${load.path} changed since this change was made. Nothing was written and nothing was merged; reload to see the current Externals.`,
+          ? `${load.path} is gone since this change was made. Nothing was written; reload to see what the Workspace holds now.`
+          : `${load.path} changed since this change was made. Nothing was written and nothing was merged; reload to see what the Workspace holds now.`,
       );
     }
-    const next = applyChange(load.status === "ok" ? load.file : EMPTY_WORKSPACE_MAP, change);
+    const next = await change(load.status === "ok" ? load.file : EMPTY_WORKSPACE_MAP, definition);
     const text = serializeWorkspaceMap(next);
     await atomicReplace(load.path, text);
-    return { externals: next.externals, revision: workspaceMapRevision(text) };
+    return { externals: next.externals, connections: next.connections, revision: workspaceMapRevision(text) };
+  });
+}
+
+/** Apply one change to the Externals of the Workspace `id`, built on the file at `baseRevision`. */
+export async function changeExternals(
+  id: string,
+  baseRevision: WorkspaceMapRevision,
+  change: ExternalChange,
+): Promise<WorkspaceMapWritten> {
+  return writeWorkspaceMap(id, baseRevision, (file) => applyChange(file, change));
+}
+
+/** The members of a Workspace as its Feature map reads them now. */
+async function readMembers(definition: WorkspaceDefinition): Promise<MapMember[]> {
+  return Promise.all((await resolveWorkspaceMembers(definition)).map(readMapMember));
+}
+
+function requireConnection(file: WorkspaceMapFile, connectionId: string): number {
+  const index = file.connections.findIndex((connection) => connection.connectionId === connectionId);
+  if (index < 0) {
+    throw new OperationError(
+      "not-found",
+      `No Connection has the id ${connectionId} in this Workspace now. Reload to see the current Connections.`,
+    );
+  }
+  return index;
+}
+
+/**
+ * Apply one change to the Connections of the Workspace `id`, built on the
+ * file at `baseRevision`. An added or edited Connection is checked now
+ * ({@link checkConnection}): its ends against the members' maps and the
+ * file's Externals, and its evidence captured against the checkouts it
+ * cites. An added one gets an id CodeWiki mints; an edit keeps the id and
+ * drops an `unverified` mark, since the checks that mark stands for have run.
+ */
+export async function changeConnections(
+  id: string,
+  baseRevision: WorkspaceMapRevision,
+  change: ConnectionChange,
+  deps: ConnectionWriteDeps = {},
+): Promise<WorkspaceMapWritten> {
+  return writeWorkspaceMap(id, baseRevision, async (file, definition) => {
+    const connections = [...file.connections];
+    if (change.op === "remove") {
+      connections.splice(requireConnection(file, change.connectionId), 1);
+      return { ...file, connections };
+    }
+    const index = change.op === "edit" ? requireConnection(file, change.connectionId) : -1;
+    if (index < 0 && connections.length >= MAX_CONNECTIONS) {
+      throw new OperationError("bad-request", `A Workspace holds at most ${MAX_CONNECTIONS} Connections.`);
+    }
+    const checked = await checkConnection(change.connection, {
+      members: await (deps.members ?? readMembers)(definition),
+      externals: file.externals,
+      ...(deps.git && { git: deps.git }),
+      ...(deps.now && { now: deps.now }),
+    });
+    const twin = connections.some(
+      (other, at) => at !== index && other.verb === checked.verb && sameEnd(other.from, checked.from) && sameEnd(other.to, checked.to),
+    );
+    if (twin) {
+      throw new OperationError("conflict", "This Workspace already has that Connection, with the same ends and verb. Edit that one instead.");
+    }
+    const connectionId = index >= 0 ? connections[index]!.connectionId : (newUlid() as string as ConnectionId);
+    const connection: Connection = { connectionId, ...checked };
+    if (index >= 0) connections[index] = connection;
+    else connections.push(connection);
+    return { ...file, connections };
   });
 }

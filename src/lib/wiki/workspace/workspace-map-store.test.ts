@@ -4,9 +4,22 @@ import { join } from "node:path";
 import { OperationError } from "@/lib/outcome";
 import { addProject } from "@/lib/projects/registry";
 import { createWorkspace, moveWorkspace, type Workspace } from "@/lib/projects/workspaces";
+import { newFeatureId } from "@/lib/wiki/feature-map/id";
+import type { Feature } from "@/lib/wiki/feature-map/schema";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
+import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
+import { stampingGit } from "@/test/stamping-git";
+import type { MapMember } from "./workspace-map";
 import { NO_WORKSPACE_MAP } from "./workspace-map-file";
-import { changeExternals, readExternals, workspaceMapPath, workspaceMapRevision } from "./workspace-map-store";
+import {
+  changeConnections,
+  changeExternals,
+  readWorkspaceMapState,
+  workspaceMapPath,
+  workspaceMapRevision,
+  type ConnectionWriteDeps,
+} from "./workspace-map-store";
 
 /**
  * Every case points the home dir at a throwaway directory, so the user's real
@@ -49,25 +62,25 @@ async function refusal(work: Promise<unknown>): Promise<OperationError> {
   return err;
 }
 
-describe("readExternals", () => {
+describe("readWorkspaceMapState", () => {
   it("reads a save location with no workspace-map.json as no Externals yet, and writes nothing", async () => {
-    expect(await readExternals(location())).toEqual({ status: "ok", externals: [], revision: NO_WORKSPACE_MAP });
+    expect(await readWorkspaceMapState(location())).toEqual({ status: "ok", externals: [], connections: [], revision: NO_WORKSPACE_MAP });
     await expect(stat(workspaceMapPath(location()))).rejects.toThrow();
   });
 
   it("says a Workspace with no save location has nowhere to keep Externals", async () => {
-    expect(await readExternals(null)).toMatchObject({ status: "no-location" });
+    expect(await readWorkspaceMapState(null)).toMatchObject({ status: "no-location" });
   });
 
   it("reports a corrupt file and a newer one with their path, and leaves their bytes", async () => {
-    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 2, "externals": [] }']) {
+    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 3, "externals": [] }']) {
       await writeFile(workspaceMapPath(location()), bytes);
-      const read = await readExternals(location());
+      const read = await readWorkspaceMapState(location());
       expect(read).toMatchObject({ status: "unavailable", path: workspaceMapPath(location()) });
       expect(await fileText()).toBe(bytes);
     }
-    expect(await readExternals(location())).toMatchObject({
-      message: expect.stringContaining("newer CodeWiki (schemaVersion 2; this one reads 1)"),
+    expect(await readWorkspaceMapState(location())).toMatchObject({
+      message: expect.stringContaining("newer CodeWiki (schemaVersion 3; this one reads 2)"),
     });
   });
 });
@@ -80,9 +93,9 @@ describe("changeExternals", () => {
     });
     expect(added.externals).toEqual([ORDER_SYNC]);
     const text = await fileText();
-    expect(JSON.parse(text)).toEqual({ schemaVersion: 1, externals: [ORDER_SYNC] });
+    expect(JSON.parse(text)).toEqual({ schemaVersion: 2, externals: [ORDER_SYNC], connections: [] });
     expect(added.revision).toBe(workspaceMapRevision(text));
-    expect(await readExternals(location())).toEqual({ status: "ok", externals: [ORDER_SYNC], revision: added.revision });
+    expect(await readWorkspaceMapState(location())).toEqual({ status: "ok", externals: [ORDER_SYNC], connections: [], revision: added.revision });
 
     const edited = await changeExternals(workspace.id, added.revision, {
       op: "edit",
@@ -95,7 +108,7 @@ describe("changeExternals", () => {
 
     const removed = await changeExternals(workspace.id, edited.revision, { op: "remove", key: ORDER_SYNC.key });
     expect(removed.externals).toEqual([]);
-    expect(JSON.parse(await fileText())).toEqual({ schemaVersion: 1, externals: [] });
+    expect(JSON.parse(await fileText())).toEqual({ schemaVersion: 2, externals: [], connections: [] });
   });
 
   it("refuses a key the Workspace already holds, and writes nothing", async () => {
@@ -145,9 +158,9 @@ describe("changeExternals", () => {
   });
 
   it("never writes over a corrupt file or a newer one", async () => {
-    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 2, "connections": [] }']) {
+    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 3, "connections": [] }']) {
       await writeFile(workspaceMapPath(location()), bytes);
-      const read = await readExternals(location());
+      const read = await readWorkspaceMapState(location());
       expect(read.status).toBe("unavailable");
       const err = await refusal(changeExternals(workspace.id, workspaceMapRevision(bytes), { op: "add", external: ORDER_SYNC }));
       expect(err.outcome).toBe("conflict");
@@ -178,7 +191,7 @@ describe("changeExternals", () => {
     // A change built on the revision read before the move still lands, now in the new folder.
     const next = await changeExternals(workspace.id, revision, { op: "remove", key: ORDER_SYNC.key });
     expect(next.externals).toEqual([]);
-    expect(JSON.parse(await readFile(workspaceMapPath(moved.location!), "utf8"))).toEqual({ schemaVersion: 1, externals: [] });
+    expect(JSON.parse(await readFile(workspaceMapPath(moved.location!), "utf8"))).toEqual({ schemaVersion: 2, externals: [], connections: [] });
   });
 
   it("is refused when a new save location already holds a workspace-map.json", async () => {
@@ -188,5 +201,190 @@ describe("changeExternals", () => {
     const err = await refusal(moveWorkspace(workspace.id, taken));
     expect(err.outcome).toBe("conflict");
     expect(await readFile(join(taken, "workspace-map.json"), "utf8")).toBe("{}");
+  });
+});
+
+describe("Connections", () => {
+  const ORDER_SYNC_EXTERNAL = { key: "n8n:order-sync", kind: "workflow", name: "Order sync" };
+  let web: string;
+  let checkout: Feature;
+  let fulfil: Feature;
+  let W: ProjectId;
+  let A: ProjectId;
+  let deps: ConnectionWriteDeps;
+
+  beforeEach(async () => {
+    web = join(work, "web");
+    await mkdir(join(web, "src"), { recursive: true });
+    await writeFile(join(web, "src", "publish.ts"), "export function publishOrder(id: string) {\n  return id;\n}\n");
+    [W, A] = [newFeatureId() as string as ProjectId, newFeatureId() as string as ProjectId];
+    checkout = testFeature("Check out");
+    fulfil = testFeature("Fulfil an order");
+    const members: MapMember[] = [
+      { identity: web, name: "web", projectId: W, note: null, map: testMap([checkout]), cwd: web },
+      { identity: join(work, "api"), name: "api", projectId: A, note: null, map: testMap([fulfil]), cwd: join(work, "api") },
+      { identity: join(work, "gone"), name: "gone", projectId: null, note: "No longer a registered project.", map: null, cwd: null },
+    ];
+    deps = {
+      members: async () => members,
+      git: stampingGit({ cwd: web, files: ["src/publish.ts"] }).git,
+      now: new Date("2026-12-01T10:00:00.000Z"),
+    };
+  });
+
+  const featureEnd = (projectId: ProjectId, feature: Feature) => ({ kind: "feature", projectId, featureId: feature.featureId });
+  const externalEnd = { kind: "external", key: ORDER_SYNC_EXTERNAL.key };
+  const publishes = (evidence: { projectId: string; reference: unknown }[] = []) => ({
+    from: featureEnd(W, checkout),
+    to: externalEnd,
+    verb: "publishes-to",
+    note: " On every order. ",
+    evidence,
+  });
+  const withExternal = () => changeExternals(workspace.id, NO_WORKSPACE_MAP, { op: "add", external: ORDER_SYNC_EXTERNAL });
+
+  it("adds a Connection with an id CodeWiki mints and evidence captured against the member's checkout", async () => {
+    const { revision } = await withExternal();
+    const reference = { kind: "symbol", path: "./src/publish.ts", symbol: "publishOrder" };
+    const written = await changeConnections(
+      workspace.id,
+      revision,
+      { op: "add", connection: publishes([{ projectId: W, reference }]) },
+      deps,
+    );
+
+    const [connection] = written.connections;
+    expect(connection!.connectionId).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(connection).toMatchObject({
+      from: featureEnd(W, checkout),
+      to: externalEnd,
+      verb: "publishes-to",
+      note: "On every order.",
+      evidence: [
+        {
+          projectId: W,
+          reference: { kind: "symbol", path: "src/publish.ts", symbol: "publishOrder" },
+          capture: { state: "captured", snapshot: { commit: expect.any(String) }, capturedAt: "2026-12-01T10:00:00.000Z" },
+        },
+      ],
+    });
+    expect(connection).not.toHaveProperty("unverified");
+    expect(JSON.parse(await fileText())).toMatchObject({
+      schemaVersion: 2,
+      connections: [{ connectionId: connection!.connectionId }],
+    });
+
+    // An edit keeps the id, and the evidence may be empty: a note-only Connection is allowed.
+    const edited = await changeConnections(
+      workspace.id,
+      written.revision,
+      { op: "edit", connectionId: connection!.connectionId, connection: { ...publishes(), verb: "triggers" } },
+      deps,
+    );
+    expect(edited.connections).toEqual([
+      expect.objectContaining({ connectionId: connection!.connectionId, verb: "triggers", evidence: [] }),
+    ]);
+
+    const removed = await changeConnections(
+      workspace.id,
+      edited.revision,
+      { op: "remove", connectionId: connection!.connectionId },
+      deps,
+    );
+    expect(removed.connections).toEqual([]);
+  });
+
+  it("refuses a missing Feature, an unknown External key and evidence that does not resolve, naming each, and writes nothing", async () => {
+    const { revision } = await withExternal();
+    const before = await fileText();
+    const err = await refusal(
+      changeConnections(
+        workspace.id,
+        revision,
+        {
+          op: "add",
+          connection: {
+            from: { kind: "feature", projectId: A, featureId: newFeatureId() },
+            to: { kind: "external", key: "stripe" },
+            verb: "calls",
+            evidence: [{ projectId: W, reference: { kind: "symbol", path: "src/publish.ts", symbol: "noSuchThing" } }],
+          },
+        },
+        deps,
+      ),
+    );
+    expect(err.outcome).toBe("bad-request");
+    expect(err.message).toContain("api's Feature map does not hold the Feature");
+    expect(err.message).toContain("No External has the key stripe in this Workspace now.");
+    expect(await fileText()).toBe(before);
+
+    const unresolved = await refusal(
+      changeConnections(
+        workspace.id,
+        revision,
+        { op: "add", connection: publishes([{ projectId: W, reference: { kind: "file", path: "src/missing.ts" } }]) },
+        deps,
+      ),
+    );
+    expect(unresolved.message).toBe("web: src/missing.ts: file does not exist.");
+    const symbol = await refusal(
+      changeConnections(
+        workspace.id,
+        revision,
+        {
+          op: "add",
+          connection: publishes([{ projectId: W, reference: { kind: "symbol", path: "src/publish.ts", symbol: "noSuchThing" } }]),
+        },
+        deps,
+      ),
+    );
+    expect(symbol.message).toBe("web: src/publish.ts#noSuchThing: symbol does not resolve.");
+    expect(await fileText()).toBe(before);
+  });
+
+  it("refuses ends the rule does not allow, a member not on this machine, and the same Connection twice", async () => {
+    const { revision } = await withExternal();
+    const add = (connection: object) =>
+      refusal(changeConnections(workspace.id, revision, { op: "add", connection: connection as never }, deps));
+
+    const inside = await add({ ...publishes(), to: featureEnd(W, testFeature("Pay")) });
+    expect(inside.message).toContain("Both ends are Features of one member.");
+    const stranger = newFeatureId();
+    const unknown = await add({ ...publishes(), from: { kind: "feature", projectId: stranger, featureId: newFeatureId() } });
+    expect(unknown.message).toBe(`No member of this Workspace has the Project id ${stranger} on this machine now.`);
+    const bad = await add({ ...publishes(), verb: "pings" });
+    expect(bad.message).toContain("The verb is one of triggers, calls, publishes-to, consumes-from.");
+
+    // Two Features of two members, with no External, are allowed; the same again is not.
+    const across = { from: featureEnd(W, checkout), to: featureEnd(A, fulfil), verb: "calls", evidence: [] };
+    const first = await changeConnections(workspace.id, revision, { op: "add", connection: across }, deps);
+    const twice = await refusal(changeConnections(workspace.id, first.revision, { op: "add", connection: across }, deps));
+    expect(twice.outcome).toBe("conflict");
+  });
+
+  it("removes the Connections to and from an External with it", async () => {
+    const { revision } = await withExternal();
+    const kept = { from: featureEnd(W, checkout), to: featureEnd(A, fulfil), verb: "calls", evidence: [] };
+    const one = await changeConnections(workspace.id, revision, { op: "add", connection: publishes() }, deps);
+    const two = await changeConnections(workspace.id, one.revision, { op: "add", connection: kept }, deps);
+
+    const removed = await changeExternals(workspace.id, two.revision, { op: "remove", key: ORDER_SYNC_EXTERNAL.key });
+    expect(removed.externals).toEqual([]);
+    expect(removed.connections.map((connection) => connection.verb)).toEqual(["calls"]);
+  });
+
+  it("reads a version 1 file as holding no Connections, and upgrades it on the first write", async () => {
+    const v1 = `${JSON.stringify({ schemaVersion: 1, externals: [{ ...ORDER_SYNC_EXTERNAL, note: "" }] }, null, 2)}\n`;
+    await writeFile(workspaceMapPath(location()), v1);
+    const read = await readWorkspaceMapState(location());
+    expect(read).toEqual({
+      status: "ok",
+      externals: [{ ...ORDER_SYNC_EXTERNAL, note: "" }],
+      connections: [],
+      revision: workspaceMapRevision(v1),
+    });
+    if (read.status !== "ok") throw new Error(read.status);
+    await changeConnections(workspace.id, read.revision, { op: "add", connection: publishes() }, deps);
+    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 2, connections: [{ verb: "publishes-to" }] });
   });
 });

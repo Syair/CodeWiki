@@ -8,7 +8,9 @@ export type CanvasArrow = {
   id: string;
   emphasis: FlowEmphasis;
   /** How the line is drawn when it is not solid, so two kinds of arrow on one diagram read apart. */
-  line?: "dashed" | "dotted";
+  line?: "dashed" | "dotted" | "dash-dot";
+  /** A colour of its own while it is not lit, for a kind of arrow that a pattern alone does not set apart. */
+  tone?: "connection";
   data?: Record<`data-${string}`, string>;
 };
 
@@ -45,13 +47,16 @@ function route(points: readonly Point[]): string {
   return [...points.slice(0, -1), short].map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${x} ${y}`).join(" ");
 }
 
-const DASHES = { dashed: "5 4", dotted: "1.5 3" } as const;
+const DASHES = { dashed: "5 4", dotted: "1.5 3", "dash-dot": "8 3 1.5 3" } as const;
 
 const STROKE: Record<FlowEmphasis, string> = {
   lit: "stroke-primary fill-primary",
   plain: "stroke-muted-foreground/70 fill-muted-foreground/70",
   faded: "stroke-muted-foreground/25 fill-muted-foreground/25",
 };
+
+/** A Connection's line, in the colour of the External boxes it most often reaches. */
+const CONNECTION_STROKE = "stroke-sky-700/80 fill-sky-700/80 dark:stroke-sky-300/80 dark:fill-sky-300/80";
 
 /**
  * A laid-out flow diagram: the arrows drawn in one SVG under the boxes,
@@ -91,7 +96,13 @@ export function FlowCanvas({
             const points = layout.arrows[arrow.id]?.points ?? [];
             if (points.length < 2) return null;
             return (
-              <g key={arrow.id} data-flow-arrow={arrow.id} data-emphasis={arrow.emphasis} {...arrow.data} className={STROKE[arrow.emphasis]}>
+              <g
+                key={arrow.id}
+                data-flow-arrow={arrow.id}
+                data-emphasis={arrow.emphasis}
+                {...arrow.data}
+                className={arrow.tone === "connection" && arrow.emphasis === "plain" ? CONNECTION_STROKE : STROKE[arrow.emphasis]}
+              >
                 <path
                   d={route(points)}
                   fill="none"

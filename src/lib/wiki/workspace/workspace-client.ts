@@ -1,12 +1,13 @@
 /**
  * Browser transport for **Workspaces** (`/api/workspaces`): create,
  * rename, re-member, move and delete a workspace, search across its members,
- * and add, edit and remove its **External**s.
+ * and add, edit and remove its **External**s and **Connection**s.
  */
 
 import { fetchJson, getJson, postJson, type ActionResult } from "@/lib/http/action-result";
 import type { Workspace } from "@/lib/projects/workspaces";
-import type { External, ExternalKind, WorkspaceMapRevision } from "./workspace-map-file";
+import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
+import type { Connection, ConnectionEnd, ConnectionVerb, External, ExternalKind, WorkspaceMapRevision } from "./workspace-map-file";
 import type { WorkspaceSearchAnswer } from "./workspace-search";
 
 const WORKSPACES = "/api/workspaces";
@@ -50,8 +51,8 @@ export function searchWorkspace(
   );
 }
 
-/** The Externals after a write, and the revision of the file it left. */
-export type ExternalsWritten = { externals: External[]; revision: WorkspaceMapRevision };
+/** The Externals and Connections after a write, and the revision of the file it left. */
+export type WorkspaceMapWritten = { externals: External[]; connections: Connection[]; revision: WorkspaceMapRevision };
 
 /** The fields a person types for an External; its key is set when it is added and never edited. */
 export type ExternalFields = { kind: ExternalKind; name: string; note: string };
@@ -63,8 +64,8 @@ export function addExternal(
   id: string,
   baseRevision: WorkspaceMapRevision,
   external: ExternalFields & { key: string },
-): Promise<ActionResult<ExternalsWritten>> {
-  return postJson<ExternalsWritten>(externalsUrl(id), { baseRevision, ...external });
+): Promise<ActionResult<WorkspaceMapWritten>> {
+  return postJson<WorkspaceMapWritten>(externalsUrl(id), { baseRevision, ...external });
 }
 
 export function editExternal(
@@ -72,14 +73,54 @@ export function editExternal(
   baseRevision: WorkspaceMapRevision,
   key: string,
   fields: ExternalFields,
-): Promise<ActionResult<ExternalsWritten>> {
-  return fetchJson<ExternalsWritten>(externalsUrl(id), { method: "PATCH", body: { baseRevision, key, ...fields } });
+): Promise<ActionResult<WorkspaceMapWritten>> {
+  return fetchJson<WorkspaceMapWritten>(externalsUrl(id), { method: "PATCH", body: { baseRevision, key, ...fields } });
 }
 
 export function removeExternal(
   id: string,
   baseRevision: WorkspaceMapRevision,
   key: string,
-): Promise<ActionResult<ExternalsWritten>> {
-  return fetchJson<ExternalsWritten>(externalsUrl(id), { method: "DELETE", body: { baseRevision, key } });
+): Promise<ActionResult<WorkspaceMapWritten>> {
+  return fetchJson<WorkspaceMapWritten>(externalsUrl(id), { method: "DELETE", body: { baseRevision, key } });
+}
+
+/**
+ * A Connection as a person gives it: its ends, its verb, its note and where
+ * its evidence is in a member's code. The app checks the ends and captures
+ * the evidence on the write; the id and every capture are CodeWiki's.
+ */
+export type ConnectionFields = {
+  from: ConnectionEnd;
+  to: ConnectionEnd;
+  verb: ConnectionVerb;
+  note: string;
+  evidence: { projectId: string; reference: ReferenceAnchor }[];
+};
+
+const connectionsUrl = (id: string) => `${WORKSPACES}/connections?id=${encodeURIComponent(id)}`;
+
+export function addConnection(
+  id: string,
+  baseRevision: WorkspaceMapRevision,
+  connection: ConnectionFields,
+): Promise<ActionResult<WorkspaceMapWritten>> {
+  return postJson<WorkspaceMapWritten>(connectionsUrl(id), { baseRevision, connection });
+}
+
+export function editConnection(
+  id: string,
+  baseRevision: WorkspaceMapRevision,
+  connectionId: string,
+  connection: ConnectionFields,
+): Promise<ActionResult<WorkspaceMapWritten>> {
+  return fetchJson<WorkspaceMapWritten>(connectionsUrl(id), { method: "PATCH", body: { baseRevision, connectionId, connection } });
+}
+
+export function removeConnection(
+  id: string,
+  baseRevision: WorkspaceMapRevision,
+  connectionId: string,
+): Promise<ActionResult<WorkspaceMapWritten>> {
+  return fetchJson<WorkspaceMapWritten>(connectionsUrl(id), { method: "DELETE", body: { baseRevision, connectionId } });
 }

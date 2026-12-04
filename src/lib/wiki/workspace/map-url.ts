@@ -1,6 +1,7 @@
 /**
  * The address of a place on a **Workspace**'s Feature map: the Workspace, and
- * the Feature it selects, named by its member and its Feature id.
+ * the Feature it selects, named by its member and its Feature id, or the
+ * **External** it selects, named by its key.
  * Project-relative like every reader URL, so the link layer keeps it in the
  * tab's project: the Workspace map reads the registry, not the project that
  * serves it.
@@ -17,19 +18,24 @@ import type { ProjectId } from "@/lib/wiki/placement/policy";
 
 export const WORKSPACE_MAP_PATH = "/wiki/workspace/map";
 
-/** The Feature the reader selected, by its member's Project id and its id; both null for none. */
-export type WorkspaceMapPlace = { member: ProjectId | null; feature: FeatureId | null };
+/**
+ * The Feature the reader selected, by its member's Project id and its id,
+ * both null for none; or the External, by its key. One place selects one
+ * thing: an External selected selects no Feature.
+ */
+export type WorkspaceMapPlace = { member: ProjectId | null; feature: FeatureId | null; external?: string | null };
 
-const PARAMS = { workspace: "w", member: "m", feature: "f" } as const;
+const PARAMS = { workspace: "w", member: "m", feature: "f", external: "x" } as const;
 
-/** `workspace`'s map, with `place`'s Feature selected when it names one. */
+/** `workspace`'s map, with `place`'s Feature or External selected when it names one. */
 export function workspaceMapWikiUrl(workspace: string, place: Partial<WorkspaceMapPlace> = {}): string {
-  const { member = null, feature = null } = place;
-  const selects = member !== null && feature !== null;
+  const { member = null, feature = null, external = null } = place;
+  const selects = external === null && member !== null && feature !== null;
   return withSearchParams(WORKSPACE_MAP_PATH, {
     [PARAMS.workspace]: workspace,
     [PARAMS.member]: selects ? member : undefined,
     [PARAMS.feature]: selects ? feature : undefined,
+    [PARAMS.external]: external ?? undefined,
   });
 }
 
@@ -57,8 +63,15 @@ export function readWorkspaceMapPlace(params: PageSearchParams | URLSearchParams
 } {
   const member = minted<ProjectId>(param(params, PARAMS.member));
   const feature = minted<FeatureId>(param(params, PARAMS.feature));
+  // A key is checked against the Workspace's Externals when the map is read; an empty one names none.
+  const external = param(params, PARAMS.external) || null;
   return {
     workspace: param(params, PARAMS.workspace),
-    place: member && feature ? { member, feature } : { member: null, feature: null },
+    place:
+      external !== null
+        ? { member: null, feature: null, external }
+        : member && feature
+          ? { member, feature }
+          : { member: null, feature: null },
   };
 }

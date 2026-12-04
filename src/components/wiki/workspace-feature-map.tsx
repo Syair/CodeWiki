@@ -1,6 +1,5 @@
-import { ArrowRightLeft, ChevronRight, ExternalLink, Map as MapIcon, Unplug, X } from "lucide-react";
+import { ArrowRightLeft, Cable, ChevronRight, ExternalLink, Map as MapIcon, Unplug, X } from "lucide-react";
 import type { Rect } from "@/lib/util/flow-layout";
-import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
@@ -10,13 +9,18 @@ import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
 import {
   aloneNodeId,
   externalAnchor,
+  externalNodeId,
   featureNodeId,
   frameNodeId,
+  isDrawn,
   noteNodeId,
+  workspacePath,
   type CallGap,
   type HandOverGap,
   type WorkspaceCall,
+  type WorkspaceConnection,
   type WorkspaceExternalBox,
+  type WorkspaceExternalSelection,
   type WorkspaceFeature,
   type WorkspaceFeatureBox,
   type WorkspaceHandOver,
@@ -26,6 +30,8 @@ import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
 import { plural } from "@/components/wiki/feature-map/plural";
+import { connectionSentence, ConnectionWords } from "@/components/wiki/workspace-connection-words";
+import { WorkspaceConnections, type FeatureChoice, type MemberChoice } from "@/components/wiki/workspace-connections";
 import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -111,11 +117,11 @@ function CallWords({ workspace, call }: { workspace: string; call: WorkspaceCall
 }
 
 /** The way back to the Workspace, then the map, then the selected Feature; where the reader stands is no link. */
-function Crumbs({ workspace, selection }: { workspace: Workspace; selection: WorkspaceSelection | null }) {
+function Crumbs({ workspace, selected }: { workspace: Workspace; selected: string | null }) {
   const trail: { name: string; href: string | null }[] = [
     { name: workspace.name, href: `/wiki/workspace?w=${encodeURIComponent(workspace.id)}` },
-    { name: "Feature map", href: selection ? workspaceMapWikiUrl(workspace.id) : null },
-    ...(selection ? [{ name: selection.feature.name, href: null }] : []),
+    { name: "Feature map", href: selected !== null ? workspaceMapWikiUrl(workspace.id) : null },
+    ...(selected !== null ? [{ name: selected, href: null }] : []),
   ];
   return (
     <nav aria-label="Levels of the Workspace map" className="mb-4 text-sm">
@@ -180,15 +186,38 @@ export function externalSentence(external: Pick<WorkspaceExternalBox, "name" | "
   return `External ${external.name}: ${EXTERNAL_KIND_LABELS[external.kind].toLowerCase()}, key ${external.key}.`;
 }
 
-/** An External's box, outside every frame: a link to its entry under the map, where it is edited. */
-function ExternalNode({ external, index, faded }: { external: WorkspaceExternalBox; index: number; faded: boolean }) {
+/**
+ * An External's box, outside every frame: a link that selects it, which
+ * lights every path through it and opens what it connects with; once it is
+ * selected, the link closes it.
+ */
+function ExternalNode({
+  workspace,
+  external,
+  emphasis,
+  selected,
+}: {
+  workspace: string;
+  external: WorkspaceExternalBox;
+  emphasis: FlowEmphasis;
+  selected: boolean;
+}) {
   return (
-    <a
-      href={`#${externalAnchor(index)}`}
+    <Link
+      href={selected ? workspaceMapWikiUrl(workspace) : workspaceMapWikiUrl(workspace, { external: external.key })}
+      scroll={false}
       aria-label={externalSentence(external)}
+      aria-current={selected ? "true" : undefined}
       data-external-box={external.key}
+      data-emphasis={selected ? "selected" : emphasis}
       className={`flex h-full flex-col justify-center rounded-lg border-2 border-double px-2.5 text-center shadow-sm transition-colors hover:border-foreground/50 ${FOCUS} ${
-        faded ? BOX_EMPHASIS.faded : "border-sky-700/60 bg-card dark:border-sky-300/60"
+        selected
+          ? BOX_EMPHASIS.selected
+          : emphasis === "faded"
+            ? BOX_EMPHASIS.faded
+            : emphasis === "lit"
+              ? "border-primary/70 bg-card"
+              : "border-sky-700/60 bg-card dark:border-sky-300/60"
       }`}
     >
       <span className="text-[11px] font-semibold uppercase leading-4 tracking-wider text-muted-foreground">
@@ -196,7 +225,7 @@ function ExternalNode({ external, index, faded }: { external: WorkspaceExternalB
       </span>
       <span className="line-clamp-3 text-[13px] font-medium leading-[18px]">{external.name}</span>
       <span className="truncate font-mono text-[11px] leading-4 text-muted-foreground">{external.key}</span>
-    </a>
+    </Link>
   );
 }
 
@@ -204,10 +233,11 @@ function ExternalNode({ external, index, faded }: { external: WorkspaceExternalB
  * Every member's Features on one diagram: each member a frame of its
  * Features that a line joins, every hand-over an arrow from one Feature to
  * the next, dashed across members, every API call a dotted arrow from the
- * calling Feature to the one that serves it, and each member's other
- * Features one "+N" box that leads to their list. Each External is a box
- * outside every frame. A selected Feature lights the whole path through it,
- * in any member, and fades the rest.
+ * calling Feature to the one that serves it, every Connection a dash-dot
+ * arrow labelled with its verb, and each member's other Features one "+N"
+ * box that leads to their list. Each External is a box outside every frame.
+ * A selected Feature or External lights the whole path through it, in any
+ * member and through any External, and fades the rest.
  */
 function OverviewDiagram({
   workspace,
@@ -222,15 +252,21 @@ function OverviewDiagram({
   /** Where the Externals are read and edited, under the diagram that draws them. */
   externals: React.ReactNode;
 }) {
-  const { flow, layout } = view.laid;
-  const { selection } = view;
-  const selectedId = selection ? featureNodeId(selection.projectId, selection.feature.featureId) : null;
-  const path = selectedId ? pathThroughBox(flow.arrows, selectedId) : null;
+  const { flow, layout, labels } = view.laid;
+  const { selection, externalSelection } = view;
+  const selectedId = selection
+    ? featureNodeId(selection.projectId, selection.feature.featureId)
+    : externalSelection
+      ? externalNodeId(externalSelection.external.key)
+      : null;
+  const path = selectedId ? workspacePath(flow.arrows, selectedId) : null;
   const emphasis = (id: string): FlowEmphasis => (path === null ? "plain" : path.boxes.has(id) ? "lit" : "faded");
   const handOvers = flow.arrows.flatMap((arrow) => (arrow.kind === "hand-over" ? [arrow] : []));
   const across = handOvers.filter((arrow) => arrow.acrossMembers);
   const within = handOvers.filter((arrow) => !arrow.acrossMembers);
   const calls = flow.arrows.flatMap((arrow) => (arrow.kind === "call" ? [arrow] : []));
+  const connections = flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [arrow] : []));
+  const connectionGaps = view.connections.filter((connection) => !isDrawn(connection));
   const lonely = flow.frames.filter((frame) => frame.alone.length > 0);
   return (
     <>
@@ -240,7 +276,8 @@ function OverviewDiagram({
         arrows={flow.arrows.map((arrow) => ({
           id: arrow.id,
           emphasis: path === null ? "plain" : path.arrows.has(arrow.id) ? "lit" : "faded",
-          line: arrow.kind === "call" ? "dotted" : arrow.acrossMembers ? "dashed" : undefined,
+          line: arrow.kind === "connection" ? "dash-dot" : arrow.kind === "call" ? "dotted" : arrow.acrossMembers ? "dashed" : undefined,
+          ...(arrow.kind === "connection" && { tone: "connection" as const }),
           data: {
             "data-arrow-kind": arrow.kind,
             "data-across-members": arrow.acrossMembers ? "true" : "false",
@@ -314,18 +351,41 @@ function OverviewDiagram({
         </ul>
         {flow.externals.length > 0 && (
           <ul aria-label="Externals on the map">
-            {flow.externals.map((external, index) => {
+            {flow.externals.map((external) => {
               const box = layout.boxes[external.id];
               if (!box) return null;
               return (
                 <li key={external.id} style={placed(box)}>
-                  {/* Nothing links to an External yet, so a selected Feature's path never reaches one. */}
-                  <ExternalNode external={external} index={index} faded={path !== null} />
+                  <ExternalNode
+                    workspace={workspace}
+                    external={external}
+                    emphasis={emphasis(external.id)}
+                    selected={external.id === selectedId}
+                  />
                 </li>
               );
             })}
           </ul>
         )}
+        {/* The verb on each Connection's line. The sentence it belongs to is read from the list under the map. */}
+        {connections.map((arrow) => {
+          const rect = layout.arrows[arrow.id]?.label;
+          if (!rect || !labels[arrow.id]) return null;
+          const lit = path === null || path.arrows.has(arrow.id);
+          return (
+            <span
+              key={arrow.id}
+              aria-hidden
+              style={placed(rect)}
+              data-connection-label={arrow.id}
+              className={`truncate rounded bg-background/90 px-1 text-center text-[11px] italic leading-[18px] ${
+                lit ? "text-sky-800 dark:text-sky-200" : "text-muted-foreground"
+              }`}
+            >
+              {labels[arrow.id]}
+            </span>
+          );
+        })}
       </FlowCanvas>
 
       {detail && <div className="mt-4 max-w-2xl">{detail}</div>}
@@ -366,6 +426,26 @@ function OverviewDiagram({
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">
             No member&rsquo;s code requests a route another member serves, from a file a Feature cites.
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="workspace-map-connections" className="mt-5">
+        <h2 id="workspace-map-connections" className="flex items-center gap-1.5 text-sm font-semibold">
+          <Cable className="size-3.5" aria-hidden />
+          Connections on the map
+        </h2>
+        {connections.length > 0 ? (
+          <ul className="mt-2 space-y-1.5 text-sm" data-connections-drawn>
+            {connections.map((arrow) => (
+              <li key={arrow.id} aria-label={connectionSentence(arrow.connection)}>
+                <ConnectionWords workspace={workspace} connection={arrow.connection} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No Connection joins a Feature or an External to another on this map.
           </p>
         )}
       </section>
@@ -411,7 +491,114 @@ function OverviewDiagram({
 
       {view.gaps.length > 0 && <Gaps workspace={workspace} gaps={view.gaps} />}
       {view.callGaps.length > 0 && <CallGaps gaps={view.callGaps} />}
+      {connectionGaps.length > 0 && <ConnectionGaps workspace={workspace} gaps={connectionGaps} />}
     </>
+  );
+}
+
+/** Connections with an end the map does not hold now: named, never drawn as an arrow to nothing. */
+function ConnectionGaps({ workspace, gaps }: { workspace: string; gaps: readonly WorkspaceConnection[] }) {
+  return (
+    <section aria-labelledby="workspace-map-connection-gaps" className="mt-5">
+      <h2 id="workspace-map-connection-gaps" className="text-sm font-semibold">
+        Connections the map cannot draw
+      </h2>
+      <ul className="mt-2 space-y-1 text-sm" data-connection-gaps>
+        {gaps.map((connection) => (
+          <li key={connection.connection.connectionId} aria-label={connectionSentence(connection)}>
+            <ConnectionWords workspace={workspace} connection={connection} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A Feature's or an External's Connections one way, each with its note. */
+function ConnectionList({
+  title,
+  empty,
+  workspace,
+  connections,
+  data,
+}: {
+  title: string;
+  empty: string;
+  workspace: string;
+  connections: readonly WorkspaceConnection[];
+  data: string;
+}) {
+  return (
+    <>
+      <p className="mt-3 text-sm font-semibold">{title}</p>
+      {connections.length > 0 ? (
+        <ul className="mt-1 space-y-1.5 text-sm" {...{ [data]: "" }}>
+          {connections.map((connection) => (
+            <li key={connection.connection.connectionId} aria-label={connectionSentence(connection)}>
+              <ConnectionWords workspace={workspace} connection={connection} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">{empty}</p>
+      )}
+    </>
+  );
+}
+
+/** The selected External: what it is, and every Connection from and to it. */
+function ExternalDetail({
+  workspace,
+  selected,
+  up,
+}: {
+  workspace: string;
+  selected: WorkspaceExternalSelection;
+  up: string;
+}) {
+  const { external, index, connectionsOut, connectionsIn } = selected;
+  return (
+    <article
+      aria-labelledby="workspace-map-external"
+      data-selected-external={external.key}
+      className="min-w-0 rounded-xl border border-foreground/70 bg-card px-4 py-4 shadow-sm sm:px-5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className={KICKER}>External · {EXTERNAL_KIND_LABELS[external.kind]}</p>
+          <h2 id="workspace-map-external" className="mt-0.5 text-lg font-semibold leading-snug tracking-tight">
+            {external.name}
+          </h2>
+          <p className="mt-0.5 font-mono text-xs text-muted-foreground">{external.key}</p>
+        </div>
+        <Link
+          href={up}
+          scroll={false}
+          className={`inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground ${FOCUS}`}
+        >
+          <X className="size-3.5" aria-hidden />
+          Close
+        </Link>
+      </div>
+      {external.note && <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed">{external.note}</p>}
+      <ConnectionList
+        title="Connects to"
+        empty="It connects to nothing on this map."
+        workspace={workspace}
+        connections={connectionsOut}
+        data="data-connections-out"
+      />
+      <ConnectionList
+        title="Reached by"
+        empty="No Connection reaches it."
+        workspace={workspace}
+        connections={connectionsIn}
+        data="data-connections-in"
+      />
+      <a href={`#${externalAnchor(index)}`} className={`mt-5 inline-flex items-center gap-1.5 text-sm ${LINK}`}>
+        Edit it in the Externals list
+      </a>
+    </article>
   );
 }
 
@@ -465,7 +652,7 @@ function SelectionDetail({
   /** The URL that closes it: the map with nothing selected. */
   up: string;
 }) {
-  const { feature, projectId, memberName, goesTo, reachedFrom, calls, calledBy } = selection;
+  const { feature, projectId, memberName, goesTo, reachedFrom, calls, calledBy, connectionsOut, connectionsIn } = selection;
   const memberOf = (other: WorkspaceFeature) => other.projectId !== projectId;
   const domain = selection.domains[0]?.name ?? null;
   return (
@@ -558,6 +745,21 @@ function SelectionDetail({
         </>
       )}
 
+      <ConnectionList
+        title="Connects to"
+        empty="It makes no Connection to an External or another member."
+        workspace={workspace}
+        connections={connectionsOut}
+        data="data-connections-out"
+      />
+      <ConnectionList
+        title="Reached by Connections"
+        empty="No Connection reaches it."
+        workspace={workspace}
+        connections={connectionsIn}
+        data="data-connections-in"
+      />
+
       <dl className="mt-4 space-y-2 text-sm">
         <div>
           <dt className={KICKER}>Outcome</dt>
@@ -587,7 +789,21 @@ function SelectionDetail({
  * its member's map is changed.
  */
 export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace; view: WorkspaceMapView }) {
-  const { selection } = view;
+  const { selection, externalSelection, state } = view;
+  const up = workspaceMapWikiUrl(workspace.id);
+  const frames = view.laid.flow.frames.filter((frame) => frame.projectId !== null);
+  // Every Feature on the map, in each member's order, is an end a Connection can name.
+  const features: FeatureChoice[] = frames.flatMap((frame) =>
+    [...frame.features, ...frame.alone].map((box) => ({
+      projectId: box.projectId,
+      featureId: box.featureId,
+      name: box.name,
+      memberName: frame.name,
+    })),
+  );
+  const members: MemberChoice[] = frames.map((frame) => ({ projectId: frame.projectId!, name: frame.name }));
+  // A refresh after a write hands down the file as it is now, and starts each editor from it.
+  const revisionKey = state.status === "ok" ? state.revision : state.status;
   return (
     <div
       role="region"
@@ -596,7 +812,7 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div className="mx-auto w-full max-w-7xl px-5 pb-24 pt-10 sm:px-8">
-        <Crumbs workspace={workspace} selection={selection} />
+        <Crumbs workspace={workspace} selected={selection?.feature.name ?? externalSelection?.external.name ?? null} />
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <MapIcon className="size-5 text-muted-foreground" aria-hidden />
           {workspace.name}: Feature map
@@ -605,9 +821,10 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
           Every member&rsquo;s Features on one map, read from each member&rsquo;s own Feature map and code. A solid or
           dashed arrow is a hand-over from one Feature to the next, dashed when it crosses members; a dotted arrow is an
           API call, from the Feature whose files make the request to the Feature whose files serve it. A box outside
-          every member is an External, a system the members work with. Pick a Feature to light every path through it.
-          Features are not changed here: a Feature opens in its own project to change its map. The Externals are this
-          Workspace&rsquo;s, and are added and changed below the map.
+          every member is an External, a system the members work with, and a dash-dot arrow labelled with a verb is a
+          Connection, what the system does between them. Pick a Feature or an External to light every path through it.
+          Features are not changed here: a Feature opens in its own project to change its map. The Externals and
+          Connections are this Workspace&rsquo;s, and are added and changed below the map.
         </p>
 
         {view.missing && (
@@ -620,14 +837,25 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
           <OverviewDiagram
             workspace={workspace.id}
             view={view}
-            detail={selection && <SelectionDetail workspace={workspace.id} selection={selection} up={workspaceMapWikiUrl(workspace.id)} />}
+            detail={
+              selection ? (
+                <SelectionDetail workspace={workspace.id} selection={selection} up={up} />
+              ) : externalSelection ? (
+                <ExternalDetail workspace={workspace.id} selected={externalSelection} up={up} />
+              ) : null
+            }
             externals={
-              <WorkspaceExternals
-                // A refresh after a write hands down the file as it is now, and starts the editor from it.
-                key={view.externals.status === "ok" ? view.externals.revision : view.externals.status}
-                workspaceId={workspace.id}
-                state={view.externals}
-              />
+              <>
+                <WorkspaceExternals key={revisionKey} workspaceId={workspace.id} state={state} connections={view.connections} />
+                <WorkspaceConnections
+                  key={`connections:${revisionKey}`}
+                  workspaceId={workspace.id}
+                  state={state}
+                  connections={view.connections}
+                  features={features}
+                  members={members}
+                />
+              </>
             }
           />
         </div>

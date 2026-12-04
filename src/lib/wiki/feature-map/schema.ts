@@ -97,7 +97,7 @@ const SourceSnapshotSchema = z.strictObject({
  * entry may say why it holds no capture; it still claims nothing about the
  * code.
  */
-const MapEvidenceCaptureSchema = z.discriminatedUnion("state", [
+export const MapEvidenceCaptureSchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("uncaptured"), reason: text.optional() }),
   z.strictObject({
     state: z.literal("captured"),

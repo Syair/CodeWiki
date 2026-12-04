@@ -146,7 +146,7 @@ describe("readWorkspaceMap", () => {
 
     const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
 
-    expect(view.externals).toMatchObject({ status: "ok", externals: [{ key: "n8n:order-sync" }] });
+    expect(view.state).toMatchObject({ status: "ok", externals: [{ key: "n8n:order-sync" }] });
     expect(view.laid.flow.externals.map((box) => [box.id, box.name, box.kind])).toEqual([
       [externalNodeId("n8n:order-sync"), "Order sync", "workflow"],
     ]);
@@ -167,8 +167,41 @@ describe("readWorkspaceMap", () => {
 
     const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
 
-    expect(view.externals).toMatchObject({ status: "unavailable", path: join(location, "workspace-map.json") });
+    expect(view.state).toMatchObject({ status: "unavailable", path: join(location, "workspace-map.json") });
     expect(view.laid.flow.externals).toEqual([]);
     expect(view.laid.flow.frames).toHaveLength(3);
+  });
+
+  it("lays out each Connection as an arrow to or from an External, with its verb placed on its line", async () => {
+    const { web, logIn, members } = await shop();
+    const location = join(scratch, "saved");
+    await mkdir(location, { recursive: true });
+    await writeFile(
+      join(location, "workspace-map.json"),
+      JSON.stringify({
+        schemaVersion: 2,
+        externals: [{ key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "" }],
+        connections: [
+          {
+            connectionId: "01M9EX00000000000000000C01",
+            from: { kind: "feature", projectId: web.projectId, featureId: logIn.featureId },
+            to: { kind: "external", key: "n8n:order-sync" },
+            verb: "publishes-to",
+            note: "On every order.",
+            evidence: [],
+          },
+        ],
+      }),
+    );
+
+    const view = await readWorkspaceMap(members, { member: null, feature: null, external: "n8n:order-sync" }, location);
+
+    const arrow = view.laid.flow.arrows.find((each) => each.kind === "connection")!;
+    expect(arrow).toMatchObject({ from: featureNodeId(web.projectId!, logIn.featureId), to: externalNodeId("n8n:order-sync") });
+    expect(view.laid.labels[arrow.id]).toBe("publishes to");
+    const label = view.laid.layout.arrows[arrow.id]!.label!;
+    expect(label.width).toBeGreaterThan(0);
+    expect(view.externalSelection!.connectionsIn).toHaveLength(1);
+    expect(view.connections).toHaveLength(1);
   });
 });

@@ -464,7 +464,7 @@ export async function deleteWorkspace(id: string): Promise<void> {
  * Each member against the registry as it is now, in the workspace's order,
  * from one registry read so every member is judged on one snapshot.
  */
-export async function resolveWorkspaceMembers(workspace: Workspace): Promise<ResolvedMember[]> {
+export async function resolveWorkspaceMembers(workspace: Pick<Workspace, "members">): Promise<ResolvedMember[]> {
   const { projects } = await loadRegistry();
   return workspace.members.map((identity) => ({
     identity,

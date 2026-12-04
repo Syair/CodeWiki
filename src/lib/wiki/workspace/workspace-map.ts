@@ -11,10 +11,17 @@
  * across members, and says where its user goes on to and comes from and
  * what it calls. Each **External** of the Workspace is a box of its own,
  * outside every member's frame, drawn whether or not anything reaches it.
+ * Each **Connection** is an arrow of its own, from a Feature or an External
+ * to another, labelled with its verb; a path lit through a Feature or an
+ * External follows Connections as it follows hand-overs and calls, so a
+ * Feature that publishes to a workflow which triggers another member's
+ * Feature reads as one path.
  *
  * Derived from the members' own maps on every ask and stored nowhere: each
  * member keeps its own `feature-map.json`, and a change to the map is made
- * there; the Externals are read from the Workspace's `workspace-map.json`.
+ * there; the Externals and Connections are read from the Workspace's
+ * `workspace-map.json`. A Connection whose end the map does not hold now is
+ * a named gap, never an arrow to nothing.
  * A member is on the map only by its **Project id**, the name a
  * hand-over gives another project; a member with none, or whose map cannot be
  * read, is a named gap. Free of Node imports and asks no **Agent**.
@@ -22,12 +29,13 @@
 
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { appLayer, NO_DOMAIN, type DomainKey } from "@/lib/wiki/feature-map/layers";
-import { domainPath, findFeature } from "@/lib/wiki/feature-map/outline";
+import { domainPath, findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
+import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ApiCallCertainty, ApiCallEvidence } from "./api-calls";
 import type { WorkspaceMapPlace } from "./map-url";
-import type { External, ExternalKind } from "./workspace-map-file";
+import type { Connection, ConnectionEnd, External, ExternalKind } from "./workspace-map-file";
 
 /** A member as the map reads it: its map, or why it has none to draw. */
 export type MapMember = {
@@ -37,6 +45,8 @@ export type MapMember = {
   map: FeatureMap | null;
   /** Why it has no Features on the map, in the reader's words; null when it has. */
   note: string | null;
+  /** Its source root, where a Connection's evidence in its code is captured; null when it cannot be read. */
+  cwd?: string | null;
 };
 
 /** A Feature of one member, named as the map shows it anywhere. */
@@ -71,6 +81,16 @@ export type WorkspaceCall = {
 /** A request between two members that the map cannot put on a Feature, and why. */
 export type CallGap = { fromMember: string; toMember: string; evidence: ApiCallEvidence; reason: string };
 
+/** One end of a Connection as the map finds it now: a Feature on it, an External, or a gap that says why it is neither. */
+export type ConnectionEndView =
+  | { kind: "feature"; feature: WorkspaceFeature }
+  | { kind: "external"; key: string; name: string; externalKind: ExternalKind }
+  /** `label` is what the file names: the Feature by its id, or the External by its key. */
+  | { kind: "gap"; end: ConnectionEnd; label: string; reason: string };
+
+/** A Connection with both its ends as the map finds them. It is drawn only when neither end is a gap. */
+export type WorkspaceConnection = { connection: Connection; from: ConnectionEndView; to: ConnectionEndView };
+
 export const frameNodeId = (identity: string) => `frame:${identity}`;
 export const noteNodeId = (identity: string) => `note:${identity}`;
 export const aloneNodeId = (identity: string) => `alone:${identity}`;
@@ -101,10 +121,14 @@ export type WorkspaceFrame = {
   alone: WorkspaceFeatureBox[];
 };
 
-/** One line, drawn from one Feature's box to the other's: a hand-over, or the API calls between them. */
+/**
+ * One line between two boxes: a hand-over or the API calls from one Feature
+ * to another, or a Connection, from a Feature or an External to another.
+ */
 export type WorkspaceArrow = { id: string; from: string; to: string; acrossMembers: boolean } & (
   | { kind: "hand-over"; handOver: WorkspaceHandOver }
   | { kind: "call"; call: WorkspaceCall }
+  | { kind: "connection"; connection: WorkspaceConnection }
 );
 
 /** An External's box, outside every member's frame. */
@@ -134,11 +158,25 @@ export type WorkspaceSelection = {
   calls: WorkspaceCall[];
   /** The calls of another member's Features that its routes serve. */
   calledBy: WorkspaceCall[];
+  /** The Connections it makes, to an External or another member's Feature. */
+  connectionsOut: WorkspaceConnection[];
+  /** The Connections that reach it. */
+  connectionsIn: WorkspaceConnection[];
 };
 
-/** The place a URL names, as the map holds it now: a Feature selected, or none. */
+/** A selected External: what it is, and the Connections from and to it. */
+export type WorkspaceExternalSelection = {
+  external: External;
+  /** Its place in the Workspace's list, which names its entry under the map. */
+  index: number;
+  connectionsOut: WorkspaceConnection[];
+  connectionsIn: WorkspaceConnection[];
+};
+
+/** The place a URL names, as the map holds it now: a Feature or an External selected, or none. */
 export type WorkspaceMapStop = {
   selection: WorkspaceSelection | null;
+  externalSelection?: WorkspaceExternalSelection | null;
   /** What the URL named that the map does not hold now; null when it named nothing more. */
   missing: string | null;
 };
@@ -162,7 +200,14 @@ export type WorkspaceMapModel = {
   gaps: HandOverGap[];
   calls: WorkspaceCall[];
   callGaps: CallGap[];
+  /** The Workspace's Externals, in its file's order. */
+  externals: External[];
+  /** Every Connection of the Workspace, in its file's order, drawn or a gap. */
+  connections: WorkspaceConnection[];
 };
+
+/** What crosses members, from the Workspace's `workspace-map.json`. */
+export type Crossing = { externals?: readonly External[]; connections?: readonly Connection[] };
 
 function featureOf(member: Drawn, feature: Feature): WorkspaceFeature {
   return { projectId: member.projectId, featureId: feature.featureId, name: feature.name, memberName: member.name };
@@ -173,7 +218,11 @@ function featureOf(member: Drawn, feature: Feature): WorkspaceFeature {
  * already has is a gap: two checkouts of one project cannot both answer a
  * hand-over to it.
  */
-export function workspaceMapModel(members: readonly MapMember[], memberCalls: readonly MemberCalls[] = []): WorkspaceMapModel {
+export function workspaceMapModel(
+  members: readonly MapMember[],
+  memberCalls: readonly MemberCalls[] = [],
+  crossing: Crossing = {},
+): WorkspaceMapModel {
   const drawn: Drawn[] = [];
   const byProject = new Map<string, Drawn>();
   const noted = members.map((member): MapMember => {
@@ -214,7 +263,84 @@ export function workspaceMapModel(members: readonly MapMember[], memberCalls: re
     }
   }
   const { calls, callGaps } = placeCalls(drawn, memberCalls);
-  return { members: noted, drawn, handOvers, gaps, calls, callGaps };
+  const externals = [...(crossing.externals ?? [])];
+  const connections = (crossing.connections ?? []).map(
+    (connection): WorkspaceConnection => ({
+      connection,
+      from: endView(connection.from, byProject, noted, externals),
+      to: endView(connection.to, byProject, noted, externals),
+    }),
+  );
+  return { members: noted, drawn, handOvers, gaps, calls, callGaps, externals, connections };
+}
+
+/**
+ * One end of a Connection as the map finds it now. A Feature its member's
+ * map no longer holds, and a member that is not on the map (not registered
+ * here, no Project id, a map that cannot be read), are gaps that say so.
+ */
+function endView(
+  end: ConnectionEnd,
+  byProject: ReadonlyMap<string, Drawn>,
+  members: readonly MapMember[],
+  externals: readonly External[],
+): ConnectionEndView {
+  if (end.kind === "external") {
+    const external = externals.find((each) => each.key === end.key);
+    return external
+      ? { kind: "external", key: external.key, name: external.name, externalKind: external.kind }
+      : { kind: "gap", end, label: `External ${end.key}`, reason: "No External has that key in this Workspace now." };
+  }
+  const label = `Feature ${end.featureId}`;
+  const member = byProject.get(end.projectId);
+  if (!member) {
+    const named = members.find((other) => other.projectId === end.projectId);
+    const reason = named
+      ? `${named.name} is not on this map: ${named.note ?? "its Feature map cannot be read."}`
+      : "No member of this Workspace has its Project id on this machine: its member may not be registered here.";
+    return { kind: "gap", end, label, reason };
+  }
+  const feature = findFeature(member.map, end.featureId);
+  if (feature) return { kind: "feature", feature: featureOf(member, feature) };
+  const retired = findRetiredFeature(member.map, end.featureId);
+  return retired
+    ? { kind: "gap", end, label: retired.retired.name, reason: `${member.name}'s Feature map retired it.` }
+    : { kind: "gap", end, label, reason: `${member.name}'s Feature map does not hold it now.` };
+}
+
+/** Whether neither end of `connection` is a gap, so the map draws it as an arrow. */
+export const isDrawn = (connection: WorkspaceConnection): boolean =>
+  connection.from.kind !== "gap" && connection.to.kind !== "gap";
+
+/** The box an end is drawn as, or null for a gap. */
+function endNodeId(end: ConnectionEndView): string | null {
+  if (end.kind === "feature") return featureNodeId(end.feature.projectId, end.feature.featureId);
+  return end.kind === "external" ? externalNodeId(end.key) : null;
+}
+
+/** Whether `end` is the Feature of `projectId` with `featureId`. */
+const isFeatureEnd = (end: ConnectionEndView, projectId: string, featureId: string) =>
+  end.kind === "feature" && end.feature.projectId === projectId && end.feature.featureId === featureId;
+
+/** Whether `end` is the External `key`. */
+const isExternalEnd = (end: ConnectionEndView, key: string) => end.kind === "external" && end.key === key;
+
+/**
+ * Every box and arrow on a path through the box `start`. Every line is read
+ * the way things move along it: a Connection that consumes from a queue or a
+ * workflow is followed from that end to the Feature that consumes, so one
+ * Feature that publishes to a queue and another that consumes from it are
+ * on one path, whichever way each arrow is drawn.
+ */
+export function workspacePath(arrows: readonly WorkspaceArrow[], start: string): { boxes: Set<string>; arrows: Set<string> } {
+  return pathThroughBox(
+    arrows.map((arrow) =>
+      arrow.kind === "connection" && arrow.connection.connection.verb === "consumes-from"
+        ? { id: arrow.id, from: arrow.to, to: arrow.from }
+        : arrow,
+    ),
+    start,
+  );
 }
 
 /** A path as Map evidence and the HTTP reader both name it: relative to the checkout, `/` separated. */
@@ -287,13 +413,15 @@ function find(model: WorkspaceMapModel, projectId: string): Drawn | null {
 }
 
 /** Every member's frame of Features, every External's box, and every line the map draws. */
-export function workspaceOverview(model: WorkspaceMapModel, externals: readonly External[] = []): WorkspaceOverview {
-  const joined = new Set(
-    [...model.handOvers, ...model.calls].flatMap(({ from, to }) => [
+export function workspaceOverview(model: WorkspaceMapModel, externals: readonly External[] = model.externals): WorkspaceOverview {
+  const drawnConnections = model.connections.filter(isDrawn);
+  const joined = new Set([
+    ...[...model.handOvers, ...model.calls].flatMap(({ from, to }) => [
       featureNodeId(from.projectId, from.featureId),
       featureNodeId(to.projectId, to.featureId),
     ]),
-  );
+    ...drawnConnections.flatMap(({ from, to }) => [endNodeId(from), endNodeId(to)]).filter((id) => id !== null),
+  ]);
   const frames = model.members.map((member): WorkspaceFrame => {
     const entry = model.drawn.find((drawn) => drawn.identity === member.identity);
     if (!entry) return { identity: member.identity, name: member.name, projectId: null, note: member.note, features: [], alone: [] };
@@ -341,6 +469,19 @@ export function workspaceOverview(model: WorkspaceMapModel, externals: readonly 
           acrossMembers: true,
         }),
       ),
+      ...drawnConnections.map(
+        (connection): WorkspaceArrow => ({
+          kind: "connection",
+          id: `connection:${connection.connection.connectionId}`,
+          from: endNodeId(connection.from)!,
+          to: endNodeId(connection.to)!,
+          connection,
+          acrossMembers:
+            connection.from.kind !== "feature" ||
+            connection.to.kind !== "feature" ||
+            connection.from.feature.projectId !== connection.to.feature.projectId,
+        }),
+      ),
     ],
   };
 }
@@ -371,6 +512,20 @@ export function workspaceSelection(
     reachedFrom: model.handOvers.filter((handOver) => isIt(handOver.to)).map((handOver) => handOver.from),
     calls: model.calls.filter((call) => isIt(call.from)),
     calledBy: model.calls.filter((call) => isIt(call.to)),
+    connectionsOut: model.connections.filter(({ from }) => isFeatureEnd(from, projectId, feature.featureId)),
+    connectionsIn: model.connections.filter(({ to }) => isFeatureEnd(to, projectId, feature.featureId)),
+  };
+}
+
+/** An External of the Workspace, with the Connections from and to it. */
+export function workspaceExternalSelection(model: WorkspaceMapModel, key: string): WorkspaceExternalSelection | null {
+  const index = model.externals.findIndex((external) => external.key === key);
+  if (index < 0) return null;
+  return {
+    external: model.externals[index]!,
+    index,
+    connectionsOut: model.connections.filter(({ from }) => isExternalEnd(from, key)),
+    connectionsIn: model.connections.filter(({ to }) => isExternalEnd(to, key)),
   };
 }
 
@@ -381,6 +536,13 @@ export function workspaceSelection(
  */
 export function workspaceMapStop(model: WorkspaceMapModel, place: WorkspaceMapPlace): WorkspaceMapStop {
   const { member: projectId, feature: featureId } = place;
+  const key = place.external ?? null;
+  if (key !== null) {
+    const externalSelection = workspaceExternalSelection(model, key);
+    return externalSelection
+      ? { selection: null, externalSelection, missing: null }
+      : { selection: null, externalSelection: null, missing: "This Workspace has no External with that key now." };
+  }
   if (projectId === null || featureId === null) return { selection: null, missing: null };
   const member = find(model, projectId);
   if (!member) {
