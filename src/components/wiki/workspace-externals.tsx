@@ -9,7 +9,7 @@ import {
   editExternal,
   removeExternal,
   type ExternalFields,
-  type ExternalsWritten,
+  type WorkspaceMapWritten,
 } from "@/lib/wiki/workspace/workspace-client";
 import {
   EXTERNAL_KEY_RULE,
@@ -21,11 +21,12 @@ import {
   type External,
   type ExternalKind,
 } from "@/lib/wiki/workspace/workspace-map-file";
-import { externalAnchor } from "@/lib/wiki/workspace/workspace-map";
+import { externalAnchor, type WorkspaceConnection } from "@/lib/wiki/workspace/workspace-map";
 // Types only: the file is read on the server.
-import type { ExternalsState } from "@/lib/wiki/workspace/workspace-map-store";
+import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 import type { ActionResult } from "@/lib/http/action-result";
 import { useRouter } from "@/components/wiki/project-link";
+import { connectionSentence } from "@/components/wiki/workspace-connection-words";
 
 const FIELD =
   "w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -157,6 +158,27 @@ function ExternalForm({
   );
 }
 
+/** The Connections that a removal of the External `external` takes with it, named before it is confirmed. */
+function GoingWith({ external, connections }: { external: string; connections: readonly WorkspaceConnection[] }) {
+  const going = connections.filter(
+    ({ connection: { from, to } }) =>
+      (from.kind === "external" && from.key === external) || (to.kind === "external" && to.key === external),
+  );
+  if (going.length === 0) return <p className="mt-1 text-xs text-muted-foreground">No Connection reaches it.</p>;
+  return (
+    <div className="mt-2 text-xs" data-removed-with>
+      <p className="font-medium">
+        {going.length === 1 ? "This Connection is removed with it:" : `These ${going.length} Connections are removed with it:`}
+      </p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        {going.map((connection) => (
+          <li key={connection.connection.connectionId}>{connectionSentence(connection)}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ExternalEntry({ external }: { external: External }) {
   return (
     <div className="min-w-0">
@@ -178,8 +200,21 @@ function ExternalEntry({ external }: { external: External }) {
  * location, and each write names the revision of the file it was built on, so
  * a change made elsewhere meanwhile is refused rather than overwritten. A file
  * that cannot be used is reported and nothing here writes to it.
+ *
+ * Removing an External removes every Connection to and from it with it: the
+ * confirmation names each one first, and the revision guard refuses the
+ * removal if one was added since, so none goes unseen.
  */
-export function WorkspaceExternals({ workspaceId, state }: { workspaceId: string; state: ExternalsState }) {
+export function WorkspaceExternals({
+  workspaceId,
+  state,
+  connections = [],
+}: {
+  workspaceId: string;
+  state: WorkspaceMapState;
+  /** Every Connection as the map reads it, so a removal can name the ones that go with it. */
+  connections?: readonly WorkspaceConnection[];
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const ids = useId();
@@ -189,7 +224,7 @@ export function WorkspaceExternals({ workspaceId, state }: { workspaceId: string
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const settle = (result: ActionResult<ExternalsWritten>, what: string): boolean => {
+  const settle = (result: ActionResult<WorkspaceMapWritten>, what: string): boolean => {
     if (!result.ok) {
       setError(describeFailure(result, what));
       return false;
@@ -304,6 +339,7 @@ export function WorkspaceExternals({ workspaceId, state }: { workspaceId: string
                       <p className="mt-1 text-xs text-muted-foreground">
                         It is taken off the map and out of workspace-map.json. No member&rsquo;s code or wiki is touched.
                       </p>
+                      <GoingWith external={external.key} connections={connections} />
                       {error && (
                         <p role="alert" className="mt-2 text-xs text-destructive">
                           {error}
@@ -333,7 +369,7 @@ export function WorkspaceExternals({ workspaceId, state }: { workspaceId: string
           ) : (
             editing?.mode !== "add" && (
               <p className="mt-3 text-sm text-muted-foreground" data-no-externals>
-                No External yet. Add one before anything links to it.
+                No External yet. Add one before a Connection can reach it.
               </p>
             )
           )}

@@ -36,7 +36,7 @@ import { readApiCalls, type ApiCallCertainty, type ApiCallEvidence } from "./api
 import type { DeclaredDependency } from "./npm-manifests";
 import { readPackageDependencies } from "./package-dependencies";
 import { routeName, unsure } from "./system-arrows";
-import { readExternals } from "./workspace-map-store";
+import { readWorkspaceMapState } from "./workspace-map-store";
 
 /** One member's box. */
 export type SystemMember = {
@@ -173,7 +173,7 @@ export async function readSystemDiagram(members: readonly ResolvedMember[], loca
     Promise.all(members.map(readMember)),
     readPackageDependencies(members),
     readApiCalls(members),
-    readExternals(location),
+    readWorkspaceMapState(location),
   ]);
   const externals: SystemExternals =
     held.status === "ok"

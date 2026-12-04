@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ExternalsState } from "@/lib/wiki/workspace/workspace-map-store";
+import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/workspace/map", useRouter: () => ({ refresh }) }));
@@ -12,7 +12,7 @@ vi.mock("@/lib/wiki/workspace/workspace-client", () => client);
 import { WorkspaceExternals } from "./workspace-externals";
 
 const ORDER_SYNC = { key: "n8n:order-sync", kind: "workflow" as const, name: "Order sync", note: "Pulls orders hourly." };
-const STATE: ExternalsState = { status: "ok", externals: [ORDER_SYNC], revision: "sha256:aaaa" };
+const STATE: WorkspaceMapState = { status: "ok", externals: [ORDER_SYNC], connections: [], revision: "sha256:aaaa" };
 
 beforeEach(() => {
   refresh.mockReset();

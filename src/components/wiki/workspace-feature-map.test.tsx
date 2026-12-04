@@ -6,9 +6,12 @@ import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
-import type { ExternalsState } from "@/lib/wiki/workspace/workspace-map-store";
+import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
+import type { Connection, ConnectionId, External } from "@/lib/wiki/workspace/workspace-map-file";
 import {
   aloneNodeId,
+  externalNodeId,
+  featureNodeId,
   frameNodeId,
   noteNodeId,
   workspaceMapModel,
@@ -60,9 +63,9 @@ function shop() {
 function viewOf(
   built: ReturnType<typeof workspaceMapModel>,
   place = { member: null, feature: null } as Parameters<typeof workspaceMapStop>[1],
-  externals: ExternalsState = { status: "ok", externals: [], revision: "none" },
+  state: WorkspaceMapState = { status: "ok", externals: [], connections: [], revision: "none" },
 ): WorkspaceMapView {
-  const flow = workspaceOverview(built, externals.status === "ok" ? externals.externals : []);
+  const flow = workspaceOverview(built, state.status === "ok" ? state.externals : built.externals);
   // The boxes the layout gives a frame: a note only when it has no Feature, a "+N" only when some have no hand-over.
   const ids = flow.frames.flatMap((frame) => [
     frameNodeId(frame.identity),
@@ -76,8 +79,18 @@ function viewOf(
     boxes: Object.fromEntries(ids.map((id, index) => [id, { x: index * 10, y: 0, width: 100, height: 40 }])),
     arrows: Object.fromEntries(flow.arrows.map((arrow) => [arrow.id, { points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], label: null }])),
   };
-  const { selection, missing } = workspaceMapStop(built, place);
-  return { laid: { flow, layout, labels: {} }, selection, missing, gaps: built.gaps, callGaps: built.callGaps, externals };
+  const { selection, externalSelection, missing } = workspaceMapStop(built, place);
+  const labels = Object.fromEntries(flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [[arrow.id, arrow.connection.connection.verb]] : [])));
+  return {
+    laid: { flow, layout, labels },
+    selection,
+    externalSelection: externalSelection ?? null,
+    missing,
+    gaps: built.gaps,
+    callGaps: built.callGaps,
+    connections: built.connections,
+    state,
+  };
 }
 
 describe("WorkspaceFeatureMap", () => {
@@ -179,11 +192,12 @@ describe("WorkspaceFeatureMap", () => {
     );
   });
 
-  it("draws each External as its own box outside every frame, which a screen reader hears and which leads to its entry", () => {
+  it("draws each External as its own box outside every frame, which a screen reader hears and which selects it", () => {
     const { model } = shop();
-    const externals: ExternalsState = {
+    const externals: WorkspaceMapState = {
       status: "ok",
       revision: "sha256:0123",
+      connections: [],
       externals: [
         { key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Pulls orders every hour." },
         { key: "stripe", kind: "third-party-api", name: "Stripe", note: "" },
@@ -195,8 +209,8 @@ describe("WorkspaceFeatureMap", () => {
     const box = onMap.getByRole("link", { name: "External Order sync: workflow, key n8n:order-sync." });
     expect(box.closest("[data-member-frame]")).toBeNull();
     expect(onMap.getByRole("link", { name: "External Stripe: third-party api, key stripe." })).toBeTruthy();
-    const entry = document.getElementById(box.getAttribute("href")!.slice(1))!;
-    expect(entry.getAttribute("data-external")).toBe("n8n:order-sync");
+    expect(box.getAttribute("href")).toBe(workspaceMapWikiUrl("ws1", { external: "n8n:order-sync" }));
+    const entry = document.querySelector<HTMLElement>("[data-external='n8n:order-sync']")!;
     expect(entry.textContent).toContain("Pulls orders every hour.");
     expect(within(entry).getByRole("button", { name: "Edit Order sync" })).toBeTruthy();
     expect(within(entry).getByRole("button", { name: "Remove Order sync" })).toBeTruthy();
@@ -204,7 +218,7 @@ describe("WorkspaceFeatureMap", () => {
 
   it("reports a workspace-map.json it cannot use, offers no change, and still draws the members", () => {
     const { model } = shop();
-    const externals: ExternalsState = {
+    const externals: WorkspaceMapState = {
       status: "unavailable",
       path: "/saved/workspace-map.json",
       message: "/saved/workspace-map.json was written by a newer CodeWiki (schemaVersion 2; this one reads 1). It is kept as it is.",
@@ -215,5 +229,102 @@ describe("WorkspaceFeatureMap", () => {
     expect(screen.queryByRole("button", { name: "Add External" })).toBeNull();
     expect(screen.queryByRole("list", { name: "Externals on the map" })).toBeNull();
     expect(screen.getByRole("list", { name: "Features of web that hand over" })).toBeTruthy();
+  });
+
+  describe("Connections", () => {
+    const ORDER_SYNC: External = { key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Hourly." };
+    const id = () => newFeatureId() as string as ConnectionId;
+
+    /**
+     * `web`'s "Log in" publishes to Order sync, which triggers `api`'s
+     * "Report health"; a third Connection names a Feature `api` does not hold.
+     */
+    function connected() {
+      const built = shop();
+      const missing = newFeatureId();
+      const connections: Connection[] = [
+        {
+          connectionId: id(),
+          from: { kind: "feature", projectId: W, featureId: built.logIn.featureId },
+          to: { kind: "external", key: ORDER_SYNC.key },
+          verb: "publishes-to",
+          note: "On every order.",
+          evidence: [
+            {
+              projectId: W,
+              reference: { kind: "symbol", path: "src/publish.ts", symbol: "publishOrder" },
+              capture: {
+                state: "captured",
+                contentHash: "h",
+                snapshot: { commit: "abc123def456", clean: true },
+                capturedAt: "2026-12-01T00:00:00.000Z",
+              },
+            },
+          ],
+        },
+        {
+          connectionId: id(),
+          from: { kind: "external", key: ORDER_SYNC.key },
+          to: { kind: "feature", projectId: A, featureId: built.health.featureId },
+          verb: "triggers",
+          note: "",
+          evidence: [],
+        },
+        {
+          connectionId: id(),
+          from: { kind: "external", key: ORDER_SYNC.key },
+          to: { kind: "feature", projectId: A, featureId: missing },
+          verb: "calls",
+          note: "",
+          evidence: [],
+        },
+      ];
+      const model = workspaceMapModel(built.model.members, [], { externals: [ORDER_SYNC], connections });
+      const state: WorkspaceMapState = { status: "ok", externals: [ORDER_SYNC], connections, revision: "sha256:1" };
+      return { ...built, model, state, missing, connections };
+    }
+
+    it("draws each Connection as a dash-dot arrow with its verb, and says it as a sentence", () => {
+      const { model, state, logIn, health } = connected();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+
+      const arrows = document.querySelectorAll<SVGGElement>("[data-arrow-kind='connection']");
+      expect([...arrows].map((arrow) => [arrow.getAttribute("data-from"), arrow.getAttribute("data-to")])).toEqual([
+        [featureNodeId(W, logIn.featureId), externalNodeId(ORDER_SYNC.key)],
+        [externalNodeId(ORDER_SYNC.key), featureNodeId(A, health.featureId)],
+      ]);
+      expect(arrows[0]!.querySelector("path")!.getAttribute("stroke-dasharray")).toBe("8 3 1.5 3");
+      const drawn = within(document.querySelector<HTMLElement>("[data-connections-drawn]")!);
+      expect(drawn.getByLabelText("Log in in web publishes to Order sync.")).toBeTruthy();
+      expect(drawn.getByLabelText("Order sync triggers Report health in api.")).toBeTruthy();
+      // A Feature a Connection reaches is on the map, not in the "+N" box.
+      expect(within(screen.getByRole("list", { name: "Features of api that hand over" })).getByRole("link", { name: "Report health" })).toBeTruthy();
+      const gaps = document.querySelector<HTMLElement>("[data-connection-gaps]")!;
+      expect(gaps.textContent).toContain("api's Feature map does not hold it now.");
+    });
+
+    it("lights the path from a Feature through an External to another member's Feature, and lists its Connections", () => {
+      const { model, state, logIn } = connected();
+      const place = { member: W, feature: logIn.featureId };
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} />);
+
+      const lit = [...document.querySelectorAll("[data-arrow-kind='connection'][data-emphasis='lit']")];
+      expect(lit).toHaveLength(2);
+      expect(document.querySelector(`[data-external-box='${ORDER_SYNC.key}']`)!.getAttribute("data-emphasis")).toBe("lit");
+      expect(document.querySelector("[data-feature-box='Report health']")!.getAttribute("data-emphasis")).toBe("lit");
+      const out = document.querySelector<HTMLElement>("[data-selected-feature] [data-connections-out]")!;
+      expect(within(out).getByLabelText("Log in in web publishes to Order sync.").textContent).toContain("On every order.");
+    });
+
+    it("selects an External: its panel lists the Connections both ways", () => {
+      const { model, state } = connected();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: null, feature: null, external: ORDER_SYNC.key }, state)} />);
+
+      const panel = document.querySelector<HTMLElement>("[data-selected-external]")!;
+      expect(within(panel).getByRole("heading", { name: "Order sync" })).toBeTruthy();
+      expect(within(panel.querySelector<HTMLElement>("[data-connections-in]")!).getByLabelText("Log in in web publishes to Order sync.")).toBeTruthy();
+      expect(panel.querySelector("[data-connections-out]")!.children).toHaveLength(2);
+      expect(document.querySelector(`[data-external-box='${ORDER_SYNC.key}']`)!.getAttribute("aria-current")).toBe("true");
+    });
   });
 });

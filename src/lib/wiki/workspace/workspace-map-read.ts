@@ -1,21 +1,21 @@
 /**
  * The **Workspace**'s Feature map as one request reads it: each member's own
  * map and the **API call**s between the members, read off their checkouts
- * now, and the Workspace's **External**s from its save location, laid out
- * with the Feature map's layout code (`workspace-map.ts` says what it draws).
+ * now, and the Workspace's **External**s and **Connection**s from its save
+ * location, laid out with the Feature map's layout code (`workspace-map.ts`
+ * says what it draws).
  * Stored nowhere and asks no **Agent**. App only, as everything that reads
  * the registry.
  */
 
 import { layoutGroupedFlow } from "@/lib/util/flow-layout";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
-import { readFeatureMap } from "@/lib/wiki/feature-map/load";
-import { readWikiProjectId } from "@/lib/wiki/placement/policy";
 import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature-map-flow";
 import type { WorkspaceMapPlace } from "./map-url";
 import { readApiCalls } from "./api-calls";
-import { accessMember, memberName } from "./members";
-import { readExternals, type ExternalsState } from "./workspace-map-store";
+import { readMapMember } from "./map-members";
+import { CONNECTION_VERB_WORDS } from "./workspace-map-file";
+import { readWorkspaceMapState, type WorkspaceMapState } from "./workspace-map-store";
 import {
   aloneNodeId,
   frameNodeId,
@@ -25,7 +25,8 @@ import {
   workspaceOverview,
   type CallGap,
   type HandOverGap,
-  type MapMember,
+  type WorkspaceConnection,
+  type WorkspaceExternalSelection,
   type WorkspaceOverview,
   type WorkspaceSelection,
 } from "./workspace-map";
@@ -33,14 +34,18 @@ import {
 export type WorkspaceMapView = {
   laid: LaidOut<WorkspaceOverview>;
   selection: WorkspaceSelection | null;
+  /** The External selected, when the place names one instead of a Feature. */
+  externalSelection: WorkspaceExternalSelection | null;
   /** What the URL named that the map does not hold now; null when it named nothing more. */
   missing: string | null;
   /** Hand-overs the map holds no target for, so it does not draw them. */
   gaps: HandOverGap[];
   /** Requests between two members that no Feature at one end cites, so the map does not draw them. */
   callGaps: CallGap[];
-  /** The Externals with the revision they were read at, for an edit to build on; or why there are none. */
-  externals: ExternalsState;
+  /** Every Connection, the ones with an end the map does not hold included, in the file's order. */
+  connections: WorkspaceConnection[];
+  /** The Externals and Connections with the revision they were read at, for an edit to build on; or why there are none. */
+  state: WorkspaceMapState;
 };
 
 /** The sizes the view draws a member's note in. */
@@ -54,22 +59,10 @@ export function externalBoxHeight(name: string): number {
   return padding * 2 + kindLine + Math.min(wrappedLines(name, nameChars), maxLines) * nameLine + keyLine;
 }
 
-async function readMember(resolved: ResolvedMember): Promise<MapMember> {
-  const name = memberName(resolved);
-  const access = await accessMember(resolved);
-  if (!access.ok) return { identity: resolved.identity, name, projectId: null, map: null, note: access.gap.message };
-  const [id, loaded] = await Promise.all([readWikiProjectId(access.target.wikiDir), readFeatureMap(access.target.wikiDir)]);
-  const projectId = id.kind === "valid" ? id.id : null;
-  const map = loaded.load.status === "ok" ? loaded.load.map : null;
-  const note =
-    projectId === null
-      ? "Its wiki has no Project id, so no hand-over can name its Features."
-      : loaded.load.status === "missing"
-        ? "It has no Feature map yet."
-        : map === null
-          ? "Its Feature map cannot be read."
-          : null;
-  return { identity: resolved.identity, name, projectId, map, note };
+/** An arrow label's size, as the Feature map sizes one. */
+function labelSize(text: string) {
+  const { charWidth, padding, height } = FLOW_TYPE.label;
+  return { text, width: Math.ceil(text.length * charWidth) + padding, height };
 }
 
 /** A Feature's box: its name, and its top-level Feature domain on a line below when it has one. */
@@ -86,6 +79,12 @@ function featureBoxHeight(name: string, domainName: string | null): number {
  */
 async function layOutOverview(flow: WorkspaceOverview): Promise<LaidOut<WorkspaceOverview>> {
   const { frame, alone } = FLOW_TYPE;
+  // A Connection's verb is its label: the one thing its line says that the boxes do not.
+  const labels = Object.fromEntries(
+    flow.arrows.flatMap((arrow) =>
+      arrow.kind === "connection" ? [[arrow.id, CONNECTION_VERB_WORDS[arrow.connection.connection.verb]] as const] : [],
+    ),
+  );
   const layout = await layoutGroupedFlow({
     groups: flow.frames.map((member) => ({
       id: frameNodeId(member.identity),
@@ -116,35 +115,43 @@ async function layOutOverview(flow: WorkspaceOverview): Promise<LaidOut<Workspac
       width: EXTERNAL_BOX.width,
       height: externalBoxHeight(external.name),
     })),
-    arrows: flow.arrows.map((arrow) => ({ id: arrow.id, from: arrow.from, to: arrow.to })),
+    arrows: flow.arrows.map((arrow) => ({
+      id: arrow.id,
+      from: arrow.from,
+      to: arrow.to,
+      ...(labels[arrow.id] ? { label: labelSize(labels[arrow.id]!) } : {}),
+    })),
   });
-  return { flow, layout, labels: {} };
+  return { flow, layout, labels };
 }
 
 /**
- * The Workspace's map, laid out, with the Feature `place` selects. `location`
- * is the Workspace's save location, null for one not yet moved over. Never
- * throws for one member's fault, nor for a `workspace-map.json` that cannot
- * be used: that is reported in `externals`, and the members are still drawn.
+ * The Workspace's map, laid out, with the Feature or External `place`
+ * selects. `location` is the Workspace's save location, null for one not
+ * yet moved over. Never throws for one member's fault, nor for a
+ * `workspace-map.json` that cannot be used: that is reported in `state`,
+ * and the members are still drawn.
  */
 export async function readWorkspaceMap(
   members: readonly ResolvedMember[],
   place: WorkspaceMapPlace,
   location: string | null,
 ): Promise<WorkspaceMapView> {
-  const [read, api, externals] = await Promise.all([
-    Promise.all(members.map(readMember)),
+  const [read, api, state] = await Promise.all([
+    Promise.all(members.map(readMapMember)),
     readApiCalls(members),
-    readExternals(location),
+    readWorkspaceMapState(location),
   ]);
-  const model = workspaceMapModel(read, api.calls);
-  const { selection, missing } = workspaceMapStop(model, place);
+  const model = workspaceMapModel(read, api.calls, state.status === "ok" ? state : {});
+  const { selection, externalSelection, missing } = workspaceMapStop(model, place);
   return {
-    laid: await layOutOverview(workspaceOverview(model, externals.status === "ok" ? externals.externals : [])),
+    laid: await layOutOverview(workspaceOverview(model)),
     selection,
+    externalSelection: externalSelection ?? null,
     missing,
     gaps: model.gaps,
     callGaps: model.callGaps,
-    externals,
+    connections: model.connections,
+    state,
   };
 }

@@ -152,7 +152,8 @@ export type FlowGroup = { id: string; boxes: FlowBox[]; titleHeight: number; min
  * ({@link routeBetween}) would draw arrows through boxes. Every coordinate
  * is absolute, the frames' and their boxes' alike; a frame's id is a box of
  * the result. `loose` boxes sit in no frame and are laid out beside them, in
- * the same flow, so an arrow to one is routed like any other.
+ * the same flow, so an arrow to one is routed like any other. An arrow's
+ * label is placed on its route, as in {@link layoutFlow}.
  */
 export async function layoutGroupedFlow(input: {
   groups: FlowGroup[];
@@ -183,7 +184,13 @@ export async function layoutGroupedFlow(input: {
       ),
       ...loose.map(({ id, width, height }): ElkNode => ({ id, width, height })),
     ],
-    edges: input.arrows.map((arrow) => ({ id: arrow.id, sources: [arrow.from], targets: [arrow.to] })),
+    edges: input.arrows.map((arrow) => ({
+      id: arrow.id,
+      sources: [arrow.from],
+      targets: [arrow.to],
+      // ELK places no label without text: one given only a size is left at the origin.
+      labels: arrow.label ? [{ id: `${arrow.id}:label`, ...arrow.label }] : [],
+    })),
   };
   const laid: ElkNode = await new ELK().layout(graph);
 
@@ -197,7 +204,14 @@ export async function layoutGroupedFlow(input: {
   for (const edge of (laid.edges ?? []) as ElkExtendedEdge[]) {
     const section = edge.sections?.[0];
     const points = section ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint] : [];
-    arrows[edge.id] = { points: points.map(({ x, y }) => ({ x, y })), label: null };
+    const label = edge.labels?.[0];
+    arrows[edge.id] = {
+      points: points.map(({ x, y }) => ({ x, y })),
+      label:
+        label && label.x !== undefined && label.y !== undefined
+          ? { x: label.x, y: label.y, width: label.width ?? 0, height: label.height ?? 0 }
+          : null,
+    };
   }
   return { width: laid.width ?? 0, height: laid.height ?? 0, boxes, arrows };
 }

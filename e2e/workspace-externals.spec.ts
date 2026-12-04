@@ -147,11 +147,12 @@ test("an External is added on the Workspace Feature map, drawn as its own box, e
     },
   ]);
 
-  // The keyboard reaches the box, and it leads to the External's entry.
+  // The keyboard reaches the box, and it selects the External: its panel leads to its entry.
   await box.focus();
   await expect(box).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#workspace-external-0$/);
+  await expect(page).toHaveURL(/[?&]x=n8n%3Aorder-sync/);
+  await expect(page.locator("[data-selected-external='n8n:order-sync']")).toContainText("No Connection reaches it.");
   expect(await blockingViolations(page)).toEqual([]);
 
   if (process.env.CODEWIKI_SHOTS) {
@@ -204,12 +205,12 @@ test("an External is added on the Workspace Feature map, drawn as its own box, e
 test("a workspace-map.json of a newer version is reported, offers no change, and is left as it is", async ({ page }) => {
   const folder = join(scratch, "newer");
   const id = await workspace("E2E externals newer", members, folder);
-  const bytes = '{ "schemaVersion": 2, "externals": [], "connections": [] }\n';
+  const bytes = '{ "schemaVersion": 3, "externals": [], "connections": [] }\n';
   await writeFile(join(folder, "workspace-map.json"), bytes);
 
   await page.goto(await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(id)}`));
   const problem = page.locator("[data-externals-problem]");
-  await expect(problem).toContainText("written by a newer CodeWiki (schemaVersion 2; this one reads 1)");
+  await expect(problem).toContainText("written by a newer CodeWiki (schemaVersion 3; this one reads 2)");
   await expect(page.getByRole("button", { name: "Add External" })).toHaveCount(0);
   // The members are still drawn.
   await expect(page.locator("[data-member-frame='shop-web']")).toBeVisible();

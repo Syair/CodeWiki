@@ -1,15 +1,49 @@
 import { describe, expect, it } from "vitest";
+import { newFeatureId } from "@/lib/wiki/feature-map/id";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
 import {
+  connectionEndsProblem,
   EMPTY_WORKSPACE_MAP,
   ExternalKeySchema,
   MAX_EXTERNAL_KEY_CHARS,
   parseWorkspaceMap,
   serializeWorkspaceMap,
   WORKSPACE_MAP_SCHEMA_VERSION,
+  type ConnectionEnd,
 } from "./workspace-map-file";
 
 const ORDER_SYNC = { key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Pulls orders hourly." };
-const file = (body: object) => JSON.stringify({ schemaVersion: 1, externals: [ORDER_SYNC], ...body });
+const file = (body: object) =>
+  JSON.stringify({ schemaVersion: 2, externals: [ORDER_SYNC], connections: [], ...body });
+
+const [WEB, API] = [newFeatureId() as string as ProjectId, newFeatureId() as string as ProjectId];
+const CHECKOUT = { kind: "feature", projectId: WEB, featureId: newFeatureId() } as const;
+const FULFIL = { kind: "feature", projectId: API, featureId: newFeatureId() } as const;
+const WORKFLOW = { kind: "external", key: ORDER_SYNC.key } as const;
+
+/** A Connection as the app writes it, with one captured citation. */
+function connection(body: object = {}) {
+  return {
+    connectionId: newFeatureId(),
+    from: CHECKOUT,
+    to: WORKFLOW,
+    verb: "publishes-to",
+    note: "On every order.",
+    evidence: [
+      {
+        projectId: WEB,
+        reference: { kind: "symbol", path: "src/publish.ts", symbol: "publishOrder" },
+        capture: {
+          state: "captured",
+          contentHash: "sha256:abc",
+          snapshot: { commit: "0123456789ab", clean: true },
+          capturedAt: "2026-12-01T10:00:00.000Z",
+        },
+      },
+    ],
+    ...body,
+  };
+}
 
 describe("ExternalKeySchema", () => {
   it.each(["n8n:order-sync", "github-actions:deploy.yml", "stripe", "sqs:orders/v2", "npm:@shop/api", "0cron_nightly"])(
@@ -40,23 +74,41 @@ describe("parseWorkspaceMap", () => {
   it("reads a file of this version", () => {
     expect(parseWorkspaceMap(file({}))).toEqual({
       status: "ok",
-      file: { schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, externals: [ORDER_SYNC] },
+      file: { schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, externals: [ORDER_SYNC], connections: [] },
     });
+  });
+
+  it("reads a version 1 file as holding no Connections", () => {
+    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 1, externals: [ORDER_SYNC] }))).toEqual({
+      status: "ok",
+      file: { schemaVersion: 2, externals: [ORDER_SYNC], connections: [] },
+    });
+    // Its own rules still hold: a version 1 file never had a Connection to keep.
+    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 1, externals: [], connections: [] })).status).toBe("corrupt");
   });
 
   it("reads a file an editor saved with a byte-order mark", () => {
     expect(parseWorkspaceMap(`﻿${file({})}`).status).toBe("ok");
   });
 
-  it("round-trips what it writes", () => {
-    const parsed = parseWorkspaceMap(file({}));
-    if (parsed.status !== "ok") throw new Error(parsed.status);
+  it("round-trips what it writes, Connections included", () => {
+    const parsed = parseWorkspaceMap(file({ connections: [connection(), connection({ from: WORKFLOW, to: FULFIL, verb: "triggers", evidence: [] })] }));
+    if (parsed.status !== "ok") throw new Error(JSON.stringify(parsed));
     expect(parseWorkspaceMap(serializeWorkspaceMap(parsed.file))).toEqual(parsed);
-    expect(serializeWorkspaceMap(EMPTY_WORKSPACE_MAP)).toBe('{\n  "schemaVersion": 1,\n  "externals": []\n}\n');
+    expect(serializeWorkspaceMap(EMPTY_WORKSPACE_MAP)).toBe('{\n  "schemaVersion": 2,\n  "externals": [],\n  "connections": []\n}\n');
+  });
+
+  it("keeps an unverified mark and an uncaptured citation, which a writer that cannot check leaves", () => {
+    const unchecked = connection({
+      unverified: true,
+      evidence: [{ projectId: WEB, reference: { kind: "file", path: "src/publish.ts" }, capture: { state: "uncaptured" } }],
+    });
+    const parsed = parseWorkspaceMap(file({ connections: [unchecked] }));
+    expect(parsed).toMatchObject({ status: "ok", file: { connections: [{ unverified: true }] } });
   });
 
   it("reports a file that is not JSON as corrupt", () => {
-    const parsed = parseWorkspaceMap('{ "schemaVersion": 1, "externals": [ trunc');
+    const parsed = parseWorkspaceMap('{ "schemaVersion": 2, "externals": [ trunc');
     expect(parsed.status).toBe("corrupt");
   });
 
@@ -68,10 +120,10 @@ describe("parseWorkspaceMap", () => {
   });
 
   it("reports a newer version as unsupported without judging its shape", () => {
-    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 2, connections: "anything" }))).toEqual({
+    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 3, handOvers: "anything" }))).toEqual({
       status: "unsupported-version",
-      found: 2,
-      supported: 1,
+      found: 3,
+      supported: 2,
     });
   });
 
@@ -81,8 +133,9 @@ describe("parseWorkspaceMap", () => {
   });
 
   it("reports a key this version does not know rather than dropping it on the next write", () => {
-    expect(parseWorkspaceMap(file({ connections: [] })).status).toBe("corrupt");
+    expect(parseWorkspaceMap(file({ handOvers: [] })).status).toBe("corrupt");
     expect(parseWorkspaceMap(file({ externals: [{ ...ORDER_SYNC, owner: "ops" }] })).status).toBe("corrupt");
+    expect(parseWorkspaceMap(file({ connections: [connection({ owner: "ops" })] })).status).toBe("corrupt");
   });
 
   it("reports an External with an unknown kind, an empty name or a bad key as corrupt", () => {
@@ -93,5 +146,53 @@ describe("parseWorkspaceMap", () => {
     ]) {
       expect(parseWorkspaceMap(file({ externals: [external] })).status).toBe("corrupt");
     }
+  });
+
+  it("reports a Connection to a key no External holds, two with one id, and an id CodeWiki did not mint", () => {
+    expect(parseWorkspaceMap(file({ connections: [connection({ to: { kind: "external", key: "stripe" } })] }))).toEqual({
+      status: "corrupt",
+      problems: ["connections.0.to.key: no External has the key stripe"],
+    });
+    const twin = connection();
+    expect(parseWorkspaceMap(file({ connections: [twin, { ...twin, verb: "calls" }] }))).toMatchObject({
+      status: "corrupt",
+      problems: [`connections.1.connectionId: ${twin.connectionId} names two Connections`],
+    });
+    expect(parseWorkspaceMap(file({ connections: [connection({ connectionId: "c1" })] })).status).toBe("corrupt");
+  });
+
+  it("reports a Connection with an unknown verb, a hash beside its Reference, or a citation of no member", () => {
+    for (const bad of [
+      connection({ verb: "pings" }),
+      connection({ evidence: [{ projectId: WEB, reference: { kind: "file", path: "a.ts", body_hash: "x" }, capture: { state: "uncaptured" } }] }),
+      connection({ evidence: [{ projectId: "web", reference: { kind: "file", path: "a.ts" }, capture: { state: "uncaptured" } }] }),
+      connection({ unverified: false }),
+    ]) {
+      expect(parseWorkspaceMap(file({ connections: [bad] })).status).toBe("corrupt");
+    }
+  });
+
+  it("reports a Connection between two Features of one member, or from an end to itself", () => {
+    const inside = { kind: "feature", projectId: WEB, featureId: newFeatureId() };
+    expect(parseWorkspaceMap(file({ connections: [connection({ to: inside })] })).status).toBe("corrupt");
+    expect(parseWorkspaceMap(file({ connections: [connection({ from: WORKFLOW })] })).status).toBe("corrupt");
+  });
+});
+
+describe("connectionEndsProblem", () => {
+  const SECOND = { kind: "external", key: "stripe" } as const;
+  it.each<[string, ConnectionEnd, ConnectionEnd]>([
+    ["a Feature to an External", CHECKOUT, WORKFLOW],
+    ["an External to a Feature", WORKFLOW, FULFIL],
+    ["Features of two members", CHECKOUT, FULFIL],
+    ["one External to another", WORKFLOW, SECOND],
+  ])("allows %s", (_, from, to) => {
+    expect(connectionEndsProblem(from, to)).toBeNull();
+  });
+
+  it("refuses two Features of one member, and an end joined to itself", () => {
+    const pay: ConnectionEnd = { kind: "feature", projectId: WEB, featureId: newFeatureId() };
+    expect(connectionEndsProblem(CHECKOUT, pay)).toContain("Both ends are Features of one member.");
+    expect(connectionEndsProblem(WORKFLOW, WORKFLOW)).toContain("Both ends name the same thing");
   });
 });
