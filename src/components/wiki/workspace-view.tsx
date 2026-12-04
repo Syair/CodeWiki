@@ -192,7 +192,7 @@ export function WorkspaceView({ workspaces, selected, projects, currentPath }: P
         <h1 className="text-2xl font-semibold">Workspace</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Group projects you have registered and search their wikis together. Each project keeps
-          its own wiki, trunk and freshness; a workspace only names the group.
+          its own wiki, trunk and freshness; a workspace keeps its group in a folder you pick.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
