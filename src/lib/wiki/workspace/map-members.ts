@@ -16,7 +16,7 @@ import type { MapMember } from "./workspace-map";
 export async function readMapMember(resolved: ResolvedMember): Promise<MapMember> {
   const name = memberName(resolved);
   const access = await accessMember(resolved);
-  if (!access.ok) return { identity: resolved.identity, name, projectId: null, map: null, note: access.gap.message, cwd: null };
+  if (!access.ok) return { identity: resolved.identity, name, projectId: null, map: null, note: access.gap.message, cwd: null, wikiDir: null };
   const [id, loaded] = await Promise.all([readWikiProjectId(access.target.wikiDir), readFeatureMap(access.target.wikiDir)]);
   const projectId = id.kind === "valid" ? id.id : null;
   const map = loaded.load.status === "ok" ? loaded.load.map : null;
@@ -28,5 +28,5 @@ export async function readMapMember(resolved: ResolvedMember): Promise<MapMember
         : map === null
           ? "Its Feature map cannot be read."
           : null;
-  return { identity: resolved.identity, name, projectId, map, note, cwd: access.target.cwd };
+  return { identity: resolved.identity, name, projectId, map, note, cwd: access.target.cwd, wikiDir: access.target.wikiDir };
 }

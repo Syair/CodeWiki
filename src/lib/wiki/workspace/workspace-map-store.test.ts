@@ -8,10 +8,12 @@ import { newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { testFeature, testMap } from "@/test/feature-map";
+import { fixedPlacement } from "@/test/fixed-placement";
 import { scratchDir } from "@/test/scratch-dir";
 import { stampingGit } from "@/test/stamping-git";
+import { judgeConnections } from "./connection-drift";
 import type { MapMember } from "./workspace-map";
-import { NO_WORKSPACE_MAP } from "./workspace-map-file";
+import { NO_WORKSPACE_MAP, type Connection } from "./workspace-map-file";
 import {
   changeConnections,
   changeExternals,
@@ -212,6 +214,7 @@ describe("Connections", () => {
   let W: ProjectId;
   let A: ProjectId;
   let deps: ConnectionWriteDeps;
+  let members: MapMember[];
 
   beforeEach(async () => {
     web = join(work, "web");
@@ -220,8 +223,8 @@ describe("Connections", () => {
     [W, A] = [newFeatureId() as string as ProjectId, newFeatureId() as string as ProjectId];
     checkout = testFeature("Check out");
     fulfil = testFeature("Fulfil an order");
-    const members: MapMember[] = [
-      { identity: web, name: "web", projectId: W, note: null, map: testMap([checkout]), cwd: web },
+    members = [
+      { identity: web, name: "web", projectId: W, note: null, map: testMap([checkout]), cwd: web, wikiDir: join(web, ".codewiki") },
       { identity: join(work, "api"), name: "api", projectId: A, note: null, map: testMap([fulfil]), cwd: join(work, "api") },
       { identity: join(work, "gone"), name: "gone", projectId: null, note: "No longer a registered project.", map: null, cwd: null },
     ];
@@ -360,6 +363,62 @@ describe("Connections", () => {
     const first = await changeConnections(workspace.id, revision, { op: "add", connection: across }, deps);
     const twice = await refusal(changeConnections(workspace.id, first.revision, { op: "add", connection: across }, deps));
     expect(twice.outcome).toBe("conflict");
+  });
+
+  it("re-verifies a Connection whose cited code changed: captured again under the revision guard, so its drift mark clears", async () => {
+    const { revision } = await withExternal();
+    const reference = { kind: "symbol", path: "src/publish.ts", symbol: "publishOrder" };
+    const added = await changeConnections(
+      workspace.id,
+      revision,
+      { op: "add", connection: publishes([{ projectId: W, reference }]) },
+      deps,
+    );
+    const stored = added.connections[0]!;
+    const judge = async (connections: Connection[]) =>
+      (await judgeConnections(connections, members, { openPlacement: async () => fixedPlacement() }))[stored.connectionId]!;
+
+    await writeFile(join(web, "src", "publish.ts"), "export function publishOrder(id: string) {\n  return id.trim();\n}\n");
+    expect((await judge(added.connections)).state).toBe("stale");
+
+    // Built on an older revision, it is refused like any write.
+    const stale = await refusal(
+      changeConnections(workspace.id, revision, { op: "reverify", connectionId: stored.connectionId }, deps),
+    );
+    expect(stale.outcome).toBe("conflict");
+
+    const reverified = await changeConnections(
+      workspace.id,
+      added.revision,
+      { op: "reverify", connectionId: stored.connectionId },
+      deps,
+    );
+    const [again] = reverified.connections;
+    // Nothing a person wrote changes; only the capture is taken again.
+    expect(again).toMatchObject({ connectionId: stored.connectionId, from: stored.from, to: stored.to, verb: stored.verb, note: stored.note });
+    expect(again!.evidence[0]!.reference).toEqual(stored.evidence[0]!.reference);
+    expect(again!.evidence[0]!.capture).not.toEqual(stored.evidence[0]!.capture);
+    expect((await judge(reverified.connections)).state).toBe("fresh");
+  });
+
+  it("refuses to re-verify a Connection whose cited symbol is gone, naming it, and writes nothing", async () => {
+    const { revision } = await withExternal();
+    const reference = { kind: "symbol", path: "src/publish.ts", symbol: "publishOrder" };
+    const added = await changeConnections(
+      workspace.id,
+      revision,
+      { op: "add", connection: publishes([{ projectId: W, reference }]) },
+      deps,
+    );
+    await writeFile(join(web, "src", "publish.ts"), "export const nothing = 0;\n");
+    const before = await fileText();
+    const err = await refusal(
+      changeConnections(workspace.id, added.revision, { op: "reverify", connectionId: added.connections[0]!.connectionId }, deps),
+    );
+    expect(err.message).toBe("web: src/publish.ts#publishOrder: symbol does not resolve.");
+    expect(await fileText()).toBe(before);
+    const missing = await refusal(changeConnections(workspace.id, added.revision, { op: "reverify", connectionId: "nope" }, deps));
+    expect(missing.outcome).toBe("not-found");
   });
 
   it("removes the Connections to and from an External with it", async () => {

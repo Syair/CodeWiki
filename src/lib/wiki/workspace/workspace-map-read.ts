@@ -2,8 +2,9 @@
  * The **Workspace**'s Feature map as one request reads it: each member's own
  * map and the **API call**s between the members, read off their checkouts
  * now, and the Workspace's **External**s and **Connection**s from its save
- * location, laid out with the Feature map's layout code (`workspace-map.ts`
- * says what it draws).
+ * location, each Connection's evidence checked for **Drift** against the
+ * checkouts it cites (`connection-drift.ts`), laid out with the Feature map's
+ * layout code (`workspace-map.ts` says what it draws).
  * Stored nowhere and asks no **Agent**. App only, as everything that reads
  * the registry.
  */
@@ -13,6 +14,7 @@ import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature-map-flow";
 import type { WorkspaceMapPlace } from "./map-url";
 import { readApiCalls } from "./api-calls";
+import { judgeConnections } from "./connection-drift";
 import { readMapMember } from "./map-members";
 import { CONNECTION_VERB_WORDS } from "./workspace-map-file";
 import { readWorkspaceMapState, type WorkspaceMapState } from "./workspace-map-store";
@@ -59,6 +61,13 @@ export function externalBoxHeight(name: string): number {
   return padding * 2 + kindLine + Math.min(wrappedLines(name, nameChars), maxLines) * nameLine + keyLine;
 }
 
+/** The words on a Connection's line: its verb, and a mark when its evidence drifted. */
+export function connectionLabel({ connection, verdict }: WorkspaceConnection): string {
+  const verb = CONNECTION_VERB_WORDS[connection.verb];
+  if (verdict?.state === "broken") return `${verb} · broken`;
+  return verdict?.state === "stale" ? `${verb} · changed` : verb;
+}
+
 /** An arrow label's size, as the Feature map sizes one. */
 function labelSize(text: string) {
   const { charWidth, padding, height } = FLOW_TYPE.label;
@@ -79,11 +88,10 @@ function featureBoxHeight(name: string, domainName: string | null): number {
  */
 async function layOutOverview(flow: WorkspaceOverview): Promise<LaidOut<WorkspaceOverview>> {
   const { frame, alone } = FLOW_TYPE;
-  // A Connection's verb is its label: the one thing its line says that the boxes do not.
+  // A Connection's verb is its label: the one thing its line says that the boxes do not,
+  // with a mark when its cited code changed or went away, so drift is seen on the map itself.
   const labels = Object.fromEntries(
-    flow.arrows.flatMap((arrow) =>
-      arrow.kind === "connection" ? [[arrow.id, CONNECTION_VERB_WORDS[arrow.connection.connection.verb]] as const] : [],
-    ),
+    flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [[arrow.id, connectionLabel(arrow.connection)] as const] : [])),
   );
   const layout = await layoutGroupedFlow({
     groups: flow.frames.map((member) => ({
@@ -142,7 +150,9 @@ export async function readWorkspaceMap(
     readApiCalls(members),
     readWorkspaceMapState(location),
   ]);
-  const model = workspaceMapModel(read, api.calls, state.status === "ok" ? state : {});
+  // Every member's checkout is read once for every Connection that cites it.
+  const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read) : {};
+  const model = workspaceMapModel(read, api.calls, state.status === "ok" ? { ...state, verdicts } : {});
   const { selection, externalSelection, missing } = workspaceMapStop(model, place);
   return {
     laid: await layOutOverview(workspaceOverview(model)),

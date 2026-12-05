@@ -14,6 +14,7 @@ const client = vi.hoisted(() => ({
   addConnection: vi.fn(),
   editConnection: vi.fn(),
   removeConnection: vi.fn(),
+  reverifyConnection: vi.fn(),
   addExternal: vi.fn(),
   editExternal: vi.fn(),
   removeExternal: vi.fn(),
@@ -162,5 +163,48 @@ describe("WorkspaceConnections", () => {
     const dialog = within(screen.getByRole("alertdialog"));
     expect(dialog.getByText("This Connection is removed with it:")).toBeTruthy();
     expect(dialog.getByText("Check out in shop-web publishes to Order sync.")).toBeTruthy();
+  });
+});
+
+describe("Drift on a Connection's evidence", () => {
+  const reference = { kind: "symbol", path: "src/publish.ts", symbol: "publishOrder" } as const;
+  const capture = {
+    state: "captured",
+    contentHash: "h1",
+    snapshot: { commit: "0123456789ab", clean: true },
+    capturedAt: "2026-12-04T09:00:00.000Z",
+  } as unknown as Connection["evidence"][number]["capture"];
+  const cited: Connection = { ...PUBLISHES, evidence: [{ projectId: W, reference, capture }] };
+  const judged = (status: "stale" | "broken" | "fresh"): WorkspaceConnection => ({
+    ...VIEW,
+    connection: cited,
+    verdict: {
+      state: status,
+      evidence: [{ projectId: W, reference, status, reason: `Reads ${status} at commit 0123456.` }],
+    },
+  });
+
+  it("marks a Connection whose cited code changed, names the citation, and re-verifies it on the revision it read", async () => {
+    const user = userEvent.setup();
+    client.reverifyConnection.mockResolvedValue({ ok: true, data: { externals: [ORDER_SYNC], connections: [cited], revision: "sha256:cccc" } });
+    render(editor(STATE, [judged("stale")]));
+
+    const item = within(screen.getByRole("list", { name: "Every Connection" }));
+    expect(item.getByText("Stale evidence")).toBeTruthy();
+    expect(item.getByText("Reads stale at commit 0123456.")).toBeTruthy();
+    await user.click(item.getByRole("button", { name: /^Re-verify: Check out in shop-web publishes to Order sync\. Its evidence is Stale/ }));
+    expect(client.reverifyConnection).toHaveBeenCalledWith("ws1", "sha256:aaaa", PUBLISHES.connectionId);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("offers no re-verify for Broken evidence, which is edited instead, nor for Fresh evidence", () => {
+    const { unmount } = render(editor(STATE, [judged("broken")]));
+    expect(screen.getByText("Broken evidence")).toBeTruthy();
+    expect(screen.getByText(/edit the Connection to cite where the code is now/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Re-verify/ })).toBeNull();
+    unmount();
+    render(editor(STATE, [judged("fresh")]));
+    expect(screen.queryByText(/ evidence$/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Re-verify/ })).toBeNull();
   });
 });
