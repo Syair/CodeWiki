@@ -110,7 +110,7 @@ export async function ownMember(target: WikiTarget): Promise<MapMember> {
   const projectId = id.kind === "valid" ? id.id : null;
   const map = loaded.load.status === "ok" ? loaded.load.map : null;
   const note = map === null ? (loaded.load.status === "missing" ? "It has no Feature map yet." : "Its Feature map cannot be read.") : null;
-  return { identity: target.cwd, name: basename(target.cwd), projectId, map, note, cwd: target.cwd };
+  return { identity: target.cwd, name: basename(target.cwd), projectId, map, note, cwd: target.cwd, wikiDir: target.wikiDir };
 }
 
 /** One change an Agent makes to the Externals. An edit gives only the fields that change; the key is never edited. */
