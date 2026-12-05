@@ -4,6 +4,8 @@ import { HTTP_STATUS, handle, jsonError, parseBody } from "@/app/api/http-errors
 import { requireProjectTarget } from "@/app/api/preamble";
 import type { FailureOutcome } from "@/lib/outcome";
 import { approveMapProposal, discardMapProposal } from "@/lib/wiki/map-generation/map-run";
+import { readWikiProjectId } from "@/lib/wiki/placement/policy";
+import { appHandOverStore } from "@/lib/wiki/workspace/hand-over-routing";
 import { foreignFeatureCheck } from "@/lib/wiki/workspace/hand-overs";
 
 export const runtime = "nodejs";
@@ -46,6 +48,8 @@ export async function POST(req: Request) {
     if (body.decision === "discard") {
       return NextResponse.json({ discarded: discardMapProposal(cwd, body.runId) });
     }
+    const id = await readWikiProjectId(wikiDir);
+    const projectId = id.kind === "valid" ? id.id : null;
     const result = await approveMapProposal({
       cwd,
       wikiDir,
@@ -56,6 +60,8 @@ export async function POST(req: Request) {
       excluded: body.excluded,
       // The app reads the registry, so a hand-over to another project's Feature is checked against that map.
       foreignFeatures: foreignFeatureCheck(),
+      // ...and stored in the Workspace that holds both projects: the one the run was started from, when it does.
+      crossMember: (workspaceId) => appHandOverStore({ projectId, workspaceId }),
     });
     if (!result.ok) return jsonError(result.message, HTTP_STATUS[STATUS[result.code] ?? "conflict"]);
     return NextResponse.json({
@@ -64,6 +70,8 @@ export async function POST(req: Request) {
       features: result.map.features.length,
       added: Object.keys(result.minted.features).length,
       captured: result.captured,
+      handOversStored: result.crossMemberProblem ? 0 : result.crossMember.length,
+      ...(result.crossMemberProblem ? { handOverProblem: result.crossMemberProblem } : {}),
     });
   }, "api/feature-map/generate/decision");
 }

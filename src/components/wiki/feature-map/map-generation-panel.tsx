@@ -211,11 +211,18 @@ export function MapGenerationPanel({
             {written.changed
               ? `The Feature map was written: ${written.added} Feature${written.added === 1 ? "" : "s"} added, ${written.features} in all, ${written.captured} Reference${written.captured === 1 ? "" : "s"} captured. `
               : "The Feature map already read that way, so the file was not touched. "}
+            {written.handOversStored > 0 &&
+              `${written.handOversStored} Hand-over${written.handOversStored === 1 ? "" : "s"} to another member's Feature ${written.handOversStored === 1 ? "was" : "were"} stored in the Workspace. `}
             The file is on disk and uncommitted.{" "}
             <Link href="/wiki/features" className="font-medium underline underline-offset-2">
               Open the Feature map
             </Link>
           </span>
+        </p>
+      )}
+      {written?.handOverProblem && (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {written.handOverProblem}
         </p>
       )}
 

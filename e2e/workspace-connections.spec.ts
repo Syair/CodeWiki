@@ -166,7 +166,7 @@ test("Check out in repo A publishes to a workflow that triggers Fulfilment in re
   const first = (await saved()).connections[0]!;
   expect(first).toMatchObject({ verb: "publishes-to", note: "Every placed order is posted to the n8n webhook." });
   expect(first.evidence.map((entry) => entry.capture.state)).toEqual(["captured"]);
-  expect((await saved()).schemaVersion).toBe(3);
+  expect((await saved()).schemaVersion).toBe(4);
 
   // The workflow triggers repo B's Feature: a note-only Connection, with no code to cite.
   form = await openAddForm(page);

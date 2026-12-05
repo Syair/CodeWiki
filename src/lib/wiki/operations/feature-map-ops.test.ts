@@ -1,6 +1,10 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeDefinition } from "@/lib/projects/workspace-location";
+import { changeProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
+import { EMPTY_WORKSPACE_MAP, serializeWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-file";
+import { readWorkspaceMapFile } from "@/lib/wiki/workspace/workspace-map-store";
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import { NO_FEATURE_MAP } from "@/lib/wiki/feature-map/revision";
 import { integrateFeatureMap } from "@/lib/wiki/map-integrator/integrate";
@@ -23,13 +27,21 @@ describe("the Feature map for an Agent", () => {
   let git: ReturnType<typeof stampingGit>;
   let ids: { signIn: string; search: string };
   let revision: string;
+  /** The save location of the Workspace this project is a member of, as CODEWIKI_WORKSPACE_DIR names it. */
+  let saved: string;
+  let own: ProjectId;
 
-  const edit = (body: Omit<FeatureMapEdit, "baseRevision">, opts: { dryRun?: boolean; base?: string } = {}) =>
+  const edit = (body: Omit<FeatureMapEdit, "baseRevision">, opts: { dryRun?: boolean; base?: string; workspace?: boolean } = {}) =>
     editFeatureMapOp(target, { baseRevision: opts.base ?? revision, ...body }, {
       authority: "direct",
       git: git.git,
       ...(opts.dryRun ? { dryRun: true } : {}),
+      ...(opts.workspace === false ? {} : { workspace: async () => saved }),
     });
+  const storedHandOvers = async () => {
+    const load = await readWorkspaceMapFile(saved);
+    return load.status === "ok" ? load.file.handOvers : [];
+  };
 
   beforeEach(async () => {
     root = await scratchDir("codewiki-feature-map-ops-");
@@ -75,9 +87,20 @@ describe("the Feature map for an Agent", () => {
     if (!seeded.ok) throw new Error(seeded.message);
     revision = seeded.revision;
     ids = { search: seeded.minted.features.search!, signIn: seeded.minted.features["sign-in"]! };
+    const minted = await changeProjectId(target.wikiDir, { kind: "init" });
+    if (minted.status !== "minted") throw new Error(minted.status);
+    own = minted.id;
+    saved = join(root, "saved");
+    await mkdir(saved, { recursive: true });
+    await writeDefinition(saved, { version: 1, id: "ws1", name: "Shop", members: [root], createdAt: "2026-12-01T10:00:00.000Z" });
+    // The save location's lock lives under the home dir: a throwaway one, never the user's.
+    vi.stubEnv("HOME", join(root, "home"));
+    vi.stubEnv("USERPROFILE", join(root, "home"));
+    vi.stubEnv("CODEWIKI_WORKSPACE_DIR", "");
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await rm(root, { recursive: true, force: true });
   });
 
@@ -157,11 +180,52 @@ describe("the Feature map for an Agent", () => {
       if (loaded.status !== "ok") throw new Error(loaded.status);
       expect(loaded.map.features.map((feature) => feature.name)).toEqual(["Sign in", "Plan a batch"]);
       expect(loaded.map.features[0]).toMatchObject({ userGoal: "Get into the app.", handsOverTo: [{ featureId: plan }] });
-      // The Live endpoint never reads the registry: a hand-over to another project is unverified.
-      expect(loaded.map.features[1]!.handsOverTo).toEqual([
-        { projectId: API, featureId: "01M7E2E000000000000000000F", unverified: true },
+      // A hand-over to another project is stored in the Workspace, never in the map, and unverified:
+      // the Live endpoint never reads the registry.
+      expect(loaded.map.features[1]!.handsOverTo).toEqual([]);
+      expect(await storedHandOvers()).toEqual([
+        { from: { projectId: own, featureId: plan }, to: { projectId: API, featureId: "01M7E2E000000000000000000F" }, unverified: true },
       ]);
       expect(loaded.map.retiredFeatures).toMatchObject([{ featureId: ids.search, name: "Search the wiki" }]);
+
+      // A read lays the Workspace's over the map, and says where each is kept.
+      expect(await featureMapOp(target, { feature: plan, workspace: async () => saved })).toMatchObject({
+        feature: { handsOverTo: [{ projectId: API, featureId: "01M7E2E000000000000000000F", unverified: true, storedIn: "workspace" }] },
+      });
+    });
+
+    it("refuses a hand-over to another project when no Workspace is configured, and writes nothing", async () => {
+      const before = await readFile(featureMapPath(target.wikiDir), "utf8");
+      const result = await edit(
+        { change: [{ featureId: ids.signIn, handsOverTo: [{ project: API, feature: "01M7E2E000000000000000000F" }] }] },
+        { workspace: false },
+      );
+
+      expect(result).toMatchObject({
+        status: "refused",
+        code: "invalid",
+        problems: [expect.stringContaining("No Workspace is configured. Set CODEWIKI_WORKSPACE_DIR")],
+      });
+      expect(await readFile(featureMapPath(target.wikiDir), "utf8")).toBe(before);
+    });
+
+    it("removes an unverified stored hand-over the list leaves out, and refuses to remove one a person approved", async () => {
+      const to = { projectId: API as ProjectId, featureId: "01M7E2E000000000000000000F" as never };
+      const from = { projectId: own, featureId: ids.signIn as never };
+      const mapFile = join(saved, "workspace-map.json");
+      await writeFile(mapFile, serializeWorkspaceMap({ ...EMPTY_WORKSPACE_MAP, handOvers: [{ from, to, unverified: true as const }] }));
+
+      const kept = [{ feature: ids.search }];
+      const removed = await edit({ change: [{ featureId: ids.signIn, handsOverTo: kept }] });
+      expect(removed).toMatchObject({ status: "written" });
+      expect(await storedHandOvers()).toEqual([]);
+
+      await writeFile(mapFile, serializeWorkspaceMap({ ...EMPTY_WORKSPACE_MAP, handOvers: [{ from, to }] }));
+      const read = await featureMapOp(target);
+      if (read.status !== "ok") throw new Error(read.status);
+      const refused = await edit({ change: [{ featureId: ids.signIn, handsOverTo: kept }] }, { base: read.revision });
+      expect(refused).toMatchObject({ status: "refused", problems: [expect.stringContaining("was approved by a person")] });
+      expect(await storedHandOvers()).toEqual([{ from, to }]);
     });
 
     it("refuses an edit built on another revision, one that names what the map does not hold, and an ill-formed one", async () => {

@@ -1,7 +1,7 @@
 /**
  * The store of `workspace-map.json`, the file in a **Workspace save location**
- * that holds the Workspace's **External**s and **Connection**s
- * (`workspace-map-file.ts` is its format). The app reaches the file through
+ * that holds the Workspace's **External**s, **Connection**s and cross-member
+ * **Hand-over**s (`workspace-map-file.ts` is its format). The app reaches the file through
  * the Workspace's stored path; the Live endpoint and the CLI, which read no
  * registry, reach it by the folder's own path (`workspace-map-agent.ts`)
  * through the same guarded write.
@@ -13,6 +13,12 @@
  * refuses when its bytes are not the revision the change was built on (as the
  * Map integrator's revision guard does), and replaces the file atomically. A
  * file of an older version is rewritten in this one by its first write.
+ *
+ * Adding cross-member Hand-overs is the one write built on no revision: an
+ * addition commutes with every other change, and is a no-op for one the
+ * file already holds, so it is applied to the file as it is under the lock.
+ * That is what lets a Feature map write store the Hand-overs it adds right
+ * after the member's map is written, with no revision read beforehand.
  */
 
 import { createHash } from "node:crypto";
@@ -25,20 +31,25 @@ import { WORKSPACE_MAP_FILE, type WorkspaceDefinition } from "@/lib/projects/wor
 import { resolveWorkspaceMembers, withWorkspaceLocation } from "@/lib/projects/workspaces";
 import { newUlid } from "@/lib/wiki/page/id";
 import { checkConnection, type ConnectionInput } from "./connection-check";
+import { distinctHandOvers, handOverProblems } from "./cross-member-hand-overs";
 import { readMapMember } from "./map-members";
 import type { MapMember } from "./workspace-map";
 import {
   EMPTY_WORKSPACE_MAP,
   ExternalSchema,
+  handOverKey,
   MAX_CONNECTIONS,
   MAX_EXTERNALS,
+  MAX_HAND_OVERS,
   NO_WORKSPACE_MAP,
   parseWorkspaceMap,
   sameEnd,
   serializeWorkspaceMap,
   type Connection,
   type ConnectionId,
+  type CrossMemberHandOver,
   type External,
+  type HandOverEnd,
   type WorkspaceMapFile,
   type WorkspaceMapParse,
   type WorkspaceMapRevision,
@@ -54,14 +65,25 @@ export type WorkspaceMapLoad = { path: string } & (
 
 /** What crosses members as the reader shows it, or why there is nothing to show. */
 export type WorkspaceMapState =
-  | { status: "ok"; externals: External[]; connections: Connection[]; revision: WorkspaceMapRevision }
+  | {
+      status: "ok";
+      externals: External[];
+      connections: Connection[];
+      handOvers: CrossMemberHandOver[];
+      revision: WorkspaceMapRevision;
+    }
   /** A Workspace from before save locations: it has no folder to hold the file yet. */
   | { status: "no-location"; message: string }
   /** The file is there and cannot be used; it is kept as it is. */
   | { status: "unavailable"; path: string; message: string };
 
 /** What a write leaves: the file's lists, and the revision of its new bytes. */
-export type WorkspaceMapWritten = { externals: External[]; connections: Connection[]; revision: WorkspaceMapRevision };
+export type WorkspaceMapWritten = {
+  externals: External[];
+  connections: Connection[];
+  handOvers: CrossMemberHandOver[];
+  revision: WorkspaceMapRevision;
+};
 
 /**
  * One change a person makes to the Externals, built on the revision they
@@ -95,6 +117,13 @@ export type ConnectionChange =
    */
   | { op: "reverify"; connectionId: string }
   | { op: "remove"; connectionId: string };
+
+/**
+ * A person's change to one cross-member Hand-over the file holds, named by
+ * its ends. An approval looks both ends up in the members' maps now and
+ * drops the `unverified` mark; a removal is also how one is rejected.
+ */
+export type HandOverChange = { op: "approve" | "remove"; from: HandOverEnd; to: HandOverEnd };
 
 /** What a Connection write reads besides the file: the members as the map reads them, and the git and clock it captures with. */
 export type ConnectionWriteDeps = {
@@ -139,6 +168,16 @@ export function workspaceMapProblem(load: WorkspaceMapLoad): string | null {
   }
 }
 
+/**
+ * The cross-member Hand-overs the save locations `locations` hold, each once.
+ * A file that cannot be used adds none, and fails no other: the Workspace's
+ * own view says what is wrong with it.
+ */
+export async function readStoredHandOvers(locations: readonly (string | null)[]): Promise<CrossMemberHandOver[]> {
+  const loads = await Promise.all(locations.flatMap((location) => (location === null ? [] : [readWorkspaceMapFile(location)])));
+  return distinctHandOvers(loads.flatMap((load) => (load.status === "ok" ? load.file.handOvers : [])));
+}
+
 const NO_LOCATION =
   "This Workspace has no save location yet, so it has no workspace-map.json to hold Externals and Connections. Pick a folder for it first.";
 
@@ -150,9 +189,10 @@ export async function readWorkspaceMapState(location: string | null): Promise<Wo
   if (location === null) return { status: "no-location", message: NO_LOCATION };
   const load = await readWorkspaceMapFile(location);
   if (load.status === "ok") {
-    return { status: "ok", externals: load.file.externals, connections: load.file.connections, revision: load.revision };
+    const { externals, connections, handOvers } = load.file;
+    return { status: "ok", externals, connections, handOvers, revision: load.revision };
   }
-  if (load.status === "missing") return { status: "ok", externals: [], connections: [], revision: NO_WORKSPACE_MAP };
+  if (load.status === "missing") return { status: "ok", externals: [], connections: [], handOvers: [], revision: NO_WORKSPACE_MAP };
   return { status: "unavailable", path: load.path, message: workspaceMapProblem(load)! };
 }
 
@@ -223,7 +263,7 @@ function applyChange(file: WorkspaceMapFile, change: ExternalChange): WorkspaceM
  */
 export type LocationLock = <T>(work: (location: string, definition: WorkspaceDefinition) => Promise<T>) => Promise<T>;
 
-const appLock =
+export const appLock =
   (id: string): LocationLock =>
   (work) =>
     withWorkspaceLocation(id, work);
@@ -232,11 +272,13 @@ const appLock =
  * Write the file at the save location `lock` holds that `change` makes of
  * the one at `baseRevision` ({@link NO_WORKSPACE_MAP} when there was none).
  * Refused, with nothing written, when the file is not one this version can
- * write, or when it changed since that revision: nothing is merged.
+ * write, or when it changed since that revision: nothing is merged. A null
+ * `baseRevision` applies `change` to the file as it is under the lock, which
+ * only a change that commutes with every other may ask for.
  */
 export async function writeWorkspaceMapAt(
   lock: LocationLock,
-  baseRevision: WorkspaceMapRevision,
+  baseRevision: WorkspaceMapRevision | null,
   change: (file: WorkspaceMapFile, definition: WorkspaceDefinition) => WorkspaceMapFile | Promise<WorkspaceMapFile>,
 ): Promise<WorkspaceMapWritten> {
   return lock(async (location, definition) => {
@@ -244,7 +286,7 @@ export async function writeWorkspaceMapAt(
     const problem = workspaceMapProblem(load);
     if (problem !== null) throw new OperationError("conflict", `${problem} Nothing was written.`);
     const found = load.status === "ok" ? load.revision : NO_WORKSPACE_MAP;
-    if (found !== baseRevision) {
+    if (baseRevision !== null && found !== baseRevision) {
       throw new OperationError(
         "conflict",
         found === NO_WORKSPACE_MAP
@@ -255,7 +297,8 @@ export async function writeWorkspaceMapAt(
     const next = await change(load.status === "ok" ? load.file : EMPTY_WORKSPACE_MAP, definition);
     const text = serializeWorkspaceMap(next);
     await atomicReplace(load.path, text);
-    return { externals: next.externals, connections: next.connections, revision: workspaceMapRevision(text) };
+    const { externals, connections, handOvers } = next;
+    return { externals, connections, handOvers, revision: workspaceMapRevision(text) };
   });
 }
 
@@ -354,5 +397,77 @@ export async function changeConnections(
       ...(deps.now && { now: deps.now }),
     });
     return placeConnection(file, index, checked).file;
+  });
+}
+
+/**
+ * `file` with each of `entries` it does not hold yet added at the end. One
+ * it holds already is kept where it is; a checked entry drops the mark of
+ * the one it meets, since the checks the mark stands for have run, and an
+ * unverified one never puts the mark back on a checked one.
+ */
+export function addHandOvers(file: WorkspaceMapFile, entries: readonly CrossMemberHandOver[]): WorkspaceMapFile {
+  const handOvers = [...file.handOvers];
+  const at = new Map(handOvers.map((entry, index) => [handOverKey(entry), index]));
+  for (const entry of entries) {
+    const index = at.get(handOverKey(entry));
+    if (index === undefined) {
+      at.set(handOverKey(entry), handOvers.length);
+      handOvers.push(entry);
+    } else if (!entry.unverified && handOvers[index]!.unverified) {
+      handOvers[index] = { from: entry.from, to: entry.to };
+    }
+  }
+  if (handOvers.length > MAX_HAND_OVERS) {
+    throw new OperationError("bad-request", `A Workspace holds at most ${MAX_HAND_OVERS} cross-member Hand-overs.`);
+  }
+  return { ...file, handOvers };
+}
+
+export function requireHandOver(file: WorkspaceMapFile, ends: { from: HandOverEnd; to: HandOverEnd }): number {
+  const key = handOverKey(ends);
+  const index = file.handOvers.findIndex((entry) => handOverKey(entry) === key);
+  if (index < 0) {
+    throw new OperationError(
+      "not-found",
+      `This Workspace holds no Hand-over from Feature ${ends.from.featureId} of project ${ends.from.projectId} ` +
+        `to Feature ${ends.to.featureId} of project ${ends.to.projectId} now. Reload to see the current Hand-overs.`,
+    );
+  }
+  return index;
+}
+
+/**
+ * Store `entries` in the Workspace `id`'s file, as an addition built on no
+ * revision ({@link addHandOvers}): the app's write of the cross-member
+ * Hand-overs a Feature map write adds.
+ */
+export async function storeHandOvers(id: string, entries: readonly CrossMemberHandOver[]): Promise<WorkspaceMapWritten> {
+  return writeWorkspaceMapAt(appLock(id), null, (file) => addHandOvers(file, entries));
+}
+
+/**
+ * Approve or remove one cross-member Hand-over of the Workspace `id`, built
+ * on the file at `baseRevision`. An approval looks both ends up in the
+ * members' maps now, is refused naming each end that is not a live Feature
+ * of a member of this Workspace, and drops the mark.
+ */
+export async function changeHandOvers(
+  id: string,
+  baseRevision: WorkspaceMapRevision,
+  change: HandOverChange,
+  deps: Pick<ConnectionWriteDeps, "members"> = {},
+): Promise<WorkspaceMapWritten> {
+  return writeWorkspaceMapAt(appLock(id), baseRevision, async (file, definition) => {
+    const index = requireHandOver(file, change);
+    const handOvers = [...file.handOvers];
+    if (change.op === "remove") {
+      handOvers.splice(index, 1);
+      return { ...file, handOvers };
+    }
+    const problems = handOverProblems(change, await (deps.members ?? readMembers)(definition));
+    if (problems.length > 0) throw new OperationError("bad-request", problems.join(" "));
+    handOvers[index] = { from: change.from, to: change.to };
+    return { ...file, handOvers };
   });
 }

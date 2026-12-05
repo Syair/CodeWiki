@@ -10,9 +10,10 @@ import { booleanFlag, parseArgs } from "./args";
 import { cliAuthority } from "./authority";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";
+import { cliWorkspaceLocation } from "./workspace-map";
 
-export const FEATURE_MAP_USAGE = `Usage: codewiki feature-map [<feature>] [--json] [--source <dir>] [--wiki <dir>]
-       codewiki feature-map edit <file|-> [--dry-run] [--json] [--source <dir>] [--wiki <dir>]
+export const FEATURE_MAP_USAGE = `Usage: codewiki feature-map [<feature>] [--json] [--source <dir>] [--wiki <dir>] [--workspace <dir>]
+       codewiki feature-map edit <file|-> [--dry-run] [--json] [--source <dir>] [--wiki <dir>] [--workspace <dir>]
 
 Read the Feature map: every Feature by id, name and goal, or one Feature (by
 id or exact name) in full, with the Features it hands over to and the
@@ -25,6 +26,13 @@ here: it needs an interactive terminal and is refused with --unattended, in a
 pipe, or under CODEWIKI_AUTHORITY=unattended. An Agent edits it through the
 Live endpoint as the direct change-author.
 
+A hand-over to another project's Feature is stored in the workspace-map.json
+of the Workspace that holds both projects, at the save location --workspace or
+CODEWIKI_WORKSPACE_DIR names: a read shows the ones stored there, and an edit
+that adds one is refused when neither is set. It is written unverified, until
+a person approves it in the app.
+
+  --workspace <dir>  the Workspace's save location (default: CODEWIKI_WORKSPACE_DIR)
   --dry-run      check the edit and print the review diff; write nothing
   --json         print the result as JSON
   --unattended   run without human authority (edit is refused)
@@ -70,6 +78,7 @@ export async function featureMapCommand(
 ): Promise<ExitCode> {
   const args = parseArgs(argv, {
     ...TARGET_FLAGS,
+    workspace: "string",
     json: "boolean",
     "dry-run": "boolean",
     unattended: "boolean",
@@ -85,7 +94,10 @@ export async function featureMapCommand(
   if (first !== "edit") {
     if (rest.length > 0) throw new CliError("codewiki feature-map takes at most one Feature (try --help)", EXIT.usage);
     if (booleanFlag(args, "dry-run")) throw new CliError("--dry-run goes with edit (try --help)", EXIT.usage);
-    const result = await featureMapOp(await resolveCliTarget(args, io), first === undefined ? {} : { feature: first });
+    const result = await featureMapOp(await resolveCliTarget(args, io), {
+      ...(first === undefined ? {} : { feature: first }),
+      workspace: cliWorkspaceLocation(args, io),
+    });
     if (result.status !== "ok") {
       io.stderr(`codewiki feature-map: ${result.message}\n`);
       return result.status === "no-such-feature" ? EXIT.usage : EXIT.config;
@@ -118,6 +130,7 @@ export async function featureMapCommand(
   }
   const result = await editFeatureMapOp(target, edit, {
     authority,
+    workspace: cliWorkspaceLocation(args, io),
     ...(booleanFlag(args, "dry-run") ? { dryRun: true } : {}),
   });
   if (json) io.stdout(`${JSON.stringify(result, null, 2)}\n`);
@@ -135,6 +148,8 @@ export async function featureMapCommand(
           : "Nothing to write: the map already reads as the edit says.";
     io.stdout(`${[head, ...diffLines(result.diff)].join("\n")}\n`);
   }
+  // The map was written either way; what the Workspace did not take is said on stderr.
+  if (result.status === "written" && result.crossMemberProblem) io.stderr(`codewiki feature-map edit: ${result.crossMemberProblem}\n`);
   return EXIT.ok;
 }
 

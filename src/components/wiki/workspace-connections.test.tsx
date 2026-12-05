@@ -47,7 +47,7 @@ const VIEW: WorkspaceConnection = {
   from: { kind: "feature", feature: CHECKOUT },
   to: { kind: "external", key: ORDER_SYNC.key, name: ORDER_SYNC.name, externalKind: "workflow" },
 };
-const STATE: WorkspaceMapState = { status: "ok", externals: [ORDER_SYNC], connections: [], revision: "sha256:aaaa" };
+const STATE: WorkspaceMapState = { status: "ok", externals: [ORDER_SYNC], connections: [], handOvers: [], revision: "sha256:aaaa" };
 
 const editor = (state: WorkspaceMapState = STATE, connections: WorkspaceConnection[] = []) => (
   <WorkspaceConnections

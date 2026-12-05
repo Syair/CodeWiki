@@ -28,5 +28,14 @@ export async function readMapMember(resolved: ResolvedMember): Promise<MapMember
         : map === null
           ? "Its Feature map cannot be read."
           : null;
-  return { identity: resolved.identity, name, projectId, map, note, cwd: access.target.cwd, wikiDir: access.target.wikiDir };
+  return {
+    identity: resolved.identity,
+    name,
+    projectId,
+    map,
+    note,
+    cwd: access.target.cwd,
+    wikiDir: access.target.wikiDir,
+    revision: map === null ? null : loaded.revision,
+  };
 }

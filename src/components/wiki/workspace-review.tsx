@@ -8,6 +8,8 @@ import { reviewEntry, type ReviewedEntry, type WorkspaceMapWritten } from "@/lib
 // Types only: the file and the members' maps are read on the server.
 import type { WorkspaceConnection } from "@/lib/wiki/workspace/workspace-map";
 import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
+import type { StoredHandOverView } from "@/lib/wiki/workspace/workspace-map-read";
+import { moveSentence } from "@/components/wiki/workspace-hand-over-move";
 import type { MemberChoice } from "@/components/wiki/workspace-connections";
 import { useRouter } from "@/components/wiki/project-link";
 import { connectionSentence, ConnectionWords } from "@/components/wiki/workspace-connection-words";
@@ -17,8 +19,10 @@ import { ExternalEntry, GoingWith } from "@/components/wiki/workspace-externals"
 type Pending = { entry: ReviewedEntry; id: string; label: string };
 
 /**
- * The **External**s and **Connection**s an **Agent** wrote through the Live
- * endpoint or the CLI, which wait for a person's verdict (COD-289). They are
+ * The **External**s, **Connection**s and cross-member **Hand-over**s an
+ * **Agent** wrote through the Live endpoint or the CLI, which wait for a
+ * person's verdict (COD-289, COD-291). A Hand-over's approval looks both its
+ * ends up in the members' maps. They are
  * listed apart from the editors below, which list them as well, marked.
  * Approving one runs the checks an app write runs and clears its mark; a
  * check that fails is named here and nothing is written, and the person can
@@ -30,12 +34,15 @@ export function WorkspaceReview({
   workspaceId,
   state,
   connections,
+  handOvers = [],
   members,
 }: {
   workspaceId: string;
   state: WorkspaceMapState;
   /** Every Connection as the map finds its ends now, in the file's order. */
   connections: readonly WorkspaceConnection[];
+  /** Every cross-member Hand-over the file stores, its ends named as the members read now. */
+  handOvers?: readonly StoredHandOverView[];
   members: readonly MemberChoice[];
 }) {
   const router = useRouter();
@@ -51,7 +58,8 @@ export function WorkspaceReview({
   if (state.status !== "ok" || revision === null) return null;
   const externals = state.externals.filter((external) => external.unverified);
   const pendingConnections = connections.filter((connection) => connection.connection.unverified);
-  if (externals.length === 0 && pendingConnections.length === 0) return null;
+  const pendingHandOvers = handOvers.filter((entry) => entry.handOver.unverified);
+  if (externals.length === 0 && pendingConnections.length === 0 && pendingHandOvers.length === 0) return null;
 
   const decide = async (pending: Pending, decision: "approve" | "reject") => {
     setBusy(pending.id);
@@ -165,6 +173,28 @@ export function WorkspaceReview({
                 <div className="min-w-0 break-words text-sm">
                   <ConnectionWords workspace={workspaceId} connection={connection} memberNames={memberNames} />
                 </div>
+                {actions(pending, null)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {pendingHandOvers.length > 0 && (
+        <ul aria-label="Hand-overs waiting for review" className="mt-3 space-y-2" data-review-hand-overs>
+          {pendingHandOvers.map(({ handOver, from, to }) => {
+            const id = `h:${from.projectId}/${from.featureId}>${to.projectId}/${to.featureId}`;
+            const label = moveSentence({ from, to, unverified: true });
+            const pending: Pending = { entry: { from: handOver.from, to: handOver.to }, id, label };
+            return (
+              <li
+                key={id}
+                data-review-hand-over
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-lg border border-border bg-background p-3"
+              >
+                <p className="min-w-0 break-words text-sm">
+                  <span className="text-xs text-muted-foreground">Hand-over: </span>
+                  {label}
+                </p>
                 {actions(pending, null)}
               </li>
             );

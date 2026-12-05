@@ -37,13 +37,13 @@ afterEach(async () => {
 describe("/api/workspaces/externals", () => {
   it("adds, edits and removes an External, each built on the revision it read", async () => {
     const empty = await (await GET(new Request(url(workspace.id)))).json();
-    expect(empty).toEqual({ status: "ok", externals: [], connections: [], revision: "none" });
+    expect(empty).toEqual({ status: "ok", externals: [], connections: [], handOvers: [], revision: "none" });
 
     const added = await POST(send("POST", { baseRevision: "none", ...ORDER_SYNC }));
     expect(added.status).toBe(200);
     const { revision } = (await added.json()) as { revision: string };
     const saved = JSON.parse(await readFile(join(workspace.location!, "workspace-map.json"), "utf8"));
-    expect(saved).toEqual({ schemaVersion: 3, externals: [ORDER_SYNC], connections: [] });
+    expect(saved).toEqual({ schemaVersion: 4, externals: [ORDER_SYNC], connections: [], handOvers: [] });
 
     const edited = await PATCH(send("PATCH", { baseRevision: revision, key: ORDER_SYNC.key, kind: "queue", name: "Orders", note: "SQS" }));
     expect(edited.status).toBe(200);

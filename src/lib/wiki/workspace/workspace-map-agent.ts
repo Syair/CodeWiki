@@ -25,20 +25,27 @@
  * An Agent removes only what is still unverified. An entry a person approved
  * is the person's to remove, in the app; an Agent may still edit it, which
  * marks it unverified again, so the person reviews the change.
+ *
+ * A cross-member **Hand-over** an Agent writes through the Feature map edit
+ * (`edit_feature_map`, `codewiki feature-map`) is stored here too (COD-291),
+ * from a Feature of the writer's own project, unverified; with no save
+ * location configured, the edit is refused before anything is written.
  */
 
 import { basename, isAbsolute, resolve } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
+import type { CrossMemberHandOverStore } from "@/lib/wiki/map-integrator/integrate";
 import { readSaveLocation, withLocationLocks } from "@/lib/projects/workspace-location";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
-import { readWikiProjectId } from "@/lib/wiki/placement/policy";
+import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { checkConnection, type ConnectionInput } from "./connection-check";
 import type { MapMember } from "./workspace-map";
-import type { Connection, ConnectionId, External, WorkspaceMapFile } from "./workspace-map-file";
+import { handOverKey, type Connection, type ConnectionId, type CrossMemberHandOver, type External, type WorkspaceMapFile } from "./workspace-map-file";
 import {
   addExternal,
+  addHandOvers,
   cleanExternal,
   connectionInputOf,
   placeConnection,
@@ -46,6 +53,8 @@ import {
   removeExternal,
   requireConnection,
   requireExternal,
+  readWorkspaceMapFile,
+  workspaceMapProblem,
   writeWorkspaceMapAt,
   type LocationLock,
   type WorkspaceMapWritten,
@@ -232,4 +241,65 @@ export async function agentChangeConnections(
 /** The fields an edit gives, so one left out keeps the stored value rather than clearing it. */
 function definedFields(fields: Partial<ConnectionInput>): Partial<ConnectionInput> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<ConnectionInput>;
+}
+
+/** Why a Hand-over to another project's Feature cannot be written without a Workspace, before the setting's own message. */
+const NEEDS_WORKSPACE =
+  "A Hand-over to another project's Feature is stored in the workspace-map.json of the Workspace that holds both projects.";
+
+/**
+ * The Live endpoint's and the CLI's store of the Hand-overs a Feature map
+ * edit adds to another project's Features: the save location `location`
+ * resolves to, each Hand-over leaving from a Feature of the writer's own
+ * project (`projectId`) and marked unverified, since the writer cannot look
+ * the target up. Refused when no save location is configured, when the
+ * writer's wiki has no Project id, or when the file there cannot be written.
+ */
+export function agentHandOverStore(input: { location: () => Promise<string>; projectId: ProjectId | null }): CrossMemberHandOverStore {
+  return {
+    async check(entries) {
+      let why: string | null = null;
+      if (input.projectId === null) {
+        why = `${NEEDS_WORKSPACE} This project's wiki has no Project id, so no Workspace can name the Feature that hands over.`;
+      } else {
+        try {
+          const problem = workspaceMapProblem(await readWorkspaceMapFile(await input.location()));
+          if (problem !== null) why = `${NEEDS_WORKSPACE} ${problem}`;
+        } catch (err) {
+          if (!(err instanceof WorkspaceNotConfiguredError)) throw err;
+          why = `${NEEDS_WORKSPACE} ${err.message}`;
+        }
+      }
+      return why === null ? [] : entries.map(({ at }) => `${at}: ${why}`);
+    },
+    async write(entries) {
+      const location = await input.location();
+      await writeWorkspaceMapAt(lockAt(location), null, (file) =>
+        addHandOvers(
+          file,
+          entries.map((entry) => ({ from: { projectId: input.projectId!, featureId: entry.from }, to: entry.to, unverified: true as const })),
+        ),
+      );
+    },
+  };
+}
+
+/**
+ * Take `entries` out of the save location `location`'s cross-member
+ * Hand-overs, as an Agent's Feature map edit that no longer lists them does.
+ * One the file no longer holds is skipped; one a person approved is refused,
+ * with nothing written: a person removes it, in the app.
+ */
+export async function agentRemoveHandOvers(location: string, entries: readonly CrossMemberHandOver[]): Promise<WorkspaceMapWritten> {
+  const going = new Set(entries.map(handOverKey));
+  return writeWorkspaceMapAt(lockAt(location), null, (file) => {
+    const approved = file.handOvers.filter((entry) => going.has(handOverKey(entry)) && !entry.unverified);
+    if (approved.length > 0) {
+      throw new OperationError(
+        "forbidden",
+        `The Hand-over to Feature ${approved[0]!.to.featureId} of project ${approved[0]!.to.projectId} is not an Agent's to remove. ${APPROVED_REMOVAL}`,
+      );
+    }
+    return { ...file, handOvers: file.handOvers.filter((entry) => !going.has(handOverKey(entry))) };
+  });
 }

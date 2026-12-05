@@ -359,7 +359,8 @@ export function registerReadTools(
         "exact name): that Feature in full, with its actor, outcome, boundary, " +
         "non-goals, Map evidence, Page and State chart links, the Features it " +
         "hands over to (another project's by Project id and Feature id, " +
-        "`unverified` when nobody has checked that project's map), the Features " +
+        "`unverified` when nobody has checked that project's map, with those " +
+        "the Workspace CODEWIKI_WORKSPACE_DIR names stores), the Features " +
         "of this map that hand over to it, and the Features related to it. " +
         "Pass the revision to edit_feature_map to change the map.",
       inputSchema: {

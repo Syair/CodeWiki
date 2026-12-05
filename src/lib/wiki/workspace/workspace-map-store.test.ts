@@ -17,7 +17,10 @@ import { NO_WORKSPACE_MAP, type Connection } from "./workspace-map-file";
 import {
   changeConnections,
   changeExternals,
+  changeHandOvers,
+  readStoredHandOvers,
   readWorkspaceMapState,
+  storeHandOvers,
   workspaceMapPath,
   workspaceMapRevision,
   type ConnectionWriteDeps,
@@ -66,7 +69,7 @@ async function refusal(work: Promise<unknown>): Promise<OperationError> {
 
 describe("readWorkspaceMapState", () => {
   it("reads a save location with no workspace-map.json as no Externals yet, and writes nothing", async () => {
-    expect(await readWorkspaceMapState(location())).toEqual({ status: "ok", externals: [], connections: [], revision: NO_WORKSPACE_MAP });
+    expect(await readWorkspaceMapState(location())).toEqual({ status: "ok", externals: [], connections: [], handOvers: [], revision: NO_WORKSPACE_MAP });
     await expect(stat(workspaceMapPath(location()))).rejects.toThrow();
   });
 
@@ -75,14 +78,14 @@ describe("readWorkspaceMapState", () => {
   });
 
   it("reports a corrupt file and a newer one with their path, and leaves their bytes", async () => {
-    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 4, "externals": [] }']) {
+    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 5, "externals": [] }']) {
       await writeFile(workspaceMapPath(location()), bytes);
       const read = await readWorkspaceMapState(location());
       expect(read).toMatchObject({ status: "unavailable", path: workspaceMapPath(location()) });
       expect(await fileText()).toBe(bytes);
     }
     expect(await readWorkspaceMapState(location())).toMatchObject({
-      message: expect.stringContaining("newer CodeWiki (schemaVersion 4; this one reads 3)"),
+      message: expect.stringContaining("newer CodeWiki (schemaVersion 5; this one reads 4)"),
     });
   });
 });
@@ -95,9 +98,9 @@ describe("changeExternals", () => {
     });
     expect(added.externals).toEqual([ORDER_SYNC]);
     const text = await fileText();
-    expect(JSON.parse(text)).toEqual({ schemaVersion: 3, externals: [ORDER_SYNC], connections: [] });
+    expect(JSON.parse(text)).toEqual({ schemaVersion: 4, externals: [ORDER_SYNC], connections: [], handOvers: [] });
     expect(added.revision).toBe(workspaceMapRevision(text));
-    expect(await readWorkspaceMapState(location())).toEqual({ status: "ok", externals: [ORDER_SYNC], connections: [], revision: added.revision });
+    expect(await readWorkspaceMapState(location())).toEqual({ status: "ok", externals: [ORDER_SYNC], connections: [], handOvers: [], revision: added.revision });
 
     const edited = await changeExternals(workspace.id, added.revision, {
       op: "edit",
@@ -110,7 +113,7 @@ describe("changeExternals", () => {
 
     const removed = await changeExternals(workspace.id, edited.revision, { op: "remove", key: ORDER_SYNC.key });
     expect(removed.externals).toEqual([]);
-    expect(JSON.parse(await fileText())).toEqual({ schemaVersion: 3, externals: [], connections: [] });
+    expect(JSON.parse(await fileText())).toEqual({ schemaVersion: 4, externals: [], connections: [], handOvers: [] });
   });
 
   it("refuses a key the Workspace already holds, and writes nothing", async () => {
@@ -160,7 +163,7 @@ describe("changeExternals", () => {
   });
 
   it("never writes over a corrupt file or a newer one", async () => {
-    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 4, "connections": [] }']) {
+    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 5, "connections": [] }']) {
       await writeFile(workspaceMapPath(location()), bytes);
       const read = await readWorkspaceMapState(location());
       expect(read.status).toBe("unavailable");
@@ -193,7 +196,7 @@ describe("changeExternals", () => {
     // A change built on the revision read before the move still lands, now in the new folder.
     const next = await changeExternals(workspace.id, revision, { op: "remove", key: ORDER_SYNC.key });
     expect(next.externals).toEqual([]);
-    expect(JSON.parse(await readFile(workspaceMapPath(moved.location!), "utf8"))).toEqual({ schemaVersion: 3, externals: [], connections: [] });
+    expect(JSON.parse(await readFile(workspaceMapPath(moved.location!), "utf8"))).toEqual({ schemaVersion: 4, externals: [], connections: [], handOvers: [] });
   });
 
   it("is refused when a new save location already holds a workspace-map.json", async () => {
@@ -273,7 +276,7 @@ describe("Connections", () => {
     });
     expect(connection).not.toHaveProperty("unverified");
     expect(JSON.parse(await fileText())).toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 4,
       connections: [{ connectionId: connection!.connectionId }],
     });
 
@@ -440,10 +443,65 @@ describe("Connections", () => {
       status: "ok",
       externals: [{ ...ORDER_SYNC_EXTERNAL, note: "" }],
       connections: [],
+      handOvers: [],
       revision: workspaceMapRevision(v1),
     });
     if (read.status !== "ok") throw new Error(read.status);
     await changeConnections(workspace.id, read.revision, { op: "add", connection: publishes() }, deps);
-    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 3, connections: [{ verb: "publishes-to" }] });
+    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 4, connections: [{ verb: "publishes-to" }] });
+  });
+});
+
+describe("cross-member Hand-overs", () => {
+  let W: ProjectId;
+  let A: ProjectId;
+  let checkout: Feature;
+  let fulfil: Feature;
+  let members: MapMember[];
+
+  beforeEach(() => {
+    [W, A] = [newFeatureId() as string as ProjectId, newFeatureId() as string as ProjectId];
+    checkout = testFeature("Check out");
+    fulfil = testFeature("Fulfil an order");
+    members = [
+      { identity: join(work, "web"), name: "web", projectId: W, note: null, map: testMap([checkout]) },
+      { identity: join(work, "api"), name: "api", projectId: A, note: null, map: testMap([fulfil]) },
+    ];
+  });
+
+  const ends = () => ({ from: { projectId: W, featureId: checkout.featureId }, to: { projectId: A, featureId: fulfil.featureId } });
+
+  it("stores one on no revision, once however often it is written, and a checked copy clears the mark", async () => {
+    await storeHandOvers(workspace.id, [{ ...ends(), unverified: true }]);
+    await storeHandOvers(workspace.id, [{ ...ends(), unverified: true }]);
+    expect(JSON.parse(await fileText()).handOvers).toEqual([{ ...ends(), unverified: true }]);
+
+    const written = await storeHandOvers(workspace.id, [ends()]);
+    expect(written.handOvers).toEqual([ends()]);
+    // An unverified copy never puts the mark back.
+    await storeHandOvers(workspace.id, [{ ...ends(), unverified: true }]);
+    expect(JSON.parse(await fileText()).handOvers).toEqual([ends()]);
+    expect(await readStoredHandOvers([location(), null])).toEqual([ends()]);
+  });
+
+  it("approves one by looking both ends up in the members' maps, and refuses naming each end that fails", async () => {
+    const { revision } = await storeHandOvers(workspace.id, [{ ...ends(), unverified: true }]);
+    const approved = await changeHandOvers(workspace.id, revision, { op: "approve", ...ends() }, { members: async () => members });
+    expect(approved.handOvers).toEqual([ends()]);
+
+    const gone = { from: ends().from, to: { projectId: A, featureId: newFeatureId() } };
+    const next = await storeHandOvers(workspace.id, [{ ...gone, unverified: true }]);
+    const err = await refusal(changeHandOvers(workspace.id, next.revision, { op: "approve", ...gone }, { members: async () => members }));
+    expect(err.outcome).toBe("bad-request");
+    expect(err.message).toContain(`api's Feature map does not hold the Feature ${gone.to.featureId} now.`);
+    expect(JSON.parse(await fileText()).handOvers[1]).toMatchObject({ unverified: true });
+  });
+
+  it("removes one, refused on a stale revision or a Hand-over the file does not hold", async () => {
+    const { revision } = await storeHandOvers(workspace.id, [ends()]);
+    expect((await refusal(changeHandOvers(workspace.id, NO_WORKSPACE_MAP, { op: "remove", ...ends() }))).outcome).toBe("conflict");
+    const removed = await changeHandOvers(workspace.id, revision, { op: "remove", ...ends() });
+    expect(removed.handOvers).toEqual([]);
+    expect((await refusal(changeHandOvers(workspace.id, removed.revision, { op: "remove", ...ends() }))).outcome).toBe("not-found");
   });
 });

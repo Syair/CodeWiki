@@ -17,6 +17,15 @@
  * Feature id and Feature domain id, and every hash, snapshot and capture time
  * of Map evidence.
  *
+ * A **Hand-over** to another project's Feature is not this map's to hold
+ * (COD-291): it is stored in the `workspace-map.json` of the **Workspace**
+ * that holds both projects, which sits above this layer. The writer hands the
+ * integrator a {@link CrossMemberHandOverStore} that knows that Workspace;
+ * the integrator checks every such Hand-over the write adds before anything
+ * is written, writes the map, and then has the store write them. One a map
+ * written before that rule still holds is carried as it is, until a move
+ * takes it out ({@link withdrawCrossProjectHandOvers}).
+ *
  * It writes to the WikiTarget it is given. It never reads the registry, so a
  * write cannot land in the app's current project by default.
  */
@@ -110,6 +119,8 @@ export type MapWritePlan = {
   unverified: UnverifiedEvidence[];
   /** How many References the write captured. */
   captured: number;
+  /** The Hand-overs to other projects' Features the write adds, stored in a Workspace rather than in `map`. */
+  crossMember: CrossMemberHandOverWrite[];
 };
 
 export type MapWriteResult =
@@ -119,6 +130,12 @@ export type MapWriteResult =
       revision: FeatureMapRevision;
       /** False when the map already read as the draft says: the file was not touched. */
       changed: boolean;
+      /**
+       * Why the Workspace did not store `crossMember` after the map was
+       * written; absent when it did, or when there were none. The map stays
+       * written, and writing the same Hand-overs again stores them.
+       */
+      crossMemberProblem?: string;
     } & MapWritePlan)
   | MapWriteRefusal;
 
@@ -131,6 +148,32 @@ export type ForeignFeatureState = "held" | "retired" | "missing" | "unchecked";
 
 /** Looks a Feature up in another registered project's map. Only the app has one. */
 export type ForeignFeatureCheck = (projectId: ProjectId, featureId: FeatureId) => Promise<ForeignFeatureState>;
+
+/**
+ * A Hand-over the write adds from a Feature of this map (`from`, its id
+ * minted by now for a new one) to another project's Feature, which a
+ * Workspace stores. `at` is where the draft names it, for a refusal.
+ */
+export type CrossMemberHandOverWrite = {
+  at: string;
+  from: FeatureId;
+  to: { projectId: ProjectId; featureId: FeatureId };
+  /** Written by a writer that could not look the target up. */
+  unverified: boolean;
+};
+
+/**
+ * Where the Hand-overs a write adds to another project's Features are
+ * stored: the Workspace that holds both projects, as the writer finds it
+ * (the app through the registry, the Live endpoint and the CLI through
+ * `CODEWIKI_WORKSPACE_DIR`).
+ */
+export type CrossMemberHandOverStore = {
+  /** Why some of `entries` cannot be stored, one line each naming its `at`; empty when all can. Asked before anything is written. */
+  check(entries: readonly CrossMemberHandOverWrite[]): Promise<string[]>;
+  /** Store `entries`, after the map is written. A throw is reported with the result, never undone into the map. */
+  write(entries: readonly CrossMemberHandOverWrite[]): Promise<void>;
+};
 
 export type MapWriteInput = {
   /** Source root: where Map evidence resolves and hashes. */
@@ -150,6 +193,12 @@ export type MapWriteInput = {
    * until its target resolves.
    */
   foreignFeatures?: ForeignFeatureCheck;
+  /**
+   * Stores a Hand-over the write adds to another project's Feature. Without
+   * one, a draft that adds such a Hand-over is refused: this map never holds
+   * a new one.
+   */
+  crossMember?: CrossMemberHandOverStore;
   git?: GitPort;
   now?: () => Date;
   /** How long to wait for the wiki lock before answering `busy`. */
@@ -520,7 +569,7 @@ function retiredEntries(
 /* Hand-overs                                                                  */
 /* -------------------------------------------------------------------------- */
 
-const handOverKey = (entry: HandOver): string =>
+const handOverKey = (entry: HandOver | { projectId: ProjectId; featureId: FeatureId }): string =>
   "projectId" in entry ? `${entry.projectId} ${entry.featureId}` : entry.featureId;
 
 /**
@@ -530,7 +579,9 @@ const handOverKey = (entry: HandOver): string =>
  * draft does not hold is refused. A hand-over the write adds to another
  * project's Feature is checked when the writer can read that project, and
  * refused when that map holds no such Feature, or retired it; one the writer
- * cannot check is stored `unverified`.
+ * cannot check is marked `unverified`. Such a hand-over goes to
+ * `crossMember`, for a Workspace to store, and never into the map; one the
+ * map already holds on that Feature, from before that rule, stays there.
  */
 async function resolveHandOvers(
   draft: FeatureMapDraft,
@@ -538,8 +589,11 @@ async function resolveHandOvers(
   minted: MapWritePlan["minted"],
   current: FeatureMap | null,
   check: ForeignFeatureCheck | undefined,
-): Promise<{ ok: true; handsOverTo: HandOver[][] } | { ok: false; problems: string[] }> {
+): Promise<
+  { ok: true; handsOverTo: HandOver[][]; crossMember: CrossMemberHandOverWrite[] } | { ok: false; problems: string[] }
+> {
   const problems: string[] = [];
+  const crossMember: CrossMemberHandOverWrite[] = [];
   const held = new Set<string>(featureIds);
   const removed = new Set<string>(draft.removedFeatures);
   const before = new Map(
@@ -585,13 +639,18 @@ async function resolveHandOvers(
         problems.push(
           `${at}: project ${entry.projectId} retired Feature ${entry.featureId}. Name the Feature that took its place.`,
         );
-      } else {
-        out.push(state === "held" ? stored : unverified);
+      } else if (!crossMember.some((other) => other.from === featureIds[i] && handOverKey(other.to) === handOverKey(stored))) {
+        crossMember.push({
+          at,
+          from: featureIds[i]!,
+          to: { projectId: entry.projectId, featureId: entry.featureId },
+          unverified: state !== "held",
+        });
       }
     }
     handsOverTo.push(out);
   }
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, handsOverTo };
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, handsOverTo, crossMember };
 }
 
 function featureOf(
@@ -643,6 +702,16 @@ async function planWrite(input: MapWriteInput, current: FeatureMap | null): Prom
 
   const handOvers = await resolveHandOvers(draft, featureIds, minted, current, input.foreignFeatures);
   if (!handOvers.ok) return invalid(handOvers.problems);
+  if (handOvers.crossMember.length > 0) {
+    const stores = input.crossMember
+      ? await input.crossMember.check(handOvers.crossMember)
+      : handOvers.crossMember.map(
+          ({ at }) =>
+            `${at}: a Hand-over to another project's Feature is stored in the workspace-map.json of the Workspace ` +
+            "that holds both projects, and this write has no Workspace to store it in.",
+        );
+    if (stores.length > 0) return invalid(stores);
+  }
 
   const evidence = await planEvidence(draft, featureIds, current, { cwd: input.cwd, git: input.git, now });
   if (!evidence.ok) return evidence;
@@ -676,7 +745,13 @@ async function planWrite(input: MapWriteInput, current: FeatureMap | null): Prom
 
   return {
     ok: true,
-    plan: { map: map.data, minted, unverified: evidence.unverified, captured: evidence.captured },
+    plan: {
+      map: map.data,
+      minted,
+      unverified: evidence.unverified,
+      captured: evidence.captured,
+      crossMember: handOvers.crossMember,
+    },
     head: evidence.head,
   };
 }
@@ -767,11 +842,86 @@ export async function integrateFeatureMap(input: MapWriteInput): Promise<MapWrit
     return { ok: true, revision, changed: true, ...plan };
   }, input.waitMs === undefined ? {} : { waitMs: input.waitMs });
 
+  if (!locked.ok) {
+    return refuse({
+      ok: false,
+      code: "busy",
+      message: "The wiki is busy with another write. The Feature map was not written. Try again.",
+    });
+  }
+  const result = locked.value;
+  // After the map and outside its lock: the Workspace's file has a lock of its
+  // own, and a Feature the map has just minted is one the Hand-over can name.
+  if (!result.ok || result.crossMember.length === 0 || !input.crossMember) return result;
+  try {
+    await input.crossMember.write(result.crossMember);
+    return result;
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    const count = result.crossMember.length;
+    return {
+      ...result,
+      crossMemberProblem:
+        `The Feature map was written, and the Workspace did not store its ${count === 1 ? "Hand-over" : `${count} Hand-overs`} ` +
+        `to another project's Feature: ${why} Write ${count === 1 ? "it" : "them"} again to store ${count === 1 ? "it" : "them"}.`,
+    };
+  }
+}
+
+/** A Hand-over a map written before COD-291 holds to another project's Feature, named by both ends. */
+export type HeldCrossProjectHandOver = { from: FeatureId; to: { projectId: ProjectId; featureId: FeatureId } };
+
+/**
+ * Take the cross-project Hand-overs `entries` out of the map at
+ * `baseRevision`: the second half of a move to a Workspace's
+ * `workspace-map.json`, which has stored them already. Refused, with nothing
+ * written, as any write is: the map moved since, cannot be read, or the wiki
+ * is busy. An entry the map no longer holds is skipped, so a move that is run
+ * again after a stop finishes what it began.
+ */
+export async function withdrawCrossProjectHandOvers(input: {
+  wikiDir: string;
+  authority: CallerAuthority;
+  baseRevision: FeatureMapRevision;
+  entries: readonly HeldCrossProjectHandOver[];
+  waitMs?: number;
+}): Promise<{ ok: true; revision: FeatureMapRevision; removed: number } | MapWriteRefusal> {
+  if (!mayWriteFeatureMap(input.authority)) {
+    return refuse({ ok: false, code: "forbidden", message: FEATURE_MAP_FORBIDDEN });
+  }
+  const going = new Set(input.entries.map((entry) => `${entry.from} ${handOverKey(entry.to)}`));
+  const locked = await withWikiWriteOrBusy(
+    input.wikiDir,
+    async (): Promise<{ ok: true; revision: FeatureMapRevision; removed: number } | MapWriteRefusal> => {
+      const read = await readFeatureMap(input.wikiDir);
+      const base = baseOf(read, input.baseRevision);
+      if (!base.ok) return base;
+      if (!base.current) return { ok: true, revision: base.revision, removed: 0 };
+      let removed = 0;
+      const candidate = {
+        ...base.current,
+        features: base.current.features.map((feature) => {
+          const handsOverTo = feature.handsOverTo.filter(
+            (entry) => !("projectId" in entry && going.has(`${feature.featureId} ${handOverKey(entry)}`)),
+          );
+          removed += feature.handsOverTo.length - handsOverTo.length;
+          return { ...feature, handsOverTo };
+        }),
+      };
+      if (removed === 0) return { ok: true, revision: base.revision, removed };
+      const map = FeatureMapSchema.safeParse(candidate);
+      if (!map.success) return invalid(zodIssueLines(map.error).map((line) => `${line}.`));
+      const source = serializeFeatureMap(map.data);
+      await atomicReplace(read.load.path, source);
+      return { ok: true, revision: featureMapRevision(source), removed };
+    },
+    input.waitMs === undefined ? {} : { waitMs: input.waitMs },
+  );
   return locked.ok
     ? locked.value
     : refuse({
         ok: false,
         code: "busy",
-        message: "The wiki is busy with another write. The Feature map was not written. Try again.",
+        message: "The wiki is busy with another write. Its Feature map was not written. Try again.",
       });
 }

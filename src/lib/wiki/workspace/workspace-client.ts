@@ -1,13 +1,25 @@
 /**
  * Browser transport for **Workspaces** (`/api/workspaces`): create,
  * rename, re-member, move and delete a workspace, search across its members,
- * and add, edit, remove, approve and reject its **External**s and **Connection**s.
+ * add, edit, remove, approve and reject its **External**s and **Connection**s,
+ * approve and reject its cross-member **Hand-over**s, and move the ones the
+ * members' own maps still hold into it.
  */
 
 import { fetchJson, getJson, postJson, type ActionResult } from "@/lib/http/action-result";
 import type { Workspace } from "@/lib/projects/workspaces";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
-import type { Connection, ConnectionEnd, ConnectionVerb, External, ExternalKind, WorkspaceMapRevision } from "./workspace-map-file";
+import type { HandOverMoveResult, MoveBasis } from "./hand-over-move";
+import type {
+  Connection,
+  ConnectionEnd,
+  ConnectionVerb,
+  CrossMemberHandOver,
+  External,
+  ExternalKind,
+  HandOverEnd,
+  WorkspaceMapRevision,
+} from "./workspace-map-file";
 import type { WorkspaceSearchAnswer } from "./workspace-search";
 
 const WORKSPACES = "/api/workspaces";
@@ -52,7 +64,12 @@ export function searchWorkspace(
 }
 
 /** The Externals and Connections after a write, and the revision of the file it left. */
-export type WorkspaceMapWritten = { externals: External[]; connections: Connection[]; revision: WorkspaceMapRevision };
+export type WorkspaceMapWritten = {
+  externals: External[];
+  connections: Connection[];
+  handOvers: CrossMemberHandOver[];
+  revision: WorkspaceMapRevision;
+};
 
 /** The fields a person types for an External; its key is set when it is added and never edited. */
 export type ExternalFields = { kind: ExternalKind; name: string; note: string };
@@ -134,8 +151,8 @@ export function removeConnection(
   return fetchJson<WorkspaceMapWritten>(connectionsUrl(id), { method: "DELETE", body: { baseRevision, connectionId } });
 }
 
-/** An entry an Agent wrote, marked unverified: an External by its key, a Connection by its id. */
-export type ReviewedEntry = { key: string } | { connectionId: string };
+/** An entry an Agent wrote, marked unverified: an External by its key, a Connection by its id, a Hand-over by its ends. */
+export type ReviewedEntry = { key: string } | { connectionId: string } | { from: HandOverEnd; to: HandOverEnd };
 
 /**
  * A person's verdict on an unverified entry. Approving runs the checks an app
@@ -149,4 +166,13 @@ export function reviewEntry(
   decision: "approve" | "reject",
 ): Promise<ActionResult<WorkspaceMapWritten>> {
   return postJson<WorkspaceMapWritten>(`${WORKSPACES}/review?id=${encodeURIComponent(id)}`, { baseRevision, decision, ...entry });
+}
+
+/**
+ * Move the cross-member Hand-overs the members' own maps hold into the
+ * Workspace, as the plan read at `basis` showed them. Refused, with nothing
+ * written, when anything it was read from changed since.
+ */
+export function moveHandOversIntoWorkspace(id: string, basis: MoveBasis): Promise<ActionResult<HandOverMoveResult>> {
+  return postJson<HandOverMoveResult>(`${WORKSPACES}/hand-overs?id=${encodeURIComponent(id)}`, { basis });
 }

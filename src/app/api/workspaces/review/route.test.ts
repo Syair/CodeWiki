@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { scratchDir } from "@/test/scratch-dir";
 import { addProject } from "@/lib/projects/registry";
 import { createWorkspace, type Workspace } from "@/lib/projects/workspaces";
-import { agentChangeConnections, agentChangeExternals } from "@/lib/wiki/workspace/workspace-map-agent";
+import { agentChangeConnections, agentChangeExternals, agentHandOverStore } from "@/lib/wiki/workspace/workspace-map-agent";
+import { readWorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 import { POST } from "./route";
 
 let home = "";
@@ -82,5 +83,26 @@ describe("/api/workspaces/review", () => {
     const stale = await review({ baseRevision: external.revision, decision: "reject", connectionId: written.connectionId });
     expect(stale.status).toBe(409);
     expect((await saved()).connections).toHaveLength(1);
+  });
+
+  it("says why an Agent's Hand-over cannot be approved, and rejects it by removing it", async () => {
+    const handOver = {
+      from: { projectId: "01J00000000000000000000001", featureId: "01J00000000000000000000002" },
+      to: { projectId: "01J00000000000000000000003", featureId: "01J00000000000000000000004" },
+    };
+    await agentHandOverStore({ location: async () => workspace.location!, projectId: handOver.from.projectId as never }).write([
+      { at: "", from: handOver.from.featureId as never, to: handOver.to as never, unverified: true },
+    ]);
+    const { revision } = (await readWorkspaceMapState(workspace.location)) as { revision: string };
+
+    const failed = await review({ baseRevision: revision, decision: "approve", ...handOver });
+    expect(failed.status).toBe(400);
+    const { error } = (await failed.json()) as { error: string };
+    expect(error).toContain("No member of this Workspace has the Project id 01J00000000000000000000001 on this machine now.");
+    expect(error).toContain("No member of this Workspace has the Project id 01J00000000000000000000003 on this machine now.");
+
+    const rejected = await review({ baseRevision: revision, decision: "reject", ...handOver });
+    expect(rejected.status).toBe(200);
+    expect((await saved()).handOvers).toEqual([]);
   });
 });

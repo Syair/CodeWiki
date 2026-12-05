@@ -13,16 +13,33 @@
  *
  * Neither surface reads the registry, so a hand-over to another project's
  * Feature is written unverified, and no read says where a Feature is reached
- * from in another project.
+ * from in another project. Such a hand-over is stored in the Workspace's
+ * `workspace-map.json`, at the save location `CODEWIKI_WORKSPACE_DIR` names
+ * (COD-291): a read lays the ones stored there over the map, and an edit
+ * that adds one with no save location configured is refused before anything
+ * is written. A Feature whose `handsOverTo` an edit gives loses the ones
+ * stored there that the list leaves out, while they are still unverified;
+ * one a person approved is refused by name, since a person removes it.
  */
 
 import { z } from "zod";
 import type { GitPort } from "@/lib/git";
+import { OperationError } from "@/lib/outcome";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { readFeatureMap, type FeatureMapLoad } from "@/lib/wiki/feature-map/load";
 import { domainPath } from "@/lib/wiki/feature-map/outline";
 import { relatedFeatures, relateFeatures } from "@/lib/wiki/feature-map/relations";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
+import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
+import { withStoredHandOvers } from "@/lib/wiki/workspace/cross-member-hand-overs";
+import {
+  agentHandOverStore,
+  agentRemoveHandOvers,
+  resolveAgentWorkspaceDir,
+  WorkspaceNotConfiguredError,
+} from "@/lib/wiki/workspace/workspace-map-agent";
+import type { CrossMemberHandOver } from "@/lib/wiki/workspace/workspace-map-file";
+import { readWorkspaceMapFile } from "@/lib/wiki/workspace/workspace-map-store";
 import { diffFeatureMap, type MapDiff } from "@/lib/wiki/map-integrator/diff";
 import { draftOfMap, type DraftFeature, type DraftHandOver, type FeatureMapDraft } from "@/lib/wiki/map-integrator/draft";
 import {
@@ -64,10 +81,14 @@ export type FeatureMapEntry = {
   handsOver: number;
 };
 
-/** A hand-over as a reader is told it: a Feature of this map by name, another project's by its ids. */
+/**
+ * A hand-over as a reader is told it: a Feature of this map by name, another
+ * project's by its ids, with where it is stored: the Workspace's
+ * `workspace-map.json`, or this map, which held them before COD-291.
+ */
 export type HandOverView =
   | { featureId: string; name: string }
-  | { projectId: string; featureId: string; unverified: boolean };
+  | { projectId: string; featureId: string; unverified: boolean; storedIn: "workspace" | "feature-map" };
 
 /** One Feature in full. */
 export type FeatureDetail = {
@@ -115,8 +136,13 @@ function lookUp(map: FeatureMap, ref: string): Feature | null {
   return map.features.find((feature) => feature.featureId === ref || feature.name.toLowerCase() === name) ?? null;
 }
 
-function detailOf(map: FeatureMap, feature: Feature): FeatureDetail {
+function detailOf(map: FeatureMap, feature: Feature, own: FeatureMap): FeatureDetail {
   const byId = new Map(map.features.map((entry) => [entry.featureId as string, entry]));
+  const inOwnMap = new Set(
+    own.features
+      .find((entry) => entry.featureId === feature.featureId)
+      ?.handsOverTo.flatMap((entry) => ("projectId" in entry ? [`${entry.projectId} ${entry.featureId}`] : [])) ?? [],
+  );
   const charts = feature.stateCharts;
   const chartLinks = charts.applicability === "applicable" ? charts.links : [];
   return {
@@ -144,7 +170,12 @@ function detailOf(map: FeatureMap, feature: Feature): FeatureDetail {
     },
     handsOverTo: feature.handsOverTo.map((entry): HandOverView =>
       "projectId" in entry
-        ? { projectId: entry.projectId, featureId: entry.featureId, unverified: entry.unverified === true }
+        ? {
+            projectId: entry.projectId,
+            featureId: entry.featureId,
+            unverified: entry.unverified === true,
+            storedIn: inOwnMap.has(`${entry.projectId} ${entry.featureId}`) ? "feature-map" : "workspace",
+          }
         : { featureId: entry.featureId, name: byId.get(entry.featureId)?.name ?? entry.featureId },
     ),
     reachedFrom: map.features
@@ -160,12 +191,44 @@ function detailOf(map: FeatureMap, feature: Feature): FeatureDetail {
   };
 }
 
-/** The map at a glance, or the one Feature `feature` names by id or name. */
-export async function featureMapOp(target: WikiTarget, opts: { feature?: string } = {}): Promise<FeatureMapReadResult> {
+/** Where the Live endpoint and the CLI find the Workspace's save location: `CODEWIKI_WORKSPACE_DIR`, or the CLI's `--workspace`. */
+export type WorkspaceLocation = () => Promise<string>;
+
+/**
+ * The cross-member Hand-overs the configured Workspace stores, for a read to
+ * lay over the map; none when no Workspace is configured, or its file cannot
+ * be used: the read still answers from the map itself.
+ */
+async function storedHandOvers(location: WorkspaceLocation): Promise<CrossMemberHandOver[]> {
+  try {
+    const load = await readWorkspaceMapFile(await location());
+    return load.status === "ok" ? load.file.handOvers : [];
+  } catch (err) {
+    if (err instanceof WorkspaceNotConfiguredError) return [];
+    throw err;
+  }
+}
+
+async function ownProjectId(target: WikiTarget): Promise<ProjectId | null> {
+  const id = await readWikiProjectId(target.wikiDir);
+  return id.kind === "valid" ? id.id : null;
+}
+
+/**
+ * The map at a glance, or the one Feature `feature` names by id or name, with
+ * the cross-member Hand-overs the Workspace at `workspace` stores laid over it
+ * (`CODEWIKI_WORKSPACE_DIR` unless given).
+ */
+export async function featureMapOp(
+  target: WikiTarget,
+  opts: { feature?: string; workspace?: WorkspaceLocation } = {},
+): Promise<FeatureMapReadResult> {
   const read = await readFeatureMap(target.wikiDir);
   const gap = unavailable(read.load);
   if (gap || read.load.status !== "ok") return gap!;
-  const { map } = read.load;
+  const own = read.load.map;
+  const stored = await storedHandOvers(opts.workspace ?? (() => resolveAgentWorkspaceDir()));
+  const map = stored.length > 0 ? withStoredHandOvers(own, await ownProjectId(target), stored) : own;
   const revision = read.revision!;
   if (opts.feature !== undefined) {
     const feature = lookUp(map, opts.feature);
@@ -175,7 +238,7 @@ export async function featureMapOp(target: WikiTarget, opts: { feature?: string 
         message: `The Feature map holds no Feature with the id or name "${opts.feature}". Read the map without a Feature to list them.`,
       };
     }
-    return { status: "ok", revision, feature: detailOf(map, feature) };
+    return { status: "ok", revision, feature: detailOf(map, feature, own) };
   }
   return {
     status: "ok",
@@ -359,6 +422,8 @@ export type FeatureMapEditResult =
       /** The Feature id minted for each Feature the edit added, by its key. */
       minted: Record<string, string>;
       diff: MapDiff;
+      /** Why the Workspace did not take every change to its cross-member Hand-overs after the map was written. */
+      crossMemberProblem?: string;
     }
   | { status: "preview"; revision: string; diff: MapDiff }
   | ({ status: "refused" } & Pick<MapWriteRefusal, "code" | "message"> & { problems?: string[] });
@@ -376,15 +441,50 @@ function refused(refusal: MapWriteRefusal): FeatureMapEditResult {
 }
 
 /**
+ * The Hand-overs the Workspace stores from the Features whose `handsOverTo`
+ * `edit` gives, that the list it gives leaves out: what the edit removes
+ * there. None when no Workspace is configured: the edit cannot see them, and
+ * so removes none.
+ */
+async function storedRemovals(
+  edit: z.infer<typeof FeatureMapEditSchema>,
+  projectId: ProjectId | null,
+  location: WorkspaceLocation,
+): Promise<{ removals: CrossMemberHandOver[]; problems: string[] }> {
+  const given = edit.change.filter((change) => change.handsOverTo !== undefined);
+  if (projectId === null || given.length === 0) return { removals: [], problems: [] };
+  const stored = await storedHandOvers(location);
+  const removals: CrossMemberHandOver[] = [];
+  const problems: string[] = [];
+  for (const change of given) {
+    // Named by its target alone: every one here leaves from the Feature the change names.
+    const kept = new Set(change.handsOverTo!.flatMap((entry) => (entry.project === undefined ? [] : [`${entry.project} ${entry.feature}`])));
+    for (const entry of stored) {
+      if (entry.from.projectId !== projectId || entry.from.featureId !== change.featureId) continue;
+      if (kept.has(`${entry.to.projectId} ${entry.to.featureId}`)) continue;
+      if (entry.unverified) removals.push(entry);
+      else {
+        problems.push(
+          `change[${edit.change.indexOf(change)}].handsOverTo: the Hand-over to Feature ${entry.to.featureId} of project ` +
+            `${entry.to.projectId} was approved by a person, so a person removes it, in the app's Workspace Feature map. List it to keep it.`,
+        );
+      }
+    }
+  }
+  return { removals, problems };
+}
+
+/**
  * Apply `edit` to the map at its base revision: written through the Map
  * integrator, or, with `dryRun`, checked the same way and only previewed.
  * No foreign Feature check is passed: a hand-over to another project is
- * written unverified, as the caller never reads the registry.
+ * written unverified, as the caller never reads the registry, and stored in
+ * the Workspace at `workspace` (`CODEWIKI_WORKSPACE_DIR` unless given).
  */
 export async function editFeatureMapOp(
   target: WikiTarget,
   input: unknown,
-  opts: { authority: CallerAuthority; dryRun?: boolean; git?: GitPort },
+  opts: { authority: CallerAuthority; dryRun?: boolean; git?: GitPort; workspace?: WorkspaceLocation },
 ): Promise<FeatureMapEditResult> {
   const parsed = FeatureMapEditSchema.safeParse(input);
   if (!parsed.success) {
@@ -413,12 +513,19 @@ export async function editFeatureMapOp(
   if (!built.ok) {
     return { status: "refused", code: "invalid", message: "The edit does not fit the map. Nothing was written.", problems: built.problems };
   }
+  const location = opts.workspace ?? (() => resolveAgentWorkspaceDir());
+  const projectId = await ownProjectId(target);
+  const { removals, problems } = await storedRemovals(edit, projectId, location);
+  if (problems.length > 0) {
+    return { status: "refused", code: "invalid", message: "The edit does not fit the map. Nothing was written.", problems };
+  }
   const write = {
     cwd: target.cwd,
     wikiDir: target.wikiDir,
     authority: opts.authority,
     baseRevision: edit.baseRevision,
     draft: built.draft,
+    crossMember: agentHandOverStore({ location, projectId }),
     ...(opts.git ? { git: opts.git } : {}),
   };
   if (opts.dryRun) {
@@ -428,12 +535,24 @@ export async function editFeatureMapOp(
   }
   const result = await integrateFeatureMap(write);
   if (!result.ok) return refused(result);
+  let crossMemberProblem = result.crossMemberProblem;
+  if (removals.length > 0) {
+    try {
+      await agentRemoveHandOvers(await location(), removals);
+    } catch (err) {
+      if (!(err instanceof OperationError)) throw err;
+      crossMemberProblem = [crossMemberProblem, `The Feature map was written, and the Workspace kept the Hand-overs the edit leaves out: ${err.message}`]
+        .filter(Boolean)
+        .join(" ");
+    }
+  }
   return {
     status: "written",
     revision: result.revision,
     changed: result.changed,
     minted: result.minted.features,
     diff: diffFeatureMap(current, built.draft),
+    ...(crossMemberProblem ? { crossMemberProblem } : {}),
   };
 }
 

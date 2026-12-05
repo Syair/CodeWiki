@@ -181,7 +181,10 @@ export function registerWriteTools(
           "`remove` lists Feature ids. A hand-over names the Feature the user " +
           'goes on with: `{ "feature": "<Feature id or added key>" }`, or ' +
           '`{ "project": "<Project id>", "feature": "<Feature id>" }` for ' +
-          "another Workspace member's Feature, which is stored unverified. Only " +
+          "another Workspace member's Feature, which is stored unverified in " +
+          "the workspace-map.json of the Workspace CODEWIKI_WORKSPACE_DIR names, " +
+          "and refused when that is not set; a Feature's `handsOverTo` given " +
+          "removes the unverified ones stored there that it leaves out. Only " +
           "a hand-over the source shows counts, never a Feature that is merely " +
           "named. CodeWiki resolves and captures every Reference and writes " +
           "through the Map integrator; `dryRun: true` returns the review diff " +
@@ -200,6 +203,7 @@ export function registerWriteTools(
           changed: z.boolean().optional(),
           minted: z.record(z.string(), z.string()).optional(),
           diff: z.unknown(),
+          crossMemberProblem: z.string().optional(),
         },
       },
       async ({ edit, dryRun, cwd: callCwd }) =>
@@ -221,8 +225,10 @@ export function registerWriteTools(
               : result.changed
                 ? `Written. The map is at revision ${result.revision}.`
                 : "Nothing to write: the map already reads as the edit says.";
+          // The map was written either way; what the Workspace did not take is said, never dropped.
+          const problem = result.status === "written" && result.crossMemberProblem ? [result.crossMemberProblem] : [];
           return {
-            content: text([head, ...diffLines(result.diff)].join("\n")),
+            content: text([head, ...problem, ...diffLines(result.diff)].join("\n")),
             structuredContent: result,
           };
         }),

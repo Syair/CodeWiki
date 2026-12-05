@@ -36,7 +36,7 @@ afterEach(async () => {
 describe("/api/workspaces/connections", () => {
   it("reads the Connections with the Externals and the revision", async () => {
     const read = await (await GET(new Request(url("connections", workspace.id)))).json();
-    expect(read).toEqual({ status: "ok", externals: [], connections: [], revision: "none" });
+    expect(read).toEqual({ status: "ok", externals: [], connections: [], handOvers: [], revision: "none" });
   });
 
   it("adds a Connection between two Externals, with an id CodeWiki mints, and removes it by that id", async () => {

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { newFeatureId } from "@/lib/wiki/feature-map/id";
+import { newFeatureId, type FeatureId } from "@/lib/wiki/feature-map/id";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import {
   connectionEndsProblem,
   EMPTY_WORKSPACE_MAP,
+  handOverKey,
   ExternalKeySchema,
   MAX_EXTERNAL_KEY_CHARS,
   parseWorkspaceMap,
@@ -14,12 +15,21 @@ import {
 
 const ORDER_SYNC = { key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Pulls orders hourly." };
 const file = (body: object) =>
-  JSON.stringify({ schemaVersion: 3, externals: [ORDER_SYNC], connections: [], ...body });
+  JSON.stringify({ schemaVersion: 4, externals: [ORDER_SYNC], connections: [], handOvers: [], ...body });
 
 const [WEB, API] = [newFeatureId() as string as ProjectId, newFeatureId() as string as ProjectId];
 const CHECKOUT = { kind: "feature", projectId: WEB, featureId: newFeatureId() } as const;
 const FULFIL = { kind: "feature", projectId: API, featureId: newFeatureId() } as const;
 const WORKFLOW = { kind: "external", key: ORDER_SYNC.key } as const;
+
+/** A Hand-over from a Feature of WEB to one of API, in the file's shape. */
+function handOver(body: object = {}) {
+  return {
+    from: { projectId: WEB, featureId: CHECKOUT.featureId },
+    to: { projectId: API, featureId: FULFIL.featureId },
+    ...body,
+  } as { from: { projectId: ProjectId; featureId: FeatureId }; to: { projectId: ProjectId; featureId: FeatureId } };
+}
 
 /** A Connection as the app writes it, with one captured citation. */
 function connection(body: object = {}) {
@@ -74,14 +84,14 @@ describe("parseWorkspaceMap", () => {
   it("reads a file of this version", () => {
     expect(parseWorkspaceMap(file({}))).toEqual({
       status: "ok",
-      file: { schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, externals: [ORDER_SYNC], connections: [] },
+      file: { schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, externals: [ORDER_SYNC], connections: [], handOvers: [] },
     });
   });
 
   it("reads a version 1 file as holding no Connections", () => {
     expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 1, externals: [ORDER_SYNC] }))).toEqual({
       status: "ok",
-      file: { schemaVersion: 3, externals: [ORDER_SYNC], connections: [] },
+      file: { schemaVersion: 4, externals: [ORDER_SYNC], connections: [], handOvers: [] },
     });
     // Its own rules still hold: a version 1 file never had a Connection to keep.
     expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 1, externals: [], connections: [] })).status).toBe("corrupt");
@@ -89,10 +99,20 @@ describe("parseWorkspaceMap", () => {
 
   it("reads a version 2 file as this version holds it, every External checked", () => {
     const v2 = JSON.stringify({ schemaVersion: 2, externals: [ORDER_SYNC], connections: [connection()] });
-    expect(parseWorkspaceMap(v2)).toMatchObject({ status: "ok", file: { schemaVersion: 3, externals: [ORDER_SYNC] } });
+    expect(parseWorkspaceMap(v2)).toMatchObject({ status: "ok", file: { schemaVersion: 4, externals: [ORDER_SYNC], handOvers: [] } });
     // A version 2 External never carried a mark, so one that does is not a version 2 file.
     const marked = JSON.stringify({ schemaVersion: 2, externals: [{ ...ORDER_SYNC, unverified: true }], connections: [] });
     expect(parseWorkspaceMap(marked).status).toBe("corrupt");
+  });
+
+  it("reads a version 3 file as holding no cross-member Hand-overs, its marks kept", () => {
+    const v3 = JSON.stringify({ schemaVersion: 3, externals: [{ ...ORDER_SYNC, unverified: true }], connections: [connection()] });
+    expect(parseWorkspaceMap(v3)).toMatchObject({
+      status: "ok",
+      file: { schemaVersion: 4, externals: [{ unverified: true }], connections: [{ verb: "publishes-to" }], handOvers: [] },
+    });
+    // A version 3 file never held a Hand-over, so one that does is not a version 3 file.
+    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 3, externals: [], connections: [], handOvers: [] })).status).toBe("corrupt");
   });
 
   it("keeps an External's unverified mark, and refuses any other value of it", () => {
@@ -111,7 +131,9 @@ describe("parseWorkspaceMap", () => {
     const parsed = parseWorkspaceMap(file({ connections: [connection(), connection({ from: WORKFLOW, to: FULFIL, verb: "triggers", evidence: [] })] }));
     if (parsed.status !== "ok") throw new Error(JSON.stringify(parsed));
     expect(parseWorkspaceMap(serializeWorkspaceMap(parsed.file))).toEqual(parsed);
-    expect(serializeWorkspaceMap(EMPTY_WORKSPACE_MAP)).toBe('{\n  "schemaVersion": 3,\n  "externals": [],\n  "connections": []\n}\n');
+    expect(serializeWorkspaceMap(EMPTY_WORKSPACE_MAP)).toBe(
+      '{\n  "schemaVersion": 4,\n  "externals": [],\n  "connections": [],\n  "handOvers": []\n}\n',
+    );
   });
 
   it("keeps an unverified mark and an uncaptured citation, which a writer that cannot check leaves", () => {
@@ -136,10 +158,10 @@ describe("parseWorkspaceMap", () => {
   });
 
   it("reports a newer version as unsupported without judging its shape", () => {
-    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 4, handOvers: "anything" }))).toEqual({
+    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 5, handOvers: "anything" }))).toEqual({
       status: "unsupported-version",
-      found: 4,
-      supported: 3,
+      found: 5,
+      supported: 4,
     });
   });
 
@@ -149,8 +171,9 @@ describe("parseWorkspaceMap", () => {
   });
 
   it("reports a key this version does not know rather than dropping it on the next write", () => {
-    expect(parseWorkspaceMap(file({ handOvers: [] })).status).toBe("corrupt");
+    expect(parseWorkspaceMap(file({ owners: [] })).status).toBe("corrupt");
     expect(parseWorkspaceMap(file({ externals: [{ ...ORDER_SYNC, owner: "ops" }] })).status).toBe("corrupt");
+    expect(parseWorkspaceMap(file({ handOvers: [{ ...handOver(), owner: "ops" }] })).status).toBe("corrupt");
     expect(parseWorkspaceMap(file({ connections: [connection({ owner: "ops" })] })).status).toBe("corrupt");
   });
 
@@ -192,6 +215,37 @@ describe("parseWorkspaceMap", () => {
     const inside = { kind: "feature", projectId: WEB, featureId: newFeatureId() };
     expect(parseWorkspaceMap(file({ connections: [connection({ to: inside })] })).status).toBe("corrupt");
     expect(parseWorkspaceMap(file({ connections: [connection({ from: WORKFLOW })] })).status).toBe("corrupt");
+  });
+});
+
+describe("the cross-member Hand-overs", () => {
+  it("round-trips one from a Feature of one member to another's, its unverified mark kept", () => {
+    const parsed = parseWorkspaceMap(file({ handOvers: [handOver(), handOver({ to: { projectId: API, featureId: newFeatureId() }, unverified: true })] }));
+    if (parsed.status !== "ok") throw new Error(JSON.stringify(parsed));
+    expect(parsed.file.handOvers).toHaveLength(2);
+    expect(parsed.file.handOvers[1]).toMatchObject({ unverified: true });
+    expect(parseWorkspaceMap(serializeWorkspaceMap(parsed.file))).toEqual(parsed);
+  });
+
+  it("reports one inside one member, one listed twice, and a mark of any other value as corrupt", () => {
+    const inside = handOver({ to: { projectId: WEB, featureId: newFeatureId() } });
+    expect(parseWorkspaceMap(file({ handOvers: [inside] }))).toMatchObject({
+      status: "corrupt",
+      problems: [expect.stringContaining("stored in the member's own Feature map")],
+    });
+    const twice = handOver();
+    expect(parseWorkspaceMap(file({ handOvers: [twice, { ...twice, unverified: true }] }))).toMatchObject({
+      status: "corrupt",
+      problems: [expect.stringContaining("listed twice")],
+    });
+    expect(parseWorkspaceMap(file({ handOvers: [handOver({ unverified: false })] })).status).toBe("corrupt");
+    expect(parseWorkspaceMap(file({ handOvers: [handOver({ from: { projectId: "web", featureId: newFeatureId() } })] })).status).toBe("corrupt");
+  });
+
+  it("names a Hand-over by its two ends", () => {
+    const one = handOver();
+    expect(handOverKey(one)).toBe(handOverKey({ ...one, unverified: true } as typeof one));
+    expect(handOverKey(one)).not.toBe(handOverKey({ from: one.to, to: one.from }));
   });
 });
 

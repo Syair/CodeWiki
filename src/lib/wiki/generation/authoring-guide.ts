@@ -347,7 +347,12 @@ code does not spell out:
   serves, and a package one member depends on (both are read off the code),
   or two Features of this project (a Hand-over in its own Feature map).
 - **Not a Hand-over:** a Hand-over is the user's next step from one Feature to
-  another (\`edit_feature_map\`); a Connection is what the system does.
+  another (\`edit_feature_map\`); a Connection is what the system does. A
+  Hand-over to another member's Feature (\`{ "project", "feature" }\` in
+  \`handsOverTo\`) is stored in this Workspace's \`workspace-map.json\`,
+  never in this project's Feature map, and is refused when no Workspace is
+  configured. \`get_feature_map\` shows the ones stored there; giving a
+  Feature's \`handsOverTo\` removes the unverified ones it leaves out.
 
 Read \`get_workspace_map\` first: reuse an External another member's Agent
 already recorded rather than adding a second key for one system, and pass its
