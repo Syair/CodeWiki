@@ -3,6 +3,7 @@ import type { Rect } from "@/lib/util/flow-layout";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
+import { isDrifted } from "@/lib/wiki/workspace/connection-drift-model";
 import { EXTERNAL_KIND_LABELS } from "@/lib/wiki/workspace/workspace-map-file";
 // Types only: the map is read on the server, and its module reads the members' checkouts.
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
@@ -31,7 +32,12 @@ import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
 import { plural } from "@/components/wiki/feature-map/plural";
 import { connectionSentence, ConnectionWords } from "@/components/wiki/workspace-connection-words";
-import { WorkspaceConnections, type FeatureChoice, type MemberChoice } from "@/components/wiki/workspace-connections";
+import {
+  ReverifyConnection,
+  WorkspaceConnections,
+  type FeatureChoice,
+  type MemberChoice,
+} from "@/components/wiki/workspace-connections";
 import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -40,6 +46,27 @@ const CHIP =
   "ml-1.5 rounded border border-amber-600/50 px-1 text-[11px] font-medium text-amber-800 dark:border-amber-400/50 dark:text-amber-300";
 
 type Workspace = { id: string; name: string };
+
+/**
+ * What every list of Connections reads besides the Connections: the
+ * Workspace, its members' names for a citation, and the revision of the file
+ * a re-verify is built on (null when the file cannot be written).
+ */
+type ConnectionReading = { workspace: string; memberNames: ReadonlyMap<string, string>; revision: string | null };
+
+/** One Connection in a list: its words, the citations whose code drifted, and re-verify where it settles it. */
+function ConnectionItem({ reading, connection }: { reading: ConnectionReading; connection: WorkspaceConnection }) {
+  return (
+    <li aria-label={connectionSentence(connection)} data-connection-item={connection.connection.connectionId}>
+      <ConnectionWords workspace={reading.workspace} connection={connection} memberNames={reading.memberNames} evidence="drifted" />
+      {reading.revision !== null && (
+        <div className="mt-1 pl-4">
+          <ReverifyConnection workspaceId={reading.workspace} revision={reading.revision} connection={connection} />
+        </div>
+      )}
+    </li>
+  );
+}
 
 /** The map with a Feature selected. */
 const selectUrl = (workspace: string, feature: Pick<WorkspaceFeature, "projectId" | "featureId">) =>
@@ -242,11 +269,13 @@ function ExternalNode({
 function OverviewDiagram({
   workspace,
   view,
+  reading,
   detail,
   externals,
 }: {
   workspace: string;
   view: WorkspaceMapView;
+  reading: ConnectionReading;
   /** The selected Feature, read under the diagram: a map of a whole product is too wide to share its row. */
   detail: React.ReactNode;
   /** Where the Externals are read and edited, under the diagram that draws them. */
@@ -372,15 +401,24 @@ function OverviewDiagram({
           const rect = layout.arrows[arrow.id]?.label;
           if (!rect || !labels[arrow.id]) return null;
           const lit = path === null || path.arrows.has(arrow.id);
+          const drift = arrow.connection.verdict?.state;
+          // A drifted one keeps its colour when faded: drift is what the reader must not miss.
+          const tone =
+            drift === "broken"
+              ? "font-medium not-italic text-rose-800 ring-1 ring-rose-500/60 dark:text-rose-200"
+              : drift === "stale"
+                ? "font-medium not-italic text-amber-800 ring-1 ring-amber-500/60 dark:text-amber-200"
+                : lit
+                  ? "text-sky-800 dark:text-sky-200"
+                  : "text-muted-foreground";
           return (
             <span
               key={arrow.id}
               aria-hidden
               style={placed(rect)}
               data-connection-label={arrow.id}
-              className={`truncate rounded bg-background/90 px-1 text-center text-[11px] italic leading-[18px] ${
-                lit ? "text-sky-800 dark:text-sky-200" : "text-muted-foreground"
-              }`}
+              {...(isDrifted(drift) && { "data-connection-drift": drift })}
+              className={`truncate rounded bg-background/90 px-1 text-center text-[11px] italic leading-[18px] ${tone}`}
             >
               {labels[arrow.id]}
             </span>
@@ -438,9 +476,7 @@ function OverviewDiagram({
         {connections.length > 0 ? (
           <ul className="mt-2 space-y-1.5 text-sm" data-connections-drawn>
             {connections.map((arrow) => (
-              <li key={arrow.id} aria-label={connectionSentence(arrow.connection)}>
-                <ConnectionWords workspace={workspace} connection={arrow.connection} />
-              </li>
+              <ConnectionItem key={arrow.id} reading={reading} connection={arrow.connection} />
             ))}
           </ul>
         ) : (
@@ -491,13 +527,13 @@ function OverviewDiagram({
 
       {view.gaps.length > 0 && <Gaps workspace={workspace} gaps={view.gaps} />}
       {view.callGaps.length > 0 && <CallGaps gaps={view.callGaps} />}
-      {connectionGaps.length > 0 && <ConnectionGaps workspace={workspace} gaps={connectionGaps} />}
+      {connectionGaps.length > 0 && <ConnectionGaps reading={reading} gaps={connectionGaps} />}
     </>
   );
 }
 
 /** Connections with an end the map does not hold now: named, never drawn as an arrow to nothing. */
-function ConnectionGaps({ workspace, gaps }: { workspace: string; gaps: readonly WorkspaceConnection[] }) {
+function ConnectionGaps({ reading, gaps }: { reading: ConnectionReading; gaps: readonly WorkspaceConnection[] }) {
   return (
     <section aria-labelledby="workspace-map-connection-gaps" className="mt-5">
       <h2 id="workspace-map-connection-gaps" className="text-sm font-semibold">
@@ -505,9 +541,7 @@ function ConnectionGaps({ workspace, gaps }: { workspace: string; gaps: readonly
       </h2>
       <ul className="mt-2 space-y-1 text-sm" data-connection-gaps>
         {gaps.map((connection) => (
-          <li key={connection.connection.connectionId} aria-label={connectionSentence(connection)}>
-            <ConnectionWords workspace={workspace} connection={connection} />
-          </li>
+          <ConnectionItem key={connection.connection.connectionId} reading={reading} connection={connection} />
         ))}
       </ul>
     </section>
@@ -518,13 +552,13 @@ function ConnectionGaps({ workspace, gaps }: { workspace: string; gaps: readonly
 function ConnectionList({
   title,
   empty,
-  workspace,
+  reading,
   connections,
   data,
 }: {
   title: string;
   empty: string;
-  workspace: string;
+  reading: ConnectionReading;
   connections: readonly WorkspaceConnection[];
   data: string;
 }) {
@@ -534,9 +568,7 @@ function ConnectionList({
       {connections.length > 0 ? (
         <ul className="mt-1 space-y-1.5 text-sm" {...{ [data]: "" }}>
           {connections.map((connection) => (
-            <li key={connection.connection.connectionId} aria-label={connectionSentence(connection)}>
-              <ConnectionWords workspace={workspace} connection={connection} />
-            </li>
+            <ConnectionItem key={connection.connection.connectionId} reading={reading} connection={connection} />
           ))}
         </ul>
       ) : (
@@ -548,11 +580,11 @@ function ConnectionList({
 
 /** The selected External: what it is, and every Connection from and to it. */
 function ExternalDetail({
-  workspace,
+  reading,
   selected,
   up,
 }: {
-  workspace: string;
+  reading: ConnectionReading;
   selected: WorkspaceExternalSelection;
   up: string;
 }) {
@@ -584,14 +616,14 @@ function ExternalDetail({
       <ConnectionList
         title="Connects to"
         empty="It connects to nothing on this map."
-        workspace={workspace}
+        reading={reading}
         connections={connectionsOut}
         data="data-connections-out"
       />
       <ConnectionList
         title="Reached by"
         empty="No Connection reaches it."
-        workspace={workspace}
+        reading={reading}
         connections={connectionsIn}
         data="data-connections-in"
       />
@@ -644,10 +676,12 @@ function CallGaps({ gaps }: { gaps: readonly CallGap[] }) {
 /** The selected Feature: where its user goes on to and comes from on the whole map, and the way to its own project. */
 function SelectionDetail({
   workspace,
+  reading,
   selection,
   up,
 }: {
   workspace: string;
+  reading: ConnectionReading;
   selection: WorkspaceSelection;
   /** The URL that closes it: the map with nothing selected. */
   up: string;
@@ -748,14 +782,14 @@ function SelectionDetail({
       <ConnectionList
         title="Connects to"
         empty="It makes no Connection to an External or another member."
-        workspace={workspace}
+        reading={reading}
         connections={connectionsOut}
         data="data-connections-out"
       />
       <ConnectionList
         title="Reached by Connections"
         empty="No Connection reaches it."
-        workspace={workspace}
+        reading={reading}
         connections={connectionsIn}
         data="data-connections-in"
       />
@@ -802,6 +836,11 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
     })),
   );
   const members: MemberChoice[] = frames.map((frame) => ({ projectId: frame.projectId!, name: frame.name }));
+  const reading: ConnectionReading = {
+    workspace: workspace.id,
+    memberNames: new Map(members.map((member) => [member.projectId, member.name])),
+    revision: state.status === "ok" ? state.revision : null,
+  };
   // A refresh after a write hands down the file as it is now, and starts each editor from it.
   const revisionKey = state.status === "ok" ? state.revision : state.status;
   return (
@@ -822,7 +861,8 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
           dashed arrow is a hand-over from one Feature to the next, dashed when it crosses members; a dotted arrow is an
           API call, from the Feature whose files make the request to the Feature whose files serve it. A box outside
           every member is an External, a system the members work with, and a dash-dot arrow labelled with a verb is a
-          Connection, what the system does between them. Pick a Feature or an External to light every path through it.
+          Connection, what the system does between them; its label says &ldquo;changed&rdquo; or &ldquo;broken&rdquo; when
+          code it cites in a member changed or went away. Pick a Feature or an External to light every path through it.
           Features are not changed here: a Feature opens in its own project to change its map. The Externals and
           Connections are this Workspace&rsquo;s, and are added and changed below the map.
         </p>
@@ -837,11 +877,12 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
           <OverviewDiagram
             workspace={workspace.id}
             view={view}
+            reading={reading}
             detail={
               selection ? (
-                <SelectionDetail workspace={workspace.id} selection={selection} up={up} />
+                <SelectionDetail workspace={workspace.id} reading={reading} selection={selection} up={up} />
               ) : externalSelection ? (
-                <ExternalDetail workspace={workspace.id} selected={externalSelection} up={up} />
+                <ExternalDetail reading={reading} selected={externalSelection} up={up} />
               ) : null
             }
             externals={

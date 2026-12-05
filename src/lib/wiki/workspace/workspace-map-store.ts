@@ -75,6 +75,13 @@ export type ConnectionChange =
   | { op: "add"; connection: ConnectionInput }
   /** Everything but the id is given again, and checked and captured again. */
   | { op: "edit"; connectionId: string; connection: ConnectionInput }
+  /**
+   * The edit that changes nothing a person wrote: the stored ends, verb, note
+   * and citations are checked and captured again, so evidence that drifted
+   * reads Fresh against the code as it is now. A citation that no longer
+   * resolves is refused by name, as on any edit.
+   */
+  | { op: "reverify"; connectionId: string }
   | { op: "remove"; connectionId: string };
 
 /** What a Connection write reads besides the file: the members as the map reads them, and the git and clock it captures with. */
@@ -247,6 +254,17 @@ function requireConnection(file: WorkspaceMapFile, connectionId: string): number
   return index;
 }
 
+/** A stored Connection as its writer gave it, its captures left behind to be taken again. */
+function storedInput(connection: Connection): ConnectionInput {
+  return {
+    from: connection.from,
+    to: connection.to,
+    verb: connection.verb,
+    note: connection.note,
+    evidence: connection.evidence.map(({ projectId, reference }) => ({ projectId, reference })),
+  };
+}
+
 /**
  * Apply one change to the Connections of the Workspace `id`, built on the
  * file at `baseRevision`. An added or edited Connection is checked now
@@ -254,6 +272,8 @@ function requireConnection(file: WorkspaceMapFile, connectionId: string): number
  * file's Externals, and its evidence captured against the checkouts it
  * cites. An added one gets an id CodeWiki mints; an edit keeps the id and
  * drops an `unverified` mark, since the checks that mark stands for have run.
+ * A re-verify is that edit with what the file holds, so it runs under the
+ * same lock and revision guard.
  */
 export async function changeConnections(
   id: string,
@@ -267,11 +287,12 @@ export async function changeConnections(
       connections.splice(requireConnection(file, change.connectionId), 1);
       return { ...file, connections };
     }
-    const index = change.op === "edit" ? requireConnection(file, change.connectionId) : -1;
+    const index = change.op === "add" ? -1 : requireConnection(file, change.connectionId);
     if (index < 0 && connections.length >= MAX_CONNECTIONS) {
       throw new OperationError("bad-request", `A Workspace holds at most ${MAX_CONNECTIONS} Connections.`);
     }
-    const checked = await checkConnection(change.connection, {
+    const input = change.op === "reverify" ? storedInput(connections[index]!) : change.connection;
+    const checked = await checkConnection(input, {
       members: await (deps.members ?? readMembers)(definition),
       externals: file.externals,
       ...(deps.git && { git: deps.git }),

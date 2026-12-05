@@ -34,6 +34,7 @@ import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ApiCallCertainty, ApiCallEvidence } from "./api-calls";
+import type { ConnectionVerdict, ConnectionVerdicts } from "./connection-drift-model";
 import type { WorkspaceMapPlace } from "./map-url";
 import type { Connection, ConnectionEnd, External, ExternalKind } from "./workspace-map-file";
 
@@ -47,6 +48,8 @@ export type MapMember = {
   note: string | null;
   /** Its source root, where a Connection's evidence in its code is captured; null when it cannot be read. */
   cwd?: string | null;
+  /** Its wiki dir beside `cwd`, which places a capture's commit when the evidence is checked for Drift. */
+  wikiDir?: string | null;
 };
 
 /** A Feature of one member, named as the map shows it anywhere. */
@@ -88,8 +91,17 @@ export type ConnectionEndView =
   /** `label` is what the file names: the Feature by its id, or the External by its key. */
   | { kind: "gap"; end: ConnectionEnd; label: string; reason: string };
 
-/** A Connection with both its ends as the map finds them. It is drawn only when neither end is a gap. */
-export type WorkspaceConnection = { connection: Connection; from: ConnectionEndView; to: ConnectionEndView };
+/**
+ * A Connection with both its ends as the map finds them. It is drawn only
+ * when neither end is a gap. `verdict` is its evidence judged against the
+ * members' checkouts for this request; absent when it was not judged.
+ */
+export type WorkspaceConnection = {
+  connection: Connection;
+  from: ConnectionEndView;
+  to: ConnectionEndView;
+  verdict?: ConnectionVerdict;
+};
 
 export const frameNodeId = (identity: string) => `frame:${identity}`;
 export const noteNodeId = (identity: string) => `note:${identity}`;
@@ -206,8 +218,12 @@ export type WorkspaceMapModel = {
   connections: WorkspaceConnection[];
 };
 
-/** What crosses members, from the Workspace's `workspace-map.json`. */
-export type Crossing = { externals?: readonly External[]; connections?: readonly Connection[] };
+/** What crosses members, from the Workspace's `workspace-map.json`, with each Connection's evidence judged. */
+export type Crossing = {
+  externals?: readonly External[];
+  connections?: readonly Connection[];
+  verdicts?: Partial<ConnectionVerdicts>;
+};
 
 function featureOf(member: Drawn, feature: Feature): WorkspaceFeature {
   return { projectId: member.projectId, featureId: feature.featureId, name: feature.name, memberName: member.name };
@@ -265,11 +281,15 @@ export function workspaceMapModel(
   const { calls, callGaps } = placeCalls(drawn, memberCalls);
   const externals = [...(crossing.externals ?? [])];
   const connections = (crossing.connections ?? []).map(
-    (connection): WorkspaceConnection => ({
-      connection,
-      from: endView(connection.from, byProject, noted, externals),
-      to: endView(connection.to, byProject, noted, externals),
-    }),
+    (connection): WorkspaceConnection => {
+      const verdict = crossing.verdicts?.[connection.connectionId];
+      return {
+        connection,
+        from: endView(connection.from, byProject, noted, externals),
+        to: endView(connection.to, byProject, noted, externals),
+        ...(verdict && { verdict }),
+      };
+    },
   );
   return { members: noted, drawn, handOvers, gaps, calls, callGaps, externals, connections };
 }

@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { captureMapEvidence } from "@/lib/drift/map-evidence";
 import { addProject, getProjectByPath } from "@/lib/projects/registry";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
@@ -203,5 +204,45 @@ describe("readWorkspaceMap", () => {
     expect(label.width).toBeGreaterThan(0);
     expect(view.externalSelection!.connectionsIn).toHaveLength(1);
     expect(view.connections).toHaveLength(1);
+  });
+
+  it("checks each Connection's evidence in its member's checkout, and marks one whose cited code changed on its line and in the panel", async () => {
+    const { web, logIn, members } = await shop();
+    const location = join(scratch, "saved");
+    await mkdir(location, { recursive: true });
+    const reference = { kind: "file", path: "src/login.ts" } as const;
+    const reading = { commit: "0123456789ab", head: `0123456789ab${"0".repeat(28)}`, cleanliness: null };
+    const captured = await captureMapEvidence(dirname(web.wikiDir), reference, reading, new Date("2026-12-04T09:00:00.000Z"));
+    if (!captured.ok) throw new Error(captured.refusal.message);
+    await writeFile(
+      join(location, "workspace-map.json"),
+      JSON.stringify({
+        schemaVersion: 2,
+        externals: [{ key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "" }],
+        connections: [
+          {
+            connectionId: "01M9EX00000000000000000C01",
+            from: { kind: "feature", projectId: web.projectId, featureId: logIn.featureId },
+            to: { kind: "external", key: "n8n:order-sync" },
+            verb: "publishes-to",
+            note: "",
+            evidence: [{ projectId: web.projectId, reference, capture: captured.capture }],
+          },
+        ],
+      }),
+    );
+    const place = { member: null, feature: null, external: "n8n:order-sync" } as const;
+
+    const fresh = await readWorkspaceMap(members, place, location);
+    expect(fresh.connections[0]!.verdict).toMatchObject({ state: "fresh", evidence: [{ status: "fresh" }] });
+
+    await writeFile(join(dirname(web.wikiDir), "src", "login.ts"), 'export const logIn = () => fetch("/api/login");\n');
+    const view = await readWorkspaceMap(members, place, location);
+    const arrow = view.laid.flow.arrows.find((each) => each.kind === "connection")!;
+    expect(view.laid.labels[arrow.id]).toBe("publishes to · changed");
+    expect(view.externalSelection!.connectionsIn[0]!.verdict).toMatchObject({
+      state: "stale",
+      evidence: [{ projectId: web.projectId, reference, status: "stale" }],
+    });
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState, useTransition } from "react";
-import { Cable, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Cable, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { describeFailure, type ActionResult } from "@/lib/http/action-result";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
@@ -9,6 +9,7 @@ import {
   addConnection,
   editConnection,
   removeConnection,
+  reverifyConnection,
   type ConnectionFields,
   type WorkspaceMapWritten,
 } from "@/lib/wiki/workspace/workspace-client";
@@ -336,6 +337,77 @@ function ConnectionForm({
 const BLANK: Draft = { from: "", to: "", verb: "triggers", note: "", evidence: [] };
 
 /**
+ * Whether capturing the citations again can settle a Connection: some code
+ * it cites changed, or a citation was never captured, and every citation
+ * still resolves in a checkout this machine reads. A Broken citation would be
+ * refused, and a gap cannot be captured here.
+ */
+function canReverify(connection: WorkspaceConnection): boolean {
+  const evidence = connection.verdict?.evidence ?? [];
+  return (
+    evidence.some(({ status }) => status === "stale" || status === "uncaptured") &&
+    !evidence.some(({ status }) => status === "broken" || status === "gap")
+  );
+}
+
+/**
+ * Re-verify: capture a Connection's citations again, through the write that
+ * edits it, built on the revision of the file the person read. Its ends are
+ * checked again too, and a citation that no longer resolves is refused by
+ * name. Offered only where it can settle the Connection ({@link canReverify}).
+ */
+export function ReverifyConnection({
+  workspaceId,
+  revision,
+  connection,
+  onWritten,
+}: {
+  workspaceId: string;
+  revision: string;
+  connection: WorkspaceConnection;
+  /** The revision a write left, for an editor that writes again before the refresh lands. */
+  onWritten?: (written: WorkspaceMapWritten) => void;
+}) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!canReverify(connection)) return null;
+  const sentence = connectionSentence(connection);
+  return (
+    <span className="inline-flex flex-col items-start gap-1" data-reverify={connection.connection.connectionId}>
+      <Button
+        variant="outline"
+        size="xs"
+        disabled={saving}
+        aria-label={`Re-verify: ${sentence}`}
+        title="Capture its citations again against the members' checkouts as they are now"
+        onClick={async () => {
+          setSaving(true);
+          const result = await reverifyConnection(workspaceId, revision, connection.connection.connectionId);
+          setSaving(false);
+          if (!result.ok) {
+            setError(describeFailure(result, "Could not re-verify the Connection"));
+            return;
+          }
+          setError(null);
+          onWritten?.(result.data);
+          startTransition(() => router.refresh());
+        }}
+      >
+        <RefreshCw aria-hidden />
+        Re-verify
+      </Button>
+      {error && (
+        <span role="alert" className="text-xs text-destructive">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
  * The **Connection**s of a **Workspace**, where a person adds, edits and
  * removes them. Each is kept in `workspace-map.json` at the Workspace's save
  * location, and each write names the revision of the file it was built on,
@@ -408,7 +480,8 @@ export function WorkspaceConnections({
         What the system does between members and Externals that no hand-over or API call shows: a webhook, a queue, a
         cron job, a workflow in another system. Each is an arrow on the map labelled with its verb, from a Feature or an
         External to another, with an External at one end or Features of two members. It is not a hand-over, which is
-        what the user does next.
+        what the user does next. Its evidence is checked against each member&rsquo;s checkout every time the map is
+        read: when code it cites changed, re-verify it to capture its citations again.
       </p>
 
       {connections.length > 0 ? (
@@ -434,7 +507,13 @@ export function WorkspaceConnections({
                     <div className="min-w-0 text-sm">
                       <ConnectionWords workspace={workspaceId} connection={connection} memberNames={memberNames} />
                     </div>
-                    <div className="flex shrink-0 gap-1.5">
+                    <div className="flex shrink-0 items-start gap-1.5">
+                      <ReverifyConnection
+                        workspaceId={workspaceId}
+                        revision={revision}
+                        connection={connection}
+                        onWritten={(written) => setRevision(written.revision)}
+                      />
                       <Button variant="outline" size="xs" aria-label={`Edit: ${sentence}`} onClick={() => open({ mode: "edit", connectionId })}>
                         <Pencil aria-hidden />
                         Edit

@@ -117,6 +117,15 @@ export function editConnection(
   return fetchJson<WorkspaceMapWritten>(connectionsUrl(id), { method: "PATCH", body: { baseRevision, connectionId, connection } });
 }
 
+/** Capture the Connection's citations again, as they stand in the file at `baseRevision`. */
+export function reverifyConnection(
+  id: string,
+  baseRevision: WorkspaceMapRevision,
+  connectionId: string,
+): Promise<ActionResult<WorkspaceMapWritten>> {
+  return fetchJson<WorkspaceMapWritten>(connectionsUrl(id), { method: "PATCH", body: { baseRevision, connectionId, reverify: true } });
+}
+
 export function removeConnection(
   id: string,
   baseRevision: WorkspaceMapRevision,

@@ -62,7 +62,7 @@ function mapReason(status: RefStatus, reason: string, commit: string): string {
 }
 
 async function judgeEntry(
-  entry: MapEvidence,
+  entry: Pick<MapEvidence, "reference" | "capture">,
   placed: ReadonlyMap<string, { class: string }>,
   scope: Required<Pick<MapVerdictScope, "cwd" | "resolver" | "files">>,
 ): Promise<MapEvidenceVerdict> {
@@ -95,18 +95,37 @@ async function judgeEntry(
   };
 }
 
-/** Every commit `features` were captured at, placed in one call. */
+/** Every commit `entries` were captured at, placed in one call. */
 async function placeCaptures(
-  features: readonly Feature[],
+  entries: Iterable<Pick<MapEvidence, "capture">>,
   placement: EvidencePlacement,
 ): Promise<ReadonlyMap<string, { class: string }>> {
   const commits = new Set<string>();
-  for (const feature of features) {
-    for (const { capture } of feature.evidence) {
-      if (capture.state === "captured") commits.add(capture.snapshot.commit);
-    }
+  for (const { capture } of entries) {
+    if (capture.state === "captured") commits.add(capture.snapshot.commit);
   }
   return commits.size > 0 ? placement.place([...commits]) : new Map();
+}
+
+const sharedScope = (scope: MapVerdictScope) => ({
+  cwd: scope.cwd,
+  resolver: scope.resolver ?? createSweepResolver(),
+  files: scope.files ?? createFileCache(),
+});
+
+/**
+ * Judge `entries`, captures taken in the one checkout under `scope.cwd`, in
+ * their order: one placement call and one read and parse per cited file for
+ * them all. Evidence other than a Feature's, such as a Workspace
+ * Connection's, is judged by the same rule through here.
+ */
+export async function judgeEvidence(
+  entries: readonly Pick<MapEvidence, "reference" | "capture">[],
+  scope: MapVerdictScope,
+): Promise<MapEvidenceVerdict[]> {
+  const placed = await placeCaptures(entries, scope.placement);
+  const shared = sharedScope(scope);
+  return Promise.all(entries.map((entry) => judgeEntry(entry, placed, shared)));
 }
 
 /**
@@ -118,12 +137,11 @@ export async function judgeFeatures(
   features: readonly Feature[],
   scope: MapVerdictScope,
 ): Promise<MapVerdicts> {
-  const placed = await placeCaptures(features, scope.placement);
-  const shared = {
-    cwd: scope.cwd,
-    resolver: scope.resolver ?? createSweepResolver(),
-    files: scope.files ?? createFileCache(),
-  };
+  const placed = await placeCaptures(
+    features.flatMap((feature) => feature.evidence),
+    scope.placement,
+  );
+  const shared = sharedScope(scope);
   const judged = await Promise.all(
     features.map(async (feature) => {
       const evidence = await Promise.all(feature.evidence.map((entry) => judgeEntry(entry, placed, shared)));

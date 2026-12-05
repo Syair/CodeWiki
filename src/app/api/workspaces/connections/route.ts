@@ -4,7 +4,8 @@
  *
  * GET reads them with the Externals and the revision of the file they were
  * read from; POST adds one, PATCH replaces one's ends, verb, note and
- * evidence, and DELETE removes one. An added or edited Connection is checked
+ * evidence (or, with `reverify`, checks and captures what it holds again,
+ * COD-290), and DELETE removes one. An added or edited Connection is checked
  * on the write: a Feature end its member's map does not hold, an External
  * key the file does not hold, and a citation that does not resolve in its
  * member's checkout are each refused by name. The id is CodeWiki's, minted
@@ -59,11 +60,17 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   return handle(async () => {
-    const { baseRevision, connectionId, connection } = await parseBody(
+    const body = await parseBody(
       req,
-      z.strictObject({ ...Base, connectionId: z.string().min(1), connection: ConnectionInputSchema }),
+      z.union([
+        z.strictObject({ ...Base, connectionId: z.string().min(1), connection: ConnectionInputSchema }),
+        z.strictObject({ ...Base, connectionId: z.string().min(1), reverify: z.literal(true) }),
+      ]),
     );
-    return write(req, { op: "edit", connectionId, connection }, baseRevision);
+    const { baseRevision, connectionId } = body;
+    return "reverify" in body
+      ? write(req, { op: "reverify", connectionId }, baseRevision)
+      : write(req, { op: "edit", connectionId, connection: body.connection }, baseRevision);
   }, CONTEXT);
 }
 

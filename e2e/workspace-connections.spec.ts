@@ -211,6 +211,43 @@ test("Check out in repo A publishes to a workflow that triggers Fulfilment in re
   await expect(external.locator("[data-connections-out]").getByLabel(TRIGGERS)).toBeVisible();
   await expect(page.locator("[data-feature-box='Check out']")).toHaveAttribute("data-emphasis", "lit");
 
+  // Repo A's symbol that publishes changes: the Connection is marked Stale on its line and in the
+  // External's panel, which names the citation whose code changed (COD-290).
+  const publishFile = join(members[0]!, "src", "publish.ts");
+  await writeFile(publishFile, PUBLISH.replace("return fetch(", "return void fetch("));
+  const openExternal = async () => {
+    await page.goto(mapUrl);
+    await page.locator("[data-external-box='n8n:order-sync']").click();
+    await expect(external).toBeVisible();
+  };
+  await openExternal();
+  await expect(page.locator("[data-connection-label][data-connection-drift='stale']")).toHaveText("publishes to · changed");
+  const reaching = external.locator("[data-connections-in]");
+  await expect(reaching.locator("[data-connection-drift='stale']")).toHaveText("Stale evidence");
+  await expect(reaching.locator("[data-cited='src/publish.ts # publishOrder']")).toContainText("Changed since it was captured");
+  await expect(external.locator("[data-connections-out] [data-connection-drift]")).toHaveCount(0);
+  expect(await blockingViolations(page)).toEqual([]);
+  if (process.env.CODEWIKI_SHOTS) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.screenshot({ path: "screenshots/desktop-19-workspace-connection-drift.png", fullPage: true });
+  }
+
+  // Re-verify captures the citation again through the write that edits it, and the mark clears.
+  const captured = (await saved()).connections[0]!.evidence[0]!.capture;
+  await reaching.getByRole("button", { name: /^Re-verify: Check out in shop-web publishes to/ }).click();
+  await expect(page.locator("[data-connection-drift]")).toHaveCount(0);
+  await expect(page.locator("[data-connection-label]")).toHaveText(["publishes to", "triggers"]);
+  expect((await saved()).connections[0]!.evidence[0]!.capture).not.toEqual(captured);
+
+  // The symbol is removed: the evidence is Broken, and it is edited rather than re-verified.
+  await writeFile(publishFile, "export const nothing = 0;\n");
+  await openExternal();
+  await expect(page.locator("[data-connection-label][data-connection-drift='broken']")).toHaveText("publishes to · broken");
+  await expect(reaching.locator("[data-connection-drift='broken']")).toHaveText("Broken evidence");
+  await expect(reaching.locator("[data-connection-broken-hint]")).toBeVisible();
+  await expect(reaching.getByRole("button", { name: /^Re-verify/ })).toHaveCount(0);
+  await writeFile(publishFile, PUBLISH);
+
   // An edit keeps the Connection's id.
   await page.goto(mapUrl);
   await editor.getByRole("button", { name: `Edit: ${TRIGGERS}` }).click();
