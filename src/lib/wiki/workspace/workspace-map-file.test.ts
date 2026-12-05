@@ -14,7 +14,7 @@ import {
 
 const ORDER_SYNC = { key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Pulls orders hourly." };
 const file = (body: object) =>
-  JSON.stringify({ schemaVersion: 2, externals: [ORDER_SYNC], connections: [], ...body });
+  JSON.stringify({ schemaVersion: 3, externals: [ORDER_SYNC], connections: [], ...body });
 
 const [WEB, API] = [newFeatureId() as string as ProjectId, newFeatureId() as string as ProjectId];
 const CHECKOUT = { kind: "feature", projectId: WEB, featureId: newFeatureId() } as const;
@@ -81,10 +81,26 @@ describe("parseWorkspaceMap", () => {
   it("reads a version 1 file as holding no Connections", () => {
     expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 1, externals: [ORDER_SYNC] }))).toEqual({
       status: "ok",
-      file: { schemaVersion: 2, externals: [ORDER_SYNC], connections: [] },
+      file: { schemaVersion: 3, externals: [ORDER_SYNC], connections: [] },
     });
     // Its own rules still hold: a version 1 file never had a Connection to keep.
     expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 1, externals: [], connections: [] })).status).toBe("corrupt");
+  });
+
+  it("reads a version 2 file as this version holds it, every External checked", () => {
+    const v2 = JSON.stringify({ schemaVersion: 2, externals: [ORDER_SYNC], connections: [connection()] });
+    expect(parseWorkspaceMap(v2)).toMatchObject({ status: "ok", file: { schemaVersion: 3, externals: [ORDER_SYNC] } });
+    // A version 2 External never carried a mark, so one that does is not a version 2 file.
+    const marked = JSON.stringify({ schemaVersion: 2, externals: [{ ...ORDER_SYNC, unverified: true }], connections: [] });
+    expect(parseWorkspaceMap(marked).status).toBe("corrupt");
+  });
+
+  it("keeps an External's unverified mark, and refuses any other value of it", () => {
+    expect(parseWorkspaceMap(file({ externals: [{ ...ORDER_SYNC, unverified: true }] }))).toMatchObject({
+      status: "ok",
+      file: { externals: [{ unverified: true }] },
+    });
+    expect(parseWorkspaceMap(file({ externals: [{ ...ORDER_SYNC, unverified: false }] })).status).toBe("corrupt");
   });
 
   it("reads a file an editor saved with a byte-order mark", () => {
@@ -95,7 +111,7 @@ describe("parseWorkspaceMap", () => {
     const parsed = parseWorkspaceMap(file({ connections: [connection(), connection({ from: WORKFLOW, to: FULFIL, verb: "triggers", evidence: [] })] }));
     if (parsed.status !== "ok") throw new Error(JSON.stringify(parsed));
     expect(parseWorkspaceMap(serializeWorkspaceMap(parsed.file))).toEqual(parsed);
-    expect(serializeWorkspaceMap(EMPTY_WORKSPACE_MAP)).toBe('{\n  "schemaVersion": 2,\n  "externals": [],\n  "connections": []\n}\n');
+    expect(serializeWorkspaceMap(EMPTY_WORKSPACE_MAP)).toBe('{\n  "schemaVersion": 3,\n  "externals": [],\n  "connections": []\n}\n');
   });
 
   it("keeps an unverified mark and an uncaptured citation, which a writer that cannot check leaves", () => {
@@ -120,10 +136,10 @@ describe("parseWorkspaceMap", () => {
   });
 
   it("reports a newer version as unsupported without judging its shape", () => {
-    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 3, handOvers: "anything" }))).toEqual({
+    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 4, handOvers: "anything" }))).toEqual({
       status: "unsupported-version",
-      found: 3,
-      supported: 2,
+      found: 4,
+      supported: 3,
     });
   });
 

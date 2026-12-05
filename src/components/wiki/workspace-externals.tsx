@@ -26,7 +26,7 @@ import { externalAnchor, type WorkspaceConnection } from "@/lib/wiki/workspace/w
 import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 import type { ActionResult } from "@/lib/http/action-result";
 import { useRouter } from "@/components/wiki/project-link";
-import { connectionSentence } from "@/components/wiki/workspace-connection-words";
+import { connectionSentence, MARK_CHIP } from "@/components/wiki/workspace-connection-words";
 
 const FIELD =
   "w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -159,7 +159,7 @@ function ExternalForm({
 }
 
 /** The Connections that a removal of the External `external` takes with it, named before it is confirmed. */
-function GoingWith({ external, connections }: { external: string; connections: readonly WorkspaceConnection[] }) {
+export function GoingWith({ external, connections }: { external: string; connections: readonly WorkspaceConnection[] }) {
   const going = connections.filter(
     ({ connection: { from, to } }) =>
       (from.kind === "external" && from.key === external) || (to.kind === "external" && to.key === external),
@@ -179,7 +179,7 @@ function GoingWith({ external, connections }: { external: string; connections: r
   );
 }
 
-function ExternalEntry({ external }: { external: External }) {
+export function ExternalEntry({ external }: { external: External }) {
   return (
     <div className="min-w-0">
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -188,6 +188,7 @@ function ExternalEntry({ external }: { external: External }) {
           {EXTERNAL_KIND_LABELS[external.kind]}
         </span>
         <code className="break-all font-mono text-xs text-muted-foreground">{external.key}</code>
+        {external.unverified && <span className={MARK_CHIP}>not verified</span>}
       </p>
       {external.note && <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{external.note}</p>}
     </div>

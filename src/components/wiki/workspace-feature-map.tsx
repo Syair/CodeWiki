@@ -39,6 +39,7 @@ import {
   type MemberChoice,
 } from "@/components/wiki/workspace-connections";
 import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
+import { WorkspaceReview } from "@/components/wiki/workspace-review";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const KICKER = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
@@ -209,8 +210,11 @@ function FeatureNode({
 }
 
 /** An External as a reader hears its box. */
-export function externalSentence(external: Pick<WorkspaceExternalBox, "name" | "kind" | "key">): string {
-  return `External ${external.name}: ${EXTERNAL_KIND_LABELS[external.kind].toLowerCase()}, key ${external.key}.`;
+export function externalSentence(
+  external: Pick<WorkspaceExternalBox, "name" | "kind" | "key"> & { unverified?: boolean },
+): string {
+  const sentence = `External ${external.name}: ${EXTERNAL_KIND_LABELS[external.kind].toLowerCase()}, key ${external.key}.`;
+  return external.unverified ? `${sentence} Not verified.` : sentence;
 }
 
 /**
@@ -249,6 +253,7 @@ function ExternalNode({
     >
       <span className="text-[11px] font-semibold uppercase leading-4 tracking-wider text-muted-foreground">
         {EXTERNAL_KIND_LABELS[external.kind]}
+        {external.unverified && <span className="normal-case tracking-normal text-amber-800 dark:text-amber-300"> · not verified</span>}
       </span>
       <span className="line-clamp-3 text-[13px] font-medium leading-[18px]">{external.name}</span>
       <span className="truncate font-mono text-[11px] leading-4 text-muted-foreground">{external.key}</span>
@@ -887,6 +892,13 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
             }
             externals={
               <>
+                <WorkspaceReview
+                  key={`review:${revisionKey}`}
+                  workspaceId={workspace.id}
+                  state={state}
+                  connections={view.connections}
+                  members={members}
+                />
                 <WorkspaceExternals key={revisionKey} workspaceId={workspace.id} state={state} connections={view.connections} />
                 <WorkspaceConnections
                   key={`connections:${revisionKey}`}

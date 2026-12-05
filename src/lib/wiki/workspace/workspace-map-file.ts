@@ -8,7 +8,7 @@
  *
  * The root is an object of sibling lists, so the cross-member **Hand-over**s
  * (COD-291) join it as a list of their own. Every entry is an object, so a
- * mark such as a Connection's `unverified` (COD-289) is one more field.
+ * mark such as `unverified` (COD-289) is one more field.
  *
  * Objects are strict, as in `feature-map.json`: the file is authored truth and
  * not a cache, so a key this version does not know is reported rather than
@@ -29,8 +29,10 @@ import { ReferenceAnchorSchema } from "@/lib/wiki/page/schema";
 /**
  * The `schemaVersion` this build writes. Version 2 adds the Connections
  * (COD-288): a version 1 file holds none, and is read as holding none.
+ * Version 3 lets an External carry the `unverified` mark (COD-289): no
+ * External of an older file has it, so each is read as checked.
  */
-export const WORKSPACE_MAP_SCHEMA_VERSION = 2;
+export const WORKSPACE_MAP_SCHEMA_VERSION = 3;
 
 /**
  * The revision of a `workspace-map.json`: a name for the exact bytes of the
@@ -81,24 +83,35 @@ export const ExternalKeySchema = z
   .max(MAX_EXTERNAL_KEY_CHARS, `The key is longer than ${MAX_EXTERNAL_KEY_CHARS} characters`)
   .regex(KEY_PATTERN, EXTERNAL_KEY_RULE);
 
+const externalShape = {
+  /** Stable: a Connection names the External by it, so it is never edited, only removed with the External. */
+  key: ExternalKeySchema,
+  kind: z.enum(EXTERNAL_KINDS, { error: `The kind is one of ${EXTERNAL_KINDS.join(", ")}` }),
+  name: z
+    .string()
+    .max(MAX_EXTERNAL_NAME_CHARS, `The name is longer than ${MAX_EXTERNAL_NAME_CHARS} characters`)
+    .refine((value) => value.trim() !== "", "The name is empty"),
+  /** May be empty. */
+  note: z.string().max(MAX_EXTERNAL_NOTE_CHARS, `The note is longer than ${MAX_EXTERNAL_NOTE_CHARS} characters`),
+};
+
+/**
+ * The mark of an entry written by a writer that cannot check it (the Live
+ * endpoint or the CLI, COD-289). A person's approval in the app runs the
+ * app's checks and drops it, and so does any write of the entry in the app;
+ * absent rather than false, so a checked entry carries no mark.
+ */
+const unverifiedMark = z.literal(true).optional();
+
 /**
  * A system outside every member that their code works with. It holds no
  * Features and no Map evidence: what it does is read off the Connections to
  * and from it.
  */
-export const ExternalSchema = z
-  .object({
-    /** Stable: a Connection names the External by it, so it is never edited, only removed with the External. */
-    key: ExternalKeySchema,
-    kind: z.enum(EXTERNAL_KINDS, { error: `The kind is one of ${EXTERNAL_KINDS.join(", ")}` }),
-    name: z
-      .string()
-      .max(MAX_EXTERNAL_NAME_CHARS, `The name is longer than ${MAX_EXTERNAL_NAME_CHARS} characters`)
-      .refine((value) => value.trim() !== "", "The name is empty"),
-    /** May be empty. */
-    note: z.string().max(MAX_EXTERNAL_NOTE_CHARS, `The note is longer than ${MAX_EXTERNAL_NOTE_CHARS} characters`),
-  })
-  .strict();
+export const ExternalSchema = z.strictObject({ ...externalShape, unverified: unverifiedMark });
+
+/** An External as versions 1 and 2 hold it: no mark, so each is read as checked. */
+const ExternalV2Schema = z.strictObject(externalShape);
 
 export type External = z.infer<typeof ExternalSchema>;
 
@@ -174,12 +187,8 @@ export const ConnectionSchema = z.strictObject({
   /** May be empty. */
   note: z.string().max(MAX_CONNECTION_NOTE_CHARS, `The note is longer than ${MAX_CONNECTION_NOTE_CHARS} characters`),
   evidence: z.array(ConnectionEvidenceSchema).max(MAX_CONNECTION_EVIDENCE),
-  /**
-   * Written by a writer that cannot check the ends and the evidence (the Live
-   * endpoint or the CLI, COD-289). A write in the app runs the checks and
-   * drops it; absent rather than false, so a checked Connection carries no mark.
-   */
-  unverified: z.literal(true).optional(),
+  /** Its ends and evidence are unchecked: see {@link unverifiedMark}. */
+  unverified: unverifiedMark,
 });
 
 export type Connection = z.infer<typeof ConnectionSchema>;
@@ -207,7 +216,15 @@ export function connectionEndsProblem(from: ConnectionEnd, to: ConnectionEnd): s
 }
 
 const WorkspaceMapFileV1Schema = z
-  .object({ schemaVersion: z.literal(1), externals: z.array(ExternalSchema).max(MAX_EXTERNALS) })
+  .object({ schemaVersion: z.literal(1), externals: z.array(ExternalV2Schema).max(MAX_EXTERNALS) })
+  .strict();
+
+const WorkspaceMapFileV2Schema = z
+  .object({
+    schemaVersion: z.literal(2),
+    externals: z.array(ExternalV2Schema).max(MAX_EXTERNALS),
+    connections: z.array(ConnectionSchema).max(MAX_CONNECTIONS),
+  })
   .strict();
 
 export const WorkspaceMapFileSchema = z
@@ -297,11 +314,16 @@ export function parseWorkspaceMap(source: string): WorkspaceMapParse {
     const found = version === undefined ? "none" : JSON.stringify(version);
     return { status: "corrupt", problems: [`schemaVersion: expected a positive integer, found ${found}`] };
   }
+  // An older file is held to this version's rules as well, so the file its first write leaves is one this version reads.
   if (version === 1) {
     const parsed = WorkspaceMapFileV1Schema.safeParse(json);
     if (!parsed.success) return { status: "corrupt", problems: zodIssueLines(parsed.error) };
-    // Held to this version's rules as well, so the file its first write leaves is one this version reads.
     return current({ ...parsed.data, schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, connections: [] });
+  }
+  if (version === 2) {
+    const parsed = WorkspaceMapFileV2Schema.safeParse(json);
+    if (!parsed.success) return { status: "corrupt", problems: zodIssueLines(parsed.error) };
+    return current({ ...parsed.data, schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION });
   }
   if (version !== WORKSPACE_MAP_SCHEMA_VERSION) {
     return { status: "unsupported-version", found: version, supported: WORKSPACE_MAP_SCHEMA_VERSION };

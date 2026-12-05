@@ -51,11 +51,11 @@ function git(cwd: string, ...args: string[]) {
   });
 }
 
-function codewiki(args: string[], cwd: string) {
+function codewiki(args: string[], cwd: string, env: Record<string, string> = {}) {
   const result = spawnSync(process.execPath, [bin(), ...args], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(dir, "empty.gitconfig") },
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(dir, "empty.gitconfig"), ...env },
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -167,6 +167,26 @@ describe("the packaged codewiki CLI", () => {
     const { status, stdout } = codewiki(["status", "--source", "repo"], dir);
     expect(status).toBe(0);
     expect(stdout).toContain("CodeWiki status");
+  });
+
+  it("adds an External to a Workspace map through the bundle, marked unverified, and shows it", async () => {
+    // A save location reached by its path; the home dir, where its lock lives, is the scratch dir's.
+    const saved = join(dir, "saved");
+    await mkdir(saved, { recursive: true });
+    await writeFile(
+      join(saved, "workspace.json"),
+      JSON.stringify({ version: 1, id: "ws1", name: "Shop", members: [], createdAt: "2026-12-04T00:00:00.000Z" }),
+    );
+    const env = { HOME: join(dir, "home"), USERPROFILE: join(dir, "home"), CODEWIKI_WORKSPACE_DIR: saved };
+    const added = codewiki(["workspace-map", "external", "add", "sqs:orders", "--kind", "queue", "--name", "Orders", "--source", "repo"], dir, env);
+    expect(added.stderr).toBe("");
+    expect(added.status).toBe(0);
+    const shown = codewiki(["workspace-map", "show", "--json", "--source", "repo"], dir, env);
+    expect(shown.status).toBe(0);
+    expect(JSON.parse(shown.stdout)).toMatchObject({ status: "ok", externals: [{ key: "sqs:orders", unverified: true }] });
+    const unset = codewiki(["workspace-map", "--source", "repo"], dir, { ...env, CODEWIKI_WORKSPACE_DIR: "" });
+    expect(unset.status).toBe(78);
+    expect(unset.stderr).toContain("No Workspace is configured");
   });
 
   it("keeps --help on the launcher, naming the commands", () => {

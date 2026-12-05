@@ -315,5 +315,44 @@ ${CONTENT_GUIDANCE}
 ### Pre-submit self-review
 
 ${SELF_REVIEW_GUIDANCE}
-`;
+
+${WORKSPACE_MAP_GUIDANCE}`;
 }
+
+/**
+ * When an Agent records an External or a Connection (COD-289), and what it
+ * leaves to other records: a link the code spells out is read off the code,
+ * and a user's next step is a Hand-over.
+ */
+export const WORKSPACE_MAP_GUIDANCE = `## Externals and Connections — what crosses repositories
+
+When this endpoint is pointed at a Workspace (\`CODEWIKI_WORKSPACE_DIR\`, the
+exact path of its save location), record how this project works with the
+Workspace's other members and with systems outside them, but only what the
+code does not spell out:
+
+- A **Connection** (\`edit_workspace_connection\`) is a link the system makes:
+  a webhook another system calls, a queue one member publishes to and another
+  consumes from, a cron job, a workflow in another system (n8n, GitHub
+  Actions) that this code starts or is started by. Its verb is \`triggers\`,
+  \`calls\`, \`publishes-to\` or \`consumes-from\`; its note says what the
+  code does not; its evidence cites this project's code that makes or
+  receives the link (empty when there is none to cite). One end is an
+  External, or the two ends are Features of two different members.
+- An **External** (\`edit_workspace_external\`) is a system outside every
+  member: a service, a workflow, a queue, a scheduler or a third-party API.
+  Record one when a Connection needs it as an end, with a stable key another
+  member's Agent would choose too (\`n8n:order-sync\`, \`sqs:orders\`).
+- **Not a Connection:** a request the code makes to a path another member
+  serves, and a package one member depends on (both are read off the code),
+  or two Features of this project (a Hand-over in its own Feature map).
+- **Not a Hand-over:** a Hand-over is the user's next step from one Feature to
+  another (\`edit_feature_map\`); a Connection is what the system does.
+
+Read \`get_workspace_map\` first: reuse an External another member's Agent
+already recorded rather than adding a second key for one system, and pass its
+\`revision\` as \`baseRevision\`. Everything you write is marked unverified
+until a person approves it in the app, which checks it against every member;
+never rewrite an entry to clear that mark. With no Workspace configured these
+tools say so: skip this step.
+`;

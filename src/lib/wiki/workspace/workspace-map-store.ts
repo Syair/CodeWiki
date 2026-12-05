@@ -1,9 +1,10 @@
 /**
  * The store of `workspace-map.json`, the file in a **Workspace save location**
  * that holds the Workspace's **External**s and **Connection**s
- * (`workspace-map-file.ts` is its format). App only, like everything that
- * reads the registry: the app reaches the file through the Workspace's stored
- * path.
+ * (`workspace-map-file.ts` is its format). The app reaches the file through
+ * the Workspace's stored path; the Live endpoint and the CLI, which read no
+ * registry, reach it by the folder's own path (`workspace-map-agent.ts`)
+ * through the same guarded write.
  *
  * Reading never writes. A missing file is "nothing crosses members yet"; a
  * corrupt one, one of a version this build does not read and one that cannot
@@ -62,15 +63,24 @@ export type WorkspaceMapState =
 /** What a write leaves: the file's lists, and the revision of its new bytes. */
 export type WorkspaceMapWritten = { externals: External[]; connections: Connection[]; revision: WorkspaceMapRevision };
 
-/** One change a person makes to the Externals, built on the revision they read. */
+/**
+ * One change a person makes to the Externals, built on the revision they
+ * read. Every one but a removal leaves the External checked, with no
+ * `unverified` mark: an approval is an edit that changes nothing else.
+ */
 export type ExternalChange =
   | { op: "add"; external: { key: string; kind: string; name: string; note?: string } }
   /** The key is never edited: a Connection names the External by it. */
   | { op: "edit"; key: string; kind: string; name: string; note?: string }
-  /** Takes every Connection to and from it along, which the person is shown before they confirm. */
-  | { op: "remove"; key: string };
+  /** Takes every Connection to and from it along, which the person is shown before they confirm. Also how one is rejected. */
+  | { op: "remove"; key: string }
+  | { op: "approve"; key: string };
 
-/** One change a person makes to the Connections, built on the revision they read. */
+/**
+ * One change a person makes to the Connections, built on the revision they
+ * read. An approval checks the Connection as it stands, as an edit giving
+ * every field again would; a rejection is a removal.
+ */
 export type ConnectionChange =
   | { op: "add"; connection: ConnectionInput }
   /** Everything but the id is given again, and checked and captured again. */
@@ -79,7 +89,9 @@ export type ConnectionChange =
    * The edit that changes nothing a person wrote: the stored ends, verb, note
    * and citations are checked and captured again, so evidence that drifted
    * reads Fresh against the code as it is now. A citation that no longer
-   * resolves is refused by name, as on any edit.
+   * resolves is refused by name, as on any edit. It is also how a person
+   * approves a Connection an Agent wrote unverified (COD-289): the same
+   * checks, the same write, the mark dropped.
    */
   | { op: "reverify"; connectionId: string }
   | { op: "remove"; connectionId: string };
@@ -144,8 +156,8 @@ export async function readWorkspaceMapState(location: string | null): Promise<Wo
   return { status: "unavailable", path: load.path, message: workspaceMapProblem(load)! };
 }
 
-/** An External as a person typed it: trimmed, then held to the file's own rules. */
-function cleanExternal(input: { key: string; kind: string; name: string; note?: string }): External {
+/** An External as a person typed it: trimmed, then held to the file's own rules. It carries no mark. */
+export function cleanExternal(input: { key: string; kind: string; name: string; note?: string }): External {
   const parsed = ExternalSchema.safeParse({
     key: input.key.trim(),
     kind: input.kind,
@@ -156,7 +168,7 @@ function cleanExternal(input: { key: string; kind: string; name: string; note?: 
   return parsed.data;
 }
 
-function requireExternal(file: WorkspaceMapFile, key: string): number {
+export function requireExternal(file: WorkspaceMapFile, key: string): number {
   const index = file.externals.findIndex((external) => external.key === key);
   if (index < 0) {
     throw new OperationError("not-found", `No External has the key ${key} in this Workspace now. Reload to see the current Externals.`);
@@ -170,46 +182,64 @@ export function reachesExternal(connection: Connection, key: string): boolean {
   return sameEnd(connection.from, external) || sameEnd(connection.to, external);
 }
 
-function applyChange(file: WorkspaceMapFile, change: ExternalChange): WorkspaceMapFile {
+/** `file` with `external` added at the end; refused when its key is taken or the Workspace is full. */
+export function addExternal(file: WorkspaceMapFile, external: External): WorkspaceMapFile {
+  const taken = file.externals.find((existing) => existing.key === external.key);
+  if (taken) {
+    throw new OperationError(
+      "conflict",
+      `This Workspace already has an External with the key ${external.key} (${taken.name}). A key names one External; pick another.`,
+    );
+  }
+  if (file.externals.length >= MAX_EXTERNALS) {
+    throw new OperationError("bad-request", `A Workspace holds at most ${MAX_EXTERNALS} Externals.`);
+  }
+  return { ...file, externals: [...file.externals, external] };
+}
+
+/** `file` without the External `key` and every Connection to and from it. */
+export function removeExternal(file: WorkspaceMapFile, key: string): WorkspaceMapFile {
   const externals = [...file.externals];
-  if (change.op === "add") {
-    const external = cleanExternal(change.external);
-    const taken = externals.find((existing) => existing.key === external.key);
-    if (taken) {
-      throw new OperationError(
-        "conflict",
-        `This Workspace already has an External with the key ${external.key} (${taken.name}). A key names one External; pick another.`,
-      );
-    }
-    if (externals.length >= MAX_EXTERNALS) {
-      throw new OperationError("bad-request", `A Workspace holds at most ${MAX_EXTERNALS} Externals.`);
-    }
-    externals.push(external);
-    return { ...file, externals };
-  }
-  if (change.op === "edit") {
-    const index = requireExternal(file, change.key);
-    externals[index] = cleanExternal(change);
-    return { ...file, externals };
-  }
+  externals.splice(requireExternal(file, key), 1);
+  return { ...file, externals, connections: file.connections.filter((connection) => !reachesExternal(connection, key)) };
+}
+
+function applyChange(file: WorkspaceMapFile, change: ExternalChange): WorkspaceMapFile {
+  if (change.op === "add") return addExternal(file, cleanExternal(change.external));
   // The person was shown the Connections that go with it, and the revision guard
   // refuses the removal when one was added since: they never lose one unseen.
-  externals.splice(requireExternal(file, change.key), 1);
-  return { ...file, externals, connections: file.connections.filter((connection) => !reachesExternal(connection, change.key)) };
+  if (change.op === "remove") return removeExternal(file, change.key);
+  const externals = [...file.externals];
+  const index = requireExternal(file, change.key);
+  // An approval holds the External as it stands to the rules an app write holds it to.
+  externals[index] = cleanExternal(change.op === "edit" ? change : externals[index]!);
+  return { ...file, externals };
 }
 
 /**
- * Write the file of the Workspace `id` that `change` makes of the one at
- * `baseRevision` ({@link NO_WORKSPACE_MAP} when there was none). Refused,
- * with nothing written, when the file is not one this version can write, or
- * when it changed since that revision: nothing is merged.
+ * Run `work` holding a save location's lock, with the folder and what its
+ * `workspace.json` defines, both re-checked under the lock. The app's lock
+ * names the Workspace by id; the Live endpoint's and the CLI's name the folder.
  */
-async function writeWorkspaceMap(
-  id: string,
+export type LocationLock = <T>(work: (location: string, definition: WorkspaceDefinition) => Promise<T>) => Promise<T>;
+
+const appLock =
+  (id: string): LocationLock =>
+  (work) =>
+    withWorkspaceLocation(id, work);
+
+/**
+ * Write the file at the save location `lock` holds that `change` makes of
+ * the one at `baseRevision` ({@link NO_WORKSPACE_MAP} when there was none).
+ * Refused, with nothing written, when the file is not one this version can
+ * write, or when it changed since that revision: nothing is merged.
+ */
+export async function writeWorkspaceMapAt(
+  lock: LocationLock,
   baseRevision: WorkspaceMapRevision,
   change: (file: WorkspaceMapFile, definition: WorkspaceDefinition) => WorkspaceMapFile | Promise<WorkspaceMapFile>,
 ): Promise<WorkspaceMapWritten> {
-  return withWorkspaceLocation(id, async (location, definition) => {
+  return lock(async (location, definition) => {
     const load = await readWorkspaceMapFile(location);
     const problem = workspaceMapProblem(load);
     if (problem !== null) throw new OperationError("conflict", `${problem} Nothing was written.`);
@@ -235,7 +265,7 @@ export async function changeExternals(
   baseRevision: WorkspaceMapRevision,
   change: ExternalChange,
 ): Promise<WorkspaceMapWritten> {
-  return writeWorkspaceMap(id, baseRevision, (file) => applyChange(file, change));
+  return writeWorkspaceMapAt(appLock(id), baseRevision, (file) => applyChange(file, change));
 }
 
 /** The members of a Workspace as its Feature map reads them now. */
@@ -243,7 +273,7 @@ async function readMembers(definition: WorkspaceDefinition): Promise<MapMember[]
   return Promise.all((await resolveWorkspaceMembers(definition)).map(readMapMember));
 }
 
-function requireConnection(file: WorkspaceMapFile, connectionId: string): number {
+export function requireConnection(file: WorkspaceMapFile, connectionId: string): number {
   const index = file.connections.findIndex((connection) => connection.connectionId === connectionId);
   if (index < 0) {
     throw new OperationError(
@@ -255,7 +285,7 @@ function requireConnection(file: WorkspaceMapFile, connectionId: string): number
 }
 
 /** A stored Connection as its writer gave it, its captures left behind to be taken again. */
-function storedInput(connection: Connection): ConnectionInput {
+export function connectionInputOf(connection: Connection): ConnectionInput {
   return {
     from: connection.from,
     to: connection.to,
@@ -266,14 +296,42 @@ function storedInput(connection: Connection): ConnectionInput {
 }
 
 /**
+ * `file` with `checked` put at `index`, keeping that Connection's id, or
+ * added with an id CodeWiki mints when `index` is -1. Refused when another
+ * Connection already has its ends and verb, or the Workspace is full.
+ */
+export function placeConnection(
+  file: WorkspaceMapFile,
+  index: number,
+  checked: Omit<Connection, "connectionId">,
+): { file: WorkspaceMapFile; connectionId: ConnectionId } {
+  const connections = [...file.connections];
+  if (index < 0 && connections.length >= MAX_CONNECTIONS) {
+    throw new OperationError("bad-request", `A Workspace holds at most ${MAX_CONNECTIONS} Connections.`);
+  }
+  const twin = connections.some(
+    (other, at) => at !== index && other.verb === checked.verb && sameEnd(other.from, checked.from) && sameEnd(other.to, checked.to),
+  );
+  if (twin) {
+    throw new OperationError("conflict", "This Workspace already has that Connection, with the same ends and verb. Edit that one instead.");
+  }
+  const connectionId = index >= 0 ? connections[index]!.connectionId : (newUlid() as string as ConnectionId);
+  const connection: Connection = { connectionId, ...checked };
+  if (index >= 0) connections[index] = connection;
+  else connections.push(connection);
+  return { file: { ...file, connections }, connectionId };
+}
+
+/**
  * Apply one change to the Connections of the Workspace `id`, built on the
- * file at `baseRevision`. An added or edited Connection is checked now
- * ({@link checkConnection}): its ends against the members' maps and the
+ * file at `baseRevision`. An added, edited or re-verified Connection is
+ * checked now ({@link checkConnection}): its ends against the members' maps and the
  * file's Externals, and its evidence captured against the checkouts it
  * cites. An added one gets an id CodeWiki mints; an edit keeps the id and
  * drops an `unverified` mark, since the checks that mark stands for have run.
  * A re-verify is that edit with what the file holds, so it runs under the
- * same lock and revision guard.
+ * same lock and revision guard; it is also a person's approval of a
+ * Connection an Agent wrote.
  */
 export async function changeConnections(
   id: string,
@@ -281,33 +339,20 @@ export async function changeConnections(
   change: ConnectionChange,
   deps: ConnectionWriteDeps = {},
 ): Promise<WorkspaceMapWritten> {
-  return writeWorkspaceMap(id, baseRevision, async (file, definition) => {
-    const connections = [...file.connections];
+  return writeWorkspaceMapAt(appLock(id), baseRevision, async (file, definition) => {
     if (change.op === "remove") {
+      const connections = [...file.connections];
       connections.splice(requireConnection(file, change.connectionId), 1);
       return { ...file, connections };
     }
     const index = change.op === "add" ? -1 : requireConnection(file, change.connectionId);
-    if (index < 0 && connections.length >= MAX_CONNECTIONS) {
-      throw new OperationError("bad-request", `A Workspace holds at most ${MAX_CONNECTIONS} Connections.`);
-    }
-    const input = change.op === "reverify" ? storedInput(connections[index]!) : change.connection;
+    const input = change.op === "reverify" ? connectionInputOf(file.connections[index]!) : change.connection;
     const checked = await checkConnection(input, {
       members: await (deps.members ?? readMembers)(definition),
       externals: file.externals,
       ...(deps.git && { git: deps.git }),
       ...(deps.now && { now: deps.now }),
     });
-    const twin = connections.some(
-      (other, at) => at !== index && other.verb === checked.verb && sameEnd(other.from, checked.from) && sameEnd(other.to, checked.to),
-    );
-    if (twin) {
-      throw new OperationError("conflict", "This Workspace already has that Connection, with the same ends and verb. Edit that one instead.");
-    }
-    const connectionId = index >= 0 ? connections[index]!.connectionId : (newUlid() as string as ConnectionId);
-    const connection: Connection = { connectionId, ...checked };
-    if (index >= 0) connections[index] = connection;
-    else connections.push(connection);
-    return { ...file, connections };
+    return placeConnection(file, index, checked).file;
   });
 }

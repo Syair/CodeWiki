@@ -20,6 +20,7 @@ import { projectIdCommand, PROJECT_ID_USAGE } from "./project-id";
 import { revalidateCommand, REVALIDATE_USAGE } from "./revalidate";
 import { statusCommand, STATUS_USAGE } from "./status";
 import { sweepCommand, SWEEP_USAGE } from "./sweep";
+import { workspaceMapCommand, WORKSPACE_MAP_USAGE } from "./workspace-map";
 
 type Command = {
   run: (argv: readonly string[], io: CliIo) => Promise<ExitCode>;
@@ -73,6 +74,11 @@ const RESERVED_COMMANDS = {
     run: (argv, io) => featureMapCommand(argv, io),
     summary: "read the Feature map or one Feature, or apply an edit to it (a person, at a terminal)",
     usage: FEATURE_MAP_USAGE,
+  },
+  "workspace-map": {
+    run: (argv, io) => workspaceMapCommand(argv, io),
+    summary: "read a Workspace's Externals and Connections, or add, edit or remove one (marked unverified)",
+    usage: WORKSPACE_MAP_USAGE,
   },
   serve: null,
 } satisfies Record<ReservedCommand, Command | null>;

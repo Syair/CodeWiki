@@ -16,7 +16,8 @@ import { STATE_BADGE } from "@/components/wiki/vocab";
  * machine cannot check is "not checked", never Drift.
  */
 
-const CHIP =
+/** An amber mark: an entry nobody has verified, a citation nobody has captured. */
+export const MARK_CHIP =
   "ml-1.5 rounded border border-amber-600/50 px-1 text-[11px] font-medium text-amber-800 dark:border-amber-400/50 dark:text-amber-300";
 
 /** The word of each citation's state, as Map evidence says it on a Feature. */
@@ -123,7 +124,7 @@ export function ConnectionEvidenceList({
           {judged ? (
             <CitationPill status={judged.status} reason={judged.reason} />
           ) : (
-            capture.state === "uncaptured" && <span className={CHIP}>not captured</span>
+            capture.state === "uncaptured" && <span className={MARK_CHIP}>not captured</span>
           )}
           {judged && judged.status !== "fresh" && <span className="block pl-3 text-muted-foreground">{judged.reason}</span>}
         </li>
@@ -168,7 +169,7 @@ export function ConnectionWords({
   return (
     <>
       <End workspace={workspace} end={from} /> {CONNECTION_VERB_WORDS[verb]} <End workspace={workspace} end={to} />.
-      {unverified && <span className={CHIP}>not verified</span>}
+      {unverified && <span className={MARK_CHIP}>not verified</span>}
       <ConnectionDriftMark verdict={verdict} />
       {note && <p className="mt-0.5 whitespace-pre-line pl-4 text-xs text-foreground/80">{note}</p>}
       {verdict?.state === "broken" && (

@@ -85,6 +85,21 @@ function isDefinition(value: unknown): value is WorkspaceDefinition {
  * this Workspace's, so nothing here reads or replaces it.
  */
 export async function readDefinition(location: string, id: string): Promise<DefinitionRead> {
+  return readDefinitionAt(location, id);
+}
+
+/**
+ * Whichever Workspace the folder `location` is the save location of, or the
+ * gap it is instead. For a writer handed the folder's path with no registry
+ * to name the Workspace by (the Live endpoint and the CLI, COD-289): a folder
+ * whose `workspace.json` this version reads is a save location, and anything
+ * else is refused before a `workspace-map.json` lands in it.
+ */
+export async function readSaveLocation(location: string): Promise<DefinitionRead> {
+  return readDefinitionAt(location, null);
+}
+
+async function readDefinitionAt(location: string, id: string | null): Promise<DefinitionRead> {
   const gap = (kind: LocationGap["kind"], message: string): DefinitionRead => ({
     ok: false,
     gap: { kind, location, message },
@@ -111,7 +126,7 @@ export async function readDefinition(location: string, id: string): Promise<Defi
   if (!isDefinition(parsed)) {
     return gap("corrupt", `${file} is not a workspace definition this version reads. It is kept as it is.`);
   }
-  if (parsed.id !== id) {
+  if (id !== null && parsed.id !== id) {
     return gap("corrupt", `${file} belongs to another Workspace (${parsed.id}). It is kept as it is.`);
   }
   return { ok: true, definition: parsed };
