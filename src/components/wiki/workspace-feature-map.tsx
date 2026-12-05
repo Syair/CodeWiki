@@ -7,6 +7,7 @@ import { isDrifted } from "@/lib/wiki/workspace/connection-drift-model";
 import { EXTERNAL_KIND_LABELS } from "@/lib/wiki/workspace/workspace-map-file";
 // Types only: the map is read on the server, and its module reads the members' checkouts.
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
+import type { HandOverMovePlan } from "@/lib/wiki/workspace/hand-over-move";
 import {
   aloneNodeId,
   externalAnchor,
@@ -40,6 +41,7 @@ import {
 } from "@/components/wiki/workspace-connections";
 import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
 import { WorkspaceReview } from "@/components/wiki/workspace-review";
+import { WorkspaceHandOverMove } from "@/components/wiki/workspace-hand-over-move";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const KICKER = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
@@ -827,7 +829,16 @@ function SelectionDetail({
  * same place. It changes nothing: a Feature opens in its own project, where
  * its member's map is changed.
  */
-export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace; view: WorkspaceMapView }) {
+export function WorkspaceFeatureMap({
+  workspace,
+  view,
+  move,
+}: {
+  workspace: Workspace;
+  view: WorkspaceMapView;
+  /** What a move of the members' own cross-member Hand-overs into this Workspace would change; absent where it was not read. */
+  move?: HandOverMovePlan;
+}) {
   const { selection, externalSelection, state } = view;
   const up = workspaceMapWikiUrl(workspace.id);
   const frames = view.laid.flow.frames.filter((frame) => frame.projectId !== null);
@@ -892,11 +903,13 @@ export function WorkspaceFeatureMap({ workspace, view }: { workspace: Workspace;
             }
             externals={
               <>
+                {move && <WorkspaceHandOverMove workspaceId={workspace.id} plan={move} />}
                 <WorkspaceReview
                   key={`review:${revisionKey}`}
                   workspaceId={workspace.id}
                   state={state}
                   connections={view.connections}
+                  handOvers={view.storedHandOvers}
                   members={members}
                 />
                 <WorkspaceExternals key={revisionKey} workspaceId={workspace.id} state={state} connections={view.connections} />

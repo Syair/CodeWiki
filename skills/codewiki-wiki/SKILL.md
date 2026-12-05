@@ -153,8 +153,12 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
    `feature`), then change it with **`edit_feature_map`** against the
    revision it returned: try `dryRun: true` first and read the diff. A
    hand-over names only the Feature the user goes on with as the source
-   shows it, never a Feature that is merely named. Don't hand-edit
-   `feature-map.json`. An Unattended endpoint has no `edit_feature_map`.
+   shows it, never a Feature that is merely named. A hand-over to another
+   Workspace member's Feature is stored, unverified, in the Workspace's
+   `workspace-map.json` at `CODEWIKI_WORKSPACE_DIR`, never in
+   `feature-map.json`; without that variable such a hand-over is refused.
+   Don't hand-edit `feature-map.json`. An Unattended endpoint has no
+   `edit_feature_map`.
 7. When you learn how this project works with another member of its
    **Workspace** or a system outside them, in a way the code does not spell
    out (a webhook, a queue, a cron job, a workflow in n8n or GitHub Actions),

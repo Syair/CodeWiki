@@ -33,6 +33,7 @@ import { NO_FEATURE_MAP, type FeatureMapRevision } from "@/lib/wiki/feature-map/
 import {
   integrateFeatureMap,
   previewFeatureMapWrite,
+  type CrossMemberHandOverStore,
   type ForeignFeatureCheck,
   type MapWriteResult,
 } from "@/lib/wiki/map-integrator/integrate";
@@ -69,6 +70,11 @@ type MapRunDetail = {
   trigger: MapRunTrigger;
   /** The Workspace whose run started this one; null when it was started on its own. */
   workspace?: string | null;
+  /**
+   * That Workspace's id: an approval stores the cross-member Hand-overs the
+   * proposal adds there, when it holds both projects. Null when started on its own.
+   */
+  workspaceId?: string | null;
   step: MapRunStep;
   /** The step a failed run stopped in. */
   failedStep?: MapRunStep;
@@ -93,6 +99,8 @@ export type MapRunInput = {
   trigger: MapRunTrigger;
   /** The other members of the Workspace this run is one member of, as context for the Agent. */
   workspace?: WorkspaceBrief;
+  /** The id of that Workspace, where an approval stores the cross-member Hand-overs the proposal adds. */
+  workspaceId?: string;
   git?: GitPort;
   /** Injected so a test does not sit out a transient-failure pause. */
   sleep?: (ms: number) => Promise<void>;
@@ -264,6 +272,10 @@ async function executeMapRun(input: MapRunInput, ctx: RunContext<MapRunDetail>):
     authority: input.authority,
     baseRevision,
     draft: proposal.draft,
+    // Which Workspace stores a cross-member Hand-over is the approval's to
+    // find, against the Workspaces as they are then: a proposal is not failed
+    // for it, and the reviewer can still leave out the Feature it is on.
+    crossMember: { check: async () => [], write: async () => {} },
     git,
   });
   if (!preview.ok) throw new Error(`The proposal cannot be written. ${preview.message}`);
@@ -283,6 +295,7 @@ const store = createRunStore<MapRunDetail, MapRunInput>({
   initialDetail: (input) => ({
     trigger: input.trigger,
     workspace: input.workspace?.name ?? null,
+    workspaceId: input.workspaceId ?? null,
     step: "collecting",
     usage: emptyBucket(),
     baseRevision: null,
@@ -342,6 +355,11 @@ export async function approveMapProposal(input: {
   seenRevision?: string;
   /** Checks a hand-over to another project's Feature; the app has one, see `MapWriteInput`. */
   foreignFeatures?: ForeignFeatureCheck;
+  /**
+   * Where the Hand-overs the proposal adds to other projects' Features are
+   * stored, given the Workspace the run was started from (null for none).
+   */
+  crossMember?: (workspaceId: string | null) => CrossMemberHandOverStore;
   git?: GitPort;
   now?: () => Date;
 }): Promise<MapWriteResult | MapApprovalRefusal> {
@@ -380,6 +398,7 @@ export async function approveMapProposal(input: {
       new Set(input.excluded ?? []),
     ),
     ...(input.foreignFeatures ? { foreignFeatures: input.foreignFeatures } : {}),
+    ...(input.crossMember ? { crossMember: input.crossMember(run.workspaceId ?? null) } : {}),
     ...(input.git ? { git: input.git } : {}),
     ...(input.now ? { now: input.now } : {}),
   });

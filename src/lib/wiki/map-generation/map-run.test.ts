@@ -1008,5 +1008,47 @@ describe("the Feature map generation run", () => {
       expect(refused).toMatchObject({ ok: false, code: "invalid" });
       expect(await mapFileOrNull()).toBeNull();
     });
+
+    it("hands a cross-member hand-over to the store of the Workspace the run was started from, never to the map", async () => {
+      const api = "01M7E2E000000000000000000B";
+      const target = "01M7E2E000000000000000000F";
+      const snapshot = await run(
+        createFakeAgent({
+          respond: answer(
+            proposal({ features: [proposed("search", { handsOverTo: [{ project: api, feature: target }] })] }),
+          ),
+        }),
+        {
+          workspace: {
+            name: "Shop",
+            members: [
+              { name: "api", projectId: api, appScope: "An API.", features: [{ featureId: target, name: "Pay", userGoal: "Pay." }] },
+            ],
+          },
+          workspaceId: "ws-shop",
+        },
+      );
+      expect(snapshot).toMatchObject({ phase: "complete", workspaceId: "ws-shop" });
+
+      const asked: (string | null)[] = [];
+      const stored: unknown[] = [];
+      const approved = await approveMapProposal({
+        cwd: root,
+        wikiDir,
+        authority: "human",
+        runId: snapshot.id,
+        git: git.git,
+        foreignFeatures: async () => "held",
+        crossMember: (workspaceId) => {
+          asked.push(workspaceId);
+          return { check: async () => [], write: async (entries) => void stored.push(...entries) };
+        },
+      });
+
+      if (!approved.ok) throw new Error(approved.message);
+      expect(asked).toEqual(["ws-shop"]);
+      expect(stored).toEqual([expect.objectContaining({ to: { projectId: api, featureId: target }, unverified: false })]);
+      expect((await loaded()).features[0]!.handsOverTo).toEqual([]);
+    });
   });
 });

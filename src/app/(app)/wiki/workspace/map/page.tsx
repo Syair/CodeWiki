@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { getWorkspace, resolveWorkspaceMembers, workspaceLabel } from "@/lib/projects/workspaces";
 import type { PageSearchParams } from "@/lib/wiki/page/page-url";
 import { readWorkspaceMapPlace, WORKSPACE_MAP_PATH } from "@/lib/wiki/workspace/map-url";
+import { handOversStoredElsewhere } from "@/lib/wiki/workspace/hand-overs";
+import { planHandOverMove } from "@/lib/wiki/workspace/hand-over-move";
 import { readWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-read";
 import { WorkspaceFeatureMap } from "@/components/wiki/workspace-feature-map";
 import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
@@ -38,6 +40,10 @@ export default async function WorkspaceMapPage({
     );
   }
   const { workspace } = entry;
-  const view = await readWorkspaceMap(await resolveWorkspaceMembers(workspace), place, workspace.location);
-  return <WorkspaceFeatureMap workspace={{ id: workspace.id, name: workspace.name }} view={view} />;
+  const [view, move] = await Promise.all([
+    readWorkspaceMap(await resolveWorkspaceMembers(workspace), place, workspace.location, await handOversStoredElsewhere(workspace.id)),
+    // What a move of the members' own cross-member Hand-overs into this Workspace would change; it writes nothing.
+    planHandOverMove(workspace),
+  ]);
+  return <WorkspaceFeatureMap workspace={{ id: workspace.id, name: workspace.name }} view={view} move={move} />;
 }

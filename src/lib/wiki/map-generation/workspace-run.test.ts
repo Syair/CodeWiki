@@ -149,6 +149,8 @@ describe("Feature map generation for a Workspace", () => {
     // Each proposal waits in its own project, named by the run that made it.
     expect(getMapRun(web.root)?.id).toBe(snapshot.members[0]!.runId);
     expect(getMapRun(api.root)?.workspace).toBe("Shop");
+    // The Workspace an approval stores its cross-member Hand-overs in.
+    expect(getMapRun(api.root)?.workspaceId).toBe(WORKSPACE);
     expect(await mapOrNull(web)).toBeNull();
     expect(await mapOrNull(api)).toBeNull();
   });

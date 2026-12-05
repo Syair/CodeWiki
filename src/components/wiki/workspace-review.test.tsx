@@ -33,7 +33,7 @@ const VIEW: WorkspaceConnection = {
   from: { kind: "feature", feature: CHECKOUT },
   to: { kind: "external", key: QUEUE.key, name: QUEUE.name, externalKind: "queue" },
 };
-const STATE: WorkspaceMapState = { status: "ok", externals: [QUEUE, CHECKED], connections: [PUBLISHES], revision: "sha256:aaaa" };
+const STATE: WorkspaceMapState = { status: "ok", externals: [QUEUE, CHECKED], connections: [PUBLISHES], handOvers: [], revision: "sha256:aaaa" };
 const MEMBERS = [{ projectId: W, name: "shop-web" }];
 const SENTENCE = "Check out in shop-web publishes to Orders queue.";
 
@@ -88,5 +88,31 @@ describe("WorkspaceReview", () => {
     expect(client.reviewEntry).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Reject and remove" }));
     expect(client.reviewEntry).toHaveBeenCalledWith("ws1", "sha256:aaaa", { key: "sqs:orders" }, "reject");
+  });
+
+  it("lists an Agent's cross-member Hand-over as a sentence, and approves it by its two ends", async () => {
+    const user = userEvent.setup();
+    client.reviewEntry.mockResolvedValue({ ok: true, data: { externals: [], connections: [], handOvers: [], revision: "sha256:bbbb" } });
+    const A = newFeatureId() as string as ProjectId;
+    const handOver = { from: { projectId: W, featureId: CHECKOUT.featureId }, to: { projectId: A, featureId: newFeatureId() }, unverified: true as const };
+    const checked = { from: handOver.from, to: { projectId: A, featureId: newFeatureId() } };
+    render(
+      <WorkspaceReview
+        workspaceId="ws1"
+        state={{ ...STATE, externals: [CHECKED], connections: [], handOvers: [handOver, checked] }}
+        connections={[]}
+        handOvers={[
+          { handOver, from: { ...handOver.from, name: "Check out", memberName: "shop-web" }, to: { ...handOver.to, name: "Fulfil an order", memberName: "shop-api" } },
+          { handOver: checked, from: { ...checked.from, name: "Check out", memberName: "shop-web" }, to: { ...checked.to, name: "Refund", memberName: "shop-api" } },
+        ]}
+        members={MEMBERS}
+      />,
+    );
+
+    const list = screen.getByRole("list", { name: "Hand-overs waiting for review" });
+    expect(list.textContent).toContain("Check out in shop-web goes on to Fulfil an order in shop-api");
+    expect(list.textContent).not.toContain("Refund");
+    await user.click(screen.getByRole("button", { name: "Approve: Check out in shop-web goes on to Fulfil an order in shop-api" }));
+    expect(client.reviewEntry).toHaveBeenCalledWith("ws1", "sha256:aaaa", { from: handOver.from, to: handOver.to }, "approve");
   });
 });

@@ -3,8 +3,9 @@
  * two kinds of evidence that relate two members as arrows between them.
  *
  * - A *hand-over* arrow stands for every **Hand-over** from Features of one
- *   member to Features of another, read from the handing-over member's own
- *   **Feature map**; it is labelled with the first Feature it leads to and
+ *   member to Features of another, read from the Workspaces'
+ *   `workspace-map.json` and from what the handing-over member's own
+ *   **Feature map** still holds (`cross-member-hand-overs.ts`); it is labelled with the first Feature it leads to and
  *   "+N", and says when a hand-over on it was written unverified.
  * - A *package* arrow is a **package dependency** (`package-dependencies.ts`),
  *   labelled with the package name.
@@ -36,6 +37,8 @@ import { readApiCalls, type ApiCallCertainty, type ApiCallEvidence } from "./api
 import type { DeclaredDependency } from "./npm-manifests";
 import { readPackageDependencies } from "./package-dependencies";
 import { routeName, unsure } from "./system-arrows";
+import { distinctHandOvers, withStoredHandOvers } from "./cross-member-hand-overs";
+import type { CrossMemberHandOver } from "./workspace-map-file";
 import { readWorkspaceMapState } from "./workspace-map-store";
 
 /** One member's box. */
@@ -168,13 +171,22 @@ export const MEMBER_BOX = { width: 208, nameChars: 26, nameLine: 20, padding: 12
  * Externals it holds at `location`, its save location (null for one not yet
  * moved over). Never throws for one member's fault, nor for the file's.
  */
-export async function readSystemDiagram(members: readonly ResolvedMember[], location: string | null): Promise<SystemDiagram> {
-  const [readings, packages, api, held] = await Promise.all([
+export async function readSystemDiagram(
+  members: readonly ResolvedMember[],
+  location: string | null,
+  /** The cross-member Hand-overs other Workspaces store, which this one reads between its own members too. */
+  elsewhere: readonly CrossMemberHandOver[] = [],
+): Promise<SystemDiagram> {
+  const [own, packages, api, held] = await Promise.all([
     Promise.all(members.map(readMember)),
     readPackageDependencies(members),
     readApiCalls(members),
     readWorkspaceMapState(location),
   ]);
+  const stored = distinctHandOvers([...(held.status === "ok" ? held.handOvers : []), ...elsewhere]);
+  const readings = own.map((reading) =>
+    reading.map ? { ...reading, map: withStoredHandOvers(reading.map, reading.projectId, stored) } : reading,
+  );
   const externals: SystemExternals =
     held.status === "ok"
       ? { count: held.externals.length, problem: null }

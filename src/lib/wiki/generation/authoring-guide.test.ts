@@ -39,6 +39,8 @@ describe("buildAuthoringGuide", () => {
       expect(text).toContain("edit_workspace_external");
       expect(text).toContain("get_workspace_map");
       expect(text).toContain("marked unverified");
+      // COD-291: where a Hand-over to another member's Feature is stored.
+      expect(text).toContain("is stored in this Workspace's `workspace-map.json`");
     }
   });
 

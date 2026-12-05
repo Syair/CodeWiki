@@ -15,6 +15,8 @@ import type { MapMember } from "./workspace-map";
 import {
   agentChangeConnections,
   agentChangeExternals,
+  agentHandOverStore,
+  agentRemoveHandOvers,
   resolveAgentWorkspaceDir,
   WorkspaceNotConfiguredError,
   type AgentWriteContext,
@@ -97,7 +99,7 @@ describe("an Agent's Externals", () => {
       name: "Order sync",
     });
     expect(added.externals).toEqual([{ key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "", unverified: true }]);
-    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 3, externals: [{ unverified: true }] });
+    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 4, externals: [{ unverified: true }] });
 
     // An edit gives only what changes; the rest is kept.
     const edited = await agentChangeExternals(location(), added.revision, { op: "edit", key: "n8n:order-sync", note: "Hourly." });
@@ -321,5 +323,43 @@ describe("an Agent's Connections, and a person's verdict on them", () => {
     expect(reopened.connections).toEqual([expect.objectContaining({ unverified: true })]);
     const removed = await agentChangeExternals(location(), reopened.revision, { op: "remove", key: "sqs:orders" });
     expect(removed).toMatchObject({ externals: [], connections: [], removedConnections: [added.connectionId] });
+  });
+});
+
+describe("an Agent's cross-member Hand-overs", () => {
+  const [OWN, OTHER] = [newFeatureId() as string as ProjectId, newFeatureId() as string as ProjectId];
+  const write = { at: "features[0].handsOverTo[0]", from: newFeatureId(), to: { projectId: OTHER, featureId: newFeatureId() }, unverified: false };
+  const stored = () => fileText().then((text) => JSON.parse(text).handOvers);
+
+  it("stores one from its own project's Feature, always unverified, at the save location it is pointed at", async () => {
+    const store = agentHandOverStore({ location: async () => location(), projectId: OWN });
+    expect(await store.check([write])).toEqual([]);
+    await store.write([write]);
+    expect(await stored()).toEqual([{ from: { projectId: OWN, featureId: write.from }, to: write.to, unverified: true }]);
+  });
+
+  it("refuses before anything is written with no save location configured, or no Project id of its own", async () => {
+    const unset = agentHandOverStore({ location: () => resolveAgentWorkspaceDir(), projectId: OWN });
+    expect(await unset.check([write])).toEqual([
+      expect.stringContaining("features[0].handsOverTo[0]: A Hand-over to another project's Feature is stored in the workspace-map.json"),
+    ]);
+    expect((await unset.check([write]))[0]).toContain("No Workspace is configured. Set CODEWIKI_WORKSPACE_DIR");
+    const anonymous = agentHandOverStore({ location: async () => location(), projectId: null });
+    expect((await anonymous.check([write]))[0]).toContain("has no Project id");
+  });
+
+  it("removes only one still unverified, and skips one the file no longer holds", async () => {
+    const mine = { from: { projectId: OWN, featureId: write.from }, to: write.to };
+    await agentHandOverStore({ location: async () => location(), projectId: OWN }).write([write]);
+    await agentRemoveHandOvers(location(), [mine]);
+    expect(await stored()).toEqual([]);
+    await agentRemoveHandOvers(location(), [mine]);
+
+    // As a person's approval in the app leaves it: no mark.
+    await writeFile(workspaceMapPath(location()), JSON.stringify({ schemaVersion: 4, externals: [], connections: [], handOvers: [mine] }));
+    const err = await refusal(agentRemoveHandOvers(location(), [mine]));
+    expect(err.outcome).toBe("forbidden");
+    expect(err.message).toContain("A person approved it, so a person removes it");
+    expect(await stored()).toEqual([mine]);
   });
 });

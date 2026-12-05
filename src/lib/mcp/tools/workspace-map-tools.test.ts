@@ -124,7 +124,7 @@ describe("the Workspace map on the Live endpoint", () => {
     });
     expect(read.content[0]!.text).toContain(`${connectionId}  Order sync triggers Feature 01J00000000000000000000002`);
     const file = JSON.parse(await readFile(join(saved, "workspace-map.json"), "utf8"));
-    expect(file).toMatchObject({ schemaVersion: 3, externals: [{ unverified: true }], connections: [{ unverified: true }] });
+    expect(file).toMatchObject({ schemaVersion: 4, externals: [{ unverified: true }], connections: [{ unverified: true }] });
 
     // Built on an older revision, a write is refused.
     const stale = await call(client, "edit_workspace_external", { baseRevision: afterExternal, op: "remove", key: "n8n:order-sync" });

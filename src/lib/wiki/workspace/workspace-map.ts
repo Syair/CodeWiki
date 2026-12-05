@@ -31,6 +31,7 @@ import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { appLayer, NO_DOMAIN, type DomainKey } from "@/lib/wiki/feature-map/layers";
 import { domainPath, findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
 import { pathThroughBox } from "@/lib/wiki/feature-map/overview";
+import type { FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ApiCallCertainty, ApiCallEvidence } from "./api-calls";
@@ -50,6 +51,8 @@ export type MapMember = {
   cwd?: string | null;
   /** Its wiki dir beside `cwd`, which places a capture's commit when the evidence is checked for Drift. */
   wikiDir?: string | null;
+  /** The revision `map` was read at, which a write to that map is built on; null when there is none. */
+  revision?: FeatureMapRevision | null;
 };
 
 /** A Feature of one member, named as the map shows it anywhere. */

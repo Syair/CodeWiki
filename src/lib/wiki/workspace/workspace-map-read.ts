@@ -4,7 +4,10 @@
  * now, and the Workspace's **External**s and **Connection**s from its save
  * location, each Connection's evidence checked for **Drift** against the
  * checkouts it cites (`connection-drift.ts`), laid out with the Feature map's
- * layout code (`workspace-map.ts` says what it draws).
+ * layout code (`workspace-map.ts` says what it draws). The cross-member
+ * **Hand-over**s the Workspace stores, and those other Workspaces store, are
+ * laid over the members' maps (`cross-member-hand-overs.ts`), so a Hand-over
+ * is drawn the same whether a member's map or a Workspace holds it.
  * Stored nowhere and asks no **Agent**. App only, as everything that reads
  * the registry.
  */
@@ -15,8 +18,9 @@ import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature
 import type { WorkspaceMapPlace } from "./map-url";
 import { readApiCalls } from "./api-calls";
 import { judgeConnections } from "./connection-drift";
+import { distinctHandOvers, nameEnd, withStoredHandOvers, type NamedHandOverEnd } from "./cross-member-hand-overs";
 import { readMapMember } from "./map-members";
-import { CONNECTION_VERB_WORDS } from "./workspace-map-file";
+import { CONNECTION_VERB_WORDS, type CrossMemberHandOver } from "./workspace-map-file";
 import { readWorkspaceMapState, type WorkspaceMapState } from "./workspace-map-store";
 import {
   aloneNodeId,
@@ -48,7 +52,12 @@ export type WorkspaceMapView = {
   connections: WorkspaceConnection[];
   /** The Externals and Connections with the revision they were read at, for an edit to build on; or why there are none. */
   state: WorkspaceMapState;
+  /** The cross-member Hand-overs this Workspace's file stores, in its order, each end named as the members read now. */
+  storedHandOvers: StoredHandOverView[];
 };
+
+/** A cross-member Hand-over the Workspace's file stores, with its ends named for a reader. */
+export type StoredHandOverView = { handOver: CrossMemberHandOver; from: NamedHandOverEnd; to: NamedHandOverEnd };
 
 /** The sizes the view draws a member's note in. */
 export const NOTE_BOX = { width: 208, chars: 30, line: 16, padding: 10 } as const;
@@ -144,12 +153,17 @@ export async function readWorkspaceMap(
   members: readonly ResolvedMember[],
   place: WorkspaceMapPlace,
   location: string | null,
+  /** The cross-member Hand-overs other Workspaces store, which this one reads between its own members too. */
+  elsewhere: readonly CrossMemberHandOver[] = [],
 ): Promise<WorkspaceMapView> {
-  const [read, api, state] = await Promise.all([
+  const [own, api, state] = await Promise.all([
     Promise.all(members.map(readMapMember)),
     readApiCalls(members),
     readWorkspaceMapState(location),
   ]);
+  const held = state.status === "ok" ? state.handOvers : [];
+  const stored = distinctHandOvers([...held, ...elsewhere]);
+  const read = own.map((member) => (member.map ? { ...member, map: withStoredHandOvers(member.map, member.projectId, stored) } : member));
   // Every member's checkout is read once for every Connection that cites it.
   const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read) : {};
   const model = workspaceMapModel(read, api.calls, state.status === "ok" ? { ...state, verdicts } : {});
@@ -163,5 +177,6 @@ export async function readWorkspaceMap(
     callGaps: model.callGaps,
     connections: model.connections,
     state,
+    storedHandOvers: held.map((handOver) => ({ handOver, from: nameEnd(own, handOver.from), to: nameEnd(own, handOver.to) })),
   };
 }

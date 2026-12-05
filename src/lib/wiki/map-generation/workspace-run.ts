@@ -272,6 +272,7 @@ async function executeWorkspaceRun(
       authority: input.authority,
       trigger,
       workspace: await workspaceBrief(input.workspaceName, input.members, member.identity),
+      workspaceId: input.workspaceId,
       ...(input.gitFor ? { git: input.gitFor(target) } : {}),
       ...(input.sleep ? { sleep: input.sleep } : {}),
     };

@@ -2,6 +2,7 @@ import { loadRegistry } from "@/lib/projects/registry";
 import { listWorkspaces, resolveWorkspaceMembers, workspaceLabel } from "@/lib/projects/workspaces";
 import type { PageSearchParams } from "@/lib/wiki/page/page-url";
 import { readMemberStatuses } from "@/lib/wiki/workspace/members";
+import { handOversStoredElsewhere } from "@/lib/wiki/workspace/hand-overs";
 import { readSystemDiagram } from "@/lib/wiki/workspace/system-diagram";
 import { WorkspaceView } from "@/components/wiki/workspace-view";
 import { servedScope, type ReaderParams } from "../scope";
@@ -33,7 +34,7 @@ export default async function WorkspacePage({
   const resolved = readable ? await resolveWorkspaceMembers(readable) : [];
   const [members, system] = await Promise.all([
     readMemberStatuses(resolved),
-    readable ? readSystemDiagram(resolved, readable.location) : null,
+    readable ? readSystemDiagram(resolved, readable.location, await handOversStoredElsewhere(readable.id)) : null,
   ]);
   return (
     <WorkspaceView

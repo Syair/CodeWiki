@@ -17,7 +17,7 @@ import { readPageSuccessors } from "@/lib/wiki/store/page-successors";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 import { isRouteShadowedSlug } from "@/lib/wiki/store/read";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
-import { resolveCrossProjectLinks } from "@/lib/wiki/workspace/hand-overs";
+import { resolveCrossProjectLinks, withWorkspaceHandOvers } from "@/lib/wiki/workspace/hand-overs";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { FeatureGoneNotice, ShadowedPageNotice } from "@/components/wiki/feature-map/feature-map-notices";
 import { FeatureMapUnavailable } from "@/components/wiki/feature-map/feature-map-unavailable";
@@ -101,7 +101,8 @@ export async function FeatureMapScreen({
     );
   }
 
-  const { map } = load;
+  // The Hand-overs to other members' Features its Workspaces store, read as the map's own.
+  const map = await withWorkspaceHandOvers(load.map, { cwd: scope.target.cwd, projectId: scope.projectId });
   const feature = featureId ? findFeature(map, featureId) : null;
   // Every level is opened in place from here on, so every link of the map is
   // resolved now: each State chart is read once, through the compile cache.

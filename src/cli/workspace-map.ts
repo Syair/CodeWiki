@@ -52,16 +52,27 @@ uncaptured.
   --json             print the result as JSON
 `;
 
-/** The save location: `--workspace` against the shell's cwd, else the variable, which must be absolute. */
-async function workspaceDir(args: ParsedArgs, io: CliIo): Promise<string> {
+/**
+ * The save location as the CLI is pointed at it: `--workspace` against the
+ * shell's cwd, else the variable, which must be absolute. Refused with
+ * {@link WorkspaceNotConfiguredError}, which a caller that can do without a
+ * Workspace catches.
+ */
+export function cliWorkspaceLocation(args: ParsedArgs, io: CliIo): () => Promise<string> {
   const flag = stringFlag(args, "workspace");
   const variable = io.env[WORKSPACE_DIR_VARIABLE];
-  try {
-    return await resolveAgentWorkspaceDir(
+  return () =>
+    resolveAgentWorkspaceDir(
       flag !== undefined
         ? { dir: resolve(io.cwd, flag), name: "--workspace" }
         : { dir: variable ?? "", name: variable?.trim() ? WORKSPACE_DIR_VARIABLE : `--workspace or ${WORKSPACE_DIR_VARIABLE}` },
     );
+}
+
+/** The save location, or a configuration error: every workspace-map command needs one. */
+async function workspaceDir(args: ParsedArgs, io: CliIo): Promise<string> {
+  try {
+    return await cliWorkspaceLocation(args, io)();
   } catch (err) {
     if (err instanceof WorkspaceNotConfiguredError) throw new CliError(err.message, EXIT.config);
     throw err;

@@ -1,13 +1,13 @@
 /**
  * The file format of `workspace-map.json`, the file in a **Workspace save
- * location** that holds what crosses members: the Workspace's **External**s
- * and the **Connection**s between Features and Externals. The members'
+ * location** that holds what crosses members: the Workspace's **External**s,
+ * the **Connection**s between Features and Externals, and the **Hand-over**s
+ * from one member's Feature to another member's (COD-291). The members'
  * Features are never copied into it; each member keeps its own
- * `feature-map.json`, and a Connection names a Feature by its member's
- * Project id and its Feature id.
+ * `feature-map.json`, and a Connection or a Hand-over names a Feature by its
+ * member's Project id and its Feature id.
  *
- * The root is an object of sibling lists, so the cross-member **Hand-over**s
- * (COD-291) join it as a list of their own. Every entry is an object, so a
+ * The root is an object of sibling lists. Every entry is an object, so a
  * mark such as `unverified` (COD-289) is one more field.
  *
  * Objects are strict, as in `feature-map.json`: the file is authored truth and
@@ -30,9 +30,11 @@ import { ReferenceAnchorSchema } from "@/lib/wiki/page/schema";
  * The `schemaVersion` this build writes. Version 2 adds the Connections
  * (COD-288): a version 1 file holds none, and is read as holding none.
  * Version 3 lets an External carry the `unverified` mark (COD-289): no
- * External of an older file has it, so each is read as checked.
+ * External of an older file has it, so each is read as checked. Version 4
+ * adds the cross-member Hand-overs (COD-291): an older file holds none,
+ * since they were stored in the members' own maps until then.
  */
-export const WORKSPACE_MAP_SCHEMA_VERSION = 3;
+export const WORKSPACE_MAP_SCHEMA_VERSION = 4;
 
 /**
  * The revision of a `workspace-map.json`: a name for the exact bytes of the
@@ -215,6 +217,35 @@ export function connectionEndsProblem(from: ConnectionEnd, to: ConnectionEnd): s
   return null;
 }
 
+/** Most cross-member Hand-overs one Workspace holds, so the map stays one that can be laid out and read. */
+export const MAX_HAND_OVERS = 1000;
+
+/** One end of a cross-member Hand-over: a Feature, by its member's Project id and its Feature id, both stable. */
+export const HandOverEndSchema = z.strictObject({ projectId: ProjectIdSchema, featureId: FeatureIdSchema });
+
+export type HandOverEnd = z.infer<typeof HandOverEndSchema>;
+
+/**
+ * A **Hand-over** from a Feature of one member to a Feature of another: the
+ * user who finishes `from` goes on with `to`. One inside one member is
+ * stored in that member's own Feature map and never here. `unverified` is
+ * the mark a Hand-over carries in a member's map too: written by a writer
+ * that could not look the target up (the Live endpoint, the CLI, or the app
+ * when the target's project is not registered here).
+ */
+export const CrossMemberHandOverSchema = z.strictObject({
+  from: HandOverEndSchema,
+  to: HandOverEndSchema,
+  unverified: unverifiedMark,
+});
+
+export type CrossMemberHandOver = z.infer<typeof CrossMemberHandOverSchema>;
+
+/** The one name of a cross-member Hand-over: its two ends. Two entries with one key are one Hand-over. */
+export function handOverKey(handOver: { from: HandOverEnd; to: HandOverEnd }): string {
+  return `${handOver.from.projectId} ${handOver.from.featureId} > ${handOver.to.projectId} ${handOver.to.featureId}`;
+}
+
 const WorkspaceMapFileV1Schema = z
   .object({ schemaVersion: z.literal(1), externals: z.array(ExternalV2Schema).max(MAX_EXTERNALS) })
   .strict();
@@ -227,6 +258,14 @@ const WorkspaceMapFileV2Schema = z
   })
   .strict();
 
+const WorkspaceMapFileV3Schema = z
+  .object({
+    schemaVersion: z.literal(3),
+    externals: z.array(ExternalSchema).max(MAX_EXTERNALS),
+    connections: z.array(ConnectionSchema).max(MAX_CONNECTIONS),
+  })
+  .strict();
+
 export const WorkspaceMapFileSchema = z
   .object({
     schemaVersion: z.literal(WORKSPACE_MAP_SCHEMA_VERSION),
@@ -234,6 +273,8 @@ export const WorkspaceMapFileSchema = z
     externals: z.array(ExternalSchema).max(MAX_EXTERNALS),
     /** In the order they were added; an id is unique among them. */
     connections: z.array(ConnectionSchema).max(MAX_CONNECTIONS),
+    /** In the order they were added; a pair of ends is unique among them. */
+    handOvers: z.array(CrossMemberHandOverSchema).max(MAX_HAND_OVERS),
   })
   .strict()
   .superRefine((file, ctx) => {
@@ -269,6 +310,17 @@ export const WorkspaceMapFileSchema = z
       const problem = connectionEndsProblem(connection.from, connection.to);
       if (problem) ctx.addIssue({ code: "custom", path: at, message: problem });
     });
+    const handOvers = new Set<string>();
+    file.handOvers.forEach((handOver, index) => {
+      const at = ["handOvers", index];
+      // One inside a member belongs in that member's own Feature map.
+      if (handOver.from.projectId === handOver.to.projectId) {
+        ctx.addIssue({ code: "custom", path: at, message: "Both ends are Features of one member; that Hand-over is stored in the member's own Feature map." });
+      }
+      const key = handOverKey(handOver);
+      if (handOvers.has(key)) ctx.addIssue({ code: "custom", path: at, message: "This Hand-over is listed twice" });
+      handOvers.add(key);
+    });
   });
 
 export type WorkspaceMapFile = z.infer<typeof WorkspaceMapFileSchema>;
@@ -278,6 +330,7 @@ export const EMPTY_WORKSPACE_MAP: WorkspaceMapFile = {
   schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION,
   externals: [],
   connections: [],
+  handOvers: [],
 };
 
 /**
@@ -318,12 +371,12 @@ export function parseWorkspaceMap(source: string): WorkspaceMapParse {
   if (version === 1) {
     const parsed = WorkspaceMapFileV1Schema.safeParse(json);
     if (!parsed.success) return { status: "corrupt", problems: zodIssueLines(parsed.error) };
-    return current({ ...parsed.data, schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, connections: [] });
+    return current({ ...parsed.data, schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, connections: [], handOvers: [] });
   }
-  if (version === 2) {
-    const parsed = WorkspaceMapFileV2Schema.safeParse(json);
+  if (version === 2 || version === 3) {
+    const parsed = (version === 2 ? WorkspaceMapFileV2Schema : WorkspaceMapFileV3Schema).safeParse(json);
     if (!parsed.success) return { status: "corrupt", problems: zodIssueLines(parsed.error) };
-    return current({ ...parsed.data, schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION });
+    return current({ ...parsed.data, schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, handOvers: [] });
   }
   if (version !== WORKSPACE_MAP_SCHEMA_VERSION) {
     return { status: "unsupported-version", found: version, supported: WORKSPACE_MAP_SCHEMA_VERSION };

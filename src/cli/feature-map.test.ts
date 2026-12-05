@@ -62,7 +62,7 @@ describe("codewiki feature-map", () => {
     const run = await cli([]);
 
     expect(run).toEqual({ code: EXIT.ok, stdout: "1 Features at map revision r1\nx  Sign in  [Using]\n", stderr: "" });
-    expect(ops.featureMapOp).toHaveBeenCalledWith(expect.objectContaining({ cwd: expect.any(String) }), {});
+    expect(ops.featureMapOp).toHaveBeenCalledWith(expect.objectContaining({ cwd: expect.any(String) }), { workspace: expect.any(Function) });
   });
 
   it("shows one Feature with its hand-overs, and prints JSON on --json", async () => {
@@ -90,7 +90,7 @@ describe("codewiki feature-map", () => {
 
     const text = await cli(["Sign in"]);
     expect(text.stdout).toContain("  Hands over to: z of project P (unverified)\n  Reached from: Open a codebase\n");
-    expect(ops.featureMapOp).toHaveBeenCalledWith(expect.anything(), { feature: "Sign in" });
+    expect(ops.featureMapOp).toHaveBeenCalledWith(expect.anything(), { feature: "Sign in", workspace: expect.any(Function) });
 
     expect(JSON.parse((await cli(["Sign in", "--json"])).stdout)).toEqual(answer);
   });
@@ -135,11 +135,11 @@ describe("codewiki feature-map", () => {
     expect(ops.editFeatureMapOp).toHaveBeenCalledWith(
       expect.anything(),
       { baseRevision: "r1", remove: ["x"] },
-      { authority: "human", dryRun: true },
+      { authority: "human", workspace: expect.any(Function), dryRun: true },
     );
 
     await cli(["edit", "-"], { interactive: true, stdin: '{"baseRevision":"r2"}' });
-    expect(ops.editFeatureMapOp).toHaveBeenLastCalledWith(expect.anything(), { baseRevision: "r2" }, { authority: "human" });
+    expect(ops.editFeatureMapOp).toHaveBeenLastCalledWith(expect.anything(), { baseRevision: "r2" }, { authority: "human", workspace: expect.any(Function) });
   });
 
   it("prints every problem of a refused edit", async () => {

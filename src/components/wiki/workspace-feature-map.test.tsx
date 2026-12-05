@@ -63,7 +63,7 @@ function shop() {
 function viewOf(
   built: ReturnType<typeof workspaceMapModel>,
   place = { member: null, feature: null } as Parameters<typeof workspaceMapStop>[1],
-  state: WorkspaceMapState = { status: "ok", externals: [], connections: [], revision: "none" },
+  state: WorkspaceMapState = { status: "ok", externals: [], connections: [], handOvers: [], revision: "none" },
 ): WorkspaceMapView {
   const flow = workspaceOverview(built, state.status === "ok" ? state.externals : built.externals);
   // The boxes the layout gives a frame: a note only when it has no Feature, a "+N" only when some have no hand-over.
@@ -90,6 +90,7 @@ function viewOf(
     callGaps: built.callGaps,
     connections: built.connections,
     state,
+    storedHandOvers: [],
   };
 }
 
@@ -198,6 +199,7 @@ describe("WorkspaceFeatureMap", () => {
       status: "ok",
       revision: "sha256:0123",
       connections: [],
+      handOvers: [],
       externals: [
         { key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Pulls orders every hour." },
         { key: "stripe", kind: "third-party-api", name: "Stripe", note: "" },
@@ -280,7 +282,7 @@ describe("WorkspaceFeatureMap", () => {
         },
       ];
       const model = workspaceMapModel(built.model.members, [], { externals: [ORDER_SYNC], connections });
-      const state: WorkspaceMapState = { status: "ok", externals: [ORDER_SYNC], connections, revision: "sha256:1" };
+      const state: WorkspaceMapState = { status: "ok", externals: [ORDER_SYNC], connections, handOvers: [], revision: "sha256:1" };
       return { ...built, model, state, missing, connections };
     }
 

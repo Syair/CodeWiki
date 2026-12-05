@@ -25,6 +25,10 @@ export type MapApproval = {
   features: number;
   added: number;
   captured: number;
+  /** Hand-overs to other members' Features the approval stored in their Workspace. */
+  handOversStored: number;
+  /** Why the Workspace did not store them after the map was written; absent when it did. */
+  handOverProblem?: string;
 };
 
 const DECISION = "/api/feature-map/generate/decision";

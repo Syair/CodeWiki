@@ -204,7 +204,7 @@ describe("the packaged codewiki-mcp", () => {
       expect(connection).not.toMatchObject({ isError: true });
       const file = JSON.parse(await readFile(join(saved, "workspace-map.json"), "utf8"));
       expect(file).toMatchObject({
-        schemaVersion: 3,
+        schemaVersion: 4,
         externals: [{ key: "sqs:orders", unverified: true }],
         connections: [{ connectionId: connection.structuredContent!.connectionId, unverified: true }],
       });

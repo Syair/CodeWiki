@@ -1,17 +1,20 @@
 /**
  * The other end of a hand-over that crosses projects, as this machine finds
- * it now. A Feature map stores a hand-over to another **Workspace** member's
- * Feature by Project id and Feature id, on the side that hands over only;
- * the app looks the target up in that project's map, and derives where a
- * Feature is reached from by reading the maps of the other members of every
- * Workspace its project is in. Nothing here is stored.
+ * it now. A hand-over to another **Workspace** member's Feature names it by
+ * Project id and Feature id, on the side that hands over only, and is
+ * stored in the `workspace-map.json` of a Workspace that holds both (or, from
+ * before COD-291, in the handing-over member's own map). The app lays the
+ * stored ones over each map it reads (`cross-member-hand-overs.ts`), looks
+ * the target up in that project's map, and derives where a Feature is
+ * reached from by reading the other members of every Workspace its project
+ * is in. Nothing here is stored.
  *
  * App only, like everything that reads the registry: the Live endpoint and
  * the CLI write such a hand-over unchecked, and never show "reached from".
  */
 
 import { getProjectByPath } from "@/lib/projects/registry";
-import { readableWorkspaces, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
+import { readableWorkspaces, resolveWorkspaceMembers, type Workspace } from "@/lib/projects/workspaces";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
@@ -26,12 +29,23 @@ import {
   type ForeignSourceView,
   type WorkspaceRef,
 } from "@/lib/wiki/reader/feature-view-model";
+import { withStoredHandOvers } from "./cross-member-hand-overs";
 import { accessMember, memberName } from "./members";
+import type { CrossMemberHandOver } from "./workspace-map-file";
+import { readStoredHandOvers } from "./workspace-map-store";
 import { resolveRegisteredProjectId, type ProjectIdResolution } from "./project-checkouts";
 
 type Resolve = (id: ProjectId) => Promise<ProjectIdResolution>;
 
 /** Another project's Feature as its map says it now, with the project's name. */
+export async function lookUpForeignFeature(
+  projectId: ProjectId,
+  featureId: FeatureId,
+  resolve: Resolve = resolveRegisteredProjectId,
+): Promise<ForeignFeatureView> {
+  return lookUp(projectId, featureId, resolve);
+}
+
 async function lookUp(
   projectId: ProjectId,
   featureId: FeatureId,
@@ -113,19 +127,52 @@ export async function resolveCrossProjectLinks(
   return { targets, ...(await membership(self.cwd, self.projectId)) };
 }
 
+/** The Workspaces the project at `cwd` is a member of, and its identity in them; none for a project not registered here. */
+async function workspacesOf(cwd: string): Promise<{ identity: string | null; workspaces: Workspace[] }> {
+  const identity = (await getProjectByPath(cwd))?.canonicalPath ?? null;
+  if (!identity) return { identity: null, workspaces: [] };
+  // A Workspace whose save location cannot be read names no members here; its own view says why.
+  return { identity, workspaces: (await readableWorkspaces()).filter((workspace) => workspace.members.includes(identity)) };
+}
+
+/**
+ * The cross-member Hand-overs every Workspace but `workspaceId` stores. A
+ * Hand-over is stored in one Workspace and read by every Workspace that
+ * holds both its members, so a Workspace's own map and diagram read these
+ * beside its own file.
+ */
+export async function handOversStoredElsewhere(workspaceId: string): Promise<CrossMemberHandOver[]> {
+  const others = (await readableWorkspaces()).filter((workspace) => workspace.id !== workspaceId);
+  return readStoredHandOvers(others.map(({ location }) => location));
+}
+
+/**
+ * `map`, the map of the project at `self.cwd`, with the cross-member
+ * Hand-overs from its Features that every Workspace it is in stores, so its
+ * "Hands over to" reads the same before a move out of the map and after it.
+ */
+export async function withWorkspaceHandOvers(
+  map: FeatureMap,
+  self: { cwd: string; projectId: ProjectId | null },
+): Promise<FeatureMap> {
+  if (!self.projectId) return map;
+  const { workspaces } = await workspacesOf(self.cwd);
+  if (workspaces.length === 0) return map;
+  return withStoredHandOvers(map, self.projectId, await readStoredHandOvers(workspaces.map(({ location }) => location)));
+}
+
 /**
  * The Workspaces the project at `cwd` is a member of, and by its Feature id
- * the other members' Features that hand over to it.
+ * the other members' Features that hand over to it, wherever each Hand-over
+ * is stored.
  */
 async function membership(
   cwd: string,
   self: ProjectId,
 ): Promise<{ reachedFrom: Record<string, ForeignSourceView[]>; workspaces: WorkspaceRef[] }> {
-  const project = await getProjectByPath(cwd);
-  const identity = project?.canonicalPath;
+  const { identity, workspaces } = await workspacesOf(cwd);
   if (!identity) return { reachedFrom: {}, workspaces: [] };
-  // A Workspace whose save location cannot be read names no members here; its own view says why.
-  const workspaces = (await readableWorkspaces()).filter((workspace) => workspace.members.includes(identity));
+  const stored = await readStoredHandOvers(workspaces.map(({ location }) => location));
   const out: Record<string, ForeignSourceView[]> = {};
   const read = new Set<string>([identity]);
   for (const workspace of workspaces) {
@@ -140,7 +187,7 @@ async function membership(
       if (id.kind !== "valid") continue;
       const loaded = await readFeatureMap(access.target.wikiDir);
       if (loaded.load.status !== "ok") continue;
-      for (const feature of loaded.load.map.features) {
+      for (const feature of withStoredHandOvers(loaded.load.map, id.id, stored).features) {
         for (const entry of feature.handsOverTo) {
           if (!("projectId" in entry) || entry.projectId !== self) continue;
           (out[entry.featureId] ??= []).push({

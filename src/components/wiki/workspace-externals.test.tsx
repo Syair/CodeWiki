@@ -12,7 +12,7 @@ vi.mock("@/lib/wiki/workspace/workspace-client", () => client);
 import { WorkspaceExternals } from "./workspace-externals";
 
 const ORDER_SYNC = { key: "n8n:order-sync", kind: "workflow" as const, name: "Order sync", note: "Pulls orders hourly." };
-const STATE: WorkspaceMapState = { status: "ok", externals: [ORDER_SYNC], connections: [], revision: "sha256:aaaa" };
+const STATE: WorkspaceMapState = { status: "ok", externals: [ORDER_SYNC], connections: [], handOvers: [], revision: "sha256:aaaa" };
 
 beforeEach(() => {
   refresh.mockReset();
