@@ -60,7 +60,7 @@ function End({ workspace, end }: { workspace: string; end: ConnectionEndView }) 
   if (end.kind === "gap") {
     return (
       <>
-        <span className="font-medium">{end.label}</span> <span className="text-muted-foreground">({end.reason})</span>
+        <span className="font-medium">{end.label}</span> <span className="text-muted-foreground">({end.reason.replace(/\.$/, "")})</span>
       </>
     );
   }

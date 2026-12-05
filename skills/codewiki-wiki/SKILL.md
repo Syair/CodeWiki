@@ -163,7 +163,9 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
    **`edit_workspace_connection`**, both against the revision it returned.
    A user's next step from one Feature to another is a hand-over
    (`edit_feature_map`), not a Connection. What you write is marked
-   unverified until a person approves it in the app. These tools need
+   unverified until a person approves it in the app. You can remove only
+   an entry that is still unverified; to change an approved one, edit it
+   (which puts it back up for review). These tools need
    `CODEWIKI_WORKSPACE_DIR`; without it they say no Workspace is configured,
    so skip this step. Don't hand-edit `workspace-map.json`.
 

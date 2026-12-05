@@ -40,7 +40,9 @@ triggers, calls, publishes-to and consumes-from, and a citation
 fields that change. CodeWiki mints a Connection's id.
 
 Everything written here is marked unverified until a person approves it in the
-app, which checks it against every member, or rejects it. A citation of this
+app, which checks it against every member, or rejects it. Only an entry that is
+still unverified can be removed from here; a person removes an approved one in
+the app. Editing an approved one marks it unverified again. A citation of this
 project's code (--source) is captured now; one of another member's is stored
 uncaptured.
 

@@ -68,7 +68,8 @@ export function registerWorkspaceMapWriteTools(server: McpServer): void {
         "third-party API. `op: add` gives `key` (stable, lowercase letters, digits and . _ : / @ -, such as " +
         "n8n:order-sync), `kind`, `name` and optionally `note` (what the system does that the code does not say). " +
         "`op: edit` names the External by `key` and gives only the fields that change; the key is never edited. " +
-        "`op: remove` removes it with every Connection to and from it. Read get_workspace_map first and pass its " +
+        "`op: remove` removes it with every Connection to and from it, only while it and those Connections are " +
+        "still unverified: what a person approved, a person removes in the app. Read get_workspace_map first and pass its " +
         "`revision` as `baseRevision`: a write built on an older revision is refused. What you add or edit is " +
         "marked unverified until a person approves it in the app.",
       inputSchema: {
@@ -114,7 +115,9 @@ export function registerWorkspaceMapWriteTools(server: McpServer): void {
         "a citation of this project's code is captured against its checkout and refused if it does not resolve, " +
         "one of another member's is stored uncaptured. Evidence may be empty for a link with no code to cite. " +
         "`op: add` gives from, to and verb, and CodeWiki mints the Connection's id; `op: edit` names it by " +
-        "`connectionId` and gives only the fields that change; `op: remove` removes it. Pass get_workspace_map's " +
+        "`connectionId` and gives only the fields that change; `op: remove` removes it while it is still " +
+        "unverified (a person removes an approved one in the app). Editing an approved one marks it unverified " +
+        "again for a person to review. Pass get_workspace_map's " +
         "`revision` as `baseRevision`. What you add or edit is marked unverified until a person approves it in the app.",
       inputSchema: {
         baseRevision: z.string().min(1),

@@ -290,4 +290,36 @@ describe("an Agent's Connections, and a person's verdict on them", () => {
     const rejected = await changeConnections(workspace.id, approved.revision, { op: "remove", connectionId: ghost.connectionId! }, appDeps);
     expect(rejected.connections.map((each) => each.connectionId)).toEqual([agentWrite.connectionId]);
   });
+
+  it("removes only what is still unverified: what a person approved, a person removes; an edit puts it back up for review", async () => {
+    const { revision } = await withQueue();
+    const added = await agentChangeConnections(
+      location(),
+      revision,
+      { op: "add", connection: { from: feature(W, checkout.featureId), to: queue, verb: "publishes-to", evidence: [] } },
+      context,
+    );
+    const external = await changeExternals(workspace.id, added.revision, { op: "approve", key: "sqs:orders" });
+    const approved = await changeConnections(workspace.id, external.revision, { op: "reverify", connectionId: added.connectionId! }, appDeps);
+    const before = await fileText();
+
+    const connection = await refusal(agentChangeConnections(location(), approved.revision, { op: "remove", connectionId: added.connectionId! }, context));
+    expect(connection.outcome).toBe("forbidden");
+    expect(connection.message).toContain("A person approved it, so a person removes it, in the app's Workspace Feature map.");
+    const approvedExternal = await refusal(agentChangeExternals(location(), approved.revision, { op: "remove", key: "sqs:orders" }));
+    expect(approvedExternal.outcome).toBe("forbidden");
+    expect(await fileText()).toBe(before);
+
+    // An edit of the approved External marks it unverified again, and still cannot take the approved Connection with it.
+    const edited = await agentChangeExternals(location(), approved.revision, { op: "edit", key: "sqs:orders", note: "FIFO." });
+    expect(edited.externals).toEqual([expect.objectContaining({ key: "sqs:orders", unverified: true })]);
+    const carrying = await refusal(agentChangeExternals(location(), edited.revision, { op: "remove", key: "sqs:orders" }));
+    expect(carrying.message).toContain(`would remove the Connection ${added.connectionId} with it`);
+
+    // An edit of the approved Connection marks it unverified again, and then the Agent may remove both.
+    const reopened = await agentChangeConnections(location(), edited.revision, { op: "edit", connectionId: added.connectionId!, connection: { note: "Retracted." } }, context);
+    expect(reopened.connections).toEqual([expect.objectContaining({ unverified: true })]);
+    const removed = await agentChangeExternals(location(), reopened.revision, { op: "remove", key: "sqs:orders" });
+    expect(removed).toMatchObject({ externals: [], connections: [], removedConnections: [added.connectionId] });
+  });
 });

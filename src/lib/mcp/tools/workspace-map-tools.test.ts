@@ -135,6 +135,27 @@ describe("the Workspace map on the Live endpoint", () => {
     expect(removed.structuredContent).toMatchObject({ status: "written", removedConnections: [connectionId] });
   });
 
+  it("refuses to remove what a person approved, and lets an edit put it back up for review", async () => {
+    // What the app leaves once a person approved the External: no mark.
+    await writeFile(
+      join(saved, "workspace-map.json"),
+      `${JSON.stringify({ schemaVersion: 3, externals: [{ key: "stripe", kind: "third-party-api", name: "Stripe", note: "" }], connections: [] }, null, 2)}\n`,
+    );
+    const client = await connect();
+    const { revision } = (await call(client, "get_workspace_map")).structuredContent as { revision: string };
+    const refused = await call(client, "edit_workspace_external", { baseRevision: revision, op: "remove", key: "stripe" });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain("a person removes it, in the app");
+    expect(JSON.parse(await readFile(join(saved, "workspace-map.json"), "utf8")).externals).toHaveLength(1);
+
+    const edited = await call(client, "edit_workspace_external", { baseRevision: revision, op: "edit", key: "stripe", note: "Payments." });
+    expect(edited.isError).toBeUndefined();
+    const next = edited.structuredContent!.revision as string;
+    expect(JSON.parse(await readFile(join(saved, "workspace-map.json"), "utf8")).externals[0]).toMatchObject({ unverified: true });
+    const removed = await call(client, "edit_workspace_external", { baseRevision: next, op: "remove", key: "stripe" });
+    expect(removed.isError).toBeUndefined();
+  });
+
   it("keeps the read and hides the writes under CODEWIKI_MCP_READONLY", async () => {
     const names = (await (await connect(true)).listTools()).tools.map((tool) => tool.name);
     expect(names).toContain("get_workspace_map");

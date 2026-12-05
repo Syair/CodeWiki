@@ -184,6 +184,13 @@ describe("the packaged codewiki CLI", () => {
     const shown = codewiki(["workspace-map", "show", "--json", "--source", "repo"], dir, env);
     expect(shown.status).toBe(0);
     expect(JSON.parse(shown.stdout)).toMatchObject({ status: "ok", externals: [{ key: "sqs:orders", unverified: true }] });
+    // Once a person approved it (the app drops the mark), the CLI will not remove it.
+    const file = join(saved, "workspace-map.json");
+    const text = await readFile(file, "utf8");
+    await writeFile(file, text.replace(/,\n\s*"unverified": true/, ""));
+    const refused = codewiki(["workspace-map", "external", "remove", "sqs:orders", "--source", "repo"], dir, env);
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toContain("a person removes it, in the app");
     const unset = codewiki(["workspace-map", "--source", "repo"], dir, { ...env, CODEWIKI_WORKSPACE_DIR: "" });
     expect(unset.status).toBe(78);
     expect(unset.stderr).toContain("No Workspace is configured");

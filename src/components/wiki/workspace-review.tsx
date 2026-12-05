@@ -95,7 +95,7 @@ export function WorkspaceReview({
         </Button>
       </div>
       {rejecting === pending.id && (
-        <div role="alertdialog" aria-labelledby={`${ids}-reject-${pending.id}`} className="mt-3 basis-full rounded-md border border-border bg-card p-3">
+        <div role="alertdialog" aria-labelledby={`${ids}-reject-${pending.id}`} className="col-span-2 mt-1 rounded-md border border-border bg-card p-3">
           <p id={`${ids}-reject-${pending.id}`} className="text-sm font-medium">
             Reject &ldquo;{pending.label}&rdquo;?
           </p>
@@ -114,7 +114,7 @@ export function WorkspaceReview({
         </div>
       )}
       {errors[pending.id] && (
-        <p role="alert" className="mt-2 basis-full text-xs text-destructive">
+        <p role="alert" className="col-span-2 text-xs text-destructive">
           {errors[pending.id]}
         </p>
       )}
@@ -141,7 +141,7 @@ export function WorkspaceReview({
           {externals.map((external) => {
             const pending: Pending = { entry: { key: external.key }, id: `x:${external.key}`, label: external.name };
             return (
-              <li key={external.key} data-review-external={external.key} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border bg-background p-3">
+              <li key={external.key} data-review-external={external.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-lg border border-border bg-background p-3">
                 <ExternalEntry external={external} />
                 {actions(pending, <GoingWith external={external.key} connections={connections} />)}
               </li>
@@ -160,9 +160,9 @@ export function WorkspaceReview({
               <li
                 key={connectionId}
                 data-review-connection={connectionId}
-                className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border bg-background p-3"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-lg border border-border bg-background p-3"
               >
-                <div className="min-w-0 text-sm">
+                <div className="min-w-0 break-words text-sm">
                   <ConnectionWords workspace={workspaceId} connection={connection} memberNames={memberNames} />
                 </div>
                 {actions(pending, null)}

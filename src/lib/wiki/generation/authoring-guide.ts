@@ -353,6 +353,8 @@ Read \`get_workspace_map\` first: reuse an External another member's Agent
 already recorded rather than adding a second key for one system, and pass its
 \`revision\` as \`baseRevision\`. Everything you write is marked unverified
 until a person approves it in the app, which checks it against every member;
-never rewrite an entry to clear that mark. With no Workspace configured these
+never rewrite an entry to clear that mark. You may remove only an entry that is
+still unverified: one a person approved is theirs to remove, in the app. If an
+approved one is wrong, edit it, which marks it unverified again for review. With no Workspace configured these
 tools say so: skip this step.
 `;

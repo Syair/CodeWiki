@@ -101,6 +101,19 @@ describe("codewiki workspace-map", () => {
     expect((await fileJson()).connections).toEqual([]);
   });
 
+  it("refuses to remove an entry a person approved, exiting refused", async () => {
+    await writeFile(
+      join(saved, "workspace-map.json"),
+      `${JSON.stringify({ schemaVersion: 3, externals: [{ key: "stripe", kind: "third-party-api", name: "Stripe", note: "" }], connections: [] }, null, 2)}\n`,
+    );
+    const refused = await cli(["external", "remove", "stripe"]);
+    expect(refused.code).toBe(EXIT.refused);
+    expect(refused.stderr).toContain("a person removes it, in the app");
+    expect((await fileJson()).externals).toHaveLength(1);
+    expect((await cli(["external", "edit", "stripe", "--note", "Payments."])).code).toBe(EXIT.ok);
+    expect((await fileJson()).externals[0]).toMatchObject({ unverified: true });
+  });
+
   it("refuses a malformed line before it reads anything", async () => {
     for (const argv of [
       ["external", "rename", "x"],

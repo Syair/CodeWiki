@@ -208,6 +208,19 @@ describe("the packaged codewiki-mcp", () => {
         externals: [{ key: "sqs:orders", unverified: true }],
         connections: [{ connectionId: connection.structuredContent!.connectionId, unverified: true }],
       });
+
+      // Once a person approved the External (the app drops the mark), the endpoint will not remove it.
+      await writeFile(
+        join(saved, "workspace-map.json"),
+        `${JSON.stringify({ schemaVersion: 3, externals: [{ key: "stripe", kind: "third-party-api", name: "Stripe", note: "" }], connections: [] }, null, 2)}\n`,
+      );
+      const approved = (await client.callTool({ name: "get_workspace_map", arguments: {} })) as { structuredContent?: { revision: string } };
+      const refused = (await client.callTool({
+        name: "edit_workspace_external",
+        arguments: { baseRevision: approved.structuredContent!.revision, op: "remove", key: "stripe" },
+      })) as { isError?: boolean; content: { text: string }[] };
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0]!.text).toContain("a person removes it, in the app");
     } finally {
       await client.close().catch(() => {});
     }

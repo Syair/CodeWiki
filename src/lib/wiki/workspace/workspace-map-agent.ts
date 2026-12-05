@@ -21,6 +21,10 @@
  * member is kept as given, the citation uncaptured. A person approves an
  * entry in the app, which runs every check an app write runs and drops the
  * mark, or rejects it, which removes it.
+ *
+ * An Agent removes only what is still unverified. An entry a person approved
+ * is the person's to remove, in the app; an Agent may still edit it, which
+ * marks it unverified again, so the person reviews the change.
  */
 
 import { basename, isAbsolute, resolve } from "node:path";
@@ -142,11 +146,30 @@ export type AgentWriteContext = {
 
 const mark = <T extends External | Connection>(entry: T): T => ({ ...entry, unverified: true });
 
+const APPROVED_REMOVAL =
+  "A person approved it, so a person removes it, in the app's Workspace Feature map. An Agent removes only what is still unverified; edit it instead to put a change up for review.";
+
+/** Refuse an Agent's removal of an entry a person approved. */
+function requireUnverified(entry: External | Connection, what: string): void {
+  if (!entry.unverified) throw new OperationError("forbidden", `${what} is not an Agent's to remove. ${APPROVED_REMOVAL}`);
+}
+
 function applyExternal(file: WorkspaceMapFile, change: AgentExternalChange, out: Partial<AgentWorkspaceMapWritten>): WorkspaceMapFile {
   out.key = change.key;
   if (change.op === "add") return addExternal(file, mark(cleanExternal(change)));
   if (change.op === "remove") {
-    out.removedConnections = file.connections.filter((each) => reachesExternal(each, change.key)).map((each) => each.connectionId);
+    const external = file.externals[requireExternal(file, change.key)]!;
+    requireUnverified(external, `The External ${external.key}`);
+    const going = file.connections.filter((each) => reachesExternal(each, change.key));
+    // An unverified External can still carry an approved Connection: one approved before an Agent edited the External.
+    const approved = going.filter((each) => !each.unverified).map((each) => each.connectionId);
+    if (approved.length > 0) {
+      throw new OperationError(
+        "forbidden",
+        `Removing the External ${external.key} would remove ${approved.length === 1 ? "the Connection" : "the Connections"} ${approved.join(", ")} with it. ${APPROVED_REMOVAL}`,
+      );
+    }
+    out.removedConnections = going.map((each) => each.connectionId);
     return removeExternal(file, change.key);
   }
   const index = requireExternal(file, change.key);
@@ -184,7 +207,9 @@ export async function agentChangeConnections(
   const written = await writeWorkspaceMapAt(lockAt(location), baseRevision, async (file) => {
     if (change.op === "remove") {
       const connections = [...file.connections];
-      out.connectionId = connections.splice(requireConnection(file, change.connectionId), 1)[0]!.connectionId;
+      const index = requireConnection(file, change.connectionId);
+      requireUnverified(connections[index]!, `The Connection ${change.connectionId}`);
+      out.connectionId = connections.splice(index, 1)[0]!.connectionId;
       return { ...file, connections };
     }
     const index = change.op === "add" ? -1 : requireConnection(file, change.connectionId);
