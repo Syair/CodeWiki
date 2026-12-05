@@ -155,6 +155,19 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
    hand-over names only the Feature the user goes on with as the source
    shows it, never a Feature that is merely named. Don't hand-edit
    `feature-map.json`. An Unattended endpoint has no `edit_feature_map`.
+7. When you learn how this project works with another member of its
+   **Workspace** or a system outside them, in a way the code does not spell
+   out (a webhook, a queue, a cron job, a workflow in n8n or GitHub Actions),
+   read **`get_workspace_map`** and record it: an External with
+   **`edit_workspace_external`**, the link with
+   **`edit_workspace_connection`**, both against the revision it returned.
+   A user's next step from one Feature to another is a hand-over
+   (`edit_feature_map`), not a Connection. What you write is marked
+   unverified until a person approves it in the app. You can remove only
+   an entry that is still unverified; to change an approved one, edit it
+   (which puts it back up for review). These tools need
+   `CODEWIKI_WORKSPACE_DIR`; without it they say no Workspace is configured,
+   so skip this step. Don't hand-edit `workspace-map.json`.
 
 The Live endpoint (`codewiki-mcp`) is the only agent write surface — there is
 deliberately no HTTP fallback. If `codewiki-mcp` is not configured

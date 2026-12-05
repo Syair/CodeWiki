@@ -115,6 +115,9 @@ npx @syair/codewiki pr                     # commit the wiki's changes on a code
 npx @syair/codewiki revalidate <slug|id>   # attest a Page is still accurate (a person, at a terminal)
 npx @syair/codewiki project-id             # print the wiki's Project id; exit 1 when it has none
 npx @syair/codewiki project-id --init      # mint it when absent (a person, at a terminal)
+npx @syair/codewiki workspace-map --workspace /abs/path/to/saved-workspace   # a Workspace's Externals and Connections
+npx @syair/codewiki workspace-map external add n8n:order-sync --kind workflow --name "Order sync"
+npx @syair/codewiki workspace-map connection add connection.json             # ends, verb, note, evidence as JSON
 ```
 
 Every command takes `--source <dir>` and `--wiki <dir>`, which are `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR` by another name and take precedence over them; without either, the source is the current directory and the wiki its `.codewiki/`. The project registry the app uses is never consulted. `status` reads only: it never fetches and never writes, so its Lag is counted on the Tracking ref as the last fetch left it. Resolve an `index.json` merge conflict by resolving the Pages and running `codewiki index rebuild`; never hand-merge the map.
@@ -126,6 +129,8 @@ Every command takes `--source <dir>` and `--wiki <dir>`, which are `CODEWIKI_TAR
 `revalidate <slug|id>` attests that a Page is still accurate without rewriting it, and needs a person: it is refused in a pipe, with `--unattended` and under `CODEWIKI_AUTHORITY=unattended`. When a wiki repository's Page cites a commit the code clone lacks, it prints the fetch to run and the `--confirm-missing … --read-at …` line that confirms the commits are still missing afterwards.
 
 `project-id` prints the wiki's Project id, the stable identifier of the documented project, kept as `project.id` in the wiki dir's `policy.json` so every checkout on every machine shares it. Printing never writes: a wiki with no id exits `1`, and an id that is not one CodeWiki minted, or a `policy.json` it cannot parse, exits `78` and is left as it is. `--init` mints an id when the wiki has none and keeps an existing one, so running it twice changes nothing; commit `policy.json` afterwards. `--fork <id>` is for an independent fork or copy: it replaces `<id>`, the id the wiki holds now, with a new one, and is refused when the wiki holds another. Both need a person, like `revalidate`. The wiki dir must already exist: an id never creates one.
+
+`workspace-map` reads and changes what crosses a Workspace's members: its Externals (systems outside every member, such as a workflow or a queue) and its Connections (links the system makes that the code does not spell out, such as a webhook, a queue or a cron job), kept in `workspace-map.json` at the Workspace's save location. The CLI never reads the registry, so it is pointed at the save location by its exact path, with `--workspace` or `CODEWIKI_WORKSPACE_DIR`; a path that holds no `workspace.json` is refused. `external add|edit|remove <key>` takes `--kind`, `--name` and `--note`; `connection add <file|->`, `connection edit <id> <file|->` and `connection remove <id>` take the Connection as JSON (`codewiki workspace-map --help` gives its shape), and CodeWiki mints its id. `--base <revision>` refuses a write when the file changed since. Everything written here is marked unverified until a person approves it in the Workspace Feature map, which checks it against every member, or rejects it.
 
 Exit statuses are shared across commands: `0` success, `1` a check that found a difference or a git step that failed, `2` a run refused before it changed anything, `3` a sweep that left Pages unrefreshed or hit a cap, `64` a usage error, `78` a target that is not a CodeWiki project. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
 
@@ -214,6 +219,7 @@ The endpoint provides read operations such as:
 - `find_related`, `search_wiki`, and `capability_search`
 - `get_code_graph` and `get_file_imports` (the import graph: load-bearing files, cycles, and one file's importers/imports joined to the pages citing them)
 - `get_coverage`, `check_dedup`, and `check_drift`
+- `get_feature_map` and `get_workspace_map`
 - `get_authoring_guide`
 
 It also provides validated write operations:
@@ -221,8 +227,12 @@ It also provides validated write operations:
 - `save_page` for Direct authoring by the calling Agent
 - `revalidate_page` for explicitly re-asserting an unchanged Page
 - `repair_crosslink` for re-pointing or unwrapping one dangling CrossLink
+- `edit_feature_map` for the direct change-author's edits to the Feature map
+- `edit_workspace_external` and `edit_workspace_connection` for recording what crosses a Workspace's members: an External (a system outside every member) and a Connection (a webhook, a queue, a cron job or a workflow the code does not spell out)
 
 The calling Agent authors the Page body; CodeWiki validates that References resolve, stamps identity and Drift evidence, and prevents duplicate authoring.
+
+The Workspace map tools work on the Workspace whose save location `CODEWIKI_WORKSPACE_DIR` names, by its exact absolute path (the folder that holds `workspace.json`); without it they answer that no Workspace is configured. The endpoint never reads the registry, so it checks what the file and its own project can show, captures evidence only in its own code, and marks everything it writes unverified. A person approves each entry in the app's Workspace Feature map, which runs the app's checks against every member, or rejects it.
 
 Set `CODEWIKI_MCP_READONLY=1` to expose only the read surface: the write tools are withheld from `tools/list` entirely, and the read operations that would otherwise persist a derived import-graph cache compute it in memory instead, so the wiki directory is left untouched. The variable accepts `1`, `true`, `yes`, or `on` to enable read-only and `0`, `false`, `no`, `off`, or empty to disable it (case-insensitive). Any other value enables read-only and logs a warning on stderr — an unreadable setting of a write gate is resolved by keeping the gate closed.
 
@@ -347,7 +357,7 @@ bin/                  CLI, MCP, and drift-nudge shims
 scripts/              Build and validation scripts
 skills/               Portable CodeWiki Agent skills
 src/app/              Next.js routes and API endpoints
-src/cli/              Headless commands (codewiki status, sweep, index, pr, revalidate, project-id)
+src/cli/              Headless commands (codewiki status, sweep, index, pr, revalidate, project-id, feature-map, workspace-map)
 src/components/       Reader, planning, and UI components
 src/lib/agents/       Local Agent detection and invocation
 src/lib/code/         Tree-sitter grammars, symbol index, hashing, import graph

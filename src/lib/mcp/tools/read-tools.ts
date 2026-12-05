@@ -341,7 +341,8 @@ export function registerReadTools(
         "content guidance. Read this BEFORE your first save_page — the hard " +
         "rules are enforced by validation, but the guide is what makes a " +
         "page CodeWiki-shaped (thin Modules, narrative Flows, topic-noun " +
-        "titles). A tool mirror of the codewiki://authoring-guide resource.",
+        "titles). It also says when to record an External or a Connection " +
+        "of the Workspace. A tool mirror of the codewiki://authoring-guide resource.",
       inputSchema: {},
     },
     async () =>

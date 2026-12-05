@@ -16,7 +16,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -159,6 +159,68 @@ describe("the packaged codewiki-mcp", () => {
       const out = await client.callTool({ name: "get_page", arguments: { ref: "alpha" } });
       expect(JSON.stringify(out)).toContain("Body text.");
       expect(out).not.toMatchObject({ isError: true });
+    } finally {
+      await client.close().catch(() => {});
+    }
+  }, 60_000);
+
+  it("reads and writes a Workspace map at CODEWIKI_WORKSPACE_DIR, marking what it writes unverified", async () => {
+    // A save location as the app leaves one, reached by its path alone. The
+    // home dir, where its lock lives, is the scratch dir's, never the user's.
+    const saved = join(cwd, "saved");
+    await mkdir(saved, { recursive: true });
+    await writeFile(
+      join(saved, "workspace.json"),
+      JSON.stringify({ version: 1, id: "ws1", name: "Shop", members: [], createdAt: "2026-12-04T00:00:00.000Z" }),
+    );
+    const home = join(cwd, "home");
+    const client = new Client({ name: "bundle-smoke", version: "0.0.0" });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [bin],
+      cwd,
+      env: { ...spawnEnv("direct"), HOME: home, USERPROFILE: home, CODEWIKI_WORKSPACE_DIR: saved },
+    });
+
+    try {
+      await client.connect(transport);
+      const read = (await client.callTool({ name: "get_workspace_map", arguments: {} })) as { structuredContent?: { revision: string } };
+      expect(read).not.toMatchObject({ isError: true });
+      const added = (await client.callTool({
+        name: "edit_workspace_external",
+        arguments: { baseRevision: read.structuredContent!.revision, op: "add", key: "sqs:orders", kind: "queue", name: "Orders" },
+      })) as { structuredContent?: { revision: string } };
+      expect(added).not.toMatchObject({ isError: true });
+      const connection = (await client.callTool({
+        name: "edit_workspace_connection",
+        arguments: {
+          baseRevision: added.structuredContent!.revision,
+          op: "add",
+          from: { external: "sqs:orders" },
+          to: { projectId: "01J00000000000000000000001", featureId: "01J00000000000000000000002" },
+          verb: "triggers",
+        },
+      })) as { structuredContent?: { connectionId: string } };
+      expect(connection).not.toMatchObject({ isError: true });
+      const file = JSON.parse(await readFile(join(saved, "workspace-map.json"), "utf8"));
+      expect(file).toMatchObject({
+        schemaVersion: 3,
+        externals: [{ key: "sqs:orders", unverified: true }],
+        connections: [{ connectionId: connection.structuredContent!.connectionId, unverified: true }],
+      });
+
+      // Once a person approved the External (the app drops the mark), the endpoint will not remove it.
+      await writeFile(
+        join(saved, "workspace-map.json"),
+        `${JSON.stringify({ schemaVersion: 3, externals: [{ key: "stripe", kind: "third-party-api", name: "Stripe", note: "" }], connections: [] }, null, 2)}\n`,
+      );
+      const approved = (await client.callTool({ name: "get_workspace_map", arguments: {} })) as { structuredContent?: { revision: string } };
+      const refused = (await client.callTool({
+        name: "edit_workspace_external",
+        arguments: { baseRevision: approved.structuredContent!.revision, op: "remove", key: "stripe" },
+      })) as { isError?: boolean; content: { text: string }[] };
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0]!.text).toContain("a person removes it, in the app");
     } finally {
       await client.close().catch(() => {});
     }

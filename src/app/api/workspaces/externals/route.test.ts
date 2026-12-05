@@ -43,7 +43,7 @@ describe("/api/workspaces/externals", () => {
     expect(added.status).toBe(200);
     const { revision } = (await added.json()) as { revision: string };
     const saved = JSON.parse(await readFile(join(workspace.location!, "workspace-map.json"), "utf8"));
-    expect(saved).toEqual({ schemaVersion: 2, externals: [ORDER_SYNC], connections: [] });
+    expect(saved).toEqual({ schemaVersion: 3, externals: [ORDER_SYNC], connections: [] });
 
     const edited = await PATCH(send("PATCH", { baseRevision: revision, key: ORDER_SYNC.key, kind: "queue", name: "Orders", note: "SQS" }));
     expect(edited.status).toBe(200);

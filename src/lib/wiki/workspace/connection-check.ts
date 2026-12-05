@@ -11,6 +11,13 @@
  * nothing of it is written. A member is found by its **Project id** as the
  * map finds it: the first member that has the id, and only while its wiki
  * can be read.
+ *
+ * The Live endpoint and the CLI read no registry, so they reach one member
+ * at most: the project of their own WikiTarget (`reach: "own"`, COD-289).
+ * What they can reach is checked as above; a Feature end of another member
+ * is written as given and a citation of one is stored uncaptured, and the
+ * store marks the whole Connection unverified until a person approves it in
+ * the app, which runs these checks with every member in reach.
  */
 
 import { z } from "zod";
@@ -56,9 +63,19 @@ export type ConnectionCheckContext = {
   members: readonly MapMember[];
   /** The Externals of the file the write is built on. */
   externals: readonly External[];
+  /**
+   * `all`: `members` are every member of the Workspace, and one a Project id
+   * does not find is refused (the app). `own`: `members` hold at most the
+   * writer's own project, and a Project id of any other is left unchecked.
+   */
+  reach?: "all" | "own";
   git?: GitPort;
   now?: Date;
 };
+
+/** Why a citation is stored uncaptured: the writer cannot reach the member's checkout. */
+export const OUT_OF_REACH_CAPTURE =
+  "Written through the Live endpoint or the CLI, which cannot reach this member's checkout; captured when a person approves it in the app.";
 
 const refuse = (problems: string[]): never => {
   throw new OperationError("bad-request", problems.join(" "));
@@ -79,12 +96,17 @@ function memberOf(members: readonly MapMember[], projectId: string): MapMember |
 }
 
 function endProblem(end: ConnectionEnd, context: ConnectionCheckContext): string | null {
+  const all = (context.reach ?? "all") === "all";
   if (end.kind === "external") {
-    return context.externals.some((external) => external.key === end.key)
-      ? null
-      : `No External has the key ${end.key} in this Workspace now.`;
+    const external = context.externals.find((each) => each.key === end.key);
+    if (!external) return `No External has the key ${end.key} in this Workspace now.`;
+    // A checked Connection never hangs off an External nobody has checked.
+    return all && external.unverified
+      ? `The External ${external.name} (${end.key}) is not verified yet; approve it first.`
+      : null;
   }
   const member = memberOf(context.members, end.projectId);
+  if (!member && !all) return null;
   if (!member) return `No member of this Workspace has the Project id ${end.projectId} on this machine now.`;
   if (!member.map) return `${member.name}'s Feature map cannot be read, so its Feature ${end.featureId} cannot be checked: ${member.note ?? ""}`.trim();
   if (findFeature(member.map, end.featureId)) return null;
@@ -123,7 +145,8 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
     }
   }
 
-  const citations: { member: MapMember; projectId: ConnectionEvidence["projectId"]; reference: ReferenceAnchor }[] = [];
+  // In citation order, a member out of reach as null: it keeps its place, uncaptured.
+  const citations: { member: MapMember | null; projectId: ConnectionEvidence["projectId"]; reference: ReferenceAnchor }[] = [];
   const seen = new Set<string>();
   for (const entry of input.evidence) {
     const parsed = ReferenceAnchorSchema.safeParse(entry.reference);
@@ -139,12 +162,17 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
     }
     const unit = referenceUnitKey(reference);
     const member = memberOf(context.members, projectId.data);
-    if (!member || !member.cwd) {
-      problems.push(`${unit}: no member of this Workspace with the Project id ${projectId.data} can be read on this machine now.`);
+    if (seen.has(`${projectId.data} ${unit}`)) {
+      problems.push(`${member?.name ?? projectId.data} ${unit} is cited twice.`);
       continue;
     }
-    if (seen.has(`${projectId.data} ${unit}`)) {
-      problems.push(`${member.name} ${unit} is cited twice.`);
+    if (!member && context.reach === "own") {
+      seen.add(`${projectId.data} ${unit}`);
+      citations.push({ member: null, projectId: projectId.data, reference });
+      continue;
+    }
+    if (!member || !member.cwd) {
+      problems.push(`${unit}: no member of this Workspace with the Project id ${projectId.data} can be read on this machine now.`);
       continue;
     }
     seen.add(`${projectId.data} ${unit}`);
@@ -158,6 +186,10 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
   const readings = new Map<string, SourceSnapshotReading>();
   const evidence: ConnectionEvidence[] = [];
   for (const { member, projectId, reference } of citations) {
+    if (member === null) {
+      evidence.push({ projectId, reference, capture: { state: "uncaptured", reason: OUT_OF_REACH_CAPTURE } });
+      continue;
+    }
     const cwd = member.cwd!;
     let reading = readings.get(cwd);
     if (!reading) {

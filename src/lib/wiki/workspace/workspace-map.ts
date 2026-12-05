@@ -144,7 +144,15 @@ export type WorkspaceArrow = { id: string; from: string; to: string; acrossMembe
 );
 
 /** An External's box, outside every member's frame. */
-export type WorkspaceExternalBox = { id: string; key: string; kind: ExternalKind; name: string; note: string };
+export type WorkspaceExternalBox = {
+  id: string;
+  key: string;
+  kind: ExternalKind;
+  name: string;
+  note: string;
+  /** Written by an Agent and not approved yet. */
+  unverified: boolean;
+};
 
 export type WorkspaceOverview = {
   frames: WorkspaceFrame[];
@@ -467,7 +475,14 @@ export function workspaceOverview(model: WorkspaceMapModel, externals: readonly 
   });
   return {
     frames,
-    externals: externals.map(({ key, kind, name, note }) => ({ id: externalNodeId(key), key, kind, name, note })),
+    externals: externals.map(({ key, kind, name, note, unverified }) => ({
+      id: externalNodeId(key),
+      key,
+      kind,
+      name,
+      note,
+      unverified: unverified === true,
+    })),
     arrows: [
       ...model.handOvers.map(
         (handOver, index): WorkspaceArrow => ({

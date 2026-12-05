@@ -5,8 +5,9 @@
  * `codewiki://page/{slug}`, `codewiki://authoring-guide`) and the **Tools**
  * enumerated in `tool-names.ts` — wiki reads (routing map, pages, source
  * windows, related/body/capability search, the import graph), health reads
- * (dedup precheck, coverage, drift), and the writes (`save_page`,
- * `revalidate_page`, `repair_crosslink`) that `CODEWIKI_MCP_READONLY`
+ * (dedup precheck, coverage, drift), the Workspace map read, and the writes
+ * (`save_page`, `revalidate_page`, `repair_crosslink`, `edit_feature_map` and
+ * the Workspace map's Externals and Connections) that `CODEWIKI_MCP_READONLY`
  * withholds — over the transport-neutral operations in `lib/wiki/operations/operations.ts`
  * (the shared read tools declared in `lib/wiki/operations/wiki-read-tools.ts`), resolving
  * each call's WikiTarget through the agent adapter and mapping results onto
@@ -47,6 +48,7 @@ import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
 import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";
 import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
+import { registerWorkspaceMapReadTool, registerWorkspaceMapWriteTools } from "@/lib/mcp/tools/workspace-map-tools";
 import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
 // A named import, so the bundlers inline this one field of package.json, not
 // the whole manifest: the handshake reports the version that was published.
@@ -206,7 +208,8 @@ export function createCodewikiMcpServer(
       description:
         "The Direct-authoring contract: workflow, page types, " +
         "title rule, citation model, component vocabulary, Capability " +
-        "judgment, and content guidance. Read before your first save_page.",
+        "judgment, content guidance, and when to record a Workspace's " +
+        "Externals and Connections. Read before your first save_page.",
       mimeType: "text/markdown",
     },
     async (uri) => ({
@@ -260,7 +263,13 @@ export function createCodewikiMcpServer(
   // at a tool it lacks or that would refuse it.
   registerReadTools(server, policy, { authority });
   registerHealthTools(server, policy, { authority });
-  if (!readOnly) registerWriteTools(server, { authority });
+  registerWorkspaceMapReadTool(server);
+  if (!readOnly) {
+    registerWriteTools(server, { authority });
+    // Every Agent write to the Workspace map waits for a person's approval in
+    // the app, so an Unattended endpoint keeps them as a direct one does.
+    registerWorkspaceMapWriteTools(server);
+  }
 
   return server;
 }

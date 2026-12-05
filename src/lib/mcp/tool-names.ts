@@ -32,16 +32,20 @@ export const MCP_READ_TOOL_NAMES = [
   "get_page",
   "get_routing_map",
   "get_source",
+  "get_workspace_map",
   "search_wiki",
 ] as const;
 
 /**
  * Tools the read-only gate withholds. Direct authoring (`save_page`), explicit
- * revalidation, and the shared CrossLink repair — there is deliberately no
+ * revalidation, the shared CrossLink repair, the Feature map edit and the
+ * Workspace map's Externals and Connections — there is deliberately no
  * `expand`: the caller is itself an Agent.
  */
 const MCP_WRITE_TOOL_NAMES = [
   "edit_feature_map",
+  "edit_workspace_connection",
+  "edit_workspace_external",
   "repair_crosslink",
   "revalidate_page",
   "save_page",

@@ -300,7 +300,8 @@ describe("WorkspaceFeatureMap", () => {
       // A Feature a Connection reaches is on the map, not in the "+N" box.
       expect(within(screen.getByRole("list", { name: "Features of api that hand over" })).getByRole("link", { name: "Report health" })).toBeTruthy();
       const gaps = document.querySelector<HTMLElement>("[data-connection-gaps]")!;
-      expect(gaps.textContent).toContain("api's Feature map does not hold it now.");
+      // One period: the reason sits in parentheses inside the sentence.
+      expect(gaps.textContent).toContain("(api's Feature map does not hold it now).");
     });
 
     it("lights the path from a Feature through an External to another member's Feature, and lists its Connections", () => {

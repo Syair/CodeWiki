@@ -1,7 +1,7 @@
 /**
  * Browser transport for **Workspaces** (`/api/workspaces`): create,
  * rename, re-member, move and delete a workspace, search across its members,
- * and add, edit and remove its **External**s and **Connection**s.
+ * and add, edit, remove, approve and reject its **External**s and **Connection**s.
  */
 
 import { fetchJson, getJson, postJson, type ActionResult } from "@/lib/http/action-result";
@@ -132,4 +132,21 @@ export function removeConnection(
   connectionId: string,
 ): Promise<ActionResult<WorkspaceMapWritten>> {
   return fetchJson<WorkspaceMapWritten>(connectionsUrl(id), { method: "DELETE", body: { baseRevision, connectionId } });
+}
+
+/** An entry an Agent wrote, marked unverified: an External by its key, a Connection by its id. */
+export type ReviewedEntry = { key: string } | { connectionId: string };
+
+/**
+ * A person's verdict on an unverified entry. Approving runs the checks an app
+ * write runs and drops the mark, or is refused naming what failed; rejecting
+ * removes it.
+ */
+export function reviewEntry(
+  id: string,
+  baseRevision: WorkspaceMapRevision,
+  entry: ReviewedEntry,
+  decision: "approve" | "reject",
+): Promise<ActionResult<WorkspaceMapWritten>> {
+  return postJson<WorkspaceMapWritten>(`${WORKSPACES}/review?id=${encodeURIComponent(id)}`, { baseRevision, decision, ...entry });
 }

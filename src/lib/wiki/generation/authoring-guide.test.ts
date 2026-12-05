@@ -29,6 +29,19 @@ describe("buildAuthoringGuide", () => {
     expect(guide).toContain("never invent one");
   });
 
+  it("says when to record an External or a Connection, and that a Hand-over is neither (COD-289)", () => {
+    for (const text of [guide, buildAuthoringGuide("unattended")]) {
+      expect(text).toContain("## Externals and Connections");
+      expect(text).toContain("CODEWIKI_WORKSPACE_DIR");
+      expect(text).toMatch(/webhook[\s\S]*queue[\s\S]*cron job[\s\S]*workflow in another system/);
+      expect(text).toContain("a Hand-over is the user's next step");
+      expect(text).toContain("edit_workspace_connection");
+      expect(text).toContain("edit_workspace_external");
+      expect(text).toContain("get_workspace_map");
+      expect(text).toContain("marked unverified");
+    }
+  });
+
   it("names every component a writer may produce", () => {
     for (const name of COMPONENT_NAMES) {
       expect(guide).toContain(name);
