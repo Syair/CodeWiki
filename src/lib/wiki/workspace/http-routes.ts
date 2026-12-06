@@ -66,6 +66,8 @@ export type HttpCall = {
   /** Null when request options can change the method and the scan cannot resolve it. */
   method: HttpMethod | null;
   pathResolution?: "prefix-required" | "unresolved";
+  /** The original suffix and client rule needed to resolve a bound base. */
+  pendingBase?: { suffix: string; join: RequestPathJoin };
   /** True when the URL names a host: which service it reaches is then a guess. */
   absolute: boolean;
   /** Explicit destination syntax retained by the evidence scan. It says nothing about ownership. */
@@ -156,27 +158,31 @@ function originOf(url: string): string | undefined {
   }
 }
 
-type RequestUrl = Pick<HttpCall, "path" | "absolute" | "destination" | "pathResolution">;
+type RequestPathJoin = "append" | "with-base";
+type RequestUrl = Pick<HttpCall, "path" | "absolute" | "destination" | "pathResolution" | "pendingBase">;
+
+function requiresPrefix(suffix: string, join: RequestPathJoin = "append") {
+  return { pathResolution: "prefix-required" as const, pendingBase: { suffix, join } };
+}
 
 function urlPath(literal: string, configuredBases = false): RequestUrl | null {
   const absolute = (configuredBases ? /^https?:\/\/[^/?#]+/i : /^https?:\/\/[^/]+/i).exec(literal);
   if (absolute) {
     const origin = configuredBases && !absolute[0].includes("${") ? originOf(absolute[0]) : undefined;
+    const path = literal.slice(absolute[0].length) || "/";
     return {
-      path: literal.slice(absolute[0].length) || "/",
+      path,
       absolute: true,
       ...(configuredBases ? { destination: origin
         ? { kind: "origin", value: origin }
         : { kind: "configured-base", value: absolute[0] } } : {}),
-      ...(configuredBases && !origin && {
-        pathResolution: absolute[0].includes("${") ? "prefix-required" : "unresolved",
-      }),
+      ...(configuredBases && !origin && (absolute[0].includes("${") ? requiresPrefix(path) : { pathResolution: "unresolved" as const })),
     };
   }
   if (configuredBases) {
     const template = /^\$\{([^{}]+)\}(\/.*)$/.exec(literal);
     if (template) {
-      return { path: template[2]!, absolute: false, pathResolution: "prefix-required",
+      return { path: template[2]!, absolute: false, ...requiresPrefix(template[2]!),
         destination: { kind: "configured-base", value: template[1]!.trim() } };
     }
     const host = /^(\/\/[^/?#]+)(.*)$/.exec(literal);
@@ -351,12 +357,15 @@ function literalBasePath(base: string): string | null {
   }
 }
 
-/** Join a known, root-relative prefix and the written suffix of a request. */
-export function joinRequestPath(prefix: string, suffix: string): string | null {
-  if (!/^\/(?!\/)/.test(prefix) || /[?#\\\s{}]/.test(prefix) || /[\\\s]/.test(suffix)) return null;
+/** Resolve the path for a literal base or a binding's root-relative base. */
+export function joinRequestPath(base: string, suffix: string, join: RequestPathJoin): string | null {
+  const prefix = literalBasePath(base);
+  if (prefix === null || !/^\/(?!\/)/.test(prefix) || /[?#\\\s{}]/.test(prefix) || /[\\\s]/.test(suffix)) return null;
+  // withBase compares the written URL to the base. combineURLs always appends the suffix.
+  const keep = join === "with-base" && (base === "/" || suffix.startsWith(base.replace(/\/+$/, "")));
+  const path = keep ? suffix : prefix.replace(/\/+$/, "") + "/" + suffix.replace(/^\/+/, "");
   // Leave URL normalization involving dot segments and backslashes unresolved.
-  const path = prefix.replace(/\/+$/, "") + "/" + suffix.replace(/^\/+/, "");
-  return /(?:^|\/)(?:\.|%2e){1,2}(?=\/|[?#]|$)/i.test(path) ? null : path;
+  return !/^\/(?!\/)/.test(path) || /(?:^|\/)(?:\.|%2e){1,2}(?=\/|[?#]|$)/i.test(path) ? null : path;
 }
 
 function syntaxUrlPath(literal: string, client: string, options: Node | undefined): RequestUrl | null {
@@ -367,7 +376,7 @@ function syntaxUrlPath(literal: string, client: string, options: Node | undefine
     if (written && base && (client === "ky" ||
         ((client === "axios" || client === "got") && allowAbsolute !== null &&
           (allowAbsolute === "unresolved" || allowAbsolute.type !== "true")))) {
-      return { ...written, destination: { kind: "unresolved" }, pathResolution: "unresolved" };
+      return { ...written, destination: { kind: "unresolved" }, pathResolution: "unresolved", pendingBase: undefined };
     }
     return written;
   }
@@ -375,16 +384,12 @@ function syntaxUrlPath(literal: string, client: string, options: Node | undefine
   if (written?.pathResolution || ((client === "ky" || client === "got") && literal.startsWith("/"))) {
     return { path: written?.path ?? literal, absolute: false, destination: base.destination, pathResolution: "unresolved" };
   }
+  const join = client === "ofetch" || client === "$fetch" ? "with-base" : "append";
   if (base.literal === undefined) {
     return { path: literal, absolute: false, destination: base.destination,
-      pathResolution: base.destination.kind === "unresolved" ? "unresolved" : "prefix-required" };
+      ...(base.destination.kind === "unresolved" ? { pathResolution: "unresolved" as const } : requiresPrefix(literal, join)) };
   }
-  const prefix = literalBasePath(base.literal);
-  // Axios appends even a leading slash. ofetch keeps an already-prefixed input.
-  const baseWithoutSlash = base.literal.replace(/\/+$/, "");
-  const alreadyPrefixed = (client === "ofetch" || client === "$fetch") &&
-    baseWithoutSlash !== "" && literal.startsWith(baseWithoutSlash);
-  const path = alreadyPrefixed ? literal : prefix === null ? null : joinRequestPath(prefix, literal);
+  const path = joinRequestPath(base.literal, literal, join);
   return { path: path ?? literal, absolute: false, destination: base.destination,
     ...(path === null && { pathResolution: "unresolved" as const }) };
 }

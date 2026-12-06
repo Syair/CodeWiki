@@ -199,6 +199,13 @@ function routeIndex(readings: readonly Reading[]): Map<HttpMethod | null, Map<st
       routes.push({ owner, route });
     }
   }
+  // The comparison limit cuts through this traversal, so even discarded routes
+  // need a stable order before a request starts matching.
+  for (const [method, heads] of index) {
+    const sorted = [...heads].sort(([a], [b]) => a === b ? 0 : a === null ? 1 : b === null ? -1 : compareText(a, b));
+    for (const [, bucket] of sorted) bucket.sort(compareRoutes);
+    index.set(method, new Map(sorted));
+  }
   return index;
 }
 
@@ -280,12 +287,16 @@ function bindingKey(projectId: ProjectId, destination: KnownHttpDestination): st
 
 function resolveBoundPath(call: HttpCall, bindings: readonly ServiceBinding[], bound: ProjectId | null): HttpCall {
   if (!bound || call.pathResolution !== "prefix-required") return call;
+  const { pendingBase, ...request } = call;
+  if (!pendingBase) return call;
   const prefixes = new Set(bindings.flatMap(({ pathPrefix }) => pathPrefix === undefined ? [] : [pathPrefix]));
   if (prefixes.size !== 1) return call;
-  const path = joinRequestPath([...prefixes][0]!, call.path);
+  const [prefix] = prefixes;
+  if (!prefix?.startsWith("/")) return call;
+  const path = joinRequestPath(prefix, pendingBase.suffix, pendingBase.join);
   if (path === null) return call;
   const segments = parsePath(path);
-  return { ...call, segments, path: showPath(segments), pathResolution: undefined };
+  return { ...request, segments, path: showPath(segments), pathResolution: undefined };
 }
 
 type Shape = {

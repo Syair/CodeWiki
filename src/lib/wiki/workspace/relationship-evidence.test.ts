@@ -93,6 +93,36 @@ describe("Workspace relationship evidence", () => {
     expect(resolved.requests.map(({ matches }) => matches.map(({ route }) => route.path))).toEqual([["/v2/orders"], ["/v2/orders"]]);
   });
 
+  it("preserves ofetch's existing prefix and Axios's append rule for literal and bound bases", async () => {
+    const web = await checkout("web", 1, { "client.ts": [
+      'ofetch("/v2/orders", { baseURL: configuredBase });',
+      '$fetch("/v2/orders", { baseURL: "/v2" });',
+      'axios.get("/v2/orders", { baseURL: configuredBase });',
+      'axios.get("/v2/orders", { baseURL: "/v2" });',
+      'ofetch("v2/orders", { baseURL: configuredBase });',
+      'ofetch("/v2/orders", { baseURL: "https://prod.example/v2" });',
+    ].join("\n") }, [feature("Client", lines("client.ts", 1, 6))]);
+    const api = await checkout("api", 2, {
+      "server.js": 'app.get("/v2/orders", v2);\napp.get("/v2/v2/orders", double);',
+    }, [feature("V2", lines("server.js", 1)), feature("Double", lines("server.js", 2))]);
+    const evidence = await collect([web.member, api.member], {
+      serviceBindings: ["configuredBase", "/v2", "https://prod.example/v2"].map((value) => ({
+        callerProjectId: id(1), destination: { kind: "configured-base" as const, value }, calleeProjectId: id(2), pathPrefix: "/v2/",
+      })),
+    });
+    expect(evidence.requests.map(({ matches }) => matches.map(({ route }) => route.path)))
+      .toEqual([["/v2/orders"], ["/v2/orders"], ["/v2/v2/orders"], ["/v2/v2/orders"], ["/v2/v2/orders"], ["/v2/v2/orders"]]);
+    expect(buildRelationshipCandidates(evidence).find(({ to }) => to.feature.name === "V2")
+      ?.observations.map(({ caller }) => caller.line)).toEqual([1, 2]);
+    const invalidBinding = await collect([web.member, api.member], {
+      serviceBindings: [{
+        callerProjectId: id(1), destination: { kind: "configured-base", value: "configuredBase" },
+        calleeProjectId: id(2), pathPrefix: "https://prod.example/v2",
+      }],
+    });
+    expect(invalidBinding.requests[0]).toMatchObject({ matchingStatus: "unresolved", matches: [] });
+  });
+
   it("groups forty passes over 65 request paths and reports work deferred at the comparison limit", async () => {
     const paths = Array.from({ length: 65 }, (_, n) => `fetch("/orders/${n}");\n`).join("");
     const web = await checkout("web", 1, { "client.ts": paths.repeat(40) +
@@ -115,6 +145,31 @@ describe("Workspace relationship evidence", () => {
       if (args[0] === cancel.path) setImmediate(() => controller.abort(reason));
       return surface;
     } })).rejects.toBe(reason);
+  });
+
+  it("retains the same incomplete matches when the scanner reverses routes across and within buckets", async () => {
+    const misses = Array.from({ length: 66 }, (_, n) => `fetch("/orders/miss-${n}");\n`).join("");
+    const web = await checkout("web", 1, { "client.ts": misses + 'fetch("/orders/target");' });
+    const api = await checkout("api", 2, {
+      "server.js": 'app.get("/orders/z", get);\n'.repeat(1_499) + 'app.get("/orders/target", get);',
+      "z-other.js": 'app.get("/a/needle", get);',
+    });
+    const input = { workspaceId: "workspace", location: null, members: [web.member, api.member] };
+    const readReversed: typeof readHttpSurface = async (...args) => {
+      const surface = await readHttpSurface(...args);
+      return { ...surface, routes: surface.routes.reverse() };
+    };
+    const expectStableMatches = async (path: string) => {
+      const forward = await collectWorkspaceRelationshipEvidence(input);
+      const reversed = await collectWorkspaceRelationshipEvidence(input, { readSurface: readReversed });
+      expect(reversed.pairs).toEqual(forward.pairs);
+      expect(reversed.requests.at(-1)).toEqual(forward.requests.at(-1));
+      expect(forward.routeMatching).toMatchObject({ comparisons: 100_000, incompleteShapes: 1, incompleteRequests: 1 });
+      expect(forward.requests.at(-1)).toMatchObject({ matchingStatus: "incomplete", matches: [{ route: { path } }] });
+    };
+    await expectStableMatches("/orders/target");
+    await writeFile(join(web.path, "client.ts"), misses + 'fetch(`/${region}/needle`);');
+    await expectStableMatches("/a/needle");
   });
 
   it("counts inbound observations whose member's matches fall beyond the per-request cap", async () => {
