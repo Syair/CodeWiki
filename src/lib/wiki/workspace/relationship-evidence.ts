@@ -81,7 +81,7 @@ export type ServiceBinding = {
   callerProjectId: ProjectId;
   destination: KnownHttpDestination;
   calleeProjectId: ProjectId;
-  /** Known root-relative path prefix when the scanner only saw a base expression. */
+  /** Known path prefix for append-only joining when the scanner only saw a base expression. */
   pathPrefix?: string;
 };
 
@@ -288,7 +288,8 @@ function bindingKey(projectId: ProjectId, destination: KnownHttpDestination): st
 function resolveBoundPath(call: HttpCall, bindings: readonly ServiceBinding[], bound: ProjectId | null): HttpCall {
   if (!bound || call.pathResolution !== "prefix-required") return call;
   const { pendingBase, ...request } = call;
-  if (!pendingBase) return call;
+  // withBase compares against the full base URL to decide whether to prepend it.
+  if (pendingBase?.join !== "append") return call;
   const prefixes = new Set(bindings.flatMap(({ pathPrefix }) => pathPrefix === undefined ? [] : [pathPrefix]));
   if (prefixes.size !== 1) return call;
   const [prefix] = prefixes;

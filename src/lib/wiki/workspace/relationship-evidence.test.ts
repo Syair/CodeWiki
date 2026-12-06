@@ -93,15 +93,36 @@ describe("Workspace relationship evidence", () => {
     expect(resolved.requests.map(({ matches }) => matches.map(({ route }) => route.path))).toEqual([["/v2/orders"], ["/v2/orders"]]);
   });
 
-  it("preserves ofetch's existing prefix and Axios's append rule for literal and bound bases", async () => {
+  it("keeps an opaque ofetch base unresolved when only its path prefix is bound", async () => {
     const web = await checkout("web", 1, { "client.ts": [
+      'const configuredBase = "https://prod.example/v2";',
       'ofetch("/v2/orders", { baseURL: configuredBase });',
-      '$fetch("/v2/orders", { baseURL: "/v2" });',
+    ].join("\n") }, [feature("Client", lines("client.ts", 2))]);
+    const api = await checkout("api", 2, {
+      "server.js": 'app.get("/v2/orders", v2);\napp.get("/v2/v2/orders", double);',
+    }, [feature("V2", lines("server.js", 1)), feature("Double", lines("server.js", 2))]);
+    const evidence = await collect([web.member, api.member], {
+      serviceBindings: [{
+        callerProjectId: id(1), destination: { kind: "configured-base", value: "configuredBase" },
+        calleeProjectId: id(2), pathPrefix: "/v2",
+      }],
+    });
+    expect(evidence.requests).toHaveLength(1);
+    expect(evidence.requests[0]).toMatchObject({
+      call: { path: "/v2/orders", pathResolution: "prefix-required" },
+      matchingStatus: "unresolved",
+      matches: [],
+    });
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+  });
+
+  it("preserves literal ofetch joining and Axios's append rule for literal and bound bases", async () => {
+    const web = await checkout("web", 1, { "client.ts": [
+      'ofetch("/v2/orders", { baseURL: "/v2" });',
       'axios.get("/v2/orders", { baseURL: configuredBase });',
       'axios.get("/v2/orders", { baseURL: "/v2" });',
-      'ofetch("v2/orders", { baseURL: configuredBase });',
       'ofetch("/v2/orders", { baseURL: "https://prod.example/v2" });',
-    ].join("\n") }, [feature("Client", lines("client.ts", 1, 6))]);
+    ].join("\n") }, [feature("Client", lines("client.ts", 1, 4))]);
     const api = await checkout("api", 2, {
       "server.js": 'app.get("/v2/orders", v2);\napp.get("/v2/v2/orders", double);',
     }, [feature("V2", lines("server.js", 1)), feature("Double", lines("server.js", 2))]);
@@ -111,16 +132,16 @@ describe("Workspace relationship evidence", () => {
       })),
     });
     expect(evidence.requests.map(({ matches }) => matches.map(({ route }) => route.path)))
-      .toEqual([["/v2/orders"], ["/v2/orders"], ["/v2/v2/orders"], ["/v2/v2/orders"], ["/v2/v2/orders"], ["/v2/v2/orders"]]);
+      .toEqual([["/v2/orders"], ["/v2/v2/orders"], ["/v2/v2/orders"], ["/v2/v2/orders"]]);
     expect(buildRelationshipCandidates(evidence).find(({ to }) => to.feature.name === "V2")
-      ?.observations.map(({ caller }) => caller.line)).toEqual([1, 2]);
+      ?.observations.map(({ caller }) => caller.line)).toEqual([1]);
     const invalidBinding = await collect([web.member, api.member], {
       serviceBindings: [{
         callerProjectId: id(1), destination: { kind: "configured-base", value: "configuredBase" },
         calleeProjectId: id(2), pathPrefix: "https://prod.example/v2",
       }],
     });
-    expect(invalidBinding.requests[0]).toMatchObject({ matchingStatus: "unresolved", matches: [] });
+    expect(invalidBinding.requests[1]).toMatchObject({ matchingStatus: "unresolved", matches: [] });
   });
 
   it("groups forty passes over 65 request paths and reports work deferred at the comparison limit", async () => {
@@ -525,7 +546,7 @@ describe("Workspace relationship evidence", () => {
     ];
     const withBindings = await collect(members, { serviceBindings });
     expect(withBindings.requests.slice(1, 4).map(({ matches }) => matches.map(({ serviceResolution }) => serviceResolution))).toEqual(
-      Array.from({ length: 3 }, () => ["corroborated", "unresolved"]),
+      [["corroborated", "unresolved"], ["corroborated", "unresolved"], []],
     );
     expect(buildRelationshipCandidates(withBindings)).toHaveLength(1);
     const legacy = await readApiCalls(members);
