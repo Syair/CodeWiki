@@ -14,6 +14,7 @@
  */
 
 import { judgeEvidence } from "@/lib/drift/map-verdict";
+import type { GitPort } from "@/lib/git";
 import { awaitWithAbort, mapBounded } from "@/lib/util/async";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import type { WikiTarget } from "@/lib/wiki/store/target";
@@ -24,6 +25,7 @@ import type { Connection, ConnectionEvidence } from "./workspace-map-file";
 export type ConnectionDriftDeps = {
   /** Opens one member's placement; injected so a test can count the checkouts read. */
   openPlacement?: (target: WikiTarget, signal?: AbortSignal) => Promise<EvidencePlacement>;
+  git?: GitPort;
   signal?: AbortSignal;
 };
 
@@ -87,7 +89,8 @@ export async function judgeConnections(
     });
   });
 
-  const open = deps.openPlacement ?? ((target: WikiTarget) => openEvidencePlacement(target));
+  const open = deps.openPlacement ?? ((target: WikiTarget, signal?: AbortSignal) =>
+    openEvidencePlacement(target, { signal, git: deps.git }));
   const evidence = connections.map((connection) => new Array<CitationVerdict>(connection.evidence.length));
   await mapBounded([...groups.values()], signal ? 1 : groups.size, async (group) => {
     const judged = await judgeGroup(group, members, open, signal);

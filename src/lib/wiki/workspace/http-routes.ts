@@ -60,9 +60,12 @@ export type HttpRoute = {
 
 /** A request the checkout's code makes. */
 export type HttpCall = {
+  /** Effective path when known. Otherwise this is the written suffix. */
   path: string;
   segments: PathSegment[];
-  method: HttpMethod;
+  /** Null when request options can change the method and the scan cannot resolve it. */
+  method: HttpMethod | null;
+  pathResolution?: "prefix-required" | "unresolved";
   /** True when the URL names a host: which service it reaches is then a guess. */
   absolute: boolean;
   /** Explicit destination syntax retained by the evidence scan. It says nothing about ownership. */
@@ -153,7 +156,9 @@ function originOf(url: string): string | undefined {
   }
 }
 
-function urlPath(literal: string, configuredBases = false, optionDestination?: HttpDestination): Pick<HttpCall, "path" | "absolute" | "destination"> | null {
+type RequestUrl = Pick<HttpCall, "path" | "absolute" | "destination" | "pathResolution">;
+
+function urlPath(literal: string, configuredBases = false): RequestUrl | null {
   const absolute = (configuredBases ? /^https?:\/\/[^/?#]+/i : /^https?:\/\/[^/]+/i).exec(literal);
   if (absolute) {
     const origin = configuredBases && !absolute[0].includes("${") ? originOf(absolute[0]) : undefined;
@@ -163,17 +168,19 @@ function urlPath(literal: string, configuredBases = false, optionDestination?: H
       ...(configuredBases ? { destination: origin
         ? { kind: "origin", value: origin }
         : { kind: "configured-base", value: absolute[0] } } : {}),
+      ...(configuredBases && !origin && {
+        pathResolution: absolute[0].includes("${") ? "prefix-required" : "unresolved",
+      }),
     };
   }
   if (configuredBases) {
-    // The base's value and any path prefix it supplies are outside this literal scan.
     const template = /^\$\{([^{}]+)\}(\/.*)$/.exec(literal);
     if (template) {
-      return { path: template[2]!, absolute: false, destination: { kind: "configured-base", value: template[1]!.trim() } };
+      return { path: template[2]!, absolute: false, pathResolution: "prefix-required",
+        destination: { kind: "configured-base", value: template[1]!.trim() } };
     }
     const host = /^(\/\/[^/?#]+)(.*)$/.exec(literal);
     if (host) return { path: host[2] || "/", absolute: false, destination: { kind: "configured-base", value: host[1]! } };
-    if (optionDestination) return { path: literal, absolute: false, destination: optionDestination };
   }
   return literal.startsWith("/") ? { path: literal, absolute: false } : null;
 }
@@ -313,32 +320,85 @@ function option(options: Node | undefined, name: string): Node | "unresolved" | 
   return null;
 }
 
-function destinationFromOptions(client: string, verb: string | undefined, args: readonly Node[]): HttpDestination | undefined {
+type BaseOption = { destination: HttpDestination; literal?: string };
+
+function requestBase(client: string, options: Node | undefined): BaseOption | undefined {
   const optionName = client === "axios" || client === "$fetch" || client === "ofetch"
     ? "baseURL"
     : client === "ky" || client === "got" ? "prefixUrl" : undefined;
   if (!optionName) return undefined;
-  const value = option(args[client === "axios" && verb && DATA_METHODS.has(verb) ? 2 : 1], optionName);
+  const value = option(options, optionName);
   if (value === null) return undefined;
-  if (value === "unresolved") return { kind: "unresolved" };
+  if (value === "unresolved") return { destination: { kind: "unresolved" } };
   const literal = literalText(value);
   if (literal !== undefined && !literal.includes("${")) {
-    return literal ? { kind: "configured-base", value: literal } : undefined;
+    return literal ? { destination: { kind: "configured-base", value: literal }, literal } : undefined;
   }
   if (["identifier", "member_expression", "shorthand_property_identifier"].includes(value.type)) {
-    return { kind: "configured-base", value: value.text };
+    return { destination: { kind: "configured-base", value: value.text } };
   }
-  return { kind: "unresolved" };
+  return { destination: { kind: "unresolved" } };
+}
+
+function literalBasePath(base: string): string | null {
+  if (/[?#\\\s]/.test(base)) return null;
+  if (/^\/(?!\/)/.test(base)) return base;
+  if (!/^https?:\/\//i.test(base)) return null;
+  try {
+    return new URL(base).pathname;
+  } catch {
+    return null;
+  }
+}
+
+/** Join a known, root-relative prefix and the written suffix of a request. */
+export function joinRequestPath(prefix: string, suffix: string): string | null {
+  if (!/^\/(?!\/)/.test(prefix) || /[?#\\\s{}]/.test(prefix) || /[\\\s]/.test(suffix)) return null;
+  // Leave URL normalization involving dot segments and backslashes unresolved.
+  const path = prefix.replace(/\/+$/, "") + "/" + suffix.replace(/^\/+/, "");
+  return /(?:^|\/)(?:\.|%2e){1,2}(?=\/|[?#]|$)/i.test(path) ? null : path;
+}
+
+function syntaxUrlPath(literal: string, client: string, options: Node | undefined): RequestUrl | null {
+  const written = urlPath(literal, true);
+  const base = requestBase(client, options);
+  if (written?.absolute || literal.startsWith("//")) {
+    const allowAbsolute = option(options, "allowAbsoluteUrls");
+    if (written && base && (client === "ky" ||
+        ((client === "axios" || client === "got") && allowAbsolute !== null &&
+          (allowAbsolute === "unresolved" || allowAbsolute.type !== "true")))) {
+      return { ...written, destination: { kind: "unresolved" }, pathResolution: "unresolved" };
+    }
+    return written;
+  }
+  if (!base) return written;
+  if (written?.pathResolution || ((client === "ky" || client === "got") && literal.startsWith("/"))) {
+    return { path: written?.path ?? literal, absolute: false, destination: base.destination, pathResolution: "unresolved" };
+  }
+  if (base.literal === undefined) {
+    return { path: literal, absolute: false, destination: base.destination,
+      pathResolution: base.destination.kind === "unresolved" ? "unresolved" : "prefix-required" };
+  }
+  const prefix = literalBasePath(base.literal);
+  // Axios appends even a leading slash. ofetch keeps an already-prefixed input.
+  const baseWithoutSlash = base.literal.replace(/\/+$/, "");
+  const alreadyPrefixed = (client === "ofetch" || client === "$fetch") &&
+    baseWithoutSlash !== "" && literal.startsWith(baseWithoutSlash);
+  const path = alreadyPrefixed ? literal : prefix === null ? null : joinRequestPath(prefix, literal);
+  return { path: path ?? literal, absolute: false, destination: base.destination,
+    ...(path === null && { pathResolution: "unresolved" as const }) };
 }
 
 function syntaxCall(node: Node, file: string, text: string, client: string, verb: string | undefined, args: readonly Node[]): HttpCall | null {
   const first = args[0];
   const literal = literalText(first);
   if (literal === undefined) return null;
-  const url = urlPath(literal, true, destinationFromOptions(client, verb, args));
+  const options = args[client === "axios" && verb && DATA_METHODS.has(verb) ? 2 : 1];
+  const url = syntaxUrlPath(literal, client, options);
   if (!url) return null;
-  const methodOption = option(args[1], "method");
-  const method = httpMethod(verb ?? (methodOption && methodOption !== "unresolved" ? literalText(methodOption) : undefined)) ?? "GET";
+  const methodOption = verb ? null : option(options, "method");
+  const method = verb ? httpMethod(verb) : methodOption === null ? "GET" :
+    methodOption === "unresolved" ? null : httpMethod(literalText(methodOption));
   const segments = parsePath(url.path);
   return {
     ...url, path: showPath(segments), segments, method, file,
@@ -414,7 +474,10 @@ function readSyntaxSurface(root: Node, text: string, file: string, wantSymbols: 
       const verb = receiver ? fn?.childForFieldName("property")?.text : undefined;
       const client = verb ? receiver : fn?.type === "identifier" ? fn.text : undefined;
       const args = node.childForFieldName("arguments")?.namedChildren.filter((child) => child.type !== "comment") ?? [];
-      if (client && CLIENTS.has(client) && (!verb || (verb === verb.toLowerCase() && httpMethod(verb)))) {
+      if (verb === "fetch" && (receiver === "window" || receiver === "globalThis")) {
+        const call = syntaxCall(node, file, text, "fetch", undefined, args);
+        if (call) calls.push(call);
+      } else if (client && CLIENTS.has(client) && (!verb || (verb === verb.toLowerCase() && httpMethod(verb)))) {
         const call = syntaxCall(node, file, text, client, verb, args);
         if (call) calls.push(call);
       }

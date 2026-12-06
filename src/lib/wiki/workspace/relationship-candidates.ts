@@ -65,6 +65,8 @@ export type RelationshipObservationSelection = {
   estimatedTokens: number;
   discovered: number;
   deferred: number;
+  /** Known inbound request-route pairs without a retained route for the selected member. */
+  deferredInboundPairs: number;
   truncated: boolean;
 };
 
@@ -119,9 +121,9 @@ export function buildRelationshipCandidates(evidence: WorkspaceRelationshipEvide
   }
 
   const candidates = new Map<string, { candidate: RelationshipCandidate; observations: Map<string, RelationshipDetail> }>();
-  for (const { caller, call, matches, deferredMatches } of evidence.requests) {
+  for (const { caller, call, matches, deferredMatches, matchingStatus } of evidence.requests) {
     // A selected sample must include its competing routes.
-    if (deferredMatches > 0) continue;
+    if (deferredMatches > 0 || matchingStatus !== "complete") continue;
     const from = featureAt(caller, features);
     if (!from) continue;
     for (const match of matches) {
@@ -239,8 +241,22 @@ export function selectRelationshipObservations(
   if (!Number.isSafeInteger(tokens) || tokens < 0 || !Number.isSafeInteger(limit) || limit < 0) {
     throw new RangeError("Observation budgets require nonnegative whole limits.");
   }
-  const scoped = memberIdentity === undefined ? evidence.requests : evidence.requests.filter(({ caller, matches }) =>
-    caller.memberIdentity === memberIdentity || matches.some(({ callee }) => callee.memberIdentity === memberIdentity));
+  let deferredInboundPairs = 0;
+  let discovered = 0;
+  const scoped: RequestObservation[] = [];
+  for (const request of evidence.requests) {
+    if (memberIdentity === undefined || request.caller.memberIdentity === memberIdentity) {
+      discovered++;
+      scoped.push(request);
+      continue;
+    }
+    const inbound = request.matchedMembers.find((member) => member.memberIdentity === memberIdentity);
+    if (!inbound) continue;
+    discovered++;
+    const retained = request.matches.filter(({ callee }) => callee.memberIdentity === memberIdentity).length;
+    deferredInboundPairs += inbound.matches - retained;
+    if (retained > 0) scoped.push(request);
+  }
   const observations: RequestObservation[] = [];
   const rows: string[] = [];
   let remaining = tokens * CHARS_PER_TOKEN;
@@ -253,9 +269,10 @@ export function selectRelationshipObservations(
     rows.push(row);
   }
   const text = rows.join("");
-  const deferred = scoped.length - observations.length;
+  const deferred = discovered - observations.length;
   return {
-    observations, text, estimatedTokens: estimateTokens(text), discovered: scoped.length, deferred,
-    truncated: deferred > 0 || observations.some(({ deferredMatches }) => deferredMatches > 0),
+    observations, text, estimatedTokens: estimateTokens(text), discovered, deferred, deferredInboundPairs,
+    truncated: deferred > 0 || deferredInboundPairs > 0 || evidence.routeMatching.incompleteRequests > 0 ||
+      observations.some(({ deferredMatches }) => deferredMatches > 0),
   };
 }

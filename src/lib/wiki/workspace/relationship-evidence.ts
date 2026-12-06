@@ -4,8 +4,8 @@
  * The legacy API diagram continues to use readApiCalls and placeCalls.
  */
 
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
-import { LruMap } from "@/lib/util/memo";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
@@ -13,7 +13,7 @@ import { matchPath } from "./api-calls";
 import { judgeConnections, type ConnectionDriftDeps } from "./connection-drift";
 import type { ConnectionVerdict } from "./connection-drift-model";
 import { distinctHandOvers, handOverProblems, handOversInMemberMap } from "./cross-member-hand-overs";
-import { readHttpSurface, showPath, type HttpCall, type KnownHttpDestination, type HttpMethod, type HttpRoute, type HttpSurface } from "./http-routes";
+import { joinRequestPath, parsePath, readHttpSurface, showPath, type HttpCall, type KnownHttpDestination, type HttpMethod, type HttpRoute, type HttpSurface } from "./http-routes";
 import { accessMemberSource, memberName } from "./members";
 import { indexFeatureCitations, locateRelationshipSource, missingRelationshipSource, type RelationshipSource } from "./relationship-attribution";
 import type { MapMember } from "./workspace-map";
@@ -54,7 +54,10 @@ export type RequestObservation = {
   matches: RouteObservation[];
   deferredMatches: number;
   matchingMembers: number;
+  /** Member identities and observed route counts before pair retention limits. */
+  matchedMembers: readonly { memberIdentity: string; matches: number }[];
   hasOverlappingRoutes: boolean;
+  matchingStatus: "complete" | "incomplete" | "unresolved";
 };
 
 export type ExistingRelationship =
@@ -66,7 +69,9 @@ export type WorkspaceRelationshipEvidence = {
   members: RelationshipMember[];
   gaps: RelationshipGap[];
   requests: RequestObservation[];
+  /** Discovered pairs are a lower bound when matching did not finish. */
   pairs: { discovered: number; retained: number; deferred: number };
+  routeMatching: { shapes: number; comparisons: number; incompleteShapes: number; incompleteRequests: number };
   existing: ExistingRelationship[];
   workspaceMap: WorkspaceMapState;
 };
@@ -76,6 +81,8 @@ export type ServiceBinding = {
   callerProjectId: ProjectId;
   destination: KnownHttpDestination;
   calleeProjectId: ProjectId;
+  /** Known root-relative path prefix when the scanner only saw a base expression. */
+  pathPrefix?: string;
 };
 
 export type CollectRelationshipEvidenceInput = {
@@ -111,7 +118,7 @@ export function requestRouteObservationKey(
   callee: Pick<RelationshipSite, "projectId" | "anchor">,
   call: Pick<HttpCall, "segments" | "method">,
 ): string | null {
-  if (!caller.projectId || !callee.projectId) return null;
+  if (!caller.projectId || !callee.projectId || !call.method) return null;
   return JSON.stringify([caller.projectId, anchorKey(caller.anchor), callee.projectId, anchorKey(callee.anchor), call.method, normalizedRequestPath(call)]);
 }
 
@@ -220,9 +227,21 @@ const compareRoutes = (a: LocatedRoute, b: LocatedRoute) => compareSpecificity(a
 // Keep route conflicts visible without letting repeated calls expand a Cartesian product.
 const MAX_ROUTES_PER_REQUEST = 32;
 const MAX_WORKSPACE_PAIRS = 8_000;
-type MatchedRoutes = { top: LocatedRoute[]; byOwner: Map<Reading, number>; total: number };
+const MAX_ROUTE_COMPARISONS = 100_000;
+const MATCH_BATCH = 1_024;
+type MatchedRoutes = {
+  top: LocatedRoute[];
+  byOwner: Map<Reading, number>;
+  total: number;
+  complete: boolean;
+};
 
-function matchingRoutes(call: HttpCall, index: ReturnType<typeof routeIndex>, signal?: AbortSignal): MatchedRoutes {
+async function matchingRoutes(
+  call: HttpCall,
+  index: ReturnType<typeof routeIndex>,
+  work: { comparisons: number },
+  signal?: AbortSignal,
+): Promise<MatchedRoutes> {
   const top: LocatedRoute[] = [];
   const byOwner = new Map<Reading, number>();
   let total = 0;
@@ -233,7 +252,12 @@ function matchingRoutes(call: HttpCall, index: ReturnType<typeof routeIndex>, si
     const buckets = first?.kind === "literal" ? [heads.get(first.text) ?? [], heads.get(null) ?? []] : heads.values();
     for (const bucket of buckets) {
       for (const entry of bucket) {
-        signal?.throwIfAborted();
+        if (work.comparisons === MAX_ROUTE_COMPARISONS) return { top, byOwner, total, complete: false };
+        work.comparisons++;
+        if (work.comparisons % MATCH_BATCH === 0) {
+          await nextTurn();
+          signal?.throwIfAborted();
+        }
         if (!servesRequest(call, entry.route)) continue;
         total++;
         byOwner.set(entry.owner, (byOwner.get(entry.owner) ?? 0) + 1);
@@ -247,78 +271,142 @@ function matchingRoutes(call: HttpCall, index: ReturnType<typeof routeIndex>, si
       }
     }
   }
-  return { top, byOwner, total };
+  return { top, byOwner, total, complete: true };
 }
 
-function observeRequests(
+function bindingKey(projectId: ProjectId, destination: KnownHttpDestination): string {
+  return JSON.stringify([projectId, destination.kind, destination.value]);
+}
+
+function resolveBoundPath(call: HttpCall, bindings: readonly ServiceBinding[], bound: ProjectId | null): HttpCall {
+  if (!bound || call.pathResolution !== "prefix-required") return call;
+  const prefixes = new Set(bindings.flatMap(({ pathPrefix }) => pathPrefix === undefined ? [] : [pathPrefix]));
+  if (prefixes.size !== 1) return call;
+  const path = joinRequestPath([...prefixes][0]!, call.path);
+  if (path === null) return call;
+  const segments = parsePath(path);
+  return { ...call, segments, path: showPath(segments), pathResolution: undefined };
+}
+
+type Shape = {
+  call: HttpCall;
+  result?: MatchedRoutes;
+  members?: RequestObservation["matchedMembers"];
+};
+
+/** Ordered routers can dispatch a less specific route first. */
+const isOrdered = (route: HttpRoute) => route.framework === "express" || route.framework === "fastapi";
+
+async function observeRequests(
   readings: readonly Reading[],
   bindings: readonly ServiceBinding[],
   duplicates: ReadonlySet<ProjectId>,
   signal?: AbortSignal,
-): Pick<WorkspaceRelationshipEvidence, "requests" | "pairs"> {
-  const index = routeIndex(readings);
-  const byShape = new LruMap<string, MatchedRoutes>(64);
+): Promise<Pick<WorkspaceRelationshipEvidence, "requests" | "pairs" | "routeMatching">> {
+  const byDestination = new Map<string, ServiceBinding[]>();
+  for (const binding of bindings) {
+    const key = bindingKey(binding.callerProjectId, binding.destination);
+    const list = byDestination.get(key);
+    if (list) list.push(binding);
+    else byDestination.set(key, [binding]);
+  }
+  const shapes = new Map<string, Shape>();
+  const worklist: { reading: Reading; call: HttpCall; bound: ProjectId | null; shape: Shape | null }[] = [];
   const incomplete = readings.some(({ surface }) => !surface || surface.truncated);
+  for (const reading of readings) {
+    const calls = [...reading.surface?.calls ?? []].sort((a, b) =>
+      compareText(a.file, b.file) || a.line - b.line || (a.offset ?? 0) - (b.offset ?? 0) || compareText(a.method ?? "", b.method ?? "") ||
+      compareText(a.path, b.path) || compareText(a.text, b.text));
+    for (const sourceCall of calls) {
+      if (worklist.length % MATCH_BATCH === MATCH_BATCH - 1) await nextTurn();
+      signal?.throwIfAborted();
+      const { destination } = sourceCall;
+      const { projectId } = reading.member;
+      const scoped = destination && destination.kind !== "unresolved" && projectId
+        ? byDestination.get(bindingKey(projectId, destination)) ?? [] : [];
+      const owners = new Set(scoped.map(({ calleeProjectId }) => calleeProjectId));
+      const bound = owners.size === 1 ? scoped[0]!.calleeProjectId : null;
+      const call = resolveBoundPath(sourceCall, scoped, bound);
+      let shape: Shape | null = null;
+      if (call.method && !call.pathResolution) {
+        const key = JSON.stringify([call.method, normalizedRequestPath(call)]);
+        shape = shapes.get(key) ?? { call };
+        shapes.set(key, shape);
+      }
+      worklist.push({ reading, call, bound, shape });
+    }
+  }
+
+  // Share the bounded summary by request shape, regardless of where requests recur in the scan.
+  const index = routeIndex(readings);
+  const work = { comparisons: 0 };
+  let incompleteShapes = 0;
+  let evaluated = 0;
+  for (const shape of shapes.values()) {
+    if (++evaluated % MATCH_BATCH === 0) await nextTurn();
+    signal?.throwIfAborted();
+    const result = await matchingRoutes(shape.call, index, work, signal);
+    shape.result = result;
+    shape.members = Array.from(result.byOwner, ([owner, matches]) => ({ memberIdentity: owner.member.identity, matches }))
+      .sort((a, b) => compareText(a.memberIdentity, b.memberIdentity));
+    if (!result.complete) incompleteShapes++;
+  }
+
   const requests: RequestObservation[] = [];
   let discovered = 0;
   let retained = 0;
-  for (const reading of readings) {
+  let incompleteRequests = 0;
+  for (const { reading, call, bound, shape } of worklist) {
+    if (requests.length % MATCH_BATCH === MATCH_BATCH - 1) await nextTurn();
     signal?.throwIfAborted();
-    const calls = [...reading.surface?.calls ?? []].sort((a, b) =>
-      compareText(a.file, b.file) || a.line - b.line || (a.offset ?? 0) - (b.offset ?? 0) || compareText(a.method, b.method) ||
-      compareText(a.path, b.path) || compareText(a.text, b.text));
-    for (const call of calls) {
-      signal?.throwIfAborted();
-      const caller = site(reading, call);
-      const concrete = call.segments.every((segment) => segment.kind === "literal");
-      const shape = JSON.stringify([call.method, normalizedRequestPath(call)]);
-      let resolved = byShape.get(shape);
-      if (!resolved) {
-        resolved = matchingRoutes(call, index, signal);
-        byShape.set(shape, resolved);
-      }
-      const routes = resolved.top.slice(0, MAX_WORKSPACE_PAIRS - retained);
-      discovered += resolved.total;
-      retained += routes.length;
-      const retainedByOwner = new Map<Reading, HttpRoute[]>();
-      for (const { owner, route } of routes) {
-        const same = retainedByOwner.get(owner);
-        if (same) same.push(route);
-        else retainedByOwner.set(owner, [route]);
-      }
-      const explicit = call.destination;
-      const bound = new Set(bindings.filter((binding) =>
-        explicit && explicit.kind !== "unresolved" && binding.callerProjectId === caller.projectId &&
-        binding.destination.kind === explicit.kind && binding.destination.value === explicit.value,
-      ).map(({ calleeProjectId }) => calleeProjectId));
-      const matches = routes.map(({ owner, route }): RouteObservation => {
-        const callee = site(owner, route);
-        const same = retainedByOwner.get(owner)!;
-        const preferred = compareSpecificity(route, same[0]!) === 0;
-        // Express registration order can outweigh specificity, and omitted routes can still compete.
-        const ambiguous = resolved.byOwner.get(owner)! > same.length ||
-          (same.length > 1 && (!concrete || same.some((other) => other !== route &&
-            (other.framework === "express" || route.framework === "express" || compareSpecificity(route, other) === 0))));
-        const exact = concrete && route.method === call.method && route.path === call.path;
-        let serviceResolution: ServiceResolution = "unresolved";
-        if (caller.projectId && callee.projectId && !duplicates.has(caller.projectId) && !duplicates.has(callee.projectId)) {
-          if (bound.size === 1 && bound.has(callee.projectId)) serviceResolution = "corroborated";
-          else if (!explicit && !call.absolute && !incomplete && resolved.byOwner.size === 1) serviceResolution = "inferred";
-        }
-        return {
-          key: requestRouteObservationKey(caller, callee, call), callee, route, preferred, serviceResolution,
-          routeMatch: ambiguous ? "ambiguous" : exact ? "exact" : "compatible",
-        };
-      });
-      requests.push({
-        caller, call, matches,
-        deferredMatches: resolved.total - matches.length,
-        matchingMembers: resolved.byOwner.size,
-        hasOverlappingRoutes: resolved.total > resolved.byOwner.size,
-      });
+    const caller = site(reading, call);
+    const result = shape?.result;
+    const routes = result?.top.slice(0, MAX_WORKSPACE_PAIRS - retained) ?? [];
+    discovered += result?.total ?? 0;
+    retained += routes.length;
+    if (result && !result.complete) incompleteRequests++;
+    const retainedByOwner = new Map<Reading, HttpRoute[]>();
+    for (const { owner, route } of routes) {
+      const same = retainedByOwner.get(owner);
+      if (same) same.push(route);
+      else retainedByOwner.set(owner, [route]);
     }
+    const concrete = call.segments.every((segment) => segment.kind === "literal");
+    const matches = routes.map(({ owner, route }): RouteObservation => {
+      const callee = site(owner, route);
+      const same = retainedByOwner.get(owner)!;
+      const preferred = compareSpecificity(route, same[0]!) === 0;
+      const ambiguous = !result!.complete || result!.byOwner.get(owner)! > same.length ||
+        (same.length > 1 && (!concrete || same.some((other) => other !== route &&
+          (isOrdered(other) || isOrdered(route) || compareSpecificity(route, other) === 0))));
+      const exact = concrete && route.method === call.method && route.path === call.path;
+      let serviceResolution: ServiceResolution = "unresolved";
+      if (caller.projectId && callee.projectId && !duplicates.has(caller.projectId) && !duplicates.has(callee.projectId)) {
+        if (bound === callee.projectId) serviceResolution = "corroborated";
+        else if (!call.destination && !call.absolute && !incomplete && result!.complete && result!.byOwner.size === 1) {
+          serviceResolution = "inferred";
+        }
+      }
+      return {
+        key: requestRouteObservationKey(caller, callee, call), callee, route, preferred, serviceResolution,
+        routeMatch: ambiguous ? "ambiguous" : exact ? "exact" : "compatible",
+      };
+    });
+    const total = result?.total ?? 0;
+    const matchingMembers = result?.byOwner.size ?? 0;
+    requests.push({
+      caller, call, matches,
+      deferredMatches: total - matches.length,
+      matchingMembers,
+      matchedMembers: shape?.members ?? [],
+      hasOverlappingRoutes: total > matchingMembers,
+      matchingStatus: !result ? "unresolved" : result.complete ? "complete" : "incomplete",
+    });
   }
-  return { requests, pairs: { discovered, retained, deferred: discovered - retained } };
+  return {
+    requests, pairs: { discovered, retained, deferred: discovered - retained },
+    routeMatching: { shapes: shapes.size, comparisons: work.comparisons, incompleteShapes, incompleteRequests },
+  };
 }
 
 async function existingRelationships(
@@ -382,6 +470,6 @@ export async function collectWorkspaceRelationshipEvidence(
   signal?.throwIfAborted();
   const existing = await existingRelationships(input, workspaceMap, members, deps.connectionDrift);
   signal?.throwIfAborted();
-  const observations = observeRequests(readings, input.serviceBindings ?? [], duplicates, signal);
+  const observations = await observeRequests(readings, input.serviceBindings ?? [], duplicates, signal);
   return { workspaceId, members, gaps, ...observations, existing, workspaceMap };
 }

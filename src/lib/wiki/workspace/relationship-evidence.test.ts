@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { estimateTokens } from "@/lib/agents/token-usage";
 import { contentHash } from "@/lib/code/hash";
@@ -13,6 +14,7 @@ import type { EvidencePlacement } from "@/lib/wiki/placement/evidence-placement"
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { featureMapPath, wikiPolicyPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import { testFeature, testMap } from "@/test/feature-map";
+import { createFakeGit } from "@/test/fake-git";
 import { readApiCalls } from "./api-calls";
 import { readHttpSurface, SCAN_LIMITS } from "./http-routes";
 import { buildRelationshipCandidates, relationshipCandidateKey, selectRelationshipCandidates, selectRelationshipObservations } from "./relationship-candidates";
@@ -54,6 +56,142 @@ const collect = (members: readonly ResolvedMember[], options: Partial<CollectRel
   collectWorkspaceRelationshipEvidence({ workspaceId: "workspace", members, location: null, ...options });
 
 describe("Workspace relationship evidence", () => {
+  it("retains an unknown request method when a spread or expression can override it", async () => {
+    const web = await checkout("web", 1, { "client.ts": [
+      'fetch("/orders", { method: "POST", ...overrides });',
+      'fetch("/orders", { method: configuredMethod });',
+      'fetch("/orders");',
+      'fetch("/orders", { ...overrides, method: "POST" });',
+    ].join("\n") }, [feature("Client", lines("client.ts", 1, 4))]);
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", get);\napp.post("/orders", create);' },
+      [feature("Read", lines("server.js", 1)), feature("Write", lines("server.js", 2))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests.map(({ call }) => call.method)).toEqual([null, null, "GET", "POST"]);
+    expect(evidence.requests.slice(0, 2).every(({ matches }) => matches.length === 0)).toBe(true);
+    expect(buildRelationshipCandidates(evidence).flatMap(({ observations }) => observations.map(({ caller }) => caller.line)).sort()).toEqual([3, 4]);
+  });
+
+  it("matches Axios literal and resolved opaque bases against the joined path", async () => {
+    const web = await checkout("web", 1, { "client.ts": [
+      'axios.get("/orders", { baseURL: "https://prod.example/v2/" });',
+      'axios.get("/orders", { baseURL: configuredBase });',
+    ].join("\n") }, [feature("Client", lines("client.ts", 1, 2))]);
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", old);\napp.get("/v2/orders", v2);' },
+      [feature("Old", lines("server.js", 1)), feature("V2", lines("server.js", 2))]);
+    const input = {
+      workspaceId: "workspace", location: null, members: [web.member, api.member],
+      serviceBindings: ["https://prod.example/v2/", "configuredBase"].map((value) => ({
+        callerProjectId: id(1), destination: { kind: "configured-base" as const, value }, calleeProjectId: id(2),
+      })),
+    };
+    const unresolved = await collectWorkspaceRelationshipEvidence(input);
+    expect(unresolved.requests.map(({ matches }) => matches.map(({ route }) => route.path))).toEqual([["/v2/orders"], []]);
+    expect(buildRelationshipCandidates(unresolved).map(({ to }) => to.feature.name)).toEqual(["V2"]);
+    const resolved = await collectWorkspaceRelationshipEvidence({
+      ...input, serviceBindings: [input.serviceBindings[0]!, { ...input.serviceBindings[1]!, pathPrefix: "/v2" }],
+    });
+    expect(resolved.requests.map(({ matches }) => matches.map(({ route }) => route.path))).toEqual([["/v2/orders"], ["/v2/orders"]]);
+  });
+
+  it("groups forty passes over 65 request paths and reports work deferred at the comparison limit", async () => {
+    const paths = Array.from({ length: 65 }, (_, n) => `fetch("/orders/${n}");\n`).join("");
+    const web = await checkout("web", 1, { "client.ts": paths.repeat(40) +
+      'fetch("/orders/overflow-1");\nfetch("/orders/overflow-2");' });
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders/:id", get);\n'.repeat(1_500) });
+    const evidence = await collect([web.member, api.member]);
+    // The 2,600 repeated requests cost 65 * 1,500 comparisons. The two extra shapes reach the cap.
+    expect(evidence.routeMatching).toEqual({ shapes: 67, comparisons: 100_000, incompleteShapes: 1, incompleteRequests: 1 });
+    expect(evidence.requests.at(-1)?.matchingStatus).toBe("incomplete");
+    expect(evidence.requests[2_599]?.matchingStatus).toBe("complete");
+    expect(evidence.pairs.discovered).toBe(3_900_000 + 2_500);
+
+    const controller = new AbortController();
+    const reason = new Error("abort during route matching");
+    const cancel = await checkout("cancel", 3, { "client.ts": 'fetch("/orders/0");' });
+    await expect(collectWorkspaceRelationshipEvidence({
+      workspaceId: "workspace", location: null, members: [cancel.member, api.member], signal: controller.signal,
+    }, { readSurface: async (...args) => {
+      const surface = await readHttpSurface(...args);
+      if (args[0] === cancel.path) setImmediate(() => controller.abort(reason));
+      return surface;
+    } })).rejects.toBe(reason);
+  });
+
+  it("counts inbound observations whose member's matches fall beyond the per-request cap", async () => {
+    const web = await checkout("web", 1, { "client.ts": 'fetch("/orders");' });
+    const early = await checkout("a-service", 2, { "server.js": 'app.get("/orders", get);\n'.repeat(32) });
+    const late = await checkout("z-service", 3, { "server.js": 'app.get("/orders", get);' });
+    const evidence = await collect([web.member, early.member, late.member]);
+    expect(evidence.requests[0]?.matches).toHaveLength(32);
+    expect(selectRelationshipObservations(evidence, { memberIdentity: late.member.identity })).toMatchObject({
+      observations: [], discovered: 1, deferred: 1, deferredInboundPairs: 1, truncated: true,
+    });
+  });
+
+  it("keeps FastAPI overlap ambiguous when a parameter route registers before a static route", async () => {
+    const web = await checkout("web", 1, { "client.ts": 'fetch("/orders/latest");' }, [feature("Client", lines("client.ts", 1))]);
+    const api = await checkout("api", 2, { "main.py": [
+      '@app.get("/orders/{item}")', "def parameter(item):", "    return item",
+      '@app.get("/orders/latest")', "def latest():", "    return []",
+    ].join("\n") }, [feature("Parameter", symbol("main.py", "parameter")), feature("Latest", symbol("main.py", "latest"))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests[0]?.matches.map(({ route, routeMatch }) => [route.path, routeMatch])).toEqual([
+      ["/orders/latest", "ambiguous"], ["/orders/:item", "ambiguous"],
+    ]);
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+  });
+
+  it("recognizes window.fetch and globalThis.fetch through the syntax scan", async () => {
+    const web = await checkout("web", 1, { "client.ts": 'window.fetch("/orders");\nglobalThis.fetch("/orders");' });
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", get);' });
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests.map(({ call }) => [call.method, call.path])).toEqual([["GET", "/orders"], ["GET", "/orders"]]);
+  });
+
+  it("passes abort through default Connection placement before Git reads dependent on repoFacts", async () => {
+    const from = feature("From", lines("client.ts", 1));
+    const to = feature("To", lines("server.ts", 1));
+    const web = await checkout("web", 1, { "client.ts": 'fetch("/orders");' }, [from]);
+    const api = await checkout("api", 2, { "server.ts": 'app.get("/orders", get);' }, [to]);
+    const capture = { state: "captured", contentHash: "hash", snapshot: { commit: "0123456789ab", clean: true },
+      capturedAt: "2026-12-01T00:00:00.000Z" } as const;
+    const connection: Connection = {
+      connectionId: ConnectionIdSchema.parse(id(8)), verb: "calls", note: "",
+      from: { kind: "feature", projectId: id(1), featureId: from.featureId },
+      to: { kind: "feature", projectId: id(2), featureId: to.featureId },
+      evidence: [{ projectId: id(1), reference: lines("client.ts", 1), capture }],
+    };
+    await writeFile(join(root, WORKSPACE_MAP_FILE), serializeWorkspaceMap({
+      schemaVersion: 4, externals: [], connections: [connection], handOvers: [],
+    }));
+    const head = "a".repeat(40);
+    const git = createFakeGit({ graph: { commits: [{ sha: head }], refs: { "refs/heads/main": head }, head } });
+    const repo = await git.repoFacts(web.path);
+    expect(repo.ok).toBe(true);
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<typeof repo>();
+    vi.spyOn(git, "repoFacts").mockImplementation(() => {
+      started.resolve();
+      return release.promise;
+    });
+    const filters = vi.spyOn(git, "partialCloneFilters");
+    const controller = new AbortController();
+    try {
+      const rejected = expect(collectWorkspaceRelationshipEvidence({
+        workspaceId: "workspace", members: [web.member, api.member], location: root, signal: controller.signal,
+      }, { connectionDrift: { git } }))
+        .rejects.toMatchObject({ name: "AbortError" });
+      await started.promise;
+      controller.abort();
+      await rejected;
+      release.resolve(repo);
+      await nextTurn();
+      expect(filters).not.toHaveBeenCalled();
+    } finally {
+      release.resolve(repo);
+    }
+  });
+
   it("attributes two declarations on the same line by their source spans", async () => {
     const web = await checkout("web", 1, { "client.ts": '/* 🐈 */ const alpha = () => 1; const beta = () => fetch("/orders");' },
       [feature("Alpha", symbol("client.ts", "alpha"))]);
@@ -159,7 +297,7 @@ describe("Workspace relationship evidence", () => {
     const input: CollectRelationshipEvidenceInput = {
       workspaceId: "workspace", location: null, members: [web.member, api.member],
       serviceBindings: ["first", "second"].map((value) => ({
-        callerProjectId: id(1), destination: { kind: "configured-base", value }, calleeProjectId: id(2),
+        callerProjectId: id(1), destination: { kind: "configured-base", value }, calleeProjectId: id(2), pathPrefix: "/",
       })),
     };
     const normal = await collectWorkspaceRelationshipEvidence(input);
@@ -322,13 +460,13 @@ describe("Workspace relationship evidence", () => {
     const other = await checkout("other", 3, { "routes.js": 'app.get("/shared", shared);' });
     const members = [web.member, api.member, other.member];
     const withoutBindings = await collect(members);
-    expect(withoutBindings.requests.map(({ matches }) => matches.map(({ routeMatch, serviceResolution }) => [routeMatch, serviceResolution]))).toEqual([
-      ...Array.from({ length: 5 }, () => [["exact", "unresolved"], ["exact", "unresolved"]]), [],
-    ]);
+    const unresolvedRoutes = [["exact", "unresolved"], ["exact", "unresolved"]];
+    expect(withoutBindings.requests.map(({ matches }) => matches.map(({ routeMatch, serviceResolution }) => [routeMatch, serviceResolution])))
+      .toEqual([unresolvedRoutes, unresolvedRoutes, [], [], unresolvedRoutes, []]);
     expect(buildRelationshipCandidates(withoutBindings)).toEqual([]);
     const serviceBindings = [
       { callerProjectId: id(1), destination: { kind: "origin", value: "https://api.example" } as const, calleeProjectId: id(2) },
-      { callerProjectId: id(1), destination: { kind: "configured-base", value: "settings.base" } as const, calleeProjectId: id(2) },
+      { callerProjectId: id(1), destination: { kind: "configured-base", value: "settings.base" } as const, calleeProjectId: id(2), pathPrefix: "/" },
     ];
     const withBindings = await collect(members, { serviceBindings });
     expect(withBindings.requests.slice(1, 4).map(({ matches }) => matches.map(({ serviceResolution }) => serviceResolution))).toEqual(
