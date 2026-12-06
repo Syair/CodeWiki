@@ -3,17 +3,19 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { estimateTokens } from "@/lib/agents/token-usage";
+import { contentHash } from "@/lib/code/hash";
 import { WORKSPACE_MAP_FILE } from "@/lib/projects/workspace-location";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
 import { parseProjectId } from "@/lib/wiki/placement/policy";
+import type { EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { featureMapPath, wikiPolicyPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import { testFeature, testMap } from "@/test/feature-map";
 import { readApiCalls } from "./api-calls";
 import { readHttpSurface, SCAN_LIMITS } from "./http-routes";
-import { buildRelationshipCandidates, relationshipCandidateKey, selectRelationshipCandidates } from "./relationship-candidates";
+import { buildRelationshipCandidates, relationshipCandidateKey, selectRelationshipCandidates, selectRelationshipObservations } from "./relationship-candidates";
 import { collectWorkspaceRelationshipEvidence, type CollectRelationshipEvidenceInput } from "./relationship-evidence";
 import { ConnectionIdSchema, serializeWorkspaceMap, type Connection, type CrossMemberHandOver } from "./workspace-map-file";
 
@@ -52,6 +54,197 @@ const collect = (members: readonly ResolvedMember[], options: Partial<CollectRel
   collectWorkspaceRelationshipEvidence({ workspaceId: "workspace", members, location: null, ...options });
 
 describe("Workspace relationship evidence", () => {
+  it("attributes two declarations on the same line by their source spans", async () => {
+    const web = await checkout("web", 1, { "client.ts": '/* 🐈 */ const alpha = () => 1; const beta = () => fetch("/orders");' },
+      [feature("Alpha", symbol("client.ts", "alpha"))]);
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", get);' }, [feature("Orders", lines("server.js", 1))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests[0]?.caller.anchor).toEqual(symbol("client.ts", "beta"));
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+  });
+
+  it("reads Axios data-method options in their argument position and keeps opaque configs unresolved", async () => {
+    const web = await checkout("web", 1, { "client.ts": [
+      'axios.post("/orders", { baseURL: "payload" }, { ...config, headers: {}, baseURL: "https://prod.example" });',
+      'axios.put("/orders", payload, config);',
+      'axios.patch("/orders", payload, { baseURL: "https://overridden.example", ...config });',
+    ].join("\n") }, [feature("Write orders", lines("client.ts", 1, 3))]);
+    const api = await checkout("api", 2, { "server.js": 'app.all("/orders", handle);' }, [feature("Orders", lines("server.js", 1))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests.map(({ call }) => call.destination)).toEqual([
+      { kind: "configured-base", value: "https://prod.example" }, { kind: "unresolved" }, { kind: "unresolved" },
+    ]);
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+  });
+
+  it("uses syntax to reject commented requests and registrations while keeping the legacy scan", async () => {
+    const web = await checkout("web", 1, { "client.ts": '// fetch("/orders");\nfetch("/commented-route");' },
+      [feature("Client", lines("client.ts", 1, 2))]);
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", get);\n/* app.get("/commented-route", nope); */' },
+      [feature("Orders", lines("server.js", 1, 2))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests.map(({ call, matches }) => [call.path, matches.length])).toEqual([["/commented-route", 0]]);
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+    const legacy = await readApiCalls([web.member, api.member]);
+    expect(legacy.calls[0]?.evidence).toHaveLength(2);
+  });
+
+  it("bounds and counts request-route expansion with 400 requests and 400 matching routes", async () => {
+    const web = await checkout("web", 1, { "client.js": 'fetch("/orders");\n'.repeat(400) });
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", get);\n'.repeat(400) });
+    const evidence = await collect([web.member, api.member]);
+    const retained = evidence.requests.reduce((sum, request) => sum + request.matches.length, 0);
+    expect(retained).toBeLessThanOrEqual(8_000);
+    expect(evidence.pairs).toEqual({ discovered: 160_000, retained, deferred: 160_000 - retained });
+    expect(evidence.requests.at(-1)).toMatchObject({ hasOverlappingRoutes: true, deferredMatches: 400, matchingMembers: 1 });
+    expect(evidence.requests[0]?.matches[0]?.routeMatch).toBe("ambiguous");
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+  });
+
+  it("keeps stale captured line ranges visible without attributing shifted requests to them", async () => {
+    const original = "showInvoices();";
+    const invoices = feature("Invoice", lines("client.ts", 1));
+    invoices.evidence[0]!.capture = {
+      state: "captured", contentHash: contentHash(original),
+      snapshot: { commit: "0123456789ab", clean: true }, capturedAt: "2026-12-01T00:00:00.000Z",
+    };
+    const web = await checkout("web", 1, { "client.ts": 'fetch("/orders");\r\n' + original }, [invoices]);
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", get);' }, [feature("Orders", lines("server.js", 1))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests[0]?.caller.attribution).toMatchObject({
+      kind: "unresolved", staleLineReferences: [{ featureId: invoices.featureId, reference: lines("client.ts", 1) }],
+    });
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+  });
+
+  it("keeps Express registration order ambiguous even when the static route ranks first", async () => {
+    const web = await checkout("web", 1, { "client.ts": 'fetch("/orders/latest");' }, [feature("Client", lines("client.ts", 1))]);
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders/:id", byId);\napp.get("/orders/latest", latest);' },
+      [feature("By id", lines("server.js", 1)), feature("Latest", lines("server.js", 2))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests[0]?.matches.map(({ route, routeMatch }) => [route.path, routeMatch])).toEqual([
+      ["/orders/latest", "ambiguous"], ["/orders/:id", "ambiguous"],
+    ]);
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+  });
+
+  it("reads named Next App Router method re-exports and distinguishes unknown coverage", async () => {
+    const web = await checkout("web", 1, { "client.ts": [
+      'fetch("/orders");', 'fetch("/orders", { method: "POST" });', 'fetch("/unknown");',
+    ].join("\n") }, [feature("Client", lines("client.ts", 1, 3))]);
+    const api = await checkout("api", 2, {
+      "app/orders/route.ts": 'export { POST } from "./handler";',
+      "app/unknown/route.ts": 'export * from "./handler";',
+    }, [feature("Orders", lines("app/orders/route.ts", 1)), feature("Unknown", lines("app/unknown/route.ts", 1))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests.map(({ matches }) => matches.map(({ route }) => [route.method, route.methodCoverage]))).toEqual([
+      [], [["POST", undefined]], [[null, "unknown"]],
+    ]);
+    expect(buildRelationshipCandidates(evidence).map(({ to }) => to.feature.name)).toEqual(["Orders"]);
+  });
+
+  it("uses the FastAPI function for attribution and retains the decorator location", async () => {
+    const web = await checkout("web", 1, { "client.ts": 'fetch("/orders");' }, [feature("Client", lines("client.ts", 1))]);
+    const api = await checkout("api", 2, { "main.py": '@app.get("/orders")\ndef orders():\n    return []\n' },
+      [feature("Orders", symbol("main.py", "orders"))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(evidence.requests[0]?.matches[0]?.callee).toMatchObject({ line: 1, anchor: symbol("main.py", "orders") });
+    expect(buildRelationshipCandidates(evidence)).toHaveLength(1);
+  });
+
+  it("chooses a deterministic same-key sample from two corroborated calls on one line", async () => {
+    const web = await checkout("web", 1, { "client.ts": 'const load = () => { axios.get("/orders", { baseURL: first }); axios.get("/orders", { baseURL: second }); };' },
+      [feature("Client", symbol("client.ts", "load"))]);
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", get);' }, [feature("Orders", lines("server.js", 1))]);
+    const input: CollectRelationshipEvidenceInput = {
+      workspaceId: "workspace", location: null, members: [web.member, api.member],
+      serviceBindings: ["first", "second"].map((value) => ({
+        callerProjectId: id(1), destination: { kind: "configured-base", value }, calleeProjectId: id(2),
+      })),
+    };
+    const normal = await collectWorkspaceRelationshipEvidence(input);
+    const reversed = await collectWorkspaceRelationshipEvidence(input, { readSurface: async (...args) => {
+      const surface = await readHttpSurface(...args);
+      return { ...surface, calls: surface.calls.reverse() };
+    } });
+    expect(buildRelationshipCandidates(reversed)).toEqual(buildRelationshipCandidates(normal));
+    expect(buildRelationshipCandidates({ ...normal, requests: [...normal.requests].reverse() }))
+      .toEqual(buildRelationshipCandidates(normal));
+    expect(buildRelationshipCandidates(normal)[0]?.observations[0]?.call.destination).toEqual({ kind: "configured-base", value: "first" });
+    expect(normal.requests.map(({ call }) => call.destination)).toEqual([
+      { kind: "configured-base", value: "first" }, { kind: "configured-base", value: "second" },
+    ]);
+  });
+
+  it("tries a lower-ranked complete sample when a corroborated sample with 20 alternatives is too large", async () => {
+    const file = "client.ts";
+    const web = await checkout("web", 1, { [file]: 'fetch("https://prod.example/orders");\nfetch("/simple");' },
+      [feature("Client", lines(file, 1, 2))]);
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", orders);\napp.get("/simple", simple);' },
+      [feature("Orders", lines("server.js", 1, 2))]);
+    const other = await checkout("other", 3, { "server.js": 'app.get("/orders", other);\n'.repeat(20) });
+    const evidence = await collect([web.member, api.member, other.member], {
+      serviceBindings: [{ callerProjectId: id(1), destination: { kind: "origin", value: "https://prod.example" }, calleeProjectId: id(2) }],
+    });
+    const candidates = buildRelationshipCandidates(evidence);
+    expect(candidates[0]?.observations[0]?.alternativeRoutes).toHaveLength(20);
+    const selected = selectRelationshipCandidates(candidates, { tokens: 600 });
+    expect(selected.candidates[0]?.details.map(({ call }) => call.path)).toEqual(["/simple"]);
+    expect(selected.deferredForTokens).toBe(0);
+    expect(selected.omittedDetails).toBe(1);
+  });
+
+  it("selects whole observations within a member budget before its first Feature map exists", async () => {
+    const web = await checkout("web", 1, { "client.ts": 'fetch("/orders");\nfetch("/orders");' });
+    const api = await checkout("api", 2, { "server.js": 'app.get("/orders", get);' }, [feature("Orders", lines("server.js", 1))]);
+    const evidence = await collect([web.member, api.member]);
+    expect(buildRelationshipCandidates(evidence)).toEqual([]);
+    const selection = selectRelationshipObservations(evidence, { memberIdentity: web.member.identity, tokens: 600, observations: 1 });
+    expect(selection).toMatchObject({ discovered: 2, deferred: 1, truncated: true });
+    expect(selection.observations).toHaveLength(1);
+    expect(selection.observations[0]!.matches).toHaveLength(1);
+    expect(JSON.parse(selection.text)).toEqual(selection.observations[0]);
+    expect(estimateTokens(selection.text)).toBeLessThanOrEqual(600);
+    expect(selectRelationshipObservations(evidence, { tokens: 0 })).toMatchObject({ text: "", deferred: 2 });
+  });
+
+  it("aborts during Connection placement without scheduling another group or citation", async () => {
+    const from = feature("From", lines("client.ts", 1));
+    const to = feature("To", lines("server.ts", 1));
+    const web = await checkout("web", 1, { "client.ts": 'fetch("/orders");' }, [from]);
+    const api = await checkout("api", 2, { "server.ts": 'app.get("/orders", get);' }, [to]);
+    const capture = { state: "captured", contentHash: "hash", snapshot: { commit: "0123456789ab", clean: true },
+      capturedAt: "2026-12-01T00:00:00.000Z" } as const;
+    const connection: Connection = {
+      connectionId: ConnectionIdSchema.parse(id(8)), verb: "calls", note: "",
+      from: { kind: "feature", projectId: id(1), featureId: from.featureId },
+      to: { kind: "feature", projectId: id(2), featureId: to.featureId },
+      evidence: [{ projectId: id(1), reference: lines("client.ts", 1), capture },
+        { projectId: id(2), reference: lines("server.ts", 1), capture }],
+    };
+    await writeFile(join(root, WORKSPACE_MAP_FILE), serializeWorkspaceMap({
+      schemaVersion: 4, externals: [], connections: [connection], handOvers: [],
+    }));
+    const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const opening = Promise.withResolvers<EvidencePlacement>();
+    const place = vi.fn();
+    const openPlacement = vi.fn(() => {
+      started.resolve();
+      return opening.promise;
+    });
+    const collecting = collectWorkspaceRelationshipEvidence({
+      workspaceId: "workspace", members: [web.member, api.member], location: root, signal: controller.signal,
+    }, { connectionDrift: { openPlacement } });
+    const rejected = expect(collecting).rejects.toMatchObject({ name: "AbortError" });
+    await started.promise;
+    controller.abort();
+    await rejected;
+    opening.resolve({ place } as unknown as EvidencePlacement);
+    expect(openPlacement).toHaveBeenCalledExactlyOnceWith({ cwd: web.path, wikiDir: web.wiki }, controller.signal);
+    expect(place).not.toHaveBeenCalled();
+  });
+
   it("scans readable members once and gives reversed members and HTTP surfaces the same keys and ranking", async () => {
     const client = "client.ts";
     const request = 'export function load(id: string) {\n  return fetch(`/orders/${id}`);\n}\n';
@@ -86,10 +279,13 @@ describe("Workspace relationship evidence", () => {
     const web = await checkout("web", 1, {
       "client.ts": 'const list = () => fetch("/items/latest");\nconst byId = () => fetch("/items/42");\nconst any = (id: string) => fetch(`/items/${id}`);',
     }, [feature("List items", lines("client.ts", 1, 3))]);
-    const api = await checkout("api", 2, { "server.js": [
-      'app.get("/items/*", rest);', 'app.get("/items/:id", byId);', 'app.get("/items/latest", latest);',
-      'app.get("/items/:name", byName);', 'app.post("/items/latest", post);',
-    ].join("\n") }, [feature("Serve items", lines("server.js", 1, 5))]);
+    const files = {
+      "app/items/[...rest]/route.ts": "export const GET = rest;",
+      "app/items/[id]/route.ts": "export const GET = byId;",
+      "app/items/[name]/route.ts": "export const GET = byName;",
+      "app/items/latest/route.ts": "export const GET = latest;\nexport const POST = update;",
+    };
+    const api = await checkout("api", 2, files, [feature("Serve items", ...Object.keys(files).map((file) => lines(file, 1)))]);
     const evidence = await collect([web.member, api.member]);
     const [latest, byId, dynamic] = evidence.requests.map(({ matches }) => matches);
     expect(latest!.map(({ route, routeMatch, preferred }) => [route.path, routeMatch, preferred])).toEqual([

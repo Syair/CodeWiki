@@ -5,14 +5,15 @@
  */
 
 import type { ResolvedMember } from "@/lib/projects/workspaces";
+import { LruMap } from "@/lib/util/memo";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { matchPath } from "./api-calls";
-import { judgeConnections } from "./connection-drift";
+import { judgeConnections, type ConnectionDriftDeps } from "./connection-drift";
 import type { ConnectionVerdict } from "./connection-drift-model";
 import { distinctHandOvers, handOverProblems, handOversInMemberMap } from "./cross-member-hand-overs";
-import { readHttpSurface, showPath, type HttpCall, type HttpDestination, type HttpMethod, type HttpRoute, type HttpSurface } from "./http-routes";
+import { readHttpSurface, showPath, type HttpCall, type KnownHttpDestination, type HttpMethod, type HttpRoute, type HttpSurface } from "./http-routes";
 import { accessMemberSource, memberName } from "./members";
 import { indexFeatureCitations, locateRelationshipSource, missingRelationshipSource, type RelationshipSource } from "./relationship-attribution";
 import type { MapMember } from "./workspace-map";
@@ -33,7 +34,7 @@ export type RelationshipMember = MapMember & { scan: { calls: number; routes: nu
 export type RouteMatch = "exact" | "compatible" | "ambiguous";
 export type ServiceResolution = "corroborated" | "inferred" | "unresolved";
 
-export type RelationshipSite = RelationshipSource & { memberIdentity: string; projectId: ProjectId | null; line: number };
+export type RelationshipSite = RelationshipSource & { memberIdentity: string; projectId: ProjectId | null; line: number; offset?: number };
 
 export type RouteObservation = {
   /** Null when either Project id is missing. */
@@ -49,8 +50,11 @@ export type RouteObservation = {
 export type RequestObservation = {
   caller: RelationshipSite;
   call: HttpCall;
-  /** Every plausible route, including a match in the caller's own member. */
+  /** Ranked plausible routes retained within the pair limits, including local alternatives. */
   matches: RouteObservation[];
+  deferredMatches: number;
+  matchingMembers: number;
+  hasOverlappingRoutes: boolean;
 };
 
 export type ExistingRelationship =
@@ -62,6 +66,7 @@ export type WorkspaceRelationshipEvidence = {
   members: RelationshipMember[];
   gaps: RelationshipGap[];
   requests: RequestObservation[];
+  pairs: { discovered: number; retained: number; deferred: number };
   existing: ExistingRelationship[];
   workspaceMap: WorkspaceMapState;
 };
@@ -69,7 +74,7 @@ export type WorkspaceRelationshipEvidence = {
 /** A caller-scoped association backed by known configuration. No association is inferred from host or member names. */
 export type ServiceBinding = {
   callerProjectId: ProjectId;
-  destination: HttpDestination;
+  destination: KnownHttpDestination;
   calleeProjectId: ProjectId;
 };
 
@@ -91,6 +96,8 @@ type Reading = {
 };
 
 const compareText = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
+const normalizedRequestPath = ({ segments }: Pick<HttpCall, "segments">) =>
+  showPath(segments.map((segment) => segment.kind === "param" ? { kind: "param" } : segment));
 
 function anchorKey(anchor: ReferenceAnchor): readonly unknown[] {
   if (anchor.kind === "symbol") return [anchor.kind, anchor.path, anchor.symbol];
@@ -105,8 +112,7 @@ export function requestRouteObservationKey(
   call: Pick<HttpCall, "segments" | "method">,
 ): string | null {
   if (!caller.projectId || !callee.projectId) return null;
-  const path = showPath(call.segments.map((segment) => segment.kind === "param" ? { kind: "param" } : segment));
-  return JSON.stringify([caller.projectId, anchorKey(caller.anchor), callee.projectId, anchorKey(callee.anchor), call.method, path]);
+  return JSON.stringify([caller.projectId, anchorKey(caller.anchor), callee.projectId, anchorKey(callee.anchor), call.method, normalizedRequestPath(call)]);
 }
 
 async function readMember(
@@ -146,11 +152,10 @@ async function readMember(
   const citations = indexFeatureCitations(map);
   const surface = await readSurface(cwd, {
     signal,
-    configuredBases: true,
-    onSource: async ({ file, text, routes, calls }) => {
+    inspectSyntax: true,
+    onSource: ({ file, text, routes, calls, symbols }) => {
       signal?.throwIfAborted();
-      const lines = [...routes, ...calls].map(({ line }) => line);
-      sources.set(file, await locateRelationshipSource(file, text, lines, citations.get(file) ?? []));
+      sources.set(file, locateRelationshipSource(file, text, [...routes, ...calls], citations.get(file) ?? [], symbols));
       signal?.throwIfAborted();
     },
   });
@@ -165,10 +170,10 @@ async function readMember(
   };
 }
 
-function site(reading: Reading, file: string, line: number): RelationshipSite {
+function site(reading: Reading, { file, line, offset }: HttpCall | HttpRoute): RelationshipSite {
   return {
-    ...(reading.sources.get(file)?.get(line) ?? missingRelationshipSource(file, line)),
-    memberIdentity: reading.member.identity, projectId: reading.member.projectId, line,
+    ...(reading.sources.get(file)?.get(offset ?? line) ?? missingRelationshipSource(file, line)),
+    memberIdentity: reading.member.identity, projectId: reading.member.projectId, line, offset,
   };
 }
 
@@ -207,16 +212,42 @@ function servesRequest(call: HttpCall, route: HttpRoute): boolean {
   return matchPath(call.segments, route.segments) !== null;
 }
 
-function matchingRoutes(call: HttpCall, index: ReturnType<typeof routeIndex>): LocatedRoute[] {
+const compareRoutes = (a: LocatedRoute, b: LocatedRoute) => compareSpecificity(a.route, b.route) ||
+  compareText(a.owner.member.identity, b.owner.member.identity) || compareText(a.route.path, b.route.path) ||
+  compareText(a.route.file, b.route.file) || a.route.line - b.route.line ||
+  (a.route.offset ?? 0) - (b.route.offset ?? 0) || compareText(a.route.framework, b.route.framework);
+
+// Keep route conflicts visible without letting repeated calls expand a Cartesian product.
+const MAX_ROUTES_PER_REQUEST = 32;
+const MAX_WORKSPACE_PAIRS = 8_000;
+type MatchedRoutes = { top: LocatedRoute[]; byOwner: Map<Reading, number>; total: number };
+
+function matchingRoutes(call: HttpCall, index: ReturnType<typeof routeIndex>, signal?: AbortSignal): MatchedRoutes {
+  const top: LocatedRoute[] = [];
+  const byOwner = new Map<Reading, number>();
+  let total = 0;
   const first = call.segments[0];
-  return [call.method, null].flatMap((method) => {
+  for (const method of [call.method, null]) {
     const heads = index.get(method);
-    if (!heads) return [];
-    return first?.kind === "literal" ? [...heads.get(first.text) ?? [], ...heads.get(null) ?? []] : [...heads.values()].flat();
-  }).filter(({ route }) => servesRequest(call, route))
-    .sort((a, b) => compareSpecificity(a.route, b.route) ||
-      compareText(a.owner.member.identity, b.owner.member.identity) ||
-      compareText(a.route.path, b.route.path) || compareText(a.route.file, b.route.file) || a.route.line - b.route.line);
+    if (!heads) continue;
+    const buckets = first?.kind === "literal" ? [heads.get(first.text) ?? [], heads.get(null) ?? []] : heads.values();
+    for (const bucket of buckets) {
+      for (const entry of bucket) {
+        signal?.throwIfAborted();
+        if (!servesRequest(call, entry.route)) continue;
+        total++;
+        byOwner.set(entry.owner, (byOwner.get(entry.owner) ?? 0) + 1);
+        const at = top.findIndex((other) => compareRoutes(entry, other) < 0);
+        if (at >= 0) {
+          top.splice(at, 0, entry);
+          if (top.length > MAX_ROUTES_PER_REQUEST) top.pop();
+        } else if (top.length < MAX_ROUTES_PER_REQUEST) {
+          top.push(entry);
+        }
+      }
+    }
+  }
+  return { top, byOwner, total };
 }
 
 function observeRequests(
@@ -224,65 +255,84 @@ function observeRequests(
   bindings: readonly ServiceBinding[],
   duplicates: ReadonlySet<ProjectId>,
   signal?: AbortSignal,
-): RequestObservation[] {
+): Pick<WorkspaceRelationshipEvidence, "requests" | "pairs"> {
   const index = routeIndex(readings);
+  const byShape = new LruMap<string, MatchedRoutes>(64);
   const incomplete = readings.some(({ surface }) => !surface || surface.truncated);
   const requests: RequestObservation[] = [];
+  let discovered = 0;
+  let retained = 0;
   for (const reading of readings) {
     signal?.throwIfAborted();
     const calls = [...reading.surface?.calls ?? []].sort((a, b) =>
-      compareText(a.file, b.file) || a.line - b.line || compareText(a.method, b.method) ||
+      compareText(a.file, b.file) || a.line - b.line || (a.offset ?? 0) - (b.offset ?? 0) || compareText(a.method, b.method) ||
       compareText(a.path, b.path) || compareText(a.text, b.text));
     for (const call of calls) {
       signal?.throwIfAborted();
-      const caller = site(reading, call.file, call.line);
+      const caller = site(reading, call);
       const concrete = call.segments.every((segment) => segment.kind === "literal");
-      const routes = matchingRoutes(call, index);
-      const byOwner = new Map<Reading, HttpRoute[]>();
+      const shape = JSON.stringify([call.method, normalizedRequestPath(call)]);
+      let resolved = byShape.get(shape);
+      if (!resolved) {
+        resolved = matchingRoutes(call, index, signal);
+        byShape.set(shape, resolved);
+      }
+      const routes = resolved.top.slice(0, MAX_WORKSPACE_PAIRS - retained);
+      discovered += resolved.total;
+      retained += routes.length;
+      const retainedByOwner = new Map<Reading, HttpRoute[]>();
       for (const { owner, route } of routes) {
-        const same = byOwner.get(owner);
+        const same = retainedByOwner.get(owner);
         if (same) same.push(route);
-        else byOwner.set(owner, [route]);
+        else retainedByOwner.set(owner, [route]);
       }
       const explicit = call.destination;
       const bound = new Set(bindings.filter((binding) =>
-        explicit && binding.callerProjectId === caller.projectId &&
+        explicit && explicit.kind !== "unresolved" && binding.callerProjectId === caller.projectId &&
         binding.destination.kind === explicit.kind && binding.destination.value === explicit.value,
       ).map(({ calleeProjectId }) => calleeProjectId));
       const matches = routes.map(({ owner, route }): RouteObservation => {
-        const callee = site(owner, route.file, route.line);
-        const same = byOwner.get(owner)!;
+        const callee = site(owner, route);
+        const same = retainedByOwner.get(owner)!;
         const preferred = compareSpecificity(route, same[0]!) === 0;
-        // A dynamic request can hit routes of different ranks at runtime.
-        const ambiguous = same.length > 1 && (!concrete || same.some((other) => other !== route && compareSpecificity(route, other) === 0));
+        // Express registration order can outweigh specificity, and omitted routes can still compete.
+        const ambiguous = resolved.byOwner.get(owner)! > same.length ||
+          (same.length > 1 && (!concrete || same.some((other) => other !== route &&
+            (other.framework === "express" || route.framework === "express" || compareSpecificity(route, other) === 0))));
         const exact = concrete && route.method === call.method && route.path === call.path;
         let serviceResolution: ServiceResolution = "unresolved";
         if (caller.projectId && callee.projectId && !duplicates.has(caller.projectId) && !duplicates.has(callee.projectId)) {
           if (bound.size === 1 && bound.has(callee.projectId)) serviceResolution = "corroborated";
-          else if (!explicit && !call.absolute && !incomplete && byOwner.size === 1) serviceResolution = "inferred";
+          else if (!explicit && !call.absolute && !incomplete && resolved.byOwner.size === 1) serviceResolution = "inferred";
         }
         return {
           key: requestRouteObservationKey(caller, callee, call), callee, route, preferred, serviceResolution,
           routeMatch: ambiguous ? "ambiguous" : exact ? "exact" : "compatible",
         };
       });
-      requests.push({ caller, call, matches });
+      requests.push({
+        caller, call, matches,
+        deferredMatches: resolved.total - matches.length,
+        matchingMembers: resolved.byOwner.size,
+        hasOverlappingRoutes: resolved.total > resolved.byOwner.size,
+      });
     }
   }
-  return requests;
+  return { requests, pairs: { discovered, retained, deferred: discovered - retained } };
 }
 
 async function existingRelationships(
   input: CollectRelationshipEvidenceInput,
   state: WorkspaceMapState,
   members: readonly RelationshipMember[],
+  connectionDrift?: ConnectionDriftDeps,
 ): Promise<ExistingRelationship[]> {
   const connections = state.status === "ok" ? state.connections : [];
   const held = state.status === "ok" ? state.handOvers : [];
   const legacy = members.flatMap(({ map, projectId }) => map && projectId ? handOversInMemberMap(map, projectId) : []);
   const elsewhere = (input.elsewhereHandOvers ?? []).filter(({ from }) =>
     members.some(({ map, projectId }) => projectId === from.projectId && map?.features.some(({ featureId }) => featureId === from.featureId)));
-  const verdicts = await judgeConnections(connections, members);
+  const verdicts = await judgeConnections(connections, members, { ...connectionDrift, signal: input.signal });
   const relationships: ExistingRelationship[] = connections.map((connection) => ({
     kind: "connection",
     key: JSON.stringify(["connection", input.workspaceId, connection.connectionId]),
@@ -303,7 +353,7 @@ async function existingRelationships(
 /** Collect one HTTP surface per readable member. Call again to read a later snapshot. */
 export async function collectWorkspaceRelationshipEvidence(
   input: CollectRelationshipEvidenceInput,
-  deps: { readSurface?: typeof readHttpSurface } = {},
+  deps: { readSurface?: typeof readHttpSurface; connectionDrift?: ConnectionDriftDeps } = {},
 ): Promise<WorkspaceRelationshipEvidence> {
   const { signal, workspaceId } = input;
   signal?.throwIfAborted();
@@ -330,8 +380,8 @@ export async function collectWorkspaceRelationshipEvidence(
   }
   const workspaceMap = await readWorkspaceMapState(input.location);
   signal?.throwIfAborted();
-  const existing = await existingRelationships(input, workspaceMap, members);
+  const existing = await existingRelationships(input, workspaceMap, members, deps.connectionDrift);
   signal?.throwIfAborted();
-  const requests = observeRequests(readings, input.serviceBindings ?? [], duplicates, signal);
-  return { workspaceId, members, gaps, requests, existing, workspaceMap };
+  const observations = observeRequests(readings, input.serviceBindings ?? [], duplicates, signal);
+  return { workspaceId, members, gaps, ...observations, existing, workspaceMap };
 }

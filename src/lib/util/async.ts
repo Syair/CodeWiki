@@ -29,6 +29,20 @@ type MapBoundedOptions = {
   settle?: "first" | "all";
 };
 
+/** Stop awaiting an in-flight operation. The operation still owns its cleanup. */
+export function awaitWithAbort<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return operation;
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      signal.removeEventListener("abort", abort);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    void operation.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    if (signal.aborted) abort();
+  });
+}
+
 /**
  * Map `items` through `fn` with at most `limit` calls in flight, preserving
  * input order in the result. A `limit` below one (or NaN) runs one at a

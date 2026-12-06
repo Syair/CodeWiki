@@ -100,41 +100,44 @@ async function indexSymbolsUncached(
   source: string,
   lang: LangId,
 ): Promise<Map<string, ResolvedSymbol[]>> {
-  const indexed = await withTree(source, lang, (root) => {
-    const out = new Map<string, ResolvedSymbol[]>();
-    const visit = (node: Node, container: string | null, inBody: boolean) => {
-      if (SKIP_SUBTREES.has(node.type)) return;
-      const name = declarationName(node);
-      if (name) {
-        const target = hashTarget(node);
-        const entry: ResolvedSymbol = {
-          startLine: target.startPosition.row + 1,
-          endLine: target.endPosition.row + 1,
-          text: target.text,
-          signature: signatureOf(node),
-          container,
-          ...(container && inBody ? { inBody: true as const } : {}),
-        };
-        const siblings = out.get(name);
-        if (siblings) siblings.push(entry);
-        else out.set(name, [entry]);
-      }
-      // A declaration's own name scopes everything below it, so a method knows
-      // the class (or the const holding the object literal) it belongs to.
-      const inner = name ?? container;
-      // Below a function's body everything is internal to it; a named
-      // declaration that is not a function (a class, an object) starts a
-      // member scope again.
-      const childInBody = FUNCTION_SCOPE_TYPES.has(node.type) ? true : name ? false : inBody;
-      for (let i = 0; i < node.namedChildCount; i++) {
-        const child = node.namedChild(i);
-        if (child) visit(child, inner, childInBody);
-      }
-    };
-    visit(root, null, false);
-    return out;
-  });
-  return indexed ?? new Map();
+  return await withTree(source, lang, indexSymbolsFromTree) ?? new Map();
+}
+
+/** Index the same tree a syntax-aware reader has already parsed. Retains no tree nodes. */
+export function indexSymbolsFromTree(root: Node): Map<string, ResolvedSymbol[]> {
+  const out = new Map<string, ResolvedSymbol[]>();
+  const visit = (node: Node, container: string | null, inBody: boolean) => {
+    if (SKIP_SUBTREES.has(node.type)) return;
+    const name = declarationName(node);
+    if (name) {
+      const target = hashTarget(node);
+      const entry: ResolvedSymbol = {
+        startLine: target.startPosition.row + 1,
+        endLine: target.endPosition.row + 1,
+        span: { start: target.startIndex, end: target.endIndex },
+        text: target.text,
+        signature: signatureOf(node),
+        container,
+        ...(container && inBody ? { inBody: true as const } : {}),
+      };
+      const siblings = out.get(name);
+      if (siblings) siblings.push(entry);
+      else out.set(name, [entry]);
+    }
+    // A declaration's own name scopes everything below it, so a method knows
+    // the class (or the const holding the object literal) it belongs to.
+    const inner = name ?? container;
+    // Below a function's body everything is internal to it; a named
+    // declaration that is not a function (a class, an object) starts a
+    // member scope again.
+    const childInBody = FUNCTION_SCOPE_TYPES.has(node.type) ? true : name ? false : inBody;
+    for (let i = 0; i < node.namedChildCount; i++) {
+      const child = node.namedChild(i);
+      if (child) visit(child, inner, childInBody);
+    }
+  };
+  visit(root, null, false);
+  return out;
 }
 
 /**

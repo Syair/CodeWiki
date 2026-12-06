@@ -1,10 +1,9 @@
 import { contentHash } from "@/lib/code/hash";
 import type { ResolvedSymbol } from "@/lib/code/symbol";
-import { indexSymbols, selectDeclaration } from "@/lib/code/symbol-index";
-import { langForPath } from "@/lib/code/treesitter";
+import { selectDeclaration } from "@/lib/code/symbol-index";
 import { toPosixPath } from "@/lib/util/path";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
-import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
+import type { FeatureMap, MapEvidence } from "@/lib/wiki/feature-map/schema";
 import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 
 type AttributedFeature = { featureId: FeatureId; references: ReferenceAnchor[] };
@@ -13,6 +12,8 @@ type AttributedFeature = { featureId: FeatureId; references: ReferenceAnchor[] }
 export type FeatureAttribution = {
   kind: "symbol" | "line-range" | "file-only" | "unresolved";
   features: AttributedFeature[];
+  /** Captured line ranges covering the observation whose current text differs from the capture. */
+  staleLineReferences?: { featureId: FeatureId; reference: ReferenceAnchor }[];
 };
 
 export type RelationshipSource = {
@@ -23,18 +24,21 @@ export type RelationshipSource = {
   attribution: FeatureAttribution;
 };
 
-type Citation = { featureId: FeatureId; reference: ReferenceAnchor };
+type Citation = MapEvidence & { featureId: FeatureId };
+type SourcePosition = { line: number; offset?: number; handlerOffset?: number };
 const precision = ["symbol", "lines", "file"] as const;
-const encloses = (start: number, end: number, line: number) => start <= line && line <= end;
+const enclosesLine = (start: number, end: number, line: number) => start <= line && line <= end;
+const enclosesOffset = (symbol: ResolvedSymbol, offset: number | undefined) =>
+  offset !== undefined && symbol.span !== undefined && symbol.span.start <= offset && offset < symbol.span.end;
 
 const normalizePath = (path: string) => toPosixPath(path).replace(/^(\.\/)+/, "");
 
 export function indexFeatureCitations(map: FeatureMap | null): Map<string, Citation[]> {
   const byPath = new Map<string, Citation[]>();
   for (const feature of map?.features ?? []) {
-    for (const { reference } of feature.evidence) {
+    for (const { reference, capture } of feature.evidence) {
       const path = normalizePath(reference.path);
-      const entry = { featureId: feature.featureId, reference: { ...reference, path } };
+      const entry = { featureId: feature.featureId, reference: { ...reference, path }, capture };
       const citations = byPath.get(path);
       if (citations) citations.push(entry);
       else byPath.set(path, [entry]);
@@ -43,18 +47,23 @@ export function indexFeatureCitations(map: FeatureMap | null): Map<string, Citat
   return byPath;
 }
 
-function attribution(citations: readonly Citation[], symbols: ReadonlyMap<string, ResolvedSymbol[]>, line: number): FeatureAttribution {
+function attribution(
+  citations: readonly Citation[],
+  symbols: ReadonlyMap<string, ResolvedSymbol[]>,
+  line: number,
+  offset: number | undefined,
+): FeatureAttribution {
   for (const kind of precision) {
     const features = new Map<FeatureId, ReferenceAnchor[]>();
     for (const { featureId, reference } of citations) {
       if (reference.kind !== kind) continue;
       if (reference.kind === "symbol") {
         const match = selectDeclaration(symbols, reference.symbol);
-        if (!match || match.ambiguous || !encloses(match.startLine, match.endLine, line)) continue;
+        if (!match || match.ambiguous || !enclosesOffset(match, offset)) continue;
         const qualifier = reference.symbol.split(".").at(-2);
         if (qualifier && qualifier !== match.container) continue;
       }
-      if (reference.kind === "lines" && !encloses(...reference.lines, line)) continue;
+      if (reference.kind === "lines" && !enclosesLine(...reference.lines, line)) continue;
       const references = features.get(featureId);
       if (references) references.push(reference);
       else features.set(featureId, [reference]);
@@ -80,40 +89,60 @@ function enclosingSymbols(symbols: ReadonlyMap<string, ResolvedSymbol[]>): { sym
       return selectDeclaration(symbols, symbol) === declaration ? [{ symbol, declaration }] : [];
     }),
   ).sort((a, b) =>
-    (a.declaration.endLine - a.declaration.startLine) - (b.declaration.endLine - b.declaration.startLine) ||
-    b.declaration.startLine - a.declaration.startLine ||
+    spanLength(a.declaration) - spanLength(b.declaration) ||
+    (b.declaration.span?.start ?? 0) - (a.declaration.span?.start ?? 0) ||
     (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0));
 }
+
+const spanLength = ({ span }: ResolvedSymbol) => span ? span.end - span.start : Number.MAX_SAFE_INTEGER;
+const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 /**
  * Build anchors and do attribution against the bytes the HTTP reader saw.
  * A line-range anchor can move or name different code after a line edit.
  */
-export async function locateRelationshipSource(
+export function locateRelationshipSource(
   file: string,
   text: string,
-  lines: Iterable<number>,
+  positions: readonly SourcePosition[],
   citations: readonly Citation[],
-): Promise<Map<number, RelationshipSource>> {
-  const lang = langForPath(file);
-  // A grammar that cannot load still leaves a bounded line-range observation.
-  const symbols = lang ? await indexSymbols(text, lang).catch(() => new Map<string, ResolvedSymbol[]>()) : new Map<string, ResolvedSymbol[]>();
+  symbols: ReadonlyMap<string, ResolvedSymbol[]> = new Map(),
+): Map<number, RelationshipSource> {
   const declarations = enclosingSymbols(symbols);
   const sourceLines = text.split("\n");
   if (!text || text.endsWith("\n")) sourceLines.pop();
-  const validCitations = citations.filter(({ reference }) =>
-    reference.kind !== "lines" || (reference.lines[0] >= 1 && reference.lines[1] <= sourceLines.length));
-  return new Map([...new Set(lines)].map((line) => {
-    const match = declarations.find(({ declaration }) => encloses(declaration.startLine, declaration.endLine, line));
+  const current: Citation[] = [];
+  const stale: Citation[] = [];
+  for (const citation of citations) {
+    const { reference, capture } = citation;
+    if (reference.kind === "lines") {
+      const [start, end] = reference.lines;
+      if (start < 1 || end < start || end > sourceLines.length) continue;
+      if (capture.state === "captured" && capture.contentHash !== contentHash(sourceLines.slice(start - 1, end).join("\n"))) {
+        stale.push(citation);
+        continue;
+      }
+    }
+    current.push(citation);
+  }
+  const found = new Map<number, RelationshipSource>();
+  for (const { line, offset, handlerOffset } of positions) {
+    const lookup = handlerOffset ?? offset;
+    const match = declarations.find(({ declaration }) => enclosesOffset(declaration, lookup));
     const anchor: ReferenceAnchor = match ? { kind: "symbol", path: file, symbol: match.symbol } : lineAnchor(file, line);
     const source = match?.declaration.text ?? sourceLines[line - 1];
-    return [line, {
+    const staleLineReferences = stale.flatMap(({ featureId, reference }) =>
+      reference.kind === "lines" && enclosesLine(...reference.lines, line) ? [{ featureId, reference }] : [],
+    ).sort((a, b) => compareText(a.featureId, b.featureId) ||
+      compareText(referenceUnitKey(a.reference), referenceUnitKey(b.reference)));
+    found.set(offset ?? line, {
       anchor,
       freshness: source === undefined ? "unknown" : "observed",
       snapshot: source === undefined ? null : { contentHash: contentHash(source) },
-      attribution: attribution(validCitations, symbols, line),
-    }];
-  }));
+      attribution: { ...attribution(current, symbols, line, lookup), ...(staleLineReferences.length && { staleLineReferences }) },
+    });
+  }
+  return found;
 }
 
 export function missingRelationshipSource(file: string, line: number): RelationshipSource {

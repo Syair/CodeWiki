@@ -57,6 +57,17 @@ export type RelationshipSelection = {
   truncated: boolean;
 };
 
+export type RelationshipObservationBudget = { tokens: number; observations: number; memberIdentity?: string };
+
+export type RelationshipObservationSelection = {
+  observations: RequestObservation[];
+  text: string;
+  estimatedTokens: number;
+  discovered: number;
+  deferred: number;
+  truncated: boolean;
+};
+
 const compareText = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 const stableEnd = (end: ConnectionEnd) => end.kind === "feature" ? [end.kind, end.projectId, end.featureId] : [end.kind, end.key];
 
@@ -74,7 +85,9 @@ function compareEvidenceQuality(a: RelationshipDetail, b: RelationshipDetail): n
 
 function compareDetail(a: RelationshipDetail, b: RelationshipDetail): number {
   return compareEvidenceQuality(a, b) || compareText(a.match.key, b.match.key) ||
-    a.caller.line - b.caller.line || a.match.callee.line - b.match.callee.line ||
+    a.caller.line - b.caller.line || (a.caller.offset ?? 0) - (b.caller.offset ?? 0) ||
+    a.match.callee.line - b.match.callee.line || (a.match.callee.offset ?? 0) - (b.match.callee.offset ?? 0) ||
+    compareText(JSON.stringify(a.call.destination) ?? "", JSON.stringify(b.call.destination) ?? "") ||
     compareText(a.call.text, b.call.text);
 }
 
@@ -106,11 +119,14 @@ export function buildRelationshipCandidates(evidence: WorkspaceRelationshipEvide
   }
 
   const candidates = new Map<string, { candidate: RelationshipCandidate; observations: Map<string, RelationshipDetail> }>();
-  for (const { caller, call, matches } of evidence.requests) {
+  for (const { caller, call, matches, deferredMatches } of evidence.requests) {
+    // A selected sample must include its competing routes.
+    if (deferredMatches > 0) continue;
     const from = featureAt(caller, features);
     if (!from) continue;
     for (const match of matches) {
-      if (!match.key || !match.preferred || match.routeMatch === "ambiguous" || match.serviceResolution === "unresolved") continue;
+      if (!match.key || !match.preferred || match.route.methodCoverage === "unknown" ||
+          match.routeMatch === "ambiguous" || match.serviceResolution === "unresolved") continue;
       if (!callTargets.has(match.callee.memberIdentity)) continue;
       const to = featureAt(match.callee, features);
       if (!to || from.projectId === to.projectId) continue;
@@ -142,13 +158,13 @@ function compareCandidate(a: RelationshipCandidate, b: RelationshipCandidate): n
     b.observations.length - a.observations.length || compareText(a.key, b.key);
 }
 
-function selected(candidate: RelationshipCandidate, detailSamples: number): SelectedRelationshipCandidate {
+function selected(candidate: RelationshipCandidate, details: RelationshipDetail[]): SelectedRelationshipCandidate {
   const { observations, ...rest } = candidate;
   return {
     ...rest,
     observationCount: observations.length,
-    details: observations.slice(0, detailSamples),
-    omittedDetails: observations.length - detailSamples,
+    details,
+    omittedDetails: observations.length - details.length,
   };
 }
 
@@ -166,30 +182,38 @@ export function selectRelationshipCandidates(
   if (ranked.some(({ observations }) => observations.length === 0)) {
     throw new RangeError("A relationship candidate requires at least one supporting observation.");
   }
-  const rows: { candidate: RelationshipCandidate; selection: SelectedRelationshipCandidate; text: string }[] = [];
+  const rows: { candidate: RelationshipCandidate; first: RelationshipDetail; selection: SelectedRelationshipCandidate; text: string }[] = [];
   let remaining = limits.tokens * CHARS_PER_TOKEN;
   let evaluated = 0;
   let deferredForTokens = 0;
   for (const candidate of [...ranked].sort(compareCandidate)) {
     if (rows.length === limits.candidates) break;
     evaluated++;
-    const selection = selected(candidate, 1);
-    const text = JSON.stringify(selection) + "\n";
-    if (text.length > remaining) {
+    let row: (typeof rows)[number] | undefined;
+    for (const first of candidate.observations) {
+      const selection = selected(candidate, [first]);
+      const text = JSON.stringify(selection) + "\n";
+      if (text.length <= remaining) {
+        row = { candidate, first, selection, text };
+        break;
+      }
+    }
+    if (!row) {
       deferredForTokens++;
       continue;
     }
-    rows.push({ candidate, selection, text });
-    remaining -= text.length;
+    rows.push(row);
+    remaining -= row.text.length;
   }
   for (const row of rows) {
     // A sample is indivisible. If the next one costs too much, the omitted count keeps that gap visible.
-    const cap = Math.min(row.candidate.observations.length, limits.detailSamples);
-    for (let count = 2; count <= cap; count++) {
-      const selection = selected(row.candidate, count);
+    for (const sample of row.candidate.observations) {
+      if (row.selection.details.length === limits.detailSamples) break;
+      if (sample === row.first) continue;
+      const selection = selected(row.candidate, [...row.selection.details, sample].sort(compareDetail));
       const text = JSON.stringify(selection) + "\n";
       const cost = text.length - row.text.length;
-      if (cost > remaining) break;
+      if (cost > remaining) continue;
       remaining -= cost;
       row.selection = selection;
       row.text = text;
@@ -203,5 +227,35 @@ export function selectRelationshipCandidates(
     candidates, text, estimatedTokens: estimateTokens(text), discovered: ranked.length, evaluated, deferred,
     deferredForTokens, deferredForCandidateLimit: ranked.length - evaluated, omittedDetails,
     truncated: deferred > 0 || omittedDetails > 0,
+  };
+}
+
+/** Budget complete request observations for a WorkspaceBrief, even when no Feature map exists. */
+export function selectRelationshipObservations(
+  evidence: WorkspaceRelationshipEvidence,
+  budget: Partial<RelationshipObservationBudget> = {},
+): RelationshipObservationSelection {
+  const { tokens = DEFAULT_RELATIONSHIP_BUDGET.tokens, observations: limit = DEFAULT_RELATIONSHIP_BUDGET.candidates, memberIdentity } = budget;
+  if (!Number.isSafeInteger(tokens) || tokens < 0 || !Number.isSafeInteger(limit) || limit < 0) {
+    throw new RangeError("Observation budgets require nonnegative whole limits.");
+  }
+  const scoped = memberIdentity === undefined ? evidence.requests : evidence.requests.filter(({ caller, matches }) =>
+    caller.memberIdentity === memberIdentity || matches.some(({ callee }) => callee.memberIdentity === memberIdentity));
+  const observations: RequestObservation[] = [];
+  const rows: string[] = [];
+  let remaining = tokens * CHARS_PER_TOKEN;
+  for (const request of scoped) {
+    if (observations.length === limit) break;
+    const row = JSON.stringify(request) + "\n";
+    if (row.length > remaining) continue;
+    remaining -= row.length;
+    observations.push(request);
+    rows.push(row);
+  }
+  const text = rows.join("");
+  const deferred = scoped.length - observations.length;
+  return {
+    observations, text, estimatedTokens: estimateTokens(text), discovered: scoped.length, deferred,
+    truncated: deferred > 0 || observations.some(({ deferredMatches }) => deferredMatches > 0),
   };
 }

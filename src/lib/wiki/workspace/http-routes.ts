@@ -23,6 +23,9 @@
 
 import { open, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
+import type { Node } from "web-tree-sitter";
+import { indexSymbolsFromTree } from "@/lib/code/symbol-index";
+import { langForPath, withTree } from "@/lib/code/treesitter";
 import { manifestLabel } from "./npm-manifests";
 
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
@@ -44,10 +47,15 @@ export type HttpRoute = {
   segments: PathSegment[];
   /** Null when the route answers every method (a Next.js API route, Express `all`). */
   method: HttpMethod | null;
+  /** A Next App Router file whose exports do not establish any method. */
+  methodCoverage?: "unknown";
   framework: RouteFramework;
   /** Relative to the checkout's root, with `/` separators. */
   file: string;
   line: number;
+  offset?: number;
+  /** A FastAPI registration is observed at the decorator but belongs to its function. */
+  handlerOffset?: number;
 };
 
 /** A request the checkout's code makes. */
@@ -61,21 +69,27 @@ export type HttpCall = {
   destination?: HttpDestination;
   file: string;
   line: number;
+  offset?: number;
   /** The call as written, trimmed to one line. */
   text: string;
 };
 
-export type HttpDestination =
+export type KnownHttpDestination =
   | { kind: "origin"; value: string }
   | { kind: "configured-base"; value: string };
+
+export type HttpDestination = KnownHttpDestination | { kind: "unresolved" };
 
 export type HttpSurface = { routes: HttpRoute[]; calls: HttpCall[]; truncated: boolean };
 
 export type HttpScanOptions = {
   signal?: AbortSignal;
-  configuredBases?: boolean;
+  inspectSyntax?: boolean;
   /** Receives the same bounded text used for detection, before it is discarded. */
-  onSource?: (source: { file: string; text: string; routes: HttpRoute[]; calls: HttpCall[] }) => void | Promise<void>;
+  onSource?: (source: {
+    file: string; text: string; routes: HttpRoute[]; calls: HttpCall[];
+    symbols?: ReturnType<typeof indexSymbolsFromTree>;
+  }) => void | Promise<void>;
 };
 
 export const SCAN_LIMITS = { files: 4000, bytes: 400_000, depth: 12 } as const;
@@ -139,7 +153,7 @@ function originOf(url: string): string | undefined {
   }
 }
 
-function urlPath(literal: string, configuredBases: boolean, optionBase: string | undefined): Pick<HttpCall, "path" | "absolute" | "destination"> | null {
+function urlPath(literal: string, configuredBases = false, optionDestination?: HttpDestination): Pick<HttpCall, "path" | "absolute" | "destination"> | null {
   const absolute = (configuredBases ? /^https?:\/\/[^/?#]+/i : /^https?:\/\/[^/]+/i).exec(literal);
   if (absolute) {
     const origin = configuredBases && !absolute[0].includes("${") ? originOf(absolute[0]) : undefined;
@@ -158,8 +172,8 @@ function urlPath(literal: string, configuredBases: boolean, optionBase: string |
       return { path: template[2]!, absolute: false, destination: { kind: "configured-base", value: template[1]!.trim() } };
     }
     const host = /^(\/\/[^/?#]+)(.*)$/.exec(literal);
-    const base = host?.[1] ?? optionBase;
-    if (base) return { path: host ? host[2] || "/" : literal, absolute: false, destination: { kind: "configured-base", value: base } };
+    if (host) return { path: host[2] || "/", absolute: false, destination: { kind: "configured-base", value: host[1]! } };
+    if (optionDestination) return { path: literal, absolute: false, destination: optionDestination };
   }
   return literal.startsWith("/") ? { path: literal, absolute: false } : null;
 }
@@ -182,28 +196,14 @@ const CLIENT_CALL = new RegExp(
   "g",
 );
 
-/** Read a plain base option from a direct URL call. The option is a source label, not evaluated configuration. */
-function configuredBase(client: string, verb: string | undefined, after: string): string | undefined {
-  const baseUrl = client === "$fetch" || client === "ofetch" ||
-    (client === "axios" && /^(get|head|delete|options)$/.test(verb ?? ""));
-  const prefixUrl = client === "ky" || client === "got";
-  if (!baseUrl && !prefixUrl) return undefined;
-  const option = /^\s*,\s*\{\s*(?:method\s*:\s*["'][\w]+["']\s*,\s*)?(baseURL|prefixUrl)\s*:\s*(['"])([^'"\r\n]+)\2/.exec(after) ??
-    /^\s*,\s*\{\s*(?:method\s*:\s*["'][\w]+["']\s*,\s*)?(baseURL|prefixUrl)\s*:\s*([\w$.]+)\s*[,}]/.exec(after);
-  if (!option || (option[1] === "baseURL" ? !baseUrl : !prefixUrl)) return undefined;
-  return option[3] ?? option[2];
-}
-
 /** The requests one script file makes with a literal URL. */
-export function readCalls(text: string, file: string, configuredBases = false): HttpCall[] {
+export function readCalls(text: string, file: string): HttpCall[] {
   const calls: HttpCall[] = [];
   for (const match of text.matchAll(CLIENT_CALL)) {
-    const [whole, name, verb] = match;
+    const [whole, , verb] = match;
     const start = match.index!;
     const after = text.slice(start + whole.length, start + whole.length + 240);
-    const client = name === "fetch" && text[start - 1] === "$" ? "$fetch" : name!;
-    const optionBase = configuredBases ? configuredBase(client, verb, after) : undefined;
-    const url = urlPath(match.groups!.literal!, configuredBases, optionBase);
+    const url = urlPath(match.groups!.literal!);
     if (!url) continue;
     let method: HttpMethod = verb ? (verb.toUpperCase() as HttpMethod) : "GET";
     if (!verb) {
@@ -219,10 +219,9 @@ export function readCalls(text: string, file: string, configuredBases = false): 
       segments,
       method,
       absolute: url.absolute,
-      ...(url.destination ? { destination: url.destination } : {}),
       file,
       line: lineAt(text, start),
-      text: oneLine(text.slice(configuredBases && client === "$fetch" && name === "fetch" ? start - 1 : start, start + whole.length + 1)),
+      text: oneLine(text.slice(start, start + whole.length + 1)),
     });
   }
   return calls;
@@ -281,6 +280,159 @@ export function readRoutes(text: string, file: string): HttpRoute[] {
   return routes;
 }
 
+const CLIENTS = new Set(["fetch", "axios", "ky", "got", "ofetch", "$fetch"]);
+const EXPRESS_RECEIVERS = new Set(["app", "router", "server", "api", "routes"]);
+const EXPRESS_METHODS = new Set(["get", "post", "put", "patch", "delete", "all"]);
+const DATA_METHODS = new Set(["post", "put", "patch"]);
+
+function httpMethod(value: string | undefined): HttpMethod | null {
+  const upper = value?.toUpperCase();
+  return HTTP_METHODS.find((method) => method === upper) ?? null;
+}
+
+function literalText(node: Node | undefined | null): string | undefined {
+  if (node?.type !== "string" && node?.type !== "template_string") return undefined;
+  const text = node.text;
+  const quote = text[0];
+  if ((quote !== "'" && quote !== '"' && quote !== "`") || quote !== text.at(-1)) return undefined;
+  return text.slice(1, -1);
+}
+
+/** An earlier spread cannot override an explicit property later in the same literal. */
+function option(options: Node | undefined, name: string): Node | "unresolved" | null {
+  if (!options || options.type === "undefined" || options.type === "null") return null;
+  if (options.type !== "object") return "unresolved";
+  for (const child of [...options.namedChildren].reverse()) {
+    if (child.type === "comment") continue;
+    if (child.type === "spread_element") return "unresolved";
+    const key = child.childForFieldName("key") ?? child.childForFieldName("name");
+    if (key?.type === "computed_property_name") return "unresolved";
+    if (child.type === "shorthand_property_identifier" && child.text === name) return child;
+    if (key && (literalText(key) ?? key.text) === name) return child.childForFieldName("value") ?? "unresolved";
+  }
+  return null;
+}
+
+function destinationFromOptions(client: string, verb: string | undefined, args: readonly Node[]): HttpDestination | undefined {
+  const optionName = client === "axios" || client === "$fetch" || client === "ofetch"
+    ? "baseURL"
+    : client === "ky" || client === "got" ? "prefixUrl" : undefined;
+  if (!optionName) return undefined;
+  const value = option(args[client === "axios" && verb && DATA_METHODS.has(verb) ? 2 : 1], optionName);
+  if (value === null) return undefined;
+  if (value === "unresolved") return { kind: "unresolved" };
+  const literal = literalText(value);
+  if (literal !== undefined && !literal.includes("${")) {
+    return literal ? { kind: "configured-base", value: literal } : undefined;
+  }
+  if (["identifier", "member_expression", "shorthand_property_identifier"].includes(value.type)) {
+    return { kind: "configured-base", value: value.text };
+  }
+  return { kind: "unresolved" };
+}
+
+function syntaxCall(node: Node, file: string, text: string, client: string, verb: string | undefined, args: readonly Node[]): HttpCall | null {
+  const first = args[0];
+  const literal = literalText(first);
+  if (literal === undefined) return null;
+  const url = urlPath(literal, true, destinationFromOptions(client, verb, args));
+  if (!url) return null;
+  const methodOption = option(args[1], "method");
+  const method = httpMethod(verb ?? (methodOption && methodOption !== "unresolved" ? literalText(methodOption) : undefined)) ?? "GET";
+  const segments = parsePath(url.path);
+  return {
+    ...url, path: showPath(segments), segments, method, file,
+    line: node.startPosition.row + 1, offset: node.startIndex,
+    text: oneLine(text.slice(node.startIndex, first!.endIndex + 1)),
+  };
+}
+
+function expressRoute(node: Node, file: string, name: string, first: Node | undefined): HttpRoute | null {
+  const path = literalText(first);
+  if (!path?.startsWith("/") || !EXPRESS_METHODS.has(name)) return null;
+  const segments = parsePath(path);
+  return { path: showPath(segments), segments, method: httpMethod(name), framework: "express", file,
+    line: node.startPosition.row + 1, offset: node.startIndex };
+}
+
+function fastApiRoute(decorator: Node, file: string): HttpRoute | null {
+  const call = decorator.namedChild(0);
+  const attribute = call?.childForFieldName("function");
+  if (call?.type !== "call" || attribute?.type !== "attribute" || decorator.hasError) return null;
+  const method = httpMethod(attribute.childForFieldName("attribute")?.text);
+  const path = literalText(call.childForFieldName("arguments")?.namedChild(0));
+  const handler = decorator.parent?.childForFieldName("definition");
+  if (!method || !path?.startsWith("/") || handler?.type !== "function_definition") return null;
+  const segments = parsePath(path);
+  return { path: showPath(segments), segments, method, framework: "fastapi", file,
+    line: decorator.startPosition.row + 1, offset: decorator.startIndex, handlerOffset: handler.startIndex };
+}
+
+function nextMethodNodes(root: Node): { method: HttpMethod; node: Node }[] {
+  const methods: { method: HttpMethod; node: Node }[] = [];
+  for (const statement of root.namedChildren) {
+    if (statement.type !== "export_statement" || statement.hasError ||
+        statement.children.some((child) => child.type === "type" || child.type === "default")) continue;
+    const declaration = statement.childForFieldName("declaration");
+    const variables = declaration?.namedChildren.filter((node) => node.type === "variable_declarator") ?? [];
+    const exports = statement.namedChildren.find((node) => node.type === "export_clause")?.namedChildren ?? [];
+    for (const node of [...(declaration ? [declaration] : []), ...variables, ...exports]) {
+      if (node.children.some((child) => child.type === "type")) continue;
+      const name = node.childForFieldName("alias") ?? node.childForFieldName("name");
+      const method = HTTP_METHODS.find((method) => method === name?.text);
+      if (method) methods.push({ method, node });
+    }
+  }
+  return methods;
+}
+
+function readSyntaxSurface(root: Node, text: string, file: string, wantSymbols: boolean) {
+  const calls: HttpCall[] = [];
+  const routes: HttpRoute[] = [];
+  const python = extname(file) === PYTHON;
+  const next = python ? null : nextRoute(file);
+  if (next) {
+    const segments = parsePath(next.dirs.filter((dir) => !/^\(.*\)$/.test(dir) && !dir.startsWith("@")).join("/"));
+    const path = showPath(segments);
+    const methods = next.framework === "next-app" ? nextMethodNodes(root) : [];
+    for (const { method, node } of methods) {
+      routes.push({ path, segments, method, framework: next.framework, file, offset: node.startIndex, line: node.startPosition.row + 1 });
+    }
+    if (methods.length === 0) routes.push({ path, segments, method: null, framework: next.framework, file, offset: 0, line: 1,
+      ...(next.framework === "next-app" && { methodCoverage: "unknown" as const }) });
+  }
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (python && node.type === "decorator") {
+      const route = fastApiRoute(node, file);
+      if (route) routes.push(route);
+    }
+    if (!python && node.type === "call_expression" && !node.hasError) {
+      const fn = node.childForFieldName("function");
+      const receiver = fn?.type === "member_expression" ? fn.childForFieldName("object")?.text : undefined;
+      const verb = receiver ? fn?.childForFieldName("property")?.text : undefined;
+      const client = verb ? receiver : fn?.type === "identifier" ? fn.text : undefined;
+      const args = node.childForFieldName("arguments")?.namedChildren.filter((child) => child.type !== "comment") ?? [];
+      if (client && CLIENTS.has(client) && (!verb || (verb === verb.toLowerCase() && httpMethod(verb)))) {
+        const call = syntaxCall(node, file, text, client, verb, args);
+        if (call) calls.push(call);
+      }
+      if (!next && receiver && verb && EXPRESS_RECEIVERS.has(receiver)) {
+        const route = expressRoute(node, file, verb, args[0]);
+        if (route) routes.push(route);
+      }
+    }
+    for (let i = node.namedChildCount - 1; i >= 0; i--) {
+      const child = node.namedChild(i);
+      if (child) stack.push(child);
+    }
+  }
+  return { file, text, calls, routes, symbols: wantSymbols && (calls.length || routes.length) ? indexSymbolsFromTree(root) : undefined };
+}
+
+const POSSIBLE_SCRIPT_HTTP = /\b(?:fetch|axios|ky|got|ofetch|app|router|server|api|routes)\b/;
+
 /** Every source file under `root` the reader looks at, in a stable order, within {@link SCAN_LIMITS}. */
 async function sourceFiles(root: string, signal?: AbortSignal): Promise<{ files: string[]; truncated: boolean }> {
   const files: string[] = [];
@@ -324,7 +476,7 @@ async function sourceFiles(root: string, signal?: AbortSignal): Promise<{ files:
 
 /** The routes and requests in the readable part of a checkout. Cancellation rejects the scan. */
 export async function readHttpSurface(root: string, options: HttpScanOptions = {}): Promise<HttpSurface> {
-  const { signal, onSource, configuredBases } = options;
+  const { signal, onSource, inspectSyntax } = options;
   const found = await sourceFiles(root, signal);
   let truncated = found.truncated;
   const routes: HttpRoute[] = [];
@@ -361,11 +513,21 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
       continue;
     }
     const file = manifestLabel(root, path);
-    const fileRoutes = readRoutes(text, file);
-    const fileCalls = SCRIPT.has(extname(path)) ? readCalls(text, file, configuredBases) : [];
-    for (const route of fileRoutes) routes.push(route);
-    for (const call of fileCalls) calls.push(call);
-    if (fileRoutes.length || fileCalls.length) await onSource?.({ file, text, routes: fileRoutes, calls: fileCalls });
+    // Files without any supported HTTP syntax do not need to load a grammar.
+    if (inspectSyntax && (extname(file) === PYTHON
+      ? !text.includes("@")
+      : !nextRoute(file) && !POSSIBLE_SCRIPT_HTTP.test(text))) continue;
+    const lang = inspectSyntax ? langForPath(file) : null;
+    const scan = inspectSyntax
+      ? lang && await withTree(text, lang, (tree) => readSyntaxSurface(tree, text, file, !!onSource)).catch(() => null)
+      : { file, text, routes: readRoutes(text, file), calls: SCRIPT.has(extname(path)) ? readCalls(text, file) : [] };
+    if (!scan) {
+      truncated = true;
+      continue;
+    }
+    for (const route of scan.routes) routes.push(route);
+    for (const call of scan.calls) calls.push(call);
+    if (scan.routes.length || scan.calls.length) await onSource?.(scan);
   }
   signal?.throwIfAborted();
   return { routes, calls, truncated };

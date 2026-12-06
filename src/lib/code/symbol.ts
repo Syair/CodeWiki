@@ -17,6 +17,8 @@ export type ResolvedSymbol = {
   /** 1-based inclusive line range of the declaration in the current source. */
   startLine: number;
   endLine: number;
+  /** UTF-16 source positions from the parser, when available. The end is exclusive. */
+  span?: { start: number; end: number };
   /** Full source text of the declaration node. */
   text: string;
   /**
