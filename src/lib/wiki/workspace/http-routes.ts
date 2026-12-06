@@ -11,8 +11,9 @@
  *   A prefix a router is mounted under elsewhere (`app.use("/v1", router)`,
  *   `APIRouter(prefix=…)`) is not followed.
  * - Requests: `fetch`, `axios`, `ky`, `got`, `ofetch` and `$fetch` called with
- *   a string or template literal. A URL built from configuration, or a call
- *   through a generated client, is not seen.
+ *   a string or template literal. The relationship scan can also retain a
+ *   visible base expression or direct client option. Imported configuration
+ *   and calls through generated clients are outside the scan.
  *
  * A path is kept as its segments; a segment the source leaves to run time
  * (`[id]`, `{id}`, `:id`, `${id}`) is a placeholder, `*` for the rest of the
@@ -20,7 +21,7 @@
  * stopped early rather than reading a whole monorepo.
  */
 
-import { readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { manifestLabel } from "./npm-manifests";
 
@@ -32,7 +33,7 @@ export type PathSegment =
   | { kind: "literal"; text: string }
   /** `name` is what the source calls the placeholder, when it names it plainly. */
   | { kind: "param"; name?: string }
-  | { kind: "rest" };
+  | { kind: "rest"; required?: true };
 
 export type RouteFramework = "next-app" | "next-pages" | "express" | "fastapi";
 
@@ -56,13 +57,26 @@ export type HttpCall = {
   method: HttpMethod;
   /** True when the URL names a host: which service it reaches is then a guess. */
   absolute: boolean;
+  /** Explicit destination syntax retained by the evidence scan. It says nothing about ownership. */
+  destination?: HttpDestination;
   file: string;
   line: number;
   /** The call as written, trimmed to one line. */
   text: string;
 };
 
+export type HttpDestination =
+  | { kind: "origin"; value: string }
+  | { kind: "configured-base"; value: string };
+
 export type HttpSurface = { routes: HttpRoute[]; calls: HttpCall[]; truncated: boolean };
+
+export type HttpScanOptions = {
+  signal?: AbortSignal;
+  configuredBases?: boolean;
+  /** Receives the same bounded text used for detection, before it is discarded. */
+  onSource?: (source: { file: string; text: string; routes: HttpRoute[]; calls: HttpCall[] }) => void | Promise<void>;
+};
 
 export const SCAN_LIMITS = { files: 4000, bytes: 400_000, depth: 12 } as const;
 
@@ -106,7 +120,8 @@ export function parsePath(raw: string): PathSegment[] {
     .split("/")
     .filter((part) => part !== "")
     .map((part): PathSegment => {
-      if (/^\[\[?\.\.\./.test(part) || part === "*") return { kind: "rest" };
+      if (/^\[\.\.\./.test(part)) return { kind: "rest", required: true };
+      if (/^\[\[\.\.\./.test(part) || part === "*") return { kind: "rest" };
       if (/\$\{/.test(part) || /^\{.+\}$/.test(part) || /^:/.test(part) || /^\[.+\]$/.test(part)) {
         const name = /^(?:\$\{|\{|:|\[)\s*([A-Za-z_$][\w$]*)\s*[}\]]?$/.exec(part)?.[1];
         return name ? { kind: "param", name } : { kind: "param" };
@@ -116,10 +131,36 @@ export function parsePath(raw: string): PathSegment[] {
 }
 
 /** The URL a literal names, as a path, or null for one that is no HTTP path. */
-function urlPath(literal: string): { path: string; absolute: boolean } | null {
-  const absolute = /^https?:\/\/[^/]+/i.exec(literal);
-  if (absolute) return { path: literal.slice(absolute[0].length) || "/", absolute: true };
-  // A template literal that starts with an expression (`${base}/users`) names a base the source does not show.
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+function urlPath(literal: string, configuredBases: boolean, optionBase: string | undefined): Pick<HttpCall, "path" | "absolute" | "destination"> | null {
+  const absolute = (configuredBases ? /^https?:\/\/[^/?#]+/i : /^https?:\/\/[^/]+/i).exec(literal);
+  if (absolute) {
+    const origin = configuredBases && !absolute[0].includes("${") ? originOf(absolute[0]) : undefined;
+    return {
+      path: literal.slice(absolute[0].length) || "/",
+      absolute: true,
+      ...(configuredBases ? { destination: origin
+        ? { kind: "origin", value: origin }
+        : { kind: "configured-base", value: absolute[0] } } : {}),
+    };
+  }
+  if (configuredBases) {
+    // The base's value and any path prefix it supplies are outside this literal scan.
+    const template = /^\$\{([^{}]+)\}(\/.*)$/.exec(literal);
+    if (template) {
+      return { path: template[2]!, absolute: false, destination: { kind: "configured-base", value: template[1]!.trim() } };
+    }
+    const host = /^(\/\/[^/?#]+)(.*)$/.exec(literal);
+    const base = host?.[1] ?? optionBase;
+    if (base) return { path: host ? host[2] || "/" : literal, absolute: false, destination: { kind: "configured-base", value: base } };
+  }
   return literal.startsWith("/") ? { path: literal, absolute: false } : null;
 }
 
@@ -141,17 +182,32 @@ const CLIENT_CALL = new RegExp(
   "g",
 );
 
+/** Read a plain base option from a direct URL call. The option is a source label, not evaluated configuration. */
+function configuredBase(client: string, verb: string | undefined, after: string): string | undefined {
+  const baseUrl = client === "$fetch" || client === "ofetch" ||
+    (client === "axios" && /^(get|head|delete|options)$/.test(verb ?? ""));
+  const prefixUrl = client === "ky" || client === "got";
+  if (!baseUrl && !prefixUrl) return undefined;
+  const option = /^\s*,\s*\{\s*(?:method\s*:\s*["'][\w]+["']\s*,\s*)?(baseURL|prefixUrl)\s*:\s*(['"])([^'"\r\n]+)\2/.exec(after) ??
+    /^\s*,\s*\{\s*(?:method\s*:\s*["'][\w]+["']\s*,\s*)?(baseURL|prefixUrl)\s*:\s*([\w$.]+)\s*[,}]/.exec(after);
+  if (!option || (option[1] === "baseURL" ? !baseUrl : !prefixUrl)) return undefined;
+  return option[3] ?? option[2];
+}
+
 /** The requests one script file makes with a literal URL. */
-export function readCalls(text: string, file: string): HttpCall[] {
+export function readCalls(text: string, file: string, configuredBases = false): HttpCall[] {
   const calls: HttpCall[] = [];
   for (const match of text.matchAll(CLIENT_CALL)) {
-    const [whole, , verb] = match;
-    const url = urlPath(match.groups!.literal!);
+    const [whole, name, verb] = match;
+    const start = match.index!;
+    const after = text.slice(start + whole.length, start + whole.length + 240);
+    const client = name === "fetch" && text[start - 1] === "$" ? "$fetch" : name!;
+    const optionBase = configuredBases ? configuredBase(client, verb, after) : undefined;
+    const url = urlPath(match.groups!.literal!, configuredBases, optionBase);
     if (!url) continue;
     let method: HttpMethod = verb ? (verb.toUpperCase() as HttpMethod) : "GET";
     if (!verb) {
       // `fetch(url, { method: "POST" })`: the init object follows the URL.
-      const after = text.slice(match.index! + whole.length, match.index! + whole.length + 240);
       const named = /^\s*,\s*\{[^}]*?\bmethod\s*:\s*['"\x60](\w+)['"\x60]/i.exec(after);
       if (named && (HTTP_METHODS as readonly string[]).includes(named[1]!.toUpperCase())) {
         method = named[1]!.toUpperCase() as HttpMethod;
@@ -163,9 +219,10 @@ export function readCalls(text: string, file: string): HttpCall[] {
       segments,
       method,
       absolute: url.absolute,
+      ...(url.destination ? { destination: url.destination } : {}),
       file,
-      line: lineAt(text, match.index!),
-      text: oneLine(text.slice(match.index!, match.index! + whole.length + 1)),
+      line: lineAt(text, start),
+      text: oneLine(text.slice(configuredBases && client === "$fetch" && name === "fetch" ? start - 1 : start, start + whole.length + 1)),
     });
   }
   return calls;
@@ -225,56 +282,91 @@ export function readRoutes(text: string, file: string): HttpRoute[] {
 }
 
 /** Every source file under `root` the reader looks at, in a stable order, within {@link SCAN_LIMITS}. */
-async function sourceFiles(root: string): Promise<{ files: string[]; truncated: boolean }> {
+async function sourceFiles(root: string, signal?: AbortSignal): Promise<{ files: string[]; truncated: boolean }> {
   const files: string[] = [];
   let truncated = false;
+  let stopped = false;
   const walk = async (dir: string, depth: number): Promise<void> => {
-    if (truncated) return;
+    signal?.throwIfAborted();
+    if (stopped) return;
     if (depth > SCAN_LIMITS.depth) {
       truncated = true;
+      stopped = true;
       return;
     }
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch {
+      truncated = true;
       return;
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
+      signal?.throwIfAborted();
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRS.has(entry.name) && !entry.name.startsWith(".")) await walk(join(dir, entry.name), depth + 1);
       } else if (entry.isFile() && (SCRIPT.has(extname(entry.name)) || extname(entry.name) === PYTHON)) {
         if (entry.name.endsWith(".d.ts") || /\.(test|spec)\.\w+$/.test(entry.name)) continue;
         if (files.length >= SCAN_LIMITS.files) {
           truncated = true;
+          stopped = true;
           return;
         }
         files.push(join(dir, entry.name));
       }
-      if (truncated) return;
+      if (stopped) return;
     }
   };
   await walk(root, 0);
   return { files, truncated };
 }
 
-/** The routes the checkout at `root` serves and the requests it makes. Never throws. */
-export async function readHttpSurface(root: string): Promise<HttpSurface> {
-  const { files, truncated } = await sourceFiles(root);
+/** The routes and requests in the readable part of a checkout. Cancellation rejects the scan. */
+export async function readHttpSurface(root: string, options: HttpScanOptions = {}): Promise<HttpSurface> {
+  const { signal, onSource, configuredBases } = options;
+  const found = await sourceFiles(root, signal);
+  let truncated = found.truncated;
   const routes: HttpRoute[] = [];
   const calls: HttpCall[] = [];
-  for (const path of files) {
+  const buffer = Buffer.allocUnsafe(SCAN_LIMITS.bytes + 1);
+  for (const path of found.files) {
+    signal?.throwIfAborted();
     let text: string;
     try {
-      if ((await stat(path)).size > SCAN_LIMITS.bytes) continue;
-      text = await readFile(path, "utf8");
+      const handle = await open(path, "r");
+      try {
+        if ((await handle.stat()).size > SCAN_LIMITS.bytes) {
+          truncated = true;
+          continue;
+        }
+        let size = 0;
+        while (size < buffer.length) {
+          signal?.throwIfAborted();
+          const { bytesRead } = await handle.read(buffer, size, buffer.length - size, size);
+          if (bytesRead === 0) break;
+          size += bytesRead;
+        }
+        if (size > SCAN_LIMITS.bytes) {
+          truncated = true;
+          continue;
+        }
+        text = buffer.toString("utf8", 0, size);
+      } finally {
+        await handle.close();
+      }
     } catch {
+      signal?.throwIfAborted();
+      truncated = true;
       continue;
     }
     const file = manifestLabel(root, path);
-    routes.push(...readRoutes(text, file));
-    if (SCRIPT.has(extname(path))) calls.push(...readCalls(text, file));
+    const fileRoutes = readRoutes(text, file);
+    const fileCalls = SCRIPT.has(extname(path)) ? readCalls(text, file, configuredBases) : [];
+    for (const route of fileRoutes) routes.push(route);
+    for (const call of fileCalls) calls.push(call);
+    if (fileRoutes.length || fileCalls.length) await onSource?.({ file, text, routes: fileRoutes, calls: fileCalls });
   }
+  signal?.throwIfAborted();
   return { routes, calls, truncated };
 }
