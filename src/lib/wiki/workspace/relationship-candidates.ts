@@ -45,7 +45,7 @@ export const DEFAULT_RELATIONSHIP_BUDGET: Readonly<RelationshipBudget> = {
 
 export type RelationshipSelection = {
   candidates: SelectedRelationshipCandidate[];
-  /** The budget applies to this exact JSON Lines text, with one complete candidate per line. */
+  /** The budget applies to this exact rendered text. The default format is JSON Lines. */
   text: string;
   estimatedTokens: number;
   discovered: number;
@@ -174,6 +174,7 @@ function selected(candidate: RelationshipCandidate, details: RelationshipDetail[
 export function selectRelationshipCandidates(
   ranked: readonly RelationshipCandidate[],
   budget: Partial<RelationshipBudget> = {},
+  render: (candidate: SelectedRelationshipCandidate) => string = JSON.stringify,
 ): RelationshipSelection {
   const limits = { ...DEFAULT_RELATIONSHIP_BUDGET, ...budget };
   if (!Number.isSafeInteger(limits.tokens) || limits.tokens < 0 ||
@@ -194,7 +195,7 @@ export function selectRelationshipCandidates(
     let row: (typeof rows)[number] | undefined;
     for (const first of candidate.observations) {
       const selection = selected(candidate, [first]);
-      const text = JSON.stringify(selection) + "\n";
+      const text = render(selection) + "\n";
       if (text.length <= remaining) {
         row = { candidate, first, selection, text };
         break;
@@ -213,7 +214,7 @@ export function selectRelationshipCandidates(
       if (row.selection.details.length === limits.detailSamples) break;
       if (sample === row.first) continue;
       const selection = selected(row.candidate, [...row.selection.details, sample].sort(compareDetail));
-      const text = JSON.stringify(selection) + "\n";
+      const text = render(selection) + "\n";
       const cost = text.length - row.text.length;
       if (cost > remaining) continue;
       remaining -= cost;
@@ -236,6 +237,7 @@ export function selectRelationshipCandidates(
 export function selectRelationshipObservations(
   evidence: WorkspaceRelationshipEvidence,
   budget: Partial<RelationshipObservationBudget> = {},
+  render: (request: RequestObservation) => string = JSON.stringify,
 ): RelationshipObservationSelection {
   const { tokens = DEFAULT_RELATIONSHIP_BUDGET.tokens, observations: limit = DEFAULT_RELATIONSHIP_BUDGET.candidates, memberIdentity } = budget;
   if (!Number.isSafeInteger(tokens) || tokens < 0 || !Number.isSafeInteger(limit) || limit < 0) {
@@ -262,7 +264,7 @@ export function selectRelationshipObservations(
   let remaining = tokens * CHARS_PER_TOKEN;
   for (const request of scoped) {
     if (observations.length === limit) break;
-    const row = JSON.stringify(request) + "\n";
+    const row = render(request) + "\n";
     if (row.length > remaining) continue;
     remaining -= row.length;
     observations.push(request);

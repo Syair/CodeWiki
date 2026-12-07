@@ -51,7 +51,12 @@ const FeatureRefSchema = z.discriminatedUnion("kind", [
  */
 const DraftHandOverSchema = z.union([
   z.strictObject({ feature: FeatureRefSchema }),
-  z.strictObject({ projectId: ProjectIdSchema, featureId: FeatureIdSchema }),
+  z.strictObject({
+    projectId: ProjectIdSchema,
+    featureId: FeatureIdSchema,
+    /** A generated Hand-over's transition Reference, shown in review. */
+    transition: ReferenceAnchorSchema.optional(),
+  }),
 ]);
 
 const DraftDomainSchema = z.strictObject({

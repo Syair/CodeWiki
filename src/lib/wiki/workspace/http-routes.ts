@@ -75,6 +75,8 @@ export type HttpCall = {
   file: string;
   line: number;
   offset?: number;
+  /** Inclusive end of the request expression when the syntax scan resolves it. */
+  endLine?: number;
   /** The call as written, trimmed to one line. */
   text: string;
 };
@@ -90,6 +92,8 @@ export type HttpSurface = { routes: HttpRoute[]; calls: HttpCall[]; truncated: b
 export type HttpScanOptions = {
   signal?: AbortSignal;
   inspectSyntax?: boolean;
+  /** The analyzed text, including files known to have no supported HTTP syntax. */
+  onScannedFile?: (file: string, text: string) => void;
   /** Receives the same bounded text used for detection, before it is discarded. */
   onSource?: (source: {
     file: string; text: string; routes: HttpRoute[]; calls: HttpCall[];
@@ -407,7 +411,7 @@ function syntaxCall(node: Node, file: string, text: string, client: string, verb
   const segments = parsePath(url.path);
   return {
     ...url, path: showPath(segments), segments, method, file,
-    line: node.startPosition.row + 1, offset: node.startIndex,
+    line: node.startPosition.row + 1, endLine: node.endPosition.row + 1, offset: node.startIndex,
     text: oneLine(text.slice(node.startIndex, first!.endIndex + 1)),
   };
 }
@@ -544,7 +548,7 @@ async function sourceFiles(root: string, signal?: AbortSignal): Promise<{ files:
 
 /** The routes and requests in the readable part of a checkout. Cancellation rejects the scan. */
 export async function readHttpSurface(root: string, options: HttpScanOptions = {}): Promise<HttpSurface> {
-  const { signal, onSource, inspectSyntax } = options;
+  const { signal, onScannedFile, onSource, inspectSyntax } = options;
   const found = await sourceFiles(root, signal);
   let truncated = found.truncated;
   const routes: HttpRoute[] = [];
@@ -584,7 +588,10 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
     // Files without any supported HTTP syntax do not need to load a grammar.
     if (inspectSyntax && (extname(file) === PYTHON
       ? !text.includes("@")
-      : !nextRoute(file) && !POSSIBLE_SCRIPT_HTTP.test(text))) continue;
+      : !nextRoute(file) && !POSSIBLE_SCRIPT_HTTP.test(text))) {
+      onScannedFile?.(file, text);
+      continue;
+    }
     const lang = inspectSyntax ? langForPath(file) : null;
     const scan = inspectSyntax
       ? lang && await withTree(text, lang, (tree) => readSyntaxSurface(tree, text, file, !!onSource)).catch(() => null)
@@ -593,6 +600,7 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
       truncated = true;
       continue;
     }
+    onScannedFile?.(file, text);
     for (const route of scan.routes) routes.push(route);
     for (const call of scan.calls) calls.push(call);
     if (scan.routes.length || scan.calls.length) await onSource?.(scan);

@@ -5,7 +5,9 @@
  */
 
 import { setImmediate as nextTurn } from "node:timers/promises";
+import { sourceFingerprint } from "@/lib/code/hash";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
+import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
@@ -29,7 +31,13 @@ export type RelationshipGap = {
   message: string;
 };
 
-export type RelationshipMember = MapMember & { scan: { calls: number; routes: number; truncated: boolean } | null };
+export type RelationshipMember = MapMember & {
+  scan: { calls: number; routes: number; truncated: boolean } | null;
+  sourceFingerprints: ReadonlyMap<string, string>;
+};
+
+/** Look up a normalized repository-relative path on the same filesystem as the scan. */
+export const relationshipSourcePathKey = (path: string) => CASE_INSENSITIVE_FS ? path.toLowerCase() : path;
 
 export type RouteMatch = "exact" | "compatible" | "ambiguous";
 export type ServiceResolution = "corroborated" | "inferred" | "unresolved";
@@ -132,13 +140,14 @@ async function readMember(
   const { identity } = resolved;
   const gaps: RelationshipGap[] = [];
   const sources = new Map<string, Map<number, RelationshipSource>>();
+  const sourceFingerprints = new Map<string, string>();
   const gap = (kind: RelationshipGap["kind"], message: string) => gaps.push({ kind, memberIdentity: identity, message });
   const access = await accessMemberSource(resolved);
   signal?.throwIfAborted();
   if (!access.ok) {
     gap("missing-member", access.gap.message);
     return {
-      member: { identity, name, projectId: null, map: null, note: access.gap.message, scan: null },
+      member: { identity, name, projectId: null, map: null, note: access.gap.message, scan: null, sourceFingerprints },
       surface: null, sources, gaps,
     };
   }
@@ -160,18 +169,24 @@ async function readMember(
   const surface = await readSurface(cwd, {
     signal,
     inspectSyntax: true,
+    onScannedFile: (file, text) => {
+      signal?.throwIfAborted();
+      sourceFingerprints.set(relationshipSourcePathKey(file), sourceFingerprint(text));
+    },
     onSource: ({ file, text, routes, calls, symbols }) => {
       signal?.throwIfAborted();
       sources.set(file, locateRelationshipSource(file, text, [...routes, ...calls], citations.get(file) ?? [], symbols));
       signal?.throwIfAborted();
     },
   });
+  signal?.throwIfAborted();
   if (surface.truncated) gap("incomplete-scan", `${name}'s HTTP scan skipped unreadable source or reached a scan limit.`);
   return {
     member: {
       identity, name, projectId, map, cwd, wikiDir, revision: loaded.revision,
       note: gaps[0]?.message ?? null,
       scan: { calls: surface.calls.length, routes: surface.routes.length, truncated: surface.truncated },
+      sourceFingerprints,
     },
     surface, sources, gaps,
   };

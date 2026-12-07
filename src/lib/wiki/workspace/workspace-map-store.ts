@@ -29,6 +29,7 @@ import type { GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
 import { WORKSPACE_MAP_FILE, type WorkspaceDefinition } from "@/lib/projects/workspace-location";
 import { resolveWorkspaceMembers, withWorkspaceLocation } from "@/lib/projects/workspaces";
+import { mapBounded } from "@/lib/util/async";
 import { newUlid } from "@/lib/wiki/page/id";
 import { checkConnection, type ConnectionInput } from "./connection-check";
 import { distinctHandOvers, handOverProblems } from "./cross-member-hand-overs";
@@ -173,8 +174,10 @@ export function workspaceMapProblem(load: WorkspaceMapLoad): string | null {
  * A file that cannot be used adds none, and fails no other: the Workspace's
  * own view says what is wrong with it.
  */
-export async function readStoredHandOvers(locations: readonly (string | null)[]): Promise<CrossMemberHandOver[]> {
-  const loads = await Promise.all(locations.flatMap((location) => (location === null ? [] : [readWorkspaceMapFile(location)])));
+export async function readStoredHandOvers(locations: readonly (string | null)[], signal?: AbortSignal): Promise<CrossMemberHandOver[]> {
+  const readable = locations.filter((location) => location !== null);
+  const loads = await mapBounded(readable, 4, readWorkspaceMapFile, { signal });
+  signal?.throwIfAborted();
   return distinctHandOvers(loads.flatMap((load) => (load.status === "ok" ? load.file.handOvers : [])));
 }
 

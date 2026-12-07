@@ -91,6 +91,7 @@ const ProposedStateChartSchema = z.strictObject({
 const ProposedHandOverSchema = z.strictObject({
   feature: text,
   project: text.optional(),
+  transition: ProposedReferenceSchema.optional(),
 });
 
 const ProposedFeatureSchema = z.strictObject({
@@ -168,6 +169,8 @@ type ProposedHandOver = z.infer<typeof ProposedHandOverSchema>;
 
 /** The other members of a Workspace run, as far as a hand-over may name them. */
 export type ProposalWorkspace = {
+  /** Approved outgoing Hand-overs in the Workspace overlay, keyed by their Feature ends. */
+  heldHandOvers?: ReadonlySet<string>;
   members: readonly {
     name: string;
     projectId: string | null;
@@ -257,6 +260,13 @@ function handOverErrors(
     }
     if (!context.workspace) {
       errors.push(`${where}.project: only a Workspace run names another project. Leave \`project\` out.`);
+    } else if (context.map?.features.find(({ featureId }) => featureId === self)?.handsOverTo.some(
+      (held) => "projectId" in held && held.projectId === entry.project && held.featureId === entry.feature,
+    )) {
+      // A correction supplies the whole local list, even when a target was omitted from this brief.
+      return;
+    } else if (context.workspace.heldHandOvers?.has(JSON.stringify([self, entry.project, entry.feature]))) {
+      errors.push(`${where}: this Hand-over is already held by the Workspace. Leave it out of the correction.`);
     } else if (workspaceFeatureName(context.workspace, entry.project, entry.feature) === null) {
       errors.push(
         `${where}: no other project of this Workspace lists a Feature ${entry.feature} under the Project id ${entry.project}. ` +
@@ -435,6 +445,7 @@ export async function reviewProposal(input: {
   /** What CodeWiki itself examined, and the limits of that, from the evidence collection. */
   collected: { checked: readonly string[]; limits: readonly string[] };
   resolve: ResolveReference;
+  resolveTransition?: ResolveReference;
 }): Promise<MapProposalReview> {
   const { proposal, context } = input;
   const draft = context.map ? draftOfMap(context.map) : emptyDraft(proposal.appScope.trim());
@@ -479,15 +490,38 @@ export async function reviewProposal(input: {
 
   /** A proposed hand-over in the draft's terms; null for one to a Feature left out of the draft. */
   const keptKeys = new Set<string>();
-  const handOver = (entry: ProposedHandOver): DraftHandOver | null => {
-    if (entry.project !== undefined) return { projectId: entry.project as never, featureId: entry.feature as never };
+  const handOver = async (feature: DraftFeature, entry: ProposedHandOver): Promise<DraftHandOver | null> => {
+    if (entry.project !== undefined) {
+      const end = { projectId: entry.project as never, featureId: entry.feature as never };
+      if (feature.handsOverTo.some((held) => "projectId" in held && held.projectId === entry.project && held.featureId === entry.feature)) {
+        return end;
+      }
+      const anchor = entry.transition ? toAnchor(entry.transition) : null;
+      let reason = "A separate local symbol or line range is required.";
+      if (anchor && typeof anchor !== "string" && anchor.kind !== "file" && input.resolveTransition) {
+        const result = await input.resolveTransition(anchor);
+        if (result.ok) return { ...end, transition: anchor };
+        reason = result.reason;
+      }
+      const target = workspaceFeatureName(context.workspace, entry.project, entry.feature) ?? entry.feature;
+      draft.unknowns = merged(draft.unknowns, [
+        `Hand-over from ${feature.name} to ${target} remains unknown. ${reason}`,
+      ]);
+      return null;
+    }
     if (proposal.features.some((feature) => feature.key === entry.feature)) {
       return keptKeys.has(entry.feature) ? { feature: { kind: "new", key: entry.feature } } : null;
     }
     return { feature: { kind: "existing", featureId: entry.feature as never } };
   };
-  const handsOver = (entries: readonly ProposedHandOver[]): DraftHandOver[] =>
-    entries.flatMap((entry) => handOver(entry) ?? []);
+  const handsOver = async (feature: DraftFeature, entries: readonly ProposedHandOver[]): Promise<DraftHandOver[]> => {
+    const out: DraftHandOver[] = [];
+    for (const entry of entries) {
+      const resolved = await handOver(feature, entry);
+      if (resolved) out.push(resolved);
+    }
+    return out;
+  };
 
   const added: DraftFeature[] = [];
   for (const feature of proposal.features) {
@@ -518,7 +552,7 @@ export async function reviewProposal(input: {
   // want of evidence is left out along with it.
   for (const feature of added) {
     const proposed = proposal.features.find((entry) => feature.ref.kind === "new" && entry.key === feature.ref.key);
-    feature.handsOverTo = handsOver(proposed?.handsOverTo ?? []);
+    feature.handsOverTo = await handsOver(feature, proposed?.handsOverTo ?? []);
   }
 
   // A proposed Feature domain is written only if something sits inside it.
@@ -566,15 +600,22 @@ export async function reviewProposal(input: {
       (feature) => feature.ref.kind === "existing" && feature.ref.featureId === correction.featureId,
     );
     if (!held) continue;
-    if (correction.userGoal !== undefined) held.userGoal = correction.userGoal.trim();
-    if (correction.actor !== undefined) held.actor = correction.actor.trim();
-    if (correction.expectedOutcome !== undefined) held.expectedOutcome = correction.expectedOutcome.trim();
-    if (correction.boundary !== undefined) held.boundary = correction.boundary.trim();
-    if (correction.nonGoals !== undefined) held.nonGoals = correction.nonGoals.map((entry) => entry.trim());
-    if (correction.handsOverTo !== undefined) held.handsOverTo = handsOver(correction.handsOverTo);
-    // The new text is a claim about the source as it is now, so the write
-    // captures the Feature's evidence against that source.
-    held.verify = true;
+    const updated = {
+      ...held,
+      userGoal: correction.userGoal?.trim() ?? held.userGoal,
+      actor: correction.actor?.trim() ?? held.actor,
+      expectedOutcome: correction.expectedOutcome?.trim() ?? held.expectedOutcome,
+      boundary: correction.boundary?.trim() ?? held.boundary,
+      nonGoals: correction.nonGoals?.map((entry) => entry.trim()) ?? held.nonGoals,
+    };
+    if (correction.handsOverTo !== undefined) {
+      const links = await handsOver(held, correction.handsOverTo);
+      // A list containing only unsupported suggestions is not a request to clear held links.
+      if (links.length > 0 || !correction.handsOverTo.some((entry) => entry.project !== undefined)) updated.handsOverTo = links;
+    }
+    // Unknowns can change even when the correction left the Feature untouched.
+    if (CORRECTED_FIELDS.every((field) => JSON.stringify(updated[field]) === JSON.stringify(held[field]))) continue;
+    Object.assign(held, updated, { verify: true });
     corrections.push({ featureId: correction.featureId, name: held.name, reason: correction.reason.trim() });
   }
 

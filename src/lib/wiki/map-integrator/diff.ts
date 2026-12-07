@@ -121,7 +121,10 @@ function linkTexts(
   return [
     ...feature.pages.map(pageLinkText),
     ...(feature.stateCharts.applicability === "applicable" ? feature.stateCharts.links.map(chartLinkText) : []),
-    ...feature.handsOverTo.map((entry) => `Hands over to ${handOverName(entry)}`),
+    ...feature.handsOverTo.map((entry) =>
+      `Hands over to ${handOverName(entry)}` +
+      ("transition" in entry && entry.transition ? ` (transition Reference ${referenceUnitKey(entry.transition)})` : ""),
+    ),
   ];
 }
 

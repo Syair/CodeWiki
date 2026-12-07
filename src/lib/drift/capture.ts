@@ -16,7 +16,7 @@
 import { langForPath } from "@/lib/code/treesitter";
 import { defaultSymbolResolver } from "@/lib/code/symbol-index";
 import { symbolAmbiguityGuidance } from "@/lib/code/symbol";
-import { contentHash } from "@/lib/code/hash";
+import { contentHash, sourceFingerprint } from "@/lib/code/hash";
 import { splitPage, joinPage } from "@/lib/wiki/page/frontmatter";
 import {
   referenceAnchor,
@@ -41,7 +41,7 @@ type RawEntry = Record<string, unknown>;
  * hash it already holds for an anchor that names two things.
  */
 export type AnchorHashes =
-  | { kind: "hashed"; bodyHash: string; signatureHash?: string }
+  | { kind: "hashed"; bodyHash: string; signatureHash?: string; lineRange?: readonly [number, number] }
   | { kind: "unresolved"; error: string }
   | { kind: "ambiguous"; error: string };
 
@@ -56,8 +56,9 @@ type AnchorLabels = { file: string; anchor: string; noun: string };
 export async function hashAnchor(
   cwd: string,
   anchor: ReferenceAnchor,
-  labels: AnchorLabels = { file: anchor.path, anchor: referenceUnitKey(anchor), noun: "symbol" },
+  options: { labels?: AnchorLabels; expectedFingerprint?: string } = {},
 ): Promise<AnchorHashes> {
+  const labels = options.labels ?? { file: anchor.path, anchor: referenceUnitKey(anchor), noun: "symbol" };
   const unresolved = (error: string): AnchorHashes => ({ kind: "unresolved", error });
   const file = await readProjectFile(cwd, anchor.path);
   if (file.kind !== "ok") {
@@ -71,12 +72,15 @@ export async function hashAnchor(
       }.`,
     );
   }
+  if (options.expectedFingerprint !== undefined && sourceFingerprint(file.text) !== options.expectedFingerprint) {
+    return unresolved(`${labels.file}: file changed since collection.`);
+  }
   if (anchor.kind === "file") return { kind: "hashed", bodyHash: contentHash(file.text) };
   if (anchor.kind === "lines") {
     const slice = sliceLines(file.text, anchor.lines);
     return slice === null
       ? unresolved(`${labels.anchor}: line range does not resolve.`)
-      : { kind: "hashed", bodyHash: contentHash(slice) };
+      : { kind: "hashed", bodyHash: contentHash(slice), lineRange: anchor.lines };
   }
   const lang = langForPath(anchor.path);
   if (!lang) return unresolved(`${labels.anchor}: language is not supported.`);
@@ -94,6 +98,7 @@ export async function hashAnchor(
     kind: "hashed",
     bodyHash: contentHash(resolved.text),
     signatureHash: contentHash(resolved.signature),
+    lineRange: [resolved.startLine, resolved.endLine],
   };
 }
 
@@ -111,7 +116,7 @@ async function stampHashes(
   errors: string[],
 ): Promise<void> {
   try {
-    const hashes = await hashAnchor(cwd, anchor, labels);
+    const hashes = await hashAnchor(cwd, anchor, { labels });
     if (hashes.kind === "hashed") {
       raw.body_hash = hashes.bodyHash;
       if (hashes.signatureHash !== undefined) raw.signature_hash = hashes.signatureHash;
