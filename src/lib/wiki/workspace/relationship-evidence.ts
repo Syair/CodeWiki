@@ -166,6 +166,7 @@ async function readMember(
       signal?.throwIfAborted();
     },
   });
+  signal?.throwIfAborted();
   if (surface.truncated) gap("incomplete-scan", `${name}'s HTTP scan skipped unreadable source or reached a scan limit.`);
   return {
     member: {

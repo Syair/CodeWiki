@@ -58,8 +58,8 @@ import {
   type BriefPage,
   type MapBrief,
   type MapRunTrigger,
-  type WorkspaceBrief,
 } from "./prompt";
+import type { WorkspaceBrief } from "./workspace-brief";
 import { collectMapSourceEvidence } from "./source-evidence";
 
 /** Where a run is. `review` is where it rests: the proposal waits for a person. */

@@ -48,9 +48,9 @@ export async function POST(req: Request) {
     const outside = picked.filter((identity) => !workspace.members.includes(identity));
     if (outside.length > 0) throw new HttpError(400, `Not a member of this workspace: ${outside.join(", ")}`);
     // The workspace's order, whatever order the request listed them in.
-    const members = (await resolveWorkspaceMembers(workspace)).filter((member) =>
-      picked.includes(member.identity),
-    );
+    const contextMembers = await resolveWorkspaceMembers(workspace);
+    const selected = new Set(picked);
+    const members = contextMembers.filter((member) => selected.has(member.identity));
     const first = members.find((member) => member.project !== null)?.project;
     if (!first) {
       throw new OperationError("conflict", "None of these members is a registered project any more.");
@@ -65,6 +65,8 @@ export async function POST(req: Request) {
       workspaceId: workspace.id,
       workspaceName: workspace.name,
       members,
+      contextMembers,
+      workspaceLocation: workspace.location,
       // Started by the person using the web app, for them.
       authority: "human",
       agentFor: (target) => requireProjectAgent(target, selection),

@@ -987,8 +987,9 @@ describe("the Feature map generation run", () => {
         {
           workspace: {
             name: "Shop",
+            text: "Project id: " + api + "\nFeature id: " + target,
             members: [
-              { name: "api", projectId: api, appScope: "An API.", features: [{ featureId: target, name: "Pay", userGoal: "Pay." }] },
+              { name: "api", projectId: api, features: [{ featureId: target, name: "Pay" }] },
             ],
           },
         },
@@ -1021,8 +1022,9 @@ describe("the Feature map generation run", () => {
         {
           workspace: {
             name: "Shop",
+            text: "Project id: " + api + "\nFeature id: " + target,
             members: [
-              { name: "api", projectId: api, appScope: "An API.", features: [{ featureId: target, name: "Pay", userGoal: "Pay." }] },
+              { name: "api", projectId: api, features: [{ featureId: target, name: "Pay" }] },
             ],
           },
           workspaceId: "ws-shop",

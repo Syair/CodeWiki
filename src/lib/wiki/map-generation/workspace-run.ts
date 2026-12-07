@@ -1,8 +1,8 @@
 /**
  * Feature map generation for the members of a **Workspace**, in one run
  * (COD-271). Each member keeps its own Feature map: this run starts that
- * member's own generation run ({@link startMapRun}), with the other members'
- * Features as context, and waits for it to rest before the next member
+ * member's own generation run ({@link startMapRun}), with budgeted evidence
+ * from the Workspace, and waits for it to rest before the next member
  * starts. Nothing here writes a map. Each member's proposal waits in its own
  * project, where a person reviews and approves it against that map's
  * revision, as for a run started from the member's own page.
@@ -25,12 +25,15 @@ import type { GitPort } from "@/lib/git";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import { isRunInFlight, type RunSnapshot } from "@/lib/runs/run-model";
-import { readFeatureMap } from "@/lib/wiki/feature-map/load";
+import { awaitWithAbort } from "@/lib/util/async";
 import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import { listSlugs } from "@/lib/wiki/store/read";
 import type { WikiTarget } from "@/lib/wiki/store/target";
+import { handOversStoredElsewhere } from "@/lib/wiki/workspace/hand-overs";
 import { accessMember, memberName } from "@/lib/wiki/workspace/members";
+import type { RelationshipBudget } from "@/lib/wiki/workspace/relationship-candidates";
+import { collectWorkspaceRelationshipEvidence, type ServiceBinding } from "@/lib/wiki/workspace/relationship-evidence";
 import {
   cancelMapRun,
   checkMapRunStart,
@@ -39,7 +42,8 @@ import {
   type MapRunInput,
   type MapRunStep,
 } from "./map-run";
-import type { MapRunTrigger, WorkspaceBrief } from "./prompt";
+import type { MapRunTrigger } from "./prompt";
+import { buildWorkspaceBrief, indexWorkspaceEvidence } from "./workspace-brief";
 
 /** Why a member got no run. */
 export type WorkspaceMemberSkip = {
@@ -105,6 +109,11 @@ export type WorkspaceMapRunInput = {
   workspaceName: string;
   /** The members picked, in the workspace's order. */
   members: ResolvedMember[];
+  /** The complete resolved Workspace, including members the run will not generate for. */
+  contextMembers: readonly ResolvedMember[];
+  workspaceLocation: string | null;
+  contextBudget?: Partial<RelationshipBudget>;
+  serviceBindings?: readonly ServiceBinding[];
   authority: CallerAuthority;
   /** The Agent for one member, billed to that member's project. Throws when none can run. */
   agentFor: (target: WikiTarget) => Promise<Agent>;
@@ -152,45 +161,18 @@ function sumUsage(members: readonly WorkspaceMemberRun[]): TokenBucket {
   return total;
 }
 
-/** The other members' Features, as their maps on disk say them now. */
-async function workspaceBrief(
-  name: string,
-  members: readonly ResolvedMember[],
-  self: string,
-): Promise<WorkspaceBrief> {
-  const others: WorkspaceBrief["members"] = [];
-  for (const member of members) {
-    if (member.identity === self) continue;
-    const access = await accessMember(member);
-    if (!access.ok) continue;
-    const read = await readFeatureMap(access.target.wikiDir);
-    const map = read.load.status === "ok" ? read.load.map : null;
-    const projectId = await readWikiProjectId(access.target.wikiDir);
-    others.push({
-      name: memberName(member),
-      projectId: projectId.kind === "valid" ? projectId.id : null,
-      appScope: map?.appScope ?? null,
-      features:
-        map?.features.map((feature) => ({
-          featureId: feature.featureId,
-          name: feature.name,
-          userGoal: feature.userGoal,
-        })) ?? [],
-    });
-  }
-  return { name, members: others };
-}
-
 type Prepared =
   | { ok: true; target: WikiTarget; projectId: ProjectId; trigger: MapRunTrigger }
   | { ok: false; projectId: ProjectId | null; skip: WorkspaceMemberSkip };
 
 /** Whether a member can be generated for now, and on which path. Reads only. */
-async function prepareMember(member: ResolvedMember, authority: CallerAuthority): Promise<Prepared> {
-  const access = await accessMember(member);
+async function prepareMember(member: ResolvedMember, authority: CallerAuthority, signal: AbortSignal): Promise<Prepared> {
+  const access = await awaitWithAbort(accessMember(member), signal);
+  signal.throwIfAborted();
   if (!access.ok) return { ok: false, projectId: null, skip: access.gap };
   const { target } = access;
-  const id = await readWikiProjectId(target.wikiDir);
+  const id = await awaitWithAbort(readWikiProjectId(target.wikiDir), signal);
+  signal.throwIfAborted();
   if (id.kind !== "valid") {
     return {
       ok: false,
@@ -225,8 +207,9 @@ async function prepareMember(member: ResolvedMember, authority: CallerAuthority)
       },
     };
   }
-  const trigger: MapRunTrigger = (await listSlugs(target.wikiDir)).length > 0 ? "discovery" : "bootstrap";
-  const allowed = await checkMapRunStart({ wikiDir: target.wikiDir, authority, trigger });
+  const trigger: MapRunTrigger = (await awaitWithAbort(listSlugs(target.wikiDir), signal)).length > 0 ? "discovery" : "bootstrap";
+  signal.throwIfAborted();
+  const allowed = await awaitWithAbort(checkMapRunStart({ wikiDir: target.wikiDir, authority, trigger }), signal);
   if (!allowed.ok) return { ok: false, projectId, skip: { kind: "refused", message: allowed.message } };
   return { ok: true, target, projectId, trigger };
 }
@@ -242,16 +225,25 @@ async function executeWorkspaceRun(
       Object.assign(snapshot.members[index]!, change);
       snapshot.usage = sumUsage(snapshot.members);
     });
-  const cancelRest = (from: number) =>
-    ctx.update((snapshot) => {
-      for (const member of snapshot.members.slice(from)) {
-        if (member.status === "queued") member.status = "cancelled";
-      }
-    });
+  const { signal } = ctx;
+  signal.throwIfAborted();
+  const elsewhereHandOvers = await awaitWithAbort(handOversStoredElsewhere(input.workspaceId, signal), signal);
+  signal.throwIfAborted();
+  const evidence = await awaitWithAbort(collectWorkspaceRelationshipEvidence({
+    workspaceId: input.workspaceId,
+    members: input.contextMembers,
+    location: input.workspaceLocation,
+    elsewhereHandOvers,
+    serviceBindings: input.serviceBindings,
+    signal,
+  }), signal);
+  signal.throwIfAborted();
+  const evidenceIndex = await indexWorkspaceEvidence(evidence, signal);
 
   for (const [index, member] of input.members.entries()) {
-    if (ctx.signal.aborted) return cancelRest(index);
-    const prepared = await prepareMember(member, input.authority);
+    signal.throwIfAborted();
+    const prepared = await prepareMember(member, input.authority, signal);
+    signal.throwIfAborted();
     if (!prepared.ok) {
       set(index, { status: "skipped", projectId: prepared.projectId, skip: prepared.skip });
       continue;
@@ -259,19 +251,21 @@ async function executeWorkspaceRun(
     const { target, projectId, trigger } = prepared;
     let agent: Agent;
     try {
-      agent = await input.agentFor(target);
+      agent = await awaitWithAbort(input.agentFor(target), signal);
     } catch (err) {
+      signal.throwIfAborted();
       const message = err instanceof Error ? err.message : String(err);
       set(index, { status: "skipped", projectId, skip: { kind: "agent-unavailable", message } });
       continue;
     }
+    signal.throwIfAborted();
     const memberInput: MapRunInput = {
       cwd: target.cwd,
       wikiDir: target.wikiDir,
       agent,
       authority: input.authority,
       trigger,
-      workspace: await workspaceBrief(input.workspaceName, input.members, member.identity),
+      workspace: buildWorkspaceBrief(input.workspaceName, evidenceIndex, member.identity, input.contextBudget),
       workspaceId: input.workspaceId,
       ...(input.gitFor ? { git: input.gitFor(target) } : {}),
       ...(input.sleep ? { sleep: input.sleep } : {}),
@@ -292,26 +286,34 @@ async function executeWorkspaceRun(
     // A cancel reaches the member's run the moment it lands, not at the next
     // poll: by then the run may have finished, and its proposal would rest.
     const cancelMember = () => cancelMapRun(target.cwd);
-    if (ctx.signal.aborted) cancelMember();
-    else ctx.signal.addEventListener("abort", cancelMember, { once: true });
+    if (signal.aborted) cancelMember();
+    else signal.addEventListener("abort", cancelMember, { once: true });
 
     // Wait for the member's run to rest before the next member starts.
     let own = started.snapshot;
-    while (isRunInFlight(own.phase)) {
-      await sleep(pollMs);
+    try {
+      while (isRunInFlight(own.phase)) {
+        await awaitWithAbort(sleep(pollMs), signal);
+        const read = getMapRun(target.cwd);
+        // Released or replaced: no longer this run's to report.
+        if (!read || read.id !== runId) break;
+        own = read;
+        set(index, { step: own.step, usage: own.usage });
+      }
+    } catch (error) {
+      if (!signal.aborted) throw error;
+      // A member may already be in review when the cancel interrupts its poll.
       const read = getMapRun(target.cwd);
-      // Released or replaced: no longer this run's to report.
-      if (!read || read.id !== runId) break;
-      own = read;
-      set(index, { step: own.step, usage: own.usage });
+      if (read?.id === runId) own = read;
+    } finally {
+      signal.removeEventListener("abort", cancelMember);
     }
-    ctx.signal.removeEventListener("abort", cancelMember);
     set(index, {
       step: own.step,
       usage: own.usage,
       ...(own.phase === "complete" && own.proposal
         ? { status: "review" as const, addedFeatures: own.proposal.addedFeatures.length }
-        : own.phase === "cancelled" || ctx.signal.aborted
+        : own.phase === "cancelled" || signal.aborted
           ? { status: "cancelled" as const }
           : { status: "failed" as const, failedStep: own.failedStep ?? own.step, error: own.error ?? null }),
     });
@@ -330,6 +332,12 @@ const store = createRunStore<WorkspaceMapRunDetail, WorkspaceMapRunInput>({
     };
   },
   execute: executeWorkspaceRun,
+  onTerminal: (snapshot) => {
+    if (snapshot.phase !== "cancelled") return;
+    for (const member of snapshot.members) {
+      if (member.status === "queued" || member.status === "running") member.status = "cancelled";
+    }
+  },
 });
 
 export function startWorkspaceMapRun(

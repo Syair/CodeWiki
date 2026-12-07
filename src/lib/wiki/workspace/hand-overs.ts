@@ -15,6 +15,7 @@
 
 import { getProjectByPath } from "@/lib/projects/registry";
 import { readableWorkspaces, resolveWorkspaceMembers, type Workspace } from "@/lib/projects/workspaces";
+import { awaitWithAbort } from "@/lib/util/async";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
@@ -141,9 +142,10 @@ async function workspacesOf(cwd: string): Promise<{ identity: string | null; wor
  * holds both its members, so a Workspace's own map and diagram read these
  * beside its own file.
  */
-export async function handOversStoredElsewhere(workspaceId: string): Promise<CrossMemberHandOver[]> {
-  const others = (await readableWorkspaces()).filter((workspace) => workspace.id !== workspaceId);
-  return readStoredHandOvers(others.map(({ location }) => location));
+export async function handOversStoredElsewhere(workspaceId: string, signal?: AbortSignal): Promise<CrossMemberHandOver[]> {
+  const others = (await awaitWithAbort(readableWorkspaces(), signal)).filter((workspace) => workspace.id !== workspaceId);
+  signal?.throwIfAborted();
+  return readStoredHandOvers(others.map(({ location }) => location), signal);
 }
 
 /**

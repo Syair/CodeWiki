@@ -168,6 +168,8 @@ type ProposedHandOver = z.infer<typeof ProposedHandOverSchema>;
 
 /** The other members of a Workspace run, as far as a hand-over may name them. */
 export type ProposalWorkspace = {
+  /** Approved outgoing Hand-overs in the Workspace overlay, keyed by their Feature ends. */
+  heldHandOvers?: ReadonlySet<string>;
   members: readonly {
     name: string;
     projectId: string | null;
@@ -257,6 +259,13 @@ function handOverErrors(
     }
     if (!context.workspace) {
       errors.push(`${where}.project: only a Workspace run names another project. Leave \`project\` out.`);
+    } else if (context.map?.features.find(({ featureId }) => featureId === self)?.handsOverTo.some(
+      (held) => "projectId" in held && held.projectId === entry.project && held.featureId === entry.feature,
+    )) {
+      // A correction supplies the whole local list, even when a target was omitted from this brief.
+      return;
+    } else if (context.workspace.heldHandOvers?.has(JSON.stringify([self, entry.project, entry.feature]))) {
+      errors.push(`${where}: this Hand-over is already held by the Workspace. Leave it out of the correction.`);
     } else if (workspaceFeatureName(context.workspace, entry.project, entry.feature) === null) {
       errors.push(
         `${where}: no other project of this Workspace lists a Feature ${entry.feature} under the Project id ${entry.project}. ` +
