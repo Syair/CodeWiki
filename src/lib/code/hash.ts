@@ -24,3 +24,8 @@ export function contentHash(text: string): string {
     .digest("hex")
     .slice(0, 16);
 }
+
+/** Match the exact text when a consumer relies on positions from an earlier read. */
+export function sourceFingerprint(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}

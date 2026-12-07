@@ -600,19 +600,22 @@ export async function reviewProposal(input: {
       (feature) => feature.ref.kind === "existing" && feature.ref.featureId === correction.featureId,
     );
     if (!held) continue;
-    if (correction.userGoal !== undefined) held.userGoal = correction.userGoal.trim();
-    if (correction.actor !== undefined) held.actor = correction.actor.trim();
-    if (correction.expectedOutcome !== undefined) held.expectedOutcome = correction.expectedOutcome.trim();
-    if (correction.boundary !== undefined) held.boundary = correction.boundary.trim();
-    if (correction.nonGoals !== undefined) held.nonGoals = correction.nonGoals.map((entry) => entry.trim());
+    const updated = {
+      ...held,
+      userGoal: correction.userGoal?.trim() ?? held.userGoal,
+      actor: correction.actor?.trim() ?? held.actor,
+      expectedOutcome: correction.expectedOutcome?.trim() ?? held.expectedOutcome,
+      boundary: correction.boundary?.trim() ?? held.boundary,
+      nonGoals: correction.nonGoals?.map((entry) => entry.trim()) ?? held.nonGoals,
+    };
     if (correction.handsOverTo !== undefined) {
       const links = await handsOver(held, correction.handsOverTo);
       // A list containing only unsupported suggestions is not a request to clear held links.
-      if (links.length > 0 || !correction.handsOverTo.some((entry) => entry.project !== undefined)) held.handsOverTo = links;
+      if (links.length > 0 || !correction.handsOverTo.some((entry) => entry.project !== undefined)) updated.handsOverTo = links;
     }
-    // The new text is a claim about the source as it is now, so the write
-    // captures the Feature's evidence against that source.
-    held.verify = true;
+    // Unknowns can change even when the correction left the Feature untouched.
+    if (CORRECTED_FIELDS.every((field) => JSON.stringify(updated[field]) === JSON.stringify(held[field]))) continue;
+    Object.assign(held, updated, { verify: true });
     corrections.push({ featureId: correction.featureId, name: held.name, reason: correction.reason.trim() });
   }
 

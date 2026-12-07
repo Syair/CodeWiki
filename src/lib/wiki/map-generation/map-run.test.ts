@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sourceFingerprint } from "@/lib/code/hash";
 import { isRunInFlight } from "@/lib/runs/run-model";
 import { hasMintedIdFormat } from "@/lib/wiki/page/id-format";
 import { newPageId } from "@/lib/wiki/page/id";
@@ -34,6 +35,8 @@ const SOURCE: Record<string, string> = {
   "src/plan.ts": "export function runBatch() { return 0; }\n",
   "src/app/search/page.tsx": "export default function Page() { return null; }\n",
 };
+
+const TRANSITION_SOURCE = 'export function searchWiki() {\n  location.assign("https://pay.example/checkout");\n}\n';
 
 type ProposedFeature = MapProposal["features"][number];
 
@@ -978,8 +981,7 @@ describe("the Feature map generation run", () => {
     it("refuses on approval, through the app's check, a hand-over to a Feature another project retired", async () => {
       const api = "01M7E2E000000000000000000B";
       const target = "01M7E2E000000000000000000F";
-      await writeFile(join(root, "src", "search.ts"),
-        'export function searchWiki() {\n  location.assign("https://pay.example/checkout");\n}\n');
+      await writeFile(join(root, "src", "search.ts"), TRANSITION_SOURCE);
       const snapshot = await run(
         createFakeAgent({
           respond: answer(
@@ -993,6 +995,7 @@ describe("the Feature map generation run", () => {
             name: "Shop",
             text: "Project id: " + api + "\nFeature id: " + target,
             requestRanges: new Map(),
+            sourceFingerprints: new Map([["src/search.ts", sourceFingerprint(TRANSITION_SOURCE)]]),
             members: [
               { name: "api", projectId: api, features: [{ featureId: target, name: "Pay" }] },
             ],
@@ -1018,8 +1021,7 @@ describe("the Feature map generation run", () => {
     it("hands a cross-member hand-over to the store of the Workspace the run was started from, never to the map", async () => {
       const api = "01M7E2E000000000000000000B";
       const target = "01M7E2E000000000000000000F";
-      await writeFile(join(root, "src", "search.ts"),
-        'export function searchWiki() {\n  location.assign("https://pay.example/checkout");\n}\n');
+      await writeFile(join(root, "src", "search.ts"), TRANSITION_SOURCE);
       const snapshot = await run(
         createFakeAgent({
           respond: answer(
@@ -1033,6 +1035,7 @@ describe("the Feature map generation run", () => {
             name: "Shop",
             text: "Project id: " + api + "\nFeature id: " + target,
             requestRanges: new Map(),
+            sourceFingerprints: new Map([["src/search.ts", sourceFingerprint(TRANSITION_SOURCE)]]),
             members: [
               { name: "api", projectId: api, features: [{ featureId: target, name: "Pay" }] },
             ],

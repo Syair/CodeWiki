@@ -1,6 +1,5 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { CHARS_PER_TOKEN } from "@/lib/agents/token-usage";
-import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
 import {
   buildRelationshipCandidates,
   DEFAULT_RELATIONSHIP_BUDGET,
@@ -9,13 +8,14 @@ import {
   type RelationshipBudget,
   type RelationshipCandidate,
 } from "@/lib/wiki/workspace/relationship-candidates";
-import type {
-  ExistingRelationship,
-  RelationshipMember,
-  RelationshipSite,
-  RequestObservation,
-  RouteObservation,
-  WorkspaceRelationshipEvidence,
+import {
+  relationshipSourcePathKey,
+  type ExistingRelationship,
+  type RelationshipMember,
+  type RelationshipSite,
+  type RequestObservation,
+  type RouteObservation,
+  type WorkspaceRelationshipEvidence,
 } from "@/lib/wiki/workspace/relationship-evidence";
 import type { ConnectionEnd } from "@/lib/wiki/workspace/workspace-map-file";
 import type { ProposalWorkspace } from "./proposal";
@@ -26,6 +26,8 @@ export type WorkspaceBrief = ProposalWorkspace & {
   text: string;
   /** All observed request spans in this member, including rows left out of the prompt. */
   requestRanges: ReadonlyMap<string, readonly (readonly [number, number])[]>;
+  /** The source snapshot that gives the request ranges their meaning. */
+  sourceFingerprints: ReadonlyMap<string, string>;
 };
 
 export const MAX_WORKSPACE_MEMBER_FEATURES = 60;
@@ -101,9 +103,6 @@ type MemberRequests = {
   inboundPairsDeferred: number;
 };
 
-/** The scan and proposal use repository-relative paths. Windows folds their case. */
-export const requestPathKey = (path: string) => CASE_INSENSITIVE_FS ? path.toLowerCase() : path;
-
 /** Index the shared observations once, so selected members do not each revisit the whole scan. */
 export async function indexWorkspaceEvidence(evidence: WorkspaceRelationshipEvidence, signal: AbortSignal) {
   const requests = new Map<string, MemberRequests>();
@@ -124,7 +123,7 @@ export async function indexWorkspaceEvidence(evidence: WorkspaceRelationshipEvid
     }
     const caller = request.caller.memberIdentity;
     const files = requestRanges.get(caller) ?? new Map<string, [number, number][]>();
-    const path = requestPathKey(request.call.file);
+    const path = relationshipSourcePathKey(request.call.file);
     const ranges = files.get(path) ?? [];
     ranges.push([request.call.line, request.call.endLine ?? request.call.line]);
     files.set(path, ranges);
@@ -343,5 +342,6 @@ export function buildWorkspaceBrief(
       features: featuresOmitted,
     });
   return { name, members: catalog.map(({ name, projectId, features }) => ({ name, projectId, features })),
-    heldHandOvers, text, requestRanges: index.requestRanges.get(self) ?? new Map() };
+    heldHandOvers, text, requestRanges: index.requestRanges.get(self) ?? new Map(),
+    sourceFingerprints: members.get(self)?.sourceFingerprints ?? new Map() };
 }

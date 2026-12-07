@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Agent } from "@/lib/agents/agent";
 import { estimateTokens } from "@/lib/agents/token-usage";
+import { contentHash } from "@/lib/code/hash";
 import { WORKSPACE_MAP_FILE } from "@/lib/projects/workspace-location";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { isRunInFlight } from "@/lib/runs/run-model";
@@ -365,12 +366,54 @@ describe("Feature map generation for a Workspace", () => {
     });
   });
 
-  it("keeps held links when a correction offers only an unsupported cross-member Hand-over", async () => {
+  it.each(["// A comment inserted after collection.\n", "\n"])(
+    "keeps a transition citing a shifted request in unknowns after a source edit (%j)",
+    async (insertedLine) => {
+      const web = await member("web", id("A"));
+      const api = await member("api", id("B"));
+      const health = lineFeature("Health", 1);
+      const caller = join(web.root, "src", "search.ts");
+      const request = 'fetch("/health");\n';
+      await writeFile(caller, request);
+      await writeFile(join(api.root, "src", "search.ts"), 'app.get("/health", health);\n');
+      await writeFile(featureMapPath(api.wikiDir), serializeFeatureMap(testMap([health])));
+      const browse = proposal("browse");
+      browse.features[0]!.evidence = [{ path: "src/search.ts", lines: [2, 2] }];
+      browse.features[0]!.handsOverTo = [{
+        project: id("B"), feature: health.featureId, transition: { path: "src/search.ts", lines: [2, 2] },
+      }];
+      const agent = createFakeAgent({ respond: answer(browse) });
+      startWorkspaceMapRun({
+        ...input([web.member], async () => {
+          await writeFile(caller, insertedLine + request);
+          return agent;
+        }),
+        contextMembers: [web.member, api.member],
+      });
+      expect((await settled()).members[0]?.status).toBe("review");
+      expect(workspaceText(agent.calls[0]!.prompt)).toContain("src/search.ts:1");
+      const review = getMapRun(web.root)?.proposal;
+      expect(review?.draft.features[0]?.handsOverTo).toEqual([]);
+      expect(review?.diff.unknowns.added).toContain(
+        "Hand-over from Do browse to Health (api) remains unknown. src/search.ts: file changed since collection.",
+      );
+    },
+  );
+
+  it("keeps held links and stale captures when a correction offers only an unsupported cross-member Hand-over", async () => {
     const web = await member("web", id("A"));
     const api = await member("api", id("B"));
     const onward = lineFeature("Continue locally", 1);
     const browse = { ...lineFeature("Browse", 1), handsOverTo: [{ featureId: onward.featureId }] };
     const health = lineFeature("Health", 1);
+    const stale = {
+      state: "captured",
+      contentHash: contentHash('fetch("/previous-health");'),
+      snapshot: { commit: "0123456789ab", clean: true },
+      capturedAt: "2026-11-28T00:00:00.000Z",
+    } as const;
+    browse.evidence[0]!.capture = stale;
+    onward.evidence[0]!.capture = stale;
     await writeFile(join(web.root, "src", "search.ts"), 'fetch("/health");\n');
     await writeFile(join(api.root, "src", "search.ts"), 'app.get("/health", health);\n');
     await writeFile(featureMapPath(web.wikiDir), serializeFeatureMap(testMap([browse, onward])));
@@ -382,7 +425,8 @@ describe("Feature map generation for a Workspace", () => {
       }],
     }) });
     startWorkspaceMapRun({ ...input([web.member], async () => agent), contextMembers: [web.member, api.member] });
-    expect((await settled()).members[0]?.status).toBe("review");
+    const snapshot = await settled();
+    expect(snapshot.members[0]?.status).toBe("review");
     const review = getMapRun(web.root)?.proposal;
     expect(review?.draft.features[0]?.handsOverTo).toEqual([{
       feature: { kind: "existing", featureId: onward.featureId },
@@ -390,6 +434,18 @@ describe("Feature map generation for a Workspace", () => {
     expect(review?.diff.unknowns.added).toContain(
       "Hand-over from Browse to Health (api) remains unknown. A separate local symbol or line range is required.",
     );
+    expect(review?.corrections).toEqual([]);
+    expect(review?.draft.features[0]?.verify).toBe(false);
+    expect(await approveMapProposal({
+      cwd: web.root, wikiDir: web.wikiDir, authority: "human",
+      runId: snapshot.members[0]!.runId!, git: git(web.root),
+    })).toMatchObject({ ok: true, changed: true });
+    expect(await loadFeatureMap(web.wikiDir)).toMatchObject({
+      status: "ok", map: {
+        features: [{ evidence: [{ capture: stale }] }, { evidence: [{ capture: stale }] }],
+        unknowns: expect.arrayContaining(review?.diff.unknowns.added ?? []),
+      },
+    });
   });
 
   it("keeps an explicit remote origin when the only matching route is local", async () => {

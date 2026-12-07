@@ -45,6 +45,7 @@ import {
 } from "@/lib/wiki/publication/caller-authority";
 import { listSlugs } from "@/lib/wiki/store/read";
 import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
+import { relationshipSourcePathKey } from "@/lib/wiki/workspace/relationship-evidence";
 import {
   chartKey,
   MapProposalSchema,
@@ -60,7 +61,7 @@ import {
   type MapBrief,
   type MapRunTrigger,
 } from "./prompt";
-import { requestPathKey, type WorkspaceBrief } from "./workspace-brief";
+import type { WorkspaceBrief } from "./workspace-brief";
 import { collectMapSourceEvidence } from "./source-evidence";
 
 /** Where a run is. `review` is where it rests: the proposal waits for a person. */
@@ -264,12 +265,17 @@ async function executeMapRun(input: MapRunInput, ctx: RunContext<MapRunDetail>):
     },
     resolveTransition: async (reference) => {
       try {
-        const resolved = await hashAnchor(input.cwd, reference);
-        if (resolved.kind !== "hashed") return { ok: false, reason: resolved.error };
         const path = normalizeRepositoryPath(reference.path);
-        if (!path || !resolved.lineRange) return { ok: false, reason: "The transition Reference needs a local source range." };
+        const key = path && relationshipSourcePathKey(path);
+        const expectedFingerprint = key ? input.workspace?.sourceFingerprints.get(key) : undefined;
+        if (!key || expectedFingerprint === undefined) {
+          return { ok: false, reason: "The transition Reference needs a local file covered by the Workspace scan." };
+        }
+        const resolved = await hashAnchor(input.cwd, reference, { expectedFingerprint });
+        if (resolved.kind !== "hashed") return { ok: false, reason: resolved.error };
+        if (!resolved.lineRange) return { ok: false, reason: "The transition Reference needs a local source range." };
         const [start, end] = resolved.lineRange;
-        const requests = input.workspace?.requestRanges.get(requestPathKey(path));
+        const requests = input.workspace?.requestRanges.get(key);
         if (requests?.some(([first, last]) => start <= last && first <= end)) {
           return { ok: false, reason: "The transition Reference includes an HTTP request. Cite the user-visible transition separately." };
         }
