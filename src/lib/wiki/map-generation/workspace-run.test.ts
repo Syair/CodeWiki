@@ -261,9 +261,12 @@ describe("Feature map generation for a Workspace", () => {
     const apiMap = await loadFeatureMap(api.wikiDir);
     if (apiMap.status !== "ok") throw new Error("the api member has no map");
     const pay = apiMap.map.features[0]!.featureId;
-    const fetchOrders = withHttp ? 'await fetch("/checkout"); ' : "";
-    await writeFile(join(web.root, "src", "search.ts"),
-      `export async function searchWiki() { ${fetchOrders}location.assign("https://pay.example/checkout"); }\n`);
+    await writeFile(join(web.root, "src", "search.ts"), [
+      "export async function searchWiki() {",
+      withHttp ? '  await fetch("/checkout");' : "",
+      '  location.assign("https://pay.example/checkout");',
+      "}",
+    ].join("\n"));
     if (withHttp) {
       await writeFile(join(api.root, "src", "search.ts"),
         'export function searchWiki() { app.get("/checkout", checkout); }\n');
@@ -271,7 +274,7 @@ describe("Feature map generation for a Workspace", () => {
 
     const prompts: string[] = [];
     const browse = proposal("browse");
-    browse.features[0]!.handsOverTo = [{ project: id("B"), feature: pay }];
+    browse.features[0]!.handsOverTo = [{ project: id("B"), feature: pay, transition: { path: "src/search.ts", lines: [3, 3] } }];
     const webAgent = createFakeAgent({
       respond: (prompt) => {
         prompts.push(prompt);
@@ -294,8 +297,136 @@ describe("Feature map generation for a Workspace", () => {
     expect(prompts[0]?.includes("Outgoing GET /checkout")).toBe(withHttp);
     // The web member's proposal hands over to the api member's Feature, named as the brief listed it.
     const review = getMapRun(web.root)?.proposal;
-    expect(review?.draft.features.at(-1)?.handsOverTo).toEqual([{ projectId: id("B"), featureId: pay }]);
-    expect(review?.diff.features.at(-1)).toMatchObject({ links: ["Hands over to “Do pay (api)” in another project"] });
+    expect(review?.draft.features.at(-1)?.handsOverTo).toEqual([{
+      projectId: id("B"), featureId: pay, transition: { kind: "lines", path: "src/search.ts", lines: [3, 3] },
+    }]);
+    expect(review?.diff.features.at(-1)).toMatchObject({
+      links: ["Hands over to “Do pay (api)” in another project (transition Reference src/search.ts#L3-3)"],
+    });
+  });
+
+  it.each([
+    [undefined, "A separate local symbol or line range is required.", 'fetch("/health");\n'],
+    [{ path: "src/search.ts", lines: [1, 1] }, "The transition Reference includes an HTTP request.", 'fetch("/health");\n'],
+    [{ path: "src/search.ts", lines: [2, 2] }, "line range does not resolve.", 'fetch("/health");\n'],
+    [{ path: "src/search.ts", lines: [2, 2] }, "The transition Reference includes an HTTP request.", 'fetch(\n  "/health"\n);\n'],
+  ] as const)("records an HTTP-only Hand-over in unknowns for transition %j", async (transition, reason, source) => {
+    const web = await member("web", id("A"));
+    const api = await member("api", id("B"));
+    const health = lineFeature("Health", 1);
+    await writeFile(join(web.root, "src", "search.ts"), source);
+    await writeFile(join(api.root, "src", "search.ts"), 'app.get("/health", health);\n');
+    await writeFile(featureMapPath(api.wikiDir), serializeFeatureMap(testMap([health])));
+    const browse = proposal("browse");
+    browse.features[0]!.evidence = [{ path: "src/search.ts", lines: [1, 1] }];
+    browse.features[0]!.handsOverTo = [{
+      project: id("B"), feature: health.featureId,
+      ...(transition ? { transition: { ...transition, lines: [...transition.lines] } } : {}),
+    }];
+    const agent = createFakeAgent({ respond: answer(browse) });
+    startWorkspaceMapRun({ ...input([web.member], async () => agent), contextMembers: [web.member, api.member] });
+    expect((await settled()).members[0]?.status).toBe("review");
+    expect(agent.calls).toHaveLength(1);
+    expect(workspaceText(agent.calls[0]!.prompt)).toContain(health.featureId);
+    const review = getMapRun(web.root)?.proposal;
+    expect(review?.draft.features[0]?.handsOverTo).toEqual([]);
+    const unknown = review?.diff.unknowns.added.find((entry) => entry.startsWith("Hand-over from Do browse to Health (api) remains unknown."));
+    expect(unknown).toContain(reason);
+    expect(await mapOrNull(web)).toBeNull();
+  });
+
+  it("keeps an independent Checkout target in the catalog alongside a matched /health request", async () => {
+    const web = await member("web", id("A"));
+    const api = await member("api", id("B"));
+    const store = await member("store", id("C"));
+    const checkout = testFeature("Checkout");
+    await writeFile(join(web.root, "src", "search.ts"), [
+      "export async function searchWiki() {",
+      '  await fetch("/health");',
+      '  location.assign("https://store.example/checkout");',
+      "}",
+    ].join("\n"));
+    await writeFile(join(api.root, "src", "search.ts"), 'app.get("/health", health);\n');
+    await writeFile(featureMapPath(api.wikiDir), serializeFeatureMap(testMap([lineFeature("Health", 1)])));
+    await writeFile(featureMapPath(store.wikiDir), serializeFeatureMap(testMap([checkout])));
+    const browse = proposal("browse");
+    browse.features[0]!.handsOverTo = [{
+      project: id("C"), feature: checkout.featureId, transition: { path: "src/search.ts", lines: [3, 3] },
+    }];
+    const agent = createFakeAgent({ respond: answer(browse) });
+    startWorkspaceMapRun({ ...input([web.member], async () => agent), contextMembers: [web.member, api.member, store.member] });
+    expect((await settled()).members[0]?.status).toBe("review");
+    const brief = workspaceText(agent.calls[0]!.prompt);
+    expect(brief).toContain("Outgoing GET /health");
+    expect(brief).toContain(`${checkout.featureId} — Checkout`);
+    expect(estimateTokens(brief)).toBeLessThanOrEqual(8000);
+    expect(getMapRun(web.root)?.proposal?.diff.features[0]).toMatchObject({
+      links: ["Hands over to “Checkout (store)” in another project (transition Reference src/search.ts#L3-3)"],
+    });
+  });
+
+  it("keeps held links when a correction offers only an unsupported cross-member Hand-over", async () => {
+    const web = await member("web", id("A"));
+    const api = await member("api", id("B"));
+    const onward = lineFeature("Continue locally", 1);
+    const browse = { ...lineFeature("Browse", 1), handsOverTo: [{ featureId: onward.featureId }] };
+    const health = lineFeature("Health", 1);
+    await writeFile(join(web.root, "src", "search.ts"), 'fetch("/health");\n');
+    await writeFile(join(api.root, "src", "search.ts"), 'app.get("/health", health);\n');
+    await writeFile(featureMapPath(web.wikiDir), serializeFeatureMap(testMap([browse, onward])));
+    await writeFile(featureMapPath(api.wikiDir), serializeFeatureMap(testMap([health])));
+    const agent = createFakeAgent({ respond: answer({
+      ...proposal("browse"), features: [], corrections: [{
+        featureId: browse.featureId, reason: "The member uses the Health API.",
+        handsOverTo: [{ project: id("B"), feature: health.featureId }],
+      }],
+    }) });
+    startWorkspaceMapRun({ ...input([web.member], async () => agent), contextMembers: [web.member, api.member] });
+    expect((await settled()).members[0]?.status).toBe("review");
+    const review = getMapRun(web.root)?.proposal;
+    expect(review?.draft.features[0]?.handsOverTo).toEqual([{
+      feature: { kind: "existing", featureId: onward.featureId },
+    }]);
+    expect(review?.diff.unknowns.added).toContain(
+      "Hand-over from Browse to Health (api) remains unknown. A separate local symbol or line range is required.",
+    );
+  });
+
+  it("keeps an explicit remote origin when the only matching route is local", async () => {
+    const web = await member("web", id("A"));
+    await writeFile(join(web.root, "src", "search.ts"), [
+      'fetch("https://other.example/work");',
+      'fetch("/work");',
+      'app.get("/work", work);',
+    ].join("\n"));
+    const agent = createFakeAgent({ respond: answer({ ...proposal("browse"), features: [] }) });
+    startWorkspaceMapRun(input([web.member], async () => agent));
+    await settled();
+    const brief = workspaceText(agent.calls[0]!.prompt);
+    expect(brief.match(/Outgoing GET \/work/g)).toHaveLength(1);
+    expect(brief).toContain("Outgoing GET /work at web");
+    expect(brief).toContain("src/search.ts:1");
+    expect(brief).toContain("Destination origin");
+    expect(brief).not.toContain("→ GET /work");
+  });
+
+  it("ranks the matched incoming /notify ahead of 30 earlier unmatched calls", async () => {
+    const web = await member("a-web", id("A"));
+    const api = await member("z-api", id("B"));
+    await writeFile(join(web.root, "src", "search.ts"), [
+      ...Array.from({ length: 30 }, (_, i) => `fetch("/unmatched/${i}");`),
+      'app.get("/notify", notify);',
+    ].join("\n"));
+    await writeFile(join(api.root, "src", "search.ts"), 'fetch("/notify");\n');
+    const agent = createFakeAgent({ respond: answer({ ...proposal("browse"), features: [] }) });
+    startWorkspaceMapRun({ ...input([web.member], async () => agent), contextMembers: [web.member, api.member] });
+    await settled();
+    const brief = workspaceText(agent.calls[0]!.prompt);
+    expect(brief).toContain("### API observations\n- Incoming GET /notify");
+    expect(brief.match(/Outgoing GET \/unmatched\//g)).toHaveLength(29);
+    expect(brief).toContain("Outgoing GET /unmatched/28");
+    expect(brief).not.toContain("Outgoing GET /unmatched/29");
+    expect(brief).toContain("1 requests, 0 routes of listed requests");
   });
 
   it("shares one scan across retries and selected members, with scoped incoming and outgoing API evidence", async () => {
@@ -381,7 +512,7 @@ describe("Feature map generation for a Workspace", () => {
     expect(brief).toContain("observer: missing-feature-map");
     expect(brief).toContain("An HTTP call alone does not prove a user transition");
     expect(brief).toContain(orders.featureId);
-    expect(brief).not.toContain(unrelated.featureId);
+    expect(brief.split("### Remote Features")[0]).not.toContain(unrelated.featureId);
     expect(brief).not.toContain(base);
     expect(workspaceText(workerAgent.calls[0]!.prompt)).not.toContain("/orders");
     expect(webAgent.calls[0]!.opts.cwd).toBe(web.root);

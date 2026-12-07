@@ -978,16 +978,21 @@ describe("the Feature map generation run", () => {
     it("refuses on approval, through the app's check, a hand-over to a Feature another project retired", async () => {
       const api = "01M7E2E000000000000000000B";
       const target = "01M7E2E000000000000000000F";
+      await writeFile(join(root, "src", "search.ts"),
+        'export function searchWiki() {\n  location.assign("https://pay.example/checkout");\n}\n');
       const snapshot = await run(
         createFakeAgent({
           respond: answer(
-            proposal({ features: [proposed("search", { handsOverTo: [{ project: api, feature: target }] })] }),
+            proposal({ features: [proposed("search", { handsOverTo: [{
+              project: api, feature: target, transition: { path: "src/search.ts", lines: [2, 2] },
+            }] })] }),
           ),
         }),
         {
           workspace: {
             name: "Shop",
             text: "Project id: " + api + "\nFeature id: " + target,
+            requestRanges: new Map(),
             members: [
               { name: "api", projectId: api, features: [{ featureId: target, name: "Pay" }] },
             ],
@@ -995,7 +1000,7 @@ describe("the Feature map generation run", () => {
         },
       );
       expect(snapshot.proposal?.diff.features[0]).toMatchObject({
-        links: expect.arrayContaining(["Hands over to “Pay (api)” in another project"]),
+        links: expect.arrayContaining(["Hands over to “Pay (api)” in another project (transition Reference src/search.ts#L2-2)"]),
       });
 
       const refused = await approveMapProposal({
@@ -1013,16 +1018,21 @@ describe("the Feature map generation run", () => {
     it("hands a cross-member hand-over to the store of the Workspace the run was started from, never to the map", async () => {
       const api = "01M7E2E000000000000000000B";
       const target = "01M7E2E000000000000000000F";
+      await writeFile(join(root, "src", "search.ts"),
+        'export function searchWiki() {\n  location.assign("https://pay.example/checkout");\n}\n');
       const snapshot = await run(
         createFakeAgent({
           respond: answer(
-            proposal({ features: [proposed("search", { handsOverTo: [{ project: api, feature: target }] })] }),
+            proposal({ features: [proposed("search", { handsOverTo: [{
+              project: api, feature: target, transition: { path: "src/search.ts", lines: [2, 2] },
+            }] })] }),
           ),
         }),
         {
           workspace: {
             name: "Shop",
             text: "Project id: " + api + "\nFeature id: " + target,
+            requestRanges: new Map(),
             members: [
               { name: "api", projectId: api, features: [{ featureId: target, name: "Pay" }] },
             ],

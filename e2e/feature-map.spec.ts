@@ -639,7 +639,8 @@ test("a narrow screen opens the list form, and every level of it fits a phone sc
 
 test("a proposal under review can be read and trimmed with the keyboard, in both themes and at 320px", async ({ page }) => {
   // A run needs an Agent, so the review is shown from a canned snapshot of the run.
-  await proposalWaiting(page, [ADDED, CHANGED, REMOVED], [ADDED_DOMAIN]);
+  const transition = "Hands over to “Checkout (Store)” in another project (transition Reference src/checkout.ts#L21-21)";
+  await proposalWaiting(page, [{ ...ADDED, links: [...ADDED.links, transition] }, CHANGED, REMOVED], [ADDED_DOMAIN]);
   const review = page.locator("[data-map-generation='review']");
   const scope = "[data-map-generation='review']";
 
@@ -647,6 +648,7 @@ test("a proposal under review can be read and trimmed with the keyboard, in both
   await expect(review.getByRole("heading", { name: "Review the proposal" })).toBeVisible({
     timeout: FIRST_RENDER_TIMEOUT_MS,
   });
+  await expect(review.getByText(transition, { exact: true })).toBeVisible();
   expect(await blockingViolations(page, scope)).toEqual([]);
 
   // Each item is a checkbox the keyboard reaches and toggles.

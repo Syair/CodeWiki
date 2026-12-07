@@ -25,6 +25,7 @@ import { meteredAgent } from "@/lib/agents/metered";
 import { emptyBucket, recordCall, type TokenBucket } from "@/lib/agents/token-usage";
 import { hashAnchor } from "@/lib/drift/capture";
 import { systemGit, type GitPort } from "@/lib/git";
+import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { withoutItems } from "@/lib/wiki/map-integrator/diff";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import type { RunSnapshot } from "@/lib/runs/run-model";
@@ -59,7 +60,7 @@ import {
   type MapBrief,
   type MapRunTrigger,
 } from "./prompt";
-import type { WorkspaceBrief } from "./workspace-brief";
+import { requestPathKey, type WorkspaceBrief } from "./workspace-brief";
 import { collectMapSourceEvidence } from "./source-evidence";
 
 /** Where a run is. `review` is where it rests: the proposal waits for a person. */
@@ -257,6 +258,22 @@ async function executeMapRun(input: MapRunInput, ctx: RunContext<MapRunDetail>):
       try {
         const hashed = await hashAnchor(input.cwd, reference);
         return hashed.kind === "hashed" ? { ok: true } : { ok: false, reason: hashed.error };
+      } catch (err) {
+        return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    resolveTransition: async (reference) => {
+      try {
+        const resolved = await hashAnchor(input.cwd, reference);
+        if (resolved.kind !== "hashed") return { ok: false, reason: resolved.error };
+        const path = normalizeRepositoryPath(reference.path);
+        if (!path || !resolved.lineRange) return { ok: false, reason: "The transition Reference needs a local source range." };
+        const [start, end] = resolved.lineRange;
+        const requests = input.workspace?.requestRanges.get(requestPathKey(path));
+        if (requests?.some(([first, last]) => start <= last && first <= end)) {
+          return { ok: false, reason: "The transition Reference includes an HTTP request. Cite the user-visible transition separately." };
+        }
+        return { ok: true };
       } catch (err) {
         return { ok: false, reason: err instanceof Error ? err.message : String(err) };
       }

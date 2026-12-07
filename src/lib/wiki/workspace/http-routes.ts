@@ -75,6 +75,8 @@ export type HttpCall = {
   file: string;
   line: number;
   offset?: number;
+  /** Inclusive end of the request expression when the syntax scan resolves it. */
+  endLine?: number;
   /** The call as written, trimmed to one line. */
   text: string;
 };
@@ -407,7 +409,7 @@ function syntaxCall(node: Node, file: string, text: string, client: string, verb
   const segments = parsePath(url.path);
   return {
     ...url, path: showPath(segments), segments, method, file,
-    line: node.startPosition.row + 1, offset: node.startIndex,
+    line: node.startPosition.row + 1, endLine: node.endPosition.row + 1, offset: node.startIndex,
     text: oneLine(text.slice(node.startIndex, first!.endIndex + 1)),
   };
 }

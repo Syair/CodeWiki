@@ -41,7 +41,7 @@ type RawEntry = Record<string, unknown>;
  * hash it already holds for an anchor that names two things.
  */
 export type AnchorHashes =
-  | { kind: "hashed"; bodyHash: string; signatureHash?: string }
+  | { kind: "hashed"; bodyHash: string; signatureHash?: string; lineRange?: readonly [number, number] }
   | { kind: "unresolved"; error: string }
   | { kind: "ambiguous"; error: string };
 
@@ -76,7 +76,7 @@ export async function hashAnchor(
     const slice = sliceLines(file.text, anchor.lines);
     return slice === null
       ? unresolved(`${labels.anchor}: line range does not resolve.`)
-      : { kind: "hashed", bodyHash: contentHash(slice) };
+      : { kind: "hashed", bodyHash: contentHash(slice), lineRange: anchor.lines };
   }
   const lang = langForPath(anchor.path);
   if (!lang) return unresolved(`${labels.anchor}: language is not supported.`);
@@ -94,6 +94,7 @@ export async function hashAnchor(
     kind: "hashed",
     bodyHash: contentHash(resolved.text),
     signatureHash: contentHash(resolved.signature),
+    lineRange: [resolved.startLine, resolved.endLine],
   };
 }
 

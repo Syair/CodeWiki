@@ -1,5 +1,6 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { CHARS_PER_TOKEN } from "@/lib/agents/token-usage";
+import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
 import {
   buildRelationshipCandidates,
   DEFAULT_RELATIONSHIP_BUDGET,
@@ -23,15 +24,17 @@ export type WorkspaceBrief = ProposalWorkspace & {
   name: string;
   /** Exactly the Workspace text sent to the Agent, including rules and counts. */
   text: string;
+  /** All observed request spans in this member, including rows left out of the prompt. */
+  requestRanges: ReadonlyMap<string, readonly (readonly [number, number])[]>;
 };
 
 export const MAX_WORKSPACE_MEMBER_FEATURES = 60;
 
 const RULES = `\n## Other projects in this Workspace
 
-Propose only Features backed by code in your own repository. Use the Workspace brief as read-only context. Read source only in your own repository. For a new cross-member Hand-over, use \`{ "project": "<Project id>", "feature": "<Feature id>" }\` with ids from the remote Feature list. Keep existing Hand-overs in the local Feature map when replacing its list.
+Propose only Features backed by code in your own repository. Read source only in your own repository. For a new cross-member Hand-over, use \`{ "project": "<Project id>", "feature": "<Feature id>", "transition": { "path": "src/checkout.ts", "lines": [21, 21] } }\` with ids from the remote Feature list. Keep existing Hand-overs in the local Feature map when replacing its list.
 
-API observations describe requests and possible routes. A Connection is a stored system relationship. A Hand-over describes what the user does next. An HTTP call alone does not prove a user transition. Require independent user-visible transition evidence in your own source before proposing a cross-member Hand-over. Do not re-propose existing relationships or propose Connections. Do not invent backend Features, remote ids, files, or symbols. Record missing or ambiguous evidence in \`unknowns\`.
+API observations describe requests and possible routes. A Connection is a stored system relationship. A Hand-over describes what the user does next. An HTTP call alone does not prove a user transition. Cite a separate local symbol or line range showing the user-visible transition in \`transition\`. Choose a Reference that excludes request lines. Do not re-propose existing relationships or propose Connections. Do not invent backend Features, remote ids, files, or symbols. Record missing or ambiguous evidence in \`unknowns\`.
 `;
 
 const SECTIONS = {
@@ -92,21 +95,25 @@ function relationshipText(entry: ExistingRelationship): string {
 }
 
 type MemberRequests = {
-  retained: RequestObservation[];
-  hasRemote: boolean;
+  matched: RequestObservation[];
+  unmatched: RequestObservation[];
   inboundRequestsDeferred: number;
   inboundPairsDeferred: number;
 };
 
+/** The scan and proposal use repository-relative paths. Windows folds their case. */
+export const requestPathKey = (path: string) => CASE_INSENSITIVE_FS ? path.toLowerCase() : path;
+
 /** Index the shared observations once, so selected members do not each revisit the whole scan. */
 export async function indexWorkspaceEvidence(evidence: WorkspaceRelationshipEvidence, signal: AbortSignal) {
   const requests = new Map<string, MemberRequests>();
+  const requestRanges = new Map<string, Map<string, [number, number][]>>();
   const candidates = new Map<string, RelationshipCandidate[]>();
   const deferredShapes = new Map<RequestObservation["matchedMembers"], { total: number; callers: Map<string, number> }>();
   function scope(identity: string): MemberRequests {
     const held = requests.get(identity);
     if (held) return held;
-    const created = { retained: [], hasRemote: false, inboundRequestsDeferred: 0, inboundPairsDeferred: 0 };
+    const created = { matched: [], unmatched: [], inboundRequestsDeferred: 0, inboundPairsDeferred: 0 };
     requests.set(identity, created);
     return created;
   }
@@ -116,21 +123,26 @@ export async function indexWorkspaceEvidence(evidence: WorkspaceRelationshipEvid
       signal.throwIfAborted();
     }
     const caller = request.caller.memberIdentity;
+    const files = requestRanges.get(caller) ?? new Map<string, [number, number][]>();
+    const path = requestPathKey(request.call.file);
+    const ranges = files.get(path) ?? [];
+    ranges.push([request.call.line, request.call.endLine ?? request.call.line]);
+    files.set(path, ranges);
+    requestRanges.set(caller, files);
     const hasRemote = request.matchingMembers > 1 ||
       (request.matchingMembers === 1 && request.matchedMembers[0]?.memberIdentity !== caller);
-    // Keep unresolved outgoing requests, but omit requests known to be local only.
-    if (!hasRemote && request.matchingStatus === "complete" && request.matchingMembers > 0) continue;
+    const local = !request.call.absolute && !request.call.destination;
+    // A matching local route says nothing about a request with an explicit destination.
+    if (local && !hasRemote && request.matchingStatus === "complete" && request.matchingMembers > 0) continue;
     const outgoing = scope(caller);
-    outgoing.retained.push(request);
-    outgoing.hasRemote ||= hasRemote;
+    (hasRemote ? outgoing.matched : outgoing.unmatched).push(request);
     const seen = new Set<string>();
     for (const { callee: { memberIdentity } } of request.matches) {
       if (memberIdentity === caller) continue;
       const incoming = scope(memberIdentity);
-      incoming.hasRemote = true;
       if (!seen.has(memberIdentity)) {
         seen.add(memberIdentity);
-        incoming.retained.push(request);
+        incoming.matched.push(request);
         if (request.deferredMatches > 0) incoming.inboundRequestsDeferred--;
       }
       if (request.deferredMatches > 0) incoming.inboundPairsDeferred--;
@@ -149,7 +161,6 @@ export async function indexWorkspaceEvidence(evidence: WorkspaceRelationshipEvid
       const inbound = total - (callers.get(memberIdentity) ?? 0);
       if (inbound === 0) continue;
       const incoming = scope(memberIdentity);
-      incoming.hasRemote = true;
       incoming.inboundRequestsDeferred += inbound;
       incoming.inboundPairsDeferred += inbound * matches;
     }
@@ -163,7 +174,7 @@ export async function indexWorkspaceEvidence(evidence: WorkspaceRelationshipEvid
     }
   }
   return {
-    evidence, requests, candidates,
+    evidence, requests, candidates, requestRanges,
     members: new Map(evidence.members.map((member) => [member.identity, member])),
   };
 }
@@ -242,8 +253,10 @@ export function buildWorkspaceBrief(
     }
   }
 
+  // Leave room for independent user transitions even when the API sections fill their shares.
+  const catalogAllowance = Math.floor(remaining / 5);
   const candidates = selectRelationshipCandidates(index.candidates.get(self) ?? [], {
-    ...limits, tokens: Math.floor(remaining / (2 * CHARS_PER_TOKEN)),
+    ...limits, tokens: Math.floor((remaining - catalogAllowance) / (2 * CHARS_PER_TOKEN)),
   }, (candidate) => [
     `- Candidate ${candidate.key}. Samples ${candidate.details.length}/${candidate.observationCount}. ` +
       (candidate.existingConnections[0] ? "A Connection is already stored for this candidate." : "Unapproved API evidence."),
@@ -263,8 +276,10 @@ export function buildWorkspaceBrief(
   const sampleRoutes = (request: RequestObservation) => request.matches.filter(({ callee }) =>
     request.caller.memberIdentity === self ? callee.memberIdentity !== self : callee.memberIdentity === self,
   ).slice(0, limits.detailSamples);
-  const observations = selectRelationshipObservations({ ...evidence, requests: requests?.retained ?? [] }, {
-    observations: limits.candidates, tokens: Math.floor(remaining * 0.8 / CHARS_PER_TOKEN),
+  const observations = selectRelationshipObservations({
+    ...evidence, requests: requests ? [...requests.matched, ...requests.unmatched] : [],
+  }, {
+    observations: limits.candidates, tokens: Math.floor((remaining - catalogAllowance) / CHARS_PER_TOKEN),
   }, (request) => {
     const { caller, call, matchingStatus, matchingMembers, deferredMatches } = request;
     const matches = sampleRoutes(request);
@@ -286,32 +301,34 @@ export function buildWorkspaceBrief(
   }
 
   const duplicateIds = new Set(evidence.gaps.filter(({ kind }) => kind === "duplicate-project-id").map(({ memberIdentity }) => memberIdentity));
-  // Workspaces without a matched remote endpoint still need context for non-HTTP user flows.
-  const useCatalog = related.length === 0 && !requests?.hasRemote;
-  const shown: WorkspaceBrief["members"][number][] = [];
-  let featuresText = "";
+  const shown = new Map<string, { name: string; projectId: string; features: { featureId: string; name: string }[]; text: string }>();
   let featuresOmitted = 0;
-  for (const member of evidence.members) {
-    if (member.identity === self || !member.projectId || duplicateIds.has(member.identity) || !member.map) continue;
-    const ids = eligible.get(member.identity);
-    if (!ids && !useCatalog) continue;
-    const features: { featureId: string; name: string }[] = [];
-    for (const feature of member.map.features) {
-      if (!useCatalog && !ids?.has(feature.featureId)) continue;
-      const heading = features.length === 0 ? `\n#### ${member.name}\nProject id: ${member.projectId}\n` : "";
-      if (features.length === MAX_WORKSPACE_MEMBER_FEATURES ||
-          heading.length + feature.userGoal.length + feature.name.length + feature.featureId.length + 6 > remaining) {
-        featuresOmitted++;
-        continue;
+  // Give API endpoints first choice of the unreserved space. The remaining
+  // catalog can name independent user transitions to any readable member.
+  for (const relatedFeatures of [true, false]) {
+    for (const member of evidence.members) {
+      if (member.identity === self || !member.projectId || duplicateIds.has(member.identity) || !member.map) continue;
+      const ids = eligible.get(member.identity);
+      if (relatedFeatures && !ids) continue;
+      const entry = shown.get(member.identity) ?? { name: member.name, projectId: member.projectId, features: [], text: "" };
+      for (const feature of member.map.features) {
+        if (relatedFeatures !== (ids?.has(feature.featureId) ?? false)) continue;
+        const heading = entry.text ? "" : `\n#### ${member.name}\nProject id: ${member.projectId}\n`;
+        const available = relatedFeatures ? remaining - Math.floor(catalogAllowance / 2) : remaining;
+        if (entry.features.length === MAX_WORKSPACE_MEMBER_FEATURES ||
+            heading.length + feature.userGoal.length + feature.name.length + feature.featureId.length + 8 > available) {
+          featuresOmitted++;
+          continue;
+        }
+        const row = take(`${heading}- ${feature.featureId} — ${feature.name}: ${feature.userGoal}\n`, available);
+        entry.features.push({ featureId: feature.featureId, name: feature.name });
+        entry.text += row;
       }
-      const row = take(`${heading}- ${feature.featureId} — ${feature.name}: ${feature.userGoal}\n`);
-      if (row) {
-        features.push({ featureId: feature.featureId, name: feature.name });
-        featuresText += row;
-      } else featuresOmitted++;
+      if (entry.features.length) shown.set(member.identity, entry);
     }
-    if (features.length) shown.push({ name: member.name, projectId: member.projectId, features });
   }
+  const catalog = [...shown.values()];
+  const featuresText = catalog.map(({ text }) => text).join("");
 
   const section = (key: keyof typeof SECTIONS, body: string) => body ? SECTIONS[key] + body : "";
   const text = RULES + titleText + section("gaps", gaps) + section("existing", existing) +
@@ -325,5 +342,6 @@ export function buildWorkspaceBrief(
       workspacePairs: evidence.pairs.deferred,
       features: featuresOmitted,
     });
-  return { name, members: shown, heldHandOvers, text };
+  return { name, members: catalog.map(({ name, projectId, features }) => ({ name, projectId, features })),
+    heldHandOvers, text, requestRanges: index.requestRanges.get(self) ?? new Map() };
 }
