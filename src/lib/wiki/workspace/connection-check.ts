@@ -23,6 +23,7 @@
 import { z } from "zod";
 import { systemGit, type GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
+import { normalizeRepositoryPath, repositorySourcePathKey } from "@/lib/repository-path";
 import { captureMapEvidence, readSourceSnapshot, type SourceSnapshotRead } from "@/lib/drift/map-evidence";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
 import { ProjectIdSchema } from "@/lib/wiki/feature-map/schema";
@@ -71,7 +72,7 @@ export type ConnectionCheckContext = {
    */
   reach?: "all" | "own";
   requireUniqueProjectIds?: boolean;
-  /** When supplied, every citation needs an exact fingerprint, by Project id and cleaned Reference path. */
+  /** When supplied, every citation needs an exact fingerprint by Project id and {@link repositorySourcePathKey}. */
   expectedFingerprints?: ReadonlyMap<string, ReadonlyMap<string, string>>;
   /** Workspace batch-local readings keyed by source root, shared across Connection checks. */
   sourceReadings?: Map<string, Promise<SourceSnapshotRead>>;
@@ -190,7 +191,10 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
       problems.push(`${unit}: ${duplicateProjectIdProblem(projectId.data)}`);
       continue;
     }
-    const expectedFingerprint = context.expectedFingerprints?.get(projectId.data)?.get(reference.path);
+    const path = context.expectedFingerprints && normalizeRepositoryPath(reference.path);
+    const expectedFingerprint = path
+      ? context.expectedFingerprints?.get(projectId.data)?.get(repositorySourcePathKey(path))
+      : undefined;
     if (context.expectedFingerprints && expectedFingerprint === undefined) {
       problems.push(`${unit}: no exact source fingerprint was recorded for Project id ${projectId.data}.`);
       continue;

@@ -26,7 +26,7 @@ import { basename, join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
-import { containsPath, samePath } from "@/lib/util/path";
+import { containsPath } from "@/lib/util/path";
 import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
 import { effectiveWikiDir, getProjectByPath, loadRegistry, readRegistry, type Project } from "./registry";
 import {
@@ -34,6 +34,8 @@ import {
   LOCATION_FILES,
   prepareLocation,
   readDefinition,
+  readSaveDirectory,
+  sameSaveDirectory,
   saveLocationPath,
   withLocationLocks,
   writeDefinition,
@@ -211,10 +213,13 @@ async function assertOutsideMemberWikis(locations: readonly string[], members: r
 
 /** One save location per Workspace: a second entry on one folder would read the other's file as a gap. */
 async function assertUnclaimed(state: IndexState, location: string, self: string): Promise<void> {
+  const target = await readSaveDirectory(location);
   for (const entry of state.located) {
     if (entry.id === self) continue;
-    const physical = await realpath(entry.location).catch(() => entry.location);
-    if (samePath(physical, location)) throw new OperationError("conflict", `Another Workspace already saves to ${location}`);
+    const directory = await readSaveDirectory(entry.location).catch(() => null);
+    if (directory && sameSaveDirectory(directory, target)) {
+      throw new OperationError("conflict", `Another Workspace already saves to ${location}`);
+    }
   }
 }
 
@@ -399,7 +404,9 @@ export async function moveWorkspace(id: string, rawLocation: string): Promise<Wo
     await requireStillAt(id, entry.location);
     const from = source.path;
     const definition = await requireDefinition(id, from);
-    if (samePath(from, locked.path)) return asWorkspace(definition, entry.location);
+    if (source.directory && locked.directory && sameSaveDirectory(source.directory, locked.directory)) {
+      return asWorkspace(definition, entry.location);
+    }
     const target = locked.path;
     await assertOutsideMemberWikis([destination, target], definition.members);
     await prepareLocation(locked);

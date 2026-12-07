@@ -8,7 +8,7 @@ import { featureMapRevision } from "@/lib/wiki/feature-map/load";
 import { NO_FEATURE_MAP } from "@/lib/wiki/feature-map/revision";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
 import { establishProjectId } from "@/lib/wiki/publication/project-id";
-import { featureMapPath, WIKI_DIR } from "@/lib/wiki/store/layout";
+import { featureMapPath, wikiPolicyPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
 import { readWorkspaceBasis } from "./workspace-basis";
@@ -93,10 +93,43 @@ describe("Workspace basis", () => {
 
     expect(await readWorkspaceBasis(workspace.id)).toMatchObject({
       workspaceMapRevision: NO_WORKSPACE_MAP,
-      members: [{ identity: workspace.members[0], status: "unavailable", problem: expect.stringContaining("No longer a registered project") }],
+      members: [{ identity: workspace.members[0], status: "unavailable", problems: [expect.stringContaining("No longer a registered project")] }],
     });
     for (const path of [registryPath, workspaceMapPath(location)]) {
       await expect(stat(path)).rejects.toMatchObject({ code: "ENOENT" });
     }
+  });
+
+  it("retains changed map revisions and duplicate Project ids even when another member fact has a gap", async () => {
+    const web = await addMember("web");
+    const api = await addMember("api");
+    const workspace = await createWorkspace({ name: "Shop", members: [web.path, api.path], location: join(root, "saved") });
+    const path = featureMapPath(api.wikiDir);
+    const corrupt = '{ "schemaVersion": 1, "features": [';
+    await writeFile(path, corrupt);
+    const initial = await readWorkspaceBasis(workspace.id);
+    expect(initial.members[1]).toMatchObject({
+      status: "unavailable", projectId: api.projectId, cwd: await realpath(api.path), wikiDir: await realpath(api.wikiDir),
+      featureMapRevision: featureMapRevision(corrupt),
+    });
+
+    const policy = wikiPolicyPath(api.wikiDir);
+    await writeFile(policy, await readFile(wikiPolicyPath(web.wikiDir)));
+    const duplicate = await readWorkspaceBasis(workspace.id);
+    expect(duplicate.members.map((member) => member.projectId)).toEqual([web.projectId, web.projectId]);
+    expect(duplicate).not.toEqual(initial);
+
+    const edit = corrupt + " ";
+    await writeFile(path, edit);
+    const revised = await readWorkspaceBasis(workspace.id);
+    expect(revised.members[1]).toMatchObject({ status: "unavailable", featureMapRevision: featureMapRevision(edit) });
+    expect(revised).not.toEqual(duplicate);
+
+    const valid = serializeFeatureMap(testMap([testFeature("Place an order")]));
+    await writeFile(path, valid);
+    await rm(policy);
+    const missingId = await readWorkspaceBasis(workspace.id);
+    expect(missingId.members[1]).toMatchObject({ status: "unavailable", projectId: null, featureMapRevision: featureMapRevision(valid) });
+    expect(await readFile(path, "utf8")).toBe(valid);
   });
 });

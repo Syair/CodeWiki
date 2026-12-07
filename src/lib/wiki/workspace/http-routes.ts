@@ -24,6 +24,7 @@
 import { open, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
 import type { Node } from "web-tree-sitter";
+import { sourceFingerprint } from "@/lib/code/hash";
 import { indexSymbolsFromTree } from "@/lib/code/symbol-index";
 import { langForPath, withTree } from "@/lib/code/treesitter";
 import { manifestLabel } from "./npm-manifests";
@@ -92,8 +93,8 @@ export type HttpSurface = { routes: HttpRoute[]; calls: HttpCall[]; truncated: b
 export type HttpScanOptions = {
   signal?: AbortSignal;
   inspectSyntax?: boolean;
-  /** The analyzed text, including files known to have no supported HTTP syntax. */
-  onScannedFile?: (file: string, text: string) => void;
+  /** The digest of the original analyzed bytes, including files with no supported HTTP syntax. */
+  onScannedFile?: (file: string, fingerprint: string) => void;
   /** Receives the same bounded text used for detection, before it is discarded. */
   onSource?: (source: {
     file: string; text: string; routes: HttpRoute[]; calls: HttpCall[];
@@ -556,7 +557,7 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
   const buffer = Buffer.allocUnsafe(SCAN_LIMITS.bytes + 1);
   for (const path of found.files) {
     signal?.throwIfAborted();
-    let text: string;
+    let bytes: Buffer;
     try {
       const handle = await open(path, "r");
       try {
@@ -575,7 +576,7 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
           truncated = true;
           continue;
         }
-        text = buffer.toString("utf8", 0, size);
+        bytes = buffer.subarray(0, size);
       } finally {
         await handle.close();
       }
@@ -584,12 +585,15 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
       truncated = true;
       continue;
     }
+    // UTF-8 replacement characters can represent distinct byte sequences.
+    const fingerprint = onScannedFile ? sourceFingerprint(bytes) : "";
+    const text = bytes.toString("utf8");
     const file = manifestLabel(root, path);
     // Files without any supported HTTP syntax do not need to load a grammar.
     if (inspectSyntax && (extname(file) === PYTHON
       ? !text.includes("@")
       : !nextRoute(file) && !POSSIBLE_SCRIPT_HTTP.test(text))) {
-      onScannedFile?.(file, text);
+      onScannedFile?.(file, fingerprint);
       continue;
     }
     const lang = inspectSyntax ? langForPath(file) : null;
@@ -600,7 +604,7 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
       truncated = true;
       continue;
     }
-    onScannedFile?.(file, text);
+    onScannedFile?.(file, fingerprint);
     for (const route of scan.routes) routes.push(route);
     for (const call of scan.calls) calls.push(call);
     if (scan.routes.length || scan.calls.length) await onSource?.(scan);

@@ -20,7 +20,7 @@
 import { readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, normalize, resolve } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
-import { containsPath, extensionOf, toPosixPath } from "@/lib/util/path";
+import { CASE_INSENSITIVE_FS, containsPath, extensionOf, toPosixPath } from "@/lib/util/path";
 
 /** A lexical path after repository-relative normalization. */
 export function normalizeRepositoryPath(path: string): string | null {
@@ -30,6 +30,11 @@ export function normalizeRepositoryPath(path: string): string | null {
   const segments = slashed.split("/").filter((segment) => segment !== "" && segment !== ".");
   if (segments.length === 0 || segments.includes("..")) return null;
   return segments.join("/");
+}
+
+/** Key normalized repository-relative paths for lookups on the scan's filesystem. */
+export function repositorySourcePathKey(path: string): string {
+  return CASE_INSENSITIVE_FS ? path.toLowerCase() : path;
 }
 
 type RepositoryPathResult =

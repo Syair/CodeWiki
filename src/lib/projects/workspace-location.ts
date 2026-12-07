@@ -215,14 +215,28 @@ export async function writeDefinition(location: string, definition: WorkspaceDef
  * The lock guarding one save location's files. It lives under `~/.codewiki`
  * rather than in the folder, so a move cannot carry a live lock away from
  * later writers and the user's folder never holds a lock directory. Keyed by
- * the path's identity, so two spellings of one folder contend.
+ * the folded canonical path, so aliases contend and distinct directories
+ * whose paths fold together still serialize safely.
  */
 function locationLockDir(location: string): string {
   const key = createHash("sha256").update(pathIdentity(location)).digest("hex");
   return join(userStateLockDir("workspace"), key);
 }
 
-type ResolvedLocation = { path: string; exists: boolean };
+type SaveDirectory = { path: string; device: bigint; inode: bigint };
+type ResolvedLocation = { path: string; ancestor: SaveDirectory };
+
+/** Read an existing directory's identity without applying the lock key's case fold. */
+export async function readSaveDirectory(location: string): Promise<SaveDirectory> {
+  const path = await realpath(location);
+  const stats = await stat(path, { bigint: true });
+  if (!stats.isDirectory()) throw new Error("Save location is not a folder");
+  return { path, device: stats.dev, inode: stats.ino };
+}
+
+export function sameSaveDirectory(left: SaveDirectory, right: SaveDirectory): boolean {
+  return left.path === right.path && left.device === right.device && left.inode === right.inode;
+}
 
 async function resolveLocation(location: string): Promise<ResolvedLocation> {
   try {
@@ -232,11 +246,10 @@ async function resolveLocation(location: string): Promise<ResolvedLocation> {
     const parent = dirname(location);
     if ((err as NodeJS.ErrnoException).code !== "ENOENT" || parent === location) throw err;
     const resolved = await resolveLocation(parent);
-    return { path: join(resolved.path, basename(location)), exists: false };
+    return { path: join(resolved.path, basename(location)), ancestor: resolved.ancestor };
   }
-  const path = await realpath(location);
-  if (!(await stat(path)).isDirectory()) throw new Error("Save location is not a folder");
-  return { path, exists: true };
+  const ancestor = await readSaveDirectory(location);
+  return { path: ancestor.path, ancestor };
 }
 
 async function resolveForWrite(location: string): Promise<ResolvedLocation> {
@@ -251,6 +264,7 @@ async function resolveForWrite(location: string): Promise<ResolvedLocation> {
 type LockedLocation = {
   /** The physical path covered by the lease. */
   path: string;
+  directory: SaveDirectory | null;
   verify: (mustExist: boolean) => Promise<void>;
 };
 
@@ -261,13 +275,20 @@ export async function withLocationLocks<T, const Locations extends readonly stri
 ): Promise<T> {
   const pinned = await Promise.all(locations.map(async (location): Promise<LockedLocation> => {
     const first = await resolveForWrite(location);
+    const existed = first.ancestor.path === first.path;
     return {
       path: first.path,
+      directory: existed ? first.ancestor : null,
       async verify(mustExist) {
         const current = await resolveForWrite(location);
-        if (pathIdentity(current.path) !== pathIdentity(first.path) || ((first.exists || mustExist) && !current.exists)) {
-          throw new OperationError("conflict", `The Workspace's save location changed meanwhile: ${location}. Reload and try again.`);
+        const exists = current.ancestor.path === current.path;
+        if (current.path === first.path && (exists || (!existed && !mustExist))) {
+          // A formerly missing child may now exist. Its original parent must still be the one we resolved.
+          const ancestor = current.ancestor.path === first.ancestor.path ? current.ancestor
+            : await readSaveDirectory(first.ancestor.path).catch(() => null);
+          if (ancestor && sameSaveDirectory(first.ancestor, ancestor)) return;
         }
+        throw new OperationError("conflict", `The Workspace's save location changed meanwhile: ${location}. Reload and try again.`);
       },
     };
   })) as { [Index in keyof Locations]: LockedLocation };

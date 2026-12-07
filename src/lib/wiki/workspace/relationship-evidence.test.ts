@@ -7,6 +7,7 @@ import { estimateTokens } from "@/lib/agents/token-usage";
 import { contentHash } from "@/lib/code/hash";
 import { WORKSPACE_MAP_FILE } from "@/lib/projects/workspace-location";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
+import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
 import { parseProjectId } from "@/lib/wiki/placement/policy";
@@ -15,7 +16,9 @@ import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { featureMapPath, wikiPolicyPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import { testFeature, testMap } from "@/test/feature-map";
 import { createFakeGit } from "@/test/fake-git";
+import { stampingGit } from "@/test/stamping-git";
 import { readApiCalls } from "./api-calls";
+import { checkConnection } from "./connection-check";
 import { readHttpSurface, SCAN_LIMITS } from "./http-routes";
 import { buildRelationshipCandidates, relationshipCandidateKey, selectRelationshipCandidates, selectRelationshipObservations } from "./relationship-candidates";
 import { collectWorkspaceRelationshipEvidence, type CollectRelationshipEvidenceInput } from "./relationship-evidence";
@@ -56,6 +59,27 @@ const collect = (members: readonly ResolvedMember[], options: Partial<CollectRel
   collectWorkspaceRelationshipEvidence({ workspaceId: "workspace", members, location: null, ...options });
 
 describe("Workspace relationship evidence", () => {
+  it("uses the scanned fingerprint of a mixed-case path when capturing a Connection citation", async () => {
+    const path = "src/Client.ts";
+    const client = feature("Client", lines(path, 1));
+    const web = await checkout("web", 1, { [path]: 'fetch("/orders");' }, [client]);
+    const evidence = await collect([web.member]);
+    const scanned = evidence.members[0]!;
+    expect([...scanned.sourceFingerprints.keys()]).toContain(CASE_INSENSITIVE_FS ? "src/client.ts" : path);
+
+    const checked = await checkConnection({
+      from: { kind: "feature", projectId: web.projectId, featureId: client.featureId },
+      to: { kind: "external", key: "orders" },
+      verb: "calls",
+      evidence: [{ projectId: web.projectId!, reference: lines(path, 1) }],
+    }, {
+      members: evidence.members,
+      externals: [{ key: "orders", kind: "service", name: "Orders", note: "" }],
+      expectedFingerprints: new Map([[web.projectId!, scanned.sourceFingerprints]]),
+      git: stampingGit({ cwd: web.path, files: [path] }).git,
+    });
+    expect(checked.evidence).toMatchObject([{ reference: { path }, capture: { state: "captured" } }]);
+  });
   it("retains an unknown request method when a spread or expression can override it", async () => {
     const web = await checkout("web", 1, { "client.ts": [
       'fetch("/orders", { method: "POST", ...overrides });',

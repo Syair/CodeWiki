@@ -243,7 +243,11 @@ describe("Feature map generation for a Workspace", () => {
     expect(getMapRun(web.root)!.id).toBe(waiting);
   });
 
-  it.each([false, true])("keeps genuine user flows eligible for cross-member Hand-overs (with HTTP evidence: %s)", async (withHttp) => {
+  it.each([
+    { scenario: "without HTTP evidence", withHttp: false, malformed: false },
+    { scenario: "with HTTP evidence", withHttp: true, malformed: false },
+    { scenario: "with unchanged malformed UTF-8 beside HTTP evidence", withHttp: true, malformed: true },
+  ])("keeps genuine user transitions eligible for cross-member Hand-overs $scenario", async ({ withHttp, malformed }) => {
     const web = await member("web", id("A"));
     const api = await member("api", id("B"));
     // The api member already has a map on disk.
@@ -262,12 +266,14 @@ describe("Feature map generation for a Workspace", () => {
     const apiMap = await loadFeatureMap(api.wikiDir);
     if (apiMap.status !== "ok") throw new Error("the api member has no map");
     const pay = apiMap.map.features[0]!.featureId;
-    await writeFile(join(web.root, "src", "search.ts"), [
+    const source = [
       "export async function searchWiki() {",
       withHttp ? '  await fetch("/checkout");' : "",
       '  location.assign("https://pay.example/checkout");',
       "}",
-    ].join("\n"));
+    ].join("\n");
+    const bytes = malformed ? Buffer.concat([Buffer.from(`${source}\n// `), Buffer.from([0x80])]) : Buffer.from(source);
+    await writeFile(join(web.root, "src", "search.ts"), bytes);
     if (withHttp) {
       await writeFile(join(api.root, "src", "search.ts"),
         'export function searchWiki() { app.get("/checkout", checkout); }\n');

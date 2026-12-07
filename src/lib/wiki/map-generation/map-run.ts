@@ -25,7 +25,7 @@ import { meteredAgent } from "@/lib/agents/metered";
 import { emptyBucket, recordCall, type TokenBucket } from "@/lib/agents/token-usage";
 import { hashAnchor } from "@/lib/drift/capture";
 import { systemGit, type GitPort } from "@/lib/git";
-import { normalizeRepositoryPath } from "@/lib/repository-path";
+import { normalizeRepositoryPath, repositorySourcePathKey } from "@/lib/repository-path";
 import { withoutItems } from "@/lib/wiki/map-integrator/diff";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import type { RunSnapshot } from "@/lib/runs/run-model";
@@ -45,7 +45,6 @@ import {
 } from "@/lib/wiki/publication/caller-authority";
 import { listSlugs } from "@/lib/wiki/store/read";
 import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
-import { relationshipSourcePathKey } from "@/lib/wiki/workspace/relationship-evidence";
 import {
   chartKey,
   MapProposalSchema,
@@ -266,7 +265,7 @@ async function executeMapRun(input: MapRunInput, ctx: RunContext<MapRunDetail>):
     resolveTransition: async (reference) => {
       try {
         const path = normalizeRepositoryPath(reference.path);
-        const key = path && relationshipSourcePathKey(path);
+        const key = path && repositorySourcePathKey(path);
         const expectedFingerprint = key ? input.workspace?.sourceFingerprints.get(key) : undefined;
         if (!key || expectedFingerprint === undefined) {
           return { ok: false, reason: "The transition Reference needs a local file covered by the Workspace scan." };
