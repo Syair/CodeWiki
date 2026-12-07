@@ -6,7 +6,6 @@
 
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
-import { repositorySourcePathKey } from "@/lib/repository-path";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
@@ -32,6 +31,7 @@ export type RelationshipGap = {
 
 export type RelationshipMember = MapMember & {
   scan: { calls: number; routes: number; truncated: boolean } | null;
+  /** Source byte digests keyed by the exact repository-relative spelling returned by the scan. */
   sourceFingerprints: ReadonlyMap<string, string>;
 };
 
@@ -167,7 +167,7 @@ async function readMember(
     inspectSyntax: true,
     onScannedFile: (file, fingerprint) => {
       signal?.throwIfAborted();
-      sourceFingerprints.set(repositorySourcePathKey(file), fingerprint);
+      sourceFingerprints.set(file, fingerprint);
     },
     onSource: ({ file, text, routes, calls, symbols }) => {
       signal?.throwIfAborted();

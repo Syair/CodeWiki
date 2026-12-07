@@ -313,19 +313,20 @@ describe("Feature map generation for a Workspace", () => {
   });
 
   it.each([
-    [undefined, "A separate local symbol or line range is required.", 'fetch("/health");\n'],
-    [{ path: "src/search.ts", lines: [1, 1] }, "The transition Reference includes an HTTP request.", 'fetch("/health");\n'],
-    [{ path: "src/search.ts", lines: [2, 2] }, "line range does not resolve.", 'fetch("/health");\n'],
-    [{ path: "src/search.ts", lines: [2, 2] }, "The transition Reference includes an HTTP request.", 'fetch(\n  "/health"\n);\n'],
-  ] as const)("records an HTTP-only Hand-over in unknowns for transition %j", async (transition, reason, source) => {
+    [undefined, "A separate local symbol or line range is required.", 'fetch("/health");\n', "src/search.ts"],
+    [{ path: "src/search.ts", lines: [1, 1] }, "The transition Reference includes an HTTP request.", 'fetch("/health");\n', "src/search.ts"],
+    [{ path: "src/search.ts", lines: [2, 2] }, "line range does not resolve.", 'fetch("/health");\n', "src/search.ts"],
+    [{ path: "src/search.ts", lines: [2, 2] }, "The transition Reference includes an HTTP request.", 'fetch(\n  "/health"\n);\n', "src/search.ts"],
+    [{ path: "src/client.ts", lines: [1, 1] }, "The transition Reference includes an HTTP request.", 'fetch("/health");\n', "src/Client.ts"],
+  ] as const)("records an HTTP-only Hand-over in unknowns for transition %j", async (transition, reason, source, sourcePath) => {
     const web = await member("web", id("A"));
     const api = await member("api", id("B"));
     const health = lineFeature("Health", 1);
-    await writeFile(join(web.root, "src", "search.ts"), source);
+    await writeFile(join(web.root, sourcePath), source);
     await writeFile(join(api.root, "src", "search.ts"), 'app.get("/health", health);\n');
     await writeFile(featureMapPath(api.wikiDir), serializeFeatureMap(testMap([health])));
     const browse = proposal("browse");
-    browse.features[0]!.evidence = [{ path: "src/search.ts", lines: [1, 1] }];
+    browse.features[0]!.evidence = [{ path: sourcePath, lines: [1, 1] }];
     browse.features[0]!.handsOverTo = [{
       project: id("B"), feature: health.featureId,
       ...(transition ? { transition: { ...transition, lines: [...transition.lines] } } : {}),

@@ -52,15 +52,24 @@ export type AnchorHashes =
  */
 type AnchorLabels = { file: string; anchor: string; noun: string };
 
+export type AnchorCaptureOptions = {
+  expectedFingerprint?: string;
+  /** The caller used this exact path to look up the expected fingerprint. */
+  requireCanonicalPath?: boolean;
+};
+
 /** Hash the content `anchor` names under `cwd`, the source root. */
 export async function hashAnchor(
   cwd: string,
   anchor: ReferenceAnchor,
-  options: { labels?: AnchorLabels; expectedFingerprint?: string } = {},
+  options: AnchorCaptureOptions & { labels?: AnchorLabels } = {},
 ): Promise<AnchorHashes> {
   const labels = options.labels ?? { file: anchor.path, anchor: referenceUnitKey(anchor), noun: "symbol" };
   const unresolved = (error: string): AnchorHashes => ({ kind: "unresolved", error });
-  const file = await readProjectFile(cwd, anchor.path, { fingerprint: options.expectedFingerprint !== undefined });
+  const file = await readProjectFile(cwd, anchor.path, {
+    fingerprint: options.expectedFingerprint !== undefined,
+    requireCanonicalPath: options.requireCanonicalPath,
+  });
   if (file.kind !== "ok") {
     return unresolved(
       `${labels.file}: ${

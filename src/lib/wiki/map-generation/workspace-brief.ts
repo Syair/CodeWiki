@@ -1,6 +1,5 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { CHARS_PER_TOKEN } from "@/lib/agents/token-usage";
-import { repositorySourcePathKey } from "@/lib/repository-path";
 import {
   buildRelationshipCandidates,
   DEFAULT_RELATIONSHIP_BUDGET,
@@ -123,7 +122,7 @@ export async function indexWorkspaceEvidence(evidence: WorkspaceRelationshipEvid
     }
     const caller = request.caller.memberIdentity;
     const files = requestRanges.get(caller) ?? new Map<string, [number, number][]>();
-    const path = repositorySourcePathKey(request.call.file);
+    const path = request.call.file;
     const ranges = files.get(path) ?? [];
     ranges.push([request.call.line, request.call.endLine ?? request.call.line]);
     files.set(path, ranges);

@@ -23,7 +23,7 @@
 import { z } from "zod";
 import { systemGit, type GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
-import { normalizeRepositoryPath, repositorySourcePathKey } from "@/lib/repository-path";
+import { resolveRepositorySourcePath } from "@/lib/repository-path";
 import { captureMapEvidence, readSourceSnapshot, type SourceSnapshotRead } from "@/lib/drift/map-evidence";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
 import { ProjectIdSchema } from "@/lib/wiki/feature-map/schema";
@@ -72,7 +72,7 @@ export type ConnectionCheckContext = {
    */
   reach?: "all" | "own";
   requireUniqueProjectIds?: boolean;
-  /** When supplied, every citation needs an exact fingerprint by Project id and {@link repositorySourcePathKey}. */
+  /** When supplied, every citation needs a fingerprint by Project id and exact repository-relative path. */
   expectedFingerprints?: ReadonlyMap<string, ReadonlyMap<string, string>>;
   /** Workspace batch-local readings keyed by source root, shared across Connection checks. */
   sourceReadings?: Map<string, Promise<SourceSnapshotRead>>;
@@ -181,25 +181,31 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
       problems.push("A citation names a member by its Project id and a path, with a symbol or a line range when it cites less than the file.");
       continue;
     }
-    const reference = cleanReference(parsed.data);
+    let reference = cleanReference(parsed.data);
     if (reference.path === "") {
       problems.push("A citation names no path.");
       continue;
     }
-    const unit = referenceUnitKey(reference);
     if (ambiguous.has(projectId.data)) {
-      problems.push(`${unit}: ${duplicateProjectIdProblem(projectId.data)}`);
+      problems.push(`${referenceUnitKey(reference)}: ${duplicateProjectIdProblem(projectId.data)}`);
       continue;
     }
-    const path = context.expectedFingerprints && normalizeRepositoryPath(reference.path);
-    const expectedFingerprint = path
-      ? context.expectedFingerprints?.get(projectId.data)?.get(repositorySourcePathKey(path))
-      : undefined;
+    const member = memberOf(context.members, projectId.data);
+    let expectedFingerprint: string | undefined;
+    if (context.expectedFingerprints && member?.cwd) {
+      const source = await resolveRepositorySourcePath(member.cwd, reference.path);
+      if (!source.ok) {
+        problems.push(source.error);
+        continue;
+      }
+      reference = { ...reference, path: source.path };
+      expectedFingerprint = context.expectedFingerprints.get(projectId.data)?.get(source.path);
+    }
+    const unit = referenceUnitKey(reference);
     if (context.expectedFingerprints && expectedFingerprint === undefined) {
       problems.push(`${unit}: no exact source fingerprint was recorded for Project id ${projectId.data}.`);
       continue;
     }
-    const member = memberOf(context.members, projectId.data);
     if (seen.has(`${projectId.data} ${unit}`)) {
       problems.push(`${member?.name ?? projectId.data} ${unit} is cited twice.`);
       continue;
@@ -234,7 +240,10 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
       problems.push(`${member.name}: ${snapshot.message}`);
       continue;
     }
-    const captured = await captureMapEvidence(cwd, reference, snapshot.reading, now, { expectedFingerprint });
+    const captured = await captureMapEvidence(cwd, reference, snapshot.reading, now, {
+      expectedFingerprint,
+      requireCanonicalPath: expectedFingerprint !== undefined,
+    });
     if (captured.ok) evidence.push({ projectId, reference, capture: captured.capture });
     else problems.push(`${member.name}: ${captured.refusal.message}`);
   }

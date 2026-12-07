@@ -27,7 +27,7 @@ import {
   uncleanSource,
   type SourceCleanliness,
 } from "@/lib/wiki/placement/source-cleanliness";
-import { hashAnchor } from "./capture";
+import { hashAnchor, type AnchorCaptureOptions } from "./capture";
 
 /**
  * The source a capture run reads: HEAD, and what git vouches for there. Read
@@ -100,7 +100,7 @@ export async function captureMapEvidence(
   reference: ReferenceAnchor,
   reading: SourceSnapshotReading,
   now: Date,
-  options: { expectedFingerprint?: string } = {},
+  options: AnchorCaptureOptions = {},
 ): Promise<{ ok: true; capture: MapEvidenceCaptured } | { ok: false; refusal: MapEvidenceRefusal }> {
   const anchor = referenceAnchor(reference);
   const refused = (code: MapEvidenceRefusal["code"], message: string) =>

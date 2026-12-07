@@ -1,13 +1,12 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { estimateTokens } from "@/lib/agents/token-usage";
 import { contentHash } from "@/lib/code/hash";
 import { WORKSPACE_MAP_FILE } from "@/lib/projects/workspace-location";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
-import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
 import { parseProjectId } from "@/lib/wiki/placement/policy";
@@ -65,13 +64,13 @@ describe("Workspace relationship evidence", () => {
     const web = await checkout("web", 1, { [path]: 'fetch("/orders");' }, [client]);
     const evidence = await collect([web.member]);
     const scanned = evidence.members[0]!;
-    expect([...scanned.sourceFingerprints.keys()]).toContain(CASE_INSENSITIVE_FS ? "src/client.ts" : path);
+    expect([...scanned.sourceFingerprints.keys()]).toEqual([path]);
 
     const checked = await checkConnection({
       from: { kind: "feature", projectId: web.projectId, featureId: client.featureId },
       to: { kind: "external", key: "orders" },
       verb: "calls",
-      evidence: [{ projectId: web.projectId!, reference: lines(path, 1) }],
+      evidence: [{ projectId: web.projectId!, reference: lines("src/client.ts", 1) }],
     }, {
       members: evidence.members,
       externals: [{ key: "orders", kind: "service", name: "Orders", note: "" }],
@@ -79,6 +78,41 @@ describe("Workspace relationship evidence", () => {
       git: stampingGit({ cwd: web.path, files: [path] }).git,
     });
     expect(checked.evidence).toMatchObject([{ reference: { path }, capture: { state: "captured" } }]);
+  });
+
+  it("keeps colliding filename fingerprints separate and refuses ambiguous aliases", async ({ skip }) => {
+    const first = "src/ClientK.ts";
+    const second = "src/Client\u212A.ts";
+    const original = 'fetch("/first");';
+    const other = 'fetch("/second");';
+    const client = feature("Client", lines(first, 1));
+    const web = await checkout("web", 1, { [first]: original, [second]: other }, [client]);
+    const names = await readdir(join(web.path, "src"));
+    if (!names.includes(basename(first)) || !names.includes(basename(second))) {
+      return skip("This filesystem cannot store ClientK.ts and ClientK.ts as separate filenames.");
+    }
+    const evidence = await collect([web.member]);
+    const scanned = evidence.members[0]!;
+    const capture = (...paths: string[]) => checkConnection({
+      from: { kind: "feature", projectId: web.projectId, featureId: client.featureId },
+      to: { kind: "external", key: "orders" },
+      verb: "calls",
+      evidence: paths.map((path) => ({ projectId: web.projectId!, reference: lines(path, 1) })),
+    }, {
+      members: evidence.members,
+      externals: [{ key: "orders", kind: "service", name: "Orders", note: "" }],
+      expectedFingerprints: new Map([[web.projectId!, scanned.sourceFingerprints]]),
+      git: stampingGit({ cwd: web.path, files: [first, second] }).git,
+    });
+
+    await writeFile(join(web.path, first), other);
+    await expect(capture(first, second)).rejects.toThrow("src/ClientK.ts: file changed since collection");
+    await writeFile(join(web.path, first), original);
+    expect([...scanned.sourceFingerprints.keys()]).toEqual([first, second]);
+    expect((await capture(first, second)).evidence).toMatchObject([first, second].map((path) => ({
+      reference: { path }, capture: { state: "captured" },
+    })));
+    await expect(capture("src/clientk.ts")).rejects.toThrow('Path "src/clientk.ts" is ambiguous');
   });
   it("retains an unknown request method when a spread or expression can override it", async () => {
     const web = await checkout("web", 1, { "client.ts": [

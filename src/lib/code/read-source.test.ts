@@ -1,6 +1,7 @@
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { resolveRepositorySourcePath } from "@/lib/repository-path";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   MAX_CITED_FILE_BYTES,
@@ -125,6 +126,13 @@ describe("readProjectFile", () => {
       kind: "ok",
       text: "inside",
     });
+  });
+
+  it("uses the contained target as the scan key and refuses a redirected key at capture", async () => {
+    expect(await resolveRepositorySourcePath(dir, "inward/inner.txt")).toEqual({ ok: true, path: "sub/inner.txt" });
+    expect(await resolveRepositorySourcePath(dir, "escape/secret.txt")).toMatchObject({ ok: false, error: expect.stringContaining("unsafe") });
+    expect(await readProjectFile(dir, "inward/inner.txt", { requireCanonicalPath: true })).toEqual({ kind: "unsafe-path" });
+    expect(await readProjectFile(dir, "sub/inner.txt", { requireCanonicalPath: true })).toMatchObject({ kind: "ok" });
   });
 
   it("accepts a cwd that is itself reached through a link", async () => {

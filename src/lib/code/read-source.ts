@@ -24,7 +24,7 @@ export const MAX_FILE_CACHE_ENTRIES = 256;
 export async function readProjectFile(
   cwd: string,
   relPath: string,
-  { fingerprint = false } = {},
+  { fingerprint = false, requireCanonicalPath = false } = {},
 ): Promise<ProjectFile> {
   // Frontmatter paths carry the strict authoring-boundary rule: no absolute
   // path, no `..` segment at all. Containment is then the shared gate — the
@@ -37,6 +37,7 @@ export async function readProjectFile(
     if (contained.error.code === "ENOENT") return { kind: "missing" };
     throw contained.error;
   }
+  if (requireCanonicalPath && contained.canonicalPath !== contained.path) return { kind: "unsafe-path" };
   try {
     // Read through the already-canonical path, but retain at most one byte
     // beyond the policy limit. That byte proves oversize without allocating or
