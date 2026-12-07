@@ -12,8 +12,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat } from "node:fs/promises";
-import { isAbsolute, join, parse, resolve } from "node:path";
+import { lstat, mkdir, readFile, realpath, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLocks } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
@@ -160,18 +160,25 @@ async function exists(path: string): Promise<boolean> {
 export function saveLocationPath(raw: string): string {
   const typed = raw.trim();
   if (typed === "") throw new OperationError("bad-request", "Save location required");
-  const rooted = process.platform === "win32" ? /^(?:[a-zA-Z]:[\\/]|[\\/]{2}[^\\/])/.test(typed) : true;
-  if (!isAbsolute(typed) || !rooted) {
+  if (!isAbsoluteLocation(typed)) {
     throw new OperationError("bad-request", `Save location must be an absolute path: ${typed}`);
   }
   const location = resolve(typed);
+  assertAllowedLocation(location, userStateDir());
+  return location;
+}
+
+function assertAllowedLocation(location: string, state: string): void {
   if (parse(location).root === location) {
     throw new OperationError("bad-request", `Save location must not be a filesystem root: ${location}`);
   }
-  if (containsPath(userStateDir(), location)) {
-    throw new OperationError("bad-request", `Save location must not be inside ${userStateDir()}: ${location}`);
+  if (containsPath(state, location)) {
+    throw new OperationError("bad-request", `Save location must not be inside ${state}: ${location}`);
   }
-  return location;
+}
+
+function isAbsoluteLocation(path: string): boolean {
+  return isAbsolute(path) && (process.platform !== "win32" || /^(?:[a-zA-Z]:[\\/]|[\\/]{2}[^\\/])/.test(path));
 }
 
 /**
@@ -180,16 +187,16 @@ export function saveLocationPath(raw: string): string {
  * it is a file or already holds any file a save location keeps, whatever that
  * file says: it may be another Workspace's, or bytes the user wants back.
  */
-export async function prepareLocation(location: string): Promise<void> {
+export async function prepareLocation({ path: location, verify }: LockedLocation): Promise<void> {
+  const state = userStateDir();
+  assertAllowedLocation(location, await realpath(state).catch(() => state));
   try {
     await mkdir(location, { recursive: true });
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     throw new OperationError("bad-request", `Save location cannot be created: ${location} (${code ?? "error"})`);
   }
-  if (!(await isDirectory(location))) {
-    throw new OperationError("bad-request", `Save location is not a folder: ${location}`);
-  }
+  await verify(true);
   for (const name of LOCATION_FILES) {
     if (await exists(join(location, name))) {
       throw new OperationError(
@@ -215,9 +222,63 @@ function locationLockDir(location: string): string {
   return join(userStateLockDir("workspace"), key);
 }
 
+type ResolvedLocation = { path: string; exists: boolean };
+
+async function resolveLocation(location: string): Promise<ResolvedLocation> {
+  try {
+    // lstat distinguishes an absent component from a dangling junction or symlink.
+    await lstat(location);
+  } catch (err) {
+    const parent = dirname(location);
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT" || parent === location) throw err;
+    const resolved = await resolveLocation(parent);
+    return { path: join(resolved.path, basename(location)), exists: false };
+  }
+  const path = await realpath(location);
+  if (!(await stat(path)).isDirectory()) throw new Error("Save location is not a folder");
+  return { path, exists: true };
+}
+
+async function resolveForWrite(location: string): Promise<ResolvedLocation> {
+  try {
+    if (isAbsoluteLocation(location)) return await resolveLocation(resolve(location));
+    throw new Error("Save location must be absolute");
+  } catch (err) {
+    throw new OperationError("bad-request", `Save location cannot be resolved: ${location} (${(err as Error).message})`);
+  }
+}
+
+type LockedLocation = {
+  /** The physical path covered by the lease. */
+  path: string;
+  verify: (mustExist: boolean) => Promise<void>;
+};
+
 /** Run `work` holding every named save location's lock; contention is the caller's `busy`. */
-export async function withLocationLocks<T>(locations: readonly string[], work: () => Promise<T>): Promise<T> {
-  const held = await withCrossProcessLocks(locations.map(locationLockDir), work, { waitMs: LOCK_WAIT_MS });
+export async function withLocationLocks<T, const Locations extends readonly string[]>(
+  locations: Locations,
+  work: (locked: { [Index in keyof Locations]: LockedLocation }) => Promise<T>,
+): Promise<T> {
+  const pinned = await Promise.all(locations.map(async (location): Promise<LockedLocation> => {
+    const first = await resolveForWrite(location);
+    return {
+      path: first.path,
+      async verify(mustExist) {
+        const current = await resolveForWrite(location);
+        if (pathIdentity(current.path) !== pathIdentity(first.path) || ((first.exists || mustExist) && !current.exists)) {
+          throw new OperationError("conflict", `The Workspace's save location changed meanwhile: ${location}. Reload and try again.`);
+        }
+      },
+    };
+  })) as { [Index in keyof Locations]: LockedLocation };
+  const held = await withCrossProcessLocks(
+    pinned.map(({ path }) => locationLockDir(path)),
+    async () => {
+      await Promise.all(pinned.map((location) => location.verify(false)));
+      return work(pinned);
+    },
+    { waitMs: LOCK_WAIT_MS },
+  );
   if (!held.ok) {
     throw new OperationError("busy", "Another write holds this Workspace's save location. Try again.");
   }

@@ -1,6 +1,8 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sourceFingerprint } from "@/lib/code/hash";
+import * as sourceReader from "@/lib/code/read-source";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { featureMapFixture } from "@/test/feature-map";
@@ -103,6 +105,56 @@ describe("Map evidence capture", () => {
   it("says so when the cited file holds uncommitted changes", async () => {
     const captured = await captureMapEvidence(cwd, { kind: "file", path: "src/draft.ts" }, reading, NOW);
     expect(captured.ok && captured.capture.snapshot).toEqual({ commit: stamp, clean: false });
+  });
+
+  it("checks unchanged bytes and resolves the Reference from one read", async () => {
+    const reader = vi.spyOn(sourceReader, "readProjectFile");
+    try {
+      const captured = await captureMapEvidence(cwd, REFERENCES[0], reading, NOW, { expectedFingerprint: sourceFingerprint(PLAN) });
+      expect(captured).toMatchObject({ ok: true, capture: { state: "captured" } });
+      expect(reader).toHaveBeenCalledTimes(1);
+    } finally {
+      reader.mockRestore();
+    }
+  });
+
+  it("refuses whitespace-only changes even when normalized hashes match", async () => {
+    const reference: ReferenceAnchor = { kind: "file", path: "src/format.ts" };
+    const original = "export const formatted = 1;\r\n";
+    const file = join(cwd, "src", "format.ts");
+    await writeFile(file, original);
+    const before = await captureMapEvidence(cwd, reference, reading, NOW);
+    await writeFile(file, "export const formatted = 1;  \n");
+    expect(await captureMapEvidence(cwd, reference, reading, NOW)).toEqual(before);
+    expect(await captureMapEvidence(cwd, reference, reading, NOW, { expectedFingerprint: sourceFingerprint(original) }))
+      .toMatchObject({ ok: false, refusal: { message: "src/format.ts: file changed since collection." } });
+  });
+
+  it("refuses edited dirty worktree bytes even when HEAD is unchanged", async () => {
+    const reference: ReferenceAnchor = { kind: "file", path: "src/draft.ts" };
+    const expectedFingerprint = sourceFingerprint("export const draft = 1;\n");
+    const file = join(cwd, "src", "draft.ts");
+    expect(await captureMapEvidence(cwd, reference, reading, NOW, { expectedFingerprint }))
+      .toMatchObject({ ok: true, capture: { snapshot: { commit: stamp, clean: false } } });
+    try {
+      await writeFile(file, "export const draft = 2;\n");
+      expect(await captureMapEvidence(cwd, reference, reading, NOW, { expectedFingerprint }))
+        .toMatchObject({ ok: false, refusal: { message: "src/draft.ts: file changed since collection." } });
+    } finally {
+      await writeFile(file, "export const draft = 1;\n");
+    }
+  });
+
+  it("distinguishes changed bytes that decode to the same UTF-8 text", async () => {
+    const reference: ReferenceAnchor = { kind: "file", path: "src/bytes.txt" };
+    const original = Buffer.from([0xff]);
+    const file = join(cwd, "src", "bytes.txt");
+    await writeFile(file, original);
+    const expectedFingerprint = sourceFingerprint(original);
+    expect(await captureMapEvidence(cwd, reference, reading, NOW, { expectedFingerprint })).toMatchObject({ ok: true });
+    await writeFile(file, Buffer.from([0xfe]));
+    expect(await captureMapEvidence(cwd, reference, reading, NOW, { expectedFingerprint }))
+      .toMatchObject({ ok: false, refusal: { message: "src/bytes.txt: file changed since collection." } });
   });
 
   it("says so when the cited file is in no commit at all", async () => {

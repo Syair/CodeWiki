@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { sourceFingerprint } from "@/lib/code/hash";
 import { OperationError } from "@/lib/outcome";
 import { addProject } from "@/lib/projects/registry";
 import { createWorkspace, moveWorkspace, type Workspace } from "@/lib/projects/workspaces";
@@ -11,6 +12,7 @@ import { testFeature, testMap } from "@/test/feature-map";
 import { fixedPlacement } from "@/test/fixed-placement";
 import { scratchDir } from "@/test/scratch-dir";
 import { stampingGit } from "@/test/stamping-git";
+import { checkConnection } from "./connection-check";
 import { judgeConnections } from "./connection-drift";
 import type { MapMember } from "./workspace-map";
 import { NO_WORKSPACE_MAP, type Connection } from "./workspace-map-file";
@@ -210,7 +212,7 @@ describe("changeExternals", () => {
 });
 
 describe("Connections", () => {
-  const ORDER_SYNC_EXTERNAL = { key: "n8n:order-sync", kind: "workflow", name: "Order sync" };
+  const ORDER_SYNC_EXTERNAL = { key: "n8n:order-sync", kind: "workflow" as const, name: "Order sync", note: "" };
   let web: string;
   let checkout: Feature;
   let fulfil: Feature;
@@ -248,6 +250,41 @@ describe("Connections", () => {
     evidence,
   });
   const withExternal = () => changeExternals(workspace.id, NO_WORKSPACE_MAP, { op: "add", external: ORDER_SYNC_EXTERNAL });
+
+  it("names a duplicate Project id for opt-in Connection end and citation checks", async () => {
+    const reference = { kind: "file", path: "src/publish.ts" };
+    const input = publishes([{ projectId: W, reference }]);
+    const context = {
+      members: [...members, { ...members[0]!, identity: join(work, "second-web"), name: "second web", map: null }],
+      externals: [ORDER_SYNC_EXTERNAL],
+      git: deps.git!,
+    };
+    expect(await checkConnection(input, context)).toMatchObject({ evidence: [{ capture: { state: "captured" } }] });
+    const err = await refusal(checkConnection(input, { ...context, requireUniqueProjectIds: true }));
+    const problem = `The Project id ${W} is ambiguous: more than one member of this Workspace has it.`;
+    expect(err.message).toBe(`${problem} src/publish.ts: ${problem}`);
+  });
+
+  it("requires each cited fingerprint and reuses a member snapshot across Connection checks", async () => {
+    const file = join(web, "src", "publish.ts");
+    const input = publishes([{ projectId: W, reference: { kind: "file", path: "./src/publish.ts" } }]);
+    const head = vi.spyOn(deps.git!, "headFullSha");
+    const expectedFingerprints = new Map([[W, new Map([["src/publish.ts", sourceFingerprint(await readFile(file))]])]]);
+    const context = { members, externals: [ORDER_SYNC_EXTERNAL], git: deps.git!, sourceReadings: new Map() };
+    await expect(checkConnection(input, { ...context, expectedFingerprints: new Map() })).rejects.toThrow("no exact source fingerprint was recorded");
+    expect(head).not.toHaveBeenCalled();
+    const strict = { ...context, expectedFingerprints };
+    const [first, next] = await Promise.all([
+      checkConnection(input, strict),
+      checkConnection({ ...input, verb: "triggers" }, strict),
+    ]);
+    expect(next.evidence[0]?.capture).toMatchObject({ state: "captured", snapshot: expect.anything() });
+    expect(first.evidence[0]?.capture).toMatchObject({ state: "captured", snapshot: expect.anything() });
+    expect(head).toHaveBeenCalledTimes(1);
+    await writeFile(file, "export const changed = true;\n");
+    await expect(checkConnection(input, strict)).rejects.toThrow("src/publish.ts: file changed since collection");
+    expect(head).toHaveBeenCalledTimes(1);
+  });
 
   it("adds a Connection with an id CodeWiki mints and evidence captured against the member's checkout", async () => {
     const { revision } = await withExternal();

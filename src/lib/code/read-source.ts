@@ -8,9 +8,10 @@
 import { open } from "node:fs/promises";
 import { resolveContainedPath } from "@/lib/repository-path";
 import { LruMap, memoAsync } from "@/lib/util/memo";
+import { sourceFingerprint } from "./hash";
 
 export type ProjectFile =
-  | { kind: "ok"; text: string }
+  | { kind: "ok"; text: string; fingerprint?: string }
   | { kind: "missing" }
   | { kind: "unsafe-path" }
   | { kind: "oversized"; bytes: number; limit: number };
@@ -23,6 +24,7 @@ export const MAX_FILE_CACHE_ENTRIES = 256;
 export async function readProjectFile(
   cwd: string,
   relPath: string,
+  { fingerprint = false } = {},
 ): Promise<ProjectFile> {
   // Frontmatter paths carry the strict authoring-boundary rule: no absolute
   // path, no `..` segment at all. Containment is then the shared gate — the
@@ -62,7 +64,13 @@ export async function readProjectFile(
           limit: MAX_CITED_FILE_BYTES,
         };
       }
-      return { kind: "ok", text: bytes.subarray(0, total).toString("utf8") };
+      const source = bytes.subarray(0, total);
+      return {
+        kind: "ok",
+        text: source.toString("utf8"),
+        // Decoding malformed UTF-8 can collapse distinct byte sequences into the same text.
+        ...(fingerprint && { fingerprint: sourceFingerprint(source) }),
+      };
     } finally {
       await handle.close();
     }

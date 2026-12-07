@@ -123,7 +123,7 @@ type ReadRegistryResult = {
   needsWrite: boolean;
 };
 
-async function readRaw(): Promise<ReadRegistryResult> {
+async function readRaw({ readOnly = false } = {}): Promise<ReadRegistryResult> {
   let text: string;
   try {
     text = await readFile(configPath(), "utf8");
@@ -169,6 +169,7 @@ async function readRaw(): Promise<ReadRegistryResult> {
       needsWrite,
     };
   } catch {
+    if (readOnly) throw new OperationError("conflict", `The project registry cannot be read: ${configPath()}`);
     // Unparseable registry. Rethrowing here 500s every page render and every
     // API route (`resolveAppWikiTarget` → `loadRegistry`) until the user deletes the
     // file by hand, so keep the bad bytes for forensics and carry on empty —
@@ -322,6 +323,11 @@ export async function loadRegistry(): Promise<Registry> {
   // first-access/identity-migration write can't clobber a mutation that landed
   // in between.
   return mutateRegistry((reg) => reg);
+}
+
+/** Read the registered projects without bootstrapping, migrating or repairing the registry. */
+export async function readRegistry(): Promise<Registry> {
+  return (await readRaw({ readOnly: true })).registry;
 }
 
 export async function getCurrentProject(): Promise<Project | null> {
