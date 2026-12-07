@@ -66,11 +66,8 @@ export function memberName(member: ResolvedMember): string {
   return member.project?.name ?? (basename(member.identity) || member.identity);
 }
 
-/**
- * Whether a member's wiki can be read, checked in the order a reader would
- * fix it: register the project, restore its source root, generate its wiki.
- */
-export async function accessMember(member: ResolvedMember): Promise<MemberAccess> {
+/** A member's source may still be readable before its wiki has been generated. */
+export async function accessMemberSource(member: ResolvedMember): Promise<MemberAccess> {
   const { project } = member;
   if (!project) {
     return {
@@ -89,7 +86,17 @@ export async function accessMember(member: ResolvedMember): Promise<MemberAccess
       gap: { kind: "source-missing", message: `Source root not found: ${project.path}` },
     };
   }
-  const wikiDir = effectiveWikiDir(project);
+  return { ok: true, project, target: { cwd: project.path, wikiDir: effectiveWikiDir(project) } };
+}
+
+/**
+ * Whether a member's wiki can be read, checked in the order a reader would
+ * fix it: register the project, restore its source root, generate its wiki.
+ */
+export async function accessMember(member: ResolvedMember): Promise<MemberAccess> {
+  const access = await accessMemberSource(member);
+  if (!access.ok) return access;
+  const { project, target: { wikiDir } } = access;
   if (!(await isDirectory(wikiDir))) {
     return {
       ok: false,
@@ -97,7 +104,7 @@ export async function accessMember(member: ResolvedMember): Promise<MemberAccess
       gap: { kind: "wiki-missing", message: `No wiki generated yet at ${wikiDir}` },
     };
   }
-  return { ok: true, project, target: { cwd: project.path, wikiDir } };
+  return access;
 }
 
 type CheckoutReading = Pick<

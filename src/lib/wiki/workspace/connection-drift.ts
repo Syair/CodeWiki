@@ -14,6 +14,8 @@
  */
 
 import { judgeEvidence } from "@/lib/drift/map-verdict";
+import type { GitPort } from "@/lib/git";
+import { awaitWithAbort, mapBounded } from "@/lib/util/async";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { connectionEvidenceState, type CitationVerdict, type ConnectionVerdicts } from "./connection-drift-model";
@@ -22,7 +24,9 @@ import type { Connection, ConnectionEvidence } from "./workspace-map-file";
 
 export type ConnectionDriftDeps = {
   /** Opens one member's placement; injected so a test can count the checkouts read. */
-  openPlacement?: (target: WikiTarget) => Promise<EvidencePlacement>;
+  openPlacement?: (target: WikiTarget, signal?: AbortSignal) => Promise<EvidencePlacement>;
+  git?: GitPort;
+  signal?: AbortSignal;
 };
 
 /** Where one citation sits: its Connection's index and its own. */
@@ -41,8 +45,10 @@ const memberOf = (members: readonly MapMember[], projectId: string) =>
 async function judgeGroup(
   group: Group,
   members: readonly MapMember[],
-  open: (target: WikiTarget) => Promise<EvidencePlacement>,
+  open: NonNullable<ConnectionDriftDeps["openPlacement"]>,
+  signal?: AbortSignal,
 ): Promise<Omit<CitationVerdict, "projectId">[]> {
+  signal?.throwIfAborted();
   const gap = (reason: string) => group.entries.map(({ reference }) => ({ reference, status: "gap" as const, reason }));
   const member = memberOf(members, group.projectId);
   if (!member) return gap(unreachable(group.projectId));
@@ -50,9 +56,11 @@ async function judgeGroup(
     return gap(`${member.name}'s checkout cannot be read${member.note ? `: ${member.note}` : "."} The citation is not checked.`);
   }
   try {
-    const placement = await open({ cwd: member.cwd, wikiDir: member.wikiDir });
-    return await judgeEvidence(group.entries, { cwd: member.cwd, placement });
+    const target = { cwd: member.cwd, wikiDir: member.wikiDir };
+    const placement = await awaitWithAbort(signal ? open(target, signal) : open(target), signal);
+    return await judgeEvidence(group.entries, { cwd: member.cwd, placement, signal });
   } catch (err) {
+    signal?.throwIfAborted();
     return gap(`${member.name}'s checkout cannot be read (${(err as Error).message}). The citation is not checked.`);
   }
 }
@@ -66,6 +74,8 @@ export async function judgeConnections(
   members: readonly MapMember[],
   deps: ConnectionDriftDeps = {},
 ): Promise<ConnectionVerdicts> {
+  const { signal } = deps;
+  signal?.throwIfAborted();
   const groups = new Map<string, Group>();
   connections.forEach((connection, at) => {
     connection.evidence.forEach((entry, index) => {
@@ -79,17 +89,17 @@ export async function judgeConnections(
     });
   });
 
-  const open = deps.openPlacement ?? ((target: WikiTarget) => openEvidencePlacement(target));
+  const open = deps.openPlacement ?? ((target: WikiTarget, signal?: AbortSignal) =>
+    openEvidencePlacement(target, { signal, git: deps.git }));
   const evidence = connections.map((connection) => new Array<CitationVerdict>(connection.evidence.length));
-  await Promise.all(
-    [...groups.values()].map(async (group) => {
-      const judged = await judgeGroup(group, members, open);
-      judged.forEach((verdict, index) => {
-        const slot = group.slots[index]!;
-        evidence[slot.connection]![slot.citation] = { ...verdict, projectId: group.entries[index]!.projectId };
-      });
-    }),
-  );
+  await mapBounded([...groups.values()], signal ? 1 : groups.size, async (group) => {
+    const judged = await judgeGroup(group, members, open, signal);
+    judged.forEach((verdict, index) => {
+      const slot = group.slots[index]!;
+      evidence[slot.connection]![slot.citation] = { ...verdict, projectId: group.entries[index]!.projectId };
+    });
+  }, { signal });
+  signal?.throwIfAborted();
   return Object.fromEntries(
     connections.map((connection, at) => [
       connection.connectionId,

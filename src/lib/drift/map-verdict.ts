@@ -23,6 +23,7 @@ import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import type { Reference, ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { createFileCache } from "@/lib/code/read-source";
 import type { SymbolResolver } from "@/lib/code/symbol-index";
+import { awaitWithAbort, mapBounded } from "@/lib/util/async";
 import { COMPARED, checkReference, createSweepResolver, type FileCache, type RefPlacement } from "./check";
 import type { RefStatus } from "./classify";
 import {
@@ -121,11 +122,16 @@ const sharedScope = (scope: MapVerdictScope) => ({
  */
 export async function judgeEvidence(
   entries: readonly Pick<MapEvidence, "reference" | "capture">[],
-  scope: MapVerdictScope,
+  scope: MapVerdictScope & { signal?: AbortSignal },
 ): Promise<MapEvidenceVerdict[]> {
-  const placed = await placeCaptures(entries, scope.placement);
+  const { signal } = scope;
+  signal?.throwIfAborted();
+  const placed = await awaitWithAbort(placeCaptures(entries, scope.placement), signal);
   const shared = sharedScope(scope);
-  return Promise.all(entries.map((entry) => judgeEntry(entry, placed, shared)));
+  if (!signal) return Promise.all(entries.map((entry) => judgeEntry(entry, placed, shared)));
+  const verdicts = await mapBounded(entries, 1, (entry) => awaitWithAbort(judgeEntry(entry, placed, shared), signal), { signal });
+  signal.throwIfAborted();
+  return verdicts;
 }
 
 /**

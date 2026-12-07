@@ -252,7 +252,8 @@ export interface EvidencePlacement {
   /**
    * Place each value against X: `against` (a full sha, the stamp S of a
    * write) or, by default, HEAD. Keyed by the values exactly as given. Never
-   * throws: whatever git cannot answer is `unknown` with its cause.
+   * throws for Git failures: whatever git cannot answer is `unknown` with its cause.
+   * An explicitly supplied abort signal can reject the read.
    */
   place(
     values: readonly string[],
@@ -373,12 +374,14 @@ function historyReads(
 }
 
 /** A GitPort whose every call bumps `cost.gitCalls`, and is made on itself. */
-function countingPort(git: GitPort, cost: PlacementCost): GitPort {
+function countingPort(git: GitPort, cost: PlacementCost, signal?: AbortSignal): GitPort {
   const counted: GitPort = new Proxy(git, {
     get(port, name) {
       const member: unknown = Reflect.get(port, name);
       if (typeof member !== "function") return member;
       return (...args: unknown[]) => {
+        // Calls already in flight can finish. Their dependents must check again.
+        signal?.throwIfAborted();
         cost.gitCalls += 1;
         // Called on the counting port, so a method that calls another through
         // `this` (compareWithTrackingRef) is counted in full.
@@ -606,8 +609,10 @@ type LineHit = { value: string; full: string; hits: Array<{ view: LineView; inde
  */
 export async function openEvidencePlacement(
   target: WikiTarget,
-  opts: { git?: GitPort; mode?: "read" | "write" } = {},
+  opts: { git?: GitPort; mode?: "read" | "write"; signal?: AbortSignal } = {},
 ): Promise<EvidencePlacement> {
+  const { signal } = opts;
+  signal?.throwIfAborted();
   const started = performance.now();
   const cost: PlacementCost = {
     gitCalls: 0,
@@ -617,9 +622,10 @@ export async function openEvidencePlacement(
     reachabilityWalks: 0,
     ms: 0,
   };
-  const git = countingPort(opts.git ?? systemGit, cost);
+  const git = countingPort(opts.git ?? systemGit, cost, signal);
   const mode = opts.mode ?? "read";
   const { facts, failure } = await readFacts(target, git);
+  signal?.throwIfAborted();
   cost.ms += performance.now() - started;
 
   const { cwd } = facts;
@@ -983,6 +989,7 @@ export async function openEvidencePlacement(
   // is placed, whether this clone is the repository the wiki documents.
   const settling = performance.now();
   facts.codeRoot = await settleCodeRoot();
+  signal?.throwIfAborted();
   facts.identityError = identityErrorOf(facts, target.wikiDir);
   cost.ms += performance.now() - settling;
 
@@ -992,6 +999,7 @@ export async function openEvidencePlacement(
       return { ...cost };
     },
     async place(values, placeOpts = {}) {
+      signal?.throwIfAborted();
       const began = performance.now();
       const out = new Map<string, Placement>();
       const distinct = [...new Set(values)];
@@ -1006,9 +1014,11 @@ export async function openEvidencePlacement(
       try {
         await placeInto(distinct, placeOpts.against, out);
       } catch {
+        signal?.throwIfAborted();
         // Git never throws through the port; this is a defect elsewhere, and
         // an unplaced value is compared as it always was.
       }
+      signal?.throwIfAborted();
       for (const value of distinct) {
         if (!out.has(value)) out.set(value, unknownPlacement("git-failed"));
       }
@@ -1016,11 +1026,13 @@ export async function openEvidencePlacement(
       return out;
     },
     async membership(full) {
+      signal?.throwIfAborted();
       if (!isFullSha(full)) return { ok: false, cause: "git-failed" };
       if (failure || !facts.commonDir) return { ok: false, cause: failure ?? "git-failed" };
       if (facts.tipsFailure) return { ok: false, cause: facts.tipsFailure };
       const needle = full.toLowerCase();
       const { views, failure: lineFailure } = await lines();
+      signal?.throwIfAborted();
       const on = (name: LineName) =>
         views.some((view) => view.name === name && view.line.lookup(needle).kind === "member");
       const walked = (name: LineName) => views.some((view) => view.name === name);
@@ -1033,10 +1045,12 @@ export async function openEvidencePlacement(
       return { ok: true, value: { tracking: on("tracking"), local: on("local") } };
     },
     async basisPositions(fulls) {
+      signal?.throwIfAborted();
       const out = new Map<string, number>();
       const basis = facts.basis;
       if (!basis || failure || !facts.commonDir || facts.tipsFailure) return out;
       const { views } = await lines();
+      signal?.throwIfAborted();
       const view = views.find((candidate) => candidate.name === basis.kind);
       if (!view) return out;
       for (const full of new Set(fulls)) {
