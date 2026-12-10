@@ -1,9 +1,10 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "@/test/scratch-dir";
 import {
@@ -255,12 +256,52 @@ describe("cross-process lock", () => {
     expect(await readdir(lockDir)).toEqual([expect.stringMatching(/^owner-/u)]);
 
     vi.mocked(rename).mockReset();
-    vi.mocked(writeFile).mockReset();
     vi.resetModules();
     const otherBundle = await import("./cross-process-lock");
     await expect(otherBundle.withCrossProcessLock(lockDir, async () => "next", machineLocal)).resolves.toBe("next");
     await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
+
+  it("republishes a failed release for a separate process while the owner stays idle", async ({ skip }) => {
+    if (process.platform !== "win32") return skip("POSIX permits renaming an open file and has no Windows delete-sharing mode");
+    const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    let fixture: ReturnType<typeof holdWindowsOwnerRecord> | undefined;
+    let owner = "";
+    let failures = 0;
+    vi.mocked(writeFile).mockImplementation(async (path, value, options) => {
+      if (String(path).startsWith(`${lockDir}.released-`) && failures === 0) {
+        failures += 1;
+        throw Object.assign(new Error("temporary marker write failure"), { code: "EACCES" });
+      }
+      await fs.writeFile(path, value, options);
+    });
+    try {
+      await withCrossProcessLock(lockDir, async () => {
+        const [record] = await readdir(lockDir);
+        owner = join(lockDir, record!);
+        fixture = holdWindowsOwnerRecord(owner);
+        await fixture.ready;
+      }, machineLocal);
+      expect(vi.mocked(rename).mock.calls.filter(([from]) => from === owner)).toHaveLength(5);
+      expect(failures).toBe(1);
+    } finally {
+      await fixture?.close();
+    }
+
+    // The parent makes no more lock calls. Only its scheduled retry can
+    // announce the release to this separate Node process.
+    const script = `
+      import { withCrossProcessLock } from "./src/lib/fs/cross-process-lock.ts";
+      withCrossProcessLock(process.env.CODEWIKI_TEST_LOCK, async () => "acquired", { machineLocal: true, waitMs: 3500 })
+        .then((result) => console.log(result), (error) => { console.error(error); process.exitCode = 1; });
+    `;
+    const result = await promisify(execFile)(process.execPath, [
+      join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs"), "--eval", script,
+    ], { env: { ...process.env, CODEWIKI_TEST_LOCK: lockDir }, timeout: 8_000 });
+    expect(result.stdout.trim()).toBe("acquired");
+    expect(await readdir(dirname(lockDir))).toEqual([]);
+  }, 10_000);
 
   it("retries transient Windows directory removal errors", async () => {
     for (const code of ["EBUSY", "EPERM", "ENOTEMPTY"]) {

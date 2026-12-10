@@ -26,7 +26,8 @@
  *   of age. A contender can recover a verified dead owner.
  * - Released: rename the exact owner to `released-<token>.json`. If the owner
  *   file is held open, publish a token-specific sibling marker. When that
- *   write fails, remember the release in the owning process across bundles.
+ *   write fails, remember the release in the owning process across bundles
+ *   and retry the marker with bounded, unref'd backoff.
  * - Cleanup: a later contender can move the announced owner to the released
  *   state and remove its records. Token-specific paths fence old cleanup.
  *   Removing an empty directory leaves a populated successor alone.
@@ -43,6 +44,7 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { processGlobal } from "@/lib/util/process-global";
 
 const META_FILE = "meta.json";
@@ -51,6 +53,7 @@ const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_POLL_MS = 25;
 const LOCAL_CLEANUP_DELAYS_MS = [25, 50, 100, 200] as const;
 const LOCAL_CLEANUP_RETRY_CODES = new Set(["EBUSY", "EPERM", "ENOTEMPTY"]);
+const LOCAL_RELEASE_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 4000, 4000] as const;
 const LOCAL_RECORD = /^(owner|released)-([0-9a-f-]{36})\.json$/u;
 const localReleases = processGlobal("fs.cross-process-lock.local-releases", () => new Set<string>());
 
@@ -95,6 +98,39 @@ function releaseMarker(lockDir: string, token: string): string {
 async function localReleaseAnnounced(lockDir: string, token: string): Promise<boolean> {
   const marker = releaseMarker(lockDir, token);
   return localReleases.has(marker) || ((await lstat(marker).catch(() => null))?.isFile() ?? false);
+}
+
+async function publishLocalRelease(marker: string): Promise<boolean> {
+  try {
+    // Only existence matters, so creation publishes the whole marker.
+    await writeFile(marker, "", { flag: "wx", mode: 0o600 });
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EEXIST" &&
+      ((await lstat(marker).catch(() => null))?.isFile() ?? false);
+  }
+}
+
+async function retryLocalReleaseAnnouncement(lockDir: string, token: string, marker: string): Promise<void> {
+  const owner = localRecord(lockDir, "owner", token);
+  for (const ms of LOCAL_RELEASE_RETRY_DELAYS_MS) {
+    // The owner may be idle or exiting. Leave cleanup to the next contender
+    // once the marker is visible, and never keep an idle process alive.
+    await delay(ms, undefined, { ref: false });
+    if (!localReleases.has(marker)) return;
+    try {
+      await lstat(owner);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") continue;
+      localReleases.delete(marker);
+      return;
+    }
+    if (!localReleases.has(marker)) return;
+    if (await publishLocalRelease(marker)) {
+      localReleases.delete(marker);
+      return;
+    }
+  }
 }
 
 function processIsDead(pid: number): boolean {
@@ -208,11 +244,9 @@ async function releaseLocalOwner(lockDir: string, token: string, announceOnFailu
   if (result === "done") return finishLocalRelease(lockDir, token);
   if (result === "blocked" && announceOnFailure) {
     const marker = releaseMarker(lockDir, token);
-    try {
-      // Only existence matters, so creation publishes the whole marker.
-      await writeFile(marker, "", { flag: "wx", mode: 0o600 });
-    } catch {
+    if (!await publishLocalRelease(marker)) {
       localReleases.add(marker);
+      void retryLocalReleaseAnnouncement(lockDir, token, marker);
     }
   }
   return false;
