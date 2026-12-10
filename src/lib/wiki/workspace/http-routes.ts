@@ -21,7 +21,7 @@
  * stopped early rather than reading a whole monorepo.
  */
 
-import { open, readdir } from "node:fs/promises";
+import { open, readdir, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import type { Node } from "web-tree-sitter";
 import { sourceFingerprint } from "@/lib/code/hash";
@@ -657,4 +657,35 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
   }
   signal?.throwIfAborted();
   return { routes, calls, truncated };
+}
+
+/** One file's syntax reading, with the symbols the relationship evidence anchors a site to. */
+export type SourceSurface = {
+  text: string;
+  routes: HttpRoute[];
+  calls: HttpCall[];
+  symbols: ReturnType<typeof indexSymbolsFromTree>;
+};
+
+/**
+ * The syntax reading of the one file `file` names under `root`, as the
+ * relationship scan reads it (excerpt details included), or null when it is
+ * over the scan's size bound, cannot be read, or has no grammar. `file` is a
+ * path the reader returned, never one taken from a request.
+ */
+export async function readSourceSurface(root: string, file: string): Promise<SourceSurface | null> {
+  const lang = langForPath(file);
+  if (!lang) return null;
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(join(root, file));
+  } catch {
+    return null;
+  }
+  if (bytes.length > SCAN_LIMITS.bytes) return null;
+  const text = bytes.toString("utf8");
+  return withTree(text, lang, (tree) => {
+    const { routes, calls } = readSyntaxSurface(tree, text, file, { includeExcerptDetails: true });
+    return { text, routes, calls, symbols: indexSymbolsFromTree(tree) };
+  }).catch(() => null);
 }

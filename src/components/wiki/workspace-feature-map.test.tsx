@@ -5,7 +5,9 @@ import { newFeatureDomainId, newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
-import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
+import { connectionLabel, foldedConnectionLabel, type WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
+import { foldCalls, type CallFold } from "@/lib/wiki/workspace/call-folds";
+import type { ApiCallEvidence } from "@/lib/wiki/workspace/api-calls";
 import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 import type { Connection, ConnectionId, External } from "@/lib/wiki/workspace/workspace-map-file";
 import {
@@ -62,13 +64,8 @@ function shop() {
   return { model: workspaceMapModel(members), session, logIn, browse, refresh, health };
 }
 
-/** The view as the server hands it over, with a layout that gives every box a place. */
-function viewOf(
-  built: ReturnType<typeof workspaceMapModel>,
-  place = { member: null, feature: null } as Parameters<typeof workspaceMapStop>[1],
-  state: WorkspaceMapState = { status: "ok", externals: [], connections: [], handOvers: [], revision: "none" },
-): WorkspaceMapView {
-  const flow = workspaceOverview(built, state.status === "ok" ? state.externals : built.externals);
+/** One overview laid out as the server lays it out, with a layout that gives every box a place. */
+function laidOf(flow: ReturnType<typeof workspaceOverview>): WorkspaceMapView["laid"] {
   // The boxes the layout gives a frame: a note only when it has no Feature, a "+N" only when some have no hand-over.
   const ids = flow.frames.flatMap((frame) => [
     frameNodeId(frame.identity),
@@ -80,12 +77,36 @@ function viewOf(
     width: 800,
     height: 400,
     boxes: Object.fromEntries(ids.map((id, index) => [id, { x: index * 10, y: 0, width: 100, height: 40 }])),
-    arrows: Object.fromEntries(flow.arrows.map((arrow) => [arrow.id, { points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], label: null }])),
+    arrows: Object.fromEntries(
+      flow.arrows.map((arrow) => [
+        arrow.id,
+        { points: [{ x: 0, y: 0 }, { x: 50, y: 0 }], label: arrow.kind === "connection" ? { x: 10, y: 0, width: 60, height: 18 } : null },
+      ]),
+    ),
   };
+  const labels = Object.fromEntries(
+    flow.arrows.flatMap((arrow) =>
+      arrow.kind === "connection"
+        ? [[arrow.id, arrow.folded ? foldedConnectionLabel(arrow.connection, arrow.folded) : connectionLabel(arrow.connection)]]
+        : [],
+    ),
+  );
+  return { flow, layout, labels };
+}
+
+/** The view as the server hands it over, the requests `folds` cover drawn as their Connections. */
+function viewOf(
+  built: ReturnType<typeof workspaceMapModel>,
+  place = { member: null, feature: null } as Parameters<typeof workspaceMapStop>[1],
+  state: WorkspaceMapState = { status: "ok", externals: [], connections: [], handOvers: [], revision: "none" },
+  folds: CallFold[] = [],
+): WorkspaceMapView {
+  const externals = state.status === "ok" ? state.externals : built.externals;
   const { selection, externalSelection, missing } = workspaceMapStop(built, place);
-  const labels = Object.fromEntries(flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [[arrow.id, arrow.connection.connection.verb]] : [])));
   return {
-    laid: { flow, layout, labels },
+    laid: laidOf(workspaceOverview(built, externals, folds)),
+    rawLaid: folds.length > 0 ? laidOf(workspaceOverview(built, externals)) : null,
+    folds,
     selection,
     externalSelection: externalSelection ?? null,
     missing,
@@ -383,6 +404,136 @@ describe("WorkspaceFeatureMap", () => {
       expect(within(panel.querySelector<HTMLElement>("[data-connections-in]")!).getByLabelText("Log in in web publishes to Order sync.")).toBeTruthy();
       expect(panel.querySelector("[data-connections-out]")!.children).toHaveLength(2);
       expect(document.querySelector(`[data-external-box='${ORDER_SYNC.key}']`)!.getAttribute("aria-current")).toBe("true");
+    });
+  });
+
+  describe("API calls an approved Connection cites (COD-296)", () => {
+    const C1 = "01M9EX00000000000000000C01" as ConnectionId;
+    const segments = [{ kind: "literal" as const, text: "api" }, { kind: "literal" as const, text: "orders" }];
+    const request = (method: "POST" | "DELETE", line: number): ApiCallEvidence => ({
+      call: { path: "/api/orders", segments, method, absolute: false, file: "src/cart.ts", line, text: `fetch("/api/orders") ${method}` },
+      route: { path: "/api/orders", segments, method, framework: "next-app", file: "src/app/api/orders/route.ts", line },
+      certainty: "certain",
+    });
+
+    /**
+     * `web`'s "Check out" POSTs and DELETEs `api`'s orders, which "Create an
+     * order" serves; an approved, Fresh `calls` Connection between the two
+     * cites the POST, and "Check out" also hands over to "Create an order".
+     */
+    function folded() {
+      const checkout = testFeature("Check out", { files: ["src/cart.ts"] });
+      const orders = testFeature("Create an order", { files: ["src/app/api/orders/route.ts"] });
+      checkout.handsOverTo = [{ projectId: A, featureId: orders.featureId }];
+      const [post, remove] = [request("POST", 7), request("DELETE", 9)];
+      const connection: Connection = {
+        connectionId: C1,
+        from: { kind: "feature", projectId: W, featureId: checkout.featureId },
+        to: { kind: "feature", projectId: A, featureId: orders.featureId },
+        verb: "calls",
+        note: "Places the order.",
+        evidence: [],
+      };
+      // Which References cover a request is call-folds.test.ts's; here the Connection cites the POST's.
+      const cited = {
+        request: [{ kind: "symbol" as const, path: "src/cart.ts", symbol: "placeOrder" }],
+        route: [{ kind: "symbol" as const, path: "src/app/api/orders/route.ts", symbol: "POST" }],
+      };
+      connection.evidence = [
+        { projectId: W, reference: cited.request[0]!, capture: { state: "uncaptured" } },
+        { projectId: A, reference: cited.route[0]!, capture: { state: "uncaptured" } },
+      ];
+      const built = workspaceMapModel(
+        [
+          { identity: "/web", name: "web", projectId: W, note: null, map: testMap([checkout]) },
+          { identity: "/api", name: "api", projectId: A, note: null, map: testMap([orders]) },
+        ],
+        [{ from: "/web", to: "/api", evidence: [post, remove] }],
+        { connections: [connection], verdicts: { [C1]: { state: "fresh", evidence: [] } } as never },
+      );
+      const folds = foldCalls(built.calls, built.connections, (evidence) => (evidence === post ? cited : null));
+      const state: WorkspaceMapState = { status: "ok", externals: [], connections: [connection], handOvers: [], revision: "sha256:1" };
+      return { built, state, folds, checkout, orders, post, remove };
+    }
+
+    const callArrows = () => document.querySelectorAll("g[data-flow-arrow][data-arrow-kind='call']");
+
+    it("draws a covered request as the Connection, counts it on the label, and keeps the rest a dotted arrow", () => {
+      const { built, state, folds } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+
+      expect(document.querySelector("[data-call-folds]")!.getAttribute("data-call-folds")).toBe("folded");
+      expect(document.querySelector("[data-connection-label='connection:" + C1 + "']")!.textContent).toBe("calls · 1 request");
+      expect(callArrows()).toHaveLength(1);
+      // The Hand-over between the same two Features is its own arrow.
+      expect(document.querySelectorAll("g[data-flow-arrow][data-arrow-kind='hand-over']")).toHaveLength(1);
+      expect(screen.getByText("1 API call request is drawn as the approved Connection that cites it.")).toBeTruthy();
+    });
+
+    it("shows the raw arrows on request, and folds them again", async () => {
+      const { built, state, folds } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+
+      const toggle = screen.getByRole("button", { name: "Show raw API-call arrows" });
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+      expect(toggle.getAttribute("aria-describedby")).toBe("workspace-map-folds");
+      toggle.click();
+      await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
+      expect(document.querySelector("[data-call-folds]")!.getAttribute("data-call-folds")).toBe("raw");
+      expect(document.querySelector("[data-connection-label='connection:" + C1 + "']")!.textContent).toBe("calls");
+      expect(callArrows()).toHaveLength(1);
+      toggle.click();
+      await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
+    });
+
+    it("keeps the folded request reachable from the Connection, with its request and route", () => {
+      const { built, state, folds } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+
+      const item = within(document.querySelector<HTMLElement>("[data-connections-drawn]")!).getByLabelText(
+        "Check out in web calls Create an order in api.",
+      );
+      const details = item.querySelector<HTMLDetailsElement>("[data-folded-calls]")!;
+      expect(details.querySelector("summary")!.textContent).toBe("Drawn for 1 API call request it cites");
+      expect(within(details).getByLabelText("Check out in web calls POST /api/orders, served by Create an order in api.").textContent).toContain(
+        'src/cart.ts:7 fetch("/api/orders") POST → src/app/api/orders/route.ts:7',
+      );
+    });
+
+    it("lists every call whole under the map, saying which requests the Connection is drawn for", () => {
+      const { built, state, folds } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+
+      const listed = document.querySelector<HTMLElement>("[data-calls] li")!;
+      expect(listed.getAttribute("data-call-folded")).toBe("1");
+      expect(listed.getAttribute("aria-label")).toBe(
+        "Check out in web calls POST /api/orders, DELETE /api/orders, served by Create an order in api. 1 of its 2 requests drawn on the map as the Connection that cites them; the rest as this arrow.",
+      );
+      expect(listed.textContent).toContain("src/cart.ts:7");
+      expect(listed.textContent).toContain("src/cart.ts:9");
+    });
+
+    it("lights the same path through the selected Feature folded or raw, and reads both requests on it", async () => {
+      const { built, state, folds, orders } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, { member: A, feature: orders.featureId }, state, folds)} />);
+
+      const lit = () => [...document.querySelectorAll("g[data-flow-arrow][data-emphasis='lit']")].map((arrow) => arrow.getAttribute("data-arrow-kind")).sort();
+      expect(lit()).toEqual(["call", "connection", "hand-over"]);
+      const calledBy = document.querySelector<HTMLElement>("[data-called-by]")!;
+      expect(calledBy.textContent).toContain("src/cart.ts:7");
+      expect(calledBy.textContent).toContain("src/cart.ts:9");
+      screen.getByRole("button", { name: "Show raw API-call arrows" }).click();
+      await waitFor(() => expect(document.querySelector("[data-call-folds='raw']")).not.toBeNull());
+      expect(lit()).toEqual(["call", "connection", "hand-over"]);
+    });
+
+    it("offers no switch when nothing folds", () => {
+      const { built, state } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state)} />);
+
+      expect(screen.queryByRole("button", { name: "Show raw API-call arrows" })).toBeNull();
+      expect(document.querySelector("[data-folded-calls]")).toBeNull();
+      expect(document.querySelector("[data-calls] li")!.hasAttribute("data-call-folded")).toBe(false);
     });
   });
 });
