@@ -6,7 +6,7 @@
  * shell is the behaviour under test.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { answered } from "@/lib/git-internal";
@@ -15,11 +15,18 @@ import { scratchDir } from "@/test/scratch-dir";
 import { writePage } from "@/test/page-file";
 import { ASK_CHECKOUT_PARAM, readCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
+import { pagePath } from "@/lib/wiki/store/layout";
+import { readPage } from "@/lib/wiki/store/read";
+import { buildRoutingMap } from "@/lib/wiki/store/routing-map";
+import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import type { PageRouteDeps } from "@/lib/wiki/reader/page-route";
 
 const state = vi.hoisted(() => ({
   target: { cwd: "", wikiDir: "" },
   git: null as unknown as GitPort,
   beforePageRead: undefined as (() => Promise<void>) | undefined,
+  fileReplacement: undefined as { path: string; moveIn: () => Promise<void>; restore: () => Promise<void> } | undefined,
+  routingMapMiss: false,
   /** Every GitPort method the route reached, in call order. */
   gitCalls: [] as string[],
 }));
@@ -28,6 +35,46 @@ vi.mock("@/lib/wiki/store/target", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki/store/target")>()),
   resolveAppWikiTarget: async () => state.target,
 }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const takeReplacement = (path: unknown) => {
+    if (state.fileReplacement?.path !== path) return;
+    const replacement = state.fileReplacement;
+    state.fileReplacement = undefined;
+    return replacement;
+  };
+  return {
+    ...actual,
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      const replacement = takeReplacement(args[0]);
+      if (!replacement) return actual.readFile(...args);
+      await replacement.moveIn();
+      try {
+        return await actual.readFile(...args);
+      } finally {
+        await replacement.restore();
+      }
+    },
+    open: async (...args: Parameters<typeof actual.open>) => {
+      const replacement = takeReplacement(args[0]);
+      if (!replacement) return actual.open(...args);
+      await replacement.moveIn();
+      try {
+        const handle = await actual.open(...args);
+        const close = handle.close.bind(handle);
+        // Windows requires the replacement's file handle to close before renaming its directory.
+        handle.close = async () => {
+          await close();
+          await replacement.restore();
+        };
+        return handle;
+      } catch (error) {
+        await replacement.restore();
+        throw error;
+      }
+    },
+  };
+});
 vi.mock("@/lib/wiki/workspace/reader-scope", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wiki/workspace/reader-scope")>();
   return {
@@ -41,9 +88,14 @@ vi.mock("@/lib/wiki/reader/page-route", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wiki/reader/page-route")>();
   return {
     ...actual,
-    resolvePageRequest: async (...args: Parameters<typeof actual.resolvePageRequest>) => {
+    resolvePageRequest: async (slug: string, wikiDir: string, deps?: PageRouteDeps) => {
       await state.beforePageRead?.();
-      return actual.resolvePageRequest(...args);
+      return actual.resolvePageRequest(slug, wikiDir, state.routingMapMiss ? {
+        readOne: readPage,
+        loadCorpus: loadWikiPagesCached,
+        ...deps,
+        loadMap: async () => buildRoutingMap([]),
+      } : deps);
     },
   };
 });
@@ -72,6 +124,8 @@ const { _resetTrunkOrderCacheForTests } = await import("@/lib/wiki/freshness/lag
 const c1 = "c1".repeat(20);
 const c2 = "c2".repeat(20);
 const CITED = "src/auth.ts";
+const PROJECT_ID = "01KVX7VWB4F86C0BWZD2EKVRKK" as ProjectId;
+const PAGE_ID = "01KVX7VWB4F86C0BWZD2EKVRKM";
 
 /** c1 ─ c2, c2 touching the cited file; main and HEAD at c2. */
 function clone(): FakeCommitGraph {
@@ -124,6 +178,34 @@ const open = async (slug: string): Promise<Element> =>
     searchParams: Promise.resolve({}),
   })) as Element;
 
+async function citationRequest(slug: string) {
+  const checkout = await readCheckoutToken(PROJECT_ID, state.target);
+  expect(checkout).toEqual(expect.any(String));
+  return {
+    params: Promise.resolve({ slug, projectId: PROJECT_ID }),
+    searchParams: Promise.resolve({ [ASK_CHECKOUT_PARAM]: checkout! }),
+  };
+}
+
+async function replacementWiki(pageId?: string) {
+  const { cwd, wikiDir } = state.target;
+  const replacement = join(cwd, "replacement-wiki");
+  const original = join(cwd, "original-wiki");
+  const source = AUTH.replace("title: Auth", "title: Other checkout").replace("Auth prose.", "Replacement prose.");
+  await writePage("auth", pageId ? source.replace("---\n", `---\nid: ${pageId}\n`) : source, { wikiDir: replacement });
+  return {
+    path: pagePath(wikiDir, "auth"),
+    async moveIn() {
+      await rename(wikiDir, original);
+      await rename(replacement, wikiDir);
+    },
+    async restore() {
+      await rename(wikiDir, replacement);
+      await rename(original, wikiDir);
+    },
+  };
+}
+
 beforeEach(async () => {
   _resetPlacementMemoForTests();
   _resetTrunkOrderCacheForTests();
@@ -133,6 +215,8 @@ beforeEach(async () => {
   state.git = git();
   state.gitCalls.length = 0;
   state.beforePageRead = undefined;
+  state.fileReplacement = undefined;
+  state.routingMapMiss = false;
   await mkdir(join(cwd, "src"), { recursive: true });
   await writeFile(join(cwd, CITED), "export const auth = 1;\n", "utf8");
   await writePage("auth", AUTH, { wikiDir: state.target.wikiDir });
@@ -146,30 +230,21 @@ afterEach(async () => {
 
 describe("Workspace Ask citation reader", () => {
   it.each(["Page", "metadata"] as const)("refuses %s when the wiki is replaced between the checkout check and read", async (surface) => {
-    const { cwd, wikiDir } = state.target;
-    const replacement = join(cwd, "replacement-wiki");
-    await writePage("auth", AUTH.replace("title: Auth", "title: Other checkout"), { wikiDir: replacement });
-    const projectId = "01KVX7VWB4F86C0BWZD2EKVRKK" as ProjectId;
-    const checkout = await readCheckoutToken(projectId, state.target);
-    expect(checkout).toEqual(expect.any(String));
+    const replacement = await replacementWiki();
     const reading = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     state.beforePageRead = async () => {
       reading.resolve();
       await resume.promise;
     };
-    const request = {
-      params: Promise.resolve({ slug: "auth", projectId }),
-      searchParams: Promise.resolve({ [ASK_CHECKOUT_PARAM]: checkout! }),
-    };
+    const request = await citationRequest("auth");
     const response = surface === "Page" ? WikiPage(request) : generateMetadata(request);
     try {
       await Promise.race([
         reading.promise,
         response.then(() => { throw new Error("The request finished before reaching the Page read"); }),
       ]);
-      await rename(wikiDir, join(cwd, "original-wiki"));
-      await rename(replacement, wikiDir);
+      await replacement.moveIn();
     } finally {
       resume.resolve();
     }
@@ -180,6 +255,47 @@ describe("Workspace Ask citation reader", () => {
       expect(await response).toEqual({ title: "Not opened" });
     }
     expect(state.gitCalls).toEqual([]);
+  });
+
+  it.each([
+    { surface: "Page", fallback: false },
+    { surface: "metadata", fallback: false },
+    { surface: "metadata", fallback: true },
+  ])("refuses $surface when a replacement is opened and the original restored (corpus fallback: $fallback)", async ({ surface, fallback }) => {
+    // Keep other handles out of the wiki while the fallback opens the fixture Page.
+    if (fallback) await rm(pagePath(state.target.wikiDir, "broken-citation"));
+    const request = await citationRequest(fallback ? `auth--${PAGE_ID}` : "auth");
+    state.routingMapMiss = fallback;
+    state.fileReplacement = await replacementWiki(fallback ? PAGE_ID : undefined);
+
+    const response = surface === "Page" ? await WikiPage(request) : await generateMetadata(request);
+
+    expect(state.fileReplacement).toBeUndefined();
+    if (surface === "Page") {
+      expect(response).toMatchObject({ type: AskCitationRefused, props: { reason: CHECKOUT_MOVED_REASON } });
+    } else {
+      expect(response).toEqual({ title: "Not opened" });
+    }
+    const token = await readCheckoutToken(PROJECT_ID, state.target);
+    expect(token).toBe((await request.searchParams)[ASK_CHECKOUT_PARAM]);
+  });
+
+  it("refuses a replacement wiki without writing its Routing map", async () => {
+    const replacement = await replacementWiki(PAGE_ID);
+    const request = await citationRequest(`other-checkout--${PAGE_ID}`);
+    state.beforePageRead = replacement.moveIn;
+
+    expect(await generateMetadata(request)).toEqual({ title: "Not opened" });
+    expect(await readdir(state.target.wikiDir)).toEqual(["auth.mdx"]);
+  });
+
+  it("keeps the Routing map read-only when a citation opens a Page", async () => {
+    const { wikiDir } = state.target;
+    await writePage("auth", AUTH.replace("---\n", `---\nid: ${PAGE_ID}\n`), { wikiDir, overwrite: true });
+    const request = await citationRequest(`auth--${PAGE_ID}`);
+
+    expect(await WikiPage(request)).toMatchObject({ type: ReaderShell });
+    expect((await readdir(wikiDir)).sort()).toEqual(["auth.mdx", "broken-citation.mdx"]);
   });
 });
 

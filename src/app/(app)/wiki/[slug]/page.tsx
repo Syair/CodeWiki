@@ -1,9 +1,11 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
-import { extractH2Headings } from "@/lib/wiki/store/read";
+import { extractH2Headings, isValidSlug, type RawPage } from "@/lib/wiki/store/read";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
-import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
+import { listPagesWithFrontmatter, loadWikiPages } from "@/lib/wiki/store/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import { pageFileName, pagePath } from "@/lib/wiki/store/layout";
+import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/store/routing-map";
 import type { CompiledPage } from "@/lib/wiki/page/compile-core";
 import { compilePageCached } from "./compile-cache";
 import { checkPageFormat } from "@/lib/wiki/store/format-health";
@@ -22,7 +24,8 @@ import { readReturnContext, scopedWikiUrl } from "@/lib/wiki/placement/reader-ur
 import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 import { ASK_CHECKOUT_PARAM, checkoutToken } from "@/lib/wiki/workspace/checkout-token";
-import { assertImpactDirectory, readImpactDirectory } from "@/lib/wiki/workspace-impact/snapshot";
+import { assertImpactDirectory, readExact, readImpactDirectory } from "@/lib/wiki/workspace-impact/snapshot";
+import { OperationError } from "@/lib/outcome";
 import { AskCitationRefused, CHECKOUT_MOVED_REASON } from "@/components/wiki/ask-citation-refused";
 import { readerScope, servedScope, type ReaderParams } from "../scope";
 
@@ -30,6 +33,8 @@ type Params = ReaderParams<{ slug: string }>;
 type SearchParams = Promise<PageSearchParams>;
 
 type RequestedPage = Awaited<ReturnType<typeof resolvePageRequest>> | "checkout-changed";
+
+const loadCitationMap = cache(loadOrBuildRoutingMapReadOnly);
 
 // Share the same checked Page read between the body and its title.
 const resolveRequestedPage = cache(async (
@@ -42,17 +47,36 @@ const resolveRequestedPage = cache(async (
   const [source, wiki] = await Promise.all([readImpactDirectory(cwd, signal), readImpactDirectory(wikiDir, signal)]);
   if (!source || !wiki || checkoutToken(projectId, source, wiki) !== checkout) return "checkout-changed";
 
+  const wikiPin = { ...wiki, registeredPath: wikiDir };
+  const readOne = async (storageSlug: string): Promise<RawPage | null> => {
+    if (!isValidSlug(storageSlug)) return null;
+    const file = await readExact(wiki.path, pageFileName(storageSlug), Infinity, signal, wikiPin);
+    if (file.kind === "missing") return null;
+    if (file.kind !== "ok") throw new OperationError("conflict", CHECKOUT_MOVED_REASON);
+    return { slug: storageSlug, source: file.text, path: pagePath(wiki.path, storageSlug) };
+  };
+
   // Recheck the registered paths before using the result, even if the read failed.
-  const [read] = await Promise.allSettled([resolvePageRequest(slug, wikiDir)]);
+  const [read] = await Promise.allSettled([resolvePageRequest(slug, wikiDir, {
+    loadMap: loadCitationMap,
+    readOne,
+    loadCorpus: async (dir) => {
+      await assertImpactDirectory(wikiPin, signal);
+      return loadWikiPages(dir, readOne);
+    },
+  })]);
   try {
     await Promise.all([
       assertImpactDirectory({ ...source, registeredPath: cwd }, signal),
-      assertImpactDirectory({ ...wiki, registeredPath: wikiDir }, signal),
+      assertImpactDirectory(wikiPin, signal),
     ]);
   } catch {
     return "checkout-changed";
   }
-  if (read.status === "rejected") throw read.reason;
+  if (read.status === "rejected") {
+    if (read.reason instanceof OperationError && read.reason.outcome === "conflict") return "checkout-changed";
+    throw read.reason;
+  }
   return read.value;
 });
 
@@ -160,7 +184,10 @@ export default async function WikiPage({
     // Related-pages rail (COD-18). A page with no stamped id can't be scored;
     // relevance failures never block the read, so they degrade to an empty rail.
     frontmatter.id
-      ? relatedPagesForReader(wikiDir, frontmatter.id, {}, loaded).catch(degrade("could not score related Pages", []))
+      ? relatedPagesForReader(
+        wikiDir, frontmatter.id, {}, loaded,
+        query[ASK_CHECKOUT_PARAM] === undefined ? undefined : loadCitationMap,
+      ).catch(degrade("could not score related Pages", []))
       : Promise.resolve([]),
   ]);
   const tocEntries = extractH2Headings(raw.source);
