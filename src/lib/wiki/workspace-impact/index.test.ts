@@ -573,6 +573,126 @@ describe("PR 209 review regressions", () => {
   }, 30000);
 });
 
+
+describe("PR 209 verification regressions", () => {
+  const registryPath = () => join(root, "home", ".codewiki", "config.json");
+
+  async function useLegacyPath(original: string, spelling: string): Promise<Buffer> {
+    const path = registryPath();
+    const registry = JSON.parse(await readFile(path, "utf8"));
+    const project = registry.projects.find((item: { path: string }) => item.path === original);
+    delete project.registeredRoot;
+    project.path = spelling;
+    const bytes = Buffer.from(JSON.stringify(registry));
+    await writeFile(path, bytes);
+    return bytes;
+  }
+
+  for (const kind of ["lowercase", "8.3"]) it(`accepts a ${kind} legacy Windows checkout spelling without rewriting the registry`, async ({ skip }) => {
+    if (process.platform !== "win32") return skip("Requires Windows case or 8.3 path aliases.");
+    const api = await checkout("ClientK", 1, { "client.ts": "export const fixture = true;\n" });
+    const workspace = await createWorkspace({ name: "Legacy", members: [api.path], location: join(root, "saved") });
+    const rawTemp = tmpdir();
+    const physicalTemp = await realpath(rawTemp);
+    if (kind === "8.3" && (!/~\d/i.test(rawTemp) || pathIdentity(rawTemp) === pathIdentity(physicalTemp))) {
+      return skip("The Windows temp directory does not expose an 8.3 alias.");
+    }
+    const spelling = kind === "lowercase" ? join(root, "clientk") : join(rawTemp, relative(physicalTemp, api.path));
+    if (await realpath(spelling).catch(() => null) !== await realpath(api.path)) {
+      return skip("The fixture directory does not resolve through this Windows alias.");
+    }
+    expect(spelling).not.toBe(api.path);
+    const bytes = await useLegacyPath(api.path, spelling);
+    const summary = await summarizeWorkspaceImpact({
+      version: 1, workspaceId: workspace.id, member: api.projectId,
+      input: { kind: "seeds", seeds: [{ kind: "file", path: "client.ts" }] },
+    });
+    expect(summary.members[0]).toMatchObject({ checkout: "resolved", revision: { commit: api.head } });
+    expect(summary.items[0].suggestedReads).toContainEqual(expect.objectContaining({ path: "client.ts" }));
+    expect(await readFile(registryPath())).toEqual(bytes);
+  });
+
+  it("rejects a legacy checkout alias retargeted during analysis even while its original directory exists", async ({ skip }) => {
+    const first = await checkout("original", 1, { "client.ts": "export const fixture = 1;\n" }, [], false);
+    const second = await checkout("replacement", 2, { "client.ts": "export const fixture = 2;\n" }, [], false);
+    const alias = join(root, "legacy-link");
+    const linkType = process.platform === "win32" ? "junction" : "dir";
+    try {
+      await symlink(first.path, alias, linkType);
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+        return skip("The environment cannot create directory links.");
+      }
+      throw error;
+    }
+    await addProject({ path: alias });
+    const workspace = await createWorkspace({ name: "Legacy alias", members: [alias], location: join(root, "saved") });
+    const bytes = await useLegacyPath(alias, alias);
+    const request = {
+      version: 1, workspaceId: workspace.id, member: wsId(workspace, first),
+      input: { kind: "seeds", seeds: [{ kind: "file", path: "client.ts" }] },
+    };
+    expect((await summarizeWorkspaceImpact(request)).members[0]).toMatchObject({
+      checkout: "resolved", revision: { commit: first.head },
+    });
+    const originalRun = gitPort.runGit;
+    const probe = vi.spyOn(gitPort, "runGit").mockImplementationOnce(async (...args) => {
+      const result = await originalRun(...args);
+      await unlink(alias);
+      await symlink(second.path, alias, linkType);
+      return result;
+    });
+    try {
+      await expect(summarizeWorkspaceImpact(request)).rejects.toMatchObject({
+        outcome: "conflict", message: expect.stringContaining("pinned Workspace directory changed"),
+      });
+      expect(await realpath(first.path)).toBe(first.path);
+      expect(await readFile(registryPath())).toEqual(bytes);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it("finds a touched method and its enclosing class while excluding unchanged qualified siblings", async () => {
+    const path = "src/orders.ts";
+    const symbols = ["OrderService", "OrderService.fetchOrder", "OrderService.cancelOrder", "OtherService.fetchOrder"];
+    const features = symbols.map((symbol) => {
+      const feature = testFeature(symbol);
+      feature.evidence[0].reference = { kind: "symbol", path, symbol };
+      return feature;
+    });
+    const initial = [
+      "export class OrderService {",
+      "  fetchOrder() { return 1; }",
+      "  cancelOrder() { return false; }",
+      "}",
+      "export class OtherService {",
+      "  fetchOrder() { return 100; }",
+      "}",
+      "",
+    ].join("\n");
+    const api = await checkout("api", 1, { [path]: initial }, features);
+    const workspace = await createWorkspace({ name: "Order declarations", members: [api.path], location: join(root, "saved") });
+    await write(join(api.path, path), initial.replace("return 1;", "return 2;"));
+    await git(api.path, "add", "-A");
+    await git(api.path, "commit", "-m", "Change fetchOrder");
+    const reported = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact({
+      version: 1, workspaceId: workspace.id, member: api.projectId,
+      input: { kind: "commits", base: api.head, head: "HEAD" },
+    }));
+    expect(reported.items.filter(({ reach, target }) => reach === "direct" && target.kind === "feature")
+      .map(({ target }) => target.featureId).sort()).toEqual(features.slice(0, 2).map(({ featureId }) => featureId).sort());
+    for (const feature of features.slice(0, 2)) {
+      expect(reported.evidence).toContainEqual(expect.objectContaining({
+        kind: "feature-reference", to: expect.objectContaining({ featureId: feature.featureId }), referenceMatch: "symbol",
+      }));
+    }
+    const expanded = await explainWorkspaceImpact(detail(reported, reported.evidence
+      .filter(({ kind }) => kind === "file-change").map(({ id }) => id)));
+    expect(expanded.evidence[0].symbols).toEqual({ changed: ["fetchOrder"], added: [], removed: [] });
+  });
+});
+
 describe("Workspace impact diff parser", () => {
   it.each([
     "diff --git a/../outside b/../outside\nold mode 100644\nnew mode 100755\n",

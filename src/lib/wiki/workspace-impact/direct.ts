@@ -3,6 +3,7 @@ import { sourceFingerprint } from "@/lib/code/hash";
 import { OperationError } from "@/lib/outcome";
 import { langForPath } from "@/lib/code/treesitter";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
+import type { CompareSymbolReference } from "@/lib/wiki/freshness/impact-io";
 import { referenceAnchor, referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { isValidSlug } from "@/lib/wiki/store/read";
 import { parseImpactDiff } from "./diff";
@@ -34,7 +35,7 @@ export async function freezeInput(
     changes: changes.slice(0, limits.changes), omittedChanges: Math.max(0, changes.length - limits.changes) };
 }
 
-type Origin = { direct: DirectPath; path: string; symbol?: string; names?: Set<string> };
+type Origin = { direct: DirectPath; path: string; symbol?: string; referenceChange?: CompareSymbolReference; oldPath?: true };
 
 export async function directImpact(
   scope: ImpactScope, input: ImpactReplay, limits: ImpactLimits, budget: ScanBudget, reader: EvidenceReader,
@@ -173,13 +174,12 @@ export async function directImpact(
       }, change);
       const row = { target: to, evidence: [evidence] };
       direct.push(row);
-      const known = symbols.symbols;
-      origins.push({ direct: row, path, names: known ? new Set([...known.added, ...known.changed, ...known.removed]) : undefined });
+      origins.push({ direct: row, path, referenceChange: symbols.referenceChange });
       if (oldPath && change.status === "renamed") {
         const oldTarget = fileTarget(selected, oldPath);
         const oldRow = { target: oldTarget, evidence: [evidence] };
         direct.push(oldRow);
-        origins.push({ direct: oldRow, path: oldPath, names: known ? new Set([...known.changed, ...known.removed]) : undefined });
+        origins.push({ direct: oldRow, path: oldPath, referenceChange: symbols.referenceChange, oldPath: true });
       }
     }
   }
@@ -208,15 +208,21 @@ export async function directImpact(
     }
     for (const origin of byPath.get(anchor.path) ?? []) {
       if (referenceWork++ >= MAX_REFERENCE_WORK) return;
-      if (origin.symbol && anchor.kind === "symbol" && origin.symbol !== anchor.symbol) continue;
-      const symbol = anchor.kind === "symbol" ? anchor.symbol : null;
-      const symbolHit = symbol && (symbol === origin.symbol || origin.names?.has(symbol) || origin.names?.has(symbol.split(".").at(-1)!));
-      if (origin.names && anchor.kind === "symbol" && !symbolHit) continue;
-      if (origin.names && anchor.kind === "lines") {
+      let referenceMatch: "file" | "symbol" = "file";
+      if (anchor.kind === "symbol") {
+        if (origin.symbol && origin.symbol !== anchor.symbol) continue;
+        const match = origin.referenceChange?.(anchor.symbol, origin.oldPath);
+        if (match === "unchanged") continue;
+        if (match === "ambiguous") {
+          refGap("unavailable", "ambiguous-declaration-comparison", anchor.path);
+          continue;
+        }
+        if (match === "changed" || origin.symbol) referenceMatch = "symbol";
+      }
+      if (origin.referenceChange && anchor.kind === "lines") {
         refGap("unsupported", "line-range-change-attribution-unavailable", anchor.path);
         continue;
       }
-      const referenceMatch = symbolHit ? "symbol" : "file";
       const { freshness, locations, capture: stamp, limited } = await reader.reference(selected, anchor, capture, hash);
       if (limited) refGap("truncated", "reference-file-read-limit", anchor.path);
       const evidence = evidenceOf(workspace.id, {

@@ -1,18 +1,17 @@
 import { isFullSha, parseNameStatus, runGit, type GitRun } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
-import type { SaveDirectory } from "@/lib/projects/workspace-location";
-import { compareChangedSymbols } from "@/lib/wiki/freshness/impact-io";
+import { compareChangedDeclarations, type CompareSymbolReference } from "@/lib/wiki/freshness/impact-io";
 import { langForPath } from "@/lib/code/treesitter";
 import type { ChangedFile } from "@/lib/wiki/freshness/impact";
 import { isImpactPath, type ImpactChange } from "./schema";
 import { compareChanges } from "./diff";
-import { assertImpactDirectory, MAX_FILE_BYTES, type ScanBudget } from "./snapshot";
+import { assertImpactDirectory, MAX_FILE_BYTES, type ImpactDirectory, type ScanBudget } from "./snapshot";
 
 const LIST_BYTES = 2 * 1024 * 1024;
 
 export class ImpactGit {
   private prefix = "";
-  constructor(readonly root: string, private readonly signal: AbortSignal, private readonly directory?: SaveDirectory) {}
+  constructor(readonly root: string, private readonly signal: AbortSignal, private readonly directory?: ImpactDirectory) {}
 
   private async run(args: string[], maxBuffer = LIST_BYTES): Promise<GitRun> {
     this.signal.throwIfAborted();
@@ -95,6 +94,7 @@ export class ImpactGit {
   async symbols(change: ImpactChange, base: string, head: string | null, budget: ScanBudget): Promise<{
     symbols: ChangedFile["symbols"];
     status: "ok" | "unavailable" | "limit" | "unsupported";
+    referenceChange?: CompareSymbolReference;
     beforeRead?: boolean;
     afterRead?: boolean;
   }> {
@@ -109,12 +109,14 @@ export class ImpactGit {
     if (old.kind !== "ok" || current.kind !== "ok") return {
       ...proven, symbols: null, status: old.kind === "limit" || current.kind === "limit" ? "limit" : "unavailable",
     };
-    const selected = await compareChangedSymbols(old, current);
+    const selected = await compareChangedDeclarations(old, current);
     this.signal.throwIfAborted();
     if (!selected) return { ...proven, symbols: null, status: "unavailable" };
-    const bounded = { added: selected.added, changed: selected.changed, removed: selected.removed };
-    if (Object.values(bounded).flat().some((symbol) => symbol.length > 256 || /[\p{Cc}]/u.test(symbol)) ||
-        Object.values(bounded).flat().length > 256) return { ...proven, symbols: null, status: "limit" };
-    return { ...proven, symbols: bounded, status: "ok" };
+    const { symbols, referenceChange } = selected;
+    const bounded = Object.values(symbols).flat();
+    if (bounded.length > 256 || bounded.some((symbol) => symbol.length > 256 || /[\p{Cc}]/u.test(symbol))) {
+      return { ...proven, symbols: null, referenceChange, status: "limit" };
+    }
+    return { ...proven, symbols, referenceChange, status: "ok" };
   }
 }

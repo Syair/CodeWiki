@@ -13,9 +13,10 @@ EvidencePack selector. These layers do not depend on it.
   opaque member id derived by workspaceImpactMemberId from this Workspace and
   its registered member identity. A duplicate Project id requires the latter.
   Impact verifies the checkout against its exact path, device and inode from
-  registration. A legacy entry without a pin can use its exact direct path.
-  For a legacy filesystem alias, remove the old registration and register the
-  direct checkout path to establish a pin.
+  registration when available. Impact pins a legacy entry to the physical
+  directory its path reaches at the start of analysis, including case and
+  short-path aliases. It rechecks the registered path during the analysis
+  and keeps the registry unchanged.
 - **Summary** — WorkspaceImpactSummarySchema returns the input basis, members
   with checkout and scanned-content fingerprints, coverage, ranked candidates
   and typed evidence pointers. Each candidate has a scoped id, direct or
@@ -72,7 +73,9 @@ capture hash with the observed anchor. It does not perform historical
 checkout placement.
 
 Direct hits use exact file or symbol References. When declaration evidence is
-available, symbol References must cite a touched name. Line-only citations on
+available, the reader resolves the cited declaration in both compared
+snapshots and compares its content hashes. A changed enclosing declaration
+can qualify independently of a changed method. Line-only citations on
 those paths report a coverage gap because this comparison cannot place the
 touched declarations in a line range. A changed file can
 reach a Feature and a Page independently. The graph follows package edges

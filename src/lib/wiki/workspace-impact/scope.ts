@@ -62,9 +62,9 @@ async function metadataText(directory: SaveDirectory, name: string, limit: numbe
 function matchesRegistration(project: Project, identity: string, directory: SaveDirectory): boolean {
   if (pathIdentity(directory.path) !== identity) return false;
   const pin = project.registeredRoot;
-  // Older registrations only stored a folded key. The exact display path is
-  // usable when it names the directory directly. It cannot establish an alias's old target.
-  if (pin === undefined) return directory.path === project.path;
+  // Legacy records have a membership key but no historical physical pin.
+  // Bind the resolved directory for this analysis and recheck the registered path on reads.
+  if (pin === undefined) return true;
   return !!pin && pin.path === directory.path && pin.device === String(directory.device) && pin.inode === String(directory.inode);
 }
 
@@ -118,9 +118,10 @@ export async function loadImpactScope(
       coverage.push({ stage: "scope", status: "unavailable", code: "member-source-missing-or-moved", memberId: id });
       continue;
     }
-    member.git = new ImpactGit(root.path, signal, root);
+    const directory = { ...root, registeredPath: project.path };
+    member.git = new ImpactGit(root.path, signal, directory);
     info.revision.commit = await member.git.checkout();
-    member.source = new ImpactSnapshot(root.path, budget, signal, root);
+    member.source = new ImpactSnapshot(root.path, budget, signal, directory);
     if (info.revision.commit) info.checkout = "resolved";
     else coverage.push({ stage: "scope", status: "unavailable", code: "checkout-revision-unavailable", memberId: id });
 

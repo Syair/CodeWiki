@@ -67,6 +67,7 @@ async function analyze(
     }
     if (await git.checkout() !== head) throw new OperationError("conflict", "A Workspace checkout changed HEAD during analysis.");
   }
+  await Promise.all(scope.members.map(({ source }) => source?.verify()));
   if (input.kind !== "seeds" && scope.selected.info.revision.dirty) coverage.push({
     stage: "scope", status: "unavailable", code: "current-evidence-includes-dirty-content", memberId: scope.selected.info.id,
   });

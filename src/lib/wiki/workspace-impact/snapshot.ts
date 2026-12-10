@@ -13,6 +13,8 @@ export const digest = (value: unknown): string => sourceFingerprint(JSON.stringi
 export const MAX_FILE_BYTES = 400_000;
 export const MAX_MAP_BYTES = 1_048_576;
 
+export type ImpactDirectory = SaveDirectory & { registeredPath?: string };
+
 export async function readImpactDirectory(path: string, signal: AbortSignal): Promise<SaveDirectory | null> {
   signal.throwIfAborted();
   const directory = await readSaveDirectory(path).catch(() => null);
@@ -20,8 +22,10 @@ export async function readImpactDirectory(path: string, signal: AbortSignal): Pr
   return directory;
 }
 
-export async function assertImpactDirectory(directory: SaveDirectory, signal: AbortSignal): Promise<void> {
-  const current = await readImpactDirectory(directory.path, signal);
+export async function assertImpactDirectory(directory: ImpactDirectory, signal: AbortSignal): Promise<void> {
+  // Re-resolve the registration for a checkout. Its canonical root can survive
+  // a retargeted junction even though the registration no longer reaches it.
+  const current = await readImpactDirectory(directory.registeredPath ?? directory.path, signal);
   if (!current || !sameSaveDirectory(directory, current)) {
     throw new OperationError("conflict", "A pinned Workspace directory changed during analysis.");
   }
@@ -119,8 +123,12 @@ export class ImpactSnapshot {
 
   constructor(
     readonly root: string, private readonly budget: ScanBudget, readonly signal: AbortSignal,
-    private readonly directory?: SaveDirectory,
+    private readonly directory?: ImpactDirectory,
   ) {}
+
+  async verify(): Promise<void> {
+    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
+  }
 
   async read(path: string, limit = MAX_FILE_BYTES): Promise<ReadResult> {
     this.signal.throwIfAborted();
@@ -128,9 +136,9 @@ export class ImpactSnapshot {
     if (cached) return cached;
     if (this.budget.files === 0 || this.budget.bytes === 0) return { kind: "limit" };
     this.budget.files--;
-    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
+    await this.verify();
     const result = await readExact(this.root, path, Math.min(this.budget.bytes, limit), this.signal);
-    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
+    await this.verify();
     this.signal.throwIfAborted();
     if (result.kind === "ok") this.budget.bytes -= result.bytes;
     this.files.set(path, result);
@@ -141,9 +149,9 @@ export class ImpactSnapshot {
     this.signal.throwIfAborted();
     const cached = this.directories.get(path);
     if (cached) return cached;
-    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
+    await this.verify();
     const result = await this.listOnce(path);
-    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
+    await this.verify();
     this.signal.throwIfAborted();
     this.directories.set(path, result);
     return result;
