@@ -39,6 +39,7 @@ const member = (over: Partial<MemberCard> & { name: string }): MemberCard => ({
   wikiNote: null,
   map: "ok",
   features: 6,
+  mapProblem: null,
   ...over,
 });
 
@@ -122,6 +123,35 @@ describe("WorkspaceView Overview", () => {
     expect(within(rows[2]!).getByRole("link", { name: /See why in Projects/ })).toHaveAttribute("href", "/w/w1/projects");
     // Search still works with no map anywhere.
     expect(screen.getByRole("search")).toBeInTheDocument();
+  });
+
+  it("offers generation only for a missing Feature map, and the repair for one that cannot be read", () => {
+    const unreadable = member({
+      name: "broken",
+      map: "unreadable",
+      features: null,
+      mapProblem: "Its feature-map.json is not a Feature map: not valid JSON.",
+    });
+    renderView("overview", { ...SHOP, members: [MEMBERS[1]!, unreadable] });
+    const [missing, broken] = within(screen.getByRole("list", { name: "Projects at a glance" })).getAllByRole("listitem");
+    expect(within(missing!).getByRole("link")).toHaveTextContent("Generate it in Projects");
+    expect(broken).toHaveTextContent("Feature map cannot be read");
+    // Generation refuses to write over a map it cannot read: the link is to its repair details.
+    expect(within(broken!).getByRole("link")).toHaveTextContent("See why in Projects");
+    expect(broken).not.toHaveTextContent(/Generate/);
+  });
+
+  it("shows on Projects why a member's Feature map cannot be read", () => {
+    const unreadable = member({
+      name: "broken",
+      map: "unreadable",
+      features: null,
+      mapProblem: "Its feature-map.json is not a Feature map: not valid JSON.",
+    });
+    renderView("projects", { ...SHOP, members: [unreadable] });
+    const card = within(screen.getByRole("list", { name: "Projects" })).getByRole("listitem");
+    expect(card).toHaveTextContent("· Feature map cannot be read");
+    expect(card).toHaveTextContent("Its feature-map.json is not a Feature map: not valid JSON.");
   });
 
   it("opens a readable member's own wiki only where its card has a verified address", () => {

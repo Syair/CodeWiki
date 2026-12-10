@@ -53,6 +53,12 @@ describe("SearchResults", () => {
       expect.stringContaining("Orders API"),
       expect.stringContaining("Payments"),
     ]);
+    // The Search screen's h1 is followed by one h2 per member, with no level skipped.
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "frontend",
+      "backend",
+      "worker",
+    ]);
     const worker = screen.getByRole("region", { name: "Results in worker" });
     expect(within(worker).getByText(/Not searched\. Source root not found/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Cart screen/ })).toHaveAttribute(

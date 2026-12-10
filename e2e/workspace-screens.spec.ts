@@ -134,6 +134,12 @@ async function transitionsDone(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
 }
 
+/**
+ * Screens scanned in the dark theme too. The others still hold a filled
+ * primary button, which fails dark contrast until the palette is fixed (COD-232).
+ */
+const DARK_SCANNED = new Set(["overview", "search"]);
+
 const SCREENS = [
   { name: "overview", path: () => url(ids.a), heading: () => NAMES.a, region: "Workspace" },
   { name: "search", path: () => url(ids.b, `/search?q=${WORD}`), heading: () => "Search", region: "Workspace search" },
@@ -165,16 +171,68 @@ for (const screen of SCREENS) {
       await transitionsDone(page);
       expect(await blockingViolations(page)).toEqual([]);
       if (process.env.CODEWIKI_SHOTS) {
-        await page.emulateMedia({ colorScheme: "light" });
         await transitionsDone(page);
         await page.screenshot({ path: `screenshots/${kind}-17-workspace-${screen.name}-light.png`, mask });
+      }
+      if (DARK_SCANNED.has(screen.name) || process.env.CODEWIKI_SHOTS) {
         await page.emulateMedia({ colorScheme: "dark" });
         await expect(page.locator("html")).toHaveClass(/dark/);
         await transitionsDone(page);
-        // No dark-theme scan: every primary button fails it today (COD-232).
-        await page.screenshot({ path: `screenshots/${kind}-17-workspace-${screen.name}-dark.png`, mask });
+        if (DARK_SCANNED.has(screen.name)) expect(await blockingViolations(page), `${screen.name} dark`).toEqual([]);
+        if (process.env.CODEWIKI_SHOTS) {
+          await page.screenshot({ path: `screenshots/${kind}-17-workspace-${screen.name}-dark.png`, mask });
+        }
         await page.emulateMedia({ colorScheme: "light" });
+        await transitionsDone(page);
       }
     }
   });
 }
+
+test("a query of one long unbroken token fits the Search screen on a phone", async ({ page }) => {
+  const token = "x".repeat(200);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url(ids.b, `/search?q=${token}`));
+  const content = page.getByRole("region", { name: "Workspace search", exact: true });
+  await expect(content.getByRole("status")).toContainText(token, { timeout: 30_000 });
+  expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  // Member results sit one level under the screen's h1.
+  await expect(content.getByRole("heading", { level: 2, name: other.name })).toBeVisible();
+});
+
+test("a member whose Project id opens a checkout with a long name says so without widening Projects on a phone", async ({
+  page,
+}) => {
+  // Two checkouts of one project: the member, and a copy with one long unbroken directory name that serves the id.
+  const twinId = `01M7E2E${"0".repeat(18)}K`;
+  const make = async (dir: string) => {
+    await mkdir(join(dir, ".codewiki"), { recursive: true });
+    await writeFile(join(dir, ".codewiki", "policy.json"), JSON.stringify({ project: { id: twinId } }), "utf8");
+    expect((await write("post", "/api/projects", { path: dir })).ok()).toBe(true);
+  };
+  const member = join(scratch, "bound-member");
+  // As long as Windows' path limit leaves room for: the point is one word with nowhere to break.
+  const served = join(scratch, "L".repeat(Math.max(40, 200 - scratch.length)));
+  await make(member);
+  await make(served);
+  let workspace = "";
+  try {
+    const bound = await write("post", "/api/projects/binding", { projectId: twinId, path: served });
+    expect(bound.ok(), await bound.text()).toBe(true);
+    const created = await write("post", "/api/workspaces", { name: "E2E bound elsewhere", members: [member], location: join(scratch, "bound") });
+    expect(created.ok()).toBe(true);
+    workspace = ((await created.json()) as { id: string }).id;
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(url(workspace, "/projects"));
+    const content = page.getByRole("region", { name: "Workspace projects", exact: true });
+    const note = content.locator("[data-wiki-note]");
+    await expect(note).toContainText(served);
+    // Its wiki link is withheld: the id opens the other checkout.
+    await expect(content.getByRole("link", { name: /own wiki$/ })).toHaveCount(0);
+    expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  } finally {
+    if (workspace) await write("delete", "/api/workspaces", { id: workspace });
+    for (const dir of [member, served]) await write("delete", "/api/projects", { path: dir });
+  }
+});

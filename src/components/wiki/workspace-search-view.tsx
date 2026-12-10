@@ -49,7 +49,8 @@ export function WorkspaceSearchForm({
         placeholder="Search page text and capabilities in every member…"
         className={FIELD}
       />
-      <Button type="submit">
+      {/* Outlined: the filled primary fails contrast in dark mode (COD-232), and this one is on every Search screen. */}
+      <Button type="submit" variant="outline">
         <Search className="size-3.5" aria-hidden="true" />
         Search
       </Button>
@@ -88,7 +89,8 @@ export function SearchResults({ query, members }: { query: string; members: Memb
   const hits = members.reduce((n, m) => n + m.pages.length + m.capabilities.length, 0);
   return (
     <div className="mt-4">
-      <p role="status" className="text-xs text-muted-foreground">
+      {/* It echoes the query, which may be one unbroken token. */}
+      <p role="status" className={`text-xs text-muted-foreground ${WRAP}`}>
         {hits} result{hits === 1 ? "" : "s"} for &ldquo;{query}&rdquo; in {searched.length} of{" "}
         {members.length} member{members.length === 1 ? "" : "s"}
         {skipped > 0 && ` · ${skipped} not searched`}
@@ -101,7 +103,7 @@ export function SearchResults({ query, members }: { query: string; members: Memb
             className="rounded-lg border border-border"
           >
             <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-4 py-2">
-              <h3 className={`min-w-0 text-sm font-semibold ${WRAP}`}>{member.name}</h3>
+              <h2 className={`min-w-0 text-sm font-semibold ${WRAP}`}>{member.name}</h2>
               {member.projectId && (
                 <span className="text-xs text-muted-foreground">results open in this project</span>
               )}

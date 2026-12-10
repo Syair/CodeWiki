@@ -433,7 +433,8 @@ function MemberGlance({ workspace, titleId }: { workspace: ReadableSelection; ti
               <span className="ml-auto text-xs">
                 {member.gap || member.map !== "ok" ? (
                   <Link href={projectsUrl} className={LINK}>
-                    {member.gap ? "See why in Projects" : "Generate it in Projects"}
+                    {/* Only a missing map is generated: generation never writes over one it cannot read. */}
+                    {member.map === "none" ? "Generate it in Projects" : "See why in Projects"}
                   </Link>
                 ) : (
                   member.wikiUrl && (
@@ -487,9 +488,15 @@ function MemberRow({ member }: { member: MemberCard }) {
         )}
       </div>
       <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{member.path}</p>
-      {member.gap && <p className="mt-2 text-sm">{member.gap.message}</p>}
+      {member.gap && <p className={`mt-2 text-sm ${WRAP}`}>{member.gap.message}</p>}
+      {member.mapProblem && (
+        <p className={`mt-2 text-xs text-muted-foreground ${WRAP}`} data-map-problem>
+          {member.mapProblem}
+        </p>
+      )}
+      {/* Its words name paths, one of them perhaps a single unbroken directory name. */}
       {member.wikiNote && (
-        <p className="mt-2 text-xs text-muted-foreground" data-wiki-note>
+        <p className={`mt-2 text-xs text-muted-foreground ${WRAP}`} data-wiki-note>
           {member.wikiNote}
         </p>
       )}

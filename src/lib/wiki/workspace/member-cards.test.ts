@@ -100,6 +100,10 @@ describe("readMemberCards", () => {
     // No Project id: no address, and the words say where one is set, never a write from here.
     expect(bareCard).toMatchObject({ wikiUrl: null, map: "unreadable", features: null });
     expect(bareCard!.wikiNote).toMatch(/no Project id.*project switcher/);
+    // A map that cannot be read says why, for its repair: generation does not write over it.
+    expect(bareCard!.mapProblem).toMatch(/feature-map\.json is not a Feature map: .*not valid JSON/);
+    expect(emptyCard!.mapProblem).toBeNull();
+    expect(ownCard!.mapProblem).toBeNull();
     // A wiki with no Feature map yet is still a member the reader can open.
     expect(emptyCard).toMatchObject({ wikiUrl: `/p/${empty.id}/wiki/features`, map: "none", features: null });
     // The copy holds the same id, bound to the original: a link by that id would open the original.
@@ -107,6 +111,25 @@ describe("readMemberCards", () => {
     expect(copyCard!.wikiNote).toContain(own.path);
     // A member no longer registered is a gap, and the others are still read.
     expect(goneCard).toMatchObject({ gap: { kind: "not-registered" }, wikiUrl: null, wikiNote: null, map: null });
+  });
+
+  it("offers to create a Project id only where none is written, and names the repair where one cannot be used", async () => {
+    const invalid = await checkout("invalid");
+    await writeFile(join(invalid.path, WIKI_DIR, "policy.json"), JSON.stringify({ project: { id: "invalid" } }), "utf8");
+    const corrupt = await checkout("corrupt");
+    await writeFile(join(corrupt.path, WIKI_DIR, "policy.json"), "{ not json", "utf8");
+    const absent = await checkout("absent");
+    for (const path of [invalid.path, corrupt.path, absent.path]) await addProject({ path });
+
+    const [invalidCard, corruptCard, absentCard] = await readMemberCards(await members(invalid.path, corrupt.path, absent.path));
+
+    // The id is written but is not one: minting over it is refused, so the words say to repair it.
+    expect(invalidCard!.wikiNote).toMatch(/Project id that is not one \("invalid"\).*Repair project\.id/);
+    expect(invalidCard!.wikiNote).not.toMatch(/Create Project id/);
+    expect(corruptCard!.wikiNote).toMatch(/policy\.json cannot be used .*Repair that file/);
+    expect(corruptCard!.wikiNote).not.toMatch(/Create Project id/);
+    expect(absentCard!.wikiNote).toMatch(/Create Project id/);
+    for (const card of [invalidCard, corruptCard, absentCard]) expect(card!.wikiUrl).toBeNull();
   });
 
   it("names no checkout for an id several checkouts hold and none was chosen to serve", async () => {

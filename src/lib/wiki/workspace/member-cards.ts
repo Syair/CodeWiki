@@ -11,7 +11,8 @@
  */
 
 import type { ResolvedMember } from "@/lib/projects/workspaces";
-import { readFeatureMap } from "@/lib/wiki/feature-map/load";
+import { readFeatureMap, type FeatureMapLoad } from "@/lib/wiki/feature-map/load";
+import type { WikiProjectIdReading } from "@/lib/wiki/placement/policy";
 import { parseProjectSegment, inProject } from "@/lib/wiki/placement/reader-url";
 import { accessMember, readMemberStatuses, type WorkspaceMemberStatus } from "./members";
 import { projectIdOpenings, readProjectCheckouts } from "./project-checkouts";
@@ -28,10 +29,44 @@ export type MemberCard = WorkspaceMemberStatus & {
   map: MemberMapState | null;
   /** Features its map holds; null unless the map can be read. */
   features: number | null;
+  /** Why its Feature map cannot be read, for its repair; null unless `map` is `unreadable`. */
+  mapProblem: string | null;
 };
 
 const NO_ID_NOTE =
   "Its wiki has no Project id, so it has no address of its own yet. Set one from its own wiki: switch to it with the project switcher, then choose Create Project id.";
+
+/**
+ * Why a wiki has no Project id to link by. Only an absent one is created from
+ * the project's own wiki; one that is there but cannot be used is never minted
+ * over, so it is repaired in its `policy.json` instead.
+ */
+function noIdNote(reading: WikiProjectIdReading | undefined): string {
+  switch (reading?.kind) {
+    case "invalid":
+      return `Its wiki's policy.json holds a Project id that is not one (${JSON.stringify(reading.raw)}), so it has no address of its own. Repair project.id in that policy.json: a new Project id is not created over it.`;
+    case "corrupt":
+      return `Its wiki's policy.json cannot be used (${reading.problem}), so it has no address of its own. Repair that file: a Project id is not created over it.`;
+    case "unreadable":
+      return `Its wiki's policy.json cannot be read (${reading.problem}), so it has no address of its own. Make the file readable again.`;
+    default:
+      return NO_ID_NOTE;
+  }
+}
+
+/** What is wrong with a Feature map that cannot be read, in the reader's words; null when it can, or there is none. */
+function mapProblemOf(load: FeatureMapLoad): string | null {
+  switch (load.status) {
+    case "corrupt":
+      return `Its feature-map.json is not a Feature map: ${load.problems.slice(0, 3).join("; ")}. Repair it in its own wiki; generation does not write over it.`;
+    case "unsupported-version":
+      return `Its feature-map.json was written by a newer CodeWiki (schemaVersion ${load.found}; this one reads ${load.supported}).`;
+    case "unreadable":
+      return `Its feature-map.json cannot be read: ${load.reason}`;
+    default:
+      return null;
+  }
+}
 
 /** Every member as the Projects screen shows it, in the workspace's order. */
 export async function readMemberCards(members: readonly ResolvedMember[]): Promise<MemberCard[]> {
@@ -41,19 +76,20 @@ export async function readMemberCards(members: readonly ResolvedMember[]): Promi
     members.map(async (member, index): Promise<MemberCard> => {
       const status = statuses[index]!;
       const access = await accessMember(member);
-      if (!access.ok) return { ...status, wikiUrl: null, wikiNote: null, map: null, features: null };
+      if (!access.ok) return { ...status, wikiUrl: null, wikiNote: null, map: null, features: null, mapProblem: null };
 
       const loaded = await readFeatureMap(access.target.wikiDir);
       const map: MemberMapState =
         loaded.load.status === "ok" ? "ok" : loaded.load.status === "missing" ? "none" : "unreadable";
       const features = loaded.load.status === "ok" ? loaded.load.map.features.length : null;
+      const mapProblem = mapProblemOf(loaded.load);
 
       const checkout = checkouts.find(({ project }) => project.path === access.project.path);
       const reading = checkout?.reading;
       const opening = openings.get(access.project.path) ?? null;
       const projectId = reading?.kind === "valid" ? parseProjectSegment(reading.id) : null;
       if (projectId && opening?.kind === "self") {
-        return { ...status, wikiUrl: inProject(projectId, "/wiki/features"), wikiNote: null, map, features };
+        return { ...status, wikiUrl: inProject(projectId, "/wiki/features"), wikiNote: null, map, features, mapProblem };
       }
       const wikiNote =
         opening?.kind === "elsewhere"
@@ -62,8 +98,8 @@ export async function readMemberCards(members: readonly ResolvedMember[]): Promi
             ? "Several checkouts here hold its Project id. Opening a link to that id asks which one serves it."
             : reading?.kind === "valid"
               ? "Its Project id does not lead to this checkout."
-              : NO_ID_NOTE;
-      return { ...status, wikiUrl: null, wikiNote, map, features };
+              : noIdNote(reading);
+      return { ...status, wikiUrl: null, wikiNote, map, features, mapProblem };
     }),
   );
 }
