@@ -113,6 +113,7 @@ export type DiscoveryRow = {
 export type EvidenceDependency = {
   projectId: RelationshipCandidate["from"]["projectId"];
   reference: ReferenceAnchor;
+  excerptReference?: ReferenceAnchor;
   line: number;
   fingerprint: string;
 };

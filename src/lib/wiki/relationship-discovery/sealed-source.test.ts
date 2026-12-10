@@ -20,7 +20,7 @@ describe("source sealed for discovery", () => {
     await writeFile(join(root, path), body);
     const reader = sealer();
     expect(await reader.seal(root, lines(path, 2), sourceFingerprint(body), { start: 2002, end: 2008 })).toEqual({
-      ok: true, range: { code: "second", truncated: true }, observed: "second",
+      ok: true, range: { code: "second", truncated: true }, observed: "second", rangeStart: 2002,
     });
     expect(await reader.seal(root, lines(path), sourceFingerprint(body.replaceAll("\r\n", "\n")), firstCharacter)).toEqual({
       ok: false, reason: "changed-source",
@@ -72,7 +72,8 @@ describe("source sealed for discovery", () => {
     const fingerprint = sourceFingerprint(code);
     const start = code.indexOf("return 2");
     expect(await reader.seal(root, anchor, fingerprint, { start, end: start + "return 2".length })).toEqual({
-      ok: true, range: { code: "export function allowed() { return 2; }", truncated: false }, observed: "return 2",
+      ok: true, range: { code: "export function allowed() { return 2; }", truncated: false },
+      observed: "return 2", rangeStart: code.indexOf("export"),
     });
     expect(await reader.seal(root, anchor, fingerprint, firstCharacter)).toEqual({
       ok: false, reason: "observation-outside-excerpt",

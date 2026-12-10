@@ -154,7 +154,12 @@ export function createSourceSealer(signal: AbortSignal, limit = SOURCE_READ_BYTE
       // When the whole Reference cannot fit, use the complete observation.
       // Omitting outer context avoids cutting through an adjacent construct.
       const truncated = code.length > RESULT_CODE_CHARS;
-      return { ok: true as const, range: { code: truncated ? observed : code, truncated }, observed };
+      return {
+        ok: true as const,
+        range: { code: truncated ? observed : code, truncated },
+        rangeStart: truncated ? observation.start : start,
+        observed,
+      };
     },
     clear: () => files.clear(),
   };

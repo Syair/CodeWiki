@@ -2,6 +2,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import type { AgentToolset } from "@/lib/agents/agent";
 import { RequestBudgetError } from "@/lib/agents/runtime/request-budget";
 import type { SelectedRelationshipCandidate } from "@/lib/wiki/workspace/relationship-candidates";
+import type { HttpPathLiteral } from "@/lib/wiki/workspace/http-routes";
 import type { RelationshipGap, RelationshipSite } from "@/lib/wiki/workspace/relationship-evidence";
 import type { WorkspaceMemberBasis } from "@/lib/wiki/workspace/workspace-basis";
 import {
@@ -109,6 +110,15 @@ export function describeCandidate(workspaceId: string, candidate: SelectedRelati
   };
 }
 
+function publicCode(code: string, start: number, literal?: HttpPathLiteral): string {
+  const limit = RESULT_CODE_CHARS + 1;
+  if (!literal || literal.start < start || literal.end > start + code.length) return publicText(code, limit);
+  // Exempt only the literal's syntax position, even if the same text appears
+  // elsewhere in the excerpt as a filesystem path.
+  return publicText(code.slice(0, literal.start - start), limit) +
+    literal.text + publicText(code.slice(literal.end - start), limit);
+}
+
 export async function sealCandidate(input: {
   workspaceId: string;
   candidate: SelectedRelationshipCandidate;
@@ -139,7 +149,7 @@ export async function sealCandidate(input: {
       gap({ kind: "observation-outside-excerpt", ...location });
       return null;
     }
-    const sealed = await sealer.seal(member.basis.cwd, site.anchor, fingerprint, site.observation);
+    const sealed = await sealer.seal(member.basis.cwd, site.excerptReference ?? site.anchor, fingerprint, site.observation);
     signal.throwIfAborted();
     if (!sealed.ok) {
       gap({ kind: sealed.reason, ...location });
@@ -147,13 +157,14 @@ export async function sealCandidate(input: {
     }
     const dependency: EvidenceDependency = {
       projectId: member.basis.projectId, reference: site.anchor, line: site.line, fingerprint,
+      ...(site.excerptReference && { excerptReference: site.excerptReference }),
     };
-    const observed = publicText(sealed.observed, RESULT_CODE_CHARS + 1);
+    const observed = publicCode(sealed.observed, site.observation.start, site.pathLiteral);
     if (observed.length > RESULT_CODE_CHARS) {
       gap({ kind: "observation-outside-excerpt", ...location });
       return null;
     }
-    const context = publicText(sealed.range.code, RESULT_CODE_CHARS + 1);
+    const context = publicCode(sealed.range.code, sealed.rangeStart, site.pathLiteral);
     const code = context.length > RESULT_CODE_CHARS ? observed : context;
     return {
       range: { code, truncated: sealed.range.truncated || code !== context },

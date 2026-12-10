@@ -66,15 +66,19 @@ const serverSource = 'app.get("/orders", orders);\n';
 async function shop(options: {
   destination?: string; fileOnly?: boolean; ambiguous?: boolean; extras?: boolean;
   label?: string; source?: string; anchor?: ReferenceAnchor;
+  server?: { file: string; source: string; anchor: ReferenceAnchor };
 } = {}) {
   const web = await member("web", 1, { "Client.ts": options.source ?? clientSource(options.destination) }, [
     feature(options.label ?? "Place order", options.anchor ?? (options.fileOnly
       ? { kind: "file", path: "Client.ts" }
       : reference("Client.ts", 1))),
   ]);
-  const api = await member("api", 2, {
-    "Server.js": serverSource + (options.ambiguous ? serverSource.replace("orders);", "replacement);") : ""),
-  }, [feature("Accept order", reference("Server.js", 1))]);
+  const server = options.server ?? {
+    file: "Server.js",
+    source: serverSource + (options.ambiguous ? serverSource.replace("orders);", "replacement);") : ""),
+    anchor: reference("Server.js", 1),
+  };
+  const api = await member("api", 2, { [server.file]: server.source }, [feature("Accept order", server.anchor)]);
   const extra = options.extras ? await Promise.all([
     member("partial", 3, {}, []),
     member("missing-map", 4, {}),
@@ -118,9 +122,9 @@ const decide = (row: PromptRow, decision: Decision["decision"] = "connection"): 
 });
 const decisions = (...rows: Decision[]) => answer(JSON.stringify({ decisions: rows }), { inputTokens: 500, outputTokens: 80 });
 const judge: ScriptedTurn = (request) => decisions(...roster(request).map((row) => decide(row)));
-const readCall = (row: PromptRow) => ({
-  id: "c1", name: "read_relationship_evidence",
-  arguments: JSON.stringify({ candidateId: row.candidateId, evidenceId: row.evidence[0]!.id, side: "caller" }),
+const readCall = (row: PromptRow, side: "caller" | "route" = "caller") => ({
+  id: `read-${side}`, name: "read_relationship_evidence",
+  arguments: JSON.stringify({ candidateId: row.candidateId, evidenceId: row.evidence[0]!.id, side }),
 });
 
 function start(...args: Parameters<typeof startDiscoveryRun>) {
@@ -138,6 +142,88 @@ async function finished(workspaceId: string) {
 }
 
 describe("Relationship Discovery Run", () => {
+  it("seals the FastAPI decorator and retains the handler symbol as the route dependency", async () => {
+    const source = '@app.get("/orders")\r\ndef orders():\r\n    return []\r\n';
+    const handler: ReferenceAnchor = { kind: "symbol", path: "main.py", symbol: "orders" };
+    const { workspace } = await shop({ server: { file: "main.py", source, anchor: handler } });
+    const { agent, model } = native([(request) => callTools(readCall(roster(request)[0]!, "route")), judge]);
+    const run = start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    const done = await finished(workspace.id);
+    const row = done.proposal?.rows[0];
+    expect(row).toMatchObject({
+      committable: true,
+      evidence: [{ route: { symbol: "orders", attribution: "symbol", line: 1 },
+        previews: { route: '@app.get("/orders")' } }],
+    });
+    const dependency = readDiscoveryProposal(workspace.id, run.id)?.dependencies.get(row!.candidateId)?.pairs.get(row!.evidenceIds[0]!);
+    expect(dependency?.route).toMatchObject({
+      reference: handler,
+      excerptReference: reference("main.py", 1),
+      fingerprint: sourceFingerprint(source),
+    });
+    const tool = model.requests[1]!.messages.find(({ role }) => role === "tool");
+    expect(JSON.parse(tool!.content!).untrustedSource).toBe('@app.get("/orders")\r');
+  });
+
+  it("seals the Express method and path when the inline handler is longer than the excerpt limit", async () => {
+    const source = 'app.get("/orders", (req, res) => {\r\n' + "  // optional context\r\n".repeat(120) + "  res.send([]);\r\n});\r\n";
+    const { workspace } = await shop({ server: { file: "Server.js", source, anchor: reference("Server.js", 1) } });
+    const { agent, model } = native([(request) => callTools(readCall(roster(request)[0]!, "route")), judge]);
+    start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    const done = await finished(workspace.id);
+    expect(done.diagnostics.gaps).not.toContainEqual(expect.objectContaining({ kind: "observation-outside-excerpt" }));
+    expect(done.proposal?.rows[0]).toMatchObject({
+      committable: true,
+      evidence: [{ previews: { route: 'app.get("/orders"', routeTruncated: true } }],
+    });
+    const tool = model.requests[1]!.messages.find(({ role }) => role === "tool");
+    expect(JSON.parse(tool!.content!)).toMatchObject({ untrustedSource: 'app.get("/orders"', truncated: true });
+  });
+
+  it("preserves only the parsed HTTP path positions in prompts, previews and sealed reads", async () => {
+    const { workspace } = await shop({
+      source: 'fetch("/orders", { headers: { "x-local": "/orders", "x-note": "[/home/reviewer/private.ts]" } });',
+      server: {
+        file: "Server.js",
+        source: 'app.get("/orders", (req, res) => res.send("/orders"));',
+        anchor: reference("Server.js", 1),
+      },
+    });
+    const { agent, model } = native([(request) => {
+      const row = roster(request)[0]!;
+      return callTools(readCall(row, "caller"), readCall(row, "route"));
+    }, judge]);
+    start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    const done = await finished(workspace.id);
+    const previews = done.proposal?.rows[0]?.evidence[0]?.previews;
+    expect(previews).toMatchObject({ caller: expect.stringContaining('fetch("/orders"'), route: 'app.get("/orders"' });
+    expect(roster(model.requests[0]!)[0]?.evidence[0]?.previews).toEqual(previews);
+    const toolCode = model.requests[1]!.messages.flatMap((message) =>
+      message.role === "tool" ? [JSON.parse(message.content).untrustedSource as string] : []);
+    expect(toolCode).toHaveLength(2);
+    expect(toolCode[0]).toContain('fetch("/orders", { headers: { "x-local": "[path]"');
+    expect(toolCode[0]).not.toContain("/home/reviewer");
+    expect(toolCode[1]).toContain('app.get("/orders", (req, res) => res.send("[path]"))');
+    for (const code of toolCode) expect(code.match(/\/orders/g)).toHaveLength(1);
+  });
+
+  it("keeps the pathname of an absolute HTTP literal while withholding its credentials, origin and query", async () => {
+    const { workspace } = await shop({
+      source: 'fetch("https://alice:password@private.example/orders?token=credential#fragment");',
+    });
+    const { agent, model } = native([(request) => callTools(readCall(roster(request)[0]!)), judge]);
+    start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    const run = await finished(workspace.id);
+    expect(run.proposal?.rows[0]?.evidence[0]).toMatchObject({
+      requestPath: "/orders",
+      previews: { caller: 'fetch("[destination]/orders")' },
+    });
+    const serialization = JSON.stringify({ requests: model.requests, snapshot: run });
+    for (const privateValue of ["alice", "password", "private.example", "credential", "fragment"]) {
+      expect(serialization).not.toContain(privateValue);
+    }
+  });
+
   it("redacts Markdown-delimited POSIX, drive and UNC paths before the provider and in the final snapshot", async () => {
     const secrets = ["/home/reviewer/project/private.ts", "C:\\Users\\Private Name\\drive.ts", "\\\\host\\share\\unc.ts", "/private/link.ts"];
     const label = `See [${secrets[0]}] [${secrets[1]}] [${secrets[2]}] [more](${secrets[3]})`;

@@ -219,7 +219,9 @@ async function evaluate(
     });
   };
 
-  const evidence = await input.collect({ workspaceId: basis.workspaceId, members, location, signal, includeExisting: false });
+  const evidence = await input.collect({
+    workspaceId: basis.workspaceId, members, location, signal, includeExisting: false, includeExcerptDetails: true,
+  });
   signal.throwIfAborted();
   if (evidence.workspaceMap.status !== "ok" || evidence.workspaceMap.revision !== basis.workspaceMapRevision) {
     throw new OperationError("conflict", "The Workspace map changed or became unreadable during collection.");
