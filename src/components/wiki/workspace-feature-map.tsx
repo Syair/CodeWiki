@@ -42,6 +42,7 @@ import {
 import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
 import { WorkspaceReview } from "@/components/wiki/workspace-review";
 import { WorkspaceHandOverMove } from "@/components/wiki/workspace-hand-over-move";
+import { WorkspaceRelationshipDiscovery } from "@/components/wiki/workspace-relationship-discovery";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const KICKER = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
@@ -912,6 +913,8 @@ export function WorkspaceFeatureMap({
                   handOvers={view.storedHandOvers}
                   members={members}
                 />
+                {/* Not keyed by revision: its proposal lives on the server, and an approval's refresh must not remount it. */}
+                <WorkspaceRelationshipDiscovery workspaceId={workspace.id} state={state} />
                 <WorkspaceExternals key={revisionKey} workspaceId={workspace.id} state={state} connections={view.connections} />
                 <WorkspaceConnections
                   key={`connections:${revisionKey}`}
