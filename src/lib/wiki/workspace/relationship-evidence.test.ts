@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { estimateTokens } from "@/lib/agents/token-usage";
@@ -15,7 +15,9 @@ import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { featureMapPath, wikiPolicyPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import { testFeature, testMap } from "@/test/feature-map";
 import { createFakeGit } from "@/test/fake-git";
+import { stampingGit } from "@/test/stamping-git";
 import { readApiCalls } from "./api-calls";
+import { checkConnection } from "./connection-check";
 import { readHttpSurface, SCAN_LIMITS } from "./http-routes";
 import { buildRelationshipCandidates, relationshipCandidateKey, selectRelationshipCandidates, selectRelationshipObservations } from "./relationship-candidates";
 import { collectWorkspaceRelationshipEvidence, type CollectRelationshipEvidenceInput } from "./relationship-evidence";
@@ -56,6 +58,62 @@ const collect = (members: readonly ResolvedMember[], options: Partial<CollectRel
   collectWorkspaceRelationshipEvidence({ workspaceId: "workspace", members, location: null, ...options });
 
 describe("Workspace relationship evidence", () => {
+  it("uses the scanned fingerprint of a mixed-case path when capturing a Connection citation", async () => {
+    const path = "src/Client.ts";
+    const client = feature("Client", lines(path, 1));
+    const web = await checkout("web", 1, { [path]: 'fetch("/orders");' }, [client]);
+    const evidence = await collect([web.member]);
+    const scanned = evidence.members[0]!;
+    expect([...scanned.sourceFingerprints.keys()]).toEqual([path]);
+
+    const checked = await checkConnection({
+      from: { kind: "feature", projectId: web.projectId, featureId: client.featureId },
+      to: { kind: "external", key: "orders" },
+      verb: "calls",
+      evidence: [{ projectId: web.projectId!, reference: lines("src/client.ts", 1) }],
+    }, {
+      members: evidence.members,
+      externals: [{ key: "orders", kind: "service", name: "Orders", note: "" }],
+      expectedFingerprints: new Map([[web.projectId!, scanned.sourceFingerprints]]),
+      git: stampingGit({ cwd: web.path, files: [path] }).git,
+    });
+    expect(checked.evidence).toMatchObject([{ reference: { path }, capture: { state: "captured" } }]);
+  });
+
+  it("keeps colliding filename fingerprints separate and refuses ambiguous aliases", async ({ skip }) => {
+    const first = "src/ClientK.ts";
+    const second = "src/Client\u212A.ts";
+    const original = 'fetch("/first");';
+    const other = 'fetch("/second");';
+    const client = feature("Client", lines(first, 1));
+    const web = await checkout("web", 1, { [first]: original, [second]: other }, [client]);
+    const names = await readdir(join(web.path, "src"));
+    if (!names.includes(basename(first)) || !names.includes(basename(second))) {
+      return skip("This filesystem cannot store ClientK.ts and ClientK.ts as separate filenames.");
+    }
+    const evidence = await collect([web.member]);
+    const scanned = evidence.members[0]!;
+    const capture = (...paths: string[]) => checkConnection({
+      from: { kind: "feature", projectId: web.projectId, featureId: client.featureId },
+      to: { kind: "external", key: "orders" },
+      verb: "calls",
+      evidence: paths.map((path) => ({ projectId: web.projectId!, reference: lines(path, 1) })),
+    }, {
+      members: evidence.members,
+      externals: [{ key: "orders", kind: "service", name: "Orders", note: "" }],
+      expectedFingerprints: new Map([[web.projectId!, scanned.sourceFingerprints]]),
+      git: stampingGit({ cwd: web.path, files: [first, second] }).git,
+    });
+
+    await writeFile(join(web.path, first), other);
+    await expect(capture(first, second)).rejects.toThrow("src/ClientK.ts: file changed since collection");
+    await writeFile(join(web.path, first), original);
+    expect([...scanned.sourceFingerprints.keys()]).toEqual([first, second]);
+    expect((await capture(first, second)).evidence).toMatchObject([first, second].map((path) => ({
+      reference: { path }, capture: { state: "captured" },
+    })));
+    await expect(capture("src/clientk.ts")).rejects.toThrow('Path "src/clientk.ts" is ambiguous');
+  });
   it("retains an unknown request method when a spread or expression can override it", async () => {
     const web = await checkout("web", 1, { "client.ts": [
       'fetch("/orders", { method: "POST", ...overrides });',

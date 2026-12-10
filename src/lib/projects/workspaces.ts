@@ -21,19 +21,21 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, unlink } from "node:fs/promises";
+import { mkdir, readFile, realpath, rename, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
-import { containsPath, samePath } from "@/lib/util/path";
+import { containsPath } from "@/lib/util/path";
 import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
-import { effectiveWikiDir, getProjectByPath, loadRegistry, type Project } from "./registry";
+import { effectiveWikiDir, getProjectByPath, loadRegistry, readRegistry, type Project } from "./registry";
 import {
   definitionPath,
   LOCATION_FILES,
   prepareLocation,
   readDefinition,
+  readSaveDirectory,
+  sameSaveDirectory,
   saveLocationPath,
   withLocationLocks,
   writeDefinition,
@@ -108,7 +110,7 @@ function isLocated(value: unknown): value is LocatedEntry {
   return typeof candidate.id === "string" && typeof candidate.location === "string";
 }
 
-async function readIndex(): Promise<IndexState> {
+async function readIndex({ readOnly = false } = {}): Promise<IndexState> {
   let text: string;
   try {
     text = await readFile(filePath(), "utf8");
@@ -125,6 +127,7 @@ async function readIndex(): Promise<IndexState> {
     const unmoved = Array.isArray(parsed.unmoved) ? parsed.unmoved.filter(isUnmoved) : [];
     return { located: parsed.workspaces.filter(isLocated), unmoved };
   } catch {
+    if (readOnly) throw new OperationError("conflict", `The Workspace registry cannot be read: ${filePath()}`);
     // Same rule as the registry: an unreadable file must not fail the view,
     // and the user's bytes are kept beside it rather than lost to the next
     // write.
@@ -192,11 +195,14 @@ async function memberIdentities(paths: readonly string[]): Promise<string[]> {
  * A save location is never part of a member's wiki dir: the wiki is that
  * project's, and a move of its wiki dir would carry the Workspace along.
  */
-async function assertOutsideMemberWikis(location: string, members: readonly string[]): Promise<void> {
+async function assertOutsideMemberWikis(locations: readonly string[], members: readonly string[]): Promise<void> {
   const { projects } = await loadRegistry();
   for (const project of projects) {
     if (!project.canonicalPath || !members.includes(project.canonicalPath)) continue;
-    if (containsPath(effectiveWikiDir(project), location)) {
+    const wiki = effectiveWikiDir(project);
+    const physicalWiki = await realpath(wiki).catch(() => wiki);
+    const location = locations.find((path) => containsPath(wiki, path) || containsPath(physicalWiki, path));
+    if (location !== undefined) {
       throw new OperationError(
         "bad-request",
         `Save location must not be inside ${project.name}'s wiki dir: ${location}`,
@@ -206,9 +212,15 @@ async function assertOutsideMemberWikis(location: string, members: readonly stri
 }
 
 /** One save location per Workspace: a second entry on one folder would read the other's file as a gap. */
-function assertUnclaimed(state: IndexState, location: string, self: string): void {
-  const other = state.located.find((entry) => entry.id !== self && samePath(entry.location, location));
-  if (other) throw new OperationError("conflict", `Another Workspace already saves to ${location}`);
+async function assertUnclaimed(state: IndexState, location: string, self: string): Promise<void> {
+  const target = await readSaveDirectory(location);
+  for (const entry of state.located) {
+    if (entry.id === self) continue;
+    const directory = await readSaveDirectory(entry.location).catch(() => null);
+    if (directory && sameSaveDirectory(directory, target)) {
+      throw new OperationError("conflict", `Another Workspace already saves to ${location}`);
+    }
+  }
 }
 
 const asWorkspace = (definition: WorkspaceDefinition, location: string): Workspace => ({
@@ -253,11 +265,10 @@ export async function getWorkspace(id: string): Promise<WorkspaceListing | null>
 }
 
 /** The Workspace `id`, refused when there is none or its save location cannot be read. */
-export async function readWorkspace(id: string): Promise<Workspace> {
-  const found = await getWorkspace(id);
-  if (!found) throw new OperationError("not-found", `Workspace not found: ${id}`);
-  if (found.gap) throw new OperationError("conflict", found.gap.message);
-  return found.workspace;
+export async function readWorkspace(id: string, options: { readOnly?: boolean } = {}): Promise<Workspace> {
+  const entry = await requireEntry(id, options);
+  if (!("location" in entry)) return { ...entry, location: null };
+  return asWorkspace(await requireDefinition(id, entry.location), entry.location);
 }
 
 /** Every Workspace whose definition can be read now; one that cannot is left out. */
@@ -277,9 +288,10 @@ export async function createWorkspace(input: {
   const name = cleanName(input.name);
   const members = await memberIdentities(input.members);
   const location = saveLocationPath(input.location);
-  await assertOutsideMemberWikis(location, members);
-  return withLocationLocks([location], async () => {
-    await prepareLocation(location);
+  return withLocationLocks([location], async ([locked]) => {
+    const target = locked.path;
+    await assertOutsideMemberWikis([location, target], members);
+    await prepareLocation(locked);
     const definition: WorkspaceDefinition = {
       version: 1,
       id: randomUUID(),
@@ -287,24 +299,24 @@ export async function createWorkspace(input: {
       members,
       createdAt: new Date().toISOString(),
     };
-    await writeDefinition(location, definition);
+    await writeDefinition(target, definition);
     try {
-      await mutate((state) => {
-        assertUnclaimed(state, location, definition.id);
+      await mutate(async (state) => {
+        await assertUnclaimed(state, target, definition.id);
         state.located.push({ id: definition.id, location });
       });
     } catch (err) {
       // No entry names the file, so nothing would ever read it: take it back.
-      await unlink(definitionPath(location)).catch(() => {});
+      await unlink(definitionPath(target)).catch(() => {});
       throw err;
     }
     return asWorkspace(definition, location);
   });
 }
 
-async function requireEntry(id: string): Promise<LocatedEntry | UnmovedWorkspace> {
-  const { located, unmoved } = await readIndex();
-  const found = located.find((entry) => entry.id === id) ?? unmoved.find((entry) => entry.id === id);
+async function requireEntry(id: string, options?: { readOnly?: boolean }): Promise<LocatedEntry | UnmovedWorkspace> {
+  const { located, unmoved } = await readIndex(options);
+  const found = unmoved.find((entry) => entry.id === id) ?? located.find((entry) => entry.id === id);
   if (!found) throw new OperationError("not-found", `Workspace not found: ${id}`);
   return found;
 }
@@ -336,14 +348,14 @@ export async function updateWorkspace(
 ): Promise<Workspace> {
   const name = change.name === undefined ? undefined : cleanName(change.name);
   const members = change.members === undefined ? undefined : await memberIdentities(change.members);
-  return withWorkspaceLocation(id, async (location, current) => {
+  return withWorkspaceLocation(id, async (location, current, registeredLocation) => {
     const next: WorkspaceDefinition = {
       ...current,
       ...(name !== undefined && { name }),
       ...(members !== undefined && { members }),
     };
     await writeDefinition(location, next);
-    return asWorkspace(next, location);
+    return asWorkspace(next, registeredLocation);
   });
 }
 
@@ -358,7 +370,7 @@ export async function updateWorkspace(
  */
 export async function withWorkspaceLocation<T>(
   id: string,
-  work: (location: string, definition: WorkspaceDefinition) => Promise<T>,
+  work: (location: string, definition: WorkspaceDefinition, registeredLocation: string) => Promise<T>,
 ): Promise<T> {
   const entry = await requireEntry(id);
   if (!("location" in entry)) {
@@ -368,9 +380,10 @@ export async function withWorkspaceLocation<T>(
     );
   }
   const { location } = entry;
-  return withLocationLocks([location], async () => {
+  return withLocationLocks([location], async ([locked]) => {
     await requireStillAt(id, location);
-    return work(location, await requireDefinition(id, location));
+    const path = locked.path;
+    return work(path, await requireDefinition(id, path), location);
   });
 }
 
@@ -383,17 +396,20 @@ export async function withWorkspaceLocation<T>(
  * part-way leaves the Workspace readable where `workspaces.json` points.
  */
 export async function moveWorkspace(id: string, rawLocation: string): Promise<Workspace> {
-  const target = saveLocationPath(rawLocation);
+  const destination = saveLocationPath(rawLocation);
   const entry = await requireEntry(id);
-  if (!("location" in entry)) return moveOver(entry, target);
+  if (!("location" in entry)) return moveOver(entry, destination);
 
-  const from = entry.location;
-  if (samePath(from, target)) return asWorkspace(await requireDefinition(id, from), from);
-  return withLocationLocks([from, target], async () => {
-    await requireStillAt(id, from);
+  return withLocationLocks([entry.location, destination], async ([source, locked]) => {
+    await requireStillAt(id, entry.location);
+    const from = source.path;
     const definition = await requireDefinition(id, from);
-    await assertOutsideMemberWikis(target, definition.members);
-    await prepareLocation(target);
+    if (source.directory && locked.directory && sameSaveDirectory(source.directory, locked.directory)) {
+      return asWorkspace(definition, entry.location);
+    }
+    const target = locked.path;
+    await assertOutsideMemberWikis([destination, target], definition.members);
+    await prepareLocation(locked);
     const moved: string[] = [];
     for (const name of LOCATION_FILES) {
       let bytes: string;
@@ -407,10 +423,10 @@ export async function moveWorkspace(id: string, rawLocation: string): Promise<Wo
       moved.push(name);
     }
     try {
-      await mutate((state) => {
-        assertUnclaimed(state, target, id);
+      await mutate(async (state) => {
+        await assertUnclaimed(state, target, id);
         const stored = state.located.find((candidate) => candidate.id === id);
-        if (stored) stored.location = target;
+        if (stored) stored.location = destination;
       });
     } catch (err) {
       // The stored path still names `from`, whose files are untouched: the copies are taken back.
@@ -423,27 +439,28 @@ export async function moveWorkspace(id: string, rawLocation: string): Promise<Wo
         console.warn(`codewiki: could not remove ${join(from, name)} after the move (${err.code ?? err.message})`),
       );
     }
-    return asWorkspace(definition, target);
+    return asWorkspace(definition, destination);
   });
 }
 
 /** A version-1 Workspace written into its first save location, then dropped from the old entries. */
-async function moveOver(workspace: UnmovedWorkspace, target: string): Promise<Workspace> {
-  await assertOutsideMemberWikis(target, workspace.members);
-  return withLocationLocks([target], async () => {
-    await prepareLocation(target);
+async function moveOver(workspace: UnmovedWorkspace, destination: string): Promise<Workspace> {
+  return withLocationLocks([destination], async ([locked]) => {
+    const target = locked.path;
+    await assertOutsideMemberWikis([destination, target], workspace.members);
+    await prepareLocation(locked);
     return mutate(async (state) => {
       const index = state.unmoved.findIndex((candidate) => candidate.id === workspace.id);
       if (index < 0) {
         throw new OperationError("conflict", "The Workspace was moved over or deleted meanwhile. Reload and try again.");
       }
-      assertUnclaimed(state, target, workspace.id);
+      await assertUnclaimed(state, target, workspace.id);
       const { id, name, members, createdAt } = state.unmoved[index]!;
       const definition: WorkspaceDefinition = { version: 1, id, name, members, createdAt };
       await writeDefinition(target, definition);
       state.unmoved.splice(index, 1);
-      state.located.push({ id, location: target });
-      return asWorkspace(definition, target);
+      state.located.push({ id, location: destination });
+      return asWorkspace(definition, destination);
     });
   });
 }
@@ -464,8 +481,11 @@ export async function deleteWorkspace(id: string): Promise<void> {
  * Each member against the registry as it is now, in the workspace's order,
  * from one registry read so every member is judged on one snapshot.
  */
-export async function resolveWorkspaceMembers(workspace: Pick<Workspace, "members">): Promise<ResolvedMember[]> {
-  const { projects } = await loadRegistry();
+export async function resolveWorkspaceMembers(
+  workspace: Pick<Workspace, "members">,
+  { readOnly = false } = {},
+): Promise<ResolvedMember[]> {
+  const { projects } = await (readOnly ? readRegistry() : loadRegistry());
   return workspace.members.map((identity) => ({
     identity,
     project: projects.find((project) => project.canonicalPath === identity) ?? null,

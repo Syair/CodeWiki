@@ -7,10 +7,8 @@
  * (`hashAnchor`), and nothing else about a Page is read: a Feature's evidence
  * never borrows a linked Page's Freshness anchor.
  *
- * Capture belongs to CodeWiki. The only input a caller or an Agent has is the
- * Reference; the hash, the commit, the cleanliness and the time are taken
- * here. A Reference that does not resolve is refused by name and is never
- * stored as captured.
+ * CodeWiki takes the hash, commit, cleanliness and time. A caller can require
+ * the source bytes it reviewed before CodeWiki resolves and hashes the Reference.
  */
 
 import { gitCauseText, systemGit, type GitPort } from "@/lib/git";
@@ -29,7 +27,7 @@ import {
   uncleanSource,
   type SourceCleanliness,
 } from "@/lib/wiki/placement/source-cleanliness";
-import { hashAnchor } from "./capture";
+import { hashAnchor, type AnchorCaptureOptions } from "./capture";
 
 /**
  * The source a capture run reads: HEAD, and what git vouches for there. Read
@@ -42,6 +40,8 @@ export type SourceSnapshotReading = {
   readonly head: string;
   readonly cleanliness: SourceCleanliness;
 };
+
+export type SourceSnapshotRead = { ok: true; reading: SourceSnapshotReading } | { ok: false; message: string };
 
 /**
  * Why a capture was refused. Every refusal names the Reference, by its
@@ -68,7 +68,7 @@ export type MapEvidenceCaptured = Extract<MapEvidence["capture"], { state: "capt
 export async function readSourceSnapshot(
   cwd: string,
   git: GitPort = systemGit,
-): Promise<{ ok: true; reading: SourceSnapshotReading } | { ok: false; message: string }> {
+): Promise<SourceSnapshotRead> {
   const head = await git.headFullSha(cwd);
   if (!head.ok) {
     return {
@@ -100,6 +100,7 @@ export async function captureMapEvidence(
   reference: ReferenceAnchor,
   reading: SourceSnapshotReading,
   now: Date,
+  options: AnchorCaptureOptions = {},
 ): Promise<{ ok: true; capture: MapEvidenceCaptured } | { ok: false; refusal: MapEvidenceRefusal }> {
   const anchor = referenceAnchor(reference);
   const refused = (code: MapEvidenceRefusal["code"], message: string) =>
@@ -107,7 +108,7 @@ export async function captureMapEvidence(
 
   let hashes: Awaited<ReturnType<typeof hashAnchor>>;
   try {
-    hashes = await hashAnchor(cwd, anchor);
+    hashes = await hashAnchor(cwd, anchor, options);
   } catch (err) {
     return refused(
       "unresolved",

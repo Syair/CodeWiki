@@ -25,7 +25,7 @@ import { meteredAgent } from "@/lib/agents/metered";
 import { emptyBucket, recordCall, type TokenBucket } from "@/lib/agents/token-usage";
 import { hashAnchor } from "@/lib/drift/capture";
 import { systemGit, type GitPort } from "@/lib/git";
-import { normalizeRepositoryPath } from "@/lib/repository-path";
+import { resolveRepositorySourcePath } from "@/lib/repository-path";
 import { withoutItems } from "@/lib/wiki/map-integrator/diff";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import type { RunSnapshot } from "@/lib/runs/run-model";
@@ -45,7 +45,6 @@ import {
 } from "@/lib/wiki/publication/caller-authority";
 import { listSlugs } from "@/lib/wiki/store/read";
 import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
-import { relationshipSourcePathKey } from "@/lib/wiki/workspace/relationship-evidence";
 import {
   chartKey,
   MapProposalSchema,
@@ -265,21 +264,22 @@ async function executeMapRun(input: MapRunInput, ctx: RunContext<MapRunDetail>):
     },
     resolveTransition: async (reference) => {
       try {
-        const path = normalizeRepositoryPath(reference.path);
-        const key = path && relationshipSourcePathKey(path);
-        const expectedFingerprint = key ? input.workspace?.sourceFingerprints.get(key) : undefined;
-        if (!key || expectedFingerprint === undefined) {
+        const source = await resolveRepositorySourcePath(input.cwd, reference.path);
+        if (!source.ok) return { ok: false, reason: source.error };
+        const { path } = source;
+        const expectedFingerprint = input.workspace?.sourceFingerprints.get(path);
+        if (expectedFingerprint === undefined) {
           return { ok: false, reason: "The transition Reference needs a local file covered by the Workspace scan." };
         }
-        const resolved = await hashAnchor(input.cwd, reference, { expectedFingerprint });
+        const resolved = await hashAnchor(input.cwd, { ...reference, path }, { expectedFingerprint, requireCanonicalPath: true });
         if (resolved.kind !== "hashed") return { ok: false, reason: resolved.error };
         if (!resolved.lineRange) return { ok: false, reason: "The transition Reference needs a local source range." };
         const [start, end] = resolved.lineRange;
-        const requests = input.workspace?.requestRanges.get(key);
+        const requests = input.workspace?.requestRanges.get(path);
         if (requests?.some(([first, last]) => start <= last && first <= end)) {
           return { ok: false, reason: "The transition Reference includes an HTTP request. Cite the user-visible transition separately." };
         }
-        return { ok: true };
+        return { ok: true, path };
       } catch (err) {
         return { ok: false, reason: err instanceof Error ? err.message : String(err) };
       }

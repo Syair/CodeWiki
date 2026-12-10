@@ -9,8 +9,8 @@
  *
  * Anything that does not hold is refused by name, every problem at once, and
  * nothing of it is written. A member is found by its **Project id** as the
- * map finds it: the first member that has the id, and only while its wiki
- * can be read.
+ * map finds it by default: the first member that has the id. A caller can
+ * require every Project id used by the Connection to name one member.
  *
  * The Live endpoint and the CLI read no registry, so they reach one member
  * at most: the project of their own WikiTarget (`reach: "own"`, COD-289).
@@ -23,10 +23,12 @@
 import { z } from "zod";
 import { systemGit, type GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
-import { captureMapEvidence, readSourceSnapshot, type SourceSnapshotReading } from "@/lib/drift/map-evidence";
+import { resolveRepositorySourcePath } from "@/lib/repository-path";
+import { captureMapEvidence, readSourceSnapshot, type SourceSnapshotRead } from "@/lib/drift/map-evidence";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
 import { ProjectIdSchema } from "@/lib/wiki/feature-map/schema";
 import { ReferenceAnchorSchema, referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
+import { memoAsync } from "@/lib/util/memo";
 import { toPosixPath } from "@/lib/util/path";
 import type { MapMember } from "./workspace-map";
 import {
@@ -69,6 +71,11 @@ export type ConnectionCheckContext = {
    * writer's own project, and a Project id of any other is left unchecked.
    */
   reach?: "all" | "own";
+  requireUniqueProjectIds?: boolean;
+  /** When supplied, every citation needs a fingerprint by Project id and exact repository-relative path. */
+  expectedFingerprints?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  /** Workspace batch-local readings keyed by source root, shared across Connection checks. */
+  sourceReadings?: Map<string, Promise<SourceSnapshotRead>>;
   git?: GitPort;
   now?: Date;
 };
@@ -95,7 +102,11 @@ function memberOf(members: readonly MapMember[], projectId: string): MapMember |
   return members.find((member) => member.projectId === projectId) ?? null;
 }
 
-function endProblem(end: ConnectionEnd, context: ConnectionCheckContext): string | null {
+function duplicateProjectIdProblem(projectId: string): string {
+  return `The Project id ${projectId} is ambiguous: more than one member of this Workspace has it.`;
+}
+
+function endProblem(end: ConnectionEnd, context: ConnectionCheckContext, ambiguous: ReadonlySet<string>): string | null {
   const all = (context.reach ?? "all") === "all";
   if (end.kind === "external") {
     const external = context.externals.find((each) => each.key === end.key);
@@ -105,6 +116,7 @@ function endProblem(end: ConnectionEnd, context: ConnectionCheckContext): string
       ? `The External ${external.name} (${end.key}) is not verified yet; approve it first.`
       : null;
   }
+  if (ambiguous.has(end.projectId)) return duplicateProjectIdProblem(end.projectId);
   const member = memberOf(context.members, end.projectId);
   if (!member && !all) return null;
   if (!member) return `No member of this Workspace has the Project id ${end.projectId} on this machine now.`;
@@ -124,6 +136,15 @@ function endProblem(end: ConnectionEnd, context: ConnectionCheckContext): string
  */
 export async function checkConnection(input: ConnectionInput, context: ConnectionCheckContext): Promise<CheckedConnection> {
   const problems: string[] = [];
+  const ambiguous = new Set<string>();
+  if (context.requireUniqueProjectIds) {
+    const ids = new Set<string>();
+    for (const { projectId } of context.members) {
+      if (projectId === null) continue;
+      if (ids.has(projectId)) ambiguous.add(projectId);
+      ids.add(projectId);
+    }
+  }
   const end = (side: "from" | "to") => {
     const parsed = ConnectionEndSchema.safeParse(input[side]);
     if (parsed.success) return parsed.data;
@@ -140,13 +161,18 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
     const rule = connectionEndsProblem(from, to);
     if (rule) problems.push(rule);
     else for (const each of [from, to]) {
-      const problem = endProblem(each, context);
+      const problem = endProblem(each, context, ambiguous);
       if (problem) problems.push(problem);
     }
   }
 
   // In citation order, a member out of reach as null: it keeps its place, uncaptured.
-  const citations: { member: MapMember | null; projectId: ConnectionEvidence["projectId"]; reference: ReferenceAnchor }[] = [];
+  const citations: {
+    member: MapMember | null;
+    projectId: ConnectionEvidence["projectId"];
+    reference: ReferenceAnchor;
+    expectedFingerprint: string | undefined;
+  }[] = [];
   const seen = new Set<string>();
   for (const entry of input.evidence) {
     const parsed = ReferenceAnchorSchema.safeParse(entry.reference);
@@ -155,20 +181,38 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
       problems.push("A citation names a member by its Project id and a path, with a symbol or a line range when it cites less than the file.");
       continue;
     }
-    const reference = cleanReference(parsed.data);
+    let reference = cleanReference(parsed.data);
     if (reference.path === "") {
       problems.push("A citation names no path.");
       continue;
     }
-    const unit = referenceUnitKey(reference);
+    if (ambiguous.has(projectId.data)) {
+      problems.push(`${referenceUnitKey(reference)}: ${duplicateProjectIdProblem(projectId.data)}`);
+      continue;
+    }
     const member = memberOf(context.members, projectId.data);
+    let expectedFingerprint: string | undefined;
+    if (context.expectedFingerprints && member?.cwd) {
+      const source = await resolveRepositorySourcePath(member.cwd, reference.path);
+      if (!source.ok) {
+        problems.push(source.error);
+        continue;
+      }
+      reference = { ...reference, path: source.path };
+      expectedFingerprint = context.expectedFingerprints.get(projectId.data)?.get(source.path);
+    }
+    const unit = referenceUnitKey(reference);
+    if (context.expectedFingerprints && expectedFingerprint === undefined) {
+      problems.push(`${unit}: no exact source fingerprint was recorded for Project id ${projectId.data}.`);
+      continue;
+    }
     if (seen.has(`${projectId.data} ${unit}`)) {
       problems.push(`${member?.name ?? projectId.data} ${unit} is cited twice.`);
       continue;
     }
-    if (!member && context.reach === "own") {
+    if (!member && context.reach === "own" && expectedFingerprint === undefined) {
       seen.add(`${projectId.data} ${unit}`);
-      citations.push({ member: null, projectId: projectId.data, reference });
+      citations.push({ member: null, projectId: projectId.data, reference, expectedFingerprint });
       continue;
     }
     if (!member || !member.cwd) {
@@ -176,32 +220,30 @@ export async function checkConnection(input: ConnectionInput, context: Connectio
       continue;
     }
     seen.add(`${projectId.data} ${unit}`);
-    citations.push({ member, projectId: projectId.data, reference });
+    citations.push({ member, projectId: projectId.data, reference, expectedFingerprint });
   }
   if (problems.length > 0) refuse(problems);
 
   // One snapshot per member, so every citation into one checkout names one commit.
   const git = context.git ?? systemGit;
   const now = context.now ?? new Date();
-  const readings = new Map<string, SourceSnapshotReading>();
+  const readings = context.sourceReadings ?? new Map<string, Promise<SourceSnapshotRead>>();
   const evidence: ConnectionEvidence[] = [];
-  for (const { member, projectId, reference } of citations) {
+  for (const { member, projectId, reference, expectedFingerprint } of citations) {
     if (member === null) {
       evidence.push({ projectId, reference, capture: { state: "uncaptured", reason: OUT_OF_REACH_CAPTURE } });
       continue;
     }
     const cwd = member.cwd!;
-    let reading = readings.get(cwd);
-    if (!reading) {
-      const snapshot = await readSourceSnapshot(cwd, git);
-      if (!snapshot.ok) {
-        problems.push(`${member.name}: ${snapshot.message}`);
-        continue;
-      }
-      reading = snapshot.reading;
-      readings.set(cwd, reading);
+    const snapshot = await memoAsync(readings, cwd, () => readSourceSnapshot(cwd, git), { evict: (result) => !result.ok });
+    if (!snapshot.ok) {
+      problems.push(`${member.name}: ${snapshot.message}`);
+      continue;
     }
-    const captured = await captureMapEvidence(cwd, reference, reading, now);
+    const captured = await captureMapEvidence(cwd, reference, snapshot.reading, now, {
+      expectedFingerprint,
+      requireCanonicalPath: expectedFingerprint !== undefined,
+    });
     if (captured.ok) evidence.push({ projectId, reference, capture: captured.capture });
     else problems.push(`${member.name}: ${captured.refusal.message}`);
   }

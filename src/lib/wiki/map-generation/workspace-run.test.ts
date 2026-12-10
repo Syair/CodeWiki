@@ -243,7 +243,11 @@ describe("Feature map generation for a Workspace", () => {
     expect(getMapRun(web.root)!.id).toBe(waiting);
   });
 
-  it.each([false, true])("keeps genuine user flows eligible for cross-member Hand-overs (with HTTP evidence: %s)", async (withHttp) => {
+  it.each([
+    { scenario: "without HTTP evidence", withHttp: false, malformed: false },
+    { scenario: "with HTTP evidence", withHttp: true, malformed: false },
+    { scenario: "with unchanged malformed UTF-8 beside HTTP evidence", withHttp: true, malformed: true },
+  ])("keeps genuine user transitions eligible for cross-member Hand-overs $scenario", async ({ withHttp, malformed }) => {
     const web = await member("web", id("A"));
     const api = await member("api", id("B"));
     // The api member already has a map on disk.
@@ -262,12 +266,14 @@ describe("Feature map generation for a Workspace", () => {
     const apiMap = await loadFeatureMap(api.wikiDir);
     if (apiMap.status !== "ok") throw new Error("the api member has no map");
     const pay = apiMap.map.features[0]!.featureId;
-    await writeFile(join(web.root, "src", "search.ts"), [
+    const source = [
       "export async function searchWiki() {",
       withHttp ? '  await fetch("/checkout");' : "",
       '  location.assign("https://pay.example/checkout");',
       "}",
-    ].join("\n"));
+    ].join("\n");
+    const bytes = malformed ? Buffer.concat([Buffer.from(`${source}\n// `), Buffer.from([0x80])]) : Buffer.from(source);
+    await writeFile(join(web.root, "src", "search.ts"), bytes);
     if (withHttp) {
       await writeFile(join(api.root, "src", "search.ts"),
         'export function searchWiki() { app.get("/checkout", checkout); }\n');
@@ -307,19 +313,20 @@ describe("Feature map generation for a Workspace", () => {
   });
 
   it.each([
-    [undefined, "A separate local symbol or line range is required.", 'fetch("/health");\n'],
-    [{ path: "src/search.ts", lines: [1, 1] }, "The transition Reference includes an HTTP request.", 'fetch("/health");\n'],
-    [{ path: "src/search.ts", lines: [2, 2] }, "line range does not resolve.", 'fetch("/health");\n'],
-    [{ path: "src/search.ts", lines: [2, 2] }, "The transition Reference includes an HTTP request.", 'fetch(\n  "/health"\n);\n'],
-  ] as const)("records an HTTP-only Hand-over in unknowns for transition %j", async (transition, reason, source) => {
+    [undefined, "A separate local symbol or line range is required.", 'fetch("/health");\n', "src/search.ts"],
+    [{ path: "src/search.ts", lines: [1, 1] }, "The transition Reference includes an HTTP request.", 'fetch("/health");\n', "src/search.ts"],
+    [{ path: "src/search.ts", lines: [2, 2] }, "line range does not resolve.", 'fetch("/health");\n', "src/search.ts"],
+    [{ path: "src/search.ts", lines: [2, 2] }, "The transition Reference includes an HTTP request.", 'fetch(\n  "/health"\n);\n', "src/search.ts"],
+    [{ path: "src/client.ts", lines: [1, 1] }, "The transition Reference includes an HTTP request.", 'fetch("/health");\n', "src/Client.ts"],
+  ] as const)("records an HTTP-only Hand-over in unknowns for transition %j", async (transition, reason, source, sourcePath) => {
     const web = await member("web", id("A"));
     const api = await member("api", id("B"));
     const health = lineFeature("Health", 1);
-    await writeFile(join(web.root, "src", "search.ts"), source);
+    await writeFile(join(web.root, sourcePath), source);
     await writeFile(join(api.root, "src", "search.ts"), 'app.get("/health", health);\n');
     await writeFile(featureMapPath(api.wikiDir), serializeFeatureMap(testMap([health])));
     const browse = proposal("browse");
-    browse.features[0]!.evidence = [{ path: "src/search.ts", lines: [1, 1] }];
+    browse.features[0]!.evidence = [{ path: sourcePath, lines: [1, 1] }];
     browse.features[0]!.handsOverTo = [{
       project: id("B"), feature: health.featureId,
       ...(transition ? { transition: { ...transition, lines: [...transition.lines] } } : {}),

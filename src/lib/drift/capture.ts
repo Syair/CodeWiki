@@ -16,7 +16,7 @@
 import { langForPath } from "@/lib/code/treesitter";
 import { defaultSymbolResolver } from "@/lib/code/symbol-index";
 import { symbolAmbiguityGuidance } from "@/lib/code/symbol";
-import { contentHash, sourceFingerprint } from "@/lib/code/hash";
+import { contentHash } from "@/lib/code/hash";
 import { splitPage, joinPage } from "@/lib/wiki/page/frontmatter";
 import {
   referenceAnchor,
@@ -52,15 +52,24 @@ export type AnchorHashes =
  */
 type AnchorLabels = { file: string; anchor: string; noun: string };
 
+export type AnchorCaptureOptions = {
+  expectedFingerprint?: string;
+  /** The caller used this exact path to look up the expected fingerprint. */
+  requireCanonicalPath?: boolean;
+};
+
 /** Hash the content `anchor` names under `cwd`, the source root. */
 export async function hashAnchor(
   cwd: string,
   anchor: ReferenceAnchor,
-  options: { labels?: AnchorLabels; expectedFingerprint?: string } = {},
+  options: AnchorCaptureOptions & { labels?: AnchorLabels } = {},
 ): Promise<AnchorHashes> {
   const labels = options.labels ?? { file: anchor.path, anchor: referenceUnitKey(anchor), noun: "symbol" };
   const unresolved = (error: string): AnchorHashes => ({ kind: "unresolved", error });
-  const file = await readProjectFile(cwd, anchor.path);
+  const file = await readProjectFile(cwd, anchor.path, {
+    fingerprint: options.expectedFingerprint !== undefined,
+    requireCanonicalPath: options.requireCanonicalPath,
+  });
   if (file.kind !== "ok") {
     return unresolved(
       `${labels.file}: ${
@@ -72,7 +81,7 @@ export async function hashAnchor(
       }.`,
     );
   }
-  if (options.expectedFingerprint !== undefined && sourceFingerprint(file.text) !== options.expectedFingerprint) {
+  if (options.expectedFingerprint !== undefined && file.fingerprint !== options.expectedFingerprint) {
     return unresolved(`${labels.file}: file changed since collection.`);
   }
   if (anchor.kind === "file") return { kind: "hashed", bodyHash: contentHash(file.text) };

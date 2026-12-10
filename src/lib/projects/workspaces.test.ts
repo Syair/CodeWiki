@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, realpath, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
+import * as locks from "@/lib/fs/cross-process-lock";
+import { pathIdentity } from "@/lib/util/path";
+import { userStateLockDir } from "@/lib/util/user-state";
 import { scratchDir } from "@/test/scratch-dir";
 import { addProject, getProjectByPath, removeProject } from "./registry";
 import {
@@ -62,6 +66,81 @@ afterEach(async () => {
 });
 
 describe("workspaces store", () => {
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+
+  async function collidingLocations() {
+    // NTFS accepts these as distinct directory names even when JS folds them to one lock key.
+    const first = join(work, "SaveK");
+    const second = join(work, "Save\u212A");
+    const alias = join(work, "alias");
+    await mkdir(first);
+    await mkdir(second, { recursive: true });
+    if (await realpath(first) === await realpath(second)) return null;
+    try {
+      await symlink(first, alias, linkType);
+    } catch (err) {
+      return { problem: (err as Error).message };
+    }
+    return { first, second, alias };
+  }
+
+  it("refuses a rename when its junction or symlink is retargeted while waiting on the save-location lease", async ({ skip }) => {
+    const paths = await collidingLocations();
+    if (!paths) return skip("The filesystem treats SaveK and SaveK as one directory.");
+    if ("problem" in paths) return skip(`Cannot create the Workspace ${linkType}: ${paths.problem}`);
+    const { first, second, alias } = paths;
+    const created = await create("Original", [await project("shop")], alias);
+    const definition = join(first, "workspace.json");
+    const before = await readFile(definition);
+    const key = createHash("sha256").update(pathIdentity(await realpath(first))).digest("hex");
+    const lockDir = join(userStateLockDir("workspace"), key);
+    const token = await locks.acquireCrossProcessLock(lockDir);
+    if (!token) throw new Error("Could not acquire the test lease");
+
+    const waiting = Promise.withResolvers<readonly string[]>();
+    const withLocks = locks.withCrossProcessLocks;
+    const observe = vi.spyOn(locks, "withCrossProcessLocks").mockImplementationOnce((dirs, callback, options) => {
+      waiting.resolve(dirs);
+      return withLocks(dirs, callback, options);
+    });
+    const rename = updateWorkspace(created.id, { name: "Changed" });
+    try {
+      expect(await Promise.race([waiting.promise, rename])).toEqual([lockDir]);
+      await unlink(alias);
+      await symlink(second, alias, linkType);
+    } finally {
+      observe.mockRestore();
+      await locks.releaseCrossProcessLock(lockDir, token);
+      await rename.catch(() => {});
+    }
+    await expect(rename).rejects.toMatchObject({ outcome: "conflict", message: expect.stringContaining("save location changed meanwhile") });
+    expect(await readFile(definition)).toEqual(before);
+    await expect(stat(join(second, "workspace.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("moves between distinct physical folders even when their lock keys fold together", async ({ skip }) => {
+    const paths = await collidingLocations();
+    if (!paths) return skip("The filesystem treats SaveK and SaveK as one directory.");
+    if ("problem" in paths) return skip(`Cannot create the Workspace ${linkType}: ${paths.problem}`);
+    const { first, second, alias } = paths;
+    const created = await create("Shop", [await project("shop")], alias);
+    const before = await readFile(join(first, "workspace.json"));
+    expect(await moveWorkspace(created.id, second)).toMatchObject({ location: second });
+    expect(await readFile(join(second, "workspace.json"))).toEqual(before);
+    await expect(stat(join(first, "workspace.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("keeps a claim on the same physical folder even when its definition is missing", async ({ skip }) => {
+    const paths = await collidingLocations();
+    if (!paths) return skip("The filesystem treats SaveK and SaveK as one directory.");
+    if ("problem" in paths) return skip(`Cannot create the Workspace ${linkType}: ${paths.problem}`);
+    const { first, second, alias } = paths;
+    const shop = await project("shop");
+    await create("First", [shop], alias);
+    await unlink(join(first, "workspace.json"));
+    await expect(create("Duplicate", [shop], first)).rejects.toThrow("Another Workspace already saves to");
+    expect(await create("Second", [shop], second)).toMatchObject({ location: second });
+  });
   it("stores members as canonical project identities, in order and once each", async () => {
     const frontend = await project("frontend");
     const backend = await project("backend");

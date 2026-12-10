@@ -8,14 +8,13 @@ import {
   type RelationshipBudget,
   type RelationshipCandidate,
 } from "@/lib/wiki/workspace/relationship-candidates";
-import {
-  relationshipSourcePathKey,
-  type ExistingRelationship,
-  type RelationshipMember,
-  type RelationshipSite,
-  type RequestObservation,
-  type RouteObservation,
-  type WorkspaceRelationshipEvidence,
+import type {
+  ExistingRelationship,
+  RelationshipMember,
+  RelationshipSite,
+  RequestObservation,
+  RouteObservation,
+  WorkspaceRelationshipEvidence,
 } from "@/lib/wiki/workspace/relationship-evidence";
 import type { ConnectionEnd } from "@/lib/wiki/workspace/workspace-map-file";
 import type { ProposalWorkspace } from "./proposal";
@@ -123,7 +122,7 @@ export async function indexWorkspaceEvidence(evidence: WorkspaceRelationshipEvid
     }
     const caller = request.caller.memberIdentity;
     const files = requestRanges.get(caller) ?? new Map<string, [number, number][]>();
-    const path = relationshipSourcePathKey(request.call.file);
+    const path = request.call.file;
     const ranges = files.get(path) ?? [];
     ranges.push([request.call.line, request.call.endLine ?? request.call.line]);
     files.set(path, ranges);

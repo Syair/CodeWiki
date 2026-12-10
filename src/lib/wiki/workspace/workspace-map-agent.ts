@@ -106,10 +106,11 @@ export async function resolveAgentWorkspaceDir(configured: { dir?: string; name?
 /** The guarded write's lock for a folder named by path: the app's lock on it, the folder re-checked under it. */
 function lockAt(location: string): LocationLock {
   return (work) =>
-    withLocationLocks([location], async () => {
-      const read = await readSaveLocation(location);
+    withLocationLocks([location], async ([locked]) => {
+      const path = locked.path;
+      const read = await readSaveLocation(path);
       if (!read.ok) throw new OperationError("conflict", `${read.gap.message} Nothing was written.`);
-      return work(location, read.definition);
+      return work(path, read.definition);
     });
 }
 

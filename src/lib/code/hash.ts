@@ -25,7 +25,7 @@ export function contentHash(text: string): string {
     .slice(0, 16);
 }
 
-/** Match the exact text when a consumer relies on positions from an earlier read. */
-export function sourceFingerprint(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
+/** Match exact source bytes before using positions or evidence from an earlier read. */
+export function sourceFingerprint(source: string | Uint8Array): string {
+  return createHash("sha256").update(source).digest("hex");
 }

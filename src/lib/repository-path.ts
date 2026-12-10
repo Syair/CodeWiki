@@ -18,7 +18,7 @@
  */
 
 import { readdir, realpath } from "node:fs/promises";
-import { isAbsolute, join, normalize, resolve } from "node:path";
+import { isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { containsPath, extensionOf, toPosixPath } from "@/lib/util/path";
 
@@ -72,52 +72,64 @@ async function sameFilesystemTarget(
  * are compared case-insensitively at each segment instead of trusting the
  * host's lookup behavior: this works on both case-sensitive and
  * case-insensitive filesystems and lets us reject a real case collision.
+ * A scan key prefers an exact entry and checks containment at each step.
  */
 async function filesystemSpelling(
   cwd: string,
   path: string,
   rawPath: string,
+  realRoot?: string,
 ): Promise<FilesystemSpelling> {
-  let current = resolve(cwd);
+  let current = realRoot ?? resolve(cwd);
   const canonicalSegments: string[] = [];
 
-  for (const segment of path.split("/")) {
-    let entries;
-    try {
-      entries = await readdir(current, { withFileTypes: true });
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code === "ENOENT" || code === "ENOTDIR") {
-        return { kind: "unavailable" };
+  try {
+    for (const segment of path.split("/")) {
+      const names = await readdir(current);
+      const matches = realRoot !== undefined && names.includes(segment)
+        ? [segment]
+        : names.filter((name) => folded(name) === folded(segment));
+      if (matches.length === 0) return { kind: "unavailable" };
+      if (matches.length > 1) {
+        const variants = matches.map((name) => [...canonicalSegments, name].join("/")).sort();
+        return {
+          kind: "ambiguous",
+          error: `Path "${rawPath}" is ambiguous — filesystem case-insensitive matches: ${variants.join(", ")}.`,
+        };
       }
-      return {
-        kind: "error",
-        error:
-          `Cannot determine the canonical spelling of path "${rawPath}" ` +
-          `(${code ?? "filesystem error"}).`,
-      };
-    }
 
-    const matches = entries
-      .map((entry) => entry.name)
-      .filter((name) => folded(name) === folded(segment));
-    if (matches.length === 0) return { kind: "unavailable" };
-    if (matches.length > 1) {
-      const variants = matches
-        .map((name) => [...canonicalSegments, name].join("/"))
-        .sort();
-      return {
-        kind: "ambiguous",
-        error:
-          `Path "${rawPath}" is ambiguous — filesystem case-insensitive matches: ${variants.join(", ")}.`,
-      };
+      canonicalSegments.push(matches[0]);
+      current = join(current, matches[0]);
+      if (realRoot !== undefined) {
+        // Check each directory before the next readdir can enumerate it through a link.
+        current = await realpath(current);
+        if (!containsPath(realRoot, current, { foldCase: false })) {
+          return { kind: "error", error: `Path "${rawPath}" is unsafe.` };
+        }
+      }
     }
-
-    canonicalSegments.push(matches[0]);
-    current = join(current, matches[0]);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return { kind: "unavailable" };
+    return {
+      kind: "error",
+      error: `Cannot determine the canonical spelling of path "${rawPath}" (${code ?? "filesystem error"}).`,
+    };
   }
 
-  return { kind: "found", path: canonicalSegments.join("/") };
+  return { kind: "found", path: realRoot === undefined ? canonicalSegments.join("/") : toPosixPath(relative(realRoot, current)) };
+}
+
+/** Resolve a citation to an exact on-disk scan key. A nonexact alias must have one spelling. */
+export async function resolveRepositorySourcePath(cwd: string, rawPath: string): Promise<RepositoryPathResult> {
+  const path = normalizeRepositoryPath(rawPath);
+  if (!path) return { ok: false, error: `Path "${rawPath}" is unsafe.` };
+  const realRoot = await realpath(cwd).catch(() => null);
+  if (realRoot === null) return { ok: false, error: `Cannot resolve the source root for path "${rawPath}".` };
+  const fs = await filesystemSpelling(cwd, path, rawPath, realRoot);
+  if (fs.kind === "ambiguous" || fs.kind === "error") return { ok: false, error: fs.error };
+  if (fs.kind === "unavailable") return { ok: false, error: `${rawPath}: file does not exist.` };
+  return { ok: true, path: fs.path };
 }
 
 /** Build one memoized resolver so a page with many citations lists Git once. */
@@ -228,7 +240,7 @@ type ContainedPathOptions = {
 };
 
 type ContainedPathResult =
-  | { ok: true; path: string; real: string; ext: string }
+  | { ok: true; path: string; canonicalPath: string; real: string; ext: string }
   /** Failed the lexical rule before any path resolution or I/O. */
   | { ok: false; reason: "not-relative" }
   /** Resolved (or canonicalized) to somewhere outside the root. */
@@ -293,7 +305,7 @@ export async function resolveContainedPath(
     if (!containsPath(realRoot, real, { foldCase: false })) {
       return { ok: false, reason: "escapes-root" };
     }
-    return { ok: true, path: lexical, real, ext };
+    return { ok: true, path: lexical, canonicalPath: toPosixPath(relative(realRoot, real)), real, ext };
   } catch (err) {
     return { ok: false, reason: "io-error", error: err as NodeJS.ErrnoException };
   }

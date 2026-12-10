@@ -413,10 +413,10 @@ export type MapProposalReview = {
   chartBudget: ChartBudgetRecord;
 };
 
-/** Whether a Reference resolves in the source, with the reason when it does not. */
+/** Whether a Reference resolves in the source. A scanned transition can return its canonical path. */
 export type ResolveReference = (
   reference: ReferenceAnchor,
-) => Promise<{ ok: true } | { ok: false; reason: string }>;
+) => Promise<{ ok: true; path?: string } | { ok: false; reason: string }>;
 
 const merged = (held: readonly string[], added: readonly string[]): string[] => {
   const seen = new Set(held.map((entry) => entry.trim().toLowerCase()));
@@ -500,7 +500,7 @@ export async function reviewProposal(input: {
       let reason = "A separate local symbol or line range is required.";
       if (anchor && typeof anchor !== "string" && anchor.kind !== "file" && input.resolveTransition) {
         const result = await input.resolveTransition(anchor);
-        if (result.ok) return { ...end, transition: anchor };
+        if (result.ok) return { ...end, transition: { ...anchor, path: result.path ?? anchor.path } };
         reason = result.reason;
       }
       const target = workspaceFeatureName(context.workspace, entry.project, entry.feature) ?? entry.feature;

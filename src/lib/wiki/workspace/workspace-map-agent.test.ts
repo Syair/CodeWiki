@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { OperationError } from "@/lib/outcome";
 import { addProject } from "@/lib/projects/registry";
-import { createWorkspace, type Workspace } from "@/lib/projects/workspaces";
+import { createWorkspace, withWorkspaceLocation, type Workspace } from "@/lib/projects/workspaces";
 import { newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
@@ -55,6 +56,65 @@ afterEach(async () => {
 
 const location = () => workspace.location!;
 const fileText = () => readFile(workspaceMapPath(location()), "utf8");
+const linkType = process.platform === "win32" ? "junction" : "dir";
+
+describe("Workspace save location aliases", () => {
+  it.for(["app", "headless"])("serializes app and headless writes when the %s writer uses an alias", async (writer, { skip }) => {
+    const parent = join(work, "physical-parent");
+    const alias = join(work, "alias");
+    await mkdir(parent);
+    try {
+      await symlink(parent, alias, linkType);
+    } catch (err) {
+      return skip(`Cannot create a Workspace ${linkType} fixture: ${(err as Error).message}`);
+    }
+    const physical = join(parent, "new", "saved");
+    const aliased = join(alias, "new", "saved");
+    // Both the app's create and the shared lock must resolve an alias above missing components.
+    const app = await createWorkspace({ name: "Alias", members: [join(work, "shop")], location: writer === "app" ? aliased : physical });
+    const headless = await resolveAgentWorkspaceDir({ dir: writer === "headless" ? aliased : physical });
+    const pinned = await realpath(physical);
+    const external = { key: "queue:orders", kind: "queue", name: "Orders" };
+    const other = { key: "queue:returns", kind: "queue", name: "Returns" };
+    const entered = Promise.withResolvers<string>();
+    const release = Promise.withResolvers<void>();
+    const appWrite = withWorkspaceLocation(app.id, async (path) => {
+      entered.resolve(path);
+      await release.promise;
+      return changeExternals(app.id, NO_WORKSPACE_MAP, { op: "add", external });
+    });
+    try {
+      expect(await Promise.race([entered.promise, appWrite])).toBe(pinned);
+      const headlessWrite = agentChangeExternals(headless, NO_WORKSPACE_MAP, { op: "add", ...other });
+      const headlessOutcome = headlessWrite.then(() => "written", (err: unknown) => err);
+      expect(await Promise.race([headlessOutcome, delay(250, "waiting")])).toBe("waiting");
+      release.resolve();
+      const written = await appWrite;
+      expect(await headlessOutcome).toMatchObject({ outcome: "conflict", message: expect.stringContaining("changed since") });
+      const retried = await agentChangeExternals(headless, written.revision, { op: "add", ...other });
+      expect(retried.externals.map(({ key }) => key)).toEqual([external.key, other.key]);
+    } finally {
+      release.resolve();
+      await appWrite.catch(() => {});
+    }
+  });
+
+  it("refuses app creates and headless writes through an unresolvable alias", async ({ skip }) => {
+    const missing = join(work, "missing");
+    const alias = join(work, "dangling");
+    try {
+      await symlink(missing, alias, linkType);
+    } catch (err) {
+      return skip(`Cannot create a dangling Workspace ${linkType} fixture: ${(err as Error).message}`);
+    }
+    const saved = join(alias, "saved");
+    await expect(createWorkspace({ name: "Dangling", members: [join(work, "shop")], location: saved }))
+      .rejects.toThrow("Save location cannot be resolved");
+    await expect(agentChangeExternals(saved, NO_WORKSPACE_MAP, { op: "add", key: "queue:orders", kind: "queue", name: "Orders" }))
+      .rejects.toThrow("Save location cannot be resolved");
+    await expect(stat(missing)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+});
 
 async function refusal(pending: Promise<unknown>): Promise<OperationError> {
   const err = await pending.then(
