@@ -410,7 +410,8 @@ describe("Relationship Discovery approval", () => {
       await Promise.race([captured, pending.then(() => { throw new Error("Approval did not reach the final read"); })]);
       const locks = userStateLockDir("workspace");
       const [held] = await readdir(locks);
-      const meta = join(locks, held!, "meta.json");
+      const [record] = await readdir(join(locks, held!));
+      const meta = join(locks, held!, record!);
       await writeFile(meta, JSON.stringify({ ...JSON.parse(await readFile(meta, "utf8")), token: randomUUID() }));
     } finally {
       resume();
@@ -585,7 +586,8 @@ describe("Relationship Discovery approval", () => {
           case "lease": {
             const locks = userStateLockDir("workspace");
             const [held] = await readdir(locks);
-            await writeFile(join(locks, held!, "meta.json"), '{"token":"somebody-else"}');
+            const [record] = await readdir(join(locks, held!));
+            await writeFile(join(locks, held!, record!), '{"token":"somebody-else"}');
             break;
           }
         }

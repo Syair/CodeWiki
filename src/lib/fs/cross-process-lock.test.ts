@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,15 @@ import {
 
 const roots: string[] = [];
 
+vi.mock("node:fs/promises", async (actual) => {
+  const fs = await actual<typeof import("node:fs/promises")>();
+  return { ...fs, rmdir: vi.fn(fs.rmdir), unlink: vi.fn(fs.unlink), writeFile: vi.fn(fs.writeFile) };
+});
+
 afterEach(async () => {
+  vi.mocked(rmdir).mockReset();
+  vi.mocked(unlink).mockReset();
+  vi.mocked(writeFile).mockReset();
   await Promise.all(
     roots.splice(0).map((path) => rm(path, { recursive: true, force: true })),
   );
@@ -117,7 +125,7 @@ describe("cross-process lock", () => {
     expect(mine).not.toBeNull();
     expect(await acquireCrossProcessLock(lockDir, { ...machineLocal, now: 60_000 })).toBeNull();
 
-    const path = join(lockDir, "meta.json");
+    const path = join(lockDir, `owner-${mine}.json`);
     await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, "utf8")), pid: 2 ** 30 }));
     const contenders = await Promise.all([
       acquireCrossProcessLock(lockDir, machineLocal),
@@ -126,7 +134,67 @@ describe("cross-process lock", () => {
     const successor = contenders.find((token) => token !== null);
     expect(contenders.filter((token) => token !== null)).toHaveLength(1);
     expect(successor).not.toBe(mine);
-    expect(JSON.parse(await readFile(path, "utf8")).token).toBe(successor);
+    expect(JSON.parse(await readFile(join(lockDir, `owner-${successor}.json`), "utf8")).token).toBe(successor);
+  });
+
+  it("allows a new owner after an interrupted private acquisition", async () => {
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    const interrupted = Object.assign(new Error("interrupted owner record write"), { code: "EIO" });
+    vi.mocked(writeFile).mockRejectedValueOnce(interrupted);
+    await expect(withCrossProcessLock(lockDir, async () => "unreachable", machineLocal)).rejects.toBe(interrupted);
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readdir(dirname(lockDir))).toEqual([]);
+
+    // A process that exits before its rename also leaves the canonical
+    // lock untouched, even when its private staging directory survives.
+    await mkdir(`${lockDir}.pending-abandoned`);
+    await expect(withCrossProcessLock(lockDir, async () => "acquired", machineLocal)).resolves.toBe("acquired");
+    expect(await readdir(dirname(lockDir))).toEqual(["write.pending-abandoned"]);
+  });
+
+  it("finishes a token-marked release after interrupted record removal without waiting for owner death", async () => {
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    const interrupted = Object.assign(new Error("interrupted release record removal"), { code: "EIO" });
+    vi.mocked(unlink).mockRejectedValueOnce(interrupted);
+    await expect(withCrossProcessLock(lockDir, async () => "written", machineLocal)).resolves.toBe("written");
+    const [released] = await readdir(lockDir);
+    expect(released).toMatch(/^released-/u);
+    expect(JSON.parse(await readFile(join(lockDir, released!), "utf8")).pid).toBe(process.pid);
+    await expect(withCrossProcessLock(lockDir, async () => "next", machineLocal)).resolves.toBe("next");
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("retries transient Windows directory removal errors", async () => {
+    for (const code of ["EBUSY", "EPERM", "ENOTEMPTY"]) {
+      vi.mocked(rmdir).mockRejectedValueOnce(Object.assign(new Error("transient removal error"), { code }));
+    }
+    await expect(withCrossProcessLock(lockDir, async () => "written", { machineLocal: true })).resolves.toBe("written");
+    expect(rmdir).toHaveBeenCalledTimes(4);
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("keeps a successor's populated lease when an earlier cleanup reaches rmdir late", async () => {
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const delayed = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    vi.mocked(rmdir).mockImplementationOnce(async (path) => {
+      delayed.resolve();
+      await resume.promise;
+      return fs.rmdir(path);
+    });
+    const old = withCrossProcessLock(lockDir, async () => "previous write", machineLocal);
+    let successor: string | null = null;
+    try {
+      await Promise.race([delayed.promise, old.then(() => { throw new Error("Release did not reach rmdir"); })]);
+      successor = await acquireCrossProcessLock(lockDir, machineLocal);
+    } finally {
+      resume.resolve();
+    }
+    expect(await old).toBe("previous write");
+    expect(successor).not.toBeNull();
+    expect(await readdir(lockDir)).toEqual([`owner-${successor}.json`]);
+    expect(await acquireCrossProcessLock(lockDir, machineLocal)).toBeNull();
   });
 
   it("keeps a live holder's lock within the TTL", async () => {
