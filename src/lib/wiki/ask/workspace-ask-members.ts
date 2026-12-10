@@ -84,8 +84,10 @@ export async function resolveWorkspaceAskCitation(
   citation: WorkspaceAskCitation,
 ): Promise<{ kind: "open"; url: string } | { kind: "refused"; reason: string }> {
   const target = parseReaderUrl(citation.url);
-  if (target.kind !== "canonical" || target.projectId !== citation.projectId || target.target.kind !== "page") {
-    return { kind: "refused", reason: "This is not the address of a Page under the cited project." };
+  // A Page, or a Feature of the member's map (the impact view's targets, COD-309).
+  if (target.kind !== "canonical" || target.projectId !== citation.projectId ||
+      (target.target.kind !== "page" && target.target.kind !== "feature")) {
+    return { kind: "refused", reason: "This is not the address of a Page or Feature under the cited project." };
   }
   let members: Awaited<ReturnType<typeof readAskScope>>["members"];
   try {

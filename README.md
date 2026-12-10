@@ -181,6 +181,7 @@ pnpm dev
 | `/wiki/consolidate` | Review proposed merges, re-parenting, Category rebalancing, and Refresh Areas before anything is written. |
 | `/wiki/ask` | Ask a question the wiki answers across several Pages, with quotes and links back to them. It asks this project only; when the project belongs to Workspaces, each is offered as a separate choice. |
 | `/w/<id>/ask` | Ask across a Workspace's member wikis. See [Workspace Ask](#workspace-ask). |
+| `/w/<id>/impact` | See which projects and Features a change may affect, and why. See [Workspace impact](#workspace-impact). |
 | `/wiki/models` | Inspect local Agents and configure the optional DeepSeek credential. |
 
 ### Workspace Ask
@@ -193,6 +194,19 @@ Open Ask from a Workspace's navigation, with its button on any Workspace screen,
 - **Conversations.** Each scope has its own conversation. A changed scope starts empty or returns to its earlier turns, and a turn's question is never sent with another scope's history. Changing the scope stops a pending answer in the old scope. A late answer is discarded. If the Workspace's members or their checkouts change, for example in another tab, Ask refuses the follow-up before any Agent runs. It then reads the members again, puts your question back in the field, and does not send the earlier turns.
 - **Agents.** Workspace Ask runs only an API Agent (DeepSeek). If the Ask profile uses a CLI Agent, Ask says so and sends nothing. Choose an API Agent in Model setup.
 - **Nothing is stored.** Conversations live in the tab's memory. A reload starts afresh.
+
+### Workspace impact
+
+Open **Impact** from a Workspace's navigation. Choose the project the change is in, then either two commits (a base and a head) or what you are about to change: files, symbols or Features. **Analyse impact** asks the same V1 routes the CLI and Agents use (`codewiki workspace-impact`, `get_workspace_impact`). The screen shows what those routes return.
+
+- **Direct changes** are listed apart from **potential downstream impacts** in other projects. Both are grouped by project, and each shows its reason and the evidence paths that lead to it. **Show evidence** asks the detail route for that item only.
+- A Feature or Page target opens in its own project's wiki only where that project's id opens the checkout that was analysed. The link is checked again when you follow it. A Feature missing from the project's current map, an unresolved Page and a deleted file are named as such. The app has no source-code view, so code locations are listed as paths and revisions.
+- **Coverage, revisions and limits** lists each project's commit, uncommitted state and Feature map read, every gap, and anything left out by a limit. A partial or truncated scan with nothing found never reads as safe to change.
+- If the files changed since the analysis, its evidence can no longer be expanded. The screen says so and offers **Run the analysis again**. It never mixes two reads.
+- **The same analysis from a terminal** gives the equivalent `codewiki workspace-impact` command for bash/zsh/sh or PowerShell. The Workspace's save location is a placeholder, `<workspace-save-location>`, so no path of your machine is copied.
+- Your inputs stay in the address while they fit, so a reload or Back keeps them. Longer inputs, such as many seeds, stay only in the form, and the screen tells you so. No analysis is stored. Nothing here changes code, maps, wiki freshness or relations.
+
+The analysis is static: see [its boundaries](src/lib/wiki/workspace-impact/README.md#static-analysis-boundaries).
 
 ## Agents and models
 

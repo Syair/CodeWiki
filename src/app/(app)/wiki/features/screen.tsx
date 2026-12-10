@@ -1,5 +1,5 @@
 import { judgeMap } from "@/lib/drift/map-verdict";
-import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
+import { loadFeatureMap, type FeatureMapLoad } from "@/lib/wiki/feature-map/load";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
@@ -75,13 +75,16 @@ export async function FeatureMapScreen({
   scope,
   query,
   featureId,
+  load: given,
 }: {
   scope: ServedScope;
   query: PageSearchParams;
   featureId: FeatureId | null;
+  /** The map the route already read, checked against a Workspace link's checkout; read here when absent. */
+  load?: FeatureMapLoad;
 }) {
   const { wikiDir } = scope.target;
-  const [load, pages] = await Promise.all([loadFeatureMap(wikiDir), loadWikiPagesCached(wikiDir)]);
+  const [load, pages] = await Promise.all([given ?? loadFeatureMap(wikiDir), loadWikiPagesCached(wikiDir)]);
   const shadowed = shadowedPageNotice(scope, pages);
 
   if (load.status !== "ok") {

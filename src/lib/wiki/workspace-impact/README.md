@@ -250,7 +250,16 @@ operation also enforces the 256 KiB limit on decoded diff text.
   locations identify files actually observed. Test suggestions require a
   captured path matching a conventional test location. Source, raw patches,
   HTTP destinations, manifest version ranges and authored notes are omitted.
-  Reference evidence pointers include their match precision.
+  Reference evidence pointers include their match precision. A member whose
+  Project id and wiki the analysis pinned also has an optional `checkoutToken`.
+  It is an opaque digest of that Project id and the file identities of the
+  source and wiki directories the analysis read, with no path in it. A reader
+  can use it to open only that checkout. A summary carries it only when its
+  request asks with `"include": ["checkoutTokens"]`, which the request schema
+  validates. A caller that sends no `include` gets the V1 response byte for
+  byte, without the field. The token is no part of the snapshot digest, so a
+  context is the same with or without it, and contexts issued earlier still
+  expand. Members without a Project id or wiki never carry it.
 - **Detail** — WorkspaceImpactDetailRequestSchema takes version, the same
   workspaceId, the returned context and up to 100 issued item or evidence ids.
   WorkspaceImpactDetailSchema returns whole bounded evidence records, complete
@@ -358,6 +367,35 @@ source hash cannot conceal a byte edit. Each decision uses the bytes that
 supplied its fingerprint. The capture is per file and per checkout, because
 the operation has no atomic snapshot across repositories. The cache is the
 only write.
+
+## In the app
+
+The Workspace shell's **Impact** screen (`/w/<id>/impact`, COD-309) is a client of the
+HTTP routes above, not a second analyzer. It sends `commits` or `seeds` requests,
+always naming the member by its opaque id, and validates them first with
+`WorkspaceImpactRequestSchema` (`request-form.ts`). It asks detail one item at a
+time with the summary's `context`. One summary and one detail are live at a
+time. A new run, **Cancel**, leaving the screen or another Workspace aborts the
+request. A response that arrives after its run was superseded is dropped by
+sequence number. A detail answered with `409` marks the whole summary stale and
+offers an explicit rerun. The inputs, never the result, are kept in the URL
+while it stays within 2 KB. Longer inputs, such as many seeds, stay in the
+form, and the screen says that a reload or link will not reproduce them.
+The screen's copyable command is `impactCliCommand`, quoted for POSIX shells or
+PowerShell, with the save location as a placeholder.
+
+Targets link to a member's Feature or Page only through
+`/w/<id>/impact/open`. That step, shared with Workspace Ask's citations,
+checks that the Project id still opens the exact checkout the screen read, and
+the reader checks the same token again. For a Feature, the reader reads the
+map through the pinned wiki directory and checks both registered directories
+after the read, as the Page reader does (COD-322). A link carries the
+`checkoutToken` the analysis issued for that member, never a token the screen
+read itself. It is drawn only where the summary read that member as one
+resolved checkout under the same Project id and issued a token, so a wiki
+replaced before the analysis cannot lend its link to the result. A member whose id opens
+another checkout is analysed by its member id and offers its own Features, but
+it is not linked. A Feature seed must belong to the selected member.
 
 ## Static-analysis boundaries
 

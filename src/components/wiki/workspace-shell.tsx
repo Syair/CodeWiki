@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Map as MapIcon,
   MessageCircleQuestion,
+  Radar,
   Search,
   Settings,
   TriangleAlert,
@@ -21,6 +22,7 @@ const ITEMS: { section: WorkspaceSection; label: string; icon: typeof MapIcon }[
   { section: "map", label: "Feature Map", icon: MapIcon },
   { section: "search", label: "Search", icon: Search },
   { section: "ask", label: "Ask", icon: MessageCircleQuestion },
+  { section: "impact", label: "Impact", icon: Radar },
   { section: "projects", label: "Projects", icon: FolderGit2 },
   { section: "settings", label: "Settings", icon: Settings },
 ];

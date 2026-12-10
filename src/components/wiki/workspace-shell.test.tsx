@@ -47,6 +47,7 @@ describe("WorkspaceShell", () => {
       ["Feature Map", "/w/w1/map"],
       ["Search", "/w/w1/search"],
       ["Ask", "/w/w1/ask"],
+      ["Impact", "/w/w1/impact"],
       ["Projects", "/w/w1/projects"],
       ["Settings", "/w/w1/settings"],
     ]);
@@ -59,6 +60,7 @@ describe("WorkspaceShell", () => {
     ["map", "Feature Map"],
     ["search", "Search"],
     ["ask", "Ask"],
+    ["impact", "Impact"],
     ["projects", "Projects"],
     ["settings", "Settings"],
   ])("marks the screen under segment %j as the current one", (under, label) => {

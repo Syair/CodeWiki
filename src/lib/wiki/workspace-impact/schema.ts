@@ -51,8 +51,14 @@ const seed = z.discriminatedUnion("kind", [
 ]);
 
 const seedInput = z.strictObject({ kind: z.literal("seeds"), seeds: z.array(seed).min(1).max(256) });
+/**
+ * What a caller asks the summary to carry beyond the V1 response. Opt-in, so a
+ * caller that sends none gets the V1 response byte for byte.
+ */
+export const IMPACT_SUMMARY_INCLUDES = ["checkoutTokens"] as const;
 export const WorkspaceImpactLocalRequestSchema = z.strictObject({
   version, member: selector, limits: limits.partial().optional(),
+  include: z.array(z.enum(IMPACT_SUMMARY_INCLUDES)).min(1).max(IMPACT_SUMMARY_INCLUDES.length).optional(),
   input: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("commits"), base: ref, head: ref }),
     z.strictObject({ kind: z.literal("diff"), base: ref, source, diff: z.string().max(MAX_IMPACT_DIFF_BYTES) }),
@@ -98,6 +104,9 @@ const revision = z.strictObject({
 const member = z.strictObject({
   id: memberId, projectId: ProjectIdSchema.nullable(), name: z.string().max(120),
   checkout: z.enum(["resolved", "unavailable", "ambiguous"]), revision, mapRevision: fingerprint.nullable(),
+  // Opt-in, never in a V1 response a caller did not ask for (`include: ["checkoutTokens"]`): an opaque
+  // digest of the Project id and the source and wiki directory identities this analysis pinned.
+  checkoutToken: fingerprint.optional(),
 });
 const target = z.strictObject({
   memberId, projectId: ProjectIdSchema.nullable(),
