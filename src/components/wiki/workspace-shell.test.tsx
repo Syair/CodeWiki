@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Project, Registry } from "@/lib/projects/registry";
+import type { Project, ProjectIdOpening, Registry } from "@/lib/projects/registry";
 import type { WorkspaceMapRunSnapshot } from "@/lib/wiki/map-generation/workspace-run";
 
 let segment: string | null = null;
@@ -80,10 +80,35 @@ describe("WorkspaceMissing", () => {
 });
 
 const BETA_ID = `01M7E2E${"0".repeat(18)}B`;
-const REGISTRY: Registry & { projects: (Project & { projectId: string | null })[] } = {
+const GAMMA_ID = `01M7E2E${"0".repeat(18)}G`;
+const REGISTRY: Registry & {
+  projects: (Project & { projectId: string | null; projectIdOpens: ProjectIdOpening })[];
+} = {
   projects: [
-    { path: "/repo/alpha", name: "Alpha", addedAt: "2026-07-01T00:00:00.000Z", projectId: null },
-    { path: "/repo/beta", name: "Beta", addedAt: "2026-07-01T00:00:00.000Z", projectId: BETA_ID },
+    { path: "/repo/alpha", name: "Alpha", addedAt: "2026-07-01T00:00:00.000Z", projectId: null, projectIdOpens: null },
+    {
+      path: "/repo/beta",
+      name: "Beta",
+      addedAt: "2026-07-01T00:00:00.000Z",
+      projectId: BETA_ID,
+      projectIdOpens: { kind: "self" },
+    },
+    // A copy of Beta that kept its id, while the id is bound to Beta: a link to the id opens Beta.
+    {
+      path: "/repo/beta-copy",
+      name: "Beta copy",
+      addedAt: "2026-07-01T00:00:00.000Z",
+      projectId: BETA_ID,
+      projectIdOpens: { kind: "elsewhere", path: "/repo/beta" },
+    },
+    // Two checkouts hold Gamma's id and none was chosen.
+    {
+      path: "/repo/gamma",
+      name: "Gamma",
+      addedAt: "2026-07-01T00:00:00.000Z",
+      projectId: GAMMA_ID,
+      projectIdOpens: { kind: "ambiguous" },
+    },
   ],
   currentPath: "/repo/alpha",
 };
@@ -117,6 +142,24 @@ describe("the project chrome around a Workspace", () => {
     // A project with no Project id has no URL of its own: picking it is how it opens.
     expect(screen.queryByRole("link", { name: "Open Alpha to manage its wiki" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove Alpha" })).toBeInTheDocument();
+  });
+
+  it("offers a project's own wiki only where its Project id opens that very checkout", async () => {
+    stubRegistry();
+    const user = userEvent.setup();
+    render(<ProjectSwitcher initial={REGISTRY} />);
+    await user.click(screen.getByRole("button", { name: /switch project/i }));
+
+    const links = screen.getAllByRole("link", { name: /to manage its wiki$/ });
+    expect(links.map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")])).toEqual([
+      ["Open Beta to manage its wiki", `/p/${BETA_ID}/wiki/features`],
+    ]);
+    // The copy's id is bound to Beta, so the same href would open Beta's wiki: no link, and why.
+    const copy = screen.getByRole("button", { name: "Remove Beta copy" }).closest("li")!;
+    expect(within(copy).getByText(/opens another checkout here/)).toHaveTextContent("/repo/beta");
+    const gamma = screen.getByRole("button", { name: "Remove Gamma" }).closest("li")!;
+    expect(within(gamma).getByText(/Several checkouts here hold its Project id/)).toBeInTheDocument();
+    expect(within(gamma).queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("keeps the Workspace tab where it is when the default project is removed, and reads its data again", async () => {
@@ -189,6 +232,8 @@ describe("the project chrome around a Workspace", () => {
 
     expect(await screen.findByText("This wiki has no Project id.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create Project id" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open Alpha" })).toBeInTheDocument();
+    // Nothing in the row switches the default project: it says where the id is set.
+    expect(screen.queryByRole("button", { name: /Open Alpha|Switch default/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Alpha needs a Project id/)).toHaveTextContent("project switcher");
   });
 });

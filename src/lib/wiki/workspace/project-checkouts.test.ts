@@ -14,6 +14,7 @@ import { resolveAgentWikiTarget, resolveAppWikiTarget } from "@/lib/wiki/store/t
 import { scratchDir } from "@/test/scratch-dir";
 import {
   bindProjectCheckout,
+  projectIdOpenings,
   readProjectCheckouts,
   resolveRegisteredProjectId,
 } from "./project-checkouts";
@@ -157,6 +158,27 @@ describe("Project id across registered checkouts", () => {
       kind: "resolved",
       checkout: { project: { path: first } },
     });
+  });
+
+  it("says where a link to each checkout's own id opens: ambiguous, then the bound twin for both", async () => {
+    const { id, first, second } = await twins();
+    const bare = await checkout("bare");
+    await addProject({ path: bare.path });
+    const own = await checkout("own");
+    await addProject({ path: own.path });
+    await mint(own.wikiDir);
+
+    const before = await projectIdOpenings(await readProjectCheckouts());
+    expect(before.get(first)).toEqual({ kind: "ambiguous" });
+    expect(before.get(second)).toEqual({ kind: "ambiguous" });
+    expect(before.get(own.path)).toEqual({ kind: "self" });
+    expect(before.get(bare.path)).toBeNull();
+
+    // Bound to the copy, the first checkout's id no longer opens the first checkout.
+    await bindProjectCheckout(id, second);
+    const after = await projectIdOpenings(await readProjectCheckouts());
+    expect(after.get(first)).toEqual({ kind: "elsewhere", path: second });
+    expect(after.get(second)).toEqual({ kind: "self" });
   });
 
   it("refuses to bind a project whose wiki does not hold the id, and binds nothing", async () => {

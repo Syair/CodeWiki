@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { loadRegistry } from "@/lib/projects/registry";
-import { readProjectCheckouts } from "@/lib/wiki/workspace/project-checkouts";
+import { projectIdOpenings, readProjectCheckouts } from "@/lib/wiki/workspace/project-checkouts";
 import { ProjectSwitcher } from "@/components/project-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderActions } from "@/components/wiki/header-actions";
@@ -22,9 +22,13 @@ export default async function AppLayout({
       reading.kind === "valid" ? reading.id : null,
     ]),
   );
+  // And where a link to that id opens, so a Workspace's switcher offers a
+  // project's own wiki only when its id leads to that very checkout.
+  const openings = await projectIdOpenings(checkouts);
   const projects = registry.projects.map((project) => ({
     ...project,
     projectId: idByPath.get(project.path) ?? null,
+    projectIdOpens: openings.get(project.path) ?? null,
   }));
 
   return (

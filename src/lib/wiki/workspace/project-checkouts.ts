@@ -17,7 +17,7 @@ import {
   updateProjectState,
   type ProjectStateSlot,
 } from "@/lib/projects/project-state";
-import { effectiveWikiDir, loadRegistry, type Project } from "@/lib/projects/registry";
+import { effectiveWikiDir, loadRegistry, type Project, type ProjectIdOpening } from "@/lib/projects/registry";
 import {
   parseProjectId,
   readWikiProjectId,
@@ -110,12 +110,47 @@ async function isBoundTo(id: ProjectId, checkout: ProjectCheckout): Promise<bool
  * bound checkouts are as ambiguous as none.
  */
 export async function resolveRegisteredProjectId(id: ProjectId): Promise<ProjectIdResolution> {
-  const resolution = resolveProjectId(id, await readProjectCheckouts());
+  return narrowByBinding(id, resolveProjectId(id, await readProjectCheckouts()));
+}
+
+async function narrowByBinding(id: ProjectId, resolution: ProjectIdResolution): Promise<ProjectIdResolution> {
   if (resolution.kind !== "ambiguous") return resolution;
   const flags = await Promise.all(resolution.checkouts.map((checkout) => isBoundTo(id, checkout)));
   const bound = resolution.checkouts.filter((_, index) => flags[index]);
   const [only] = bound;
   return only !== undefined && bound.length === 1 ? { kind: "resolved", checkout: only } : resolution;
+}
+
+/**
+ * Where a link to each checkout's own Project id opens, keyed by its
+ * registered path, resolved as a `/p/<id>` request is. A link that names one
+ * checkout's id can open another, which holds the same id and was chosen to
+ * serve it, so a caller offering "open this project" by its id checks this
+ * first rather than trusting the id.
+ */
+export async function projectIdOpenings(
+  checkouts: readonly ProjectCheckout[],
+): Promise<Map<string, ProjectIdOpening>> {
+  const openings = new Map<string, ProjectIdOpening>();
+  for (const checkout of checkouts) {
+    const { path } = checkout.project;
+    if (checkout.reading.kind !== "valid") {
+      openings.set(path, null);
+      continue;
+    }
+    const resolution = await narrowByBinding(checkout.reading.id, resolveProjectId(checkout.reading.id, checkouts));
+    openings.set(
+      path,
+      resolution.kind === "resolved"
+        ? resolution.checkout.project.path === path
+          ? { kind: "self" }
+          : { kind: "elsewhere", path: resolution.checkout.project.path }
+        : resolution.kind === "ambiguous"
+          ? { kind: "ambiguous" }
+          : null,
+    );
+  }
+  return openings;
 }
 
 /**

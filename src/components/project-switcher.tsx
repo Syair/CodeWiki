@@ -37,7 +37,9 @@ type Props = {
    * to name the project the URL shows. The other enriched fields populate on
    * the first refresh.
    */
-  initial: Registry & { projects: (Project & Pick<ProjectWikiState, "projectId">)[] };
+  initial: Registry & {
+    projects: (Project & Pick<ProjectWikiState, "projectId"> & Partial<Pick<ProjectWikiState, "projectIdOpens">>)[];
+  };
 };
 
 /**
@@ -258,7 +260,13 @@ export function ProjectSwitcher({ initial }: Props) {
               {registry.projects.map((p) => {
                 const isCurrent = p.path === current?.path;
                 const isManaging = managingPath === p.path;
-                const ownWiki = onWorkspace && p.projectId ? parseProjectSegment(p.projectId) : null;
+                // Offered only where a link to the id opens this very checkout: another
+                // checkout may hold the same id and have been chosen to serve it.
+                const ownWiki =
+                  onWorkspace && p.projectId && p.projectIdOpens?.kind === "self"
+                    ? parseProjectSegment(p.projectId)
+                    : null;
+                const opensElsewhere = onWorkspace && p.projectId ? p.projectIdOpens : null;
                 return (
                   <li
                     key={p.path}
@@ -324,6 +332,18 @@ export function ProjectSwitcher({ initial }: Props) {
                       </button>
                     </div>
 
+                    {opensElsewhere?.kind === "elsewhere" && (
+                      <p className="px-2 pb-1.5 pl-8 text-[10px] text-muted-foreground" data-id-opens-elsewhere>
+                        Its Project id opens another checkout here,{" "}
+                        <span className="break-all font-mono">{opensElsewhere.path}</span>, the one chosen to serve it. Pick
+                        this project above to open this checkout.
+                      </p>
+                    )}
+                    {opensElsewhere?.kind === "ambiguous" && (
+                      <p className="px-2 pb-1.5 pl-8 text-[10px] text-muted-foreground" data-id-opens-elsewhere>
+                        Several checkouts here hold its Project id. Opening a link to that id asks which one serves it.
+                      </p>
+                    )}
                     {isManaging && !onWorkspace && (
                       <div className="space-y-2 px-2 pb-2 pt-1">
                         {p.projectId ? (

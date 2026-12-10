@@ -286,3 +286,48 @@ test("a Workspace name as long as allowed, in one word, fits each screen's conte
     }
   }
 });
+
+test("a project's own wiki is offered only where its Project id opens that checkout, not a twin bound to it", async ({
+  page,
+}) => {
+  // Two checkouts of one project: the copy kept the id, and the id is bound to the copy.
+  const twinId = `01M7E2E${"0".repeat(18)}T`;
+  const twin = async (dir: string, title: string) => {
+    await mkdir(join(dir, ".codewiki"), { recursive: true });
+    await writeFile(
+      join(dir, ".codewiki", "only-page.mdx"),
+      `---\ntitle: ${title}\ntype: overview\ngenerated_at_sha: abc123\n---\n\nA Page of a fixture checkout.\n`,
+      "utf8",
+    );
+    await writeFile(join(dir, ".codewiki", "policy.json"), JSON.stringify({ project: { id: twinId } }), "utf8");
+    expect((await write("post", "/api/projects", { path: dir })).ok()).toBe(true);
+  };
+  const twinOriginal = join(scratch, "twin-original");
+  const copy = join(scratch, "twin-copy");
+  await twin(twinOriginal, "Twin original page");
+  await twin(copy, "Twin copy page");
+  try {
+    expect((await write("post", "/api/projects/binding", { projectId: twinId, path: copy })).ok()).toBe(true);
+    const registry = (await (await api.get("/api/projects")).json()) as { projects: { path: string; name: string }[] };
+    const nameOf = (path: string) => registry.projects.find((project) => project.path === path)!.name;
+
+    await page.goto("/workspaces");
+    const toggle = page.getByRole("button", { name: /switch project/i });
+    const panel = page.locator("[data-manage-elsewhere]");
+    await expect(async () => {
+      if (!(await panel.isVisible())) await toggle.click();
+      await expect(panel).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+
+    const row = (path: string) => page.locator("li").filter({ has: page.getByRole("button", { name: `Remove ${nameOf(path)}`, exact: true }) });
+    await expect(row(twinOriginal).getByRole("link")).toHaveCount(0);
+    await expect(row(twinOriginal).locator("[data-id-opens-elsewhere]")).toContainText(copy);
+    const open = row(copy).getByRole("link", { name: `Open ${nameOf(copy)} to manage its wiki` });
+    await expect(open).toHaveAttribute("href", `/p/${twinId}/wiki/features`);
+    // The link does open the checkout it names.
+    await open.click();
+    await expect(page.locator("#wiki-navigation").getByRole("link", { name: "Twin copy page" })).toBeVisible({ timeout: 45_000 });
+  } finally {
+    for (const dir of [twinOriginal, copy]) await write("delete", "/api/projects", { path: dir });
+  }
+});

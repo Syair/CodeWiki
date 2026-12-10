@@ -120,23 +120,19 @@ describe("WorkspaceMapGeneration", () => {
     expect(screen.getByText("This wiki has no Project id.")).toBeInTheDocument();
     // A Workspace writes nothing into a member's wiki (COD-301): the id is given there.
     expect(screen.queryByRole("button", { name: "Create Project id" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open api" })).toBeInTheDocument();
+    expect(screen.getByText(/api needs a Project id/)).toBeInTheDocument();
   });
 
-  it("opens a member with no Project id as the default project, and writes nothing to its wiki", async () => {
+  it("tells a member with no Project id where to set it, and offers no action that switches the default project", async () => {
     const fetchMock = stub(
       run([memberRun("api", { status: "skipped", skip: { kind: "no-project-id", message: "This wiki has no Project id." } })]),
     );
-    const assign = vi.fn();
-    vi.stubGlobal("location", { ...window.location, assign });
-    const user = userEvent.setup();
     render(<WorkspaceMapGeneration workspaceId="ws" members={[status("api")]} />);
-    await user.click(await screen.findByRole("button", { name: "Open api" }));
 
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
-    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
-    expect(posts.map(([url, init]) => [String(url), JSON.parse(String(init!.body))])).toEqual([
-      ["/api/projects/current", { path: "/repo/api" }],
-    ]);
+    const row = (await screen.findByText("This wiki has no Project id.")).closest("li")!;
+    expect(row).toHaveTextContent(/api needs a Project id .* project switcher in the header/);
+    // No control in the row, so nothing here can switch the default project.
+    expect(row.querySelectorAll("button")).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/projects"))).toBe(false);
   });
 });
