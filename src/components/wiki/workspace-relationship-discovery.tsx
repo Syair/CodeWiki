@@ -244,7 +244,8 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
   const canStart = choice.canRun && !process.running && !review && unavailable === null && deciding === null && !unsettled;
 
   return (
-    <section aria-labelledby={`${ids}-title`} data-relationship-discovery className="mt-6">
+    // `id`: the Overview's discovery status links here (COD-303).
+    <section id="relationship-discovery" aria-labelledby={`${ids}-title`} data-relationship-discovery className="mt-6 scroll-mt-4">
       <h2 id={`${ids}-title`} className="flex items-center gap-1.5 text-sm font-semibold">
         <Radar className="size-3.5" aria-hidden />
         Relationship discovery

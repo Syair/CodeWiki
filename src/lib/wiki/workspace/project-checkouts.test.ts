@@ -21,6 +21,7 @@ import { scratchDir } from "@/test/scratch-dir";
 import * as projectState from "@/lib/projects/project-state";
 import {
   bindProjectCheckout,
+  openableMemberIdentities,
   projectIdOpenings,
   readProjectCheckouts,
   resolveRegisteredProjectId,
@@ -186,6 +187,20 @@ describe("Project id across registered checkouts", () => {
     const after = await projectIdOpenings(await readProjectCheckouts());
     expect(after.get(first)).toEqual({ kind: "elsewhere", path: second });
     expect(after.get(second)).toEqual({ kind: "self" });
+  });
+
+  it("names the members a link by their Project id opens, per checkout: of two twins, only the bound one (COD-303)", async () => {
+    const { id, first, second } = await twins();
+    const solo = await checkout("solo");
+    await addProject({ path: solo.path });
+    await mint(solo.wikiDir);
+    // Both twins are members, the first drawn for the id; the id is bound to the second.
+    await bindProjectCheckout(id, second);
+    const members = [first, second, solo.path, join(work, "gone")].map((path, index) => ({
+      identity: `member-${index}`,
+      project: index < 3 ? { path } : null,
+    }));
+    expect(await openableMemberIdentities(members)).toEqual(["member-1", "member-2"]);
   });
 
   it("reads each holder's binding once for an id several checkouts hold, not once per holder", async () => {

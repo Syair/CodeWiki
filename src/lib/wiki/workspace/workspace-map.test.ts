@@ -100,6 +100,9 @@ describe("workspaceMapModel", () => {
 
     expect(model.drawn.map((member) => member.name)).toEqual(["web", "api"]);
     expect(model.members.at(-1)!.note).toBe("api has the same Project id, and is on the map in its place.");
+    // A selected Feature names the very checkout it was read from, not just the id the twins share (COD-303).
+    const feature = members[1]!.map!.features[0]!;
+    expect(workspaceSelection(model, members[1]!.projectId!, feature.featureId)!.memberIdentity).toBe(members[1]!.identity);
   });
 });
 
@@ -351,6 +354,25 @@ describe("Connections on the Workspace map", () => {
     expect(workspaceMapStop(model, { member: null, feature: null, external: "stripe" })).toMatchObject({
       externalSelection: null,
       missing: "This Workspace has no External with that key now.",
+    });
+  });
+
+  it("selects a Connection by its id, lighting its arrow and its two ends, and one it cannot draw lighting nothing (COD-303)", () => {
+    const { model, connections, W, logIn } = connected();
+    const [published, , dangling] = connections;
+    const stop = workspaceMapStop(model, { member: null, feature: null, connection: published!.connectionId });
+    expect(stop.selection).toBeNull();
+    expect(stop.connectionSelection!.connection.connection).toEqual(published);
+    expect([...stop.connectionSelection!.lit.arrows]).toEqual([`connection:${published!.connectionId}`]);
+    expect([...stop.connectionSelection!.lit.boxes]).toEqual([featureNodeId(W, logIn.featureId), externalNodeId(QUEUE.key)]);
+
+    const gap = workspaceMapStop(model, { member: null, feature: null, connection: dangling!.connectionId });
+    expect(gap.connectionSelection!.connection.to.kind).toBe("gap");
+    expect(gap.connectionSelection!.lit.arrows.size + gap.connectionSelection!.lit.boxes.size).toBe(0);
+
+    expect(workspaceMapStop(model, { member: null, feature: null, connection: cid() })).toMatchObject({
+      connectionSelection: null,
+      missing: "This Workspace has no Connection with that id now.",
     });
   });
 });

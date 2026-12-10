@@ -39,6 +39,7 @@ import {
   type CallGap,
   type HandOverGap,
   type WorkspaceConnection,
+  type WorkspaceConnectionSelection,
   type WorkspaceExternalSelection,
   type WorkspaceOverview,
   type WorkspaceSelection,
@@ -54,6 +55,8 @@ export type WorkspaceMapView = {
   selection: WorkspaceSelection | null;
   /** The External selected, when the place names one instead of a Feature. */
   externalSelection: WorkspaceExternalSelection | null;
+  /** The Connection selected, when the place names one (COD-303). */
+  connectionSelection: WorkspaceConnectionSelection | null;
   /** What the URL named that the map does not hold now; null when it named nothing more. */
   missing: string | null;
   /** Hand-overs the map holds no target for, so it does not draw them. */
@@ -198,7 +201,7 @@ export async function readWorkspaceMap(
   const files = (cwd: string) => judged.get(cwd) ?? judged.set(cwd, new JudgedFiles()).get(cwd)!;
   const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read, { files }) : {};
   const model = workspaceMapModel(read, api.calls, state.status === "ok" ? { ...state, verdicts } : {});
-  const { selection, externalSelection, missing } = workspaceMapStop(model, place);
+  const { selection, externalSelection, connectionSelection, missing } = workspaceMapStop(model, place);
   const sites = await readCallSites(
     model,
     (cwd) => judged.get(cwd),
@@ -211,6 +214,7 @@ export async function readWorkspaceMap(
     folds,
     selection,
     externalSelection: externalSelection ?? null,
+    connectionSelection: connectionSelection ?? null,
     missing,
     gaps: model.gaps,
     callGaps: model.callGaps,

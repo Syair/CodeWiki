@@ -179,6 +179,23 @@ export async function projectIdOpenings(
 }
 
 /**
+ * The members, by registry identity, whose own checkout a link by their
+ * Project id opens here (COD-303). Two members that share an id can both be
+ * in one Workspace; only the one the id resolves to, binding included, may
+ * be linked by it, so this answers per checkout, never per id.
+ */
+export async function openableMemberIdentities(
+  members: readonly { identity: string; project: { path: string } | null }[],
+  checkouts?: readonly ProjectCheckout[],
+): Promise<string[]> {
+  const read = checkouts ?? (await readProjectCheckouts());
+  const openings = await projectIdOpenings(read);
+  return members.flatMap((member) =>
+    member.project && openings.get(member.project.path)?.kind === "self" ? [member.identity] : [],
+  );
+}
+
+/**
  * Bind `id` to the registered checkout at `path`, releasing any other
  * checkout bound to it. Refused when that checkout's wiki does not hold `id`:
  * a binding answers "which of the holders", and never makes a holder.

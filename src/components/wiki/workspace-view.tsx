@@ -11,6 +11,7 @@ import type { SystemDiagram } from "@/lib/wiki/workspace/system-diagram";
 import { deleteWorkspace, moveWorkspace, updateWorkspace } from "@/lib/wiki/workspace/workspace-client";
 import { Link, useRouter } from "@/components/wiki/project-link";
 import { LocationForm, WorkspaceEditor, type WorkspaceDraft } from "@/components/wiki/workspace-editor";
+import { WorkspaceDiscoverySummary } from "@/components/wiki/workspace-discovery-summary";
 import { WorkspaceGenerationSummary } from "@/components/wiki/workspace-generation-summary";
 import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
 import { WorkspaceMapGeneration } from "@/components/wiki/workspace-map-generation";
@@ -187,6 +188,7 @@ export function WorkspaceView({ section, selected, projects }: Props) {
             )}
             <MemberGlance workspace={readable} titleId={`${ids}-glance-title`} />
             <WorkspaceGenerationSummary key={`generation:${readable.id}`} workspaceId={readable.id} />
+            <WorkspaceDiscoverySummary key={`discovery:${readable.id}`} workspaceId={readable.id} />
           </>
         )}
 

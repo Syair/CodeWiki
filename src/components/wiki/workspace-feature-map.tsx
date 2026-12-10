@@ -1,11 +1,13 @@
+import type { ReactNode } from "react";
 import { ArrowRightLeft, Cable, ChevronRight, ExternalLink, Map as MapIcon, Unplug, X } from "lucide-react";
 import type { Rect } from "@/lib/util/flow-layout";
+import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapUrl, workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
 import { isDrifted } from "@/lib/wiki/workspace/connection-drift-model";
 import type { CallFold } from "@/lib/wiki/workspace/call-folds";
-import { EXTERNAL_KIND_LABELS } from "@/lib/wiki/workspace/workspace-map-file";
+import { CONNECTION_VERB_WORDS, EXTERNAL_KIND_LABELS } from "@/lib/wiki/workspace/workspace-map-file";
 // Types only: the map is read on the server, and its module reads the members' checkouts.
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
 import type { HandOverMovePlan } from "@/lib/wiki/workspace/hand-over-move";
@@ -22,6 +24,7 @@ import {
   type HandOverGap,
   type WorkspaceCall,
   type WorkspaceConnection,
+  type WorkspaceConnectionSelection,
   type WorkspaceExternalBox,
   type WorkspaceExternalSelection,
   type WorkspaceFeature,
@@ -33,7 +36,7 @@ import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
 import { plural } from "@/components/wiki/feature-map/plural";
-import { connectionSentence, ConnectionWords } from "@/components/wiki/workspace-connection-words";
+import { connectionSentence, ConnectionEvidenceList, ConnectionWords } from "@/components/wiki/workspace-connection-words";
 import {
   ReverifyConnection,
   WorkspaceConnections,
@@ -51,6 +54,14 @@ import {
   FoldedCallItem,
   FoldedCallsSummary,
 } from "@/components/wiki/workspace-call-folds";
+import {
+  FilteredCanvas,
+  MapDetailPanel,
+  MapSelectionFocus,
+  MapFilterBar,
+  MapFilterView,
+  type MapSubject,
+} from "@/components/wiki/workspace-map-panel";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const KICKER = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
@@ -98,9 +109,19 @@ function FoldedCalls({ workspace, folds }: { workspace: string; folds: readonly 
 /** One Connection in a list: its words, the citations whose code drifted, and re-verify where it settles it. */
 function ConnectionItem({ reading, connection }: { reading: ConnectionReading; connection: WorkspaceConnection }) {
   const folds = reading.folds.filter((fold) => fold.connectionId === connection.connection.connectionId);
+  const sentence = connectionSentence(connection);
   return (
-    <li aria-label={connectionSentence(connection)} data-connection-item={connection.connection.connectionId}>
+    <li aria-label={sentence} data-connection-item={connection.connection.connectionId}>
       <ConnectionWords workspace={reading.workspace} connection={connection} memberNames={reading.memberNames} evidence="drifted" />
+      {/* The keyboard's way to the Connection's panel: its label on the canvas is for the pointer. */}
+      <Link
+        href={selectConnectionUrl(reading.workspace, connection)}
+        scroll={false}
+        aria-label={`Details: ${sentence}`}
+        className={`ml-1.5 text-xs ${LINK}`}
+      >
+        Details
+      </Link>
       {folds.length > 0 && <FoldedCalls workspace={reading.workspace} folds={folds} />}
       {reading.revision !== null && (
         <div className="mt-1 pl-4">
@@ -114,6 +135,10 @@ function ConnectionItem({ reading, connection }: { reading: ConnectionReading; c
 /** The map with a Feature selected. */
 const selectUrl = (workspace: string, feature: Pick<WorkspaceFeature, "projectId" | "featureId">) =>
   workspaceMapUrl(workspace, { member: feature.projectId, feature: feature.featureId });
+
+/** The map with a Connection selected. */
+const selectConnectionUrl = (workspace: string, connection: WorkspaceConnection) =>
+  workspaceMapUrl(workspace, { connection: connection.connection.connectionId });
 
 /** One hand-over as a reader says it, naming the members only when it crosses two. */
 export function handOverSentence(handOver: WorkspaceHandOver): string {
@@ -313,9 +338,22 @@ function ExternalNode({
  * A selected Feature or External lights the whole path through it, in any
  * member and through any External, and fades the rest.
  */
-function MapCanvas({ workspace, laid, selectedId }: { workspace: string; laid: WorkspaceMapView["laid"]; selectedId: string | null }) {
+function MapCanvas({
+  workspace,
+  laid,
+  selectedId,
+  selectedConnection,
+}: {
+  workspace: string;
+  laid: WorkspaceMapView["laid"];
+  /** The box selected, a Feature or an External. */
+  selectedId: string | null;
+  /** The Connection selected instead: its arrow and its two ends are lit. */
+  selectedConnection: WorkspaceConnectionSelection | null;
+}) {
   const { flow, layout, labels } = laid;
-  const path = selectedId ? workspacePath(flow.arrows, selectedId) : null;
+  const path = selectedConnection ? selectedConnection.lit : selectedId ? workspacePath(flow.arrows, selectedId) : null;
+  const selectedArrow = selectedConnection ? `connection:${selectedConnection.connection.connection.connectionId}` : null;
   const emphasis = (id: string): FlowEmphasis => (path === null ? "plain" : path.boxes.has(id) ? "lit" : "faded");
   const connections = flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [arrow] : []));
   return (
@@ -421,6 +459,7 @@ function MapCanvas({ workspace, laid, selectedId }: { workspace: string; laid: W
         const rect = layout.arrows[arrow.id]?.label;
         if (!rect || !labels[arrow.id]) return null;
         const lit = path === null || path.arrows.has(arrow.id);
+        const selected = arrow.id === selectedArrow;
         const drift = arrow.connection.verdict?.state;
         // A drifted one keeps its colour when faded: drift is what the reader must not miss.
         const tone =
@@ -432,16 +471,24 @@ function MapCanvas({ workspace, laid, selectedId }: { workspace: string; laid: W
                 ? "text-sky-800 dark:text-sky-200"
                 : "text-muted-foreground";
         return (
-          <span
+          // A pointer's way to the Connection's panel. Out of the tab order and hidden from a screen
+          // reader: each Connection is a sentence with its own "Details" link in the list under the map.
+          <Link
             key={arrow.id}
+            href={selected ? workspaceMapUrl(workspace) : selectConnectionUrl(workspace, arrow.connection)}
+            scroll={false}
             aria-hidden
+            tabIndex={-1}
             style={placed(rect)}
             data-connection-label={arrow.id}
+            {...(selected && { "data-selected": "true" })}
             {...(isDrifted(drift) && { "data-connection-drift": drift })}
-            className={`truncate rounded bg-background/90 px-1 text-center text-[11px] italic leading-[18px] ${tone}`}
+            className={`truncate rounded bg-background/90 px-1 text-center text-[11px] italic leading-[18px] hover:underline ${tone} ${
+              selected ? "ring-2 ring-primary" : ""
+            }`}
           >
             {labels[arrow.id]}
-          </span>
+          </Link>
         );
       })}
     </FlowCanvas>
@@ -464,13 +511,13 @@ function OverviewDiagram({
   workspace: string;
   view: WorkspaceMapView;
   reading: ConnectionReading;
-  /** The selected Feature, read under the diagram: a map of a whole product is too wide to share its row. */
-  detail: React.ReactNode;
+  /** The selected Feature, Connection or External: beside the canvas on a wide screen, under it on a narrow one. */
+  detail: ReactNode;
   /** Where the Externals are read and edited, under the diagram that draws them. */
-  externals: React.ReactNode;
+  externals: ReactNode;
 }) {
   const { flow } = view.laid;
-  const { selection, externalSelection } = view;
+  const { selection, externalSelection, connectionSelection } = view;
   const selectedId = selection
     ? featureNodeId(selection.projectId, selection.feature.featureId)
     : externalSelection
@@ -485,21 +532,25 @@ function OverviewDiagram({
   const connectionGaps = view.connections.filter((connection) => !isDrawn(connection));
   const lonely = flow.frames.filter((frame) => frame.alone.length > 0);
   const foldedInto = new Set(view.folds.map((fold) => fold.connectionId));
+  const foldedRequests = view.folds.reduce((sum, fold) => sum + fold.covered.evidence.length, 0);
+  const canvas = (laid: WorkspaceMapView["laid"]) => (
+    <MapCanvas workspace={workspace} laid={laid} selectedId={selectedId} selectedConnection={connectionSelection} />
+  );
   const body = (
     <>
-      {view.rawLaid ? (
-        <>
-          <CallFoldSwitch requests={view.folds.reduce((sum, fold) => sum + fold.covered.evidence.length, 0)} connections={foldedInto.size} />
-          <CallFoldCanvas
-            folded={<MapCanvas workspace={workspace} laid={view.laid} selectedId={selectedId} />}
-            raw={<MapCanvas workspace={workspace} laid={view.rawLaid} selectedId={selectedId} />}
-          />
-        </>
-      ) : (
-        <MapCanvas workspace={workspace} laid={view.laid} selectedId={selectedId} />
-      )}
-
-      {detail && <div className="mt-4 max-w-2xl">{detail}</div>}
+      {/* The canvas and the panel share a row on a wide screen and stack on a narrow one. */}
+      <div className={detail ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:items-start lg:gap-5" : ""}>
+        <div className="min-w-0" data-map-canvas-area>
+          {view.rawLaid && <CallFoldSwitch requests={foldedRequests} connections={foldedInto.size} />}
+          <MapFilterBar foldedRequests={foldedRequests} />
+          <FilteredCanvas>
+            {view.rawLaid ? <CallFoldCanvas folded={canvas(view.laid)} raw={canvas(view.rawLaid)} /> : canvas(view.laid)}
+          </FilteredCanvas>
+        </div>
+        {detail}
+      </div>
+      {/* The lists under the map say the same names, routes and paths as the panel: they break anywhere too. */}
+      <div className="[overflow-wrap:anywhere]">
 
       {externals}
 
@@ -610,11 +661,16 @@ function OverviewDiagram({
       {view.gaps.length > 0 && <Gaps workspace={workspace} gaps={view.gaps} />}
       {view.callGaps.length > 0 && <CallGaps gaps={view.callGaps} />}
       {connectionGaps.length > 0 && <ConnectionGaps reading={reading} gaps={connectionGaps} />}
+      </div>
     </>
   );
   // Everything below the map that says how a request is drawn reads the way it is drawn now. Always
   // mounted: the first fold must not remount the review and the editors it wraps.
-  return <CallFoldView foldable={view.rawLaid !== null}>{body}</CallFoldView>;
+  return (
+    <CallFoldView foldable={view.rawLaid !== null}>
+      <MapFilterView>{body}</MapFilterView>
+    </CallFoldView>
+  );
 }
 
 /** Connections with an end the map does not hold now: named, never drawn as an arrow to nothing. */
@@ -663,31 +719,39 @@ function ConnectionList({
   );
 }
 
-/** The selected External: what it is, and every Connection from and to it. */
-function ExternalDetail({
-  reading,
-  selected,
+/**
+ * The head of every panel: what kind of thing is selected, its name as the
+ * panel's heading (which the panel focuses on a new selection), the actions a
+ * caller adds about it, and the way to close it.
+ */
+function PanelHeader({
+  kicker,
+  title,
+  titleId,
   up,
+  actions,
 }: {
-  reading: ConnectionReading;
-  selected: WorkspaceExternalSelection;
+  kicker: ReactNode;
+  title: ReactNode;
+  titleId: string;
   up: string;
+  /** What a caller offers about the selection, beside Close; nothing by default. */
+  actions?: ReactNode;
 }) {
-  const { external, index, connectionsOut, connectionsIn } = selected;
   return (
-    <article
-      aria-labelledby="workspace-map-external"
-      data-selected-external={external.key}
-      className="min-w-0 rounded-xl border border-foreground/70 bg-card px-4 py-4 shadow-sm sm:px-5"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className={KICKER}>External · {EXTERNAL_KIND_LABELS[external.kind]}</p>
-          <h2 id="workspace-map-external" className="mt-0.5 text-lg font-semibold leading-snug tracking-tight">
-            {external.name}
-          </h2>
-          <p className="mt-0.5 font-mono text-xs text-muted-foreground">{external.key}</p>
-        </div>
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className={`${KICKER} [overflow-wrap:anywhere]`}>{kicker}</p>
+        <h2
+          id={titleId}
+          tabIndex={-1}
+          className="mt-0.5 text-lg font-semibold leading-snug tracking-tight outline-none [overflow-wrap:anywhere]"
+        >
+          {title}
+        </h2>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {actions}
         <Link
           href={up}
           scroll={false}
@@ -697,6 +761,37 @@ function ExternalDetail({
           Close
         </Link>
       </div>
+    </div>
+  );
+}
+
+/** The selected External: what it is, and every Connection from and to it. */
+function ExternalDetail({
+  reading,
+  selected,
+  up,
+  actions,
+}: {
+  reading: ConnectionReading;
+  selected: WorkspaceExternalSelection;
+  up: string;
+  actions?: ReactNode;
+}) {
+  const { external, index, connectionsOut, connectionsIn } = selected;
+  return (
+    <article
+      aria-labelledby={PANEL_TITLE.external}
+      data-selected-external={external.key}
+      className={PANEL}
+    >
+      <PanelHeader
+        kicker={`External · ${EXTERNAL_KIND_LABELS[external.kind]}`}
+        title={external.name}
+        titleId={PANEL_TITLE.external}
+        up={up}
+        actions={actions}
+      />
+      <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground">{external.key}</p>
       {external.note && <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed">{external.note}</p>}
       <ConnectionList
         title="Connects to"
@@ -764,41 +859,30 @@ function SelectionDetail({
   reading,
   selection,
   up,
+  opensHere,
+  actions,
 }: {
   workspace: string;
   reading: ConnectionReading;
   selection: WorkspaceSelection;
   /** The URL that closes it: the map with nothing selected. */
   up: string;
+  /** Whether a link by its member's Project id opens that member's own checkout here. */
+  opensHere: boolean;
+  actions?: ReactNode;
 }) {
   const { feature, projectId, memberName, goesTo, reachedFrom, calls, calledBy, connectionsOut, connectionsIn } = selection;
   const memberOf = (other: WorkspaceFeature) => other.projectId !== projectId;
   const domain = selection.domains[0]?.name ?? null;
   return (
-    <article
-      aria-labelledby="workspace-map-feature"
-      data-selected-feature
-      className="min-w-0 rounded-xl border border-foreground/70 bg-card px-4 py-4 shadow-sm sm:px-5"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className={KICKER}>
-            Feature of {memberName}
-            {domain && ` · ${domain}`}
-          </p>
-          <h2 id="workspace-map-feature" className="mt-0.5 text-lg font-semibold leading-snug tracking-tight">
-            {feature.name}
-          </h2>
-        </div>
-        <Link
-          href={up}
-          scroll={false}
-          className={`inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground ${FOCUS}`}
-        >
-          <X className="size-3.5" aria-hidden />
-          Close
-        </Link>
-      </div>
+    <article aria-labelledby={PANEL_TITLE.feature} data-selected-feature className={PANEL}>
+      <PanelHeader
+        kicker={`Feature of ${memberName}${domain ? ` · ${domain}` : ""}`}
+        title={feature.name}
+        titleId={PANEL_TITLE.feature}
+        up={up}
+        actions={actions}
+      />
       <p className="mt-3 text-[15px] leading-relaxed">{feature.userGoal}</p>
 
       <p className="mt-4 text-sm font-semibold">Goes on to</p>
@@ -890,11 +974,152 @@ function SelectionDetail({
         </div>
       </dl>
 
+      <p className="mt-4 text-sm font-semibold">Map evidence</p>
+      {feature.evidence.length > 0 ? (
+        <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground" data-feature-evidence>
+          {feature.evidence.map((entry, index) => (
+            <li key={index}>
+              <code className="break-all font-mono">{referenceDisplayLabel(entry.reference)}</code>
+              {entry.capture.state === "captured" ? (
+                <span> · captured at {entry.capture.snapshot.commit}</span>
+              ) : (
+                <span className={CHIP}>not captured</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">Its member&rsquo;s map cites no code for it.</p>
+      )}
+
       {/* The map is read here and changed nowhere: a change is made in the member's own Feature map. */}
-      <a href={featureUrl(projectId, feature)} data-open-in-project className={`mt-5 inline-flex items-center gap-1.5 text-sm ${LINK}`}>
-        <ExternalLink className="size-3.5" aria-hidden />
-        Open in {memberName}&rsquo;s Feature map
-      </a>
+      {opensHere ? (
+        // The words shrink and wrap beside the icon: a member's name may be one long unbroken token.
+        <a href={featureUrl(projectId, feature)} data-open-in-project className={`mt-5 flex max-w-full items-start gap-1.5 text-sm ${LINK}`}>
+          <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 [overflow-wrap:anywhere]">Open in {memberName}&rsquo;s Feature map</span>
+        </a>
+      ) : (
+        <p className="mt-5 text-xs text-muted-foreground [overflow-wrap:anywhere]" data-open-in-project-gap>
+          A link by {memberName}&rsquo;s Project id does not open its checkout on this machine (another checkout holds the
+          same id), so it is not linked from here. Its Projects screen says which checkout the id opens.
+        </p>
+      )}
+    </article>
+  );
+}
+
+/** Each panel's heading id: the panel is named by it, and a new selection focuses it. */
+const PANEL_TITLE = {
+  feature: "workspace-map-feature",
+  connection: "workspace-map-connection",
+  external: "workspace-map-external",
+} as const;
+
+const PANEL = "min-w-0 rounded-xl border border-foreground/70 bg-card px-4 py-4 shadow-sm sm:px-5";
+
+/** What a Connection's evidence reads now, in a sentence: drift is the code, never the claim. */
+const EVIDENCE_STATE: Record<NonNullable<WorkspaceConnection["verdict"]>["state"], string> = {
+  fresh: "Fresh: the code it cites is as it was captured.",
+  stale: "Stale: code it cites changed since it was captured.",
+  broken: "Broken: code it cites no longer resolves.",
+  unknown: "Unknown: some of its citations could not be compared.",
+  uncaptured: "Not captured: its citations were never captured against a checkout.",
+  gap: "Not checked: no member it cites can be read on this machine.",
+  none: "It cites no code, so nothing can drift: its note is all there is.",
+};
+
+/**
+ * The selected Connection (COD-303), in four parts kept apart: what it
+ * asserts (its ends, its verb, its note), the code it cites, whether a
+ * person reviewed it, and whether that code drifted. Fresh evidence says the
+ * code did not change; it never approves the Connection.
+ */
+function ConnectionDetail({
+  workspace,
+  reading,
+  selected,
+  up,
+  actions,
+}: {
+  workspace: string;
+  reading: ConnectionReading;
+  selected: WorkspaceConnectionSelection;
+  up: string;
+  actions?: ReactNode;
+}) {
+  const { connection } = selected;
+  const { verdict } = connection;
+  const { connectionId, unverified } = connection.connection;
+  const folds = reading.folds.filter((fold) => fold.connectionId === connectionId);
+  const state = verdict?.state;
+  return (
+    <article aria-labelledby={PANEL_TITLE.connection} data-selected-connection={connectionId} className={PANEL}>
+      <PanelHeader
+        kicker={`Connection · ${CONNECTION_VERB_WORDS[connection.connection.verb]}`}
+        title={connectionSentence({ ...connection, connection: { ...connection.connection, unverified: undefined }, verdict: undefined })}
+        titleId={PANEL_TITLE.connection}
+        up={up}
+        actions={actions}
+      />
+
+      <section aria-labelledby="workspace-connection-assertion" className="mt-3" data-connection-assertion>
+        <h3 id="workspace-connection-assertion" className="text-sm font-semibold">
+          What it asserts
+        </h3>
+        {/* A div: the words hold the note as a paragraph of its own. */}
+        <div className="mt-1 text-sm">
+          <ConnectionWords workspace={workspace} connection={{ ...connection, verdict: undefined }} />
+        </div>
+        {!isDrawn(connection) && (
+          <p className="mt-1 text-xs text-muted-foreground">An end of it is not on this map now, so it is not drawn.</p>
+        )}
+      </section>
+
+      <section aria-labelledby="workspace-connection-review" className="mt-4" data-connection-review={unverified ? "unverified" : "reviewed"}>
+        <h3 id="workspace-connection-review" className="text-sm font-semibold">
+          Review
+        </h3>
+        {unverified ? (
+          <p className="mt-1 text-sm">
+            Not reviewed. An Agent wrote it through the Live endpoint or the CLI, and no person has approved it: approve
+            or reject it under &ldquo;Written by an Agent, not verified&rdquo; below the map.
+            {state === "fresh" && (
+              <span className="mt-1 block text-xs text-muted-foreground" data-fresh-is-not-approval>
+                Its evidence reads Fresh, which says the code it cites is unchanged, not that the Connection is right. It
+                is still not approved.
+              </span>
+            )}
+          </p>
+        ) : (
+          <p className="mt-1 text-sm">Written or approved by a person in this app.</p>
+        )}
+      </section>
+
+      <section aria-labelledby="workspace-connection-evidence" className="mt-4" data-connection-source>
+        <h3 id="workspace-connection-evidence" className="text-sm font-semibold">
+          Source evidence
+        </h3>
+        <ConnectionEvidenceList
+          connection={connection.connection}
+          {...(verdict && { verdict })}
+          memberNames={reading.memberNames}
+          only="all"
+        />
+        {folds.length > 0 && <FoldedCalls workspace={workspace} folds={folds} />}
+      </section>
+
+      <section aria-labelledby="workspace-connection-drift" className="mt-4" data-connection-drift-state={state ?? "unchecked"}>
+        <h3 id="workspace-connection-drift" className="text-sm font-semibold">
+          Drift
+        </h3>
+        <p className="mt-1 text-sm">{state ? EVIDENCE_STATE[state] : "Not judged on this read."}</p>
+        {reading.revision !== null && (
+          <div className="mt-1.5">
+            <ReverifyConnection workspaceId={workspace} revision={reading.revision} connection={connection} />
+          </div>
+        )}
+      </section>
     </article>
   );
 }
@@ -911,13 +1136,28 @@ export function WorkspaceFeatureMap({
   workspace,
   view,
   move,
+  openable,
+  subjectActions,
 }: {
   workspace: Workspace;
   view: WorkspaceMapView;
   /** What a move of the members' own cross-member Hand-overs into this Workspace would change; absent where it was not read. */
   move?: HandOverMovePlan;
+  /**
+   * The members, by registry identity, whose own checkout a link by their
+   * Project id opens here (`openableMemberIdentities`): a selected Feature
+   * links to its member's map only when the member it was read from is one.
+   * Absent, every member is taken to be openable.
+   */
+  openable?: readonly string[];
+  /**
+   * What to offer about the selected Feature, Connection or External, in its
+   * panel's head beside Close. The extension point for an action such as
+   * COD-305's "Ask about this"; nothing is offered without it.
+   */
+  subjectActions?: (subject: MapSubject) => ReactNode;
 }) {
-  const { selection, externalSelection, state } = view;
+  const { selection, externalSelection, connectionSelection, state } = view;
   const up = workspaceMapUrl(workspace.id);
   const frames = view.laid.flow.frames.filter((frame) => frame.projectId !== null);
   // Every Feature on the map, in each member's order, is an end a Connection can name.
@@ -938,6 +1178,14 @@ export function WorkspaceFeatureMap({
   };
   // A refresh after a write hands down the file as it is now, and starts each editor from it.
   const revisionKey = state.status === "ok" ? state.revision : state.status;
+  // What is selected, as focus follows it: one key per selection, null for none.
+  const [subjectKey, headingId] = selection
+    ? [`feature:${selection.projectId}/${selection.feature.featureId}`, PANEL_TITLE.feature]
+    : connectionSelection
+      ? [`connection:${connectionSelection.connection.connection.connectionId}`, PANEL_TITLE.connection]
+      : externalSelection
+        ? [`external:${externalSelection.external.key}`, PANEL_TITLE.external]
+        : [null, null];
   return (
     <div
       role="region"
@@ -946,7 +1194,14 @@ export function WorkspaceFeatureMap({
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div className="mx-auto w-full max-w-7xl px-5 pb-24 pt-10 sm:px-8">
-        <Crumbs workspace={workspace} selected={selection?.feature.name ?? externalSelection?.external.name ?? null} />
+        <Crumbs
+          workspace={workspace}
+          selected={
+            selection?.feature.name ??
+            externalSelection?.external.name ??
+            (connectionSelection ? `Connection: ${CONNECTION_VERB_WORDS[connectionSelection.connection.connection.verb]}` : null)
+          }
+        />
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <MapIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           {/* A Workspace name may be one unbroken word of 80 characters: it breaks rather than widen the page. */}
@@ -960,11 +1215,13 @@ export function WorkspaceFeatureMap({
           Connection, what the system does between them; its label says &ldquo;changed&rdquo; or &ldquo;broken&rdquo; when
           code it cites in a member changed or went away. An API call request that an approved &ldquo;calls&rdquo;
           Connection cites, unchanged since, is drawn as that Connection, its label counting the requests; the raw
-          arrows are one switch away. Pick a Feature or an External to light every path through it.
-          Features are not changed here: a Feature opens in its own project to change its map. The Externals and
-          Connections are this Workspace&rsquo;s, and are added and changed below the map.
+          arrows are one switch away. Pick a Feature or an External to light every path through it, or a Connection&rsquo;s
+          label to read it, in the panel beside the map; each kind of line can be left off the map without changing
+          anything stored. Features are not changed here: a Feature opens in its own project to change its map. The
+          Externals and Connections are this Workspace&rsquo;s, and are added and changed below the map.
         </p>
 
+        <MapSelectionFocus subjectKey={subjectKey} headingId={headingId} />
         {view.missing && (
           <p role="status" className="mt-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm" data-missing-place>
             {view.missing} Nothing is selected.
@@ -978,9 +1235,49 @@ export function WorkspaceFeatureMap({
             reading={reading}
             detail={
               selection ? (
-                <SelectionDetail workspace={workspace.id} reading={reading} selection={selection} up={up} />
+                <MapDetailPanel labelledBy={PANEL_TITLE.feature}>
+                  <SelectionDetail
+                    workspace={workspace.id}
+                    reading={reading}
+                    selection={selection}
+                    up={up}
+                    opensHere={!openable || openable.includes(selection.memberIdentity)}
+                    actions={subjectActions?.({
+                      kind: "feature",
+                      projectId: selection.projectId,
+                      featureId: selection.feature.featureId,
+                      name: selection.feature.name,
+                      memberName: selection.memberName,
+                    })}
+                  />
+                </MapDetailPanel>
+              ) : connectionSelection ? (
+                <MapDetailPanel labelledBy={PANEL_TITLE.connection}>
+                  <ConnectionDetail
+                    workspace={workspace.id}
+                    reading={reading}
+                    selected={connectionSelection}
+                    up={up}
+                    actions={subjectActions?.({
+                      kind: "connection",
+                      connectionId: connectionSelection.connection.connection.connectionId,
+                      sentence: connectionSentence(connectionSelection.connection),
+                    })}
+                  />
+                </MapDetailPanel>
               ) : externalSelection ? (
-                <ExternalDetail reading={reading} selected={externalSelection} up={up} />
+                <MapDetailPanel labelledBy={PANEL_TITLE.external}>
+                  <ExternalDetail
+                    reading={reading}
+                    selected={externalSelection}
+                    up={up}
+                    actions={subjectActions?.({
+                      kind: "external",
+                      key: externalSelection.external.key,
+                      name: externalSelection.external.name,
+                    })}
+                  />
+                </MapDetailPanel>
               ) : null
             }
             externals={

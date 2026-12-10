@@ -180,8 +180,8 @@ test("Check out in repo A publishes to a workflow that triggers Fulfilment in re
   await expect(page.locator("[data-arrow-kind='connection']")).toHaveCount(2);
   await expect(page.locator("[data-connection-label]")).toHaveText(["publishes to", "triggers"]);
   const drawn = page.locator("[data-connections-drawn]");
-  await expect(drawn.getByLabel(PUBLISHES)).toBeVisible();
-  await expect(drawn.getByLabel(TRIGGERS)).toBeVisible();
+  await expect(drawn.getByLabel(PUBLISHES, { exact: true })).toBeVisible();
+  await expect(drawn.getByLabel(TRIGGERS, { exact: true })).toBeVisible();
 
   // Selecting repo A's Feature lights the path through the External to repo B's.
   await page.locator("[data-feature-box='Check out']").click();
@@ -190,7 +190,7 @@ test("Check out in repo A publishes to a workflow that triggers Fulfilment in re
   await expect(page.locator("[data-external-box='n8n:order-sync']")).toHaveAttribute("data-emphasis", "lit");
   await expect(page.locator("[data-feature-box='Fulfil an order']")).toHaveAttribute("data-emphasis", "lit");
   const panel = page.locator("[data-selected-feature]");
-  await expect(panel.locator("[data-connections-out]").getByLabel(PUBLISHES)).toContainText(
+  await expect(panel.locator("[data-connections-out]").getByLabel(PUBLISHES, { exact: true })).toContainText(
     "Every placed order is posted to the n8n webhook.",
   );
   expect(await blockingViolations(page)).toEqual([]);
@@ -202,13 +202,13 @@ test("Check out in repo A publishes to a workflow that triggers Fulfilment in re
 
   // Repo B's Feature lists the Connection that reaches it.
   await page.locator("[data-feature-box='Fulfil an order']").click();
-  await expect(page.locator("[data-selected-feature] [data-connections-in]").getByLabel(TRIGGERS)).toBeVisible();
+  await expect(page.locator("[data-selected-feature] [data-connections-in]").getByLabel(TRIGGERS, { exact: true })).toBeVisible();
 
   // Selecting the External lists both, and lights the same path.
   await page.locator("[data-external-box='n8n:order-sync']").click();
   const external = page.locator("[data-selected-external='n8n:order-sync']");
-  await expect(external.locator("[data-connections-in]").getByLabel(PUBLISHES)).toBeVisible();
-  await expect(external.locator("[data-connections-out]").getByLabel(TRIGGERS)).toBeVisible();
+  await expect(external.locator("[data-connections-in]").getByLabel(PUBLISHES, { exact: true })).toBeVisible();
+  await expect(external.locator("[data-connections-out]").getByLabel(TRIGGERS, { exact: true })).toBeVisible();
   await expect(page.locator("[data-feature-box='Check out']")).toHaveAttribute("data-emphasis", "lit");
 
   // Repo A's symbol that publishes changes: the Connection is marked Stale on its line and in the

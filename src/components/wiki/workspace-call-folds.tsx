@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { plural } from "@/components/wiki/feature-map/plural";
+import { turnOn, useRelationVisibility, type HiddenRelations } from "@/components/wiki/workspace-map-visibility";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -42,12 +43,11 @@ export function CallFoldSwitch({
   connections: number;
 }) {
   const { raw, setRaw } = useContext(RawView);
+  const { hidden } = useRelationVisibility();
   return (
     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <p id="workspace-map-folds" className="text-sm text-muted-foreground" data-call-folds-summary>
-        {raw
-          ? "The original API-call arrows are drawn, one for each pair of Features, beside the Connections."
-          : `${plural(requests, "API call request")} ${requests === 1 ? "is" : "are"} drawn as ${connections === 1 ? "the approved Connection that cites" : `the ${connections} approved Connections that cite`} ${requests === 1 ? "it" : "them"}.`}
+        {foldCaption(raw, requests, connections, hidden)}
       </p>
       <button
         type="button"
@@ -64,21 +64,53 @@ export function CallFoldSwitch({
   );
 }
 
+/** Whether the map is drawn with the raw API-call arrows now: what a note about the folds must say. */
+export function useCallFoldRaw(): boolean {
+  return useContext(RawView).raw;
+}
+
+/**
+ * What the switch's caption says of the map: which way each folded request is
+ * drawn, and, when the relationship kind that draws it is left off the
+ * canvas, that it is not drawn now and which switch brings it back.
+ */
+export function foldCaption(raw: boolean, requests: number, connections: number, hidden: HiddenRelations): string {
+  if (raw) {
+    if (hidden.has("call")) {
+      return `The original API-call arrows are chosen, one for each pair of Features, but API calls are not drawn now: ${turnOn("call")} to see them.`;
+    }
+    return hidden.has("connection")
+      ? "The original API-call arrows are drawn, one for each pair of Features; Connections are not drawn now."
+      : "The original API-call arrows are drawn, one for each pair of Features, beside the Connections.";
+  }
+  const one = requests === 1;
+  const drawnAs = `${plural(requests, "API call request")} ${one ? "is" : "are"} drawn as ${connections === 1 ? "the approved Connection that cites" : `the ${connections} approved Connections that cite`} ${one ? "it" : "them"}`;
+  if (!hidden.has("connection")) return `${drawnAs}.`;
+  const instead = hidden.has("call") ? `${turnOn("call")} and show the raw arrows` : "show the raw arrows";
+  return `${drawnAs}, and ${connections === 1 ? "it is" : "they are"} not drawn now: ${turnOn("connection")}, or ${instead}, to see ${one ? "it" : "them"}.`;
+}
+
 /** The map drawn the way the reader picked. */
 export function CallFoldCanvas({ folded, raw }: { folded: ReactNode; raw: ReactNode }) {
   return useContext(RawView).raw ? raw : folded;
 }
 
-/** What a call in the list says of its requests a Connection cites, on the map the reader sees. */
-export function foldNote(raw: boolean, folded: number, of: number): string {
+/**
+ * What a call in the list says of its requests a Connection cites, on the map
+ * the reader sees: how each request is drawn and, where that kind is left off
+ * the canvas now, which switch draws it again.
+ */
+export function foldNote(raw: boolean, folded: number, of: number, hidden: HiddenRelations = new Set()): string {
+  const callHidden = hidden.has("call") ? ` API calls are not drawn now: ${turnOn("call")} to see this arrow.` : "";
+  const connectionHidden = hidden.has("connection") ? ` The Connection is not drawn now: ${turnOn("connection")} to see it.` : "";
   if (raw) {
     return folded === of
-      ? `${of === 1 ? "It is" : `All ${of} are`} cited by an approved Connection, and drawn on this map as this arrow.`
-      : `${folded} of its ${of} requests ${folded === 1 ? "is" : "are"} cited by an approved Connection; all are drawn on this map as this arrow.`;
+      ? `${of === 1 ? "It is" : `All ${of} are`} cited by an approved Connection, and drawn on this map as this arrow.${callHidden}`
+      : `${folded} of its ${of} requests ${folded === 1 ? "is" : "are"} cited by an approved Connection; all are drawn on this map as this arrow.${callHidden}`;
   }
   return folded === of
-    ? `Drawn on the map as the Connection that cites ${of === 1 ? "it" : `all ${of}`}.`
-    : `${folded} of its ${of} requests drawn on the map as the Connection that cites them; the rest as this arrow.`;
+    ? `Drawn on the map as the Connection that cites ${of === 1 ? "it" : `all ${of}`}.${connectionHidden}`
+    : `${folded} of its ${of} requests drawn on the map as the Connection that cites them; the rest as this arrow.${connectionHidden}${callHidden}`;
 }
 
 /** A call in the list whose requests a Connection cites: its sentence and note follow the map drawn. */
@@ -93,7 +125,7 @@ export function FoldedCallItem({
   of: number;
   children: ReactNode;
 }) {
-  const note = foldNote(useContext(RawView).raw, folded, of);
+  const note = foldNote(useContext(RawView).raw, folded, of, useRelationVisibility().hidden);
   return (
     <li aria-label={`${sentence} ${note}`} data-call-folded={folded}>
       {children}
@@ -104,7 +136,10 @@ export function FoldedCallItem({
 
 /** The count a Connection's folded requests open behind, said of the map drawn. */
 export function FoldedCallsSummary({ count }: { count: number }) {
-  return useContext(RawView).raw
-    ? `Cites ${plural(count, "API call request")}, drawn on this map as ${count === 1 ? "its call's arrow" : "their calls' arrows"}`
-    : `Drawn for ${plural(count, "API call request")} it cites`;
+  const { hidden } = useRelationVisibility();
+  if (useContext(RawView).raw) {
+    const arrows = `${count === 1 ? "its call's arrow" : "their calls' arrows"}`;
+    return `Cites ${plural(count, "API call request")}, drawn on this map as ${arrows}${hidden.has("call") ? `, not drawn now (${turnOn("call")})` : ""}`;
+  }
+  return `Drawn for ${plural(count, "API call request")} it cites${hidden.has("connection") ? `, not drawn now (${turnOn("connection")})` : ""}`;
 }

@@ -24,6 +24,7 @@
 import { hasMintedIdFormat } from "@/lib/wiki/page/id-format";
 import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page/page-url";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
+import type { ConnectionId } from "@/lib/wiki/workspace/workspace-map-file";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 
 /** Every Workspace on this machine, and where a new one is made. */
@@ -129,20 +130,32 @@ export function parseWorkspacePath(pathname: string): WorkspacePath | null {
  * both null for none; or the External, by its key. One place selects one
  * thing: an External selected selects no Feature.
  */
-export type WorkspaceMapPlace = { member: ProjectId | null; feature: FeatureId | null; external?: string | null };
+export type WorkspaceMapPlace = {
+  member: ProjectId | null;
+  feature: FeatureId | null;
+  external?: string | null;
+  /** A Connection selected by its id (COD-303); it selects no Feature or External beside it. */
+  connection?: ConnectionId | null;
+};
 
-const PARAMS = { member: "m", feature: "f", external: "x" } as const;
+const PARAMS = { member: "m", feature: "f", external: "x", connection: "c" } as const;
 /** The query parameter that named the Workspace before it had a path of its own. */
 const LEGACY_WORKSPACE_PARAM = "w";
 
-/** `workspace`'s Feature map, with `place`'s Feature or External selected when it names one. */
+/**
+ * `workspace`'s Feature map, with `place`'s Feature, External or Connection
+ * selected when it names one. One place selects one thing: an External
+ * before a Connection, a Connection before a Feature.
+ */
 export function workspaceMapUrl(workspace: string, place: Partial<WorkspaceMapPlace> = {}): string {
-  const { member = null, feature = null, external = null } = place;
-  const selects = external === null && member !== null && feature !== null;
+  const { member = null, feature = null, external = null, connection = null } = place;
+  const selectsConnection = external === null && connection !== null;
+  const selectsFeature = external === null && connection === null && member !== null && feature !== null;
   return withSearchParams(workspaceUrl(workspace, "map"), {
-    [PARAMS.member]: selects ? member : undefined,
-    [PARAMS.feature]: selects ? feature : undefined,
+    [PARAMS.member]: selectsFeature ? member : undefined,
+    [PARAMS.feature]: selectsFeature ? feature : undefined,
     [PARAMS.external]: external ?? undefined,
+    [PARAMS.connection]: selectsConnection ? connection : undefined,
   });
 }
 
@@ -169,11 +182,14 @@ export function readWorkspaceMapPlace(params: PageSearchParams | URLSearchParams
   const feature = minted<FeatureId>(param(params, PARAMS.feature));
   // A key is checked against the Workspace's Externals when the map is read; an empty one names none.
   const external = param(params, PARAMS.external) || null;
+  const connection = minted<ConnectionId>(param(params, PARAMS.connection));
   return external !== null
     ? { member: null, feature: null, external }
-    : member && feature
-      ? { member, feature }
-      : { member: null, feature: null };
+    : connection !== null
+      ? { member: null, feature: null, connection }
+      : member && feature
+        ? { member, feature }
+        : { member: null, feature: null };
 }
 
 /** `/wiki/workspace` and `/wiki/workspace/map`, under a `/p/<segment>` prefix or none. */

@@ -103,13 +103,14 @@ function viewOf(
   folds: CallFold[] = [],
 ): WorkspaceMapView {
   const externals = state.status === "ok" ? state.externals : built.externals;
-  const { selection, externalSelection, missing } = workspaceMapStop(built, place);
+  const { selection, externalSelection, connectionSelection, missing } = workspaceMapStop(built, place);
   return {
     laid: laidOf(workspaceOverview(built, externals, folds)),
     rawLaid: folds.length > 0 ? laidOf(workspaceOverview(built, externals)) : null,
     folds,
     selection,
     externalSelection: externalSelection ?? null,
+    connectionSelection: connectionSelection ?? null,
     missing,
     gaps: built.gaps,
     callGaps: built.callGaps,
@@ -402,6 +403,179 @@ describe("WorkspaceFeatureMap", () => {
       expect(within(out).getByLabelText("Log in in web publishes to Order sync.").textContent).toContain("On every order.");
     });
 
+    describe("the panel beside the map (COD-303)", () => {
+      const sel = (connectionId: ConnectionId) => ({ member: null, feature: null, connection: connectionId });
+
+      it("selects a Connection: its panel keeps what it asserts, its evidence, its review and its drift apart", () => {
+        const { model, state, connections, logIn } = connected();
+        const [published] = connections;
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(published!.connectionId), state)} />);
+
+        const panel = screen.getByRole("complementary", { name: "Log in in web publishes to Order sync." });
+        const article = panel.querySelector<HTMLElement>(`[data-selected-connection='${published!.connectionId}']`)!;
+        expect(within(article.querySelector<HTMLElement>("[data-connection-assertion]")!).getByText("On every order.")).toBeTruthy();
+        expect(article.querySelector("[data-connection-review]")!.getAttribute("data-connection-review")).toBe("reviewed");
+        expect(article.querySelector("[data-connection-source] [data-cited]")!.getAttribute("data-cited")).toContain("publishOrder");
+        // Not judged in this fixture: said, never shown as Fresh.
+        expect(article.querySelector("[data-connection-drift-state]")!.getAttribute("data-connection-drift-state")).toBe("unchecked");
+        // Its arrow and its two ends are lit; the rest fades.
+        expect(document.querySelector(`[data-connection-label='connection:${published!.connectionId}']`)!.getAttribute("data-selected")).toBe("true");
+        expect(document.querySelector(`[data-feature-box='${logIn.name}']`)!.getAttribute("data-emphasis")).toBe("lit");
+        expect(document.querySelector(`[data-external-box='${ORDER_SYNC.key}']`)!.getAttribute("data-emphasis")).toBe("lit");
+        expect(document.querySelector("[data-feature-box='Report health']")!.getAttribute("data-emphasis")).toBe("faded");
+        expect(screen.getByRole("navigation", { name: "Levels of the Workspace map" }).textContent).toContain("Connection: publishes to");
+      });
+
+      it("says Fresh evidence of an unverified Connection is not its approval", () => {
+        const { model, state, connections } = connected();
+        const unverified = { ...connections[0]!, unverified: true as const };
+        const built = workspaceMapModel(model.members, [], {
+          externals: [ORDER_SYNC],
+          connections: [unverified, ...connections.slice(1)],
+          verdicts: { [unverified.connectionId]: { state: "fresh", evidence: [] } } as never,
+        });
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, sel(unverified.connectionId), state)} />);
+
+        const review = document.querySelector<HTMLElement>("[data-connection-review]")!;
+        expect(review.getAttribute("data-connection-review")).toBe("unverified");
+        expect(review.textContent).toContain("no person has approved it");
+        expect(review.querySelector("[data-fresh-is-not-approval]")!.textContent).toContain("It is still not approved.");
+        expect(document.querySelector("[data-connection-drift-state]")!.getAttribute("data-connection-drift-state")).toBe("fresh");
+      });
+
+      it("reaches a Connection's panel from its label on the map and from its Details link in the lists", () => {
+        const { model, state, connections } = connected();
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        const id = connections[0]!.connectionId;
+        const label = document.querySelector(`[data-connection-label='connection:${id}']`)!;
+        expect(label.getAttribute("href")).toBe(workspaceMapUrl("ws1", { connection: id }));
+        // The label is for the pointer; a keyboard and a screen reader use the list's link.
+        expect(label.getAttribute("tabindex")).toBe("-1");
+        const drawn = within(document.querySelector<HTMLElement>("[data-connections-drawn]")!);
+        expect(drawn.getByRole("link", { name: "Details: Log in in web publishes to Order sync." }).getAttribute("href")).toBe(
+          workspaceMapUrl("ws1", { connection: id }),
+        );
+      });
+
+      it("names a Connection the URL selects that the Workspace no longer holds, and selects nothing", () => {
+        const { model, state } = connected();
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(id()), state)} />);
+        expect(screen.getByRole("status").textContent).toContain("This Workspace has no Connection with that id now.");
+        expect(screen.queryByRole("complementary")).toBeNull();
+      });
+
+      it("reads a selected Feature's owner, relations and Map evidence, and links its member's map only where its id opens it", () => {
+        const { model, state, logIn } = connected();
+        const place = { member: W, feature: logIn.featureId };
+        const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={["/web"]} />);
+        const panel = screen.getByRole("complementary", { name: "Log in" });
+        expect(panel.textContent).toContain("Feature of web");
+        expect(panel.querySelector("[data-goes-to]")).toBeTruthy();
+        expect(panel.querySelector("[data-connections-out]")).toBeTruthy();
+        expect(panel.querySelector("[data-feature-evidence]")!.textContent).toContain(logIn.evidence[0]!.reference.path);
+        expect(panel.querySelector("[data-open-in-project]")!.getAttribute("href")).toBe(featureUrl(W, logIn));
+        unmount();
+
+        // Another checkout serves web's Project id here: the link would open the wrong one.
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={["/api"]} />);
+        expect(document.querySelector("[data-open-in-project]")).toBeNull();
+        expect(document.querySelector("[data-open-in-project-gap]")!.textContent).toContain("does not open its checkout on this machine");
+      });
+
+      it("offers in a panel's head what a caller adds about the subject, and nothing of its own", () => {
+        const { model, state, connections, logIn } = connected();
+        const subjects: unknown[] = [];
+        const actions = (subject: unknown) => {
+          subjects.push(subject);
+          return <button type="button">Act on it</button>;
+        };
+        const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(connections[0]!.connectionId), state)} subjectActions={actions} />);
+        expect(within(screen.getByRole("complementary")).getByRole("button", { name: "Act on it" })).toBeTruthy();
+        expect(subjects).toEqual([{ kind: "connection", connectionId: connections[0]!.connectionId, sentence: "Log in in web publishes to Order sync." }]);
+        unmount();
+
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: W, feature: logIn.featureId }, state)} />);
+        // Without a caller's action the head holds Close alone: no placeholder.
+        expect(within(screen.getByRole("complementary")).queryAllByRole("button")).toHaveLength(0);
+        expect(within(screen.getByRole("complementary")).getAllByRole("link", { name: "Close" })).toHaveLength(1);
+      });
+
+      // Review finding 3 of PR #216. The test renderer runs each effect once, as production React does.
+      it("focuses the first panel a keyboard activation opens, and returns focus to its opener when it closes", () => {
+        const { model, state, logIn } = connected();
+        const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        const box = document.querySelector<HTMLElement>(`[data-feature-box='${logIn.name}']`)!;
+        box.focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: W, feature: logIn.featureId }, state)} />);
+        const heading = screen.getByRole("heading", { level: 2, name: logIn.name });
+        expect(document.activeElement).toBe(heading);
+
+        within(screen.getByRole("complementary")).getByRole("link", { name: "Close" }).focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        expect(document.activeElement).toBe(document.querySelector(`[data-feature-box='${logIn.name}']`));
+      });
+
+      // Review of PR #216, second pass: an opener can be connected yet hidden by its filter.
+      it("returns focus to the canvas's first control when the opener cannot take focus", () => {
+        const { model, state, connections } = connected();
+        const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        const label = document.querySelector<HTMLElement>(`[data-connection-label='connection:${connections[0]!.connectionId}']`)!;
+        label.focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(connections[0]!.connectionId), state)} />);
+        expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Log in in web publishes to Order sync." }));
+        // Its filter hides the label with display: none, and a browser does not focus a hidden element.
+        label.focus = () => {};
+        within(screen.getByRole("complementary")).getByRole("link", { name: "Close" }).focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Hand-overs" }));
+      });
+
+      it("returns focus to the canvas's first control when the opener is gone", () => {
+        const { model, state, connections } = connected();
+        const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(connections[0]!.connectionId), state)} />);
+        within(screen.getByRole("complementary")).getByRole("link", { name: "Close" }).focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Hand-overs" }));
+      });
+
+      it("moves focus to the panel's heading on a new selection, and not on the first render", () => {
+        const { model, state, connections, logIn } = connected();
+        const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: W, feature: logIn.featureId }, state)} />);
+        expect(document.activeElement).toBe(document.body);
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(connections[0]!.connectionId), state)} />);
+        expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Log in in web publishes to Order sync." }));
+      });
+
+      it("leaves each kind of line off the canvas on request, keeps every list, and asks nothing of the server", async () => {
+        const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => Response.json({ run: null }));
+        vi.stubGlobal("fetch", fetchMock);
+        const user = userEvent.setup();
+        const { model, state } = connected();
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        // What the panels below the map read on mount; the switches add nothing to it.
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const reads = fetchMock.mock.calls.length;
+        const canvas = () => document.querySelector<HTMLElement>("[data-map-filters]")!;
+        const listed = () => document.querySelectorAll("[data-connections-drawn] [data-connection-item]").length;
+        expect(canvas().getAttribute("data-map-filters")).toBe("hand-over connection call");
+        const before = listed();
+
+        await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+        expect(canvas().hasAttribute("data-hide-connection")).toBe(true);
+        expect(canvas().getAttribute("data-map-filters")).toBe("hand-over call");
+        expect(document.querySelector("[data-map-filter-status]")!.textContent).toContain("Not drawn: Connections.");
+        await user.click(screen.getByRole("button", { name: "Hand-overs", pressed: true }));
+        expect(canvas().hasAttribute("data-hide-hand-over")).toBe(true);
+        // The lines are still laid out and listed: the filter is the canvas's style alone.
+        expect(document.querySelectorAll("g[data-arrow-kind='connection']")).toHaveLength(2);
+        expect(listed()).toBe(before);
+        await user.click(screen.getByRole("button", { name: "Connections", pressed: false }));
+        expect(canvas().hasAttribute("data-hide-connection")).toBe(false);
+        expect(fetchMock).toHaveBeenCalledTimes(reads);
+        expect(fetchMock.mock.calls.every(([, init]) => ((init as RequestInit | undefined)?.method ?? "GET") === "GET")).toBe(true);
+      });
+    });
+
     it("selects an External: its panel lists the Connections both ways", () => {
       const { model, state } = connected();
       render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: null, feature: null, external: ORDER_SYNC.key }, state)} />);
@@ -597,6 +771,47 @@ describe("WorkspaceFeatureMap", () => {
       expect(await screen.findByText("1 Connection added to the Workspace map.")).toBeInTheDocument();
       rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={folding(`sha256:${"b".repeat(32)}`)} />);
       expect(screen.getByText("1 Connection added to the Workspace map.")).toBeInTheDocument();
+    });
+
+    it("says that hiding Connections hides the requests folded into them, and how to draw them as calls (COD-303)", async () => {
+      const user = userEvent.setup();
+      const { built, state, folds } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+      const status = document.querySelector("[data-map-filter-status]")!;
+      expect(status.textContent).toContain("1 API call request drawn as a Connection is hidden with them");
+      // Drawn raw, the request is its call's arrow again, so nothing of it is hidden with the Connections.
+      await user.click(screen.getByRole("button", { name: "Show raw API-call arrows" }));
+      await waitFor(() => expect(status.textContent).not.toContain("hidden with them"));
+      expect(callArrows()).toHaveLength(1);
+    });
+
+    // Review finding 6 of PR #216: a caption never says a request is drawn a way the canvas now leaves out.
+    it("says a folded request is not drawn while its kind is off, and names the switch that draws it again", async () => {
+      const user = userEvent.setup();
+      const { built, state, folds } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+      const caption = () => document.querySelector("[data-call-folds-summary]")!.textContent!;
+      const note = () => document.querySelector("[data-call-folded]")!.getAttribute("aria-label")!;
+
+      await user.click(screen.getByRole("button", { name: "API calls", pressed: true }));
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+      expect(caption()).toBe(
+        "1 API call request is drawn as the approved Connection that cites it, and it is not drawn now: turn on “Connections”, or turn on “API calls” and show the raw arrows, to see it.",
+      );
+      expect(note()).toContain("The Connection is not drawn now: turn on “Connections” to see it.");
+      expect(document.querySelector("[data-map-filter-status]")!.textContent).toContain(
+        "turn on “Connections”, or turn on “API calls” and show the raw API-call arrows",
+      );
+
+      await user.click(screen.getByRole("button", { name: "Show raw API-call arrows" }));
+      await waitFor(() => expect(caption()).toContain("but API calls are not drawn now: turn on “API calls” to see them."));
+      expect(note()).toContain("API calls are not drawn now: turn on “API calls” to see this arrow.");
+      // Nothing hidden: the captions read as before.
+      await user.click(screen.getByRole("button", { name: "API calls", pressed: false }));
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: false }));
+      expect(caption()).toBe("The original API-call arrows are drawn, one for each pair of Features, beside the Connections.");
+      expect(note()).not.toContain("not drawn now");
     });
 
     it("offers no switch when nothing folds", () => {

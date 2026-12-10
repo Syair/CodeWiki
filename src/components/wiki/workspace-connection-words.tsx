@@ -70,7 +70,8 @@ function End({ workspace, end }: { workspace: string; end: ConnectionEndView }) 
       : workspaceMapUrl(workspace, { external: end.key });
   return (
     <>
-      <Link href={href} scroll={false} className={LINK}>
+      {/* A Feature's or an External's name may be one long unbroken token, wherever the sentence is read. */}
+      <Link href={href} scroll={false} className={`${LINK} [overflow-wrap:anywhere]`}>
         {end.kind === "feature" ? end.feature.name : end.name}
       </Link>
       {end.kind === "feature" && <span className="text-muted-foreground"> in {end.feature.memberName}</span>}
