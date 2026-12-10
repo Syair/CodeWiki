@@ -352,6 +352,21 @@ describe("Workspace Ask grounding", () => {
     expect(agent.calls).toHaveLength(0);
   });
 
+  it("opens a Feature of the member through the same exact-checkout step, and nothing but a Page or Feature (COD-309)", async () => {
+    const { web, scope } = await fixture();
+    const answered = await runWorkspaceAskTurn({ scope, question: "Checkout", agent: createFakeAgent({ respond: reply([web.ref]) }) });
+    if (answered.status !== "answered") throw new Error(JSON.stringify(answered));
+    const { memberId, checkout: token } = answered.pages[0]!;
+    const feature = `/p/${web.projectId}/wiki/features/check-out--${id(77)}`;
+    const opened = await resolveWorkspaceAskCitation(scope.workspaceId, { memberId, projectId: web.projectId, url: feature, checkout: token });
+    expect(opened).toMatchObject({ kind: "open" });
+    if (opened.kind === "open") expect(new URL(opened.url, "http://localhost").pathname).toBe(feature);
+    for (const other of [`/p/${web.projectId}/wiki/features`, `/p/${web.projectId}/wiki/coverage`]) {
+      expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId, projectId: web.projectId, url: other, checkout: token }))
+        .toMatchObject({ kind: "refused" });
+    }
+  });
+
   it("keeps missing wikis, former registrations, partial read failures, and no matches visible beside useful evidence", async () => {
     const missing = await checkout("Missing", 3);
     const removed = await checkout("Unregistered", 4);

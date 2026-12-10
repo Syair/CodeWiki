@@ -6,7 +6,15 @@ import { TriangleAlert } from "lucide-react";
  * check it. Shown both where the citation is followed and where the Page
  * would be served, so a rebinding between the two requests is refused alike.
  */
-export function AskCitationRefused({ reason, back }: { reason: string; back?: { href: string; label: string } }) {
+export function AskCitationRefused({
+  reason,
+  back,
+  title = "This cited Page is not opened",
+}: {
+  reason: string;
+  back?: { href: string; label: string };
+  title?: string;
+}) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <section
@@ -16,7 +24,7 @@ export function AskCitationRefused({ reason, back }: { reason: string; back?: { 
       >
         <h1 id="ask-citation-refused-title" className="flex items-center gap-2 text-xl font-semibold">
           <TriangleAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          This cited Page is not opened
+          {title}
         </h1>
         <p className="mt-3 text-sm leading-relaxed [overflow-wrap:anywhere]">{reason}</p>
         {back && (

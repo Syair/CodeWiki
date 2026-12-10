@@ -359,6 +359,26 @@ supplied its fingerprint. The capture is per file and per checkout, because
 the operation has no atomic snapshot across repositories. The cache is the
 only write.
 
+## In the app
+
+The Workspace shell's **Impact** screen (`/w/<id>/impact`, COD-309) is a client of the
+HTTP routes above, not a second analyzer. It sends `commits` or `seeds` requests,
+always naming the member by its opaque id, and validates them first with
+`WorkspaceImpactRequestSchema` (`request-form.ts`). It asks detail one item at a
+time with the summary's `context`. One summary and one detail are live at a
+time. A new run, **Cancel**, leaving the screen or another Workspace aborts the
+request. A response that arrives after its run was superseded is dropped by
+sequence number. A detail answered with `409` marks the whole summary stale and
+offers an explicit rerun. The inputs, never the result, are kept in the URL.
+The screen's copyable command is `impactCliCommand`, quoted for POSIX shells or
+PowerShell, with the save location as a placeholder.
+
+Targets link to a member's Feature or Page only through
+`/w/<id>/impact/open`. That step, shared with Workspace Ask's citations,
+checks that the Project id still opens the exact checkout the screen read, and
+the reader checks the same token again. A member whose id opens another
+checkout is analysed but not linked.
+
 ## Static-analysis boundaries
 
 Package evidence covers npm declarations. The HTTP reader shares the
