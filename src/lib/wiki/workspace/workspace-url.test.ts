@@ -6,8 +6,10 @@ import {
   legacyWorkspaceRedirect,
   parseWorkspacePath,
   readWorkspaceMapPlace,
+  readWorkspaceSearchQuery,
   workspaceIdFromSegment,
   workspaceMapUrl,
+  workspaceSearchUrl,
   workspaceSegment,
   workspaceUrl,
   WORKSPACES_URL,
@@ -76,6 +78,20 @@ describe("Workspace URLs", () => {
     for (const url of [WORKSPACES_URL, workspaceUrl("w1"), workspaceMapUrl("w1", { external: "n8n:a" })]) {
       expect(scopedHref(PROJECT, url)).toBe(url);
     }
+  });
+});
+
+describe("Workspace search URLs", () => {
+  it("carry the query in the URL of the Workspace they name, and read it back trimmed", () => {
+    expect(workspaceSearchUrl("w1")).toBe("/w/w1/search");
+    expect(workspaceSearchUrl("w1", "  ")).toBe("/w/w1/search");
+    expect(workspaceSearchUrl("..", " cart & checkout ")).toBe("/w/~../search?q=cart+%26+checkout");
+    expect(readWorkspaceSearchQuery(new URL(workspaceSearchUrl("w1", "cart & checkout"), "http://x").searchParams)).toBe(
+      "cart & checkout",
+    );
+    expect(readWorkspaceSearchQuery({ q: ["  first ", "second"] })).toBe("first");
+    expect(readWorkspaceSearchQuery({})).toBe("");
+    expect(parseWorkspacePath("/w/~../search")).toEqual({ kind: "workspace", workspaceId: "..", section: "search" });
   });
 });
 

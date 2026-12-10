@@ -128,6 +128,13 @@ export function WorkspaceEditor({
           )}
         </fieldset>
       )}
+      {mode === "members" && (
+        <p className="mt-3 text-xs text-muted-foreground" data-keeps-member-data>
+          Taking a project out of this workspace changes only the workspace&rsquo;s list. The project stays
+          registered, with its wiki, Pages and Feature map as they are, and the Connections and Hand-overs this
+          workspace stores about it are kept.
+        </p>
+      )}
       {mode === "members" && unregistered > 0 && (
         <p className="mt-3 text-xs text-muted-foreground">
           Saving removes {unregistered} member{unregistered === 1 ? "" : "s"} that{" "}

@@ -45,6 +45,7 @@ describe("WorkspaceShell", () => {
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Overview", "/w/w1"],
       ["Feature Map", "/w/w1/map"],
+      ["Search", "/w/w1/search"],
       ["Projects", "/w/w1/projects"],
       ["Settings", "/w/w1/settings"],
     ]);
@@ -55,6 +56,7 @@ describe("WorkspaceShell", () => {
   it.each([
     [null, "Overview"],
     ["map", "Feature Map"],
+    ["search", "Search"],
     ["projects", "Projects"],
     ["settings", "Settings"],
   ])("marks the screen under segment %j as the current one", (under, label) => {

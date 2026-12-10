@@ -1,24 +1,20 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
-import { FolderGit2, FolderInput, GitBranch, Pencil, Search, Settings, Trash2, TriangleAlert } from "lucide-react";
+import { useId, useState, useTransition } from "react";
+import { ArrowUpRight, FolderGit2, FolderInput, GitBranch, Pencil, Settings, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { describeFailure } from "@/lib/http/action-result";
-import { pageUrl, slugPageUrl, withSearchParams } from "@/lib/wiki/page/page-url";
 import type { LocationGap } from "@/lib/projects/workspace-location";
-import { inProject } from "@/lib/wiki/placement/reader-url";
-import type { WorkspaceMemberStatus } from "@/lib/wiki/workspace/members";
+import type { MemberCard } from "@/lib/wiki/workspace/member-cards";
 import { workspaceMapUrl, workspaceUrl, WORKSPACES_URL } from "@/lib/wiki/workspace/workspace-url";
 import type { SystemDiagram } from "@/lib/wiki/workspace/system-diagram";
-import { deleteWorkspace, moveWorkspace, searchWorkspace, updateWorkspace } from "@/lib/wiki/workspace/workspace-client";
-import type {
-  MemberSearchResult,
-  WorkspaceSearchAnswer,
-} from "@/lib/wiki/workspace/workspace-search";
+import { deleteWorkspace, moveWorkspace, updateWorkspace } from "@/lib/wiki/workspace/workspace-client";
 import { Link, useRouter } from "@/components/wiki/project-link";
-import { FIELD, LocationForm, WorkspaceEditor, type WorkspaceDraft } from "@/components/wiki/workspace-editor";
+import { LocationForm, WorkspaceEditor, type WorkspaceDraft } from "@/components/wiki/workspace-editor";
+import { WorkspaceGenerationSummary } from "@/components/wiki/workspace-generation-summary";
 import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
 import { WorkspaceMapGeneration } from "@/components/wiki/workspace-map-generation";
+import { WorkspaceSearchForm } from "@/components/wiki/workspace-search-view";
 import { WorkspaceSystemDiagram } from "@/components/wiki/workspace-system-diagram";
 
 /** A Workspace read from its save location, or from its old entry while `location` is null. */
@@ -26,7 +22,7 @@ export type ReadableSelection = {
   id: string;
   name: string;
   location: string | null;
-  members: WorkspaceMemberStatus[];
+  members: MemberCard[];
   /** Drawn on the Overview only; the other screens do not read it. */
   system: SystemDiagram | null;
   gap: null;
@@ -34,7 +30,7 @@ export type ReadableSelection = {
 /** A Workspace whose save location cannot be read: its members are unknown. */
 export type GapSelection = { id: string; name: string; gap: LocationGap };
 
-/** The screens of a Workspace this view draws; its Feature map is `WorkspaceFeatureMap`. */
+/** The screens of a Workspace this view draws; its Feature map and Search have their own. */
 export type WorkspaceViewSection = "overview" | "projects" | "settings";
 
 type Props = {
@@ -62,14 +58,16 @@ const HEADINGS: Record<WorkspaceViewSection, string | null> = {
   settings: "Settings",
 };
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 /**
- * One screen of a **Workspace**: its Overview (how its members relate, as one
- * diagram, and one search across their wikis), its Projects (what each member
- * is right now) or its Settings (its name, its save location, its removal).
- * Members stay separate wikis, so a result names its project and opens at
- * that project's own address (`/p/<projectId>/wiki/…`): nothing here reads or
- * changes the app's current project. A member with no Project id to open
- * under says so, and its results are not links: nothing guesses where they live.
+ * One screen of a **Workspace** (COD-302): its Overview (how its members
+ * relate, as one diagram, what each one is and what needs doing, and the way
+ * into search), its Projects (each member's status and wiki, membership, and
+ * Feature map generation) or its Settings (its name, its save location, its
+ * removal from this machine). Members stay separate wikis: nothing here reads
+ * or changes the app's current project, and nothing writes into a member's
+ * wiki.
  */
 export function WorkspaceView({ section, selected, projects }: Props) {
   const readable = selected.gap === null ? selected : null;
@@ -148,9 +146,9 @@ export function WorkspaceView({ section, selected, projects }: Props) {
         </div>
         <h1 className={`text-2xl font-semibold ${WRAP}`}>{heading ?? selected.name}</h1>
         {section === "overview" && (
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground" data-project-count>
             {readable
-              ? `${readable.members.length} project${readable.members.length === 1 ? "" : "s"}, each with its own wiki, trunk and freshness, and one search across their wikis.`
+              ? `${plural(readable.members.length, "project")}, each with its own wiki, trunk and freshness.`
               : "Each project keeps its own wiki, trunk and freshness; a workspace keeps its group in a folder you pick."}
           </p>
         )}
@@ -174,6 +172,12 @@ export function WorkspaceView({ section, selected, projects }: Props) {
 
         {section === "overview" && readable && (
           <>
+            <section aria-labelledby={`${ids}-search-title`} className="mt-6">
+              <h2 id={`${ids}-search-title`} className={`text-base font-semibold ${WRAP}`}>
+                Search {readable.name}
+              </h2>
+              <WorkspaceSearchForm workspace={readable} idPrefix={`${ids}-search`} />
+            </section>
             {readable.system && (
               <WorkspaceSystemDiagram
                 diagram={readable.system}
@@ -181,8 +185,8 @@ export function WorkspaceView({ section, selected, projects }: Props) {
                 mapUrl={workspaceMapUrl(readable.id)}
               />
             )}
-            <WorkspaceSearch key={`search:${readable.id}`} workspace={readable} />
-            <WorkspaceMapGeneration key={`generation:${readable.id}`} workspaceId={readable.id} members={readable.members} />
+            <MemberGlance workspace={readable} titleId={`${ids}-glance-title`} />
+            <WorkspaceGenerationSummary key={`generation:${readable.id}`} workspaceId={readable.id} />
           </>
         )}
 
@@ -221,6 +225,7 @@ export function WorkspaceView({ section, selected, projects }: Props) {
                 <MemberRow key={member.identity} member={member} />
               ))}
             </ul>
+            <WorkspaceMapGeneration key={`generation:${readable.id}`} workspaceId={readable.id} members={readable.members} />
           </>
         )}
 
@@ -228,9 +233,7 @@ export function WorkspaceView({ section, selected, projects }: Props) {
           <>
             {readable && (
               <section className="mt-8">
-                <h2 className="text-base font-semibold">
-                  Name
-                </h2>
+                <h2 className="text-base font-semibold">Name</h2>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span className={`min-w-0 text-sm ${WRAP}`}>{readable.name}</span>
                   {readable.location && editing !== "rename" && (
@@ -272,12 +275,17 @@ export function WorkspaceView({ section, selected, projects }: Props) {
 
             {readable?.location && (
               <section className="mt-8" data-save-location>
-                <h2 className="text-base font-semibold">
-                  Save location
-                </h2>
+                <h2 className="text-base font-semibold">Save location</h2>
+                <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
+                  The folder that holds this workspace&rsquo;s <code className="font-mono">workspace.json</code> (its
+                  name and projects) and <code className="font-mono">workspace-map.json</code> (its Externals,
+                  Connections and Hand-overs between projects).
+                </p>
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   <span>Saved in</span>
-                  <code className="break-all font-mono text-foreground">{readable.location}</code>
+                  <code data-location-path className="break-all font-mono text-foreground">
+                    {readable.location}
+                  </code>
                   {!moving && (
                     <Button
                       variant="ghost"
@@ -312,13 +320,15 @@ export function WorkspaceView({ section, selected, projects }: Props) {
               </section>
             )}
 
-            <section aria-labelledby={`${ids}-delete-section`} className="mt-8">
+            <section aria-labelledby={`${ids}-delete-section`} className="mt-8" data-remove-workspace>
               <h2 id={`${ids}-delete-section`} className="text-base font-semibold">
                 Remove from this machine
               </h2>
               <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
-                Only the group is removed from this machine&rsquo;s list. Its projects, their wikis and the files in its
-                save location are not touched.
+                This removes the workspace from this machine&rsquo;s list of workspaces, and nothing else. Its projects
+                stay registered, with their wikis, Pages and Feature maps unchanged, and the files in its save
+                location, its <code className="font-mono">workspace.json</code> and{" "}
+                <code className="font-mono">workspace-map.json</code>, stay where they are.
               </p>
               {!confirmingDelete && (
                 <Button
@@ -377,78 +387,75 @@ export function WorkspaceView({ section, selected, projects }: Props) {
   );
 }
 
+/** What a member's Feature map is, in words. */
+function mapWords(member: MemberCard): string | null {
+  if (member.map === "ok") return plural(member.features ?? 0, "Feature");
+  if (member.map === "none") return "No Feature map yet";
+  if (member.map === "unreadable") return "Feature map cannot be read";
+  return null;
+}
+
 /**
- * One query across every member's wiki. Keyed by Workspace where it is
- * mounted, so a result is never shown under another Workspace.
+ * Every member at a glance, for the Overview: the readable ones and the gaps
+ * side by side, so one member that cannot be read never hides the others,
+ * and what can be done about each, which is always done on the Projects
+ * screen or in the member's own wiki.
  */
-function WorkspaceSearch({ workspace }: { workspace: ReadableSelection }) {
-  const [query, setQuery] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [answer, setAnswer] = useState<{ query: string; result: WorkspaceSearchAnswer } | null>(null);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const inFlight = useRef<AbortController | null>(null);
-  const ids = useId();
-
-  const runSearch = async () => {
-    if (query.trim() === "") return;
-    inFlight.current?.abort();
-    const controller = new AbortController();
-    inFlight.current = controller;
-    setSearching(true);
-    setSearchError(null);
-    const asked = query.trim();
-    const result = await searchWorkspace(workspace.id, asked, controller.signal);
-    if (controller.signal.aborted) return;
-    setSearching(false);
-    if (!result.ok) {
-      setSearchError(describeFailure(result, "Search failed"));
-      return;
-    }
-    setAnswer({ query: asked, result: result.data });
-  };
-
+function MemberGlance({ workspace, titleId }: { workspace: ReadableSelection; titleId: string }) {
+  const { members } = workspace;
+  const unreadable = members.filter((member) => member.gap).length;
+  const withoutMap = members.filter((member) => member.map === "none" || member.map === "unreadable").length;
+  const projectsUrl = workspaceUrl(workspace.id, "projects");
   return (
-    <section aria-labelledby={`${ids}-search-title`} className="mt-8">
-      <h2 id={`${ids}-search-title`} className={`text-base font-semibold ${WRAP}`}>
-        Search {workspace.name}
+    <section aria-labelledby={titleId} className="mt-10" data-member-glance>
+      <h2 id={titleId} className="text-base font-semibold">
+        Projects
       </h2>
-      <form
-        role="search"
-        className="mt-2 flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void runSearch();
-        }}
-      >
-        <label htmlFor={`${ids}-query`} className="sr-only">
-          Search every member&rsquo;s wiki
-        </label>
-        <input
-          id={`${ids}-query`}
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search page text and capabilities in every member…"
-          className={FIELD}
-        />
-        <Button type="submit" disabled={searching || query.trim() === ""}>
-          <Search className="size-3.5" aria-hidden="true" />
-          {searching ? "Searching…" : "Search"}
-        </Button>
-      </form>
-      {searchError && (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {searchError}
-        </p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {members.length - unreadable} of {plural(members.length, "project")} can be read
+        {withoutMap > 0 && ` · ${withoutMap} without a Feature map to read`}.
+      </p>
+      {members.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">This workspace has no projects.</p>
+      ) : (
+        <ul aria-label="Projects at a glance" className="mt-3 divide-y divide-border rounded-lg border border-border">
+          {members.map((member) => (
+            <li key={member.identity} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+              <span className={`min-w-0 font-medium ${WRAP}`}>{member.name}</span>
+              {member.gap ? (
+                <span className={CHIP_WARN}>
+                  <TriangleAlert className="size-3" aria-hidden="true" />
+                  Cannot be read
+                </span>
+              ) : (
+                <span className="text-xs text-muted-foreground">{mapWords(member)}</span>
+              )}
+              <span className="ml-auto text-xs">
+                {member.gap || member.map !== "ok" ? (
+                  <Link href={projectsUrl} className={LINK}>
+                    {/* Only a missing map is generated: generation never writes over one it cannot read. */}
+                    {member.map === "none" ? "Generate it in Projects" : "See why in Projects"}
+                  </Link>
+                ) : (
+                  member.wikiUrl && (
+                    <a href={member.wikiUrl} aria-label={`Open ${member.name}'s own wiki`} className={LINK}>
+                      Open its wiki
+                    </a>
+                  )
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
-      {answer && <SearchResults query={answer.query} members={answer.result.members} />}
     </section>
   );
 }
 
-function MemberRow({ member }: { member: WorkspaceMemberStatus }) {
+function MemberRow({ member }: { member: MemberCard }) {
+  const map = mapWords(member);
   return (
-    <li className="rounded-lg border border-border p-4">
+    <li className="rounded-lg border border-border p-4" data-member-card={member.identity}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`min-w-0 text-sm font-semibold ${WRAP}`}>{member.name}</span>
         {member.gap ? (
@@ -458,20 +465,41 @@ function MemberRow({ member }: { member: WorkspaceMemberStatus }) {
           </span>
         ) : (
           member.pages !== null && (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {member.pages} page{member.pages === 1 ? "" : "s"}
-            </span>
+            <span className="text-xs tabular-nums text-muted-foreground">{plural(member.pages, "page")}</span>
           )
         )}
+        {map && <span className="text-xs text-muted-foreground">· {map}</span>}
         {member.offTrunk && (
           <span className={CHIP_WARN}>
             <GitBranch className="size-3" aria-hidden="true" />
             Checkout is off the trunk
           </span>
         )}
+        {member.wikiUrl && (
+          // A full load: the reader's client state belongs to the project it opens.
+          <a
+            href={member.wikiUrl}
+            aria-label={`Open ${member.name}'s own wiki`}
+            className={`ml-auto inline-flex items-center gap-1 text-sm ${LINK}`}
+          >
+            Open its wiki
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </a>
+        )}
       </div>
       <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{member.path}</p>
-      {member.gap && <p className="mt-2 text-sm">{member.gap.message}</p>}
+      {member.gap && <p className={`mt-2 text-sm ${WRAP}`}>{member.gap.message}</p>}
+      {member.mapProblem && (
+        <p className={`mt-2 text-xs text-muted-foreground ${WRAP}`} data-map-problem>
+          {member.mapProblem}
+        </p>
+      )}
+      {/* Its words name paths, one of them perhaps a single unbroken directory name. */}
+      {member.wikiNote && (
+        <p className={`mt-2 text-xs text-muted-foreground ${WRAP}`} data-wiki-note>
+          {member.wikiNote}
+        </p>
+      )}
       {(member.trunkBasis || member.basisFailure || member.head) && (
         <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs">
           <div className="flex gap-1.5">
@@ -492,140 +520,5 @@ function MemberRow({ member }: { member: WorkspaceMemberStatus }) {
         <p className="mt-2 text-xs text-muted-foreground">{member.basisFailure}</p>
       )}
     </li>
-  );
-}
-
-const HIT =
-  "block w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-/**
- * One result: a link to the member's own address for it, which loads in full
- * because the header and the sidebar hold the current project's state; text
- * when the member has no Project id to open it under.
- */
-function Hit({
-  member,
-  wikiUrl,
-  children,
-}: {
-  member: MemberSearchResult;
-  wikiUrl: string;
-  children: React.ReactNode;
-}) {
-  if (!member.projectId) return <div className={`${HIT} hover:bg-transparent`}>{children}</div>;
-  return (
-    <a href={inProject(member.projectId, wikiUrl)} className={HIT}>
-      {children}
-    </a>
-  );
-}
-
-function SearchResults({ query, members }: { query: string; members: MemberSearchResult[] }) {
-  const searched = members.filter((member) => !member.gap);
-  const skipped = members.length - searched.length;
-  const hits = members.reduce((n, m) => n + m.pages.length + m.capabilities.length, 0);
-  return (
-    <div className="mt-4">
-      <p role="status" className="text-xs text-muted-foreground">
-        {hits} result{hits === 1 ? "" : "s"} for &ldquo;{query}&rdquo; in {searched.length} of{" "}
-        {members.length} member{members.length === 1 ? "" : "s"}
-        {skipped > 0 && ` · ${skipped} not searched`}
-      </p>
-      <div className="mt-3 space-y-4">
-        {members.map((member) => (
-          <section
-            key={member.identity}
-            aria-label={`Results in ${member.name}`}
-            className="rounded-lg border border-border"
-          >
-            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-4 py-2">
-              <h3 className={`min-w-0 text-sm font-semibold ${WRAP}`}>{member.name}</h3>
-              {member.projectId && (
-                <span className="text-xs text-muted-foreground">results open in this project</span>
-              )}
-            </div>
-            <div className="p-2">
-              {member.gap && (
-                <p className="flex items-start gap-2 px-2 py-2 text-sm">
-                  <TriangleAlert
-                    className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
-                    aria-hidden="true"
-                  />
-                  <span>Not searched. {member.gap.message}</span>
-                </p>
-              )}
-              {member.unopenable && (
-                <p data-unopenable className="flex items-start gap-2 px-2 py-2 text-sm">
-                  <TriangleAlert
-                    className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
-                    aria-hidden="true"
-                  />
-                  <span>Results cannot be opened. {member.unopenable}</span>
-                </p>
-              )}
-              {member.failures.map((failure) => (
-                <p key={failure.search} className="px-2 py-1 text-xs text-destructive">
-                  {failure.message}
-                </p>
-              ))}
-              {!member.gap &&
-                member.failures.length === 0 &&
-                member.pages.length === 0 &&
-                member.capabilities.length === 0 && (
-                  <p className="px-2 py-2 text-sm text-muted-foreground">No matches.</p>
-                )}
-              {member.pages.length > 0 && (
-                <ul aria-label={`Pages in ${member.name}`}>
-                  {member.pages.map((hit) => (
-                    <li key={`${hit.slug}-${hit.heading ?? ""}`}>
-                      <Hit
-                        member={member}
-                        wikiUrl={withSearchParams(pageUrl({ id: hit.id, title: hit.pageTitle, slug: hit.slug }), {
-                          h: hit.heading ?? undefined,
-                        })}
-                      >
-                        <span className="text-sm font-medium">{hit.pageTitle}</span>
-                        {hit.heading && (
-                          <span className="text-sm text-muted-foreground"> · {hit.heading}</span>
-                        )}
-                        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                          {hit.passage}
-                        </span>
-                        {hit.missing.length > 0 && (
-                          <span className="mt-0.5 block text-xs text-muted-foreground">
-                            Partial match, without: {hit.missing.join(", ")}
-                          </span>
-                        )}
-                      </Hit>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {member.capabilities.length > 0 && (
-                <ul aria-label={`Capabilities in ${member.name}`} className="mt-1">
-                  {member.capabilities.map((hit) => (
-                    <li key={`${hit.path}#${hit.symbol}`}>
-                      <Hit member={member} wikiUrl={slugPageUrl(hit.page.slug)}>
-                        <span className="font-mono text-xs">
-                          {hit.path} # {hit.symbol}
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                          {hit.purpose}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          Capability on {hit.page.title}
-                          {hit.stale && " · code changed since this was written"}
-                          {hit.checkoutBehind && " · not verified in this checkout"}
-                        </span>
-                      </Hit>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </section>
-        ))}
-      </div>
-    </div>
   );
 }

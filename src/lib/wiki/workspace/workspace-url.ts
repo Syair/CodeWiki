@@ -36,16 +36,35 @@ const WORKSPACE_SEGMENT = "w";
  * Overview is the Workspace's own URL. `ask` is reserved for the Ask screen
  * (COD-304) and is no section until that screen exists, so nothing links to it.
  */
-export const WORKSPACE_SECTIONS = ["overview", "map", "projects", "settings"] as const;
+export const WORKSPACE_SECTIONS = ["overview", "map", "search", "projects", "settings"] as const;
 export type WorkspaceSection = (typeof WORKSPACE_SECTIONS)[number];
 
 /** The path segment under `/w/<id>` of each section; the Overview has none. */
 export const SECTION_SEGMENTS: Record<WorkspaceSection, string | null> = {
   overview: null,
   map: "map",
+  search: "search",
   projects: "projects",
   settings: "settings",
 };
+
+/** The query parameter of the Search screen. */
+const SEARCH_PARAM = "q";
+
+/**
+ * `workspace`'s Search screen, answering `query` when one is given. The query
+ * is in the URL, so the results on screen are always the Workspace's the URL
+ * names: a search started in one Workspace never lands in another's screen.
+ */
+export function workspaceSearchUrl(workspace: string, query = ""): string {
+  const asked = query.trim();
+  return withSearchParams(workspaceUrl(workspace, "search"), { [SEARCH_PARAM]: asked === "" ? undefined : asked });
+}
+
+/** The query a Search screen's URL asks, trimmed; empty for none. */
+export function readWorkspaceSearchQuery(params: PageSearchParams | URLSearchParams): string {
+  return (param(params, SEARCH_PARAM) ?? "").trim();
+}
 
 /**
  * Marks a segment whose id was escaped. A URL parser collapses a `.` or `..`

@@ -14,7 +14,7 @@ import {
   workspaceLabel,
   type WorkspaceListing,
 } from "@/lib/projects/workspaces";
-import { readMemberStatuses } from "@/lib/wiki/workspace/members";
+import { readMemberCards } from "@/lib/wiki/workspace/member-cards";
 import { handOversStoredElsewhere } from "@/lib/wiki/workspace/hand-overs";
 import { readSystemDiagram } from "@/lib/wiki/workspace/system-diagram";
 import { workspaceIdFromSegment } from "@/lib/wiki/workspace/workspace-url";
@@ -55,7 +55,7 @@ export async function readSelection(
   const workspace = entry.workspace;
   const resolved = await resolveWorkspaceMembers(workspace);
   const [members, system] = await Promise.all([
-    readMemberStatuses(resolved),
+    readMemberCards(resolved),
     diagram ? readSystemDiagram(resolved, workspace.location, await handOversStoredElsewhere(workspace.id)) : null,
   ]);
   return { id: workspace.id, name: workspace.name, location: workspace.location, members, system, gap: null };

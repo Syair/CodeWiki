@@ -243,6 +243,29 @@ describe("workspaces store", () => {
     expect(await readJson(join(saveAt("One"), "workspace.json"))).toMatchObject({ id: one.id });
   });
 
+  it("keeps what crosses members and each member's wiki when a member is dropped, renamed or the workspace deleted (COD-302)", async () => {
+    const frontend = await project("frontend");
+    const backend = await project("backend");
+    const created = await create("One", [frontend, backend]);
+    // What the Workspace stores about its members, and a member's own wiki file: no edit here may touch either.
+    const crossing = join(saveAt("One"), "workspace-map.json");
+    const crossingBytes = '{ "schemaVersion": 4, "externals": [], "connections": [], "handOvers": [] }\n';
+    await writeFile(crossing, crossingBytes, "utf8");
+    const memberMap = join(backend, ".codewiki", "feature-map.json");
+    await mkdir(join(backend, ".codewiki"), { recursive: true });
+    await writeFile(memberMap, "{}", "utf8");
+
+    await updateWorkspace(created.id, { members: [frontend] });
+    await updateWorkspace(created.id, { name: "Two" });
+    expect(await readFile(crossing, "utf8")).toBe(crossingBytes);
+    expect(await readFile(memberMap, "utf8")).toBe("{}");
+
+    await removeProject(backend);
+    await deleteWorkspace(created.id);
+    expect(await readFile(crossing, "utf8")).toBe(crossingBytes);
+    expect(await readFile(memberMap, "utf8")).toBe("{}");
+  });
+
   it("keeps a member whose project left the registry, resolved to no project", async () => {
     const frontend = await project("frontend");
     const backend = await project("backend");
