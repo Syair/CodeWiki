@@ -40,7 +40,8 @@ test.afterAll(async () => {
   if (workspaceId) await write("delete", "/api/workspaces", { id: workspaceId });
   await write("delete", "/api/projects", { path });
   await api.dispose();
-  await rm(scratch, { recursive: true, force: true });
+  // Windows can still hold a handle in the just-removed checkout for a moment (EBUSY): retry, bounded.
+  await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test("the legacy /wiki/ask offers a Workspace made after the server started, for a current project without a Project id", async ({ page }) => {

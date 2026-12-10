@@ -42,11 +42,11 @@ export function askMemberId(workspaceId: string, identity: string): string {
 }
 
 /**
- * What a follow-up turn must find unchanged before its transcript is used:
- * each member in scope, the Project id it is searched under (null when it is
- * not searched), and the physical source and wiki directories behind it. A
- * changed member list, a rebinding of a shared Project id or a moved checkout
- * each change it.
+ * What a turn must find unchanged before its scope is used: each member of
+ * the Workspace, the Project id it is searched under (null when it is not
+ * searched), and the physical source and wiki directories behind it. A changed
+ * member list, a rebinding of a shared Project id or a moved checkout each
+ * change it. Opaque: no path or file identity leaves the server.
  */
 export function askAuthority(members: readonly ScopedMember[]): string {
   const rows = members
@@ -168,8 +168,23 @@ async function pinMember(
 export async function readAskMembers(
   scope: WorkspaceAskScope,
   signal: AbortSignal,
-  { recheck = false } = {},
+  options: { recheck?: boolean } = {},
 ): Promise<ScopedMember[]> {
+  return (await readAskScope(scope, signal, options)).members;
+}
+
+/**
+ * The members a turn in `scope` searches, and the `authority` of the whole
+ * Workspace as read now: every member, selected or not, with the Project id
+ * it opens under and the physical checkout behind it. One digest for every
+ * subset, so the shell can freeze it from the roster it read before a first
+ * question, and a rebinding of a shared id outside the subset still counts.
+ */
+export async function readAskScope(
+  scope: WorkspaceAskScope,
+  signal: AbortSignal,
+  { recheck = false } = {},
+): Promise<{ members: ScopedMember[]; authority: string }> {
   const observed = new Map<string, string | null>();
   const readState = async (path: string) => metadataText(await readMetadata(path, MAX_STATE_BYTES, signal));
   const readAuthority = async (path: string) => {
@@ -212,11 +227,11 @@ export async function readAskMembers(
   // apparent unique match cannot establish where a canonical URL opens.
   const uncertain = checkouts.some((checkout) => checkout.uncertain);
   const members: ScopedMember[] = [];
+  const inScope = new Set<ScopedMember>();
   for (const identity of [...memberIds].sort()) {
     signal.throwIfAborted();
     const registered = checkouts.filter(({ project }) => project.canonicalPath === identity);
     const ids = registered.flatMap(({ reading }) => reading.kind === "valid" ? [reading.id] : []);
-    if (selected && !ids.some((id) => selected.has(id))) continue;
     for (const id of ids) found.add(id);
     const [checkout] = registered;
     const project = checkout?.project ?? null;
@@ -230,6 +245,7 @@ export async function readAskMembers(
     };
     const member: ScopedMember = { identity, info };
     members.push(member);
+    if (!selected || ids.some((id) => selected.has(id))) inScope.add(member);
     if (registered.length > 1) info.gaps.push("ambiguous-checkout");
     else if (!checkout) info.gaps.push("not-registered");
     else {
@@ -252,6 +268,8 @@ export async function readAskMembers(
   if (selected && [...selected].some((id) => !found.has(id))) {
     throw new AskScopeChangedError("A selected Project id no longer belongs to this Workspace.");
   }
+  const authority = askAuthority(members);
+  const scoped = members.filter((member) => inScope.has(member));
   if (recheck) {
     const latest = await readDefinitionNow();
     // Retry once against the same snapshot. The resolved openings depend on
@@ -263,9 +281,9 @@ export async function readAskMembers(
     // Read the definition after the slower checkout checks so an edit during
     // those reads cannot leave a departed member in the publishable set.
     const latestIds = new Set(latest.members);
-    return members.filter(({ identity }) => latestIds.has(identity));
+    return { members: scoped.filter(({ identity }) => latestIds.has(identity)), authority };
   }
-  return members;
+  return { members: scoped, authority };
 }
 
 export function sameAskWiki(before: AskWiki, after: AskWiki): boolean {

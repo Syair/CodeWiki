@@ -37,11 +37,14 @@ const ITEMS: { section: WorkspaceSection; label: string; icon: typeof MapIcon }[
 export function WorkspaceShell({
   workspace,
   askMembers,
+  askAuthority = null,
   children,
 }: {
   workspace: { id: string; name: string; gap: boolean };
   /** The members Ask offers; null while the save location cannot be read. */
   askMembers: readonly WorkspaceAskMemberOption[] | null;
+  /** The Workspace's Ask authority read with those members; null when it could not be read. */
+  askAuthority?: string | null;
   children: React.ReactNode;
 }) {
   // The segment below this layout: null on the Overview.
@@ -50,6 +53,7 @@ export function WorkspaceShell({
     <WorkspaceAskProvider
       workspace={{ id: workspace.id, name: workspace.name }}
       members={askMembers}
+      authority={askAuthority}
       onAskPage={segment === SECTION_SEGMENTS.ask}
     >
       <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col md:flex-row">

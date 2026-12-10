@@ -17,14 +17,16 @@ Omit `scope.projectIds` to search every eligible member. A supplied array
 must be nonempty. An id that is no current member's returns `scope-changed`,
 as for a selected project that has since left the Workspace.
 
-Every response carries `authority`: a digest of each member in scope, the
-Project id it was searched under, and the source and wiki directories behind
-it (null when the turn ended before its members were read). Send the last
-answer's value back as `scope.authority` with a follow-up. When the members or
-their checkouts no longer match it (a member added or removed, a shared Project
-id rebound, a checkout moved), the turn returns `scope-changed` before the
-transcript is read or an Agent is called. Omit it on a conversation's first
-turn; callers that never send it keep the earlier behaviour. The optional
+Every response carries `authority`: an opaque digest of every member of the
+Workspace, selected or not, the Project id each is searched under, and the
+source and wiki directories behind it (null when the turn ended before its
+members were read). It is the same for every subset. Send it back as
+`scope.authority`: the last answer's with a follow-up, or, on a conversation's
+first turn, the one `readWorkspaceAskAuthority` read with the roster the
+caller showed. When the members or their checkouts no longer match it (a
+member added or removed, a shared Project id rebound, a checkout moved), the
+turn returns `scope-changed` before retrieval, the transcript or an Agent.
+Callers that never send it keep the earlier behaviour. The optional
 `context` carries a project, an optional Feature and an optional label.
 Context guides synthesis without changing the member selection. The optional
 `agentId`, `model` and `effort` select a configured API Agent. CodeWiki
@@ -61,13 +63,16 @@ in-memory store (`src/components/wiki/ask-store.ts`) that holds one
 conversation per scope. A scope is a project, by the Project id its reader
 URL names, or a Workspace, by its id, each member id with the Project id that
 opens its own checkout, and the explicit Project id subset. A turn sends only
-the answered turns of its own scope, with the `authority` of the last answer.
+the answered turns of its own scope, with the `authority` of the last answer,
+or before one the authority the shell read with its roster.
 Each request freezes its scope and context. Changing the selection, the member
 list or a member's opening id cancels the old scope's pending request, and a
 late answer to a cancelled or cleared turn is discarded.
 
-When the server returns `scope-changed`, or an answer's coverage or authority
-does not match the conversation, the conversation restarts. Its earlier turns
+When the server returns `scope-changed`, or an answer's coverage, authority
+or citation owners do not match the conversation (a Page from a member whose
+checkout the shell did not read its Project id opening), the conversation
+restarts. Its earlier turns
 stay on screen and are no longer sent. The shell reads the members again, and
 the question goes back to the field. The shell's layout supplies the members
 with `readWorkspaceAskMembers`.
@@ -76,8 +81,12 @@ A citation is named by the member that supplied it. It links only where the
 shell read that its Project id opens that member's checkout. The link goes
 through `/w/<id>/ask/open`, which checks the owner again when the link is
 followed (`resolveWorkspaceAskCitation`). It redirects to the Page only while
-the id still opens that member's checkout. Otherwise it explains why, because
-the address would open another checkout.
+the id still opens that member's checkout, adding `checkout=<token>`: an opaque
+digest of the Project id and the file identities of that checkout's source and
+wiki directories (`checkout-token.ts`). The Page reader, given the token,
+serves the Page only when the checkout it is about to read has that token, and
+otherwise shows the same refusal, so a rebinding between the two requests
+cannot open another checkout. Without the token the reader serves as before.
 
 ## Retrieval limits
 

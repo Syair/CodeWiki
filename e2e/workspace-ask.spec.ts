@@ -100,6 +100,25 @@ const memberId = (workspace: string, identity: string) =>
 
 const bind = (projectId: string, path: string) => write("post", "/api/projects/binding", { projectId, path });
 
+/** A real Page at the id every faked answer cites, whose text says which checkout it is in. */
+async function billingPage(path: string, owner: string) {
+  await writeFile(
+    join(path, ".codewiki", "billing.mdx"),
+    [
+      "---",
+      `id: ${PAGE_ID}`,
+      "title: Billing",
+      "type: flow",
+      "generated_at_sha: 0000000000000000000000000000000000000000",
+      "references: []",
+      "---",
+      "",
+      `Billing is read from ${owner}.`,
+      "",
+    ].join("\n"),
+  );
+}
+
 test.beforeAll(async ({ playwright, baseURL }) => {
   origin = baseURL!;
   api = await playwright.request.newContext({ baseURL });
@@ -110,6 +129,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   const gone = await checkout("ask-gone", { id: true });
   const { readFile } = await import("node:fs/promises");
   const twin = await checkout("ask-twin", { id: false, policy: await readFile(join(web, ".codewiki", "policy.json"), "utf8") });
+  await billingPage(web, "ask-web");
+  await billingPage(twin, "ask-twin");
   const extras: string[] = [];
   for (let i = 1; i <= 9; i++) extras.push(await checkout(`ask-extra-${i}-${"with-a-long-unbroken-name".repeat(3)}`, { id: false }));
 
@@ -139,7 +160,7 @@ test.afterAll(async () => {
   for (const id of [workspaceId, emptyId, twinId, fullId]) if (id) await write("delete", "/api/workspaces", { id });
   for (const path of paths) await write("delete", "/api/projects", { path });
   await api.dispose();
-  await rm(scratch, { recursive: true, force: true });
+  await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 async function fakeAgents(page: Page, { api: offerApi = true } = {}) {
@@ -254,7 +275,7 @@ async function fakeAsk(
     if (passThrough(body, asked.length - 1)) return route.continue();
     if (hold) await hold;
     // A request the page stopped has no one to answer.
-    await route.fulfill({ json: answerFor(body, rows(), authority) }).catch(() => {});
+    await route.fulfill({ json: answerFor(body, rows(), authority ?? body.scope.authority) }).catch(() => {});
   });
   return held;
 }
@@ -350,7 +371,8 @@ test("Ask about a Feature on the map keeps every member in scope and cites Pages
   await panel(page).getByRole("button", { name: "Send question" }).click();
   await expect(panel(page)).toContainText("Answer to: Where are invoices sent?");
   expect(ask.asked).toHaveLength(1);
-  expect(ask.asked[0]!.scope).toEqual({ kind: "workspace", workspaceId });
+  // Every member, and the checkouts the shell read them under, frozen with the first question.
+  expect(ask.asked[0]!.scope).toEqual({ kind: "workspace", workspaceId, authority: expect.stringMatching(/^[0-9a-f]{64}$/) });
   expect(ask.asked[0]!.context).toMatchObject({ projectId: checkouts.web.projectId, featureId: FEATURE.id });
 
   // The same title in two members: each chip names its project and leads to that member's own Page.
@@ -481,7 +503,9 @@ test("a follow-up after another tab changes the members is refused by the server
     await question(page).press("Enter");
     expect(await (await retried).json()).not.toMatchObject({ reason: "scope-changed" });
     expect(ask.asked[2]!.transcript).toEqual([]);
-    expect(ask.asked[2]!.scope).not.toHaveProperty("authority");
+    // The retry carries the roster read again, not the authority the conversation began under.
+    expect(ask.asked[2]!.scope.authority).toMatch(/^[0-9a-f]{64}$/);
+    expect(ask.asked[2]!.scope.authority).not.toBe(authority);
   } finally {
     await write("patch", "/api/workspaces", { id: workspaceId, members: [checkouts.web.path, checkouts.api.path, checkouts.docs.path] });
   }
@@ -512,10 +536,25 @@ test("a citation of a Project id two checkouts share names and opens its own mem
   // kept: a reload of the Ask page would start the conversation afresh.
   const href = (await chip.getAttribute("href"))!;
   await chip.click();
-  await expect(page).toHaveURL(new RegExp(`/p/${checkouts.web.projectId}/wiki/billing--${PAGE_ID}$`));
+  await expect(page).toHaveURL(new RegExp(`/p/${checkouts.web.projectId}/wiki/billing--${PAGE_ID}\\?checkout=[0-9a-f]{64}$`));
+  await expect(page.locator("main")).toContainText("Billing is read from ask-web.");
   try {
-    // Rebound to the copy while the conversation's tab still shows the old link.
+    // The citation step checks ask-web and redirects; the id is rebound before the redirect is followed.
+    const step = await api.get(href, { maxRedirects: 0 });
+    expect(step.status()).toBe(307);
+    const location = step.headers()["location"]!;
+    expect(location).toMatch(/\?checkout=[0-9a-f]{64}$/);
+    expect(location).not.toContain(encodeURIComponent(checkouts.web.path));
     expect((await bind(checkouts.web.projectId!, checkouts.twin.path)).ok()).toBe(true);
+    await page.goto(location);
+    await expect(page.getByRole("heading", { level: 1, name: "This cited Page is not opened" })).toBeVisible();
+    await expect(page.locator("main")).not.toContainText("Billing is read from ask-twin.");
+    await expect(page).toHaveTitle(/Not opened/);
+    expect(await blockingViolations(page)).toEqual([]);
+    await shot(page, "desktop-19-workspace-ask-citation-refused-at-page-light");
+    // Without the token the reader serves the id as it always has: the copy, now bound.
+    await page.goto(`/p/${checkouts.web.projectId}/wiki/billing--${PAGE_ID}`);
+    await expect(page.locator("main")).toContainText("Billing is read from ask-twin.");
     // The link the conversation drew before the rebinding, followed now.
     await page.goto(href);
     await expect(page.getByRole("heading", { level: 1, name: "This cited Page is not opened" })).toBeVisible();
@@ -529,6 +568,33 @@ test("a citation of a Project id two checkouts share names and opens its own mem
     await expect(page.locator("header").getByText("New page")).toHaveCount(0);
     expect(await blockingViolations(page)).toEqual([]);
     await shot(page, "desktop-19-workspace-ask-citation-refused-light");
+  } finally {
+    await bind(checkouts.web.projectId!, checkouts.web.path);
+  }
+});
+
+test("a stale tab's first question after a shared Project id is rebound is refused by the server before any Agent (COD-305 re-review)", async ({ page }) => {
+  await fakeAgents(page);
+  // Every turn goes to the real route: the refusal comes before retrieval and any Agent.
+  const ask = await fakeAsk(page, { passThrough: () => true });
+  await page.goto(askUrl(twinId));
+  await buttonsSettled(page);
+  await page.getByRole("button", { name: /change the projects searched/ }).click();
+  await page.getByRole("radio", { name: "Only the projects checked below" }).check();
+  await expect(page.getByRole("checkbox", { name: "ask-web" })).toBeChecked();
+  try {
+    // Another tab rebinds the shared id to the copy; this tab still shows ask-web checked.
+    expect((await bind(checkouts.web.projectId!, checkouts.twin.path)).ok()).toBe(true);
+    const refused = page.waitForResponse((response) => response.url().endsWith("/api/ask"));
+    await question(page).fill("Billing?");
+    await question(page).press("Enter");
+    expect(await (await refused).json()).toMatchObject({ status: "failed", reason: "scope-changed" });
+    // The first question froze the roster the tab showed.
+    expect(ask.asked[0]!.scope).toMatchObject({ projectIds: [checkouts.web.projectId], authority: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(ask.asked[0]!.transcript).toEqual([]);
+    await expect(page.locator("[data-ask-scope-changed]")).toBeVisible();
+    await expect(question(page)).toHaveValue("Billing?");
+    await expect(page.getByRole("region", { name: "Conversation" })).not.toContainText("ask-twin");
   } finally {
     await bind(checkouts.web.projectId!, checkouts.web.path);
   }

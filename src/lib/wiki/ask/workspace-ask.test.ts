@@ -17,7 +17,10 @@ import { bindProjectCheckout } from "@/lib/wiki/workspace/project-checkouts";
 import { resolveReaderScope } from "@/lib/wiki/workspace/reader-scope";
 import { answer, callTools, createFakeAgent, createScriptedModel, type ScriptedTurn } from "@/test/agents";
 import { scratchDir } from "@/test/scratch-dir";
+import { ASK_CHECKOUT_PARAM, readCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { runWorkspaceAskTurn } from "./workspace-ask";
+import { resolveWorkspaceAskCitation } from "./workspace-ask-members";
+import { readAskScope } from "./workspace-scope";
 import type { WorkspaceAskScope } from "./workspace-contract";
 
 const id = (serial: number) => String(serial).padStart(26, "0");
@@ -226,6 +229,65 @@ describe("Workspace Ask grounding", () => {
     });
     expect(rebound).toMatchObject({ status: "failed", reason: "scope-changed" });
     expect(agent.calls).toHaveLength(1);
+  });
+
+  it("refuses a first turn whose roster authority predates a rebinding of a shared Project id (COD-305 re-review)", async () => {
+    const twin = await checkout("Twin", 2, "Checkout in the twin checkout.");
+    const { web, scope } = await fixture([twin.path]);
+    await bindProjectCheckout(web.projectId, web.path);
+    // The shell's roster: one digest for every subset.
+    const roster = (await readAskScope(scope, AbortSignal.timeout(10_000))).authority;
+    expect((await readAskScope({ ...scope, projectIds: [web.projectId] }, AbortSignal.timeout(10_000))).authority).toBe(roster);
+    const agent = createFakeAgent({ respond: reply([web.ref]) });
+    const subset = { ...scope, projectIds: [web.projectId], authority: roster };
+    expect(await runWorkspaceAskTurn({ scope: subset, question: "Checkout", agent })).toMatchObject({
+      status: "answered", authority: roster,
+    });
+
+    // Rebound to the copy before the stale tab's first question in a new conversation.
+    await bindProjectCheckout(web.projectId, twin.path);
+    const rebound = await runWorkspaceAskTurn({ scope: subset, question: "Checkout", agent });
+    expect(rebound).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("follows a citation with the token of the checkout it checked, which a rebinding no longer matches (COD-305 re-review)", async () => {
+    const twin = await checkout("Twin", 2, "Checkout in the twin checkout.");
+    const { web, scope } = await fixture([twin.path]);
+    await bindProjectCheckout(web.projectId, web.path);
+    const { members } = await readAskScope(scope, AbortSignal.timeout(10_000));
+    const owner = members.find(({ info }) => info.name === "Web")!.info.memberId;
+    const copy = members.find(({ info }) => info.name === "Twin")!.info.memberId;
+    const url = `/p/${web.projectId}/wiki/checkout-flow--${PAGE_ID}`;
+    const opened = await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url });
+    if (opened.kind !== "open") throw new Error(JSON.stringify(opened));
+    const sent = new URL(opened.url, "http://localhost");
+    expect(sent.pathname).toBe(url);
+    const token = sent.searchParams.get(ASK_CHECKOUT_PARAM)!;
+    // Opaque: no path of either checkout in the address.
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(opened.url).not.toContain(encodeURIComponent(web.path));
+    // The reader serving the id now reads that very checkout.
+    const served = async () => {
+      const reader = await resolveReaderScope(web.projectId);
+      if (reader.kind !== "served") throw new Error(reader.kind);
+      return readCheckoutToken(web.projectId, reader.target);
+    };
+    expect(await served()).toBe(token);
+    // The copy's citation under the same id is refused at the citation step.
+    expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: copy, projectId: web.projectId, url }))
+      .toMatchObject({ kind: "refused", reason: expect.stringContaining("would open another checkout") });
+
+    // Rebound between the citation step and the Page request: the reader's checkout no longer matches.
+    await bindProjectCheckout(web.projectId, twin.path);
+    expect(await served()).not.toBe(token);
+    expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url }))
+      .toMatchObject({ kind: "refused" });
+    // Only a Page address under the cited id is followed.
+    for (const other of ["https://example.com/", `/p/${web.projectId}/wiki/features`, `/p/${id(9)}/wiki/checkout-flow--${PAGE_ID}`]) {
+      expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url: other }))
+        .toMatchObject({ kind: "refused" });
+    }
   });
 
   it("keeps missing wikis, former registrations, partial read failures, and no matches visible beside useful evidence", async () => {

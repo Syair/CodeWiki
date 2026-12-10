@@ -15,7 +15,7 @@ import type {
   WorkspaceAskPage, WorkspaceAskResponse, WorkspaceAskScope,
 } from "./workspace-contract";
 import { foldAskWhitespace, workspaceRetrieval } from "./workspace-retrieval";
-import { AskScopeChangedError, askAuthority, askPublicText, readAskMembers, sameAskWiki } from "./workspace-scope";
+import { AskScopeChangedError, askPublicText, readAskMembers, readAskScope, sameAskWiki } from "./workspace-scope";
 
 export const DEFAULT_WORKSPACE_ASK_LIMITS: Readonly<WorkspaceAskLimits> = Object.freeze({
   timeoutMs: 90_000,
@@ -197,11 +197,13 @@ export async function runWorkspaceAskTurn(input: WorkspaceAskInput): Promise<Wor
   const progress: { stage: "scope" | "agent" | "recheck" } = { stage: "scope" };
   try {
     return await untilAbort(signal, async () => {
-      const members = await readAskMembers(scope, signal);
+      const read = await readAskScope(scope, signal);
+      const members = read.members;
       coverage.members = members.map(({ info }) => info);
-      authority = askAuthority(members);
-      // A follow-up asked under other members or checkouts: neither its
-      // transcript nor an Agent is used with the scope as it is now.
+      authority = read.authority;
+      // Asked under other members or checkouts than the caller froze, on a
+      // first turn as on a follow-up: neither its transcript nor an Agent is
+      // used with the scope as it is now.
       if (scope.authority !== undefined && scope.authority !== authority) return fail("scope-changed");
       if ((agent && agent.toolChannel !== "api") ||
           AGENTS.some(({ id, transport }) => id === input.selection?.agentId && transport === "cli")) {

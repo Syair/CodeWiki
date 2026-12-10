@@ -254,7 +254,7 @@ describe("Workspace Ask", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("Only these?"));
   });
 
-  it("names two Pages of one title by project, and links each only where its id opens its checkout", async () => {
+  it("names two Pages of one title by project, and links each through its owner's citation step", async () => {
     const user = userEvent.setup();
     const calls = heldFetch();
     render(
@@ -263,21 +263,54 @@ describe("Workspace Ask", () => {
       </Shell>,
     );
     await ask(user, "Billing?");
-    const third = { ...coverage().members[2]!, projectId: P3, name: "shop-old", search: "matched" as const, gaps: [] };
-    await act(async () =>
-      calls[0]!.release(answered([P1, P2, P3], { members: [...coverage().members.slice(0, 2), third] })),
-    );
+    await act(async () => calls[0]!.release(answered([P1, P2])));
     const thread = screen.getByRole("region", { name: "Conversation" });
     expect(within(thread).getByRole("link", { name: "Billing · shop-web" })).toHaveAttribute("href", followed(P1));
     expect(within(thread).getByRole("link", { name: "Billing · shop-api" })).toHaveAttribute("href", followed(P2));
-    // Its id is not one the shell read as opening this member's checkout: named, not linked.
-    expect(within(thread).queryByRole("link", { name: "Billing · shop-old" })).toBeNull();
-    expect(thread.textContent).toContain("Billing · shop-old");
     // The quote names its project too.
     expect(thread.textContent).toContain("Billing · shop-api");
     const rail = screen.getByRole("complementary", { name: "Pages in this conversation" });
     expect(within(rail).getByRole("region", { name: "Cited in shop-web" })).toBeInTheDocument();
     expect(within(rail).getByRole("region", { name: "Cited in shop-api" })).toBeInTheDocument();
+  });
+
+  it("sends the roster's authority with a first question, and sets aside an answer from a member the shell did not read as opening its id (COD-305 re-review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    // The shell read the shared id opening shop-web's checkout; the copy holds it too.
+    const members: WorkspaceAskMemberOption[] = [
+      { memberId: "a", name: "shop-web", projectId: P1, note: null },
+      { memberId: "z", name: "shop-web-copy", projectId: null, note: "Links to its Project id open another checkout, so it is not searched." },
+    ];
+    render(
+      <WorkspaceAskProvider workspace={{ id: "w1", name: "Shop" }} members={members} authority={"r".repeat(64)} onAskPage>
+        <WorkspaceAskPage gap={null} />
+      </WorkspaceAskProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: /All projects/ }));
+    await user.click(screen.getByRole("radio", { name: "Only the projects checked below" }));
+    await ask(user, "Billing?");
+    // Even the first question freezes the checkouts the shell showed.
+    expect(calls[0]!.body.scope).toEqual({ kind: "workspace", workspaceId: "w1", projectIds: [P1], authority: "r".repeat(64) });
+    // The id was rebound to the copy before the server read it: an answer read from the copy is not shown as shop-web's.
+    const rows = coverage().members;
+    await act(async () =>
+      calls[0]!.release({
+        ...answered([]),
+        authority: "r".repeat(64),
+        pages: [page(P1, "z")],
+        quotes: [],
+        coverage: { ...coverage(), members: [
+          { ...rows[2]!, memberId: "a", projectId: P1, name: "shop-web", gaps: ["opens-elsewhere"] },
+          { ...rows[0]!, memberId: "z", projectId: P1, name: "shop-web-copy" },
+        ] },
+      }),
+    );
+    const thread = screen.getByRole("region", { name: "Conversation" });
+    expect(thread.textContent).not.toContain("Billing is shared.");
+    expect(thread.textContent).toContain("set aside");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("Billing?"));
   });
 
   it("names a citation by the member that supplied it when two checkouts share its Project id, and drops the turn when the id is rebound (COD-305 review)", async () => {

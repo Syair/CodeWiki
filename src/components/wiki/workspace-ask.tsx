@@ -99,11 +99,14 @@ export function useWorkspaceAsk(): WorkspaceAskValue {
 export function WorkspaceAskProvider({
   workspace,
   members,
+  authority = null,
   onAskPage,
   children,
 }: {
   workspace: { id: string; name: string };
   members: readonly WorkspaceAskMemberOption[] | null;
+  /** What the server read these members' checkouts under when the shell read them; sent with a first question. */
+  authority?: string | null;
   onAskPage: boolean;
   children: ReactNode;
 }) {
@@ -127,8 +130,8 @@ export function WorkspaceAskProvider({
     return selection?.filter((id) => searchable.has(id)) ?? null;
   }, [selection, opens]);
   const scope = useMemo<WorkspaceScope>(
-    () => ({ kind: "workspace", workspaceId: workspace.id, members: scopeMembers, projectIds }),
-    [workspace.id, scopeMembers, projectIds],
+    () => ({ kind: "workspace", workspaceId: workspace.id, members: scopeMembers, projectIds, authority }),
+    [workspace.id, scopeMembers, projectIds, authority],
   );
   const scopeKey = askScopeKey(scope);
 

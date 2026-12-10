@@ -76,6 +76,12 @@ export type AskScope =
       workspaceId: string;
       members: readonly AskScopeMember[];
       projectIds: readonly string[] | null;
+      /**
+       * The authority the server read these members' checkouts under when the
+       * surface read them, so a conversation's first question is refused, as
+       * a follow-up is, once a member or a binding moved; null when unread.
+       */
+      authority?: string | null;
     };
 
 export type AskScopeMember = { memberId: string; projectId: string | null };
@@ -93,6 +99,7 @@ export function askScopeKey(scope: AskScope): string {
           .map(({ memberId, projectId }) => [memberId, projectId] as const)
           .sort(([a], [b]) => a.localeCompare(b)),
         scope.projectIds ? [...new Set(scope.projectIds)].sort() : null,
+        scope.authority ?? null,
       ]);
 }
 
@@ -241,6 +248,17 @@ function sameMembership(scope: Extract<AskScope, { kind: "workspace" }>, answer:
 }
 
 /**
+ * Whether every Page an answer cites came from the member whose own checkout
+ * its Project id opened in the scope the turn froze. A shared id rebound to
+ * another member's checkout would otherwise answer from it under the same id.
+ */
+function sameOwners(scope: Extract<AskScope, { kind: "workspace" }>, answer: WorkspaceAskResponse): boolean {
+  if (answer.status !== "answered") return true;
+  const opens = new Map(scope.members.map(({ memberId, projectId }) => [memberId, projectId]));
+  return answer.pages.every((page) => opens.get(page.memberId) === page.projectId);
+}
+
+/**
  * A failed turn hands its question back. `scopeChanged`: the Workspace's
  * members or checkouts changed, so the surface reads them again before the
  * question is asked again.
@@ -277,7 +295,8 @@ export async function submitAskQuestion(input: {
   const context = scope.kind === "workspace" ? (input.context ?? null) : null;
   const exchanges = current.conversation.exchanges;
   const sendable = exchanges.filter((e) => e.key >= current.since);
-  const authority = current.authority;
+  // The last answer's authority, or, before one, the roster's the surface read.
+  const authority = current.authority ?? (scope.kind === "workspace" ? (scope.authority ?? null) : null);
   const exchange: AskExchange =
     scope.kind === "workspace"
       ? { kind: "workspace", key, question: asked, context, answer: null, error: null }
@@ -343,7 +362,11 @@ export async function submitAskQuestion(input: {
       }
       // Read under other members or checkouts than this conversation's: the
       // server refuses such a follow-up, and it is set aside here either way.
-      if (!sameMembership(scope, answer) || (authority !== null && answer.authority !== authority)) {
+      if (
+        !sameMembership(scope, answer) ||
+        !sameOwners(scope, answer) ||
+        (authority !== null && answer.authority !== authority)
+      ) {
         patchExchange(scopeKey, key, { error: MEMBERSHIP_CHANGED_MESSAGE });
         restart(scopeKey, key);
         return { ok: false, question: asked, scopeChanged: true };
