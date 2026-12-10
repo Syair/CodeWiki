@@ -86,8 +86,14 @@ type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
   /** `Date.now()` of the most recent successful read, for freshness readouts. */
   observedAt: number | null;
   start(body: TStart): Promise<ActionResult<TSnapshot>>;
-  /** Stop the run (DELETE), whichever surface started it. */
+  /** Stop the run shown (DELETE), whichever surface started it. */
   cancel(): Promise<void>;
+  /**
+   * Read the run again and adopt it as on mount, under `attach`. For a
+   * surface that detached after an outcome it could not confirm; the read is
+   * returned, so a failure is the surface's to report and retry.
+   */
+  reread(): Promise<ActionResult<RunRead<TSnapshot>>>;
   /** Stop following without stopping the run. */
   detach(): void;
 };
@@ -155,19 +161,26 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
 
   const inFlight = snapshot ? isRunInFlight(snapshot.phase) : false;
 
+  const adoptRead = useCallback(
+    (result: ActionResult<RunRead<TSnapshot>>) => {
+      if (!result.ok || !result.data.run) return;
+      const adopt = attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
+      if (adopt(result.data.run)) observe(result.data.run, "attach");
+    },
+    [observe],
+  );
+
   // Reattach on mount: the run may have been started before this component
   // last unmounted, which is the whole point of the store.
   useEffect(() => {
     let active = true;
     void client.read().then((result) => {
-      if (!active || !result.ok || !result.data.run) return;
-      const adopt = attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
-      if (adopt(result.data.run)) observe(result.data.run, "attach");
+      if (active) adoptRead(result);
     });
     return () => {
       active = false;
     };
-  }, [client, observe]);
+  }, [client, adoptRead]);
 
   useEffect(() => {
     if (!inFlight) return;
@@ -234,8 +247,14 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   );
 
   const cancel = useCallback(async () => {
-    consume(await client.cancel(), "live");
-  }, [client, consume]);
+    consume(await client.cancel(snapshot), "live");
+  }, [client, consume, snapshot]);
+
+  const reread = useCallback(async () => {
+    const result = await client.read();
+    adoptRead(result);
+    return result;
+  }, [client, adoptRead]);
 
   const detach = useCallback(() => {
     setSnapshot(null);
@@ -251,6 +270,7 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
     observedAt,
     start,
     cancel,
+    reread,
     detach,
   };
 }

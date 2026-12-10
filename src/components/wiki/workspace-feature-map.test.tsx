@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import type { FlowLayout } from "@/lib/util/flow-layout";
 import { newFeatureDomainId, newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
@@ -24,7 +24,10 @@ import { WorkspaceFeatureMap } from "./workspace-feature-map";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/workspace/map", useRouter: () => ({ refresh: vi.fn() }) }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const W = newFeatureId() as string as ProjectId;
 const A = newFeatureId() as string as ProjectId;
@@ -95,6 +98,58 @@ function viewOf(
 }
 
 describe("WorkspaceFeatureMap", () => {
+
+  // Review finding 2 of PR #207: one Workspace's discovery proposal never shows on another's map.
+  it("starts Relationship discovery afresh for another Workspace, and keeps it through a refresh of the same one", async () => {
+    const { model } = shop();
+    const evidence = {
+      id: `e_${"1".repeat(64)}`, method: "GET", requestPath: "/session", routePath: "/session",
+      caller: { path: "src/a.ts", line: 1, attribution: "symbol" }, route: { path: "src/b.ts", line: 1, attribution: "symbol" },
+      preferred: true, routeMatch: "exact", ownership: "inferred", ownershipReason: "Inferred.", alternativeRoutes: 0,
+      competingRoutes: [], routingComplete: true,
+    };
+    const end = { projectId: W, featureId: newFeatureId(), memberName: "web", featureName: "Log in", goal: "", boundary: "" };
+    const pending = {
+      id: "run-of-ws1", workspaceId: "ws1", phase: "complete", step: "finished",
+      agent: { id: "deepseek", model: null, effort: null },
+      startedAt: "", updatedAt: "", lastActivityAt: "", heartbeatAt: "",
+      usage: { requests: 1, calls: 1 },
+      diagnostics: {
+        discovered: 1, lowerBound: false, duplicateApproved: 0, duplicateUnverified: 0, evaluated: 1, validated: 1, unjudged: 0,
+        deferredByTokens: 0, deferredByRows: 0, deferredByCalls: 0, remainingUnattempted: 0, samplesOmitted: 0, unresolvedOwnership: 0,
+        unresolvedRequests: 0, unmatchedRequests: 0, pairsDeferred: 0, routeComparisons: 1, incompleteRouteShapes: 0,
+        incompleteRouteRequests: 0, gaps: [], gapsOmitted: 0, budgetStop: null, mode: "native",
+      },
+      proposal: {
+        workspaceRevision: "none",
+        rows: [{
+          candidateId: `c_${"1".repeat(64)}`, verb: "calls", from: end, to: { ...end, projectId: A, memberName: "api" },
+          evidence: [evidence], omittedSamples: 0, decision: "connection", evidenceIds: [evidence.id], justification: "Calls.",
+          committable: true, ownershipConfirmed: false, reason: null,
+        }],
+      },
+    };
+    const reads: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.includes("/relationship-discovery")) return Response.json({ agents: [] });
+      reads.push(url);
+      return Response.json({ run: url.endsWith("id=ws1") ? pending : null });
+    }));
+    const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model)} />);
+    expect(await screen.findByRole("list", { name: "Discovered candidates" })).toBeInTheDocument();
+
+    // A refresh of the same Workspace at a new revision keeps the review where it is.
+    const next: WorkspaceMapState = { status: "ok", externals: [], connections: [], handOvers: [], revision: `sha256:${"c".repeat(32)}` };
+    rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, next)} />);
+    expect(screen.getByRole("list", { name: "Discovered candidates" })).toBeInTheDocument();
+    expect(reads).toHaveLength(1);
+
+    rerender(<WorkspaceFeatureMap workspace={{ id: "ws2", name: "Other" }} view={viewOf(model)} />);
+    expect(screen.queryByRole("list", { name: "Discovered candidates" })).not.toBeInTheDocument();
+    await waitFor(() => expect(reads.at(-1)).toBe("/api/workspaces/relationship-discovery?id=ws2"));
+    expect(screen.queryByRole("list", { name: "Discovered candidates" })).not.toBeInTheDocument();
+  });
   it("draws every member's Features as boxes that select them, with a hand-over across members dashed and said in words", () => {
     const { model, session, logIn } = shop();
     render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model)} />);
