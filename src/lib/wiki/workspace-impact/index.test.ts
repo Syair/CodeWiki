@@ -612,7 +612,55 @@ describe("PR 209 verification regressions", () => {
     expect(await readFile(registryPath())).toEqual(bytes);
   });
 
-  it("rejects a legacy checkout alias retargeted during analysis even while its original directory exists", async ({ skip }) => {
+
+  for (const nested of [false, true]) {
+    const placement = nested ? "ancestor junction" : "checkout junction";
+    it("refuses an unpinned legacy junction retargeted before analysis via the " + placement, async ({ skip }) => {
+      if (process.platform !== "win32") return skip("Requires Windows path folding and NTFS junctions.");
+      const checkoutName = (name: string) => nested ? join(name, "package") : name;
+      const file = "client.ts";
+      const first = await checkout(checkoutName("ClientK"), 1, { [file]: "export const fixture = 1;\n" }, [], false);
+      if (await realpath(join(root, "Client\u212A")).catch(() => null)) {
+        return skip("This volume aliases ASCII K and Kelvin sign K.");
+      }
+      const second = await checkout(checkoutName("Client\u212A"), 2, { [file]: "export const fixture = 2;\n" }, [], false);
+      const [left, right] = await Promise.all([stat(first.path, { bigint: true }), stat(second.path, { bigint: true })]);
+      if (left.ino === right.ino && left.dev === right.dev) {
+        return skip("This volume reports one physical directory for both names.");
+      }
+      expect(first.identity).toBe(second.identity);
+
+      const alias = join(root, "legacy-client");
+      const registered = nested ? join(alias, "package") : alias;
+      const target = (path: string) => nested ? dirname(path) : path;
+      await symlink(target(first.path), alias, "junction");
+      await addProject({ path: registered });
+      const workspace = await createWorkspace({ name: "Unpinned", members: [registered], location: join(root, "saved") });
+      const bytes = await useLegacyPath(registered, registered);
+      await unlink(alias);
+      await symlink(target(second.path), alias, "junction");
+      expect(await realpath(registered)).toBe(second.path);
+
+      const run = vi.spyOn(gitPort, "runGit");
+      try {
+        const summary = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact({
+          version: 1, workspaceId: workspace.id, member: wsId(workspace, first),
+          input: { kind: "seeds", seeds: [{ kind: "file", path: file }] },
+        }));
+        expect(summary.members[0]).toMatchObject({
+          checkout: "unavailable", projectId: null, revision: { commit: null, scannedContentHash: null },
+        });
+        expect(summary.coverage).toContainEqual(expect.objectContaining({ code: "member-registration-link-without-pin-reregister" }));
+        expect(summary.items.flatMap(({ suggestedReads }) => suggestedReads)).toEqual([]);
+        expect(run).not.toHaveBeenCalled();
+        expect(await readFile(registryPath())).toEqual(bytes);
+      } finally {
+        run.mockRestore();
+      }
+    });
+  }
+
+  it("rejects a pinned checkout alias retargeted during analysis even while its original directory exists", async ({ skip }) => {
     const first = await checkout("original", 1, { "client.ts": "export const fixture = 1;\n" }, [], false);
     const second = await checkout("replacement", 2, { "client.ts": "export const fixture = 2;\n" }, [], false);
     const alias = join(root, "legacy-link");
@@ -627,7 +675,7 @@ describe("PR 209 verification regressions", () => {
     }
     await addProject({ path: alias });
     const workspace = await createWorkspace({ name: "Legacy alias", members: [alias], location: join(root, "saved") });
-    const bytes = await useLegacyPath(alias, alias);
+    const bytes = await readFile(registryPath());
     const request = {
       version: 1, workspaceId: workspace.id, member: wsId(workspace, first),
       input: { kind: "seeds", seeds: [{ kind: "file", path: "client.ts" }] },

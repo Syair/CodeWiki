@@ -15,7 +15,7 @@ import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store
 import { ImpactGit } from "./git";
 import type { ImpactCoverage, ImpactMember, ImpactTarget } from "./schema";
 import { assertImpactDirectory, compareText, digest, ImpactSnapshot, MAX_MAP_BYTES,
-  readExact, readImpactDirectory, safePath, type ScanBudget } from "./snapshot";
+  readDirectImpactDirectory, readExact, readImpactDirectory, safePath, type ScanBudget } from "./snapshot";
 
 const MAX_REGISTRY_BYTES = 1024 * 1024;
 const MAX_DEFINITION_BYTES = 128 * 1024;
@@ -62,8 +62,7 @@ async function metadataText(directory: SaveDirectory, name: string, limit: numbe
 function matchesRegistration(project: Project, identity: string, directory: SaveDirectory): boolean {
   if (pathIdentity(directory.path) !== identity) return false;
   const pin = project.registeredRoot;
-  // Legacy records have a membership key but no historical physical pin.
-  // Bind the resolved directory for this analysis and recheck the registered path on reads.
+  // An unpinned registration reaches here only through a direct path.
   if (pin === undefined) return true;
   return !!pin && pin.path === directory.path && pin.device === String(directory.device) && pin.inode === String(directory.inode);
 }
@@ -113,7 +112,13 @@ export async function loadImpactScope(
         code: project === null ? "ambiguous-registered-root" : "member-not-registered", memberId: id });
       continue;
     }
-    const root = await readImpactDirectory(project.path, signal);
+    const root = project.registeredRoot === undefined
+      ? await readDirectImpactDirectory(project.path, signal)
+      : await readImpactDirectory(project.path, signal);
+    if (root === "linked") {
+      coverage.push({ stage: "scope", status: "unavailable", code: "member-registration-link-without-pin-reregister", memberId: id });
+      continue;
+    }
     if (!root || !matchesRegistration(project, identity, root)) {
       coverage.push({ stage: "scope", status: "unavailable", code: "member-source-missing-or-moved", memberId: id });
       continue;

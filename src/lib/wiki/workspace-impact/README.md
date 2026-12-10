@@ -13,10 +13,13 @@ EvidencePack selector. These layers do not depend on it.
   opaque member id derived by workspaceImpactMemberId from this Workspace and
   its registered member identity. A duplicate Project id requires the latter.
   Impact verifies the checkout against its exact path, device and inode from
-  registration when available. Impact pins a legacy entry to the physical
-  directory its path reaches at the start of analysis, including case and
-  short-path aliases. It rechecks the registered path during the analysis
-  and keeps the registry unchanged.
+  registration when available. An unpinned legacy entry can establish a pin
+  for the analysis through a direct path, including native case and short-path
+  aliases. A symlink or junction in any component produces the
+  member-registration-link-without-pin-reregister gap. Remove the legacy
+  registration and register the checkout again to establish its physical pin.
+  Impact rechecks the registered path
+  during analysis and reads the registry without writing to it.
 - **Summary** — WorkspaceImpactSummarySchema returns the input basis, members
   with checkout and scanned-content fingerprints, coverage, ranked candidates
   and typed evidence pointers. Each candidate has a scoped id, direct or

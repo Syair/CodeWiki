@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { constants, type Dirent } from "node:fs";
+import { constants, type BigIntStats, type Dirent } from "node:fs";
 import { lstat, open, opendir, realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, parse, resolve, sep } from "node:path";
 import { sourceFingerprint } from "@/lib/code/hash";
 import { OperationError } from "@/lib/outcome";
 import { readSaveDirectory, sameSaveDirectory, type SaveDirectory } from "@/lib/projects/workspace-location";
@@ -20,6 +20,36 @@ export async function readImpactDirectory(path: string, signal: AbortSignal): Pr
   const directory = await readSaveDirectory(path).catch(() => null);
   signal.throwIfAborted();
   return directory;
+}
+
+async function directDirectoryStat(path: string, signal: AbortSignal): Promise<BigIntStats | "linked" | null> {
+  const { root } = parse(path);
+  let prefix = root;
+  let stat: BigIntStats | null = null;
+  // Inspect each component before descending through it. On Windows lstat
+  // follows native case and short-name aliases but identifies junctions as links.
+  for (const part of ["", ...path.slice(root.length).split(sep).filter(Boolean)]) {
+    signal.throwIfAborted();
+    prefix = join(prefix, part);
+    stat = await lstat(prefix, { bigint: true }).catch(() => null);
+    signal.throwIfAborted();
+    if (stat?.isSymbolicLink()) return "linked";
+    if (!stat?.isDirectory()) return null;
+  }
+  return stat;
+}
+
+/** An unpinned registration can establish an analysis pin only through a direct path. */
+export async function readDirectImpactDirectory(path: string, signal: AbortSignal): Promise<SaveDirectory | "linked" | null> {
+  if (!isAbsolute(path)) return null;
+  const absolute = resolve(path);
+  const before = await directDirectoryStat(absolute, signal);
+  if (!before || before === "linked") return before;
+  const directory = await readImpactDirectory(absolute, signal);
+  const after = await directDirectoryStat(absolute, signal);
+  if (!after || after === "linked") return after;
+  return directory && directory.device === before.dev && directory.inode === before.ino &&
+    directory.device === after.dev && directory.inode === after.ino ? directory : null;
 }
 
 export async function assertImpactDirectory(directory: ImpactDirectory, signal: AbortSignal): Promise<void> {
