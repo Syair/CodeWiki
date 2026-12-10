@@ -85,6 +85,11 @@ reader's slug order. The same directory and file-count limits apply to this
 check. Its byte allowance equals eight Pages at the per-Page cap, plus eight
 lookahead bytes. Each read's lookahead counts toward that allowance. It omits citations whose
 canonical slug cannot be established and reports `canonical-page-unverified`.
-CodeWiki also rechecks membership, Project id openings and the exact registry
-and binding snapshots. It drops the synthesis if an evidence owner leaves or
-changes checkout. Local files and registry state can change after the checks.
+CodeWiki also rechecks membership and Project id openings. It rereads the
+registry and any binding state twice against the snapshot used to resolve
+those openings. A mismatch allows one retry against that same snapshot.
+If either comparison still fails, or an evidence owner has left or changed
+checkout, the turn returns `scope-changed`. After the scope check, CodeWiki
+rechecks the bounded filename prefix and captured file stamps before returning
+surviving citations. These are read-only checks. A change after a file's last
+reread and before the response is sent can go undetected.

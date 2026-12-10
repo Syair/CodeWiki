@@ -206,7 +206,7 @@ type Verification = {
 /** The reader's rebuilt map takes the first matching id in slug order. A
  * bounded prefix can prove that winner only when it contains every earlier
  * eligible filename and each of those reads can establish its identity. */
-export async function verifyCanonicalPages(
+export async function captureCanonicalPageProof(
   byProject: ReadonlyMap<string, MemberCorpus>,
   refs: WorkspaceAskPage[],
   { scanEntries, scanFiles, pageBytes }: WorkspaceAskCoverage["limits"],
@@ -254,42 +254,62 @@ export async function verifyCanonicalPages(
     }
   }
 
-  const accepted = new Set<WorkspaceAskPage>();
+  const proofs: { member: MemberCorpus["member"]; read: Verification["read"]; refs: WorkspaceAskPage[] }[] = [];
   let changed = false;
   for (const check of checks) {
     const { corpus, read } = check;
     const map = buildRoutingMap(check.inputs);
-    // A filename inserted before an observed winner can change the reader's
-    // route. Recheck just the successfully read prefix and its file metadata.
-    const stable = await prefixStillMatches(corpus.member.wiki, read, entries, signal);
+    const candidates: WorkspaceAskPage[] = [];
     for (const ref of check.refs) {
       const file = read.get(ref.slug);
       if (file && file.hash !== corpus.pages.get(ref.pageId)?.hash) {
         gap(corpus.member, "changed");
         changed = true;
-      } else if (stable && file && routingMapPageById(map, ref.pageId)?.slug === ref.slug) {
-        accepted.add(ref);
+      } else if (file && routingMapPageById(map, ref.pageId)?.slug === ref.slug) {
+        candidates.push(ref);
       } else {
         gap(corpus.member, "canonical-page-unverified");
       }
     }
+    if (candidates.length > 0) proofs.push({ member: corpus.member, read, refs: candidates });
   }
-  return { accepted, changed };
+  return {
+    changed,
+    async revalidate() {
+      // The checkout and membership recheck can take time. Verify the
+      // captured filename prefix and stamps immediately before publication.
+      const accepted = new Set<WorkspaceAskPage>();
+      for (const { member, read, refs } of proofs) {
+        const stable = await unchangedPrefix(member.wiki, read, entries, signal);
+        for (const ref of refs) {
+          if (stable.has(ref.slug)) accepted.add(ref);
+          else gap(member, "canonical-page-unverified");
+        }
+      }
+      return accepted;
+    },
+  };
 }
 
-async function prefixStillMatches(
+async function unchangedPrefix(
   wiki: AskWiki, read: Verification["read"], entries: number, signal: AbortSignal,
-): Promise<boolean> {
-  if (read.size === 0) return false;
+): Promise<Set<string>> {
+  const stable = new Set<string>();
   const latest = await listWiki(wiki, entries, signal);
-  const slugs = [...read.keys()];
-  if (latest.kind !== "ok" || slugs.some((slug, index) => latest.slugs[index] !== slug)) return false;
+  if (latest.kind !== "ok") return stable;
   const pin = wikiPin(wiki);
   for (const [slug, { stamp }] of read) {
     signal.throwIfAborted();
+    if (latest.slugs[stable.size] !== slug) break;
     const stat = await lstat(pagePath(pin.path, slug), { bigint: true }).catch(() => null);
-    if (!stat?.isFile() || exactFileStamp(stat) !== stamp) return false;
+    if (!stat?.isFile() || exactFileStamp(stat) !== stamp) break;
+    stable.add(slug);
   }
-  await assertImpactDirectory(pin, signal);
-  return true;
+  try {
+    await assertImpactDirectory(pin, signal);
+  } catch {
+    signal.throwIfAborted();
+    stable.clear();
+  }
+  return stable;
 }

@@ -51,6 +51,24 @@ function metadataText(file: Awaited<ReturnType<typeof readMetadata>>): string {
   throw Object.assign(new Error("Workspace Ask metadata is missing."), { code: "ENOENT" });
 }
 
+async function authorityStillMatches(observed: ReadonlyMap<string, string | null>, signal: AbortSignal) {
+  // A later binding read can overlap a registry edit. Reread the full set
+  // twice against the snapshot used for openings. Edits after a file's last
+  // reread can still race the response.
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const [path, hash] of observed) {
+        const file = await readMetadata(path, MAX_STATE_BYTES, signal);
+        if ((file.kind === "ok" ? file.hash : null) !== hash) return false;
+      }
+    }
+    return true;
+  } catch {
+    signal.throwIfAborted();
+    return false;
+  }
+}
+
 async function readCheckout(
   project: Project,
   signal: AbortSignal,
@@ -205,13 +223,10 @@ export async function readAskMembers(
   }
   if (recheck) {
     const latest = await readDefinitionNow();
-    // Removing a registration or rebinding a checkout leaves the Workspace
-    // definition unchanged. Check the exact authority bytes after the slow reads.
-    for (const [path, hash] of observed) {
-      const file = await readMetadata(path, MAX_STATE_BYTES, signal);
-      if ((file.kind === "ok" ? file.hash : null) !== hash) {
-        throw new OperationError("conflict", "Workspace Ask checkout authority changed.");
-      }
+    // Retry once against the same snapshot. The resolved openings depend on
+    // those bytes, even when the Workspace definition has stayed the same.
+    if (!(await authorityStillMatches(observed, signal)) && !(await authorityStillMatches(observed, signal))) {
+      throw new OperationError("conflict", "Workspace Ask checkout authority changed.");
     }
     signal.throwIfAborted();
     // Read the definition after the slower checkout checks so an edit during

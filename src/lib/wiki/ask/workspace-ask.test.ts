@@ -11,7 +11,7 @@ import { parseProjectId } from "@/lib/wiki/placement/policy";
 import { parseReaderUrl } from "@/lib/wiki/placement/reader-url";
 import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
 import { routingMapPath, WIKI_DIR, wikiPolicyPath } from "@/lib/wiki/store/layout";
-import { ImpactSnapshot } from "@/lib/wiki/workspace-impact/snapshot";
+import * as impactSnapshot from "@/lib/wiki/workspace-impact/snapshot";
 import * as workspaceMembers from "@/lib/wiki/workspace/members";
 import { bindProjectCheckout } from "@/lib/wiki/workspace/project-checkouts";
 import { resolveReaderScope } from "@/lib/wiki/workspace/reader-scope";
@@ -24,6 +24,7 @@ const id = (serial: number) => String(serial).padStart(26, "0");
 const PAGE_ID = id(42);
 const API_PROSE = "Checkout holds the order until the invoice is approved.";
 const WEB_PROSE = "Checkout displays the invoice approval status to the customer.";
+const { ImpactSnapshot } = impactSnapshot;
 let root: string;
 
 beforeEach(async () => {
@@ -304,6 +305,72 @@ describe("Workspace Ask grounding", () => {
     expect(JSON.stringify(result)).not.toContain(WEB_PROSE);
   });
 
+  it("withholds the answer when a cited project is unregistered during the binding reread", async () => {
+    const { api, web, scope } = await fixture();
+    await checkout("Web twin", 2, WEB_PROSE);
+    await bindProjectCheckout(web.projectId, web.path);
+    let checkingAnswer = false;
+    let bindingReads = 0;
+    let registryReads = 0;
+    const readExact = impactSnapshot.readExact;
+    vi.spyOn(impactSnapshot, "readExact").mockImplementation(async (...args) => {
+      const file = await readExact(...args);
+      if (checkingAnswer && args[1] === "config.json") registryReads++;
+      if (checkingAnswer && args[1] === "project-state.json" && ++bindingReads === 2) {
+        await removeProject(api.path);
+      }
+      return file;
+    });
+    const { agent } = scripted(() => {
+      checkingAnswer = true;
+      return answer(reply([api.ref], [{ ...api.ref, quote: API_PROSE }], API_PROSE));
+    });
+    const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(bindingReads).toBeGreaterThanOrEqual(2);
+    // Resolution, two confirmation passes and one retry against the original hash.
+    expect(registryReads).toBe(4);
+    expect(await resolveReaderScope(api.projectId)).toMatchObject({ kind: "unknown" });
+    expect(result).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect(JSON.stringify(result)).not.toContain(API_PROSE);
+  });
+
+  it.each(["inserted", "updated"] as const)(
+    "drops a citation when an earlier duplicate is %s during the scope recheck",
+    async (change) => {
+      const { api, web, scope } = await fixture();
+      await rename(join(api.wikiDir, "checkout-flow.mdx"), join(api.wikiDir, "z-short.mdx"));
+      const competitor = change === "inserted" ? "a-oversized" : "a-existing";
+      if (change === "updated") await writePage(api.wikiDir, competitor, "A different topic.", 13);
+      let checkingAnswer = false;
+      let addedDuplicate = false;
+      const accessMember = workspaceMembers.accessMember;
+      vi.spyOn(workspaceMembers, "accessMember").mockImplementation(async (member, signal) => {
+        if (checkingAnswer && !addedDuplicate) {
+          addedDuplicate = true;
+          const prose = change === "inserted" ? API_PROSE + " extra".repeat(12_000) : "Duplicate id.";
+          await writePage(api.wikiDir, competitor, prose);
+        }
+        return accessMember(member, signal);
+      });
+      const { agent } = scripted(() => {
+        checkingAnswer = true;
+        return answer(reply([api.ref, web.ref], [
+          { ...api.ref, quote: API_PROSE }, { ...web.ref, quote: WEB_PROSE },
+        ]));
+      });
+      const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+      expect(addedDuplicate).toBe(true);
+      const opened = await resolvePageRequest(`checkout-flow--${PAGE_ID}`, api.wikiDir);
+      expect(opened?.page.slug).toBe(competitor);
+      expect(result).toMatchObject({
+        status: "answered", pages: [web.ref], quotes: [{ page: web.ref, verified: true }],
+        coverage: { discardedReferences: 2, partial: true, members: expect.arrayContaining([
+          expect.objectContaining({ projectId: api.projectId, gaps: ["canonical-page-unverified"] }),
+        ]) },
+      });
+    },
+  );
+
   it("drops a short Page's citation when an oversized earlier Page can own its canonical id", async () => {
     const { api, web, scope } = await fixture();
     await rename(join(api.wikiDir, "checkout-flow.mdx"), join(api.wikiDir, "z-short.mdx"));
@@ -334,7 +401,7 @@ describe("Workspace Ask limits and boundaries", () => {
     await writePage(replacement, "checkout-flow", replacementProse);
     let swapped = false;
     const list = ImpactSnapshot.prototype.list;
-    vi.spyOn(ImpactSnapshot.prototype, "list").mockImplementation(async function (this: ImpactSnapshot, ...args) {
+    vi.spyOn(ImpactSnapshot.prototype, "list").mockImplementation(async function (this: impactSnapshot.ImpactSnapshot, ...args) {
       const result = await list.apply(this, args);
       if (!swapped && this.root === wikiPath) {
         swapped = true;

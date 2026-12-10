@@ -9,7 +9,7 @@ import { OperationError } from "@/lib/outcome";
 import { MAX_WORKSPACE_MEMBERS } from "@/lib/projects/workspaces";
 import { hasMintedIdFormat } from "@/lib/wiki/page/id-format";
 import { proseSections } from "@/lib/wiki/search/body-search";
-import { askPage, readMemberCorpora, verifyCanonicalPages, type MemberCorpus } from "./workspace-corpus";
+import { askPage, captureCanonicalPageProof, readMemberCorpora, type MemberCorpus } from "./workspace-corpus";
 import type {
   WorkspaceAskContext, WorkspaceAskCoverage, WorkspaceAskFailureReason, WorkspaceAskLimits,
   WorkspaceAskPage, WorkspaceAskResponse, WorkspaceAskScope,
@@ -249,7 +249,7 @@ export async function runWorkspaceAskTurn(input: WorkspaceAskInput): Promise<Wor
       const grounded = bindAnswer(outcome.value, retrieval, coverage);
       if (!grounded.pages.length) return fail("ungrounded");
       progress.stage = "recheck";
-      const canonical = await verifyCanonicalPages(retrieval.byProject, grounded.pages, limits, MAX_REFERENCES, signal);
+      const canonical = await captureCanonicalPageProof(retrieval.byProject, grounded.pages, limits, MAX_REFERENCES, signal);
       let changed = canonical.changed;
       // Even an uncited passage may have contributed to the answer. A removed
       // or repointed evidence owner invalidates the whole synthesis.
@@ -269,8 +269,10 @@ export async function runWorkspaceAskTurn(input: WorkspaceAskInput): Promise<Wor
         }
       }
       if (changed) return fail("scope-changed");
-      const pages = grounded.pages.filter((page) => canonical.accepted.has(page));
-      const quotes = grounded.quotes.filter(({ page }) => canonical.accepted.has(page));
+      const accepted = await canonical.revalidate();
+      signal.throwIfAborted();
+      const pages = grounded.pages.filter((page) => accepted.has(page));
+      const quotes = grounded.quotes.filter(({ page }) => accepted.has(page));
       coverage.discardedReferences += grounded.pages.length - pages.length + grounded.quotes.length - quotes.length;
       if (!pages.length) return fail("ungrounded");
       const answer = askPublicText(outcome.value.answer, 8000).trim();
