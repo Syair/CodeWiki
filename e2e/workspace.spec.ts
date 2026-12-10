@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations, buttonsSettled } from "./helpers";
+import { blockingViolations, buttonsSettled, MEMBER_READ_TIMEOUT } from "./helpers";
 import { NOW, RUN } from "./generation-fixtures";
 
 /**
@@ -97,7 +97,7 @@ test("a Workspace starts its members' Feature map generation, and sends each rev
   });
 
   // The generation controls are on the Projects screen (COD-302).
-  await page.goto(`/w/${encodeURIComponent(workspaceId)}/projects`);
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}/projects`, { timeout: MEMBER_READ_TIMEOUT });
   const section = page.getByRole("region", { name: "Feature maps" });
   await expect(section).toBeVisible();
   // Scanned once the generate button has finished fading in, not mid-fade (COD-314).

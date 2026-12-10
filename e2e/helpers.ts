@@ -90,7 +90,10 @@ export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
  * member's checkout on every request, several seconds per screen on a dev
  * server and over the default 15s on a hosted runner. A client navigation
  * stays on the previous screen until that answer arrives, so a wait for the
- * new URL is a wait for the server (COD-319).
+ * new URL is a wait for the server (COD-319). Every navigation to such a
+ * screen, `goto` and `reload` included, takes it as its own timeout: a
+ * journey marked slow has a larger budget for its several screens, which a
+ * navigation would otherwise inherit, so one that hangs would run on unseen.
  */
 export const MEMBER_READ_TIMEOUT = 45_000;
 

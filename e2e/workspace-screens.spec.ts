@@ -112,7 +112,7 @@ test("a search started in one Workspace never shows its answer in another's scre
 test("every screen of a Workspace is reached by keyboard from its navigation", async ({ page }) => {
   // Two Overview renders, each reading every member (MEMBER_READ_TIMEOUT), and three more screens.
   test.slow();
-  await page.goto(url(ids.a));
+  await page.goto(url(ids.a), { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   const nav = page.getByRole("navigation", { name: "Workspace sections" });
   for (const [label, path, heading] of [

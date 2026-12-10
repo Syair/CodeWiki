@@ -82,16 +82,16 @@ test("two tabs on two Workspaces each keep the Workspace their URL names, whatev
   test.slow();
   const tabA = await context.newPage();
   const tabB = await context.newPage();
-  await tabA.goto(url(ids.a));
-  await tabB.goto(url(ids.b));
+  await tabA.goto(url(ids.a), { timeout: MEMBER_READ_TIMEOUT });
+  await tabB.goto(url(ids.b), { timeout: MEMBER_READ_TIMEOUT });
   await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   await expectNoProjectShell(tabA);
 
   // Another project becomes current; neither tab follows it.
   expect((await write("post", "/api/projects/current", { path: other })).ok()).toBe(true);
-  await tabA.reload();
-  await tabB.reload();
+  await tabA.reload({ timeout: MEMBER_READ_TIMEOUT });
+  await tabB.reload({ timeout: MEMBER_READ_TIMEOUT });
   await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
 
@@ -111,7 +111,7 @@ test("a legacy Workspace map link keeps its Feature or External through the redi
 }) => {
   // Four Map renders, each reading every member (MEMBER_READ_TIMEOUT), outlast the default budget on a hosted runner.
   test.slow();
-  await page.goto(url(ids.a, "/map"));
+  await page.goto(url(ids.a, "/map"), { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.getByRole("heading", { level: 1, name: `${NAMES.a}: Feature map` })).toBeVisible();
   const select = page.locator("a[href*='m='][href*='f=']").first();
   test.skip((await select.count()) === 0, "the wiki under test has no Feature on its map to select");
@@ -119,15 +119,15 @@ test("a legacy Workspace map link keeps its Feature or External through the redi
   const [m, f] = [picked.get("m")!, picked.get("f")!];
 
   // Followed from a page of the app, under a project this machine no longer holds.
-  await page.goto("/workspaces");
-  await page.goto(`/p/${REMOVED_PROJECT}/wiki/workspace/map?w=${encodeURIComponent(ids.a)}&m=${m}&f=${f}`);
+  await page.goto("/workspaces", { timeout: MEMBER_READ_TIMEOUT });
+  await page.goto(`/p/${REMOVED_PROJECT}/wiki/workspace/map?w=${encodeURIComponent(ids.a)}&m=${m}&f=${f}`, { timeout: MEMBER_READ_TIMEOUT });
   const canonical = `${url(ids.a, "/map")}?m=${m}&f=${f}`;
   await expect(page).toHaveURL(new RegExp(`${canonical.replace(/[?]/g, "\\?")}$`), { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.locator("[data-selected-feature]")).toBeVisible();
-  await page.reload();
+  await page.reload({ timeout: MEMBER_READ_TIMEOUT });
   await expect(page.locator("[data-selected-feature]")).toBeVisible();
   // The legacy URL left no entry of its own: Back is where the reader came from.
-  await page.goBack();
+  await page.goBack({ timeout: MEMBER_READ_TIMEOUT });
   await expect(page).toHaveURL(/\/workspaces$/);
 
   const added = await write("post", `/api/workspaces/externals?id=${encodeURIComponent(ids.a)}`, {
@@ -137,7 +137,7 @@ test("a legacy Workspace map link keeps its Feature or External through the redi
     name: "Routes workflow",
   });
   expect(added.ok()).toBe(true);
-  await page.goto(`/wiki/workspace/map?w=${encodeURIComponent(ids.a)}&x=n8n%3Ae2e-routes`);
+  await page.goto(`/wiki/workspace/map?w=${encodeURIComponent(ids.a)}&x=n8n%3Ae2e-routes`, { timeout: MEMBER_READ_TIMEOUT });
   await expect(page).toHaveURL(new RegExp(`${url(ids.a, "/map")}\\?x=n8n%3Ae2e-routes$`), { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.locator("[data-selected-external='n8n:e2e-routes']")).toBeVisible();
 });

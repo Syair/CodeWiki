@@ -56,7 +56,7 @@ test("a Workspace is created in the folder typed, opens from it, and moves to an
   const saved = join(scratch, "saved");
   const moved = join(scratch, "moved");
 
-  await page.goto("/workspaces");
+  await page.goto("/workspaces", { timeout: MEMBER_READ_TIMEOUT });
   await openForm(page, "New workspace");
   await page.getByLabel("Name", { exact: true }).fill("E2E save location");
   await page
@@ -85,24 +85,24 @@ test("a Workspace is created in the folder typed, opens from it, and moves to an
   const id = workspaceIdOf(page.url());
   made.push(id);
   await expect(page.getByRole("heading", { level: 1, name: "E2E save location" })).toBeVisible();
-  await page.goto(`/w/${encodeURIComponent(id)}/settings`);
+  await page.goto(`/w/${encodeURIComponent(id)}/settings`, { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.locator("[data-save-location] [data-location-path]")).toHaveText(saved);
   const definition = JSON.parse(await readFile(join(saved, "workspace.json"), "utf8")) as Record<string, unknown>;
   expect(definition).toMatchObject({ version: 1, id, name: "E2E save location" });
 
   // Opened afresh, it is read from the folder.
-  await page.goto(`/w/${encodeURIComponent(id)}`);
+  await page.goto(`/w/${encodeURIComponent(id)}`, { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.getByRole("heading", { name: "Search E2E save location" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toBeVisible();
 
-  await page.goto(`/w/${encodeURIComponent(id)}/settings`);
+  await page.goto(`/w/${encodeURIComponent(id)}/settings`, { timeout: MEMBER_READ_TIMEOUT });
   await openForm(page, "Move");
   await page.getByLabel("Save location", { exact: true }).fill(moved);
   await page.getByRole("button", { name: "Move workspace" }).click();
   await expect(page.locator("[data-save-location] [data-location-path]")).toHaveText(moved);
   expect(JSON.parse(await readFile(join(moved, "workspace.json"), "utf8"))).toEqual(definition);
   await expect(stat(join(saved, "workspace.json"))).rejects.toThrow();
-  await page.goto(`/w/${encodeURIComponent(id)}`);
+  await page.goto(`/w/${encodeURIComponent(id)}`, { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.getByRole("heading", { name: "Search E2E save location" })).toBeVisible();
 });
 
