@@ -66,16 +66,21 @@ function coverage(search: Record<string, "matched" | "no-matches" | "not-searche
 }
 
 const OWNER: Record<string, string> = { [P1]: "m1", [P2]: "m2", [P3]: "m3" };
+/** The opaque token of the checkout a member's Page was read from, as the route grounds it. */
+const token = (memberId: string) => `${memberId}`.padEnd(64, "0");
 const page = (projectId: string, memberId = OWNER[projectId]!) => ({
-  projectId, pageId: PAGE, memberId, slug: "billing", title: "Billing", url: `/p/${projectId}/wiki/billing--${PAGE}`,
+  projectId, pageId: PAGE, memberId, checkout: token(memberId), slug: "billing", title: "Billing",
+  url: `/p/${projectId}/wiki/billing--${PAGE}`,
 });
-/** Where a citation chip leads: the Workspace's step that opens it only for its own member. */
+/** Where a citation chip leads: the Workspace's step that opens it only for its own member and checkout. */
 const followed = (projectId: string, memberId = OWNER[projectId]!) =>
-  workspaceAskCitationUrl("w1", { memberId, projectId, url: `/p/${projectId}/wiki/billing--${PAGE}` });
+  workspaceAskCitationUrl("w1", { memberId, projectId, url: `/p/${projectId}/wiki/billing--${PAGE}`, checkout: token(memberId) });
+/** The authority the shell read with its roster; the faked answers are read under it. */
+const ROSTER = "a".repeat(64);
 
 function answered(projectIds: string[], over: Partial<Coverage> = {}): WorkspaceAskResponse {
   return {
-    status: "answered", scope: { kind: "workspace", workspaceId: "w1" }, agent: null, authority: "a".repeat(64),
+    status: "answered", scope: { kind: "workspace", workspaceId: "w1" }, agent: null, authority: ROSTER,
     answer: "Billing is shared.",
     pages: projectIds.map((projectId) => page(projectId)),
     quotes: [{ page: page(P2), quote: "Invoices are sent nightly.", verified: true }],
@@ -99,15 +104,17 @@ function heldFetch() {
 
 function Shell({
   members = MEMBERS,
+  authority = ROSTER,
   onAskPage = false,
   children,
 }: {
   members?: WorkspaceAskMemberOption[] | null;
+  authority?: string | null;
   onAskPage?: boolean;
   children: ReactNode;
 }) {
   return (
-    <WorkspaceAskProvider workspace={{ id: "w1", name: "Shop" }} members={members} onAskPage={onAskPage}>
+    <WorkspaceAskProvider workspace={{ id: "w1", name: "Shop" }} members={members} authority={authority} onAskPage={onAskPage}>
       {children}
     </WorkspaceAskProvider>
   );
@@ -350,7 +357,7 @@ describe("Workspace Ask", () => {
     expect(thread.textContent).not.toContain("Billing?");
     await ask(user, "Again?");
     expect(calls[1]!.body.transcript).toEqual([]);
-    expect(calls[1]!.body.scope).toEqual({ kind: "workspace", workspaceId: "w1" });
+    expect(calls[1]!.body.scope).toEqual({ kind: "workspace", workspaceId: "w1", authority: ROSTER });
   });
 
   it("reads the members again when the server says the Workspace changed, and resends no earlier turn (COD-305 review)", async () => {
@@ -377,7 +384,51 @@ describe("Workspace Ask", () => {
     expect(document.querySelector("[data-ask-restart]")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Send question" }));
     expect(calls[2]!.body.transcript).toEqual([]);
-    expect(calls[2]!.body.scope).not.toHaveProperty("authority");
+    // Not the last answer's authority: the roster's, which a real shell has just read again.
+    expect(calls[2]!.body.scope).toMatchObject({ authority: ROSTER });
+  });
+
+  it("asks nothing until the shell holds an authority read with its roster (COD-305 third review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    render(
+      <Shell authority={null} onAskPage>
+        <WorkspaceAskPage gap={null} />
+      </Shell>,
+    );
+    const note = document.querySelector("[data-ask-unchecked]")!;
+    expect(note.textContent).toContain("could not be checked just now, so nothing can be asked yet");
+    expect(screen.getByRole("textbox", { name: "Question" })).toBeDisabled();
+    await user.click(within(note as HTMLElement).getByRole("button", { name: "Read the checkouts again" }));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("shows the server's own failure when it could not read the scope, not a change of members (COD-305 third review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    render(
+      <Shell onAskPage>
+        <WorkspaceAskPage gap={null} />
+      </Shell>,
+    );
+    await ask(user, "Billing?");
+    await act(async () =>
+      calls[0]!.release({
+        status: "failed", reason: "scope-unavailable",
+        message: "Workspace membership or canonical project links could not be checked.",
+        scope: { kind: "workspace", workspaceId: "w1" }, authority: null, agent: null,
+        coverage: { ...coverage(), members: [] },
+      }),
+    );
+    const thread = screen.getByRole("region", { name: "Conversation" });
+    expect(thread.querySelector("[data-ask-outcome='scope-unavailable']")!.textContent).toContain(
+      "Workspace membership or canonical project links could not be checked.",
+    );
+    expect(thread.textContent).not.toContain("members changed");
+    expect(document.querySelector("[data-ask-restart]")).toBeNull();
+    expect(document.querySelector("[data-ask-scope-changed]")).toBeNull();
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 
   it("keeps unavailable and unsearched members apart from members with no matches", async () => {

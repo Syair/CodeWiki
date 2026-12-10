@@ -365,7 +365,9 @@ export async function submitAskQuestion(input: {
       if (
         !sameMembership(scope, answer) ||
         !sameOwners(scope, answer) ||
-        (authority !== null && answer.authority !== authority)
+        // A digest the server computed and that differs; a null one (the scope
+        // could not be read) says nothing changed, and its failure is shown as it is.
+        (authority !== null && (answer.authority ?? null) !== null && answer.authority !== authority)
       ) {
         patchExchange(scopeKey, key, { error: MEMBERSHIP_CHANGED_MESSAGE });
         restart(scopeKey, key);

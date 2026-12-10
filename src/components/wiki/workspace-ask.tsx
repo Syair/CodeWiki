@@ -381,7 +381,12 @@ export function WorkspaceAskComposer({
     scope.projectIds !== null && scope.projectIds.length === 0
       ? "None of the checked projects can be searched now. Check another, or choose All projects."
       : null;
-  const blocked = workspaceAskBlocked(members) ?? emptySubset ?? agentBlocked;
+  // A question is asked only under the checkouts the shell read with its members.
+  const unchecked =
+    (scope.authority ?? null) === null
+      ? "This Workspace's checkouts could not be checked just now, so nothing can be asked yet. Read them again to continue."
+      : null;
+  const blocked = workspaceAskBlocked(members) ?? emptySubset ?? unchecked ?? agentBlocked;
   const router = useRouter();
   const [changed, setChanged] = useState(false);
 
@@ -428,6 +433,14 @@ export function WorkspaceAskComposer({
       {/* The Ask profile's own control, here where its CLI Agent is refused (it changes Project Ask's Agent too). */}
       {agentBlocked && switchable && variant === "page" && workspaceAskBlocked(members) === null && (
         <AgentModelField choice={choice} label="Ask profile" availableOnly />
+      )}
+      {unchecked && workspaceAskBlocked(members) === null && (
+        <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300" data-ask-unchecked>
+          {unchecked}{" "}
+          <button type="button" onClick={() => router.refresh()} className="font-medium underline underline-offset-2">
+            Read the checkouts again
+          </button>
+        </p>
       )}
       {emptySubset && workspaceAskBlocked(members) === null && (
         <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">

@@ -19,7 +19,7 @@ import { answer, callTools, createFakeAgent, createScriptedModel, type ScriptedT
 import { scratchDir } from "@/test/scratch-dir";
 import { ASK_CHECKOUT_PARAM, readCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { runWorkspaceAskTurn } from "./workspace-ask";
-import { resolveWorkspaceAskCitation } from "./workspace-ask-members";
+import { readWorkspaceAskRoster, resolveWorkspaceAskCitation } from "./workspace-ask-members";
 import { readAskScope } from "./workspace-scope";
 import type { WorkspaceAskScope } from "./workspace-contract";
 
@@ -258,8 +258,14 @@ describe("Workspace Ask grounding", () => {
     const { members } = await readAskScope(scope, AbortSignal.timeout(10_000));
     const owner = members.find(({ info }) => info.name === "Web")!.info.memberId;
     const copy = members.find(({ info }) => info.name === "Twin")!.info.memberId;
-    const url = `/p/${web.projectId}/wiki/checkout-flow--${PAGE_ID}`;
-    const opened = await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url });
+    // The citation as an answer grounds it: its owner, id, address and the token of the checkout read.
+    const answered = await runWorkspaceAskTurn({ scope, question: "Checkout", agent: createFakeAgent({ respond: reply([web.ref]) }) });
+    if (answered.status !== "answered") throw new Error(JSON.stringify(answered));
+    const cited = answered.pages[0]!;
+    expect(cited.memberId).toBe(owner);
+    const url = cited.url;
+    const saved = cited.checkout;
+    const opened = await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url, checkout: saved });
     if (opened.kind !== "open") throw new Error(JSON.stringify(opened));
     const sent = new URL(opened.url, "http://localhost");
     expect(sent.pathname).toBe(url);
@@ -274,20 +280,76 @@ describe("Workspace Ask grounding", () => {
       return readCheckoutToken(web.projectId, reader.target);
     };
     expect(await served()).toBe(token);
+    expect(token).toBe(saved);
     // The copy's citation under the same id is refused at the citation step.
-    expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: copy, projectId: web.projectId, url }))
+    expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: copy, projectId: web.projectId, url, checkout: saved }))
       .toMatchObject({ kind: "refused", reason: expect.stringContaining("would open another checkout") });
 
     // Rebound between the citation step and the Page request: the reader's checkout no longer matches.
     await bindProjectCheckout(web.projectId, twin.path);
     expect(await served()).not.toBe(token);
-    expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url }))
+    expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url, checkout: saved }))
       .toMatchObject({ kind: "refused" });
     // Only a Page address under the cited id is followed.
     for (const other of ["https://example.com/", `/p/${web.projectId}/wiki/features`, `/p/${id(9)}/wiki/checkout-flow--${PAGE_ID}`]) {
-      expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url: other }))
+      expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId: owner, projectId: web.projectId, url: other, checkout: saved }))
         .toMatchObject({ kind: "refused" });
     }
+  });
+
+  it("refuses an old citation after another checkout takes the member's place at its path (COD-305 third review)", async () => {
+    const { web, scope } = await fixture();
+    const answered = await runWorkspaceAskTurn({ scope, question: "Checkout", agent: createFakeAgent({ respond: reply([web.ref]) }) });
+    if (answered.status !== "answered") throw new Error(JSON.stringify(answered));
+    const cited = answered.pages.find(({ projectId }) => projectId === web.projectId)!;
+    const citation = { memberId: cited.memberId, projectId: cited.projectId, url: cited.url, checkout: cited.checkout };
+    expect(await resolveWorkspaceAskCitation(scope.workspaceId, citation)).toMatchObject({ kind: "open" });
+
+    // Web is removed and a copy registered at its former path, with its Project id and Page id.
+    await removeProject(web.path);
+    await rename(web.path, join(root, "Web-before"));
+    await mkdir(web.wikiDir, { recursive: true });
+    await writeFile(wikiPolicyPath(web.wikiDir), JSON.stringify({ project: { id: web.projectId } }));
+    await writePage(web.wikiDir, "checkout-flow", "Checkout in the replacement checkout.");
+    await addProject({ path: web.path, name: "Web" });
+    // The member id comes from the path, so the copy is the same member: only the token tells them apart.
+    const { members } = await readAskScope(scope, AbortSignal.timeout(10_000));
+    expect(members.find(({ info }) => info.memberId === cited.memberId)?.wiki?.projectId).toBe(web.projectId);
+    expect(await resolveWorkspaceAskCitation(scope.workspaceId, citation)).toMatchObject({
+      kind: "refused", reason: expect.stringContaining("another checkout or wiki than the one this answer read"),
+    });
+  });
+
+  it("builds the shell's roster and its authority from one read, so a rebinding during it never runs an Agent on the other checkout (COD-305 third review)", async () => {
+    const twin = await checkout("Twin", 2, "Checkout in the twin checkout.");
+    const { web, scope } = await fixture([twin.path]);
+    await bindProjectCheckout(web.projectId, web.path);
+    const workspace = { id: scope.workspaceId, members: (await readAskScope(scope, AbortSignal.timeout(10_000))).members.map(({ identity }) => identity) };
+    // The binding moves to the copy while the shell is reading its roster, after the openings were read.
+    let rebound = false;
+    const accessMember = workspaceMembers.accessMember;
+    const spy = vi.spyOn(workspaceMembers, "accessMember").mockImplementation(async (member, signal) => {
+      if (!rebound) {
+        rebound = true;
+        await bindProjectCheckout(web.projectId, twin.path);
+      }
+      return accessMember(member, signal);
+    });
+    const roster = await readWorkspaceAskRoster(workspace);
+    spy.mockRestore();
+    expect(rebound).toBe(true);
+    expect(roster.authority).toMatch(/^[0-9a-f]{64}$/);
+    // The roster labels Web as the id's checkout, and its authority is of that same read.
+    const labelled = roster.members.find(({ name }) => name === "Web")!;
+    expect(labelled.projectId).toBe(web.projectId);
+    expect(roster.members.find(({ name }) => name === "Twin")!.projectId).toBeNull();
+    const agent = createFakeAgent({ respond: reply([web.ref]) });
+    const turn = await runWorkspaceAskTurn({
+      scope: { ...scope, projectIds: [web.projectId], authority: roster.authority! }, question: "Checkout", agent,
+    });
+    // The Web-labelled question is refused before any Agent sees the copy's evidence.
+    expect(turn).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect(agent.calls).toHaveLength(0);
   });
 
   it("keeps missing wikis, former registrations, partial read failures, and no matches visible beside useful evidence", async () => {

@@ -41,7 +41,7 @@ function answered(projectIds: string[], members = [member("m1", P1), member("m2"
     agent: null,
     answer: "An answer.",
     pages: projectIds.map((projectId) => ({
-      projectId, pageId: PAGE, memberId: projectId === P1 ? "m1" : "m2", slug: "billing", title: "Billing",
+      projectId, pageId: PAGE, memberId: projectId === P1 ? "m1" : "m2", checkout: "k".repeat(64), slug: "billing", title: "Billing",
       url: `/p/${projectId}/wiki/billing--${PAGE}`,
     })),
     quotes: [],
@@ -137,6 +137,23 @@ describe("scoped Ask conversations (COD-305)", () => {
     expect(calls[2]!.body.scope).toEqual({ kind: "workspace", workspaceId: "w1" });
     calls[2]!.release(answered([P2], undefined, "c".repeat(64)));
     await retry;
+  });
+
+  it("keeps a scope-unavailable reply with no authority as the server's failure, not a change (COD-305 third review)", async () => {
+    const calls = heldFetch();
+    const rostered = { ...all, authority: AUTHORITY };
+    const turn = submitAskQuestion({ question: "Billing?", agent, scope: rostered });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.body.scope).toMatchObject({ authority: AUTHORITY });
+    calls[0]!.release({
+      status: "failed", reason: "scope-unavailable", message: "Could not be checked.", scope: { kind: "workspace", workspaceId: "w1" },
+      authority: null, agent: null, coverage: { ...answered([]).coverage, members: [] },
+    });
+    expect(await turn).toEqual({ ok: true });
+    expect(conversation(rostered).current.exchanges).toMatchObject([
+      { error: null, answer: { status: "failed", reason: "scope-unavailable", message: "Could not be checked." } },
+    ]);
+    expect(conversation(rostered).current.exchanges[0]).not.toHaveProperty("restarts");
   });
 
   it("sets aside an answer read under another authority than its conversation's", async () => {

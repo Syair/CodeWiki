@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
@@ -34,7 +34,25 @@ let fullId: string;
 const paths: string[] = [];
 type Key = "web" | "api" | "docs";
 /** Each checkout's path, Project id and name, by its short name. */
-const checkouts: Record<Key | "twin", { path: string; projectId: string | null; name: string; identity: string }> = {} as never;
+const checkouts: Record<
+  Key | "twin",
+  { path: string; projectId: string | null; name: string; identity: string; token: string }
+> = {} as never;
+
+/**
+ * The opaque token of a checkout, as the route grounds a citation with it
+ * (`checkoutToken`): the Project id and the file identities of the source and
+ * wiki directories. A faked answer needs the real one, since following a chip
+ * compares it with the checkout the member is now.
+ */
+async function checkoutToken(projectId: string | null, path: string): Promise<string> {
+  const identity = async (dir: string) => {
+    const { dev, ino } = await stat(await realpath(dir), { bigint: true });
+    return [String(dev), String(ino)];
+  };
+  const [source, wiki] = await Promise.all([identity(path), identity(join(path, ".codewiki"))]);
+  return createHash("sha256").update(JSON.stringify([projectId ?? "", ...source, ...wiki])).digest("hex");
+}
 
 const NAME = "E2E ask";
 const EMPTY = "E2E ask unreachable";
@@ -127,9 +145,9 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   const shop = await checkout("ask-api", { id: true });
   const docs = await checkout("ask-docs", { id: false });
   const gone = await checkout("ask-gone", { id: true });
-  const { readFile } = await import("node:fs/promises");
   const twin = await checkout("ask-twin", { id: false, policy: await readFile(join(web, ".codewiki", "policy.json"), "utf8") });
   await billingPage(web, "ask-web");
+  await billingPage(shop, "ask-api");
   await billingPage(twin, "ask-twin");
   const extras: string[] = [];
   for (let i = 1; i <= 9; i++) extras.push(await checkout(`ask-extra-${i}-${"with-a-long-unbroken-name".repeat(3)}`, { id: false }));
@@ -148,7 +166,13 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   };
   for (const [key, path] of [["web", web], ["api", shop], ["docs", docs], ["twin", twin]] as const) {
     const project = registry.projects.find((p) => p.path === path)!;
-    checkouts[key] = { path, projectId: project.projectId, name: `ask-${key}`, identity: project.canonicalPath! };
+    checkouts[key] = {
+      path,
+      projectId: project.projectId,
+      name: `ask-${key}`,
+      identity: project.canonicalPath!,
+      token: await checkoutToken(project.projectId, path),
+    };
   }
   expect(checkouts.twin.projectId).toBe(checkouts.web.projectId);
   // Two checkouts hold the id: it opens the one it is bound to.
@@ -182,7 +206,15 @@ type AskBody = {
 };
 
 /** One member as a faked turn reports it. */
-type Row = { memberId: string; projectId: string | null; name: string; searched: boolean; gaps?: string[] };
+type Row = {
+  memberId: string;
+  projectId: string | null;
+  name: string;
+  searched: boolean;
+  gaps?: string[];
+  /** The token of the checkout its Pages are read from. */
+  checkout?: string;
+};
 
 /** The main Workspace's members, in its order. */
 function mainRows(): Row[] {
@@ -191,6 +223,7 @@ function mainRows(): Row[] {
     projectId: checkouts[key].projectId,
     name: checkouts[key].name,
     searched: checkouts[key].projectId !== null,
+    checkout: checkouts[key].token,
     ...(checkouts[key].projectId === null && { gaps: ["project-id-unavailable"] }),
   }));
 }
@@ -205,6 +238,7 @@ function answerFor(body: AskBody, rows: Row[], authority = "f".repeat(64)) {
       projectId: row.projectId!,
       pageId: PAGE_ID,
       memberId: row.memberId,
+      checkout: row.checkout ?? "0".repeat(64),
       slug: "billing",
       // One title in two members: the answer must tell them apart.
       title: "Billing",
@@ -294,6 +328,7 @@ async function expectCitation(link: Locator, workspace: string, key: Key | "twin
     m: owner,
     p: checkouts[key].projectId,
     to: `/p/${checkouts[key].projectId}/wiki/billing--${PAGE_ID}`,
+    c: checkouts[key].token,
   });
 }
 
@@ -518,7 +553,7 @@ test("a citation of a Project id two checkouts share names and opens its own mem
   await fakeAsk(page, {
     // The copy's row comes last: a label read by Project id alone would name it.
     rows: () => [
-      { memberId: web, projectId: checkouts.web.projectId, name: "ask-web", searched: true },
+      { memberId: web, projectId: checkouts.web.projectId, name: "ask-web", searched: true, checkout: checkouts.web.token },
       { memberId: twin, projectId: checkouts.web.projectId, name: "ask-twin", searched: false, gaps: ["opens-elsewhere"] },
     ],
   });
@@ -710,4 +745,39 @@ test("Project Ask stays the project's and offers its Workspace only as an explic
   // ask-api is in two Workspaces: each is offered, neither chosen for the reader.
   await expect(choice.getByRole("link", { name: `Ask across ${NAME}`, exact: true })).toHaveAttribute("href", askUrl());
   await expect(choice.getByRole("link", { name: `Ask across ${FULL}`, exact: true })).toHaveAttribute("href", askUrl(fullId));
+});
+
+// Last: it puts another checkout in ask-api's place.
+test("the original chip is refused after another checkout takes the member's place at its path (COD-305 third review)", async ({ page }) => {
+  await fakeAgents(page);
+  await fakeAsk(page);
+  await page.goto(askUrl());
+  await buttonsSettled(page);
+  await question(page).fill("Billing?");
+  await question(page).press("Enter");
+  const chip = page.getByRole("region", { name: "Conversation" }).getByRole("link", { name: "Billing · ask-api" });
+  await expectCitation(chip, workspaceId, "api");
+  const href = (await chip.getAttribute("href"))!;
+  await chip.click();
+  await expect(page.locator("main")).toContainText("Billing is read from ask-api.");
+
+  // ask-api is removed, and a copy with its Project id and Page id registered at its former path.
+  const { path, projectId } = checkouts.api;
+  expect((await write("delete", "/api/projects", { path })).ok()).toBe(true);
+  const policy = await readFile(join(path, ".codewiki", "policy.json"), "utf8");
+  await expect(async () => rename(path, `${path}-before`)).toPass({ timeout: 10_000 });
+  await mkdir(join(path, ".codewiki"), { recursive: true });
+  await writeFile(join(path, "package.json"), `{ "name": "ask-api" }\n`);
+  await writeFile(join(path, ".codewiki", "policy.json"), policy);
+  await billingPage(path, "the replacement at ask-api's path");
+  expect((await write("post", "/api/projects", { path, name: "ask-api" })).ok()).toBe(true);
+  // The same Project id now opens the copy, at the same path, so the same member id names it.
+  await page.goto(`/p/${projectId}/wiki/billing--${PAGE_ID}`);
+  await expect(page.locator("main")).toContainText("Billing is read from the replacement at ask-api's path.");
+
+  // The chip drawn before is followed now: refused, and the copy's Page is not shown under the old answer.
+  await page.goto(href);
+  await expect(page.getByRole("heading", { level: 1, name: "This cited Page is not opened" })).toBeVisible();
+  await expect(page.locator("[data-ask-citation-refused]")).toContainText("another checkout or wiki than the one this answer read");
+  await expect(page.locator("main")).not.toContainText("Billing is read from the replacement");
 });

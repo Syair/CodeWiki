@@ -90,7 +90,12 @@ export type CitationLinks = { workspaceId: string; opens: ReadonlyMap<string, st
  */
 export function citationHref(page: WorkspaceAskPage, links: CitationLinks): string | null {
   if (!opensOwner(page, links.opens)) return null;
-  return workspaceAskCitationUrl(links.workspaceId, { memberId: page.memberId, projectId: page.projectId, url: page.url });
+  return workspaceAskCitationUrl(links.workspaceId, {
+    memberId: page.memberId,
+    projectId: page.projectId,
+    url: page.url,
+    checkout: page.checkout,
+  });
 }
 
 /** A cited Page as a chip, named by its owning member and linked only while it opens that member. */

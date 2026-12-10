@@ -67,10 +67,15 @@ export function readWorkspaceSearchQuery(params: PageSearchParams | URLSearchPar
   return (param(params, SEARCH_PARAM) ?? "").trim();
 }
 
-/** A Page a Workspace Ask answer cites: the member that supplied it, the Project id it was read under, and its address. */
-export type WorkspaceAskCitation = { memberId: string; projectId: string; url: string };
+/**
+ * A Page a Workspace Ask answer cites: the member that supplied it, the
+ * Project id it was read under, its address, and the opaque token of the very
+ * checkout it was read from (`checkout-token.ts`), so a checkout that later
+ * takes the member's place, at its path or as its wiki, is not taken for it.
+ */
+export type WorkspaceAskCitation = { memberId: string; projectId: string; url: string; checkout: string };
 
-const CITATION_PARAMS = { memberId: "m", projectId: "p", url: "to" } as const;
+const CITATION_PARAMS = { memberId: "m", projectId: "p", url: "to", checkout: "c" } as const;
 
 /**
  * Where a Workspace Ask citation is followed (COD-305): a step that opens
@@ -83,6 +88,7 @@ export function workspaceAskCitationUrl(workspace: string, citation: WorkspaceAs
     [CITATION_PARAMS.memberId]: citation.memberId,
     [CITATION_PARAMS.projectId]: citation.projectId,
     [CITATION_PARAMS.url]: citation.url,
+    [CITATION_PARAMS.checkout]: citation.checkout,
   });
 }
 
@@ -91,7 +97,8 @@ export function readWorkspaceAskCitation(params: PageSearchParams | URLSearchPar
   const memberId = param(params, CITATION_PARAMS.memberId);
   const projectId = param(params, CITATION_PARAMS.projectId);
   const url = param(params, CITATION_PARAMS.url);
-  return memberId && projectId && url ? { memberId, projectId, url } : null;
+  const checkout = param(params, CITATION_PARAMS.checkout);
+  return memberId && projectId && url && checkout ? { memberId, projectId, url, checkout } : null;
 }
 
 /**

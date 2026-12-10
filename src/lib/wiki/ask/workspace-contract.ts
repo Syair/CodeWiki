@@ -39,6 +39,12 @@ export type WorkspaceAskReference = { projectId: string; pageId: string };
 export type WorkspaceAskPage = WorkspaceAskReference & {
   /** The member whose checkout supplied the Page: two members can hold one Project id. */
   memberId: string;
+  /**
+   * The opaque token of the checkout the Page was read from (source and wiki
+   * directory identities). Following the citation opens the Page only from
+   * that same checkout, never from one that replaced it at the member's path.
+   */
+  checkout: string;
   slug: string;
   title: string;
   /** Canonical URL under the Project id of the checkout that supplied the Page. */
