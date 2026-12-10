@@ -21,14 +21,40 @@ import { slugPageUrl, withSearchParams, type PageSearchParams } from "@/lib/wiki
 import { readReturnContext, scopedWikiUrl } from "@/lib/wiki/placement/reader-url";
 import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
-import { ASK_CHECKOUT_PARAM, readCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
+import { ASK_CHECKOUT_PARAM, checkoutToken } from "@/lib/wiki/workspace/checkout-token";
+import { assertImpactDirectory, readImpactDirectory } from "@/lib/wiki/workspace-impact/snapshot";
 import { AskCitationRefused, CHECKOUT_MOVED_REASON } from "@/components/wiki/ask-citation-refused";
 import { readerScope, servedScope, type ReaderParams } from "../scope";
 
 type Params = ReaderParams<{ slug: string }>;
 type SearchParams = Promise<PageSearchParams>;
 
-const resolveRequestedPage = cache(resolvePageRequest);
+type RequestedPage = Awaited<ReturnType<typeof resolvePageRequest>> | "checkout-changed";
+
+// Share the same checked Page read between the body and its title.
+const resolveRequestedPage = cache(async (
+  slug: string, wikiDir: string, cwd: string, projectId: string | null, checkout: PageSearchParams[string],
+): Promise<RequestedPage> => {
+  if (checkout === undefined) return resolvePageRequest(slug, wikiDir);
+  if (typeof checkout !== "string" || !projectId) return "checkout-changed";
+
+  const signal = new AbortController().signal;
+  const [source, wiki] = await Promise.all([readImpactDirectory(cwd, signal), readImpactDirectory(wikiDir, signal)]);
+  if (!source || !wiki || checkoutToken(projectId, source, wiki) !== checkout) return "checkout-changed";
+
+  // Recheck the registered paths before using the result, even if the read failed.
+  const [read] = await Promise.allSettled([resolvePageRequest(slug, wikiDir)]);
+  try {
+    await Promise.all([
+      assertImpactDirectory({ ...source, registeredPath: cwd }, signal),
+      assertImpactDirectory({ ...wiki, registeredPath: wikiDir }, signal),
+    ]);
+  } catch {
+    return "checkout-changed";
+  }
+  if (read.status === "rejected") throw read.reason;
+  return read.value;
+});
 
 export default async function WikiPage({
   params,
@@ -41,18 +67,9 @@ export default async function WikiPage({
   const query = await searchParams;
   const scope = await servedScope(params, { wikiUrl: slugPageUrl(slug), searchParams: query });
   if (!scope) return null;
-  // A followed Workspace Ask citation names the checkout it was checked
-  // against: refused before anything is read when its Project id now opens
-  // another one. Without the parameter the reader serves as it always has.
-  const checkedCheckout = query[ASK_CHECKOUT_PARAM];
-  if (checkedCheckout !== undefined) {
-    const now = scope.projectId ? await readCheckoutToken(scope.projectId, scope.target) : null;
-    if (typeof checkedCheckout !== "string" || now === null || now !== checkedCheckout) {
-      return <AskCitationRefused reason={CHECKOUT_MOVED_REASON} />;
-    }
-  }
   const { cwd, wikiDir } = scope.target;
-  const resolved = await resolveRequestedPage(slug, wikiDir);
+  const resolved = await resolveRequestedPage(slug, wikiDir, cwd, scope.projectId, query[ASK_CHECKOUT_PARAM]);
+  if (resolved === "checkout-changed") return <AskCitationRefused reason={CHECKOUT_MOVED_REASON} />;
   if (!resolved) notFound();
   const { page: raw, id, canonicalUrl, isCanonical } = resolved;
 
@@ -181,13 +198,9 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const { slug, projectId } = await params;
   const scope = await readerScope(projectId);
   if (scope.kind !== "served") return {};
-  // A refused citation names nothing of the checkout it would have read, its title included.
-  const checkedCheckout = (await searchParams)[ASK_CHECKOUT_PARAM];
-  if (checkedCheckout !== undefined) {
-    const now = scope.projectId ? await readCheckoutToken(scope.projectId, scope.target) : null;
-    if (typeof checkedCheckout !== "string" || now !== checkedCheckout) return { title: "Not opened" };
-  }
-  const resolved = await resolveRequestedPage(slug, scope.target.wikiDir);
+  const { cwd, wikiDir } = scope.target;
+  const resolved = await resolveRequestedPage(slug, wikiDir, cwd, scope.projectId, (await searchParams)[ASK_CHECKOUT_PARAM]);
+  if (resolved === "checkout-changed") return { title: "Not opened" };
   if (!resolved) return { title: "Not found" };
   const raw = resolved.page;
   try {
