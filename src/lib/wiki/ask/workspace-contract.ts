@@ -6,6 +6,13 @@ export type WorkspaceAskScope = {
   workspaceId: string;
   /** Omit to include every member. When supplied, this must be a nonempty subset. */
   projectIds?: readonly string[];
+  /**
+   * The `authority` an earlier answer in this conversation returned. When it no
+   * longer matches the members and checkouts this scope resolves to, the turn
+   * returns `scope-changed` before the transcript or an Agent is used. Omit on
+   * a conversation's first turn.
+   */
+  authority?: string;
 };
 
 export type WorkspaceAskContext = {
@@ -30,6 +37,8 @@ export type WorkspaceAskMemberOption = {
 export type WorkspaceAskReference = { projectId: string; pageId: string };
 
 export type WorkspaceAskPage = WorkspaceAskReference & {
+  /** The member whose checkout supplied the Page: two members can hold one Project id. */
+  memberId: string;
   slug: string;
   title: string;
   /** Canonical URL under the Project id of the checkout that supplied the Page. */
@@ -126,6 +135,12 @@ export type WorkspaceAskFailureReason =
 
 type ResponseBase = {
   scope: WorkspaceAskScope;
+  /**
+   * Which checkout each member in scope was read from and under which Project
+   * id, as an opaque digest; null when the turn ended before its members were
+   * read. A follow-up sends it back as `scope.authority`.
+   */
+  authority: string | null;
   coverage: WorkspaceAskCoverage;
   agent: { id: string; model: string | null; effort: string | null } | null;
 };

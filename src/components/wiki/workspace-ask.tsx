@@ -33,7 +33,6 @@ import type { WorkspaceAskContext, WorkspaceAskMemberOption } from "@/lib/wiki/a
 import { workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
 import {
   ASK_SHORTCUT_LABEL,
-  MEMBERSHIP_CHANGED_MESSAGE,
   OPEN_ASK_EVENT,
   askScopeKey,
   cancelAskTurn,
@@ -67,8 +66,12 @@ type WorkspaceAskValue = {
   workspace: { id: string; name: string };
   /** Null while the Workspace's save location cannot be read: no member is known. */
   members: readonly WorkspaceAskMemberOption[] | null;
-  /** Project ids a citation may link by: each opens its member's own checkout here. */
-  openable: ReadonlySet<string>;
+  /**
+   * Each member by id, with the Project id that opens its own checkout here.
+   * A citation links only when it names that member and that id: a Project
+   * id shared by two checkouts opens one of them, never both.
+   */
+  opens: ReadonlyMap<string, string>;
   scope: WorkspaceScope;
   select: (projectIds: readonly string[] | null) => void;
   focus: WorkspaceAskFocus | null;
@@ -107,17 +110,25 @@ export function WorkspaceAskProvider({
   const [selection, setSelection] = useState<readonly string[] | null>(null);
   const [focus, setFocus] = useState<WorkspaceAskFocus | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
-  const openable = useMemo(
-    () => new Set((members ?? []).flatMap((m) => (m.projectId && m.note === null ? [m.projectId] : []))),
+  const opens = useMemo(
+    () =>
+      new Map((members ?? []).flatMap((m) => (m.projectId && m.note === null ? [[m.memberId, m.projectId] as const] : []))),
     [members],
   );
-  const memberIds = useMemo(() => (members ?? []).map((m) => m.memberId), [members]);
+  // Each member with the id that opens it: a rebinding of a shared id is another scope.
+  const scopeMembers = useMemo(
+    () => (members ?? []).map((m) => ({ memberId: m.memberId, projectId: opens.get(m.memberId) ?? null })),
+    [members, opens],
+  );
   // A checked member that is no longer searchable here is taken out of the
   // subset; the subset is never widened to every member behind the reader's back.
-  const projectIds = useMemo(() => selection?.filter((id) => openable.has(id)) ?? null, [selection, openable]);
+  const projectIds = useMemo(() => {
+    const searchable = new Set(opens.values());
+    return selection?.filter((id) => searchable.has(id)) ?? null;
+  }, [selection, opens]);
   const scope = useMemo<WorkspaceScope>(
-    () => ({ kind: "workspace", workspaceId: workspace.id, members: memberIds, projectIds }),
-    [workspace.id, memberIds, projectIds],
+    () => ({ kind: "workspace", workspaceId: workspace.id, members: scopeMembers, projectIds }),
+    [workspace.id, scopeMembers, projectIds],
   );
   const scopeKey = askScopeKey(scope);
 
@@ -142,8 +153,8 @@ export function WorkspaceAskProvider({
   const openOverlay = useCallback(() => setOverlayOpen(true), []);
   const closeOverlay = useCallback(() => setOverlayOpen(false), []);
   const value = useMemo<WorkspaceAskValue>(
-    () => ({ workspace, members, openable, scope, select, focus, setFocus, onAskPage, overlayOpen, openOverlay, closeOverlay }),
-    [workspace, members, openable, scope, select, focus, onAskPage, overlayOpen, openOverlay, closeOverlay],
+    () => ({ workspace, members, opens, scope, select, focus, setFocus, onAskPage, overlayOpen, openOverlay, closeOverlay }),
+    [workspace, members, opens, scope, select, focus, onAskPage, overlayOpen, openOverlay, closeOverlay],
   );
   return <WorkspaceAskContext.Provider value={value}>{children}</WorkspaceAskContext.Provider>;
 }
@@ -265,7 +276,14 @@ export function WorkspaceAskScopeBar({ compact = false }: { compact?: boolean })
             />
             <span>Only the projects checked below</span>
           </label>
-          <ul className="ml-5 space-y-1">
+          {/* Bounded and scrolled on its own: twelve members with long names and notes
+              would otherwise push the question field out of a phone-sized panel. */}
+          <ul
+            aria-label="Projects"
+            tabIndex={0}
+            data-ask-scope-members
+            className={`ml-5 max-h-[min(35vh,14rem)] space-y-1 overflow-y-auto rounded pr-1 ${FOCUS}`}
+          >
             {members.map((member) => {
               const selectable = member.projectId !== null && member.note === null;
               const checked = selectable && (chosen === null || chosen.includes(member.projectId!));
@@ -362,11 +380,13 @@ export function WorkspaceAskComposer({
       : null;
   const blocked = workspaceAskBlocked(members) ?? emptySubset ?? agentBlocked;
   const router = useRouter();
+  const [changed, setChanged] = useState(false);
 
   const submit = async () => {
     const asked = question.trim();
     if (!asked || pending || blocked) return;
     setQuestion("");
+    setChanged(false);
     const outcome = await submitAskQuestion({
       question: asked,
       agent: choice.selection,
@@ -375,6 +395,12 @@ export function WorkspaceAskComposer({
     });
     // A turn that did not answer is worth re-sending as typed.
     if (!outcome.ok) setQuestion((typed) => typed || outcome.question);
+    // The Workspace changed under the conversation: its members are read
+    // again before the question, handed back, is asked again.
+    if (!outcome.ok && outcome.scopeChanged) {
+      setChanged(true);
+      router.refresh();
+    }
   };
   const placeholder = focus ? focus.cue : variant === "page" ? "Ask across this Workspace's wikis…" : "Ask this Workspace…";
   const field = {
@@ -456,35 +482,21 @@ export function WorkspaceAskComposer({
       {choice.canRun && agentBlocked === null && variant === "page" && (
         <AgentModelBadge agents={choice.agents} selection={choice.selection} framed={false} />
       )}
-      <ReloadMembers onReload={() => router.refresh()} />
+      {changed && (
+        <p role="status" className="text-xs text-muted-foreground" data-ask-scope-changed>
+          The Workspace&rsquo;s members or checkouts changed, so they were read again. Your question is back in the
+          field: asking it again sends none of the earlier turns.
+        </p>
+      )}
     </div>
-  );
-}
-
-/** After a turn was set aside for a changed member list: read the members again, which opens a new conversation. */
-function ReloadMembers({ onReload }: { onReload: () => void }) {
-  const { scope } = useWorkspaceAsk();
-  const { exchanges } = useAskConversation(scope);
-  const last = exchanges.at(-1);
-  const changed =
-    last?.error === MEMBERSHIP_CHANGED_MESSAGE ||
-    (last?.kind === "workspace" && last.answer?.status === "failed" && last.answer.reason === "scope-changed");
-  if (!changed) return null;
-  return (
-    <button
-      type="button"
-      onClick={onReload}
-      className={`rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted ${FOCUS}`}
-    >
-      Reload the members
-    </button>
   );
 }
 
 /** The conversation of the current scope, or what to do when it is empty. */
 export function WorkspaceAskThread({ quotesDefaultOpen = false }: { quotesDefaultOpen?: boolean }) {
-  const { members, scope, openable } = useWorkspaceAsk();
+  const { workspace, members, scope, opens } = useWorkspaceAsk();
   const { exchanges } = useAskConversation(scope);
+  const links = useMemo(() => ({ workspaceId: workspace.id, opens }), [workspace.id, opens]);
   const blocked = workspaceAskBlocked(members);
   if (exchanges.length === 0) {
     if (blocked) return <WorkspaceAskBlockedNote reason={blocked} members={members} />;
@@ -502,7 +514,7 @@ export function WorkspaceAskThread({ quotesDefaultOpen = false }: { quotesDefaul
           <WorkspaceAskExchangeView
             key={exchange.key}
             exchange={exchange}
-            openable={openable}
+            links={links}
             quotesDefaultOpen={quotesDefaultOpen}
           />
         ) : null,
@@ -639,7 +651,7 @@ export function WorkspaceAskOverlay() {
       <div className="shrink-0 border-b border-border px-4 py-2">
         <WorkspaceAskScopeBar compact />
       </div>
-      <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3" aria-live="polite">
+      <div ref={listRef} data-ask-thread className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3" aria-live="polite">
         <WorkspaceAskThread />
       </div>
       <div className="shrink-0 border-t border-border px-3 py-2">

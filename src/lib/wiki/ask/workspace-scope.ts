@@ -41,6 +41,28 @@ export function askMemberId(workspaceId: string, identity: string): string {
   return createHash("sha256").update(JSON.stringify([workspaceId, identity])).digest("hex");
 }
 
+/**
+ * What a follow-up turn must find unchanged before its transcript is used:
+ * each member in scope, the Project id it is searched under (null when it is
+ * not searched), and the physical source and wiki directories behind it. A
+ * changed member list, a rebinding of a shared Project id or a moved checkout
+ * each change it.
+ */
+export function askAuthority(members: readonly ScopedMember[]): string {
+  const rows = members
+    .map(({ info, wiki }) => [
+      info.memberId,
+      wiki ? wiki.projectId : null,
+      wiki ? [wiki.source.path, String(wiki.source.device), String(wiki.source.inode)] : null,
+      wiki ? [wiki.wiki.path, String(wiki.wiki.device), String(wiki.wiki.inode)] : null,
+    ])
+    .sort(([a], [b]) => String(a).localeCompare(String(b)));
+  return createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+}
+
+/** A selected Project id is no member's now: the conversation's scope changed under it. */
+export class AskScopeChangedError extends Error {}
+
 export function askPublicText(text: string, max = Infinity): string {
   return publicText(text.replace(/\bfile:\/{2,}[^\r\n<>"'`\])]+/giu, "[path]"), max);
 }
@@ -228,7 +250,7 @@ export async function readAskMembers(
     }
   }
   if (selected && [...selected].some((id) => !found.has(id))) {
-    throw new OperationError("bad-request", "Every selected Project id must belong to this Workspace.");
+    throw new AskScopeChangedError("A selected Project id no longer belongs to this Workspace.");
   }
   if (recheck) {
     const latest = await readDefinitionNow();

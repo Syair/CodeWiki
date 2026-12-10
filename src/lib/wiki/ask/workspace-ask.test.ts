@@ -168,14 +168,64 @@ describe("Workspace Ask grounding", () => {
     expect(agent.calls[0].opts.toolset?.cli).toBeUndefined();
   });
 
-  it("rejects a nonmember selection at the start of a turn", async () => {
+  it("returns scope-changed for a selected project that left the Workspace, before any Agent call", async () => {
     const { web, api, scope } = await fixture();
     await updateWorkspace(scope.workspaceId, { members: [api.path] });
     const agent = createFakeAgent({ respond: reply([web.ref]) });
-    await expect(runWorkspaceAskTurn({
+    const result = await runWorkspaceAskTurn({
       scope: { ...scope, projectIds: [web.projectId] }, question: "Checkout", agent,
-    })).rejects.toMatchObject({ outcome: "bad-request" });
+    });
+    expect(result).toMatchObject({ status: "failed", reason: "scope-changed", authority: null });
     expect(agent.calls).toHaveLength(0);
+  });
+
+  it("refuses a follow-up asked under a member list that changed since its last answer (COD-305 review)", async () => {
+    const { api, web, scope } = await fixture();
+    const agent = createFakeAgent({ respond: reply([api.ref, web.ref]) });
+    const first = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    if (first.status !== "answered" || !first.authority) throw new Error(JSON.stringify(first));
+    // The same members again: the follow-up is answered with its transcript.
+    const same = await runWorkspaceAskTurn({
+      scope: { ...scope, authority: first.authority }, question: "Checkout again?", agent,
+      transcript: [{ question: "Prior question", pages: [api.ref] }],
+    });
+    expect(same).toMatchObject({ status: "answered", authority: first.authority });
+    expect(agent.calls[1].prompt).toContain("Prior question");
+
+    // Another tab changes the members from {API, Web} to {Web, Other}.
+    const other = await checkout("Other", 6, "Checkout in another member.");
+    await updateWorkspace(scope.workspaceId, { members: [web.path, other.path] });
+    const stale = await runWorkspaceAskTurn({
+      scope: { ...scope, authority: first.authority }, question: "Checkout follow-up?", agent,
+      transcript: [{ question: "Prior question", pages: [api.ref] }],
+    });
+    expect(stale).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect(stale.authority).not.toBe(first.authority);
+    // Refused before its transcript reached an Agent.
+    expect(agent.calls).toHaveLength(2);
+  });
+
+  it("ties each citation to the member that holds it, and refuses a follow-up after a shared Project id is rebound (COD-305 review)", async () => {
+    const twin = await checkout("Twin", 2, "Checkout in the twin checkout.");
+    const { web, scope } = await fixture([twin.path]);
+    await bindProjectCheckout(web.projectId, web.path);
+    const agent = createFakeAgent({ respond: reply([web.ref]) });
+    const first = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    if (first.status !== "answered" || !first.authority) throw new Error(JSON.stringify(first));
+    // Two members hold the id; the citation names the one it was read from.
+    const holders = first.coverage.members.filter((member) => member.projectId === web.projectId);
+    expect(holders.map(({ name, search }) => [name, search])).toEqual(
+      expect.arrayContaining([["Web", "matched"], ["Twin", "unavailable"]]),
+    );
+    expect(first.pages[0]!.memberId).toBe(holders.find(({ name }) => name === "Web")!.memberId);
+
+    await bindProjectCheckout(web.projectId, twin.path);
+    const rebound = await runWorkspaceAskTurn({
+      scope: { ...scope, authority: first.authority }, question: "Checkout follow-up?", agent,
+      transcript: [{ question: "Prior question", pages: [web.ref] }],
+    });
+    expect(rebound).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect(agent.calls).toHaveLength(1);
   });
 
   it("keeps missing wikis, former registrations, partial read failures, and no matches visible beside useful evidence", async () => {

@@ -8,6 +8,8 @@ import {
   parseWorkspacePath,
   readWorkspaceMapPlace,
   readWorkspaceSearchQuery,
+  readWorkspaceAskCitation,
+  workspaceAskCitationUrl,
   workspaceIdFromSegment,
   workspaceMapUrl,
   workspaceSearchUrl,
@@ -73,6 +75,10 @@ describe("Workspace URLs", () => {
     expect(parseWorkspacePath(`/p/${PROJECT}/wiki/features`)).toBeNull();
     expect(parseWorkspacePath("/w")).toBeNull();
     expect(parseWorkspacePath("/w/w1/map/extra")).toBeNull();
+    // A followed Ask citation is the Workspace's Ask screen: no project's chrome is drawn around it.
+    expect(parseWorkspacePath(workspaceAskCitationUrl("w1", { memberId: "m", projectId: PROJECT, url: "/p/x" }).split("?")[0]!))
+      .toEqual({ kind: "workspace", workspaceId: "w1", section: "ask" });
+    expect(parseWorkspacePath("/w/w1/search/open")).toBeNull();
   });
 
   it("is never moved into the tab's project by the link layer", () => {
@@ -169,5 +175,16 @@ describe("legacy Workspace URLs", () => {
     for (const url of ["/wiki/features", `/p/${PROJECT}/wiki/workspaces`, "/wiki/workspace/other", "/w/w1", "/workspace"]) {
       expect(redirect(url)).toBeNull();
     }
+  });
+});
+
+describe("Workspace Ask citation URLs (COD-305 review)", () => {
+  it("round-trip the cited member, Project id and Page address, and name no citation when one is missing", () => {
+    const citation = { memberId: "a".repeat(64), projectId: PROJECT, url: `/p/${PROJECT}/wiki/billing--x` };
+    const url = new URL(workspaceAskCitationUrl("w1", citation), "http://localhost");
+    expect(url.pathname).toBe("/w/w1/ask/open");
+    expect(readWorkspaceAskCitation(url.searchParams)).toEqual(citation);
+    url.searchParams.delete("m");
+    expect(readWorkspaceAskCitation(url.searchParams)).toBeNull();
   });
 });

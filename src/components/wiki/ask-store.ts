@@ -63,18 +63,22 @@ export function isAskShortcut(event: {
 /**
  * Who a conversation asks. A project is the one its reader URL names (null on
  * the legacy tree). A Workspace is named by its id, its member list as the
- * surface last read it (`members`, opaque member ids), and the explicit member
- * selection, null for every member: a changed member list is another scope,
- * so evidence read under the old membership never enters a new turn.
+ * surface last read it (`members`: each opaque member id with the Project id
+ * that opens its own checkout, null for none), and the explicit member
+ * selection, null for every member. A changed member list, or a Project id
+ * now opening another member's checkout, is another scope, so evidence read
+ * under the old one never enters a new turn.
  */
 export type AskScope =
   | { kind: "project"; projectId: string | null }
   | {
       kind: "workspace";
       workspaceId: string;
-      members: readonly string[];
+      members: readonly AskScopeMember[];
       projectIds: readonly string[] | null;
     };
+
+export type AskScopeMember = { memberId: string; projectId: string | null };
 
 const LEGACY_PROJECT: AskScope = { kind: "project", projectId: null };
 
@@ -85,7 +89,9 @@ export function askScopeKey(scope: AskScope): string {
     : JSON.stringify([
         "workspace",
         scope.workspaceId,
-        [...scope.members].sort(),
+        scope.members
+          .map(({ memberId, projectId }) => [memberId, projectId] as const)
+          .sort(([a], [b]) => a.localeCompare(b)),
         scope.projectIds ? [...new Set(scope.projectIds)].sort() : null,
       ]);
 }
@@ -105,6 +111,8 @@ export type WorkspaceAskExchange = ExchangeBase & {
   /** The context the turn was asked with, frozen with it: clearing it later does not rewrite the turn. */
   context: WorkspaceAskContext | null;
   answer: WorkspaceAskResponse | null;
+  /** The Workspace changed under this turn: it and every turn before it stay on screen and are sent no more. */
+  restarts?: boolean;
 };
 
 export type AskExchange = ProjectAskExchange | WorkspaceAskExchange;
@@ -119,11 +127,19 @@ type Held = {
   conversation: AskConversation;
   /** The live turn: its exchange key and how to stop it. Null when nothing is pending. */
   live: { key: number; controller: AbortController } | null;
+  /** The first exchange key a transcript may carry: the Workspace changed before it. */
+  since: number;
+  /**
+   * What the conversation's last answer was read under (`authority`), sent
+   * back with each follow-up so the server refuses it once the members or
+   * their checkouts changed. Null before an answer, and after a change.
+   */
+  authority: string | null;
 };
 
 /** Said on a Workspace turn whose answer was read under a member list the conversation was not asked with. */
 export const MEMBERSHIP_CHANGED_MESSAGE =
-  "The Workspace's members changed since this conversation began, so this answer was set aside rather than mixed into it. Reload the members to ask with the current ones.";
+  "The Workspace's members changed since this conversation began, so this answer was set aside rather than mixed into it. The members are read again: ask again to continue without the earlier turns.";
 
 const held = new Map<string, Held>();
 let nextKey = 0;
@@ -156,6 +172,24 @@ function patchExchange(scopeKey: string, key: number, patch: Partial<AskExchange
       ...entry.conversation,
       exchanges: entry.conversation.exchanges.map((exchange) =>
         exchange.key === key ? ({ ...exchange, ...patch } as AskExchange) : exchange,
+      ),
+    },
+  }));
+}
+
+/**
+ * The Workspace changed under the turn `key`: it and every earlier turn stay
+ * on screen and are sent no more, and the next turn carries no authority.
+ */
+function restart(scopeKey: string, key: number): void {
+  update(scopeKey, (entry) => ({
+    ...entry,
+    since: key + 1,
+    authority: null,
+    conversation: {
+      ...entry.conversation,
+      exchanges: entry.conversation.exchanges.map((e) =>
+        e.key === key && e.kind === "workspace" ? { ...e, restarts: true } : e,
       ),
     },
   }));
@@ -196,17 +230,22 @@ function workspaceTranscript(exchanges: readonly AskExchange[]): WorkspaceAskTur
  * a member the scope knew is missing from it.
  */
 function sameMembership(scope: Extract<AskScope, { kind: "workspace" }>, answer: WorkspaceAskResponse): boolean {
-  const known = new Set(scope.members);
+  const known = new Set(scope.members.map(({ memberId }) => memberId));
   const read = answer.coverage.members.map(({ memberId }) => memberId);
   // A turn refused before its members were read names none, and says why itself.
   if (read.length === 0) return true;
   if (read.some((id) => !known.has(id))) return false;
   if (scope.projectIds !== null) return true;
   const seen = new Set(read);
-  return scope.members.every((id) => seen.has(id));
+  return [...known].every((id) => seen.has(id));
 }
 
-type AskSubmitOutcome = { ok: true } | { ok: false; question: string };
+/**
+ * A failed turn hands its question back. `scopeChanged`: the Workspace's
+ * members or checkouts changed, so the surface reads them again before the
+ * question is asked again.
+ */
+type AskSubmitOutcome = { ok: true } | { ok: false; question: string; scopeChanged?: true };
 
 /**
  * Send one question in `scope`'s conversation. Resolves once the turn settles;
@@ -225,18 +264,26 @@ export async function submitAskQuestion(input: {
   // Frozen here: whatever the surface selects next, this turn stays in this scope.
   const scope = input.scope ?? LEGACY_PROJECT;
   const scopeKey = askScopeKey(scope);
-  const current = held.get(scopeKey) ?? { conversation: emptyConversation(scope), live: null };
+  const current: Held = held.get(scopeKey) ?? {
+    conversation: emptyConversation(scope),
+    live: null,
+    since: 0,
+    authority: null,
+  };
   if (!asked || current.conversation.pending) return { ok: true };
 
   const controller = new AbortController();
   const key = nextKey++;
   const context = scope.kind === "workspace" ? (input.context ?? null) : null;
   const exchanges = current.conversation.exchanges;
+  const sendable = exchanges.filter((e) => e.key >= current.since);
+  const authority = current.authority;
   const exchange: AskExchange =
     scope.kind === "workspace"
       ? { kind: "workspace", key, question: asked, context, answer: null, error: null }
       : { kind: "project", key, question: asked, answer: null, error: null };
   held.set(scopeKey, {
+    ...current,
     conversation: { scope, pending: true, exchanges: [...exchanges, exchange] },
     live: { key, controller },
   });
@@ -247,7 +294,7 @@ export async function submitAskQuestion(input: {
   const live = () => held.get(scopeKey)?.live?.key === key;
   const settle = () => {
     if (!live()) return;
-    update(scopeKey, (entry) => ({ live: null, conversation: { ...entry.conversation, pending: false } }));
+    update(scopeKey, (entry) => ({ ...entry, live: null, conversation: { ...entry.conversation, pending: false } }));
   };
 
   try {
@@ -261,14 +308,16 @@ export async function submitAskQuestion(input: {
                 kind: "workspace",
                 workspaceId: scope.workspaceId,
                 ...(scope.projectIds && { projectIds: [...scope.projectIds] }),
+                // Frozen with the turn: the server refuses it if the members or checkouts moved since.
+                ...(authority && { authority }),
               },
-              transcript: workspaceTranscript(exchanges),
+              transcript: workspaceTranscript(sendable),
               ...(context && { context }),
             },
             controller.signal,
           )
         : await askQuestion(
-            { question: asked, transcript: projectTranscript(exchanges), agent: input.agent },
+            { question: asked, transcript: projectTranscript(sendable), agent: input.agent },
             controller.signal,
           );
     if (!live()) return { ok: false, question: asked };
@@ -285,13 +334,29 @@ export async function submitAskQuestion(input: {
       }));
       return { ok: false, question: asked };
     }
-    if (result.ok) {
-      const answer = result.data;
-      if (scope.kind === "workspace" && !sameMembership(scope, answer as WorkspaceAskResponse)) {
-        patchExchange(scopeKey, key, { error: MEMBERSHIP_CHANGED_MESSAGE });
-        return { ok: false, question: asked };
+    if (result.ok && scope.kind === "workspace") {
+      const answer = result.data as WorkspaceAskResponse;
+      if (answer.status === "failed" && answer.reason === "scope-changed") {
+        patchExchange(scopeKey, key, { answer });
+        restart(scopeKey, key);
+        return { ok: false, question: asked, scopeChanged: true };
       }
-      patchExchange(scopeKey, key, { answer } as Partial<AskExchange>);
+      // Read under other members or checkouts than this conversation's: the
+      // server refuses such a follow-up, and it is set aside here either way.
+      if (!sameMembership(scope, answer) || (authority !== null && answer.authority !== authority)) {
+        patchExchange(scopeKey, key, { error: MEMBERSHIP_CHANGED_MESSAGE });
+        restart(scopeKey, key);
+        return { ok: false, question: asked, scopeChanged: true };
+      }
+      patchExchange(scopeKey, key, { answer });
+      if (answer.status === "answered" && answer.authority) {
+        const read = answer.authority;
+        update(scopeKey, (entry) => ({ ...entry, authority: read }));
+      }
+      return { ok: true };
+    }
+    if (result.ok) {
+      patchExchange(scopeKey, key, { answer: result.data } as Partial<AskExchange>);
       return { ok: true };
     }
     patchExchange(scopeKey, key, { error: result.error });

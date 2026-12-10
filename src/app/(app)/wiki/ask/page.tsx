@@ -5,6 +5,10 @@ import { servedScope, type ReaderParams } from "../scope";
 
 export const metadata: Metadata = { title: "Ask" };
 
+// The current project and the Workspaces that hold it are read per request:
+// prerendered, the legacy route would offer the Workspaces of build time.
+export const dynamic = "force-dynamic";
+
 /**
  * `/wiki/ask` — the full-page mode of the **Ask** overlay. Not a
  * wiki Page: no id, no references, nothing stored — the same ephemeral

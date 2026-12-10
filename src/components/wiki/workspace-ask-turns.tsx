@@ -21,6 +21,7 @@ import type {
 import { AskAnswerBody, AskExchangeFrame, type AskAnswerPage } from "./ask-turns";
 import type { WorkspaceAskExchange } from "./ask-store";
 import { Link } from "@/components/wiki/project-link";
+import { workspaceAskCitationUrl } from "@/lib/wiki/workspace/workspace-url";
 
 const WRAP = "[overflow-wrap:anywhere]";
 
@@ -56,28 +57,57 @@ const FAILURE_HINTS: Partial<Record<WorkspaceAskFailureReason, string>> = {
   "budget-exhausted": "Ask a narrower question, or choose fewer projects.",
 };
 
-/** The member each Page came from, by Project id: a turn searches one checkout per id. */
-function memberNames(coverage: WorkspaceAskCoverage): Map<string, string> {
-  return new Map(coverage.members.flatMap((m) => (m.projectId ? [[m.projectId, m.name] as const] : [])));
+/**
+ * Each member's name by its member id. Two members can hold one Project id,
+ * so a Page is named by the member that supplied it, never by its id alone.
+ */
+export function memberNames(coverage: WorkspaceAskCoverage): Map<string, string> {
+  return new Map(coverage.members.map((m) => [m.memberId, m.name] as const));
+}
+
+/** Said of a citation whose Project id no longer opens the checkout it was read from. */
+export const NOT_THIS_CHECKOUT =
+  "Its Project id no longer opens the checkout this answer read, so the Page is not linked: the link would open another checkout.";
+
+/**
+ * Whether a cited Page's own address still opens the exact member that
+ * supplied it: its owner is a member here whose checkout its Project id opens.
+ */
+export function opensOwner(page: Pick<WorkspaceAskPage, "memberId" | "projectId">, opens: ReadonlyMap<string, string>): boolean {
+  return opens.get(page.memberId) === page.projectId;
 }
 
 /**
- * A cited Page as a chip. It links to the member's own reader only while its
- * Project id opens that checkout here (`openable`); otherwise it is named, not linked.
+ * What a citation needs to be followed: its Workspace, and each member id with
+ * the Project id that opens its own checkout here as the shell last read it.
  */
+export type CitationLinks = { workspaceId: string; opens: ReadonlyMap<string, string> };
+
+/**
+ * A cited Page's link: the Workspace's citation step, which opens the Page
+ * only while its Project id still opens its owner's checkout; null when the
+ * shell already reads that it does not.
+ */
+export function citationHref(page: WorkspaceAskPage, links: CitationLinks): string | null {
+  if (!opensOwner(page, links.opens)) return null;
+  return workspaceAskCitationUrl(links.workspaceId, { memberId: page.memberId, projectId: page.projectId, url: page.url });
+}
+
+/** A cited Page as a chip, named by its owning member and linked only while it opens that member. */
 export function citedPage(
   page: WorkspaceAskPage,
   names: ReadonlyMap<string, string>,
-  openable: ReadonlySet<string>,
+  links: CitationLinks,
 ): AskAnswerPage {
-  const linked = openable.has(page.projectId);
+  const href = citationHref(page, links);
+  const linked = href !== null;
   return {
-    key: `${page.projectId}:${page.pageId}`,
+    key: `${page.memberId}:${page.pageId}`,
     title: page.title,
-    project: names.get(page.projectId) ?? page.projectId,
-    href: linked ? page.url : null,
+    project: names.get(page.memberId) ?? page.projectId,
+    href,
     navigation: "document",
-    ...(!linked && { note: "Its project's id no longer opens the checkout this answer read, so the Page is not linked." }),
+    ...(!linked && { note: NOT_THIS_CHECKOUT }),
   };
 }
 
@@ -174,11 +204,11 @@ function ContextLine({ exchange }: { exchange: WorkspaceAskExchange }) {
 
 function Outcome({
   answer,
-  openable,
+  links,
   quotesDefaultOpen,
 }: {
   answer: WorkspaceAskResponse;
-  openable: ReadonlySet<string>;
+  links: CitationLinks;
   quotesDefaultOpen: boolean;
 }) {
   const coverage = <AskCoverage coverage={answer.coverage} defaultOpen={quotesDefaultOpen} />;
@@ -187,12 +217,12 @@ function Outcome({
     return (
       <AskAnswerBody
         text={answer.answer}
-        pages={answer.pages.map((page) => citedPage(page, names, openable))}
+        pages={answer.pages.map((page) => citedPage(page, names, links))}
         quotes={answer.quotes.map((quote) => ({
           quote: quote.quote,
           verified: quote.verified,
           pageTitle: quote.page.title,
-          project: names.get(quote.page.projectId) ?? quote.page.projectId,
+          project: names.get(quote.page.memberId) ?? quote.page.projectId,
         }))}
         quotesDefaultOpen={quotesDefaultOpen}
       >
@@ -228,24 +258,29 @@ function Outcome({
 
 export function WorkspaceAskExchangeView({
   exchange,
-  openable,
+  links,
   quotesDefaultOpen = false,
 }: {
   exchange: WorkspaceAskExchange;
-  /** Project ids that open their member's own checkout here: only their Pages are links. */
-  openable: ReadonlySet<string>;
+  /** Only a Page its owner still opens under its Project id is a link. */
+  links: CitationLinks;
   quotesDefaultOpen?: boolean;
 }) {
   return (
-    <AskExchangeFrame
-      question={exchange.question}
-      error={exchange.error}
-      pending={exchange.answer === null}
-      questionNote={<ContextLine exchange={exchange} />}
-    >
-      {exchange.answer && (
-        <Outcome answer={exchange.answer} openable={openable} quotesDefaultOpen={quotesDefaultOpen} />
+    <div className="space-y-2">
+      <AskExchangeFrame
+        question={exchange.question}
+        error={exchange.error}
+        pending={exchange.answer === null && exchange.error === null}
+        questionNote={<ContextLine exchange={exchange} />}
+      >
+        {exchange.answer && <Outcome answer={exchange.answer} links={links} quotesDefaultOpen={quotesDefaultOpen} />}
+      </AskExchangeFrame>
+      {exchange.restarts && (
+        <p role="note" className="border-t border-dashed border-border pt-2 text-center text-[11px] text-muted-foreground" data-ask-restart>
+          The Workspace changed here. The turns above stay on screen and are not sent with later questions.
+        </p>
       )}
-    </AskExchangeFrame>
+    </div>
   );
 }

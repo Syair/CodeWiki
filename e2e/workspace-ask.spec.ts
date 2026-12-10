@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { blockingViolations, buttonsSettled } from "./helpers";
 
 /**
@@ -13,12 +13,15 @@ import { blockingViolations, buttonsSettled } from "./helpers";
  * answer cites Pages of other members by project.
  *
  * The suite's server reads the machine's registry, so this spec registers
- * three scratch checkouts — two with a Project id and a Feature map, one
- * without a Project id, which Ask cannot search — and two Workspaces: one
- * over all three, one whose only member is then unregistered. A real Agent
- * is never asked: `/api/agents` offers one API Agent, and `/api/ask` is
- * answered by the test with the members' real ids, as the route would.
- * Everything is removed when done.
+ * scratch checkouts — two with a Project id and a Feature map, one without a
+ * Project id, which Ask cannot search, a copy holding the first one's Project
+ * id, and nine more with long names — and four Workspaces: one over the first
+ * three, one whose only member is then unregistered, one over the first
+ * checkout and its copy, and one of twelve members. A real Agent is never
+ * asked: `/api/agents` offers one API Agent, and `/api/ask` is answered by the
+ * test with the members' real ids, as the route would. The journey for a
+ * changed Workspace lets its follow-up through to the real route, which
+ * refuses it before any Agent. Everything is removed when done.
  */
 
 let origin: string;
@@ -26,14 +29,20 @@ let api: APIRequestContext;
 let scratch: string;
 let workspaceId: string;
 let emptyId: string;
+let twinId: string;
+let fullId: string;
 const paths: string[] = [];
-/** Project id, member id and name of each checkout, by its short name. */
-const members: Record<"web" | "api" | "docs", { projectId: string | null; memberId: string; name: string }> = {} as never;
+type Key = "web" | "api" | "docs";
+/** Each checkout's path, Project id and name, by its short name. */
+const checkouts: Record<Key | "twin", { path: string; projectId: string | null; name: string; identity: string }> = {} as never;
 
 const NAME = "E2E ask";
 const EMPTY = "E2E ask unreachable";
+const TWIN = "E2E ask twin";
+const FULL = "E2E ask full";
 const FEATURE = { id: "01M9AK0000000000000000000A", name: "Check out" };
 const PAGE_ID = "01M9AK000000000000000000PG";
+const LONG_PATH = `src/${"a-very-long-directory-name/".repeat(30)}invoice.ts`;
 
 function featureMap(mapId: string, featureId: string, name: string) {
   return JSON.stringify({
@@ -63,18 +72,33 @@ function featureMap(mapId: string, featureId: string, name: string) {
   });
 }
 
-const write = (method: "post" | "delete", url: string, data: object) => api[method](url, { data, headers: { Origin: origin } });
+const write = (method: "post" | "delete" | "patch", url: string, data: object) =>
+  api[method](url, { data, headers: { Origin: origin } });
 
-async function checkout(name: string, { id, map }: { id: boolean; map?: string }): Promise<string> {
+async function checkout(name: string, { id, map, policy }: { id: boolean; map?: string; policy?: string }): Promise<string> {
   const path = join(scratch, name);
   await mkdir(join(path, ".codewiki"), { recursive: true });
   await writeFile(join(path, "package.json"), `{ "name": "${name}" }\n`);
+  // A copy of another checkout's wiki policy: the same Project id in a second checkout.
+  if (policy) await writeFile(join(path, ".codewiki", "policy.json"), policy);
   expect((await write("post", "/api/projects", { path, name })).ok()).toBe(true);
   paths.push(path);
   if (id) expect((await write("post", "/api/projects/id", { path })).ok()).toBe(true);
   if (map) await writeFile(join(path, ".codewiki", "feature-map.json"), featureMap(map, FEATURE.id, FEATURE.name));
   return path;
 }
+
+async function workspace(name: string, members: string[], folder: string): Promise<{ id: string; members: string[] }> {
+  const created = await write("post", "/api/workspaces", { name, members, location: join(scratch, folder) });
+  expect(created.ok()).toBe(true);
+  return (await created.json()) as { id: string; members: string[] };
+}
+
+/** The opaque member id Workspace Ask reports (`askMemberId`). */
+const memberId = (workspace: string, identity: string) =>
+  createHash("sha256").update(JSON.stringify([workspace, identity])).digest("hex");
+
+const bind = (projectId: string, path: string) => write("post", "/api/projects/binding", { projectId, path });
 
 test.beforeAll(async ({ playwright, baseURL }) => {
   origin = baseURL!;
@@ -84,36 +108,35 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   const shop = await checkout("ask-api", { id: true });
   const docs = await checkout("ask-docs", { id: false });
   const gone = await checkout("ask-gone", { id: true });
+  const { readFile } = await import("node:fs/promises");
+  const twin = await checkout("ask-twin", { id: false, policy: await readFile(join(web, ".codewiki", "policy.json"), "utf8") });
+  const extras: string[] = [];
+  for (let i = 1; i <= 9; i++) extras.push(await checkout(`ask-extra-${i}-${"with-a-long-unbroken-name".repeat(3)}`, { id: false }));
 
-  const created = await write("post", "/api/workspaces", { name: NAME, members: [web, shop, docs], location: join(scratch, "ws") });
-  expect(created.ok()).toBe(true);
-  const workspace = (await created.json()) as { id: string; members: string[] };
-  workspaceId = workspace.id;
-  const unreachable = await write("post", "/api/workspaces", { name: EMPTY, members: [gone], location: join(scratch, "ws2") });
-  expect(unreachable.ok()).toBe(true);
-  emptyId = ((await unreachable.json()) as { id: string }).id;
+  const main = await workspace(NAME, [web, shop, docs], "ws");
+  workspaceId = main.id;
+  emptyId = (await workspace(EMPTY, [gone], "ws2")).id;
   // Its one member leaves the registry: the Workspace remains, with nothing Ask can search.
   expect((await write("delete", "/api/projects", { path: gone })).ok()).toBe(true);
   paths.splice(paths.indexOf(gone), 1);
+  twinId = (await workspace(TWIN, [web, twin], "ws3")).id;
+  fullId = (await workspace(FULL, [web, shop, docs, ...extras], "ws4")).id;
 
   const registry = (await (await api.get("/api/projects")).json()) as {
     projects: { path: string; projectId: string | null; canonicalPath?: string }[];
   };
-  for (const [key, path] of [["web", web], ["api", shop], ["docs", docs]] as const) {
+  for (const [key, path] of [["web", web], ["api", shop], ["docs", docs], ["twin", twin]] as const) {
     const project = registry.projects.find((p) => p.path === path)!;
-    const identity = workspace.members.find((member) => member === project.canonicalPath)!;
-    expect(identity).toBeTruthy();
-    members[key] = {
-      projectId: project.projectId,
-      // The opaque member id Workspace Ask reports (`askMemberId`).
-      memberId: createHash("sha256").update(JSON.stringify([workspaceId, identity])).digest("hex"),
-      name: `ask-${key}`,
-    };
+    checkouts[key] = { path, projectId: project.projectId, name: `ask-${key}`, identity: project.canonicalPath! };
   }
+  expect(checkouts.twin.projectId).toBe(checkouts.web.projectId);
+  // Two checkouts hold the id: it opens the one it is bound to.
+  expect((await bind(checkouts.web.projectId!, web)).ok()).toBe(true);
+  expect(main.members).toContain(checkouts.web.identity);
 });
 
 test.afterAll(async () => {
-  for (const id of [workspaceId, emptyId]) if (id) await write("delete", "/api/workspaces", { id });
+  for (const id of [workspaceId, emptyId, twinId, fullId]) if (id) await write("delete", "/api/workspaces", { id });
   for (const path of paths) await write("delete", "/api/projects", { path });
   await api.dispose();
   await rm(scratch, { recursive: true, force: true });
@@ -132,13 +155,86 @@ async function fakeAgents(page: Page, { api: offerApi = true } = {}) {
 
 type AskBody = {
   question: string;
-  scope: { kind: string; workspaceId: string; projectIds?: string[] };
+  scope: { kind: string; workspaceId: string; projectIds?: string[]; authority?: string };
   context?: { projectId: string; featureId?: string; label?: string };
   transcript: { question: string }[];
 };
 
-/** Every Ask request, and a way to hold the next answers until the test releases them. */
-async function fakeAsk(page: Page) {
+/** One member as a faked turn reports it. */
+type Row = { memberId: string; projectId: string | null; name: string; searched: boolean; gaps?: string[] };
+
+/** The main Workspace's members, in its order. */
+function mainRows(): Row[] {
+  return (["web", "api", "docs"] as const).map((key) => ({
+    memberId: memberId(workspaceId, checkouts[key].identity),
+    projectId: checkouts[key].projectId,
+    name: checkouts[key].name,
+    searched: checkouts[key].projectId !== null,
+    ...(checkouts[key].projectId === null && { gaps: ["project-id-unavailable"] }),
+  }));
+}
+
+/** A route answer citing one "Billing" Page in every searched member, as `/api/ask` shapes it. */
+function answerFor(body: AskBody, rows: Row[], authority = "f".repeat(64)) {
+  const selected = body.scope.projectIds;
+  const inScope = rows.filter((row) => !selected || (row.projectId !== null && selected.includes(row.projectId)));
+  const pages = inScope
+    .filter((row) => row.searched)
+    .map((row) => ({
+      projectId: row.projectId!,
+      pageId: PAGE_ID,
+      memberId: row.memberId,
+      slug: "billing",
+      // One title in two members: the answer must tell them apart.
+      title: "Billing",
+      url: `/p/${row.projectId}/wiki/billing--${PAGE_ID}`,
+    }));
+  const path = body.question.includes("path");
+  return {
+    status: "answered",
+    scope: body.scope,
+    authority,
+    agent: { id: "deepseek", model: null, effort: null },
+    answer: path ? `It is written in ${LONG_PATH}, see \`${LONG_PATH}\`.` : `Answer to: ${body.question}`,
+    pages,
+    quotes: pages.slice(-1).map((page) => ({ page, quote: "Invoices are sent nightly.", verified: true })),
+    coverage: {
+      members: inScope.map((row) => ({
+        memberId: row.memberId,
+        projectId: row.projectId,
+        name: row.name,
+        search: row.searched ? "matched" : "unavailable",
+        gaps: row.gaps ?? [],
+        pagesListed: 1,
+        pagesRead: 1,
+        matches: 1,
+        passagesSent: 1,
+        truncated: false,
+      })),
+      limits: {},
+      filesAttempted: 2,
+      scanBytesCharged: 0,
+      toolCalls: 0,
+      evidenceChars: 0,
+      requests: 1,
+      discardedReferences: 0,
+      partial: inScope.some((row) => !row.searched),
+    },
+  };
+}
+
+/**
+ * Every Ask request, a way to hold the next answers until the test releases
+ * them, and, for the requests `passThrough` picks, the real route instead of a fake.
+ */
+async function fakeAsk(
+  page: Page,
+  {
+    rows = mainRows,
+    authority,
+    passThrough = () => false,
+  }: { rows?: () => Row[]; authority?: string; passThrough?: (body: AskBody, index: number) => boolean } = {},
+) {
   const asked: AskBody[] = [];
   let hold: Promise<void> | null = null;
   let release = () => {};
@@ -155,70 +251,37 @@ async function fakeAsk(page: Page) {
   await page.route("**/api/ask", async (route: Route) => {
     const body = route.request().postDataJSON() as AskBody;
     asked.push(body);
+    if (passThrough(body, asked.length - 1)) return route.continue();
     if (hold) await hold;
-    const selected = body.scope.projectIds;
-    const inScope = (["web", "api", "docs"] as const).filter(
-      (key) => !selected || (members[key].projectId !== null && selected.includes(members[key].projectId!)),
-    );
-    const searched = inScope.filter((key) => members[key].projectId !== null);
-    const pages = searched.map((key) => ({
-      projectId: members[key].projectId!,
-      pageId: PAGE_ID,
-      slug: "billing",
-      // One title in two members: the answer must tell them apart.
-      title: "Billing",
-      url: `/p/${members[key].projectId}/wiki/billing--${PAGE_ID}`,
-    }));
-    await route
-      .fulfill({
-        json: {
-          status: "answered",
-          scope: body.scope,
-          agent: { id: "deepseek", model: null, effort: null },
-          answer: `Answer to: ${body.question}`,
-          pages,
-          quotes: pages.slice(-1).map((page) => ({ page, quote: "Invoices are sent nightly.", verified: true })),
-          coverage: {
-            members: inScope.map((key) => ({
-              memberId: members[key].memberId,
-              projectId: members[key].projectId,
-              name: members[key].name,
-              search: members[key].projectId ? "matched" : "unavailable",
-              gaps: members[key].projectId ? [] : ["project-id-unavailable"],
-              pagesListed: 1,
-              pagesRead: 1,
-              matches: 1,
-              passagesSent: 1,
-              truncated: false,
-            })),
-            limits: {},
-            filesAttempted: 2,
-            scanBytesCharged: 0,
-            toolCalls: 0,
-            evidenceChars: 0,
-            requests: 1,
-            discardedReferences: 0,
-            partial: inScope.includes("docs"),
-          },
-        },
-      })
-      // A request the page stopped has no one to answer.
-      .catch(() => {});
+    // A request the page stopped has no one to answer.
+    await route.fulfill({ json: answerFor(body, rows(), authority) }).catch(() => {});
   });
   return held;
 }
 
 const askUrl = (id = workspaceId) => `/w/${encodeURIComponent(id)}/ask`;
 const mapUrl = (place = "") => `/w/${encodeURIComponent(workspaceId)}/map${place}`;
-const panel = (page: Page) => page.getByRole("region", { name: `Ask ${NAME}` });
+const panel = (page: Page, name = NAME) => page.getByRole("region", { name: `Ask ${name}` });
 const question = (page: Page) => page.getByRole("textbox", { name: "Question" });
+
+/** A citation leads to the Workspace's citation step for its own member, Project id and Page address. */
+async function expectCitation(link: Locator, workspace: string, key: Key | "twin", owner = memberId(workspace, checkouts[key].identity)) {
+  const href = (await link.getAttribute("href"))!;
+  const url = new URL(href, origin);
+  expect(url.pathname).toBe(`${askUrl(workspace)}/open`);
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    m: owner,
+    p: checkouts[key].projectId,
+    to: `/p/${checkouts[key].projectId}/wiki/billing--${PAGE_ID}`,
+  });
+}
 
 async function transitionsDone(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
 }
 
 /** No sideways scroll in the document, nor inside `region` at the viewport it is drawn in. */
-async function fitsSideways(page: Page, region: ReturnType<Page["locator"]>, what: string) {
+async function fitsSideways(page: Page, region: Locator, what: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${what}: document`).toBeLessThanOrEqual(0);
   expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth), `${what}: region`).toBeLessThanOrEqual(1);
   const box = (await region.boundingBox())!;
@@ -229,7 +292,11 @@ async function shot(page: Page, name: string) {
   if (!process.env.CODEWIKI_SHOTS) return;
   await transitionsDone(page);
   // Checkout and save-location paths are this machine's: masked in every shot.
-  await page.screenshot({ path: `screenshots/${name}.png`, mask: [page.locator("main .font-mono").filter({ hasText: /[/\\]/ })] });
+  // An answer's inline code is the fixture's own text, and stays readable.
+  await page.screenshot({
+    path: `screenshots/${name}.png`,
+    mask: [page.locator("main .font-mono:not(code)").filter({ hasText: /[/\\]/ })],
+  });
 }
 
 /**
@@ -267,7 +334,7 @@ test.beforeEach(async ({ page }) => {
 test("Ask about a Feature on the map keeps every member in scope and cites Pages of one title by project", async ({ page }) => {
   await fakeAgents(page);
   const ask = await fakeAsk(page);
-  await page.goto(mapUrl(`?m=${members.web.projectId}&f=${FEATURE.id}`));
+  await page.goto(mapUrl(`?m=${checkouts.web.projectId}&f=${FEATURE.id}`));
   const feature = page.getByRole("complementary", { name: FEATURE.name });
   await expect(feature).toBeVisible();
   await buttonsSettled(page);
@@ -284,13 +351,11 @@ test("Ask about a Feature on the map keeps every member in scope and cites Pages
   await expect(panel(page)).toContainText("Answer to: Where are invoices sent?");
   expect(ask.asked).toHaveLength(1);
   expect(ask.asked[0]!.scope).toEqual({ kind: "workspace", workspaceId });
-  expect(ask.asked[0]!.context).toMatchObject({ projectId: members.web.projectId, featureId: FEATURE.id });
+  expect(ask.asked[0]!.context).toMatchObject({ projectId: checkouts.web.projectId, featureId: FEATURE.id });
 
-  // The same title in two members: each chip names its project and opens that project's own reader.
-  const web = panel(page).getByRole("link", { name: "Billing · ask-web" });
-  const other = panel(page).getByRole("link", { name: "Billing · ask-api" });
-  await expect(web).toHaveAttribute("href", `/p/${members.web.projectId}/wiki/billing--${PAGE_ID}`);
-  await expect(other).toHaveAttribute("href", `/p/${members.api.projectId}/wiki/billing--${PAGE_ID}`);
+  // The same title in two members: each chip names its project and leads to that member's own Page.
+  await expectCitation(panel(page).getByRole("link", { name: "Billing · ask-web" }), workspaceId, "web");
+  await expectCitation(panel(page).getByRole("link", { name: "Billing · ask-api" }), workspaceId, "api");
   // The member Ask could not search is named apart from one that matched nothing.
   await expect(panel(page).locator("[data-ask-coverage]")).toContainText("Searched 2 of 3 projects · 1 unavailable");
 
@@ -337,8 +402,8 @@ test("the panel promoted to the page keeps its turns, its subset and a pending t
   await expect(page.getByRole("complementary", { name: "Pages in this conversation" })).toContainText("ask-api");
   await bothThemes(page, "desktop-19-workspace-ask-page");
   expect(ask.asked.map((body) => [body.question, body.scope.projectIds])).toEqual([
-    ["First?", [members.api.projectId]],
-    ["Second?", [members.api.projectId]],
+    ["First?", [checkouts.api.projectId]],
+    ["Second?", [checkouts.api.projectId]],
   ]);
   expect(ask.asked[1]!.transcript.map((turn) => turn.question)).toEqual(["First?"]);
 
@@ -359,14 +424,8 @@ test("changing the scope opens that scope's own conversation and stops the turn 
   await expect(thread).toContainText("Answer to: Everyone?");
   // Two Pages of one title, each under its own project, in the thread and in the rail.
   const rail = page.getByRole("complementary", { name: "Pages in this conversation" });
-  await expect(rail.getByRole("region", { name: "Cited in ask-web" }).getByRole("link")).toHaveAttribute(
-    "href",
-    `/p/${members.web.projectId}/wiki/billing--${PAGE_ID}`,
-  );
-  await expect(rail.getByRole("region", { name: "Cited in ask-api" }).getByRole("link")).toHaveAttribute(
-    "href",
-    `/p/${members.api.projectId}/wiki/billing--${PAGE_ID}`,
-  );
+  await expectCitation(rail.getByRole("region", { name: "Cited in ask-web" }).getByRole("link"), workspaceId, "web");
+  await expectCitation(rail.getByRole("region", { name: "Cited in ask-api" }).getByRole("link"), workspaceId, "api");
   await bothThemes(page, "desktop-19-workspace-ask-citations");
 
   await page.getByRole("button", { name: /change the projects searched/ }).click();
@@ -387,6 +446,92 @@ test("changing the scope opens that scope's own conversation and stops the turn 
   await expect(thread).not.toContainText("Only these?");
   await page.getByRole("radio", { name: "Only the projects checked below" }).check();
   await expect(thread).not.toContainText("Answer to: Only these?");
+});
+
+test("a follow-up after another tab changes the members is refused by the server before any Agent, and asks again without the old turns (COD-305 review)", async ({ page }) => {
+  // What the real route reads these members and checkouts under, without an Agent: a CLI Agent is refused after they are read.
+  const probe = await write("post", "/api/ask", { question: "Billing?", scope: { kind: "workspace", workspaceId }, agentId: "claude" });
+  const { authority } = (await probe.json()) as { authority: string };
+  expect(authority).toMatch(/^[0-9a-f]{64}$/);
+  await fakeAgents(page);
+  // The first answer is faked under the real authority; every later turn goes to the real route.
+  const ask = await fakeAsk(page, { authority, passThrough: (_body, index) => index > 0 });
+  await page.goto(askUrl());
+  await buttonsSettled(page);
+  const thread = page.getByRole("region", { name: "Conversation" });
+  await question(page).fill("Billing with A and B?");
+  await question(page).press("Enter");
+  await expect(thread).toContainText("Answer to: Billing with A and B?");
+
+  try {
+    // Another tab takes ask-docs out of the Workspace; this tab still shows the old members.
+    expect((await write("patch", "/api/workspaces", { id: workspaceId, members: [checkouts.web.path, checkouts.api.path] })).ok()).toBe(true);
+    const refused = page.waitForResponse((response) => response.url().endsWith("/api/ask"));
+    await question(page).fill("Billing follow-up?");
+    await question(page).press("Enter");
+    expect(await (await refused).json()).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect(ask.asked[1]).toMatchObject({ scope: { authority }, transcript: [{ question: "Billing with A and B?" }] });
+
+    // The members are read again: a new conversation, the question back in the field, nothing old sent.
+    await expect(page.locator("[data-ask-scope-changed]")).toBeVisible();
+    await expect(question(page)).toHaveValue("Billing follow-up?");
+    await expect(page.locator("[data-ask-scope]")).not.toContainText("cannot be searched");
+    await shot(page, "desktop-19-workspace-ask-scope-changed-light");
+    const retried = page.waitForResponse((response) => response.url().endsWith("/api/ask"));
+    await question(page).press("Enter");
+    expect(await (await retried).json()).not.toMatchObject({ reason: "scope-changed" });
+    expect(ask.asked[2]!.transcript).toEqual([]);
+    expect(ask.asked[2]!.scope).not.toHaveProperty("authority");
+  } finally {
+    await write("patch", "/api/workspaces", { id: workspaceId, members: [checkouts.web.path, checkouts.api.path, checkouts.docs.path] });
+  }
+});
+
+test("a citation of a Project id two checkouts share names and opens its own member only, even after the id is rebound (COD-305 review)", async ({ page }) => {
+  const web = memberId(twinId, checkouts.web.identity);
+  const twin = memberId(twinId, checkouts.twin.identity);
+  await fakeAgents(page);
+  await fakeAsk(page, {
+    // The copy's row comes last: a label read by Project id alone would name it.
+    rows: () => [
+      { memberId: web, projectId: checkouts.web.projectId, name: "ask-web", searched: true },
+      { memberId: twin, projectId: checkouts.web.projectId, name: "ask-twin", searched: false, gaps: ["opens-elsewhere"] },
+    ],
+  });
+  await page.goto(askUrl(twinId));
+  await buttonsSettled(page);
+  await question(page).fill("Billing?");
+  await question(page).press("Enter");
+  const thread = page.getByRole("region", { name: "Conversation" });
+  const chip = thread.getByRole("link", { name: "Billing · ask-web" });
+  await expect(chip).toBeVisible();
+  await expect(thread).not.toContainText("Billing · ask-twin");
+  await expectCitation(chip, twinId, "web", web);
+
+  // Followed while the id opens ask-web: the Page's own address. The link is
+  // kept: a reload of the Ask page would start the conversation afresh.
+  const href = (await chip.getAttribute("href"))!;
+  await chip.click();
+  await expect(page).toHaveURL(new RegExp(`/p/${checkouts.web.projectId}/wiki/billing--${PAGE_ID}$`));
+  try {
+    // Rebound to the copy while the conversation's tab still shows the old link.
+    expect((await bind(checkouts.web.projectId!, checkouts.twin.path)).ok()).toBe(true);
+    // The link the conversation drew before the rebinding, followed now.
+    await page.goto(href);
+    await expect(page.getByRole("heading", { level: 1, name: "This cited Page is not opened" })).toBeVisible();
+    await expect(page.locator("[data-ask-citation-refused]")).toContainText("would open another checkout");
+    expect(new URL(page.url()).pathname).toBe(`${askUrl(twinId)}/open`);
+    // Still the Workspace's Ask screen: no project's search or writes in its header.
+    await expect(page.getByRole("navigation", { name: "Workspace sections" }).getByRole("link", { name: "Ask" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.locator("header").getByText("New page")).toHaveCount(0);
+    expect(await blockingViolations(page)).toEqual([]);
+    await shot(page, "desktop-19-workspace-ask-citation-refused-light");
+  } finally {
+    await bind(checkouts.web.projectId!, checkouts.web.path);
+  }
 });
 
 test("the Ask page names the members it cannot search, and a Workspace with none says what is usable", async ({ page }) => {
@@ -439,33 +584,64 @@ test("Ask is reached by keyboard: its navigation item, and its own chord apart f
   await expect(page.getByRole("button", { name: "Ask this Workspace" })).toBeFocused();
 });
 
-test("the panel and the page fit a phone in both themes", async ({ page }) => {
+test("the panel and the page fit a phone in both themes, long paths in answers included", async ({ page }) => {
   await fakeAgents(page);
   await fakeAsk(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(askUrl());
   await buttonsSettled(page);
-  await question(page).fill("A question that is long enough to wrap, with an_unbroken_token_that_never_ends_here_at_all?");
+  await question(page).fill("Which path, with an_unbroken_token_that_never_ends_here_at_all?");
   await question(page).press("Enter");
   const thread = page.getByRole("region", { name: "Conversation" });
   await expect(thread).toContainText("Billing · ask-api");
-  await fitsSideways(page, thread, "Ask page");
+  await expect(thread.locator("code").first()).toHaveText(LONG_PATH);
+  // The transcript scroller itself, not only the page around it.
+  await fitsSideways(page, thread, "Ask page thread");
   await bothThemes(page, "mobile-19-workspace-ask-page");
 
-  await page.goto(mapUrl(`?m=${members.web.projectId}&f=${FEATURE.id}`));
+  await page.goto(mapUrl(`?m=${checkouts.web.projectId}&f=${FEATURE.id}`));
   await buttonsSettled(page);
   await page.getByRole("complementary", { name: FEATURE.name }).getByRole("button", { name: "Ask about this" }).click();
-  await question(page).fill("Narrow?");
+  await question(page).fill("Narrow path?");
   await question(page).press("Enter");
-  await expect(panel(page)).toContainText("Answer to: Narrow?");
+  await expect(panel(page).locator("code").first()).toHaveText(LONG_PATH);
   await fitsSideways(page, panel(page), "Ask panel");
+  await fitsSideways(page, panel(page).locator("[data-ask-thread]"), "Ask panel thread");
   await bothThemes(page, "mobile-19-workspace-ask-overlay", "[data-workspace-ask-panel]");
 });
 
+test("with twelve members, the scope picker scrolls on its own and keeps the question field on a phone (COD-305 review)", async ({ page }) => {
+  await fakeAgents(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/w/${encodeURIComponent(fullId)}/search`);
+  await buttonsSettled(page);
+  await page.getByRole("button", { name: "Ask this Workspace" }).click();
+  const box = panel(page, FULL);
+  await box.getByRole("button", { name: /change the projects searched/ }).click();
+  await box.getByRole("radio", { name: "Only the projects checked below" }).check();
+  await expect(box.locator("[data-ask-scope]")).toContainText("10 projects cannot be searched");
+
+  const list = box.locator("[data-ask-scope-members]");
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  // The field and Send stay on screen, inside the panel.
+  await expect(question(page)).toBeInViewport();
+  const field = (await question(page).boundingBox())!;
+  const frame = (await box.boundingBox())!;
+  expect(field.y + field.height).toBeLessThanOrEqual(Math.min(frame.y + frame.height, 844));
+  // And the last member is reached by scrolling the list.
+  const last = list.getByRole("checkbox").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await fitsSideways(page, box, "Ask panel with twelve members");
+  await bothThemes(page, "mobile-19-workspace-ask-twelve-members", "[data-workspace-ask-panel]");
+});
+
 test("Project Ask stays the project's and offers its Workspace only as an explicit choice", async ({ page }) => {
-  await page.goto(`/p/${members.web.projectId}/wiki/ask`);
+  await page.goto(`/p/${checkouts.api.projectId}/wiki/ask`);
   await expect(page.getByRole("heading", { level: 1, name: "Ask" })).toBeVisible();
   const choice = page.getByRole("navigation", { name: "Ask across a Workspace" });
   await expect(choice).toContainText("Scope: this project.");
-  await expect(choice.getByRole("link", { name: `Ask across ${NAME}` })).toHaveAttribute("href", askUrl());
+  // ask-api is in two Workspaces: each is offered, neither chosen for the reader.
+  await expect(choice.getByRole("link", { name: `Ask across ${NAME}`, exact: true })).toHaveAttribute("href", askUrl());
+  await expect(choice.getByRole("link", { name: `Ask across ${FULL}`, exact: true })).toHaveAttribute("href", askUrl(fullId));
 });

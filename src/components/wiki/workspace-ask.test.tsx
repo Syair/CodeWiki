@@ -32,6 +32,7 @@ vi.mock("./use-agents", async () => {
 import { _resetAskConversation } from "./ask-store";
 import { AskAboutThis, WorkspaceAskOverlay, WorkspaceAskProvider } from "./workspace-ask";
 import { WorkspaceAskPage } from "./workspace-ask-page";
+import { workspaceAskCitationUrl } from "@/lib/wiki/workspace/workspace-url";
 
 const P1 = "01M9WA0000000000000000000A";
 const P2 = "01M9WA0000000000000000000B";
@@ -64,15 +65,19 @@ function coverage(search: Record<string, "matched" | "no-matches" | "not-searche
   };
 }
 
-const page = (projectId: string) => ({
-  projectId, pageId: PAGE, slug: "billing", title: "Billing", url: `/p/${projectId}/wiki/billing--${PAGE}`,
+const OWNER: Record<string, string> = { [P1]: "m1", [P2]: "m2", [P3]: "m3" };
+const page = (projectId: string, memberId = OWNER[projectId]!) => ({
+  projectId, pageId: PAGE, memberId, slug: "billing", title: "Billing", url: `/p/${projectId}/wiki/billing--${PAGE}`,
 });
+/** Where a citation chip leads: the Workspace's step that opens it only for its own member. */
+const followed = (projectId: string, memberId = OWNER[projectId]!) =>
+  workspaceAskCitationUrl("w1", { memberId, projectId, url: `/p/${projectId}/wiki/billing--${PAGE}` });
 
 function answered(projectIds: string[], over: Partial<Coverage> = {}): WorkspaceAskResponse {
   return {
-    status: "answered", scope: { kind: "workspace", workspaceId: "w1" }, agent: null,
+    status: "answered", scope: { kind: "workspace", workspaceId: "w1" }, agent: null, authority: "a".repeat(64),
     answer: "Billing is shared.",
-    pages: projectIds.map(page),
+    pages: projectIds.map((projectId) => page(projectId)),
     quotes: [{ page: page(P2), quote: "Invoices are sent nightly.", verified: true }],
     coverage: { ...coverage(), ...over },
   };
@@ -155,7 +160,7 @@ describe("Workspace Ask", () => {
     expect(calls[0]!.body.scope).not.toHaveProperty("projectIds");
     await act(async () => calls[0]!.release(answered([P2])));
     const cited = await within(panel()).findByRole("link", { name: "Billing · shop-api" });
-    expect(cited).toHaveAttribute("href", `/p/${P2}/wiki/billing--${PAGE}`);
+    expect(cited).toHaveAttribute("href", followed(P2));
     expect(panel().textContent).toContain("Context: Feature “Check out” in shop-web");
   });
 
@@ -263,8 +268,8 @@ describe("Workspace Ask", () => {
       calls[0]!.release(answered([P1, P2, P3], { members: [...coverage().members.slice(0, 2), third] })),
     );
     const thread = screen.getByRole("region", { name: "Conversation" });
-    expect(within(thread).getByRole("link", { name: "Billing · shop-web" })).toHaveAttribute("href", `/p/${P1}/wiki/billing--${PAGE}`);
-    expect(within(thread).getByRole("link", { name: "Billing · shop-api" })).toHaveAttribute("href", `/p/${P2}/wiki/billing--${PAGE}`);
+    expect(within(thread).getByRole("link", { name: "Billing · shop-web" })).toHaveAttribute("href", followed(P1));
+    expect(within(thread).getByRole("link", { name: "Billing · shop-api" })).toHaveAttribute("href", followed(P2));
     // Its id is not one the shell read as opening this member's checkout: named, not linked.
     expect(within(thread).queryByRole("link", { name: "Billing · shop-old" })).toBeNull();
     expect(thread.textContent).toContain("Billing · shop-old");
@@ -273,6 +278,73 @@ describe("Workspace Ask", () => {
     const rail = screen.getByRole("complementary", { name: "Pages in this conversation" });
     expect(within(rail).getByRole("region", { name: "Cited in shop-web" })).toBeInTheDocument();
     expect(within(rail).getByRole("region", { name: "Cited in shop-api" })).toBeInTheDocument();
+  });
+
+  it("names a citation by the member that supplied it when two checkouts share its Project id, and drops the turn when the id is rebound (COD-305 review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    const twin = (bound: "a" | "z"): WorkspaceAskMemberOption[] => [
+      { memberId: "a", name: "shop-web", projectId: bound === "a" ? P1 : null, note: bound === "a" ? null : "Links to its Project id open another checkout, so it is not searched." },
+      { memberId: "z", name: "shop-web-copy", projectId: bound === "z" ? P1 : null, note: bound === "z" ? null : "Links to its Project id open another checkout, so it is not searched." },
+    ];
+    const view = (bound: "a" | "z") => (
+      <Shell members={twin(bound)} onAskPage>
+        <WorkspaceAskPage gap={null} />
+      </Shell>
+    );
+    const { rerender } = render(view("a"));
+    await ask(user, "Billing?");
+    const rows = coverage().members;
+    await act(async () =>
+      calls[0]!.release({
+        ...answered([]),
+        pages: [page(P1, "a")],
+        quotes: [{ page: page(P1, "a"), quote: "Invoices are sent nightly.", verified: true }],
+        // The copy's row comes last: a label by Project id alone would name it.
+        coverage: { ...coverage(), members: [
+          { ...rows[0]!, memberId: "a", projectId: P1, name: "shop-web" },
+          { ...rows[2]!, memberId: "z", projectId: P1, name: "shop-web-copy", gaps: ["opens-elsewhere"] },
+        ] },
+      }),
+    );
+    const thread = screen.getByRole("region", { name: "Conversation" });
+    expect(within(thread).getByRole("link", { name: "Billing · shop-web" })).toHaveAttribute("href", followed(P1, "a"));
+    expect(thread.textContent).not.toContain("Billing · shop-web-copy");
+    expect(within(screen.getByRole("complementary", { name: "Pages in this conversation" })).getByRole("region", { name: "Cited in shop-web" })).toBeInTheDocument();
+
+    // The id is rebound to the copy: another scope, so the turn read from shop-web is neither shown nor sent.
+    rerender(view("z"));
+    expect(thread.textContent).not.toContain("Billing?");
+    await ask(user, "Again?");
+    expect(calls[1]!.body.transcript).toEqual([]);
+    expect(calls[1]!.body.scope).toEqual({ kind: "workspace", workspaceId: "w1" });
+  });
+
+  it("reads the members again when the server says the Workspace changed, and resends no earlier turn (COD-305 review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    render(
+      <Shell onAskPage>
+        <WorkspaceAskPage gap={null} />
+      </Shell>,
+    );
+    await ask(user, "First?");
+    await act(async () => calls[0]!.release(answered([P1])));
+    await ask(user, "Second?");
+    expect(calls[1]!.body).toMatchObject({ scope: { authority: "a".repeat(64) }, transcript: [{ question: "First?" }] });
+    await act(async () =>
+      calls[1]!.release({
+        status: "failed", reason: "scope-changed", message: "Workspace membership or the wiki evidence changed during this turn.",
+        scope: { kind: "workspace", workspaceId: "w1" }, authority: "b".repeat(64), agent: null, coverage: coverage(),
+      }),
+    );
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("Second?"));
+    expect(document.querySelector("[data-ask-scope-changed]")).not.toBeNull();
+    expect(document.querySelector("[data-ask-restart]")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Send question" }));
+    expect(calls[2]!.body.transcript).toEqual([]);
+    expect(calls[2]!.body.scope).not.toHaveProperty("authority");
   });
 
   it("keeps unavailable and unsearched members apart from members with no matches", async () => {

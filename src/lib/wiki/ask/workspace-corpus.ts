@@ -190,7 +190,7 @@ export function askPage(corpus: MemberCorpus, id: string): WorkspaceAskPage | nu
   const projectId = corpus.member.wiki.projectId;
   const page = corpus.map.pages.find((page) => page.id === id);
   return page ? {
-    projectId, pageId: page.id, slug: page.slug,
+    projectId, pageId: page.id, memberId: corpus.member.info.memberId, slug: page.slug,
     title: askPublicText(page.title, 240), url: inProject(projectId, page.url),
   } : null;
 }

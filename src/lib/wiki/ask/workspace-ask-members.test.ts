@@ -28,7 +28,7 @@ vi.mock("@/lib/wiki/workspace/project-checkouts", () => ({
     ]),
 }));
 
-import { readWorkspaceAskMembers } from "./workspace-ask-members";
+import { readWorkspaceAskMembers, resolveWorkspaceAskCitation } from "./workspace-ask-members";
 import { askMemberId } from "./workspace-scope";
 
 describe("readWorkspaceAskMembers", () => {
@@ -47,5 +47,22 @@ describe("readWorkspaceAskMembers", () => {
     // The same opaque id a turn's coverage reports, so a conversation can name the member list it froze.
     expect(members[0]!.memberId).toBe(askMemberId("w1", "/repo/web"));
     expect(members[0]!.memberId).not.toBe(askMemberId("w2", "/repo/web"));
+  });
+
+  it("opens a citation only for the member that supplied it, under the id that opens that member now (COD-305 review)", async () => {
+    const url = `/p/${P}/wiki/billing--01M9WM00000000000000000PG0`;
+    const web = askMemberId("w1", "/repo/web");
+    const api = askMemberId("w1", "/repo/api");
+    const workspace = { id: "w1", members: [] };
+    expect(await resolveWorkspaceAskCitation(workspace, { memberId: web, projectId: P, url })).toEqual({ kind: "open", url });
+    // The same id cited from another member: its address would open web's checkout, not the one read.
+    expect(await resolveWorkspaceAskCitation(workspace, { memberId: api, projectId: P, url })).toMatchObject({
+      kind: "refused", reason: expect.stringContaining("would open another checkout"),
+    });
+    expect(await resolveWorkspaceAskCitation(workspace, { memberId: "gone", projectId: P, url })).toMatchObject({ kind: "refused" });
+    // Only a Page address under the cited id is followed.
+    for (const other of ["https://example.com/", `/p/${P}/wiki/features`, "/p/01M9WM0000000000000000000B/wiki/billing--01M9WM00000000000000000PG0"]) {
+      expect(await resolveWorkspaceAskCitation(workspace, { memberId: web, projectId: P, url: other })).toMatchObject({ kind: "refused" });
+    }
   });
 });

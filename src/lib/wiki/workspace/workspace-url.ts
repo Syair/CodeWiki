@@ -67,6 +67,33 @@ export function readWorkspaceSearchQuery(params: PageSearchParams | URLSearchPar
   return (param(params, SEARCH_PARAM) ?? "").trim();
 }
 
+/** A Page a Workspace Ask answer cites: the member that supplied it, the Project id it was read under, and its address. */
+export type WorkspaceAskCitation = { memberId: string; projectId: string; url: string };
+
+const CITATION_PARAMS = { memberId: "m", projectId: "p", url: "to" } as const;
+
+/**
+ * Where a Workspace Ask citation is followed (COD-305): a step that opens
+ * `citation.url` only while its Project id still opens the checkout of the
+ * member that supplied the Page. Two checkouts can hold one id, and its
+ * binding can move after the answer, so the address alone could open the other.
+ */
+export function workspaceAskCitationUrl(workspace: string, citation: WorkspaceAskCitation): string {
+  return withSearchParams(`${workspaceUrl(workspace, "ask")}/open`, {
+    [CITATION_PARAMS.memberId]: citation.memberId,
+    [CITATION_PARAMS.projectId]: citation.projectId,
+    [CITATION_PARAMS.url]: citation.url,
+  });
+}
+
+/** The citation a resolver URL names, or null when it names none in full. */
+export function readWorkspaceAskCitation(params: PageSearchParams | URLSearchParams): WorkspaceAskCitation | null {
+  const memberId = param(params, CITATION_PARAMS.memberId);
+  const projectId = param(params, CITATION_PARAMS.projectId);
+  const url = param(params, CITATION_PARAMS.url);
+  return memberId && projectId && url ? { memberId, projectId, url } : null;
+}
+
 /**
  * Marks a segment whose id was escaped. A URL parser collapses a `.` or `..`
  * segment, percent-encoded or not, so such an id would lose its own path:
@@ -116,6 +143,9 @@ export type WorkspacePath = { kind: "list" } | { kind: "workspace"; workspaceId:
  */
 export function parseWorkspacePath(pathname: string): WorkspacePath | null {
   if (pathname === WORKSPACES_URL || pathname === `${WORKSPACES_URL}/`) return { kind: "list" };
+  // A followed Ask citation that is not opened is explained on Ask's own screen.
+  const citation = new RegExp(`^/${WORKSPACE_SEGMENT}/([^/]+)/${SECTION_SEGMENTS.ask}/open/?$`).exec(pathname);
+  if (citation) return { kind: "workspace", workspaceId: workspaceIdFromSegment(citation[1]!), section: "ask" };
   const match = new RegExp(`^/${WORKSPACE_SEGMENT}/([^/]+)(?:/([^/]*))?/?$`).exec(pathname);
   if (!match) return null;
   const workspaceId = workspaceIdFromSegment(match[1]!);

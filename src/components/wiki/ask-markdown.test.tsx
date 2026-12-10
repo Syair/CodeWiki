@@ -15,6 +15,16 @@ describe("AskMarkdown", () => {
     expect(document.body.textContent).not.toContain("`");
   });
 
+  it("lets a long unbroken path break anywhere, in prose and in inline code (COD-305 review)", () => {
+    const path = "src/" + "very-long-directory-name/".repeat(40) + "file.ts";
+    render(<AskMarkdown text={`See ${path} and \`${path}\`.`} />);
+    const code = screen.getByText(path, { selector: "code" });
+    // jsdom lays nothing out: the wrapping is asserted as the classes that apply it.
+    expect(code.className).toContain("[overflow-wrap:anywhere]");
+    expect(code.closest("div")!.className).toContain("[overflow-wrap:anywhere]");
+    expect(code.closest("div")!.className).toContain("min-w-0");
+  });
+
   it("groups bullet and numbered lines into lists", () => {
     render(
       <AskMarkdown

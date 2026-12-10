@@ -18,25 +18,31 @@ import {
   WorkspaceAskThread,
   useWorkspaceAsk,
 } from "./workspace-ask";
+import { citationHref, memberNames } from "./workspace-ask-turns";
 
 const WRAP = "[overflow-wrap:anywhere]";
 
-type RailGroup = { project: string; projectId: string; pages: { page: CitedPage; count: number }[] };
+type RailGroup = { project: string; memberId: string; pages: { page: CitedPage; count: number }[] };
 
-/** Every Page the conversation has cited, by project, most cited first. */
+/**
+ * Every Page the conversation has cited, by the member that supplied it, most
+ * cited first. By member, not by Project id: two checkouts can hold one id.
+ */
 function citedPages(exchanges: readonly AskExchange[]): RailGroup[] {
   const groups = new Map<string, RailGroup>();
   for (const exchange of exchanges) {
     if (exchange.kind !== "workspace" || exchange.answer?.status !== "answered") continue;
-    const names = new Map(exchange.answer.coverage.members.map((m) => [m.projectId, m.name]));
+    const names = memberNames(exchange.answer.coverage);
     for (const page of exchange.answer.pages) {
-      const group = groups.get(page.projectId) ?? {
-        project: names.get(page.projectId) ?? page.projectId,
-        projectId: page.projectId,
+      const group = groups.get(page.memberId) ?? {
+        project: names.get(page.memberId) ?? page.projectId,
+        memberId: page.memberId,
         pages: [],
       };
-      groups.set(page.projectId, group);
-      const entry = group.pages.find(({ page: seen }) => seen.pageId === page.pageId);
+      groups.set(page.memberId, group);
+      const entry = group.pages.find(
+        ({ page: seen }) => seen.pageId === page.pageId && seen.projectId === page.projectId,
+      );
       if (entry) entry.count += 1;
       else group.pages.push({ page, count: 1 });
     }
@@ -45,9 +51,10 @@ function citedPages(exchanges: readonly AskExchange[]): RailGroup[] {
 }
 
 export function WorkspaceAskPage({ gap }: { gap: ReactNode }) {
-  const { workspace, scope, openable } = useWorkspaceAsk();
+  const { workspace, scope, opens } = useWorkspaceAsk();
   const { exchanges } = useAskConversation(scope);
   const rail = useMemo(() => citedPages(exchanges), [exchanges]);
+  const links = useMemo(() => ({ workspaceId: workspace.id, opens }), [workspace.id, opens]);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -136,7 +143,7 @@ export function WorkspaceAskPage({ gap }: { gap: ReactNode }) {
               <p className="text-xs text-muted-foreground">Cited Pages collect here by project as you ask.</p>
             ) : (
               rail.map((group) => (
-                <section key={group.projectId} aria-label={`Cited in ${group.project}`}>
+                <section key={group.memberId} aria-label={`Cited in ${group.project}`}>
                   <h3 className={`text-xs font-semibold ${WRAP}`}>{group.project}</h3>
                   <ul className="mt-1 space-y-1.5">
                     {group.pages.map(({ page, count }) => {
@@ -148,12 +155,13 @@ export function WorkspaceAskPage({ gap }: { gap: ReactNode }) {
                           </span>
                         </>
                       );
+                      const href = citationHref(page, links);
                       return (
-                        <li key={page.pageId}>
-                          {openable.has(page.projectId) ? (
+                        <li key={`${page.projectId}:${page.pageId}`}>
+                          {href ? (
                             // Loaded in full: the member's reader holds its own header and sidebar state.
                             <a
-                              href={page.url}
+                              href={href}
                               className="block rounded-lg border border-border bg-background px-3 py-2 hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               {body}

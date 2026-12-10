@@ -21,8 +21,10 @@ const agent = { agentId: "deepseek", model: "", effort: "" };
 const P1 = "01M9AS0000000000000000000A";
 const P2 = "01M9AS0000000000000000000B";
 const PAGE = "01M9AS000000000000000000PG";
-const all: AskScope = { kind: "workspace", workspaceId: "w1", members: ["m1", "m2"], projectIds: null };
-const subset: AskScope = { ...all, projectIds: [P2] };
+const MEMBERS = [{ memberId: "m1", projectId: P1 }, { memberId: "m2", projectId: P2 }];
+const all = { kind: "workspace", workspaceId: "w1", members: MEMBERS, projectIds: null } as const;
+const subset = { ...all, projectIds: [P2] } as const;
+const AUTHORITY = "a".repeat(64);
 
 function member(memberId: string, projectId: string) {
   return {
@@ -31,14 +33,16 @@ function member(memberId: string, projectId: string) {
   };
 }
 
-function answered(projectIds: string[], members = [member("m1", P1), member("m2", P2)]) {
+function answered(projectIds: string[], members = [member("m1", P1), member("m2", P2)], authority = AUTHORITY) {
   return {
     status: "answered",
     scope: { kind: "workspace", workspaceId: "w1" },
+    authority,
     agent: null,
     answer: "An answer.",
     pages: projectIds.map((projectId) => ({
-      projectId, pageId: PAGE, slug: "billing", title: "Billing", url: `/p/${projectId}/wiki/billing--${PAGE}`,
+      projectId, pageId: PAGE, memberId: projectId === P1 ? "m1" : "m2", slug: "billing", title: "Billing",
+      url: `/p/${projectId}/wiki/billing--${PAGE}`,
     })),
     quotes: [],
     coverage: {
@@ -66,10 +70,14 @@ const conversation = (scope: AskScope) => renderHook(() => useAskConversation(sc
 
 describe("scoped Ask conversations (COD-305)", () => {
   it("keys a Workspace scope by its id, its member list and its sorted selection", () => {
-    expect(askScopeKey({ ...all, members: ["m2", "m1"] })).toBe(askScopeKey(all));
+    expect(askScopeKey({ ...all, members: [...MEMBERS].reverse() })).toBe(askScopeKey(all));
     expect(askScopeKey({ ...all, projectIds: [P2, P1] })).toBe(askScopeKey({ ...all, projectIds: [P1, P2] }));
     expect(askScopeKey(subset)).not.toBe(askScopeKey(all));
-    expect(askScopeKey({ ...all, members: ["m1"] })).not.toBe(askScopeKey(all));
+    expect(askScopeKey({ ...all, members: [MEMBERS[0]!] })).not.toBe(askScopeKey(all));
+    // A shared Project id rebound from one member's checkout to another's is another scope.
+    const twin = [{ memberId: "a", projectId: P1 }, { memberId: "z", projectId: null }];
+    const rebound = [{ memberId: "a", projectId: null }, { memberId: "z", projectId: P1 }];
+    expect(askScopeKey({ ...all, members: twin, projectIds: [P1] })).not.toBe(askScopeKey({ ...all, members: rebound, projectIds: [P1] }));
     expect(askScopeKey({ kind: "project", projectId: P1 })).not.toBe(askScopeKey({ kind: "project", projectId: P2 }));
   });
 
@@ -96,9 +104,52 @@ describe("scoped Ask conversations (COD-305)", () => {
     expect(calls[2]!.body.transcript).toEqual([
       { question: "All members?", answer: "An answer.", pages: [{ projectId: P1, pageId: PAGE }] },
     ]);
-    expect(calls[2]!.body.scope).toEqual({ kind: "workspace", workspaceId: "w1" });
+    // The follow-up carries the authority its last answer was read under.
+    expect(calls[2]!.body.scope).toEqual({ kind: "workspace", workspaceId: "w1", authority: AUTHORITY });
     calls[2]!.release(answered([P1]));
     await third;
+  });
+
+  it("after a scope-changed reply, sends neither the earlier turns nor their authority (COD-305 review)", async () => {
+    const calls = heldFetch();
+    const first = submitAskQuestion({ question: "Members A and B?", agent, scope: all });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    calls[0]!.release(answered([P1]));
+    await first;
+
+    // Another tab changed the members: the server refuses the follow-up before any Agent.
+    const second = submitAskQuestion({ question: "Follow-up?", agent, scope: all });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]!.body).toMatchObject({ scope: { authority: AUTHORITY }, transcript: [{ question: "Members A and B?" }] });
+    calls[1]!.release({
+      status: "failed", reason: "scope-changed", message: "Changed.", scope: { kind: "workspace", workspaceId: "w1" },
+      authority: "b".repeat(64), agent: null, coverage: answered([]).coverage,
+    });
+    expect(await second).toEqual({ ok: false, question: "Follow-up?", scopeChanged: true });
+    expect(conversation(all).current.exchanges).toMatchObject([
+      { question: "Members A and B?" },
+      { question: "Follow-up?", restarts: true, answer: { reason: "scope-changed" } },
+    ]);
+
+    const retry = submitAskQuestion({ question: "Follow-up?", agent, scope: all });
+    await vi.waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls[2]!.body.transcript).toEqual([]);
+    expect(calls[2]!.body.scope).toEqual({ kind: "workspace", workspaceId: "w1" });
+    calls[2]!.release(answered([P2], undefined, "c".repeat(64)));
+    await retry;
+  });
+
+  it("sets aside an answer read under another authority than its conversation's", async () => {
+    const calls = heldFetch();
+    const first = submitAskQuestion({ question: "First?", agent, scope: all });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    calls[0]!.release(answered([P1]));
+    await first;
+    const second = submitAskQuestion({ question: "Second?", agent, scope: all });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    calls[1]!.release(answered([P1], undefined, "d".repeat(64)));
+    expect(await second).toMatchObject({ ok: false, scopeChanged: true });
+    expect(conversation(all).current.exchanges.at(-1)).toMatchObject({ error: MEMBERSHIP_CHANGED_MESSAGE, restarts: true });
   });
 
   it("drops a late answer to a superseded turn instead of applying it anywhere", async () => {
@@ -148,7 +199,7 @@ describe("scoped Ask conversations (COD-305)", () => {
     const turn = submitAskQuestion({ question: "Who joined?", agent, scope: all });
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     calls[0]!.release(answered([P1], [member("m1", P1), member("m2", P2), member("m3", "01M9AS0000000000000000000C")]));
-    expect(await turn).toEqual({ ok: false, question: "Who joined?" });
+    expect(await turn).toEqual({ ok: false, question: "Who joined?", scopeChanged: true });
     expect(conversation(all).current.exchanges).toMatchObject([{ answer: null, error: MEMBERSHIP_CHANGED_MESSAGE }]);
     // Set aside, it is no answered turn: the next question resends none of it.
     const next = submitAskQuestion({ question: "Again?", agent, scope: all });
