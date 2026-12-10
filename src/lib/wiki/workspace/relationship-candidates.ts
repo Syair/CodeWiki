@@ -17,6 +17,7 @@ export type RelationshipDetail = {
   caller: RequestObservation["caller"];
   match: RouteObservation & { key: string };
   alternativeRoutes: RouteObservation[];
+  incomplete?: boolean;
 };
 
 type RelatedConnection = { key: string; review: "approved" | "unverified"; freshness: ConnectionEvidenceState };
@@ -79,7 +80,10 @@ export function relationshipCandidateKey(from: ConnectionEnd, to: ConnectionEnd,
 }
 
 function compareEvidenceQuality(a: RelationshipDetail, b: RelationshipDetail): number {
-  return Number(b.match.serviceResolution === "corroborated") - Number(a.match.serviceResolution === "corroborated") ||
+  return Number(!b.incomplete && b.match.preferred && b.match.routeMatch !== "ambiguous") -
+    Number(!a.incomplete && a.match.preferred && a.match.routeMatch !== "ambiguous") ||
+    Number(b.match.serviceResolution === "corroborated") - Number(a.match.serviceResolution === "corroborated") ||
+    Number(b.match.serviceResolution === "inferred") - Number(a.match.serviceResolution === "inferred") ||
     Number(b.match.routeMatch === "exact") - Number(a.match.routeMatch === "exact") ||
     Number(b.caller.attribution.kind === "symbol") - Number(a.caller.attribution.kind === "symbol") ||
     Number(b.match.callee.attribution.kind === "symbol") - Number(a.match.callee.attribution.kind === "symbol");
@@ -93,14 +97,18 @@ function compareDetail(a: RelationshipDetail, b: RelationshipDetail): number {
     compareText(a.call.text, b.call.text);
 }
 
-function featureAt(site: RequestObservation["caller"], features: ReadonlyMap<string, Map<string, RelationshipFeatureEnd>>) {
+function featureAt(site: RequestObservation["caller"], features: ReadonlyMap<string, Map<string, RelationshipFeatureEnd>>, includeUncertain: boolean) {
   const { attribution, projectId } = site;
-  if (!projectId || attribution.features.length !== 1 || (attribution.kind !== "symbol" && attribution.kind !== "line-range")) return;
+  if (!projectId || attribution.features.length !== 1 ||
+      (!includeUncertain && attribution.kind !== "symbol" && attribution.kind !== "line-range")) return;
   return features.get(site.memberIdentity)?.get(attribution.features[0]!.featureId);
 }
 
 /** Rank cross-member Feature calls with enough source evidence to review. All other observations stay in the collection. */
-export function buildRelationshipCandidates(evidence: WorkspaceRelationshipEvidence): RelationshipCandidate[] {
+export function buildRelationshipCandidates(
+  evidence: WorkspaceRelationshipEvidence,
+  { includeUncertain = false } = {},
+): RelationshipCandidate[] {
   const features = new Map<string, Map<string, RelationshipFeatureEnd>>();
   const callTargets = new Set(evidence.members.filter(({ scan }) => scan && !scan.truncated).map(({ identity }) => identity));
   for (const { identity, name: memberName, map, projectId } of evidence.members) {
@@ -123,14 +131,16 @@ export function buildRelationshipCandidates(evidence: WorkspaceRelationshipEvide
   const candidates = new Map<string, { candidate: RelationshipCandidate; observations: Map<string, RelationshipDetail> }>();
   for (const { caller, call, matches, deferredMatches, matchingStatus } of evidence.requests) {
     // A selected sample must include its competing routes.
-    if (deferredMatches > 0 || matchingStatus !== "complete") continue;
-    const from = featureAt(caller, features);
+    const incomplete = deferredMatches > 0 || matchingStatus !== "complete";
+    if (incomplete && !includeUncertain) continue;
+    const from = featureAt(caller, features, includeUncertain);
     if (!from) continue;
     for (const match of matches) {
-      if (!match.key || !match.preferred || match.route.methodCoverage === "unknown" ||
-          match.routeMatch === "ambiguous" || match.serviceResolution === "unresolved") continue;
-      if (!callTargets.has(match.callee.memberIdentity)) continue;
-      const to = featureAt(match.callee, features);
+      if (!match.key) continue;
+      const incompleteRoute = incomplete || !callTargets.has(match.callee.memberIdentity);
+      if (!includeUncertain && (incompleteRoute || !match.preferred || match.route.methodCoverage === "unknown" ||
+          match.routeMatch === "ambiguous" || match.serviceResolution === "unresolved")) continue;
+      const to = featureAt(match.callee, features, includeUncertain);
       if (!to || from.projectId === to.projectId) continue;
       const key = relationshipCandidateKey(from, to, "calls");
       let group = candidates.get(key);
@@ -146,6 +156,7 @@ export function buildRelationshipCandidates(evidence: WorkspaceRelationshipEvide
         caller,
         match: { ...match, key: match.key },
         alternativeRoutes: matches.filter((other) => other !== match),
+        ...(incompleteRoute && { incomplete: true }),
       };
       const previous = group.observations.get(match.key);
       if (!previous || compareDetail(detail, previous) < 0) group.observations.set(match.key, detail);

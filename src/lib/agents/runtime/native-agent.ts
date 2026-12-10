@@ -22,14 +22,17 @@ import type {
   AgentUsage,
 } from "../agent";
 import { CANCELLED_EXIT_CODE } from "../cancellation";
+import { sleepUnlessAborted } from "../failure";
 import { observeToolResult } from "../repository-tools";
 import type {
   ModelAdapter,
   ModelTurnOutcome,
+  ModelTurnRequest,
   RuntimeMessage,
   RuntimeToolExecutor,
 } from "./contract";
 import { backoffFor, resolveRuntimePolicy, type NativeRuntimePolicy } from "./policy";
+import { RequestBudgetError, type RequestBudgetStop } from "./request-budget";
 
 export type NativeAgentSpec = {
   /** Catalog id the Agent reports, such as `deepseek`. */
@@ -62,6 +65,7 @@ const SELF_CONTAINED_INSTRUCTION =
   "You are CodeWiki's Agent. The user prompt is self-contained; work only from its content. Return only the output requested by the user prompt.";
 const BUDGET_EXHAUSTED_NOTICE =
   "The repository tool budget is exhausted. Provide your final answer now, using only the evidence already collected.";
+const BUDGETED_RESPONSE_BYTES = 256 * 1024;
 
 /** Where a transient cause that outlasted its retries ends, as a terminal reason. */
 const EXHAUSTED_REASON: Record<AgentTransientCause, AgentTerminalReason> = {
@@ -105,6 +109,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
       let retries = 0;
       let responseChars = 0;
       let toolResultChars = 0;
+      let budgetStop: RequestBudgetStop | undefined;
       const toolCallCounts: Record<string, number> = {};
       const invocation = (
         terminalReason: AgentTerminalReason,
@@ -112,6 +117,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
       ): AgentInvocationTelemetry => ({
         transport: "api",
         terminalReason,
+        ...(budgetStop && { budgetStop }),
         apiRounds,
         toolCalls: { ...toolCallCounts },
         retries,
@@ -188,6 +194,12 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
           `${label} exhausted the ${policy.maxToolRounds}-round repository tool budget without a final answer.`,
           "tool-budget-exhausted",
         );
+      const stopRequests = (error: RequestBudgetError): AgentResult => {
+        budgetStop = error.limit;
+        return failure(error.message, "request-budget-exhausted");
+      };
+      const cancelled = () => failure("", "cancelled", CANCELLED_EXIT_CODE);
+      const ledger = opts.requestLedger;
 
       // After `maxToolRounds` tool rounds, one final round runs with tool
       // choice `none` (tools stay declared — the transcript references them)
@@ -199,33 +211,55 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
         const finalNoToolsRound = withTools && round === policy.maxToolRounds;
         if (finalNoToolsRound) messages.push({ role: "user", content: BUDGET_EXHAUSTED_NOTICE });
 
-        apiRounds += 1;
-        const roundNumber = apiRounds;
+        const roundNumber = apiRounds + 1;
         const roundStartedAt = Date.now();
 
         // One round, retried in place on any AgentTransientCause (COD-213).
         // A retry repeats the identical request: nothing about it was wrong.
         let outcome: ModelTurnOutcome | null = null;
+        let declaresTools = false;
         for (let attempt = 0; attempt < policy.roundAttempts; attempt++) {
-          outcome = await adapter.turn({
+          if (ledger && opts.signal?.aborted) return cancelled();
+          declaresTools = withTools && (ledger === undefined || ledger.remaining > 1);
+          const request: ModelTurnRequest = {
             messages,
-            tools: withTools ? definitions : null,
+            tools: declaresTools ? definitions : null,
             toolChoice: finalNoToolsRound ? "none" : "auto",
-            maxOutputTokens: policy.maxOutputTokens,
+            maxOutputTokens: ledger ? Math.min(ledger.maxOutputTokens, policy.maxOutputTokens) : policy.maxOutputTokens,
+            ...(ledger && { maxResponseBytes: BUDGETED_RESPONSE_BYTES }),
             signal: opts.signal,
-          });
+          };
+          let serializedRequest: string | undefined;
+          if (ledger) {
+            try {
+              serializedRequest = adapter.serializeRequest?.(request) ?? JSON.stringify(request);
+              ledger.charge(serializedRequest);
+            } catch (error) {
+              if (error instanceof RequestBudgetError) return stopRequests(error);
+              throw error;
+            }
+          }
+          if (attempt === 0) apiRounds += 1;
+          outcome = serializedRequest === undefined
+            ? await adapter.turn(request)
+            : await adapter.turn(request, serializedRequest);
           // A response the provider reported usage for is one it billed,
           // whether or not the round keeps it.
           if (outcome.kind !== "cancelled") count(outcome.usage);
           if (outcome.kind !== "transient" || attempt === policy.roundAttempts - 1) break;
+          if (ledger?.remaining === 0) return stopRequests(new RequestBudgetError("request-limit"));
           const cause = outcome.cause;
           emit(() => ({ kind: "retry", round: roundNumber, attempt: attempt + 1, cause }));
           retries += 1;
-          await sleep(backoffFor(policy, attempt));
+          const delay = backoffFor(policy, attempt);
+          if (ledger && !spec.sleep) await sleepUnlessAborted(delay, opts.signal);
+          else await sleep(delay);
         }
 
+        if (ledger && opts.signal?.aborted) return cancelled();
         if (!outcome || outcome.kind === "cancelled") return failure("", "cancelled", CANCELLED_EXIT_CODE);
         if (outcome.kind === "transient") {
+          if (ledger?.remaining === 0) return stopRequests(new RequestBudgetError("request-limit"));
           // Retries ran out. `transientCause` is what tells the pipeline that
           // one more attempt, later, is worth making.
           return failure(outcome.message, EXHAUSTED_REASON[outcome.cause], 1, outcome.cause);
@@ -287,13 +321,22 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
             invocation: invocation("completed"),
           };
         }
-        if (!withTools) {
+        if (!declaresTools) {
+          if (ledger && withTools && ledger.remaining === 0) {
+            return stopRequests(new RequestBudgetError("request-limit"));
+          }
           return failure(
             `${label} attempted a tool call in an invocation with no tools.`,
             "policy-violation",
           );
         }
         if (finalNoToolsRound) return budgetExhausted();
+        try {
+          toolset?.reserveCalls?.(calls.length);
+        } catch (error) {
+          if (error instanceof RequestBudgetError) return stopRequests(error);
+          throw error;
+        }
 
         messages.push({
           role: "assistant",
@@ -302,6 +345,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
           ...(response.providerState === undefined ? {} : { providerState: response.providerState }),
         });
         for (const call of calls) {
+          if (ledger && opts.signal?.aborted) return cancelled();
           if (call === null) {
             return failure(`${label} returned a malformed function call.`, "malformed-response");
           }
@@ -312,7 +356,9 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
           try {
             // Non-null: `none` invocations returned above before any execution.
             content = await tools!.execute(call.name, call.arguments);
-          } catch {
+          } catch (error) {
+            if (ledger && opts.signal?.aborted) return cancelled();
+            if (error instanceof RequestBudgetError) return stopRequests(error);
             emit(() => ({
               kind: "tool",
               round: roundNumber,
@@ -323,6 +369,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
             }));
             return failure(`CodeWiki could not execute a ${label} repository tool.`, "tool-error");
           }
+          if (ledger && opts.signal?.aborted) return cancelled();
           toolResultChars += content.length;
           const result = content;
           emit(() => {

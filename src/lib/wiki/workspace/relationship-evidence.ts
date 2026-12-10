@@ -96,6 +96,8 @@ export type CollectRelationshipEvidenceInput = {
   location: string | null;
   elsewhereHandOvers?: readonly CrossMemberHandOver[];
   serviceBindings?: readonly ServiceBinding[];
+  /** Discovery deduplicates from workspaceMap without adjudicating existing evidence. */
+  includeExisting?: boolean;
   signal?: AbortSignal;
 };
 
@@ -491,7 +493,9 @@ export async function collectWorkspaceRelationshipEvidence(
   }
   const workspaceMap = await readWorkspaceMapState(input.location);
   signal?.throwIfAborted();
-  const existing = await existingRelationships(input, workspaceMap, members, deps.connectionDrift);
+  const existing = input.includeExisting === false
+    ? []
+    : await existingRelationships(input, workspaceMap, members, deps.connectionDrift);
   signal?.throwIfAborted();
   const observations = await observeRequests(readings, input.serviceBindings ?? [], duplicates, signal);
   return { workspaceId, members, gaps, ...observations, existing, workspaceMap };

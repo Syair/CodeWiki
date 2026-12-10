@@ -24,6 +24,7 @@
  */
 
 import type { ZodType } from "zod";
+import type { RequestBudgetStop, RequestLedger } from "./runtime/request-budget";
 import { CANCELLED_MESSAGE, isCancellation } from "./cancellation";
 import { extractJson } from "./output-contract";
 import { answerSchemaOf } from "./structured-output";
@@ -35,6 +36,7 @@ export type AgentJsonOutcome<T> =
   | {
       ok: false;
       error: string;
+      budgetStop?: RequestBudgetStop;
       /**
        * The last attempt's validation errors — present only when the loop spent
        * its whole attempt budget, so a caller can tell "the agent kept answering
@@ -83,6 +85,7 @@ type GenerateValidatedJsonInput<S, T> = {
   /** Replacement toolset for every attempt — forwarded like the
    * access policy so a validation retry cannot change what the agent may call. */
   toolset?: AgentToolset;
+  requestLedger?: RequestLedger;
   /** Cost-attribution labels forwarded to metering sinks (COD-106). */
   attribution?: AgentAttribution;
   signal?: AbortSignal;
@@ -131,6 +134,7 @@ export async function generateValidatedJson<S, T>(
         onChunk: input.onChunk,
         ...(input.repositoryAccess ? { repositoryAccess: input.repositoryAccess } : {}),
         ...(input.toolset ? { toolset: input.toolset } : {}),
+        ...(input.requestLedger ? { requestLedger: input.requestLedger } : {}),
         ...(input.attribution ? { attribution: input.attribution } : {}),
         ...(outputSchema ? { outputSchema } : {}),
       });
@@ -148,7 +152,8 @@ export async function generateValidatedJson<S, T>(
       return { ok: false, error: CANCELLED_MESSAGE };
     }
     if (res.code !== 0) {
-      return { ok: false, error: agentExitMessage(`${input.label} agent`, res) };
+      const budgetStop = res.invocation?.budgetStop;
+      return { ok: false, error: agentExitMessage(`${input.label} agent`, res), ...(budgetStop && { budgetStop }) };
     }
 
     input.onValidating?.();

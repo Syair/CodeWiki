@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTraceEvent } from "./agent";
 import { createDeepSeekAgent } from "./deepseek";
+import { createRequestLedger } from "./runtime/request-budget";
+import { estimateTokens } from "./token-usage";
 import { AGENTS } from "@/lib/agents/catalog";
 
 /** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
@@ -20,6 +22,29 @@ const completion = (content: string, usage?: object) =>
   });
 
 describe("createDeepSeekAgent", () => {
+  it("charges the exact outbound JSON and omits tool declarations on the last budgeted request", async () => {
+    let wire = "";
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      wire = String(init?.body);
+      return completion("answer");
+    }) as typeof fetch;
+    const ledger = createRequestLedger({ requests: 1, inputTokens: 8_000, outputTokens: 4_096 });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "k", fetchImpl, effort: "none" });
+    await expect(agent.invoke('escaped "line"\n', { cwd: "/repo", requestLedger: ledger })).resolves.toMatchObject({ code: 0 });
+    expect(JSON.parse(wire)).toMatchObject({ max_tokens: 4_096 });
+    expect(JSON.parse(wire)).not.toHaveProperty("tools");
+    expect(ledger.usage()).toEqual({ requests: 1, estimatedInputTokens: estimateTokens(wire), peakInputTokens: estimateTokens(wire) });
+  });
+
+  it("rejects an overlong bounded provider body without repeating the request", async () => {
+    const fetchImpl = vi.fn(async () => completion("a".repeat(256 * 1024))) as typeof fetch;
+    const ledger = createRequestLedger({ requests: 4, inputTokens: 8_000, outputTokens: 4_096 });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "k", fetchImpl, effort: "none" });
+    await expect(agent.invoke("q", { cwd: "/repo", requestLedger: ledger })).resolves.toMatchObject({
+      invocation: { terminalReason: "output-limit" },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
   it("turns thinking mode off for effort none, and sends no reasoning effort", async () => {
     const bodies: Record<string, unknown>[] = [];
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {

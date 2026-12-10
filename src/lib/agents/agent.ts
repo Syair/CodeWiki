@@ -23,6 +23,7 @@
 
 import type { CollectResult } from "./collect";
 import type { NativeRuntimePolicy } from "./runtime/policy";
+import type { RequestBudgetStop, RequestLedger } from "./runtime/request-budget";
 
 /**
  * Task-scoped repository access for one invocation (COD-105).
@@ -123,6 +124,8 @@ export type AgentToolDefinition = {
  */
 export type AgentToolset = {
   definitions: readonly AgentToolDefinition[];
+  /** Charge or refuse a complete call batch before it enters the transcript. */
+  reserveCalls?(count: number): void;
   /** Executes one call; returns the tool-result text an adapter relays. */
   execute(name: string, rawArguments: string): Promise<string>;
   /** API-adapter system instruction while this toolset is active. */
@@ -161,6 +164,8 @@ export type AgentInvokeOptions = {
   repositoryAccess?: RepositoryAccessPolicy;
   /** Replacement toolset for this invocation; see {@link AgentToolset}. */
   toolset?: AgentToolset;
+  /** Native-only cap shared across the caller's paid invocations. */
+  requestLedger?: RequestLedger;
   /** Cost-attribution labels for metering sinks (COD-106). */
   attribution?: AgentAttribution;
   /**
@@ -297,6 +302,7 @@ export type AgentTerminalReason =
   | "provider-capacity"
   | "no-final-answer"
   | "tool-budget-exhausted"
+  | "request-budget-exhausted"
   | "policy-violation"
   | "tool-error";
 
@@ -315,6 +321,7 @@ export type AgentInvocationTelemetry = {
   executionMs?: number;
   transport: "api" | "cli";
   terminalReason: AgentTerminalReason;
+  budgetStop?: RequestBudgetStop;
   /** Provider request rounds actually initiated. Absent = unobservable. */
   apiRounds?: number;
   /** Repository tool calls by tool name (unknown names bucket as "other"). */

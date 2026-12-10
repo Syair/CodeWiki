@@ -2,7 +2,7 @@ import { realpath, stat } from "node:fs/promises";
 import { sourceFingerprint } from "@/lib/code/hash";
 import { OperationError } from "@/lib/outcome";
 import { effectiveWikiDir } from "@/lib/projects/registry";
-import { readWorkspace, resolveWorkspaceMembers, type ResolvedMember } from "@/lib/projects/workspaces";
+import { readWorkspace, resolveWorkspaceMembers, type ResolvedMember, type Workspace } from "@/lib/projects/workspaces";
 import { pathIdentity } from "@/lib/util/path";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import type { FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
@@ -38,7 +38,7 @@ async function readBasisDirectory(location: string): Promise<string | null> {
   }
 }
 
-async function readMemberBasis({ identity, project }: ResolvedMember): Promise<WorkspaceMemberBasis> {
+export async function readWorkspaceMemberBasis({ identity, project }: ResolvedMember): Promise<WorkspaceMemberBasis> {
   if (!project) {
     return {
       identity, status: "unavailable", projectId: null, cwd: null, wikiDir: null, featureMapRevision: null,
@@ -69,19 +69,29 @@ async function readMemberBasis({ identity, project }: ResolvedMember): Promise<W
   return { identity, status: "unavailable", projectId, cwd, wikiDir, featureMapRevision, problems };
 }
 
-/** Read the definitions and revisions a review can compare later. Each file is read independently. */
-export async function readWorkspaceBasis(workspaceId: string): Promise<WorkspaceBasis> {
-  const { id, name, createdAt, members, location } = await readWorkspace(workspaceId, { readOnly: true });
-  if (location === null) throw new OperationError("conflict", "This Workspace has no save location yet.");
+export async function readWorkspaceDefinitionBasis(
+  { id, name, createdAt, members }: Pick<Workspace, "id" | "name" | "createdAt" | "members">,
+  location: string,
+): Promise<Omit<WorkspaceBasis, "members">> {
   const map = await readWorkspaceMapFile(location);
   if (map.status !== "ok" && map.status !== "missing") throw new OperationError("conflict", workspaceMapProblem(map)!);
-
-  const resolved = await resolveWorkspaceMembers({ members }, { readOnly: true });
   return {
     workspaceId: id,
     // The registry already stores members by canonical identity. The location can move without changing this definition.
     definitionFingerprint: sourceFingerprint(JSON.stringify({ id, name, createdAt, members })),
     workspaceMapRevision: map.status === "ok" ? map.revision : NO_WORKSPACE_MAP,
-    members: await Promise.all(resolved.map(readMemberBasis)),
+  };
+}
+
+/** Read the definitions and revisions a review can compare later. Each file is read independently. */
+export async function readWorkspaceBasis(workspaceId: string): Promise<WorkspaceBasis> {
+  const workspace = await readWorkspace(workspaceId, { readOnly: true });
+  const { location } = workspace;
+  if (location === null) throw new OperationError("conflict", "This Workspace has no save location yet.");
+  const basis = await readWorkspaceDefinitionBasis(workspace, location);
+  const resolved = await resolveWorkspaceMembers(workspace, { readOnly: true });
+  return {
+    ...basis,
+    members: await Promise.all(resolved.map(readWorkspaceMemberBasis)),
   };
 }
