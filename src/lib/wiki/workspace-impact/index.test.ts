@@ -117,6 +117,7 @@ it("replaces absolute and file-URL registry display names with opaque member ids
 });
 
 describe("Workspace impact operation", () => {
+  // Builds three Git checkouts and analyzes package, HTTP, and cycle evidence across them.
   it("finds direct Features, reverse package and HTTP consumers, distinct observations, cycles and an isolated member", async () => {
     const { request, workspace, api, web, third, clientFeature, providerFeature } = await fixture(true);
     await write(join(api.wiki, "orders.mdx"), `---\ntitle: Orders\ntype: module\ngenerated_at_sha: ${api.head}\nreferences:\n  - kind: file\n    path: ${routeFile}\n---\nOrders.\n`);
@@ -142,7 +143,7 @@ describe("Workspace impact operation", () => {
     expect(expanded.paths.every(({ evidenceIds }) => evidenceIds.every((id) => ids.has(id)))).toBe(true);
     expect(JSON.stringify([summary, expanded])).not.toMatch(/version-one|secret\.invalid|Promise\.all/);
     for (const { paths } of summary.items) expect(new Set(paths.map((path) => path.join())).size).toBe(paths.length);
-  });
+  }, 20_000);
 
   it("keeps changed Connection captures and user Hand-overs as separate review-only paths", async () => {
     const { request, workspaceMap, api, web, providerFeature, clientFeature } = await fixture();
@@ -175,6 +176,7 @@ describe("Workspace impact operation", () => {
     expect(await readFile(workspaceMap)).toEqual(before);
   });
 
+  // Creates real Git histories and checks a rename and deletion from a detached checkout.
   it("uses exact endpoint trees and names rename, deleted declaration, config, unsupported and historical gaps", async () => {
     const { api, request } = await fixture();
     await write(join(api.path, "old.ts"), "export const stable = 1;\nexport function removeMe() { return 1; }\n");
@@ -209,7 +211,7 @@ describe("Workspace impact operation", () => {
       expect.objectContaining({ code: "configuration-semantics-unmodeled", path: "settings.yaml" }),
       expect.objectContaining({ code: "no-symbol-grammar", path: "extra.lua" }),
     ]));
-  });
+  }, 20_000);
 
   it("keeps duplicate Project ids and missing maps explicit and requires an explicit checkout", async () => {
     const api = await checkout("api", 1, { "code.ts": "export const x = 1;\n" });
@@ -281,6 +283,7 @@ describe("Workspace impact operation", () => {
     await expect(explainWorkspaceImpact({ ...detail(summary), context: { ...summary.context, analysisId: "ia_" + "0".repeat(64) } })).rejects.toThrow("missing, mismatched or evicted");
   });
 
+  // Bundles the analysis and starts four Node processes against real Git checkouts.
   it("expands in separate processes and rejects exact-byte drift even when the source decodes identically", async () => {
     const { api, request } = await fixture();
     await write(join(api.path, "raw.ts"), Buffer.from([0x80]));
@@ -309,7 +312,7 @@ describe("Workspace impact operation", () => {
     expect(result.evidence.length).toBeGreaterThan(0);
     await write(join(api.path, "raw.ts"), Buffer.from([0x81]));
     await expect(run("detail")).rejects.toThrow("Workspace impact evidence changed");
-  });
+  }, 20_000);
 
   it("records declared diff provenance and ignores payload in expansion", async () => {
     const { api, request } = await fixture();

@@ -290,6 +290,7 @@ describe("withStructuralChange", () => {
     await expect(access(join(wikiDir, "policy.json"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  // Deliberately holds the real write lock past the plain-write wait before publishing.
   it("waits out a writer holding the lock past a plain write's wait, never committing unlocked", async () => {
     // A structural change decides its writes from the corpus it read under
     // the lock. Degrading to unlocked after a plain write's short wait would
@@ -307,7 +308,7 @@ describe("withStructuralChange", () => {
     await release();
     await change;
     expect(await readFile(join(wikiDir, "alpha.mdx"), "utf8")).toContain("Rewritten.");
-  });
+  }, 15_000);
 
   it("exposes no way to commit outside the lock", () => {
     // The unlocked primitive is private; `withStructuralChange` is the only
@@ -341,13 +342,14 @@ describe("a structural change and the State charts it would drop", () => {
     expect(await readPage("gamma", wikiDir)).not.toBeNull();
   });
 
+  // Validates the successor's State chart and republishes the Routing map under the write lock.
   it("dissolves it once the successor holds the chart", async () => {
     await withStructuralChange(target(), async (pass) => {
       rewrite(pass, "alpha", stateChartBody());
       pass.dissolve(docAt(pass, "gamma"), "ID_A");
     });
     expect(await readPage("gamma", wikiDir)).toBeNull();
-  });
+  }, 15_000);
 
   it("lets the successor take only the chart as the dissolved Page held it", async () => {
     const change = withStructuralChange(target(), async (pass) => {

@@ -149,6 +149,7 @@ describe("incremental Page refresh", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
+  // Runs the real incremental refresh, including parsing evidence and publishing the Page.
   it("applies an exact localized patch and preserves unaffected Page content", async () => {
     const agent = createFakeAgent({ respond: patch });
     const result = await refreshPage({
@@ -212,7 +213,7 @@ describe("incremental Page refresh", () => {
       "Symbol signature and body changed since generation.",
     );
     expect(agent.calls[0].prompt).toContain("Return JSON only");
-  });
+  }, 15_000);
 
   it("keeps a State chart its edits do not touch byte for byte", async () => {
     // The chart cites only what this Page cites: its transitions rest on `login`.

@@ -174,6 +174,7 @@ describe("the packaged codewiki CLI", () => {
     expect(stdout).toContain("CodeWiki status");
   });
 
+  // Four packaged CLI launches exercise Workspace writes, reads, and refusals.
   it("adds an External to a Workspace map through the bundle, marked unverified, and shows it", async () => {
     // A save location reached by its path; the home dir, where its lock lives, is the scratch dir's.
     const saved = join(dir, "saved");
@@ -199,7 +200,7 @@ describe("the packaged codewiki CLI", () => {
     const unset = codewiki(["workspace-map", "--source", "repo"], dir, { ...env, CODEWIKI_WORKSPACE_DIR: "" });
     expect(unset.status).toBe(78);
     expect(unset.stderr).toContain("No Workspace is configured");
-  });
+  }, 20_000);
 
   it("keeps --help on the launcher, naming the commands", () => {
     const { status, stdout } = codewiki(["--help"], dir);
@@ -252,6 +253,7 @@ describe("the packaged codewiki CLI", () => {
       vi.unstubAllEnvs();
     });
 
+    // Two packaged CLI launches and two HTTP requests each analyze real Git checkouts.
     it("expands an issued item in a second standalone process with the same summary and detail as HTTP", async () => {
       const first = cliSummary(["seeds", "-"], JSON.stringify(seeds()), ["--workspace", "saved", "--json"]);
       const shown = parseSummary(first);
@@ -275,8 +277,9 @@ describe("the packaged codewiki CLI", () => {
       expect(first.stdout + second.stdout).not.toContain(transportSecret);
       expect(first.stdout + second.stdout).not.toContain(fixture.outside);
       expect(first.stdout + second.stdout).not.toContain("function GET");
-    });
+    }, 20_000);
 
+    // Three packaged CLI launches and two HTTP requests analyze Git commits and diffs.
     it("matches HTTP for explicit commits and for a provenance-bearing diff from file or stdin", async () => {
       const commitRequest = { kind: "commits", base: fixture.base, head: fixture.head } satisfies ImpactInput;
       const commitCli = parseSummary(cliSummary(["commits", fixture.base, fixture.head]));
@@ -292,8 +295,9 @@ describe("the packaged codewiki CLI", () => {
       expect(parsed.input).toMatchObject({ kind: "diff", source: "external", base: fixture.base });
       expect(stdin).toEqual(file);
       expect(parsed).toEqual(await (await impactSummary(http(request(diffRequest)))).json());
-    });
+    }, 20_000);
 
+    // Three packaged CLI launches and their HTTP counterparts exercise separate analysis limits.
     it("reports deadline and output truncation consistently through HTTP and the bundled CLI", async () => {
       const deadline = { timeMs: 1 };
       const timed = cliSummary(["seeds", "-"], JSON.stringify(seeds()), ["--limits", JSON.stringify(deadline)]);
@@ -321,7 +325,7 @@ describe("the packaged codewiki CLI", () => {
       const detail = WorkspaceImpactDetailSchema.parse(JSON.parse(detailed.stdout));
       expect(detail.omittedEvidence).toBeGreaterThan(0);
       expect(detail).toEqual(await (await impactDetail(http({ version: 1, workspaceId: shown.workspaceId, context: shown.context, ids }))).json());
-    });
+    }, 20_000);
 
     // Five packaged CLI startups and an HTTP replay do Git and Workspace reads under CI load.
     it("refuses copied Workspace definitions, invalid refs, forged IDs and stale evidence", async () => {

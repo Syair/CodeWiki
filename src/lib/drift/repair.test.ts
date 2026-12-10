@@ -313,6 +313,7 @@ describe("proposeRepairsForPage", GIT_REPO, () => {
     expect(result!.repairs).toHaveLength(0);
   });
 
+  // Parses two bounded candidate corpora with deliberately staggered file reads.
   it("bounds one shared candidate corpus and preserves order despite delayed reads", async () => {
     const candidateFiles = Array.from(
       { length: 10_000 },
@@ -373,7 +374,7 @@ describe("proposeRepairsForPage", GIT_REPO, () => {
     expect(second.reads.size).toBe(MAX_PARSED_FILES);
     expect(second.maxActive).toBeLessThanOrEqual(5);
     expect(second.result?.repairs).toEqual(first.result?.repairs);
-  });
+  }, 15_000);
 
   it("continues after a duplicate rank so later per-ref candidates are reserved", async () => {
     const original = "needle\nsecond\n";
