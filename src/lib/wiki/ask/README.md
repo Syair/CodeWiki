@@ -43,6 +43,22 @@ Completed turns can also return `insufficient-evidence` or a structured
 `failed` reason with coverage. Malformed requests and unknown member
 selections return HTTP errors.
 
+## In the app
+
+The Workspace shell offers Workspace Ask as a panel over every Workspace
+screen and as the full page at `/w/<id>/ask` (COD-305). Both read one
+in-memory store (`src/components/wiki/ask-store.ts`) that holds one
+conversation per scope. A scope is a project, by the Project id its reader
+URL names, or a Workspace, by its id, its member ids and the explicit Project
+id subset. A turn sends only the answered turns of its own scope. Each request
+freezes its scope and context. Changing the selection or the member list
+cancels the old scope's pending request, and a late answer to a cancelled or
+cleared turn is discarded. An answer whose coverage lists a member the frozen
+scope did not have, or omits a member an all-member scope had, is set aside
+rather than added to the transcript. The shell's layout supplies the member
+ids with `readWorkspaceAskMembers`. Citations link only where the shell read
+that the Project id opens the member's own checkout.
+
 ## Retrieval limits
 
 These defaults have yet to be measured on real models or wikis. Server callers

@@ -1262,6 +1262,9 @@ export function WorkspaceFeatureMap({
                       kind: "connection",
                       connectionId: connectionSelection.connection.connection.connectionId,
                       sentence: connectionSentence(connectionSelection.connection),
+                      features: [connectionSelection.connection.connection.from, connectionSelection.connection.connection.to].flatMap(
+                        (end) => (end.kind === "feature" ? [{ projectId: end.projectId, featureId: end.featureId }] : []),
+                      ),
                     })}
                   />
                 </MapDetailPanel>

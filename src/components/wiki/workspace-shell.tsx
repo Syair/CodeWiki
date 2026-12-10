@@ -1,14 +1,26 @@
 "use client";
 
 import { useSelectedLayoutSegment } from "next/navigation";
-import { ArrowLeft, FolderGit2, LayoutDashboard, Map as MapIcon, Search, Settings, TriangleAlert } from "lucide-react";
+import {
+  ArrowLeft,
+  FolderGit2,
+  LayoutDashboard,
+  Map as MapIcon,
+  MessageCircleQuestion,
+  Search,
+  Settings,
+  TriangleAlert,
+} from "lucide-react";
+import type { WorkspaceAskMemberOption } from "@/lib/wiki/ask/workspace-contract";
 import { SECTION_SEGMENTS, workspaceUrl, WORKSPACES_URL, type WorkspaceSection } from "@/lib/wiki/workspace/workspace-url";
 import { Link } from "@/components/wiki/project-link";
+import { WorkspaceAskOverlay, WorkspaceAskProvider } from "@/components/wiki/workspace-ask";
 
 const ITEMS: { section: WorkspaceSection; label: string; icon: typeof MapIcon }[] = [
   { section: "overview", label: "Overview", icon: LayoutDashboard },
   { section: "map", label: "Feature Map", icon: MapIcon },
   { section: "search", label: "Search", icon: Search },
+  { section: "ask", label: "Ask", icon: MessageCircleQuestion },
   { section: "projects", label: "Projects", icon: FolderGit2 },
   { section: "settings", label: "Settings", icon: Settings },
 ];
@@ -18,65 +30,78 @@ const ITEMS: { section: WorkspaceSection; label: string; icon: typeof MapIcon }[
  * Workspace's own: no member's wiki tree and no project's actions, since a
  * Workspace is not inside any project. A sidebar beside the screen on a wide
  * viewport, a row of tabs above it on a narrow one.
+ *
+ * It also holds the Workspace's Ask (COD-305): the panel over every screen
+ * and the full page share one conversation per scope through it.
  */
 export function WorkspaceShell({
   workspace,
+  askMembers,
   children,
 }: {
   workspace: { id: string; name: string; gap: boolean };
+  /** The members Ask offers; null while the save location cannot be read. */
+  askMembers: readonly WorkspaceAskMemberOption[] | null;
   children: React.ReactNode;
 }) {
   // The segment below this layout: null on the Overview.
   const segment = useSelectedLayoutSegment();
   return (
-    <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col md:flex-row">
-      <aside className="shrink-0 border-b border-border bg-muted/20 md:w-60 md:border-b-0 md:border-r">
-        <div className="flex items-center gap-2 px-4 pt-3 md:block md:px-3 md:pt-4">
-          <Link
-            href={WORKSPACES_URL}
-            className="inline-flex shrink-0 items-center gap-1 rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            All workspaces
-          </Link>
-          <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold md:mt-3 md:px-2">
-            {workspace.gap && (
-              <TriangleAlert
-                className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
-                aria-label="Save location cannot be read"
-              />
-            )}
-            <span className="truncate" title={workspace.name}>
-              {workspace.name}
-            </span>
-          </p>
-        </div>
-        <nav aria-label="Workspace sections" className="px-2 pb-2 pt-2 md:px-3 md:pt-3">
-          <ul className="flex gap-1 overflow-x-auto md:flex-col md:gap-0.5 md:overflow-visible">
-            {ITEMS.map(({ section, label, icon: Icon }) => {
-              const active = segment === SECTION_SEGMENTS[section];
-              return (
-                <li key={section} className="shrink-0">
-                  <Link
-                    href={workspaceUrl(workspace.id, section)}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-2 whitespace-nowrap rounded px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-l-2 ${
-                      active
-                        ? "bg-primary/10 font-medium text-foreground md:border-primary"
-                        : "text-muted-foreground hover:bg-primary/5 hover:text-foreground md:border-transparent"
-                    }`}
-                  >
-                    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                    {label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      </aside>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
-    </div>
+    <WorkspaceAskProvider
+      workspace={{ id: workspace.id, name: workspace.name }}
+      members={askMembers}
+      onAskPage={segment === SECTION_SEGMENTS.ask}
+    >
+      <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col md:flex-row">
+        <aside className="shrink-0 border-b border-border bg-muted/20 md:w-60 md:border-b-0 md:border-r">
+          <div className="flex items-center gap-2 px-4 pt-3 md:block md:px-3 md:pt-4">
+            <Link
+              href={WORKSPACES_URL}
+              className="inline-flex shrink-0 items-center gap-1 rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              All workspaces
+            </Link>
+            <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold md:mt-3 md:px-2">
+              {workspace.gap && (
+                <TriangleAlert
+                  className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                  aria-label="Save location cannot be read"
+                />
+              )}
+              <span className="truncate" title={workspace.name}>
+                {workspace.name}
+              </span>
+            </p>
+          </div>
+          <nav aria-label="Workspace sections" className="px-2 pb-2 pt-2 md:px-3 md:pt-3">
+            <ul className="flex gap-1 overflow-x-auto md:flex-col md:gap-0.5 md:overflow-visible">
+              {ITEMS.map(({ section, label, icon: Icon }) => {
+                const active = segment === SECTION_SEGMENTS[section];
+                return (
+                  <li key={section} className="shrink-0">
+                    <Link
+                      href={workspaceUrl(workspace.id, section)}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex items-center gap-2 whitespace-nowrap rounded px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-l-2 ${
+                        active
+                          ? "bg-primary/10 font-medium text-foreground md:border-primary"
+                          : "text-muted-foreground hover:bg-primary/5 hover:text-foreground md:border-transparent"
+                      }`}
+                    >
+                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                      {label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        </aside>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        <WorkspaceAskOverlay />
+      </div>
+    </WorkspaceAskProvider>
   );
 }
 

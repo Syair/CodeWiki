@@ -7,6 +7,7 @@ import { readWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-read";
 import { openableMemberIdentities } from "@/lib/wiki/workspace/project-checkouts";
 import { WorkspaceFeatureMap } from "@/components/wiki/workspace-feature-map";
 import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
+import { AskAboutThis } from "@/components/wiki/workspace-ask";
 import { workspaceEntry, workspaceMetadata, type WorkspaceParams } from "../scope";
 
 // Every member's map is read off its checkout on every request: nothing of it is stored.
@@ -46,6 +47,13 @@ export default async function WorkspaceMapPage({
     openableMemberIdentities(members),
   ]);
   return (
-    <WorkspaceFeatureMap workspace={{ id: workspace.id, name: workspace.name }} view={view} move={move} openable={openable} />
+    <WorkspaceFeatureMap
+      workspace={{ id: workspace.id, name: workspace.name }}
+      view={view}
+      move={move}
+      openable={openable}
+      // Ask about the selection: its ids go as context, and every member stays in scope.
+      subjectActions={(subject) => <AskAboutThis subject={subject} />}
+    />
   );
 }

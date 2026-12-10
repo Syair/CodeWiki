@@ -32,6 +32,15 @@ export type ScopedMember = {
   wiki?: AskWiki;
 };
 
+/**
+ * The opaque id a member is reported under: per Workspace and checkout, so it
+ * names a member with no Project id, or one sharing its id, and leaks no path.
+ * The app computes it too, so a conversation can say which member list it froze.
+ */
+export function askMemberId(workspaceId: string, identity: string): string {
+  return createHash("sha256").update(JSON.stringify([workspaceId, identity])).digest("hex");
+}
+
 export function askPublicText(text: string, max = Infinity): string {
   return publicText(text.replace(/\bfile:\/{2,}[^\r\n<>"'`\])]+/giu, "[path]"), max);
 }
@@ -191,7 +200,7 @@ export async function readAskMembers(
     const project = checkout?.project ?? null;
     const projectId = registered.length === 1 ? ids[0] ?? null : null;
     const info: WorkspaceAskMember = {
-      memberId: createHash("sha256").update(JSON.stringify([scope.workspaceId, identity])).digest("hex"),
+      memberId: askMemberId(scope.workspaceId, identity),
       projectId,
       name: askPublicText(memberName({ identity, project }) || basename(identity), 120),
       search: "unavailable", gaps: [], pagesListed: null, pagesRead: 0,

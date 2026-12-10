@@ -17,11 +17,17 @@ const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
  * The thing the Workspace Feature map's panel reads (COD-303): a Feature of a
  * member, a Connection or an External, named as its URL names it. A caller
  * that adds an action about the selection (COD-305's "Ask about this") takes
- * it from here; nothing in this ticket does.
+ * it from here. A Connection carries the Features at its ends by their ids,
+ * an External end being no member's.
  */
 export type MapSubject =
   | { kind: "feature"; projectId: string; featureId: string; name: string; memberName: string }
-  | { kind: "connection"; connectionId: string; sentence: string }
+  | {
+      kind: "connection";
+      connectionId: string;
+      sentence: string;
+      features: readonly { projectId: string; featureId: string }[];
+    }
   | { kind: "external"; key: string; name: string };
 
 /**

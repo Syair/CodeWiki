@@ -34,10 +34,9 @@ const WORKSPACE_SEGMENT = "w";
 
 /**
  * The screens of one Workspace, in the order its navigation lists them. The
- * Overview is the Workspace's own URL. `ask` is reserved for the Ask screen
- * (COD-304) and is no section until that screen exists, so nothing links to it.
+ * Overview is the Workspace's own URL. `ask` is Workspace Ask's full page (COD-305).
  */
-export const WORKSPACE_SECTIONS = ["overview", "map", "search", "projects", "settings"] as const;
+export const WORKSPACE_SECTIONS = ["overview", "map", "search", "ask", "projects", "settings"] as const;
 export type WorkspaceSection = (typeof WORKSPACE_SECTIONS)[number];
 
 /** The path segment under `/w/<id>` of each section; the Overview has none. */
@@ -45,6 +44,7 @@ export const SECTION_SEGMENTS: Record<WorkspaceSection, string | null> = {
   overview: null,
   map: "map",
   search: "search",
+  ask: "ask",
   projects: "projects",
   settings: "settings",
 };

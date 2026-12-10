@@ -14,6 +14,19 @@ export type WorkspaceAskContext = {
   label?: string;
 };
 
+/**
+ * A member as the Workspace Ask surfaces offer it before a turn: selectable by
+ * its Project id only where that id opens this very checkout, otherwise named
+ * with why it cannot be searched. A turn's coverage stays the authority.
+ */
+export type WorkspaceAskMemberOption = {
+  memberId: string;
+  name: string;
+  projectId: string | null;
+  /** Why the member cannot be searched or cited; null when it can. */
+  note: string | null;
+};
+
 export type WorkspaceAskReference = { projectId: string; pageId: string };
 
 export type WorkspaceAskPage = WorkspaceAskReference & {

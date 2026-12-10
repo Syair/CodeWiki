@@ -491,7 +491,15 @@ describe("WorkspaceFeatureMap", () => {
         };
         const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(connections[0]!.connectionId), state)} subjectActions={actions} />);
         expect(within(screen.getByRole("complementary")).getByRole("button", { name: "Act on it" })).toBeTruthy();
-        expect(subjects).toEqual([{ kind: "connection", connectionId: connections[0]!.connectionId, sentence: "Log in in web publishes to Order sync." }]);
+        // The Feature end is carried by its ids; the External end is no member's.
+        expect(subjects).toEqual([
+          {
+            kind: "connection",
+            connectionId: connections[0]!.connectionId,
+            sentence: "Log in in web publishes to Order sync.",
+            features: [{ projectId: W, featureId: logIn.featureId }],
+          },
+        ]);
         unmount();
 
         render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: W, feature: logIn.featureId }, state)} />);

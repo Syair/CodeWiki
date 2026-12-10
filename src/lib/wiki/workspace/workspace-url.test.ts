@@ -67,8 +67,8 @@ describe("Workspace URLs", () => {
     expect(parseWorkspacePath(WORKSPACES_URL)).toEqual({ kind: "list" });
     expect(parseWorkspacePath("/w/w1")).toEqual({ kind: "workspace", workspaceId: "w1", section: "overview" });
     expect(parseWorkspacePath("/w/w1/settings/")).toEqual({ kind: "workspace", workspaceId: "w1", section: "settings" });
-    // Reserved for the Ask screen: the Workspace's, with no section yet.
-    expect(parseWorkspacePath("/w/w1/ask")).toEqual({ kind: "workspace", workspaceId: "w1", section: null });
+    // Workspace Ask's full page (COD-305).
+    expect(parseWorkspacePath("/w/w1/ask")).toEqual({ kind: "workspace", workspaceId: "w1", section: "ask" });
     expect(parseWorkspacePath("/wiki/workspace")).toBeNull();
     expect(parseWorkspacePath(`/p/${PROJECT}/wiki/features`)).toBeNull();
     expect(parseWorkspacePath("/w")).toBeNull();

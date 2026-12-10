@@ -99,4 +99,28 @@ describe("AskPage", () => {
     expect(screen.queryByText("Answer 0")).not.toBeInTheDocument();
     expect(screen.getByText(/Ask a question that spans several Pages/)).toBeInTheDocument();
   });
+
+  it("stays this project's, offering every Workspace that holds it as an explicit choice", () => {
+    const { unmount } = render(
+      <AskPage
+        workspaces={[
+          { id: "w1", name: "Shop" },
+          { id: "w2", name: "Billing" },
+        ]}
+      />,
+    );
+    const choice = screen.getByRole("navigation", { name: "Ask across a Workspace" });
+    expect(choice.textContent).toContain("Scope: this project.");
+    // Several Workspaces hold it: each is offered, none chosen for the reader.
+    expect(
+      screen.getAllByRole("link", { name: /^Ask across/ }).map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Ask across Shop", "/w/w1/ask"],
+      ["Ask across Billing", "/w/w2/ask"],
+    ]);
+    unmount();
+
+    render(<AskPage workspaces={[]} />);
+    expect(screen.queryByRole("navigation", { name: "Ask across a Workspace" })).toBeNull();
+  });
 });

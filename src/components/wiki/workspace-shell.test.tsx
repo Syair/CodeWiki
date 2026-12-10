@@ -31,7 +31,7 @@ afterEach(() => {
 
 function renderShell() {
   render(
-    <WorkspaceShell workspace={{ id: "w1", name: "Shop", gap: false }}>
+    <WorkspaceShell workspace={{ id: "w1", name: "Shop", gap: false }} askMembers={[]}>
       <p>screen</p>
     </WorkspaceShell>,
   );
@@ -39,13 +39,14 @@ function renderShell() {
 }
 
 describe("WorkspaceShell", () => {
-  it("navigates the Workspace's own screens, and reserves Ask without a dead item", () => {
+  it("navigates the Workspace's own screens, Ask among them", () => {
     const nav = renderShell();
     const links = within(nav).getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Overview", "/w/w1"],
       ["Feature Map", "/w/w1/map"],
       ["Search", "/w/w1/search"],
+      ["Ask", "/w/w1/ask"],
       ["Projects", "/w/w1/projects"],
       ["Settings", "/w/w1/settings"],
     ]);
@@ -57,6 +58,7 @@ describe("WorkspaceShell", () => {
     [null, "Overview"],
     ["map", "Feature Map"],
     ["search", "Search"],
+    ["ask", "Ask"],
     ["projects", "Projects"],
     ["settings", "Settings"],
   ])("marks the screen under segment %j as the current one", (under, label) => {
@@ -215,7 +217,7 @@ describe("the project chrome around a Workspace", () => {
     };
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ run: snapshot })));
     render(
-      <WorkspaceShell workspace={{ id: "w1", name: "Shop", gap: false }}>
+      <WorkspaceShell workspace={{ id: "w1", name: "Shop", gap: false }} askMembers={[]}>
         <WorkspaceMapGeneration
           workspaceId="w1"
           members={[
