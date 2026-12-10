@@ -46,7 +46,7 @@ A test outside those patterns is silently never collected — name component tes
 
 E2E specs (`e2e/`) run serially (one worker, one dev server on port 3210) against the checked-in `.codewiki/` wiki as fixture. Keep them content-agnostic: address pages by role/position, never by title.
 
-Playwright sets `CODEWIKI_TEST_STATE_DIR` to an absolute scratch directory for the server, workers, and their children. This test-only override redirects machine-local CodeWiki state and skips the legacy credential file. Git and Playwright keep their normal home paths. The runner removes its profile on exit and reaps profiles with exited owners at startup.
+Playwright sets `CODEWIKI_TEST_STATE_DIR` to an absolute scratch directory for the server, workers, and their children. Windows overrides require a drive-qualified path or a UNC share. This test-only override redirects machine-local CodeWiki state and skips the legacy credential file. Git and Playwright keep their normal home paths. Node children register before they use the profile. The runner cleans up idle profiles on exit and at startup, after the recorded processes have exited.
 
 ## Architecture
 

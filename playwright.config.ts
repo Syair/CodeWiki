@@ -1,4 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { isolateE2eState } from "./e2e/profile.mjs";
 
 /**
@@ -28,7 +30,7 @@ const BASE_URL = `http://localhost:${PORT}`;
 // The web server and workers inherit one CodeWiki state directory. The OS
 // home stays available for Git's ~/ paths and Playwright's browser cache.
 if (process.env.TEST_WORKER_INDEX === undefined) {
-  isolateE2eState();
+  isolateE2eState(pathToFileURL(join(__dirname, "e2e", "profile-user.mjs")).href);
   process.env.CODEWIKI_TARGET = __dirname;
 }
 

@@ -10,7 +10,8 @@ import { scratchDir } from "@/test/scratch-dir";
 
 const run = promisify(execFile);
 const profileModule = new URL("../e2e/profile.mjs", import.meta.url).href;
-const setup = `import { isolateE2eState } from ${JSON.stringify(profileModule)}; const profile = isolateE2eState();`;
+const profileUser = new URL("../e2e/profile-user.mjs", import.meta.url).href;
+const setup = `import { isolateE2eState } from ${JSON.stringify(profileModule)}; const profile = isolateE2eState(${JSON.stringify(profileUser)});`;
 const nodeArgs = (body: string) => ["--input-type=module", "--eval", `${setup}\n${body}`];
 
 let scratch: string;
@@ -88,6 +89,76 @@ it("keeps a live runner's profile and reaps it after a forced stop", async () =>
     await expect(stat(profile)).rejects.toMatchObject({ code: "ENOENT" });
   } finally {
     lines.close();
+    if (owner.exitCode === null && owner.signalCode === null) owner.kill("SIGKILL");
+    await exited;
+  }
+});
+
+it("keeps state for an HTTP server that survives a runner-only stop", async () => {
+  const server = `
+    const { createServer } = require("node:http");
+    const { readFileSync } = require("node:fs");
+    const { join } = require("node:path");
+    const http = createServer((_request, response) => {
+      try {
+        response.end(readFileSync(join(process.env.CODEWIKI_TEST_STATE_DIR, "config.json")));
+      } catch {
+        response.writeHead(500).end("missing registry");
+      }
+    });
+    http.listen(0, "127.0.0.1", () => process.send(http.address().port, () => process.disconnect()));
+  `;
+  const owner = spawn(process.execPath, nodeArgs(`
+    import { spawn } from "node:child_process";
+    import { writeFileSync } from "node:fs";
+    import { join } from "node:path";
+    writeFileSync(join(profile, "config.json"), "{}");
+    const server = spawn(process.execPath, ["--eval", ${JSON.stringify(server)}], {
+      detached: true, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"],
+    });
+    server.on("message", port => console.log(JSON.stringify({ profile, pid: server.pid, port })));
+    server.on("exit", code => process.exit(code ?? 1));
+  `), { env: tempEnv, stdio: ["ignore", "pipe", "inherit"] });
+  const exited = once(owner, "exit");
+  const lines = createInterface({ input: owner.stdout });
+  let serverPid: number | undefined;
+  try {
+    const line = await Promise.race([
+      once(lines, "line").then(([value]) => value as string),
+      exited.then(() => { throw new Error("The runner exited before the HTTP server was ready."); }),
+    ]);
+    const { profile, pid, port } = JSON.parse(line) as { profile: string; pid: number; port: number };
+    serverPid = pid;
+    const readRegistry = async () => (await fetch(`http://127.0.0.1:${port}`)).text();
+    expect(await readRegistry()).toBe("{}");
+
+    owner.kill("SIGKILL");
+    await exited;
+    await run(process.execPath, nodeArgs(""), { env: tempEnv });
+    expect(await readRegistry()).toBe("{}");
+    expect((await stat(profile)).isDirectory()).toBe(true);
+
+    process.kill(pid, "SIGKILL");
+    await expect.poll(() => {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "ESRCH";
+      }
+    }).toBe(true);
+    serverPid = undefined;
+    await run(process.execPath, nodeArgs(""), { env: tempEnv });
+    await expect(stat(profile)).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    lines.close();
+    if (serverPid !== undefined) {
+      try {
+        process.kill(serverPid, "SIGKILL");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      }
+    }
     if (owner.exitCode === null && owner.signalCode === null) owner.kill("SIGKILL");
     await exited;
   }

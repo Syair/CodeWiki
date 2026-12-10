@@ -14,11 +14,23 @@ import { isAbsolute, join } from "node:path";
 
 export const TEST_STATE_DIR_ENV = "CODEWIKI_TEST_STATE_DIR";
 
+function isFullyQualifiedWindowsPath(path) {
+  const drive = /^(?:\\\\\?\\)?[a-z]:[\\/]/i;
+  const unc = /^(?:\\\\\?\\UNC\\|[\\/]{2}(?![?.][\\/]))[^\\/]+[\\/]+[^\\/]+(?:[\\/]|$)/i;
+  return drive.test(path) || unc.test(path);
+}
+
 /** `~/.codewiki` or the test directory, resolved at call time. */
 export function userStateDir() {
   const testDir = process.env[TEST_STATE_DIR_ENV];
   if (testDir !== undefined) {
-    if (!isAbsolute(testDir)) throw new Error(`${TEST_STATE_DIR_ENV} must be an absolute path.`);
+    if (process.platform === "win32") {
+      if (!isFullyQualifiedWindowsPath(testDir)) {
+        throw new Error(`${TEST_STATE_DIR_ENV} must be a fully qualified Windows path with a drive letter or UNC share.`);
+      }
+    } else if (!isAbsolute(testDir)) {
+      throw new Error(`${TEST_STATE_DIR_ENV} must be an absolute path.`);
+    }
     return testDir;
   }
   return join(homedir(), ".codewiki");
