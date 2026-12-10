@@ -2,7 +2,10 @@ import { basename, isAbsolute, relative } from "node:path";
 import { OperationError } from "@/lib/outcome";
 import { readRegistry, type Project } from "@/lib/projects/registry";
 import { MAX_WORKSPACE_MEMBERS, readWorkspace, type Workspace } from "@/lib/projects/workspaces";
-import { readDefinition, WORKSPACE_FILE, WORKSPACE_MAP_FILE, type SaveDirectory } from "@/lib/projects/workspace-location";
+import {
+  readDefinition, readSaveLocation, sameSaveDirectory, WORKSPACE_FILE, WORKSPACE_MAP_FILE,
+  type SaveDirectory, type WorkspaceDefinition,
+} from "@/lib/projects/workspace-location";
 import { pathIdentity } from "@/lib/util/path";
 import { userStateDir } from "@/lib/util/user-state";
 import { parseFeatureMap } from "@/lib/wiki/feature-map/load";
@@ -15,10 +18,12 @@ import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store
 import { ImpactGit } from "./git";
 import type { ImpactCoverage, ImpactMember, ImpactTarget } from "./schema";
 import { assertImpactDirectory, compareText, digest, ImpactSnapshot, MAX_MAP_BYTES,
-  readDirectImpactDirectory, readExact, readImpactDirectory, safePath, type ScanBudget } from "./snapshot";
+  readDirectImpactDirectory, readExact, readImpactDirectory, safePath, type ImpactDirectory, type ScanBudget } from "./snapshot";
 
 const MAX_REGISTRY_BYTES = 1024 * 1024;
 const MAX_DEFINITION_BYTES = 128 * 1024;
+
+export type ImpactSaveLocation = { directory: ImpactDirectory; definition: WorkspaceDefinition };
 
 export type ImpactScopeMember = {
   identity: string;
@@ -38,6 +43,7 @@ export type ImpactScope = {
   workspaceMap: WorkspaceMapState;
   workspaceMapFingerprint: string | null;
   definitionFingerprint: string;
+  saveDirectory: ImpactDirectory | null;
 };
 
 export function workspaceImpactMemberId(workspaceId: string, identity: string): string {
@@ -67,24 +73,54 @@ function matchesRegistration(project: Project, identity: string, directory: Save
   return !!pin && pin.path === directory.path && pin.device === String(directory.device) && pin.inode === String(directory.inode);
 }
 
+async function pinSaveLocation(path: string, signal: AbortSignal): Promise<ImpactDirectory | null> {
+  const directory = isAbsolute(path) ? await readImpactDirectory(path, signal) : null;
+  return directory && { ...directory, registeredPath: path };
+}
+
+/** The agent-selected directory supplies one bounded definition snapshot. */
+export async function readImpactSaveLocation(path: string, signal: AbortSignal): Promise<ImpactSaveLocation> {
+  const directory = await pinSaveLocation(path, signal);
+  if (!directory) throw new OperationError("not-found", "The explicit Workspace save directory is unavailable.");
+  const text = await metadataText(directory, WORKSPACE_FILE, MAX_DEFINITION_BYTES, signal);
+  const read = await readSaveLocation(directory.path, async () => text);
+  signal.throwIfAborted();
+  if (!read.ok) throw new OperationError("conflict", "The Workspace definition is invalid or unsupported.");
+  return { directory, definition: read.definition };
+}
+
 export async function loadImpactScope(
   workspaceId: string, selector: string, budget: ScanBudget, coverage: ImpactCoverage[], signal: AbortSignal,
+  selectedLocation?: ImpactSaveLocation,
 ): Promise<ImpactScope> {
   const stateDir = await readImpactDirectory(userStateDir(), signal);
   if (!stateDir) throw new OperationError("not-found", "The Workspace registry directory is unavailable.");
   const readState = (path: string) => metadataText(stateDir, basename(path), MAX_REGISTRY_BYTES, signal);
-  const save: { directory: SaveDirectory | null } = { directory: null };
+  const save: { directory: ImpactDirectory | null } = { directory: null };
   const workspace = await readWorkspace(workspaceId, {
     readOnly: true,
     readIndexText: readState,
     readLocated: async (location, id) => {
-      const directory = isAbsolute(location) ? await readImpactDirectory(location, signal) : null;
+      const directory = await pinSaveLocation(location, signal);
       if (!directory) throw new OperationError("conflict", "The Workspace save directory is unavailable.");
       save.directory = directory;
-      return readDefinition(directory.path, id, () => metadataText(directory, WORKSPACE_FILE, MAX_DEFINITION_BYTES, signal));
+      if (selectedLocation) {
+        await assertImpactDirectory(selectedLocation.directory, signal);
+        if (!sameSaveDirectory(directory, selectedLocation.directory) || selectedLocation.definition.id !== id) {
+          throw new OperationError("conflict", "The explicit save directory does not match the registered Workspace.");
+        }
+        return { ok: true, definition: selectedLocation.definition };
+      }
+      const text = await metadataText(directory, WORKSPACE_FILE, MAX_DEFINITION_BYTES, signal);
+      const read = await readDefinition(directory.path, id, async () => text);
+      if (!read.ok) throw new OperationError("conflict", "The registered Workspace definition is invalid or names another Workspace.");
+      return read;
     },
   });
   signal.throwIfAborted();
+  if (selectedLocation && !save.directory) {
+    throw new OperationError("conflict", "The Workspace has no registered save directory.");
+  }
   if (workspace.members.length > MAX_WORKSPACE_MEMBERS || new Set(workspace.members).size !== workspace.members.length) {
     throw new OperationError("conflict", "The Workspace member list exceeds its bound or contains duplicate checkouts.");
   }
@@ -207,7 +243,7 @@ export async function loadImpactScope(
     coverage.push({ stage: "relationships", status: "unavailable", code: "workspace-map-location-unavailable" });
   }
 
-  return { workspace, members, byProject, selected, workspaceMap, workspaceMapFingerprint,
+  return { workspace, members, byProject, selected, workspaceMap, workspaceMapFingerprint, saveDirectory: mapDir,
     definitionFingerprint: workspaceDefinitionFingerprint({ ...workspace, members: [...workspace.members].sort(compareText) }) };
 }
 

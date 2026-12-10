@@ -1,4 +1,5 @@
 import type { FailureOutcome } from "@/lib/outcome";
+import type { Readable } from "node:stream";
 
 /**
  * What a CLI command may touch of its process, passed in so a test drives a
@@ -12,6 +13,8 @@ export type CliIo = {
   /** The directory relative `--source`/`--wiki` paths resolve against. */
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
+  stdin?: Readable;
+  startCancellation?: () => { signal: AbortSignal; dispose: () => void };
   /**
    * A person at a terminal: stdin is a TTY. Human authority needs it;
    * stdout is not asked, so `--json > out.json` typed by a
@@ -26,6 +29,20 @@ export function processIo(): CliIo {
     stderr: (text) => void process.stderr.write(text),
     cwd: process.cwd(),
     env: process.env,
+    stdin: process.stdin,
+    startCancellation: () => {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      process.on("SIGINT", abort);
+      process.on("SIGTERM", abort);
+      return {
+        signal: controller.signal,
+        dispose() {
+          process.off("SIGINT", abort);
+          process.off("SIGTERM", abort);
+        },
+      };
+    },
     interactive: process.stdin.isTTY === true,
   };
 }

@@ -10,16 +10,21 @@ import { digest, readExact } from "./snapshot";
 const MAX_ARTIFACT_BYTES = 640 * 1024;
 const ARTIFACT_SLOTS = 64;
 
-async function applicationCache(create: boolean): Promise<string> {
+async function applicationCache(create: boolean, signal: AbortSignal): Promise<string> {
+  signal.throwIfAborted();
   const state = await realpath(userStateDir());
+  signal.throwIfAborted();
   let path = state;
   for (const name of [cacheDir(""), "workspace-impact-v1"]) {
     path = join(path, name);
     if (create) await mkdir(path).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") throw error;
     });
+    signal.throwIfAborted();
     const entry = await lstat(path);
+    signal.throwIfAborted();
     if (!entry.isDirectory() || entry.isSymbolicLink() || await realpath(path) !== path) throw new Error("Unsafe impact cache.");
+    signal.throwIfAborted();
   }
   return path;
 }
@@ -44,7 +49,7 @@ function artifact(dir: string, context: ImpactContext, signal: AbortSignal) {
 
 export async function writeImpactArtifact(data: ImpactArtifact, signal: AbortSignal): Promise<boolean> {
   try {
-    const dir = await applicationCache(true);
+    const dir = await applicationCache(true, signal);
     const entry = artifact(dir, data.context, signal);
     const serialized = entry.serialize(data);
     signal.throwIfAborted();
@@ -60,7 +65,7 @@ export async function writeImpactArtifact(data: ImpactArtifact, signal: AbortSig
 
 export async function readImpactArtifact(context: ImpactContext, signal: AbortSignal): Promise<ImpactArtifact> {
   try {
-    const dir = await applicationCache(false);
+    const dir = await applicationCache(false, signal);
     const value = await artifact(dir, context, signal).read(({ context: stored }) =>
       stored.analysisId === context.analysisId && stored.memberId === context.memberId && stored.workspaceId === context.workspaceId);
     signal.throwIfAborted();

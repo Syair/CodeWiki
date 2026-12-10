@@ -21,6 +21,7 @@ import { revalidateCommand, REVALIDATE_USAGE } from "./revalidate";
 import { statusCommand, STATUS_USAGE } from "./status";
 import { sweepCommand, SWEEP_USAGE } from "./sweep";
 import { workspaceMapCommand, WORKSPACE_MAP_USAGE } from "./workspace-map";
+import { workspaceImpactCommand, WORKSPACE_IMPACT_USAGE } from "./workspace-impact";
 
 type Command = {
   run: (argv: readonly string[], io: CliIo) => Promise<ExitCode>;
@@ -79,6 +80,11 @@ const RESERVED_COMMANDS = {
     run: (argv, io) => workspaceMapCommand(argv, io),
     summary: "read a Workspace's Externals and Connections, or add, edit or remove one (marked unverified)",
     usage: WORKSPACE_MAP_USAGE,
+  },
+  "workspace-impact": {
+    run: workspaceImpactCommand,
+    summary: "summarize potential Workspace impact and expand its evidence",
+    usage: WORKSPACE_IMPACT_USAGE,
   },
   serve: null,
 } satisfies Record<ReservedCommand, Command | null>;

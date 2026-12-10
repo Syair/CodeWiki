@@ -18,6 +18,19 @@ dir may be `<repo>/.codewiki` or a separate repository outside the source tree.
 Prefer the wiki over re-deriving the architecture from scratch: it is faster
 and it is anchored to real code.
 
+## Before changing code across a Workspace
+
+Run `codewiki workspace-impact summary --workspace <save-dir> --member <Project-id> commits <base> <head>`
+to analyze two local revisions. Use `diff <base> <worktree|external> <file|->`
+for a patch or `seeds <file|->` for a JSON array of file, symbol and Feature seeds.
+Read `coverage` first. Exit `3` returns a usable partial result as JSON.
+Save the summary's `context` object and run
+`codewiki workspace-impact detail --workspace <save-dir> --context context.json <item-or-evidence-id>`
+to expand selected evidence. Use its indicated locations and revisions to read
+targeted code. Widen the investigation where coverage is missing, and obtain
+a new summary if detail reports that the context changed or was evicted.
+Run `codewiki workspace-impact --help` for options.
+
 ## 1. Read — start from the routing map
 
 Use the Live endpoint's `get_routing_map` first. It resolves the configured

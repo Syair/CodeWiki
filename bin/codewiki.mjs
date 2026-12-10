@@ -65,6 +65,8 @@ if (argv.length > 0 && RESERVED_COMMAND_NAMES.includes(argv[0])) {
     argv = argv.slice(1);
   } else {
     const status = await runHeadless(argv, fail);
+    // A bounded JSON response can still exceed the pipe buffer on a slow reader.
+    await Promise.all([process.stdout, process.stderr].map((stream) => new Promise((done) => stream.write("", done))));
     // The bundle may leave handles open (a git child it timed out, a lock
     // timer); a finished command ends the process rather than waiting on them.
     process.exit(status);

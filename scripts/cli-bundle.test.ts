@@ -12,13 +12,17 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { POST as impactSummary } from "@/app/api/workspaces/impact/route";
+import { POST as impactDetail } from "@/app/api/workspaces/impact/detail/route";
 import { StatusReportSchema } from "@/cli/status-schema";
 import { SweepReportSchema } from "@/cli/sweep-schema";
+import { WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema, type ImpactInput } from "@/lib/wiki/workspace-impact/schema";
+import { createImpactTransportFixture, transportRoute, transportSecret } from "@/test/workspace-impact-transport";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -51,10 +55,11 @@ function git(cwd: string, ...args: string[]) {
   });
 }
 
-function codewiki(args: string[], cwd: string, env: Record<string, string> = {}) {
+function codewiki(args: string[], cwd: string, env: Record<string, string> = {}, input?: string) {
   const result = spawnSync(process.execPath, [bin(), ...args], {
     cwd,
     encoding: "utf8",
+    input,
     env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(dir, "empty.gitconfig"), ...env },
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -201,5 +206,147 @@ describe("the packaged codewiki CLI", () => {
     expect(status).toBe(0);
     expect(stdout).toContain("codewiki <command>");
     expect(stdout).toContain("status");
+    expect(stdout).toContain("workspace-impact");
+  });
+
+  describe("Workspace impact", () => {
+    let impactRoot: string;
+    let fixture: Awaited<ReturnType<typeof createImpactTransportFixture>>;
+    let env: Record<string, string>;
+    const seeds = () => [
+      { kind: "file", path: transportRoute },
+      { kind: "symbol", path: transportRoute, symbol: "GET" },
+      { kind: "feature", featureId: fixture.providerFeature.featureId },
+    ];
+    const seedRequest = () => ({ kind: "seeds", seeds: seeds() });
+    const request = (input: unknown = seedRequest(), limits?: object) => ({
+      version: 1, workspaceId: fixture.workspace.id, member: fixture.member, input, limits,
+    });
+    const http = (body: unknown) => new Request("http://localhost/api/workspaces/impact", {
+      method: "POST", headers: { host: "localhost", origin: "http://localhost" }, body: JSON.stringify(body),
+    });
+    const cli = (args: string[], stdin?: string) => codewiki(["workspace-impact", ...args], impactRoot, env, stdin);
+    const cliSummary = (args: string[], stdin?: string, opts: string[] = []) =>
+      cli(["summary", "--member", fixture.member, ...opts, ...args], stdin);
+    const parseSummary = (result: ReturnType<typeof cli>) => {
+      expect([0, 3]).toContain(result.status);
+      expect(result.stderr).toBe("");
+      expect(result.stdout.trimEnd().split(/\r?\n/)).toHaveLength(1);
+      return WorkspaceImpactSummarySchema.parse(JSON.parse(result.stdout));
+    };
+
+    beforeAll(async () => {
+      impactRoot = join(dir, "impact");
+      const user = join(impactRoot, "home");
+      await mkdir(user, { recursive: true });
+      vi.stubEnv("HOME", user);
+      vi.stubEnv("USERPROFILE", user);
+      fixture = await createImpactTransportFixture(impactRoot);
+      env = {
+        HOME: user, USERPROFILE: user, CODEWIKI_WORKSPACE_DIR: fixture.location,
+        CODEWIKI_TARGET: fixture.outside, CODEWIKI_WIKI_DIR: join(fixture.outside, ".codewiki"),
+      };
+    });
+
+    afterAll(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("expands an issued item in a second standalone process with the same summary and detail as HTTP", async () => {
+      const first = cliSummary(["seeds", "-"], JSON.stringify(seeds()), ["--workspace", "saved", "--json"]);
+      const shown = parseSummary(first);
+      const response = await impactSummary(http(request()));
+      expect(response.status).toBe(200);
+      expect(shown).toEqual(await response.json());
+      expect(shown.members).toHaveLength(2);
+      const id = shown.items.find(({ reach }) => reach === "expanded")!.id;
+      expect(shown.context).not.toBeNull();
+
+      const contextFile = join(impactRoot, "context.json");
+      await writeFile(contextFile, JSON.stringify(shown.context));
+      const second = cli(["detail", "--context", contextFile, id]);
+      expect(second.status).toBe(0);
+      expect(second.stderr).toBe("");
+      const expanded = WorkspaceImpactDetailSchema.parse(JSON.parse(second.stdout));
+      const responseDetail = await impactDetail(http({ version: 1, workspaceId: shown.workspaceId, context: shown.context, ids: [id] }));
+      expect(responseDetail.status).toBe(200);
+      expect(expanded).toEqual(await responseDetail.json());
+      expect(expanded.evidence.some(({ kind }) => kind === "package-dependency" || kind === "http-observation")).toBe(true);
+      expect(first.stdout + second.stdout).not.toContain(transportSecret);
+      expect(first.stdout + second.stdout).not.toContain(fixture.outside);
+      expect(first.stdout + second.stdout).not.toContain("function GET");
+    });
+
+    it("matches HTTP for explicit commits and for a provenance-bearing diff from file or stdin", async () => {
+      const commitRequest = { kind: "commits", base: fixture.base, head: fixture.head } satisfies ImpactInput;
+      const commitCli = parseSummary(cliSummary(["commits", fixture.base, fixture.head]));
+      expect(commitCli.input).toEqual(commitRequest);
+      expect(commitCli).toEqual(await (await impactSummary(http(request(commitRequest)))).json());
+
+      const diffRequest = { kind: "diff", base: fixture.base, source: "external", diff: fixture.diff } satisfies ImpactInput;
+      const diffFile = join(impactRoot, "orders.diff");
+      await writeFile(diffFile, fixture.diff);
+      const file = cliSummary(["diff", fixture.base, "external", diffFile]);
+      const stdin = cliSummary(["diff", fixture.base, "external", "-"], fixture.diff);
+      const parsed = parseSummary(file);
+      expect(parsed.input).toMatchObject({ kind: "diff", source: "external", base: fixture.base });
+      expect(stdin).toEqual(file);
+      expect(parsed).toEqual(await (await impactSummary(http(request(diffRequest)))).json());
+    });
+
+    it("reports deadline and output truncation consistently through HTTP and the bundled CLI", async () => {
+      const deadline = { timeMs: 1 };
+      const timed = cliSummary(["seeds", "-"], JSON.stringify(seeds()), ["--limits", JSON.stringify(deadline)]);
+      expect(timed.status).toBe(3);
+      const timedResult = parseSummary(timed);
+      expect(timedResult).toMatchObject({ context: null, coverage: [expect.objectContaining({ code: "analysis-deadline" })] });
+      const timedHttp = await (await impactSummary(http(request(seedRequest(), deadline)))).json();
+      expect([null, timedHttp.workspaceId]).toContain(timedResult.workspaceId);
+      expect(timedResult).toEqual({ ...timedHttp, workspaceId: timedResult.workspaceId });
+
+      const limits = { items: 1, summaryBytes: 12288, detailItems: 0, detailBytes: 1024 };
+      const short = cliSummary(["seeds", "-"], JSON.stringify(seeds()), ["--limits", JSON.stringify(limits)]);
+      expect(short.status).toBe(3);
+      expect(Buffer.byteLength(short.stdout.trimEnd())).toBeLessThanOrEqual(limits.summaryBytes);
+      const shown = parseSummary(short);
+      expect(shown.items).toHaveLength(1);
+      expect(shown.omittedItems).toBeGreaterThan(0);
+      expect(shown).toEqual(await (await impactSummary(http(request(seedRequest(), limits)))).json());
+
+      const ids = [shown.items[0]!.id];
+      const detailed = cli(["detail", "--context", "-", ...ids], JSON.stringify(shown.context));
+      expect(detailed.status).toBe(3);
+      expect(detailed.stderr).toBe("");
+      expect(Buffer.byteLength(detailed.stdout.trimEnd())).toBeLessThanOrEqual(limits.detailBytes);
+      const detail = WorkspaceImpactDetailSchema.parse(JSON.parse(detailed.stdout));
+      expect(detail.omittedEvidence).toBeGreaterThan(0);
+      expect(detail).toEqual(await (await impactDetail(http({ version: 1, workspaceId: shown.workspaceId, context: shown.context, ids }))).json());
+    });
+
+    it("refuses copied Workspace definitions, invalid refs, forged IDs and stale evidence", async () => {
+      const copied = join(impactRoot, "copied");
+      await mkdir(copied);
+      await copyFile(join(fixture.location, "workspace.json"), join(copied, "workspace.json"));
+      const wrong = cliSummary(["seeds", "-"], JSON.stringify(seeds()), ["--workspace", copied]);
+      expect(wrong.status).toBe(2);
+      expect(JSON.parse(wrong.stdout)).toMatchObject({ version: 1, error: { code: "conflict" } });
+      expect(wrong.stderr).toContain("does not match the registered Workspace");
+      const unknown = cliSummary(["commits", "unknown-ref", "HEAD"]);
+      expect(unknown.status).toBe(64);
+      expect(JSON.parse(unknown.stdout)).toMatchObject({ error: { code: "bad-request" } });
+
+      const shown = parseSummary(cliSummary(["seeds", "-"], JSON.stringify(seeds())));
+      const invalid = cli(["detail", "--context", "-", "ii_" + "0".repeat(64)], JSON.stringify(shown.context));
+      expect(invalid.status).toBe(64);
+      expect(JSON.parse(invalid.stdout)).toMatchObject({ error: { code: "bad-request" } });
+
+      await appendFile(join(fixture.consumer, "client.ts"), "\n// New checkout evidence.\n");
+      const ids = [shown.items[0]!.id];
+      const stale = cli(["detail", "--context", "-", ...ids], JSON.stringify(shown.context));
+      expect(stale.status).toBe(2);
+      const api = await impactDetail(http({ version: 1, workspaceId: shown.workspaceId, context: shown.context, ids }));
+      expect(api.status).toBe(409);
+      expect(JSON.parse(stale.stdout)).toMatchObject({ error: { code: "conflict", message: (await api.json()).error } });
+    });
   });
 });

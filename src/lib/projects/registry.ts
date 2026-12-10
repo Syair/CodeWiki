@@ -192,7 +192,7 @@ async function readRaw({ readOnly = false, readText = (path) => readFile(path, "
       needsWrite,
     };
   } catch {
-    if (readOnly) throw new OperationError("conflict", `The project registry cannot be read: ${configPath()}`);
+    if (readOnly) throw new OperationError("conflict", "The project registry cannot be read.");
     // Unparseable registry. Rethrowing here 500s every page render and every
     // API route (`resolveAppWikiTarget` → `loadRegistry`) until the user deletes the
     // file by hand, so keep the bad bytes for forensics and carry on empty —

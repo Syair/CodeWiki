@@ -8,12 +8,13 @@ import {
   writtenLine,
   type OwnTarget,
 } from "@/lib/wiki/operations/workspace-map-ops";
-import { resolveAgentWorkspaceDir, WORKSPACE_DIR_VARIABLE, WorkspaceNotConfiguredError } from "@/lib/wiki/workspace/workspace-map-agent";
+import { WORKSPACE_DIR_VARIABLE, WorkspaceNotConfiguredError } from "@/lib/wiki/workspace/workspace-map-agent";
 import { NO_WORKSPACE_MAP } from "@/lib/wiki/workspace/workspace-map-file";
 import { readWorkspaceMapFile } from "@/lib/wiki/workspace/workspace-map-store";
 import { booleanFlag, parseArgs, stringFlag, type ParsedArgs } from "./args";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";
+import { cliWorkspaceLocation } from "./workspace-location";
 
 export const WORKSPACE_MAP_USAGE = `Usage: codewiki workspace-map [show] [--json] [--workspace <dir>] [--source <dir>] [--wiki <dir>]
        codewiki workspace-map external add <key> --kind <kind> --name <name> [--note <text>]
@@ -51,23 +52,6 @@ uncaptured.
                      revision (default: the revision read just before it)
   --json             print the result as JSON
 `;
-
-/**
- * The save location as the CLI is pointed at it: `--workspace` against the
- * shell's cwd, else the variable, which must be absolute. Refused with
- * {@link WorkspaceNotConfiguredError}, which a caller that can do without a
- * Workspace catches.
- */
-export function cliWorkspaceLocation(args: ParsedArgs, io: CliIo): () => Promise<string> {
-  const flag = stringFlag(args, "workspace");
-  const variable = io.env[WORKSPACE_DIR_VARIABLE];
-  return () =>
-    resolveAgentWorkspaceDir(
-      flag !== undefined
-        ? { dir: resolve(io.cwd, flag), name: "--workspace" }
-        : { dir: variable ?? "", name: variable?.trim() ? WORKSPACE_DIR_VARIABLE : `--workspace or ${WORKSPACE_DIR_VARIABLE}` },
-    );
-}
 
 /** The save location, or a configuration error: every workspace-map command needs one. */
 async function workspaceDir(args: ParsedArgs, io: CliIo): Promise<string> {
