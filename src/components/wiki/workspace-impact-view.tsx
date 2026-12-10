@@ -47,12 +47,22 @@ import { ImpactSummaryView, type DetailState, type ResultContext } from "./works
 const WRAP = "[overflow-wrap:anywhere]";
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+/** The roster a run was asked under, frozen with it: its links name the checkouts that run read. */
+type Roster = ReadonlyMap<string, ImpactMemberOption>;
+
 type Run =
   | { status: "idle" }
   | { status: "running"; seq: number; request: WorkspaceImpactRequest }
   | { status: "cancelled"; request: WorkspaceImpactRequest }
   | { status: "failed"; request: WorkspaceImpactRequest; error: string }
-  | { status: "done"; seq: number; request: WorkspaceImpactRequest; summary: WorkspaceImpactSummary; stale: boolean };
+  | {
+      status: "done";
+      seq: number;
+      request: WorkspaceImpactRequest;
+      roster: Roster;
+      summary: WorkspaceImpactSummary;
+      stale: boolean;
+    };
 
 const sameRequest = (a: WorkspaceImpactRequest, b: WorkspaceImpactRequest) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -73,7 +83,7 @@ function useImpactRuns() {
   }, []);
 
   const start = useCallback(
-    async (request: WorkspaceImpactRequest) => {
+    async (request: WorkspaceImpactRequest, roster: Roster) => {
       live.current?.controller.abort();
       stopDetail();
       const mine = ++seq.current;
@@ -87,7 +97,7 @@ function useImpactRuns() {
       live.current = null;
       setRun(
         result.ok
-          ? { status: "done", seq: mine, request, summary: result.data, stale: false }
+          ? { status: "done", seq: mine, request, roster, summary: result.data, stale: false }
           : { status: "failed", request, error: result.error },
       );
     },
@@ -182,7 +192,7 @@ function SeedRow({
             const kind = e.target.value as ImpactSeedDraft["kind"];
             onChange(
               kind === "feature"
-                ? { kind, featureId: features[0]?.featureId ?? "" }
+                ? { kind, featureId: "" }
                 : kind === "symbol"
                   ? { kind, path: "path" in seed ? seed.path : "", symbol: "" }
                   : { kind, path: "path" in seed ? seed.path : "" },
@@ -201,10 +211,12 @@ function SeedRow({
         <label className="min-w-0 flex-1 text-xs">
           <span className="block text-muted-foreground">Feature</span>
           <select
-            value={seed.featureId}
+            value={features.some(({ featureId }) => featureId === seed.featureId) ? seed.featureId : ""}
             onChange={(e) => onChange({ kind: "feature", featureId: e.target.value })}
             className={`${FIELD} mt-0.5`}
           >
+            {/* Shown, and sent as nothing, until a Feature of this project is chosen. */}
+            <option value="">Choose a Feature…</option>
             {features.map((feature) => (
               <option key={feature.featureId} value={feature.featureId}>
                 {feature.name}
@@ -317,20 +329,23 @@ export function WorkspaceImpactView({
   const byId = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
   const selected = byId.get(form.member);
   const summary = run.status === "done" ? run.summary : null;
+  const roster = run.status === "done" ? run.roster : byId;
   const ctx = useMemo<ResultContext>(() => {
-    const named = new Map(summary?.members.map(({ id, name }) => [id, name]) ?? []);
+    const analysed = new Map(summary?.members.map((member) => [member.id, member]) ?? []);
     return {
       workspaceId: workspace.id,
-      members: byId,
-      memberName: (id: string) => byId.get(id)?.name ?? named.get(id) ?? id,
+      members: roster,
+      analysed,
+      memberName: (id: string) => roster.get(id)?.name ?? analysed.get(id)?.name ?? id,
     };
-  }, [workspace.id, byId, summary]);
-  const checked = impactRequest(workspace.id, form);
+  }, [workspace.id, roster, summary]);
+  const featureIds = useMemo(() => selected?.features.map(({ featureId }) => featureId) ?? [], [selected]);
+  const checked = impactRequest(workspace.id, form, { features: featureIds });
   const changedSince = run.status === "done" && (!checked.ok || !sameRequest(checked.request, run.request));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const outcome = impactRequest(workspace.id, form);
+    const outcome = impactRequest(workspace.id, form, { features: featureIds });
     if (!outcome.ok) {
       setProblems(outcome.problems);
       return;
@@ -338,7 +353,7 @@ export function WorkspaceImpactView({
     setProblems([]);
     // The inputs, not the analysis, are kept in the URL for a reload or Back.
     router.replace(withSearchParams(workspaceUrl(workspace.id, "impact"), impactFormParams(form)), { scroll: false });
-    void start(outcome.request);
+    void start(outcome.request, byId);
   };
 
   const close = (item: ImpactItem) => {
@@ -367,7 +382,18 @@ export function WorkspaceImpactView({
             <select
               id="impact-member"
               value={form.member}
-              onChange={(e) => setForm((was) => ({ ...was, member: e.target.value }))}
+              onChange={(e) => {
+                const member = e.target.value;
+                const known = new Set(byId.get(member)?.features.map(({ featureId }) => featureId) ?? []);
+                // A Feature chosen in another project is no choice in this one: cleared, never carried over.
+                setForm((was) => ({
+                  ...was,
+                  member,
+                  seeds: was.seeds.map((seed) =>
+                    seed.kind === "feature" && !known.has(seed.featureId) ? { kind: "feature", featureId: "" } : seed,
+                  ),
+                }));
+              }}
               className={`${FIELD} mt-0.5`}
             >
               {members.map((member) => (
@@ -528,7 +554,7 @@ export function WorkspaceImpactView({
                   The members&rsquo; files changed since this analysis, so its evidence can no longer be expanded. The
                   result below is the earlier one; nothing from a newer read is mixed into it.
                 </p>
-                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void start(run.request)}>
+                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void start(run.request, byId)}>
                   Run the analysis again
                 </Button>
               </div>

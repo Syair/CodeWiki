@@ -36,20 +36,3 @@ export async function readCheckoutToken(
     return null;
   }
 }
-
-/**
- * Whether a reader request is refused: it carries a checked checkout's token
- * (`ASK_CHECKOUT_PARAM`) and the checkout it would read under `projectId` is
- * another one, or cannot be read. A request without the parameter is never
- * refused here.
- */
-export async function refusesCheckedCheckout(
-  query: Record<string, string | string[] | undefined>,
-  projectId: string | null,
-  target: { cwd: string; wikiDir: string },
-): Promise<boolean> {
-  const checked = query[ASK_CHECKOUT_PARAM];
-  if (checked === undefined) return false;
-  const now = projectId ? await readCheckoutToken(projectId, target) : null;
-  return typeof checked !== "string" || now === null || now !== checked;
-}

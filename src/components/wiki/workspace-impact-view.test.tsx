@@ -293,4 +293,48 @@ describe("WorkspaceImpactView", () => {
     await user.click(within(cli as HTMLElement).getByRole("radio", { name: "PowerShell" }));
     expect(cli.querySelector("[data-impact-cli-text]")!.textContent).toContain("--workspace $WorkspaceDir");
   });
+
+  it("keeps an old result's links on the checkout tokens it was analysed under after the roster is read again (COD-309 review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    const { rerender } = render(view());
+    await analyse(user);
+    await act(async () => calls[0]!.release(summary()));
+    const link = () => within(screen.getByRole("region", { name: "Direct changes in shop-web" })).getByRole("link", { name: /Feature “Check out”/ });
+    expect(new URL(link().getAttribute("href")!, "http://localhost").searchParams.get("c")).toBe(hex("c"));
+    // A refresh reads shop-web again: another checkout now stands at its path.
+    const replaced = [{ ...MEMBERS[0]!, link: { ...MEMBERS[0]!.link!, checkout: hex("e") } }, MEMBERS[1]!];
+    rerender(<WorkspaceImpactView workspace={{ id: "w1", name: "Shop" }} members={replaced} initial={{ ...DEFAULT_IMPACT_FORM, member: A }} />);
+    // The result still describes the original analysis, and so does its link.
+    expect(new URL(link().getAttribute("href")!, "http://localhost").searchParams.get("c")).toBe(hex("c"));
+  });
+
+  it("withholds a link whose checkout the summary itself could not resolve (COD-309 review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    render(view());
+    await analyse(user);
+    const base = summary();
+    await act(async () => calls[0]!.release(summary({ members: [{ ...base.members[0]!, checkout: "ambiguous" }, base.members[1]!] })));
+    const direct = screen.getByRole("region", { name: "Direct changes in shop-web" });
+    expect(within(direct).queryByRole("link")).toBeNull();
+    expect(direct.textContent).toContain("Feature “Check out”");
+  });
+
+  it("clears a Feature chosen in another project, and refuses to send one that is not the selected project's (COD-309 review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    render(view({ ...DEFAULT_IMPACT_FORM, member: A, mode: "seeds", seeds: [{ kind: "feature", featureId: F1 }] }));
+    const feature = () => screen.getByRole("combobox", { name: "Feature" }) as HTMLSelectElement;
+    expect(feature().value).toBe(F1);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Project" }), B);
+    // shop-api's list shows no choice, and nothing of shop-web's is kept.
+    expect(feature().value).toBe("");
+    await analyse(user);
+    expect(screen.getByRole("alert").textContent).toContain("Seed 1 Feature: choose a Feature of the selected project.");
+    expect(calls).toHaveLength(0);
+    await user.selectOptions(feature(), F2);
+    await analyse(user);
+    expect(calls[0]!.body).toMatchObject({ member: B, input: { kind: "seeds", seeds: [{ kind: "feature", featureId: F2 }] } });
+  });
 });

@@ -16,6 +16,7 @@ import type {
   ImpactEvidence,
   ImpactItem,
   ImpactLocation,
+  ImpactMember,
   ImpactTarget,
   WorkspaceImpactDetail,
   WorkspaceImpactSummary,
@@ -89,15 +90,23 @@ export function isPartial(summary: WorkspaceImpactSummary): boolean {
 
 const short = (sha: string | null) => (sha ? sha.slice(0, 12) : "unknown");
 
-/** Where a target's own wiki location opens: through the Workspace's link step, for its exact checkout. */
+/**
+ * Where a target's own wiki location opens: through the Workspace's link
+ * step, for the exact checkout the analysis read. The link carries the token
+ * the analysis was asked under (the roster frozen with its run), and is drawn
+ * only where the summary itself read that member as one resolved checkout under
+ * the same Project id: an identity that cannot be checked gets no link.
+ */
 function targetHref(
   workspaceId: string,
   target: ImpactTarget,
   member: ImpactMemberOption | undefined,
+  analysed: ImpactMember | undefined,
   featureName: string | undefined,
 ): string | null {
   const link = member?.link;
   if (!link || target.projectId !== link.projectId) return null;
+  if (!analysed || analysed.checkout !== "resolved" || analysed.projectId !== link.projectId) return null;
   const projectId = link.projectId as ProjectId;
   let url: string | null = null;
   if (target.kind === "feature" && target.featureId && featureName !== undefined) {
@@ -115,7 +124,10 @@ function targetHref(
 
 export type ResultContext = {
   workspaceId: string;
+  /** The members as the analysis was asked under them: their links' tokens are that run's, never a later roster's. */
   members: ReadonlyMap<string, ImpactMemberOption>;
+  /** The members as the summary read them. */
+  analysed: ReadonlyMap<string, ImpactMember>;
   memberName: (id: string) => string;
 };
 
@@ -128,7 +140,7 @@ function featureNameOf(ctx: ResultContext, target: ImpactTarget): string | undef
 function TargetLabel({ ctx, target, deleted }: { ctx: ResultContext; target: ImpactTarget; deleted: boolean }) {
   const member = ctx.members.get(target.memberId);
   const featureName = featureNameOf(ctx, target);
-  const href = targetHref(ctx.workspaceId, target, member, featureName);
+  const href = targetHref(ctx.workspaceId, target, member, ctx.analysed.get(target.memberId), featureName);
   let text: string;
   let note: string | null = null;
   switch (target.kind) {

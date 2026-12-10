@@ -376,8 +376,14 @@ PowerShell, with the save location as a placeholder.
 Targets link to a member's Feature or Page only through
 `/w/<id>/impact/open`. That step, shared with Workspace Ask's citations,
 checks that the Project id still opens the exact checkout the screen read, and
-the reader checks the same token again. A member whose id opens another
-checkout is analysed but not linked.
+the reader checks the same token again. For a Feature, the reader reads the
+map through the pinned wiki directory and checks both registered directories
+after the read, as the Page reader does (COD-322). Each result keeps the
+member tokens its run was asked under, so a later member read does not change
+an old result's links. A link is drawn only where the summary read that member
+as one resolved checkout under the same Project id. A member whose id opens
+another checkout is analysed by its member id and offers its own Features, but
+it is not linked. A Feature seed must belong to the selected member.
 
 ## Static-analysis boundaries
 

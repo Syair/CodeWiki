@@ -130,11 +130,23 @@ const MESSAGES: Record<string, string> = {
 export function impactRequest(
   workspaceId: string,
   form: ImpactForm,
+  /** The selected member's Feature ids: a Feature seed must be one of them. */
+  options: { features?: readonly string[] } = {},
 ): { ok: true; request: WorkspaceImpactRequest } | { ok: false; problems: string[] } {
   const request: WorkspaceImpactRequest = { version: WORKSPACE_IMPACT_VERSION, workspaceId, member: form.member, input: impactInput(form) };
   const parsed = WorkspaceImpactRequestSchema.safeParse(request);
-  if (parsed.success) return { ok: true, request };
   const problems = new Map<string, string>();
+  // A Feature seed names a Feature of the selected member; one left from another member is refused, never sent.
+  if (form.mode === "seeds" && options.features) {
+    const known = new Set(options.features);
+    form.seeds.forEach((seed, index) => {
+      if (seed.kind === "feature" && !known.has(seed.featureId)) {
+        problems.set(`Seed ${index + 1} Feature`, `Seed ${index + 1} Feature: choose a Feature of the selected project.`);
+      }
+    });
+  }
+  if (parsed.success && problems.size === 0) return { ok: true, request };
+  if (parsed.success) return { ok: false, problems: [...problems.values()] };
   for (const issue of parsed.error.issues) {
     const field = fieldName(issue.path);
     if (problems.has(field)) continue;
@@ -159,6 +171,11 @@ export const WORKSPACE_DIR_PLACEHOLDER = "<workspace-save-location>";
 /** The shells a copied command is written for. */
 export type ImpactShell = "posix" | "powershell";
 
+/** JSON with every character outside printable ASCII written as a `\u` escape: the same value, in ASCII. */
+export function asciiJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 /** One argument for `shell`, single-quoted so nothing in it is expanded. */
 export function quoteImpactArg(value: string, shell: ImpactShell): string {
   return shell === "posix" ? `'${value.replace(/'/g, `'\\''`)}'` : `'${value.replace(/'/g, "''")}'`;
@@ -179,7 +196,9 @@ export function impactCliCommand(request: WorkspaceImpactRequest, shell: ImpactS
   const input = request.input;
   if (input.kind === "commits") return [setLocation, `${summary} commits ${q(input.base)} ${q(input.head)}`];
   if (input.kind === "seeds") {
-    const seeds = JSON.stringify(input.seeds);
+    // Windows PowerShell re-encodes what it pipes to a native command, and reads
+    // curly quotes as quote marks: its JSON is ASCII, each other character a \u escape.
+    const seeds = shell === "powershell" ? asciiJson(input.seeds) : JSON.stringify(input.seeds);
     return shell === "posix"
       ? [setLocation, `printf '%s' ${q(seeds)} | ${summary} seeds -`]
       : [setLocation, `${q(seeds)} | ${summary} seeds -`];
