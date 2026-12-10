@@ -10,8 +10,8 @@ import { scratchDir } from "@/test/scratch-dir";
 
 const run = promisify(execFile);
 const profileModule = new URL("../e2e/profile.mjs", import.meta.url).href;
-const profileUser = new URL("../e2e/profile-user.mjs", import.meta.url).href;
-const setup = `import { isolateE2eState } from ${JSON.stringify(profileModule)}; const profile = isolateE2eState(${JSON.stringify(profileUser)});`;
+const stateModule = new URL("../bin/user-state.mjs", import.meta.url).href;
+const setup = `import { isolateE2eState } from ${JSON.stringify(profileModule)}; const profile = isolateE2eState();`;
 const nodeArgs = (body: string) => ["--input-type=module", "--eval", `${setup}\n${body}`];
 
 let scratch: string;
@@ -94,14 +94,38 @@ it("keeps a live runner's profile and reaps it after a forced stop", async () =>
   }
 });
 
+it("tracks a state reader without installing a preload in unrelated Node children", async () => {
+  const { stdout } = await run(process.execPath, nodeArgs(`
+    import { execFileSync } from "node:child_process";
+    import { readdirSync } from "node:fs";
+    import { join } from "node:path";
+    const node = (...args) => execFileSync(process.execPath, args, { encoding: "utf8" }).trim();
+    const users = join(profile, ".users");
+    const options = process.env.NODE_OPTIONS;
+    const unrelated = node("--eval", "console.log(process.pid)");
+    const beforeStateRead = readdirSync(users);
+    const stateReader = node("--input-type=module", "--eval", ${JSON.stringify(
+      `import { userStateDir } from ${JSON.stringify(stateModule)}; userStateDir(); userStateDir(); console.log(process.pid);`,
+    )});
+    console.log(JSON.stringify({ unrelated, beforeStateRead, stateReader, users: readdirSync(users), options }));
+  `), { env: tempEnv });
+  const result = JSON.parse(stdout);
+  expect(result.options).toBe(tempEnv.NODE_OPTIONS);
+  expect(result.beforeStateRead).toEqual([]);
+  expect(result.users).toEqual([result.stateReader]);
+  expect(result.users).not.toContain(result.unrelated);
+});
+
 it("keeps state for an HTTP server that survives a runner-only stop", async () => {
   const server = `
-    const { createServer } = require("node:http");
-    const { readFileSync } = require("node:fs");
-    const { join } = require("node:path");
+    import { createServer } from "node:http";
+    import { readFileSync } from "node:fs";
+    import { join } from "node:path";
+    import { userStateDir } from ${JSON.stringify(stateModule)};
+    const registry = join(userStateDir(), "config.json");
     const http = createServer((_request, response) => {
       try {
-        response.end(readFileSync(join(process.env.CODEWIKI_TEST_STATE_DIR, "config.json")));
+        response.end(readFileSync(registry));
       } catch {
         response.writeHead(500).end("missing registry");
       }
@@ -113,7 +137,7 @@ it("keeps state for an HTTP server that survives a runner-only stop", async () =
     import { writeFileSync } from "node:fs";
     import { join } from "node:path";
     writeFileSync(join(profile, "config.json"), "{}");
-    const server = spawn(process.execPath, ["--eval", ${JSON.stringify(server)}], {
+    const server = spawn(process.execPath, ["--input-type=module", "--eval", ${JSON.stringify(server)}], {
       detached: true, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"],
     });
     server.on("message", port => console.log(JSON.stringify({ profile, pid: server.pid, port })));

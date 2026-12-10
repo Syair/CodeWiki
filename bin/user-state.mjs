@@ -9,10 +9,23 @@
  * Dependency-free, like every module here: the launcher writes into it too.
  */
 
+import { existsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 export const TEST_STATE_DIR_ENV = "CODEWIKI_TEST_STATE_DIR";
+export const TEST_STATE_TRACK_USERS_ENV = "CODEWIKI_TEST_STATE_TRACK_USERS";
+
+let trackedStateDir;
+
+function trackUser(testDir) {
+  if (process.env[TEST_STATE_TRACK_USERS_ENV] !== "1" || trackedStateDir === testDir) return;
+  const users = join(testDir, ".users");
+  writeFileSync(join(users, String(process.pid)), "", { flag: "a" });
+  // Reaping closes registration by renaming .users, then checks the PIDs again.
+  if (!existsSync(users)) throw new Error("The e2e profile is closing.");
+  trackedStateDir = testDir;
+}
 
 function isFullyQualifiedWindowsPath(path) {
   const drive = /^(?:\\\\\?\\)?[a-z]:[\\/]/i;
@@ -31,6 +44,7 @@ export function userStateDir() {
     } else if (!isAbsolute(testDir)) {
       throw new Error(`${TEST_STATE_DIR_ENV} must be an absolute path.`);
     }
+    trackUser(testDir);
     return testDir;
   }
   return join(homedir(), ".codewiki");

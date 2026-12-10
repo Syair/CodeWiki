@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TEST_STATE_DIR_ENV } from "../bin/user-state.mjs";
+import { TEST_STATE_DIR_ENV, TEST_STATE_TRACK_USERS_ENV } from "../bin/user-state.mjs";
 
 let profile;
 
@@ -39,7 +39,7 @@ function reapProfile(path) {
   if (!hasLiveUsers(sealed)) rmSync(path, { recursive: true, force: true, maxRetries: 4 });
 }
 
-export function isolateE2eState(preload) {
+export function isolateE2eState() {
   if (profile) return profile;
   const uid = process.getuid?.();
   // Earlier runners recorded only their own PID. Those directories do not
@@ -63,6 +63,6 @@ export function isolateE2eState(preload) {
   process.once("exit", () => reapProfile(profile));
   mkdirSync(join(profile, ".users"));
   process.env[TEST_STATE_DIR_ENV] = profile;
-  process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, `--import=${preload}`].filter(Boolean).join(" ");
+  process.env[TEST_STATE_TRACK_USERS_ENV] = "1";
   return profile;
 }

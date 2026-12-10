@@ -424,10 +424,12 @@ describe("CI workflow", () => {
     // phone is the reason this job exists (AUD-004). Installing the browser is
     // half of it: `pnpm test:e2e` on a runner with no Chromium fails in a way
     // that looks like a broken test.
-    const commands = workflow.jobs.e2e.steps.map((step) => step.run).filter(Boolean);
+    const steps = workflow.jobs.e2e.steps;
+    const install = steps.findIndex((step) => /\bpnpm test:e2e:install\b/.test(step.run ?? ""));
+    const tests = steps.findIndex((step) => step.run === "pnpm test:e2e");
 
-    expect(commands).toContain("pnpm test:e2e:install");
-    expect(commands).toContain("pnpm test:e2e");
+    expect(install).toBeGreaterThanOrEqual(0);
+    expect(tests).toBeGreaterThan(install);
   });
 });
 
