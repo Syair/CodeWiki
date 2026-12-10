@@ -113,7 +113,9 @@ The reader's search list (the Cmd/Ctrl-K palette), which ranks **Features**, **S
 _Avoid_: Search score, relevance (no score crosses from a backend into the list)
 
 **Ask**:
-The read-only conversational overlay that answers questions no single **Page** answers — an **Agent** retrieves through the shared read operations (`search_wiki`, `get_page`, *find related*), quotes Page bodies verbatim, and lands every answer on **Page id**-validated links; when the wiki cannot answer, Ask says so and offers the miss to the **Gap list** instead of reading source. Strictly synthesis: recall belongs to body search. Grounding is checked server-side (slugs against the **Routing map**, quotes against the body), never trusted from the Agent.
+The read-only conversational surface that answers questions from wiki **Page**s. Project Ask uses the project named by the reader. Workspace Ask names a **Workspace** explicitly and searches all eligible members or a requested subset of its **Project id**s. A selected project or **Feature** gives the question context. Each member contributes its own **WikiTarget** and in-memory **Routing map**. Workspace search hits, transcript references and citations carry both **Project id** and **Page id**. CodeWiki verifies citations and quotes against the owning wiki and checks membership and checkout resolution again before it returns an answer.
+
+Workspace Ask gives the native API **Agent** bounded wiki prose search and Page reads. The turn reports gaps and partial coverage per member. It carries the transcript in the request and runs without source reads, relationship evidence, or changes to the **Gap list**. Both scopes report when evidence is insufficient. See [Workspace Ask limits](src/lib/wiki/ask/README.md).
 _Avoid_: Chat, chatbot, wiki chat (too generic beside Agent conversations at large), assistant, Q&A
 
 ### Targeting

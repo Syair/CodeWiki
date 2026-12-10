@@ -57,10 +57,10 @@ const stateDir = (): string => userStateDir();
 const statePath = (): string => join(stateDir(), "project-state.json");
 const stateLockDir = (): string => userStateLockDir("project-state");
 
-async function readStateFile(): Promise<ProjectStateFile> {
+async function readStateFile(readOnly?: { readText: (path: string) => Promise<string> }): Promise<ProjectStateFile> {
   let text: string;
   try {
-    text = await readFile(statePath(), "utf8");
+    text = await (readOnly ? readOnly.readText(statePath()) : readFile(statePath(), "utf8"));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return { version: 1, projects: {} };
     throw err;
@@ -72,6 +72,7 @@ async function readStateFile(): Promise<ProjectStateFile> {
     }
     throw new Error("not a project-state file");
   } catch {
+    if (readOnly) throw new OperationError("conflict", "Project state cannot be read.");
     // Same rule as the registry: an unreadable file must not fail every
     // request, and the user's bytes are kept beside it rather than lost to
     // the next write.
@@ -80,6 +81,17 @@ async function readStateFile(): Promise<ProjectStateFile> {
     console.warn(`codewiki: ${path} was not readable; backed it up and started fresh`);
     return { version: 1, projects: {} };
   }
+}
+
+/** A read-only snapshot of one slot for already resolved registrations. */
+export async function readProjectStateSnapshot<T>(
+  slot: ProjectStateSlot<T>,
+  readText: (path: string) => Promise<string>,
+): Promise<(project: Project) => T | undefined> {
+  const state = await readStateFile({ readText });
+  return (project) => project.canonicalPath
+    ? parsedSlot(state, project.canonicalPath, slot).value
+    : undefined;
 }
 
 async function registered(path: string): Promise<Project & { canonicalPath: string }> {
