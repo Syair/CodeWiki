@@ -1,0 +1,502 @@
+import { mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { join, resolve, win32 } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Agent } from "@/lib/agents/agent";
+import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
+import { addProject, removeProject } from "@/lib/projects/registry";
+import * as workspaceLocation from "@/lib/projects/workspace-location";
+import { createWorkspace, updateWorkspace } from "@/lib/projects/workspaces";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
+import { parseProjectId } from "@/lib/wiki/placement/policy";
+import { parseReaderUrl } from "@/lib/wiki/placement/reader-url";
+import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
+import { routingMapPath, WIKI_DIR, wikiPolicyPath } from "@/lib/wiki/store/layout";
+import { ImpactSnapshot } from "@/lib/wiki/workspace-impact/snapshot";
+import * as workspaceMembers from "@/lib/wiki/workspace/members";
+import { bindProjectCheckout } from "@/lib/wiki/workspace/project-checkouts";
+import { resolveReaderScope } from "@/lib/wiki/workspace/reader-scope";
+import { answer, callTools, createFakeAgent, createScriptedModel, type ScriptedTurn } from "@/test/agents";
+import { scratchDir } from "@/test/scratch-dir";
+import { runWorkspaceAskTurn } from "./workspace-ask";
+import type { WorkspaceAskScope } from "./workspace-contract";
+
+const id = (serial: number) => String(serial).padStart(26, "0");
+const PAGE_ID = id(42);
+const API_PROSE = "Checkout holds the order until the invoice is approved.";
+const WEB_PROSE = "Checkout displays the invoice approval status to the customer.";
+let root: string;
+
+beforeEach(async () => {
+  root = await scratchDir("workspace-ask-");
+  const home = join(root, "home");
+  await mkdir(home);
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
+  vi.stubEnv("CODEWIKI_TARGET", join(root, "unregistered"));
+  vi.stubEnv("CODEWIKI_WIKI_DIR", undefined);
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+});
+
+async function writePage(wikiDir: string, slug: string, text: string, serial = 42) {
+  await writeFile(join(wikiDir, `${slug}.mdx`), joinPage({
+    id: id(serial), title: "Checkout flow", type: "flow",
+    generated_at_sha: "0000000000000000000000000000000000000000", references: [],
+  }, text));
+}
+
+async function checkout(name: string, serial: number, text?: string) {
+  const path = join(root, name);
+  const wikiDir = join(path, WIKI_DIR);
+  const projectId = parseProjectId(id(serial))!;
+  await mkdir(wikiDir, { recursive: true });
+  await addProject({ path, name });
+  await writeFile(wikiPolicyPath(wikiDir), JSON.stringify({ project: { id: projectId } }));
+  if (text) await writePage(wikiDir, "checkout-flow", text);
+  return { path, wikiDir, projectId, ref: { projectId, pageId: PAGE_ID } };
+}
+
+async function fixture(extra: string[] = []) {
+  const api = await checkout("API", 1, API_PROSE);
+  const web = await checkout("Web", 2, WEB_PROSE);
+  const workspace = await createWorkspace({
+    name: "Checkout", location: join(root, "workspace"), members: [web.path, api.path, ...extra],
+  });
+  return { api, web, scope: { kind: "workspace", workspaceId: workspace.id } satisfies WorkspaceAskScope };
+}
+
+function scripted(...turns: ScriptedTurn[]) {
+  const model = createScriptedModel(turns);
+  const createExecutor = vi.fn(() => { throw new Error("Repository tools must never be created"); });
+  const agent = createNativeAgent({
+    id: "fake-api", adapter: model, effort: "none",
+    repositoryTools: { definitions: [], createExecutor, observe: vi.fn() },
+  });
+  return { agent, model, createExecutor };
+}
+
+function reply(pages: unknown[], quotes: unknown[] = [], text = "Checkout waits for approval and shows its status.") {
+  return JSON.stringify({ answer: text, pages, quotes });
+}
+
+describe("Workspace Ask grounding", () => {
+  it("grounds a cross-member answer and opens identical page ids and slugs in their owning projects", async () => {
+    const { api, web, scope } = await fixture();
+    const { agent, model, createExecutor } = scripted(
+      (request) => {
+        expect(request.tools?.map((d) => d.function.name)).toEqual(["search_wiki", "get_page"]);
+        expect(request.tools?.every((d) => d.function.parameters.type === "object")).toBe(true);
+        const messages = JSON.stringify(request.messages);
+        expect(messages).toContain(API_PROSE);
+        expect(messages).toContain(WEB_PROSE);
+        return callTools({
+          id: "read", name: "get_page", arguments: JSON.stringify({ projectId: web.projectId, slug: "checkout-flow" }),
+        });
+      },
+      (request) => {
+        const tool = request.messages.at(-1);
+        expect(tool).toMatchObject({ role: "tool" });
+        expect(JSON.stringify(tool)).toContain(WEB_PROSE);
+        expect(JSON.stringify(tool)).not.toContain(API_PROSE);
+        return answer(reply([api.ref, web.ref], [
+          { ...api.ref, quote: API_PROSE },
+          { ...web.ref, quote: WEB_PROSE },
+          { ...web.ref, quote: API_PROSE },
+        ]));
+      },
+    );
+    const result = await runWorkspaceAskTurn({
+      agent, scope, question: "Checkout",
+      context: { projectId: api.projectId, featureId: id(24), label: "Invoice approval" },
+    });
+    expect(createExecutor).not.toHaveBeenCalled();
+    expect(model.requests).toHaveLength(2);
+    expect(result).toMatchObject({
+      status: "answered", agent: { model: "scripted-model", effort: "none" },
+      coverage: { toolCalls: 1, requests: 2, partial: false },
+      pages: [api.ref, web.ref],
+      quotes: [{ verified: true }, { verified: true }, { verified: false }],
+    });
+    if (result.status !== "answered") throw new Error(JSON.stringify(result));
+    for (const [member, page, prose] of [[api, result.pages[0], API_PROSE], [web, result.pages[1], WEB_PROSE]] as const) {
+      await expect(readFile(routingMapPath(member.wikiDir))).rejects.toMatchObject({ code: "ENOENT" });
+      expect(parseReaderUrl(page.url)).toMatchObject({
+        kind: "canonical", projectId: member.projectId, target: { kind: "page", pageId: PAGE_ID },
+      });
+      const reader = await resolveReaderScope(member.projectId);
+      expect(reader).toMatchObject({ kind: "served", target: { cwd: resolve(member.path) } });
+      if (reader.kind !== "served") throw new Error("Reader scope should serve");
+      const target = await resolvePageRequest(page.url.split("/").at(-1)!, reader.target.wikiDir);
+      expect(target?.page.source).toContain(prose);
+    }
+  });
+
+  it("refuses forged references and limits tools and transcript to the explicit subset", async () => {
+    const { api, web, scope } = await fixture();
+    const agent = createFakeAgent({
+      respond: (prompt) => {
+        expect(prompt).toContain("Prior question");
+        expect(prompt).not.toContain("Older answer prose");
+        expect(prompt).not.toContain(web.projectId);
+        return reply([api.ref, web.ref, { ...api.ref, pageId: id(8) }], [{ ...web.ref, quote: WEB_PROSE }]);
+      },
+    });
+    const invoke = agent.invoke;
+    const guarded: Agent = { ...agent, async invoke(prompt, opts) {
+      for (const [name, args] of [
+        ["get_page", { ...web.ref }], ["get_page", { projectId: api.projectId, slug: "../source" }],
+        ["search_wiki", { query: "Checkout", projectId: web.projectId }],
+        ["get_source", { path: join(root, "source.ts") }], ["save_page", {}],
+      ] as const) {
+        expect(JSON.parse(await opts.toolset!.execute(name, JSON.stringify(args)))).toHaveProperty("error");
+      }
+      return invoke(prompt, opts);
+    } };
+    const result = await runWorkspaceAskTurn({
+      scope: { ...scope, projectIds: [api.projectId] }, question: "Checkout", agent: guarded,
+      transcript: [{ question: "Prior question", answer: "Older answer prose", pages: [api.ref, web.ref] }],
+    });
+    expect(result).toMatchObject({
+      status: "answered", pages: [api.ref], quotes: [], coverage: { discardedReferences: 3, partial: true },
+    });
+    expect(agent.calls[0].opts.repositoryAccess).toEqual({ mode: "none" });
+    expect(agent.calls[0].opts.toolset?.cli).toBeUndefined();
+  });
+
+  it("rejects a nonmember selection at the start of a turn", async () => {
+    const { web, api, scope } = await fixture();
+    await updateWorkspace(scope.workspaceId, { members: [api.path] });
+    const agent = createFakeAgent({ respond: reply([web.ref]) });
+    await expect(runWorkspaceAskTurn({
+      scope: { ...scope, projectIds: [web.projectId] }, question: "Checkout", agent,
+    })).rejects.toMatchObject({ outcome: "bad-request" });
+    expect(agent.calls).toHaveLength(0);
+  });
+
+  it("keeps missing wikis, former registrations, partial read failures, and no matches visible beside useful evidence", async () => {
+    const missing = await checkout("Missing", 3);
+    const removed = await checkout("Unregistered", 4);
+    const empty = await checkout("Empty", 5, "The network warmup schedules a periodic heartbeat.");
+    const { api, web, scope } = await fixture([missing.path, removed.path, empty.path]);
+    await removeProject(removed.path);
+    await rename(missing.wikiDir, join(root, "hidden"));
+    await mkdir(join(api.wikiDir, "broken.mdx"));
+    const result = await runWorkspaceAskTurn({
+      scope, question: "Checkout", agent: createFakeAgent({ respond: reply([api.ref, web.ref]) }),
+    });
+    expect(result).toMatchObject({
+      status: "answered", pages: [web.ref], coverage: { partial: true, members: expect.arrayContaining([
+        expect.objectContaining({ name: "Missing", search: "unavailable", gaps: ["wiki-missing"] }),
+        expect.objectContaining({ name: expect.stringMatching(/^unregistered$/i), search: "unavailable", gaps: ["not-registered"] }),
+        expect.objectContaining({ name: "Empty", search: "no-matches", gaps: [] }),
+        expect.objectContaining({ name: "API", search: "matched", pagesRead: 1,
+          gaps: ["page-read-failure", "canonical-page-unverified"] }),
+        expect.objectContaining({ name: "Web", search: "matched", gaps: [] }),
+      ]) },
+    });
+  });
+
+  it("withholds an ambiguous checkout and honors a binding only for the member it opens", async () => {
+    const { api, web, scope } = await fixture();
+    const copy = await checkout("Copy outside the Workspace", 2, "Checkout holds private copy data.");
+    const agent = createFakeAgent({ respond: reply([api.ref, web.ref]) });
+    const ambiguous = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(ambiguous).toMatchObject({
+      status: "answered", pages: [api.ref], coverage: { members: expect.arrayContaining([
+        expect.objectContaining({ projectId: web.projectId, search: "unavailable", gaps: ["ambiguous-checkout"] }),
+      ]) },
+    });
+    await bindProjectCheckout(web.projectId, copy.path);
+    const elsewhere = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(elsewhere).toMatchObject({ status: "answered", pages: [api.ref],
+      coverage: { members: expect.arrayContaining([expect.objectContaining({ gaps: ["opens-elsewhere"] })]) } });
+    await bindProjectCheckout(web.projectId, web.path);
+    const bound = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(bound).toMatchObject({ status: "answered", pages: [api.ref, web.ref] });
+    expect(agent.calls.map(({ prompt }) => prompt).join("\n")).not.toContain("private copy data");
+  });
+
+  it("withholds all answer prose if even an uncited evidence owner leaves during synthesis", async () => {
+    const { api, web, scope } = await fixture();
+    const { agent } = scripted(async () => {
+      await updateWorkspace(scope.workspaceId, { members: [api.path] });
+      return answer(reply([api.ref], [], WEB_PROSE));
+    });
+    const result = await runWorkspaceAskTurn({
+      scope: { ...scope, projectIds: [api.projectId, web.projectId] }, question: "Checkout", agent,
+    });
+    expect(result).toMatchObject({
+      status: "failed", reason: "scope-changed",
+      coverage: { members: expect.arrayContaining([
+        expect.objectContaining({ projectId: web.projectId, search: "unavailable", gaps: ["removed"] }),
+      ]) },
+    });
+    expect(JSON.stringify(result)).not.toContain(WEB_PROSE);
+  });
+
+  it("withholds citations if the Page bytes or serving checkout change during the turn", async () => {
+    const { api, web, scope } = await fixture();
+    const changedPage = scripted(async () => {
+      await writePage(api.wikiDir, "checkout-flow", "Checkout changed.");
+      return answer(reply([api.ref]));
+    });
+    const first = await runWorkspaceAskTurn({ scope, question: "Checkout", agent: changedPage.agent });
+    expect(first).toMatchObject({ status: "failed", reason: "scope-changed" });
+    const copy = await checkout("Copy", 2, WEB_PROSE);
+    await bindProjectCheckout(web.projectId, web.path);
+    const changedCheckout = scripted(async () => {
+      await bindProjectCheckout(web.projectId, copy.path);
+      return answer(reply([web.ref]));
+    });
+    const second = await runWorkspaceAskTurn({ scope, question: "Checkout", agent: changedCheckout.agent });
+    expect(second).toMatchObject({ status: "failed", reason: "scope-changed" });
+  });
+
+  it("withholds the answer when a cited project is unregistered during final checkout verification", async () => {
+    const { api, web, scope } = await fixture();
+    let checkingAnswer = false;
+    let unregistered = false;
+    const readDir = workspaceLocation.readSaveDirectory;
+    vi.spyOn(workspaceLocation, "readSaveDirectory").mockImplementation(async (path) => {
+      if (checkingAnswer && !unregistered && path === web.wikiDir) {
+        unregistered = true;
+        await removeProject(api.path);
+      }
+      return readDir(path);
+    });
+    const { agent } = scripted(() => {
+      checkingAnswer = true;
+      return answer(reply([api.ref], [{ ...api.ref, quote: API_PROSE }], API_PROSE));
+    });
+    const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(unregistered).toBe(true);
+    expect(await resolveReaderScope(api.projectId)).toMatchObject({ kind: "unknown" });
+    expect(result).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect(JSON.stringify(result)).not.toContain(API_PROSE);
+  });
+
+  it("withholds the answer when a binding changes after final checkout openings were resolved", async () => {
+    const { web, scope } = await fixture();
+    const twin = await checkout("Twin", 2, WEB_PROSE);
+    await bindProjectCheckout(web.projectId, web.path);
+    let checkingAnswer = false;
+    let rebound = false;
+    const accessMember = workspaceMembers.accessMember;
+    vi.spyOn(workspaceMembers, "accessMember").mockImplementation(async (member, signal) => {
+      if (checkingAnswer && !rebound) {
+        rebound = true;
+        await bindProjectCheckout(web.projectId, twin.path);
+      }
+      return accessMember(member, signal);
+    });
+    const { agent } = scripted(() => {
+      checkingAnswer = true;
+      return answer(reply([web.ref], [], WEB_PROSE));
+    });
+    const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(rebound).toBe(true);
+    expect(await resolveReaderScope(web.projectId)).toMatchObject({ kind: "served", target: { cwd: twin.path } });
+    expect(result).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect(JSON.stringify(result)).not.toContain(WEB_PROSE);
+  });
+
+  it("drops a short Page's citation when an oversized earlier Page can own its canonical id", async () => {
+    const { api, web, scope } = await fixture();
+    await rename(join(api.wikiDir, "checkout-flow.mdx"), join(api.wikiDir, "z-short.mdx"));
+    await writePage(api.wikiDir, "a-oversized", API_PROSE + " extra".repeat(12_000));
+    const result = await runWorkspaceAskTurn({
+      scope, question: "Checkout", agent: createFakeAgent({
+        respond: reply([api.ref, web.ref], [{ ...api.ref, quote: API_PROSE }, { ...web.ref, quote: WEB_PROSE }]),
+      }),
+    });
+    await expect(readFile(routingMapPath(api.wikiDir))).rejects.toMatchObject({ code: "ENOENT" });
+    const opened = await resolvePageRequest(`checkout-flow--${PAGE_ID}`, api.wikiDir);
+    expect(opened?.page.slug).toBe("a-oversized");
+    expect(result).toMatchObject({
+      status: "answered", pages: [web.ref], quotes: [{ page: web.ref, verified: true }],
+      coverage: { discardedReferences: 2, partial: true },
+    });
+  });
+});
+
+describe("Workspace Ask limits and boundaries", () => {
+  it("never sends bytes from a replacement directory placed at a pinned wiki path", async () => {
+    const { api, web, scope } = await fixture();
+    const wikiPath = (await workspaceLocation.readSaveDirectory(api.wikiDir)).path;
+    const backup = join(root, "original-wiki");
+    const replacement = join(root, "replacement-wiki");
+    const replacementProse = "Checkout replacement directory sentinel.";
+    await mkdir(replacement);
+    await writePage(replacement, "checkout-flow", replacementProse);
+    let swapped = false;
+    const list = ImpactSnapshot.prototype.list;
+    vi.spyOn(ImpactSnapshot.prototype, "list").mockImplementation(async function (this: ImpactSnapshot, ...args) {
+      const result = await list.apply(this, args);
+      if (!swapped && this.root === wikiPath) {
+        swapped = true;
+        await rename(wikiPath, backup);
+        await rename(replacement, wikiPath);
+      }
+      return result;
+    });
+    const fake = createFakeAgent({ respond: (prompt) => reply(
+      [web.ref], [], prompt.includes(replacementProse) ? replacementProse : WEB_PROSE,
+    ) });
+    const agent: Agent = { ...fake, async invoke(prompt, opts) {
+      expect(swapped).toBe(true);
+      await rename(wikiPath, replacement);
+      await rename(backup, wikiPath);
+      return fake.invoke(prompt, opts);
+    } };
+    const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(result).toMatchObject({ status: "answered", answer: WEB_PROSE, pages: [web.ref] });
+    expect(fake.calls[0].prompt).not.toContain(replacementProse);
+  });
+
+  it("reports blocked canonical checkout verification when an unrelated policy exceeds its read cap", async () => {
+    const { api, web, scope } = await fixture();
+    const unrelated = await checkout("Unrelated", 3);
+    await writeFile(wikiPolicyPath(unrelated.wikiDir), JSON.stringify({
+      project: { id: unrelated.projectId }, annotation: "x".repeat(32 * 1024),
+    }));
+    for (const id of [api.projectId, web.projectId]) {
+      expect(await resolveReaderScope(id)).toMatchObject({ kind: "served" });
+    }
+    const agent = createFakeAgent({ respond: reply([api.ref, web.ref]) });
+    const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(result).toMatchObject({
+      status: "failed", reason: "scope-unavailable", coverage: { members: [
+        expect.objectContaining({ projectId: api.projectId, gaps: ["canonical-checkout-unverified"] }),
+        expect.objectContaining({ projectId: web.projectId, gaps: ["canonical-checkout-unverified"] }),
+      ] },
+    });
+    expect(agent.calls).toHaveLength(0);
+  });
+  it.each(["mcp", null] as const)("does not invoke a CLI Agent with tool channel %s", async (toolChannel) => {
+    const { scope } = await fixture();
+    const agent = createFakeAgent({ toolChannel, respond: "unused" });
+    expect(await runWorkspaceAskTurn({ scope, question: "Checkout", agent })).toMatchObject({
+      status: "failed", reason: "unsupported-agent",
+    });
+    expect(agent.calls).toHaveLength(0);
+  });
+
+  it("does not invoke an Agent for empty evidence and does not follow a wiki Page symlink to source", async () => {
+    const { api, scope } = await fixture();
+    const source = join(api.path, "secret.mdx");
+    await writePage(api.path, "secret", "ForbiddenSecret");
+    await symlink(source, join(api.wikiDir, "secret.mdx"), "file");
+    const agent = createFakeAgent({ respond: "unused" });
+    const result = await runWorkspaceAskTurn({ scope, question: "ForbiddenSecret", agent });
+    expect(result).toMatchObject({
+      status: "insufficient-evidence", coverage: { members: expect.arrayContaining([
+        expect.objectContaining({ name: "API", search: "no-matches", gaps: ["page-read-failure"] }),
+      ]) },
+    });
+    expect(agent.calls).toHaveLength(0);
+    expect(JSON.stringify(result)).not.toContain("ForbiddenSecret");
+  });
+
+  it("shares the file, directory-entry, and payload caps across members", async () => {
+    const { api, web, scope } = await fixture();
+    await writePage(api.wikiDir, "later", "Checkout has another implementation.", 96);
+    await writePage(web.wikiDir, "later", "Checkout has an alternate display.", 97);
+    const agent = createFakeAgent({ respond: reply([api.ref, web.ref]) });
+    const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent, limits: { scanFiles: 2 } });
+    expect(result).toMatchObject({
+      status: "answered", pages: [api.ref, web.ref],
+      coverage: { partial: true, filesAttempted: 2,
+        members: Array(2).fill(expect.objectContaining({ gaps: ["scan-limit"], truncated: true })) },
+    });
+    const entries = await runWorkspaceAskTurn({ scope, question: "Checkout", agent, limits: { scanEntries: 4 } });
+    expect(entries).toMatchObject({ status: "insufficient-evidence", coverage: { filesAttempted: 0 } });
+    const payload = await runWorkspaceAskTurn({ scope, question: "Checkout", agent, limits: { evidenceChars: 40 } });
+    expect(payload).toMatchObject({ status: "failed", reason: "budget-exhausted" });
+    expect(payload.coverage.evidenceChars).toBeLessThanOrEqual(40);
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("refuses an over-budget tool batch before work and bounds provider requests across retries", async () => {
+    const { api, scope } = await fixture();
+    const tool = { id: "read", name: "get_page", arguments: JSON.stringify(api.ref) };
+    const batch = scripted(callTools(tool, { ...tool, id: "next" }));
+    const exhausted = await runWorkspaceAskTurn({
+      scope, question: "Checkout", agent: batch.agent, limits: { toolCalls: 1 },
+    });
+    expect(exhausted).toMatchObject({
+      status: "failed", reason: "budget-exhausted", coverage: { toolCalls: 0, requests: 1 },
+    });
+    const next = scripted(answer("malformed JSON"));
+    const limited = await runWorkspaceAskTurn({ scope, question: "Checkout", agent: next.agent, limits: { requests: 1 } });
+    expect(limited).toMatchObject({ status: "failed", reason: "budget-exhausted", coverage: { requests: 1 } });
+    expect(next.model.requests).toHaveLength(1);
+    expect(next.model.requests[0].tools).toBeNull();
+  });
+
+  it("reserves bytes before reads and reports an oversized Page beside the other member's evidence", async () => {
+    const { api, web, scope } = await fixture();
+    await writePage(api.wikiDir, "checkout-flow", API_PROSE + " extra".repeat(4096));
+    const agent = createFakeAgent({ respond: reply([web.ref]) });
+    const result = await runWorkspaceAskTurn({
+      scope, question: "Checkout", agent, limits: { pageBytes: 1024, scanBytes: 1400 },
+    });
+    expect(result).toMatchObject({
+      status: "answered", pages: [web.ref],
+      coverage: { filesAttempted: 2, members: expect.arrayContaining([
+        expect.objectContaining({ projectId: api.projectId, pagesRead: 0, truncated: true, gaps: ["page-size-limit"] }),
+      ]) },
+    });
+    expect(result.coverage.scanBytesCharged).toBeLessThanOrEqual(1400);
+    expect(agent.calls[0].prompt).not.toContain(API_PROSE);
+  });
+
+  it("refuses an oversized provider context before sending a request", async () => {
+    const { scope } = await fixture();
+    const { agent, model } = scripted();
+    const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent, limits: { inputTokens: 10 } });
+    expect(result).toMatchObject({ status: "failed", reason: "budget-exhausted", coverage: { requests: 0 } });
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it.each(["cancelled", "timeout"] as const)("ends a %s turn while the Agent is waiting", async (reason) => {
+    const { scope } = await fixture();
+    const abort = new AbortController();
+    const stalled = scripted((request) => new Promise((resolve) => {
+      request.signal?.addEventListener("abort", () => resolve({ kind: "cancelled" }), { once: true });
+      if (reason === "cancelled") abort.abort();
+    }));
+    expect(await runWorkspaceAskTurn({
+      scope, question: "Checkout", agent: stalled.agent, signal: abort.signal, limits: { timeoutMs: 1000 },
+    })).toMatchObject({ status: "failed", reason });
+    expect(stalled.model.requests).toHaveLength(1);
+    expect(stalled.model.requests[0].signal?.aborted).toBe(true);
+  });
+
+  it("redacts path-shaped free text in the model context and returned answers and quotes", async () => {
+    const { api, scope } = await fixture();
+    const path = "C:\\Users\\Private Name\\repo";
+    const prose = `Checkout documents the file \`${path}\` and its purpose.`;
+    await writePage(api.wikiDir, "checkout-flow", prose);
+    const agent = createFakeAgent({ respond: reply([api.ref], [{ ...api.ref, quote: path }], `Path was (${path}).`) });
+    const result = await runWorkspaceAskTurn({ scope, question: `Checkout "${path}"`, agent });
+    expect(result).toMatchObject({ status: "answered", quotes: [{ verified: false }] });
+    expect(agent.calls[0].prompt).not.toContain("Private Name");
+    expect(JSON.stringify(result)).not.toContain("Private Name");
+  });
+
+  it("redacts Windows rooted paths before search excerpting and in the answer", async () => {
+    const { api, scope } = await fixture();
+    const rooted = "\\Users\\SamplePerson\\InternalRepo";
+    expect(win32.isAbsolute(rooted)).toBe(true);
+    await writePage(api.wikiDir, "checkout-flow", `Checkout uses ${rooted} for its records.`);
+    const agent = createFakeAgent({ respond: reply([api.ref], [], `Checkout path was ${rooted}.`) });
+    const result = await runWorkspaceAskTurn({ scope, question: "Checkout", agent });
+    expect(result).toMatchObject({ status: "answered" });
+    expect(agent.calls[0].prompt).not.toContain("SamplePerson");
+    expect(JSON.stringify(result)).not.toContain("SamplePerson");
+  });
+});

@@ -12,18 +12,10 @@
  */
 
 import { useSyncExternalStore } from "react";
-import type { AskTurn } from "@/lib/wiki/ask/ask";
+import { ASK_TRANSCRIPT_WINDOW, type AskTurn } from "@/lib/wiki/ask/project-transcript";
 import type { AgentSelection } from "@/lib/agents/preferences";
 import { askQuestion } from "@/lib/wiki/ask/ask-client";
 import type { AskResponse } from "@/lib/wiki/ask/ask";
-
-/**
- * Turns resent as the conversation window. The route re-bounds whatever
- * arrives; keeping the client's own window smaller is the cost control, since
- * every turn is re-sent in full on each invocation (Ask is a
- * stateless resend, not a resumed session).
- */
-const TRANSCRIPT_WINDOW = 6;
 
 /**
  * Event other chrome may fire to raise the Ask overlay (the palette's Ask
@@ -91,7 +83,7 @@ function subscribe(listener: () => void): () => void {
 function transcriptWindow(exchanges: readonly AskExchange[]): AskTurn[] {
   return exchanges
     .filter((e): e is AskExchange & { answer: AskResponse } => e.answer !== null)
-    .slice(-TRANSCRIPT_WINDOW)
+    .slice(-ASK_TRANSCRIPT_WINDOW)
     .map(({ question, answer }) => ({
       question,
       answer: answer.answer,

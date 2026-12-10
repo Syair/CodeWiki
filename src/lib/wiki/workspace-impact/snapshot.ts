@@ -62,7 +62,7 @@ export async function assertImpactDirectory(directory: ImpactDirectory, signal: 
 }
 
 type ReadResult =
-  | { kind: "ok"; text: string; hash: string; bytes: number; gitBlob: [string, string] }
+  | { kind: "ok"; text: string; hash: string; bytes: number; gitBlob: [string, string]; stamp: string }
   | { kind: "missing" | "unsafe" | "unreadable" | "limit" };
 
 type Listing =
@@ -95,24 +95,30 @@ export async function safePath(root: string, path: string, signal: AbortSignal) 
   }
 }
 
-export async function readExact(root: string, path: string, limit: number, signal: AbortSignal): Promise<ReadResult> {
+export async function readExact(
+  root: string, path: string, limit: number, signal: AbortSignal, directory?: ImpactDirectory,
+): Promise<ReadResult> {
+  if (directory) await assertImpactDirectory(directory, signal);
   const safe = await safePath(root, path, signal);
   if (safe.kind !== "ok") return safe;
   try {
-    const before = await lstat(safe.path);
+    const before = await lstat(safe.path, { bigint: true });
     if (!before.isFile()) return { kind: "unsafe" };
     if (before.size > limit) return { kind: "limit" };
     signal.throwIfAborted();
     const handle = await open(safe.path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     try {
-      const opened = await handle.stat();
+      const opened = await handle.stat({ bigint: true });
       const sameFile = (stat: typeof opened) => stat.ino === opened.ino && stat.dev === opened.dev;
       const stillSafe = await safePath(root, path, signal);
-      if (stillSafe.kind !== "ok" || !opened.isFile() || !sameFile(before) || !sameFile(await lstat(stillSafe.path))) {
+      if (stillSafe.kind !== "ok" || !opened.isFile() || !sameFile(before) ||
+          !sameFile(await lstat(stillSafe.path, { bigint: true }))) {
         return { kind: "unsafe" };
       }
+      if (directory) await assertImpactDirectory(directory, signal);
       if (opened.size > limit) return { kind: "limit" };
-      const bytes = Buffer.allocUnsafe(opened.size + 1);
+      const expectedSize = Number(opened.size);
+      const bytes = Buffer.allocUnsafe(expectedSize + 1);
       let size = 0;
       while (size < bytes.length) {
         signal.throwIfAborted();
@@ -120,25 +126,39 @@ export async function readExact(root: string, path: string, limit: number, signa
         if (bytesRead === 0) break;
         size += bytesRead;
       }
-      const after = await handle.stat();
+      const after = await handle.stat({ bigint: true });
+      if (directory) await assertImpactDirectory(directory, signal);
       signal.throwIfAborted();
-      if (size !== opened.size || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs) {
+      const stamp = exactFileStamp(after);
+      if (size !== expectedSize || stamp !== exactFileStamp(opened)) {
         return { kind: "unreadable" };
+      }
+      if (directory) {
+        // The handle must still name the entry in the pinned directory.
+        // A directory can be restored while an open handle keeps its replacement alive.
+        const named = await lstat(safe.path, { bigint: true });
+        await assertImpactDirectory(directory, signal);
+        if (!named.isFile() || exactFileStamp(named) !== stamp) return { kind: "unsafe" };
       }
       const source = bytes.subarray(0, size);
       const header = "blob " + size + "\0";
       const gitHash = (algorithm: string) => createHash(algorithm).update(header).update(source).digest("hex");
       return {
         kind: "ok", text: source.toString("utf8"), hash: sourceFingerprint(source), bytes: size,
-        gitBlob: [gitHash("sha1"), gitHash("sha256")],
+        gitBlob: [gitHash("sha1"), gitHash("sha256")], stamp,
       };
     } finally {
       await handle.close();
     }
   } catch (error) {
     signal.throwIfAborted();
+    if (error instanceof OperationError) throw error;
     return readFailure(error);
   }
+}
+
+export function exactFileStamp(stat: BigIntStats): string {
+  return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
 }
 
 export type ScanBudget = { files: number; entries: number; bytes: number };

@@ -39,8 +39,8 @@ export function publicText(value: string, max: number): string {
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, "")
     // Delimiters can contain spaces, for example a Markdown link destination
     // or a quoted Windows path. Keep the delimiters and withhold their path.
-    .replace(/([[(<"'`])(?:[a-z]:[\\/]+|\\?\/+|\\{2,})[^\s[\]<>()"'`][^[\]\r\n<>()"'`]*(?=[\])>"'`])/giu, "$1[path]")
-    .replace(/(?<![\p{L}\p{N}.\\/-])(?:[a-z]:[\\/]+[^\s[\]<>()"'`*,;]*|(?:\\?\/+|\\{2,})[^\s[\]<>()"'`*,;\\/][^\s[\]<>()"'`*,;]*)/giu, "[path]")
+    .replace(/([[(<"'`])(?:[a-z]:[\\/]+|\\?\/+|\\+)[^\s[\]<>()"'`][^[\]\r\n<>()"'`]*(?=[\])>"'`])/giu, "$1[path]")
+    .replace(/(?<![\p{L}\p{N}.\\/-])(?:[a-z]:[\\/]+[^\s[\]<>()"'`*,;]*|(?:\\?\/+|\\+)[^\s[\]<>()"'`*,;\\/][^\s[\]<>()"'`*,;]*)/giu, "[path]")
     .slice(0, max).toWellFormed();
 }
 

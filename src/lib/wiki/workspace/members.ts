@@ -93,8 +93,10 @@ export async function accessMemberSource(member: ResolvedMember): Promise<Member
  * Whether a member's wiki can be read, checked in the order a reader would
  * fix it: register the project, restore its source root, generate its wiki.
  */
-export async function accessMember(member: ResolvedMember): Promise<MemberAccess> {
+export async function accessMember(member: ResolvedMember, signal?: AbortSignal): Promise<MemberAccess> {
+  signal?.throwIfAborted();
   const access = await accessMemberSource(member);
+  signal?.throwIfAborted();
   if (!access.ok) return access;
   const { project, target: { wikiDir } } = access;
   if (!(await isDirectory(wikiDir))) {
