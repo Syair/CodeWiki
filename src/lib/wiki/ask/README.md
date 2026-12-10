@@ -14,7 +14,19 @@ continues to select the Project Ask target.
 ```
 
 Omit `scope.projectIds` to search every eligible member. A supplied array
-must be nonempty and contain only current member Project ids. The optional
+must be nonempty. An id that is no current member's returns `scope-changed`,
+as for a selected project that has since left the Workspace.
+
+Every response carries `authority`: an opaque digest of every member of the
+Workspace, selected or not, the Project id each is searched under, and the
+source and wiki directories behind it (null when the turn ended before its
+members were read). It is the same for every subset. Send it back as
+`scope.authority`: the last answer's with a follow-up, or, on a conversation's
+first turn, the one `readWorkspaceAskRoster` read together with the roster
+the caller showed, from the same read of the membership and every checkout. When the members or their checkouts no longer match it (a
+member added or removed, a shared Project id rebound, a checkout moved), the
+turn returns `scope-changed` before retrieval, the transcript or an Agent.
+Callers that never send it keep the earlier behaviour. The optional
 `context` carries a project, an optional Feature and an optional label.
 Context guides synthesis without changing the member selection. The optional
 `agentId`, `model` and `effort` select a configured API Agent. CodeWiki
@@ -33,15 +45,56 @@ Project id, affected members report `canonical-checkout-unverified`. If that
 prevents all searches, the turn returns `scope-unavailable`.
 
 An answered turn includes an answer and Pages keyed by `{ projectId, pageId }`.
-Each Page has a storage `slug`, title and canonical `/p/<projectId>/wiki/…`
-URL. Quotes carry the same Page identity and a whitespace-folded verbatim
+Each Page has the `memberId` of the member that supplied it, since two
+checkouts can hold one Project id, the opaque `checkout` token of the very
+checkout it was read from, a storage `slug`, title and canonical
+`/p/<projectId>/wiki/…` URL. Quotes carry the same Page identity and a whitespace-folded verbatim
 check against both the supplied passage and the owning Page's prose. A caller
 can resend earlier turns with their questions and namespaced Page references.
 The Agent receives the last six questions and the references that resolve in
 the current retrieval snapshot. Earlier answer prose stays with the caller.
 Completed turns can also return `insufficient-evidence` or a structured
-`failed` reason with coverage. Malformed requests and unknown member
-selections return HTTP errors.
+`failed` reason with coverage. Malformed requests return HTTP errors.
+
+## In the app
+
+The Workspace shell offers Workspace Ask as a panel over every Workspace
+screen and as the full page at `/w/<id>/ask` (COD-305). Both read one
+in-memory store (`src/components/wiki/ask-store.ts`) that holds one
+conversation per scope. A scope is a project, by the Project id its reader
+URL names, or a Workspace, by its id, each member id with the Project id that
+opens its own checkout, and the explicit Project id subset. A turn sends only
+the answered turns of its own scope, with the `authority` of the last answer,
+or before one the authority the shell read with its roster. The shell enables
+asking only once it holds that authority. A reply whose authority is null (the
+server could not read the scope) is shown with its own message; only an
+explicit `scope-changed`, or a computed authority that differs, restarts the
+conversation.
+Each request freezes its scope and context. Changing the selection, the member
+list or a member's opening id cancels the old scope's pending request, and a
+late answer to a cancelled or cleared turn is discarded.
+
+When the server returns `scope-changed`, or an answer's coverage, authority
+or citation owners do not match the conversation (a Page from a member whose
+checkout the shell did not read its Project id opening), the conversation
+restarts. Its earlier turns
+stay on screen and are no longer sent. The shell reads the members again, and
+the question goes back to the field. The shell's layout supplies the members
+with `readWorkspaceAskMembers`.
+
+A citation is named by the member that supplied it. It links only where the
+shell read that its Project id opens that member's checkout. The link goes
+through `/w/<id>/ask/open`, which checks the owner again when the link is
+followed (`resolveWorkspaceAskCitation`). It redirects to the Page only while
+the id still opens that member's checkout and that checkout's token still
+equals the token the citation saved when the answer was grounded. A copy
+registered at the member's former path, or a wiki the project was repointed
+to, is the same member id but another token, and is refused. The redirect adds
+`checkout=<token>`: an opaque digest of the Project id and the file identities
+of that checkout's source and wiki directories (`checkout-token.ts`). The Page reader, given the token,
+serves the Page only when the checkout it is about to read has that token, and
+otherwise shows the same refusal, so a rebinding between the two requests
+cannot open another checkout. Without the token the reader serves as before.
 
 ## Retrieval limits
 

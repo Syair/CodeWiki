@@ -103,10 +103,14 @@ describe("POST /api/ask", () => {
     expect(resolveAgent).toHaveBeenCalledWith(expect.objectContaining({ agentId: "deepseek", model: "chosen", effort: "none" }));
   });
 
-  it("refuses client filesystem targets, empty or foreign subsets, and oversized JSON", async () => {
+  it("refuses client filesystem targets, empty subsets, malformed authority and oversized JSON, and answers a foreign subset as a changed scope", async () => {
     const scope = { kind: "workspace", workspaceId };
     expect((await post({ question: "Invoice", scope: { ...scope, projectIds: [] } })).status).toBe(400);
-    expect((await post({ question: "Invoice", scope: { ...scope, projectIds: [PAGE_ID] } })).status).toBe(400);
+    // A well-formed id that is no member's is a changed scope, not a malformed request.
+    const foreign = await post({ question: "Invoice", scope: { ...scope, projectIds: [PAGE_ID] } });
+    expect(foreign.status).toBe(200);
+    expect(await foreign.json()).toMatchObject({ status: "failed", reason: "scope-changed" });
+    expect((await post({ question: "Invoice", scope: { ...scope, authority: "not-a-digest" } })).status).toBe(400);
     expect((await post({ question: "Invoice", scope, cwd: root })).status).toBe(400);
     expect((await post({ question: "Invoice", scope: { ...scope, wikiDir } })).status).toBe(400);
     expect((await post({ question: "x".repeat(800_000), scope })).status).toBe(413);

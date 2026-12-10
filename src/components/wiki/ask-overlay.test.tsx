@@ -117,6 +117,29 @@ describe("AskOverlay", () => {
     expect(last[5].question).toBe("Question 6");
   });
 
+  it("keeps one conversation per project, and sends none of another project's turns", async () => {
+    const user = userEvent.setup({ delay: null });
+    const fetchMock = stubAsk();
+    pathname.current = "/p/01M9AQ0000000000000000000A/wiki/coverage";
+    const { rerender } = render(<AskOverlay />);
+    await user.click(screen.getByLabelText("Ask the wiki"));
+    await openAndAsk(user, "In the first project?");
+    await screen.findByText("Repair rewrites the drifted symbol.");
+
+    // The tab moves to another project: its Ask starts empty.
+    pathname.current = "/p/01M9AQ0000000000000000000B/wiki/coverage";
+    rerender(<AskOverlay />);
+    expect(screen.queryByText("In the first project?")).toBeNull();
+    await openAndAsk(user, "In the second?");
+    await waitFor(() => expect(postedBodies(fetchMock)).toHaveLength(2));
+    expect(postedBodies(fetchMock)[1]).toMatchObject({ question: "In the second?", transcript: [] });
+
+    pathname.current = "/p/01M9AQ0000000000000000000A/wiki/coverage";
+    rerender(<AskOverlay />);
+    expect(await screen.findByText("In the first project?")).toBeInTheDocument();
+    expect(screen.queryByText("In the second?")).toBeNull();
+  });
+
   it("renders the answer and its validated page links", async () => {
     const user = userEvent.setup();
     stubAsk();

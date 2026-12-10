@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Maximize2,
   MessageCircleQuestion,
@@ -14,10 +14,11 @@ import {
   isAskShortcut,
   submitAskQuestion,
   useAskConversation,
+  type AskScope,
 } from "./ask-store";
 import { AskExchangeView } from "./ask-turns";
 import { useAgents } from "./use-agents";
-import { useRouter, useWikiPathname } from "@/components/wiki/project-link";
+import { useProjectScope, useRouter } from "@/components/wiki/project-link";
 
 /**
  * The **Ask** overlay: a read-only conversational surface over every reader
@@ -25,6 +26,8 @@ import { useRouter, useWikiPathname } from "@/components/wiki/project-link";
  * Page links all come back validated from the route, so this component renders
  * grounding rather than deciding it.
  *
+ * Project Ask asks the project the tab's URL names and no other: its
+ * conversation is that project's, so another project's tab starts its own.
  * The conversation itself lives in the shared ask-store, so the ⛶ expand
  * action can promote the same transcript to the `/wiki/ask` full page and the
  * reader can move between the two without losing a turn. On that route the
@@ -40,11 +43,12 @@ import { useRouter, useWikiPathname } from "@/components/wiki/project-link";
 export function AskOverlay() {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
-  const { exchanges, pending } = useAskConversation();
+  const { projectId, wikiPath: pathname } = useProjectScope();
+  const scope = useMemo<AskScope>(() => ({ kind: "project", projectId }), [projectId]);
+  const { exchanges, pending } = useAskConversation(scope);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const pathname = useWikiPathname();
   // Agents are only detected once the reader actually opens Ask — the panel is
   // collapsed on most page views and the scan is not free.
   const { selection } = useAgents({ profile: "ask", enabled: open });
@@ -53,8 +57,8 @@ export function AskOverlay() {
     setOpen(false);
     // An abandoned panel must not leave an Agent running: the route cancels
     // the turn on disconnect, so aborting the request is what stops it.
-    cancelAskTurn();
-  }, []);
+    cancelAskTurn(scope);
+  }, [scope]);
 
   const expand = useCallback(() => {
     // The store carries the transcript; the panel just steps aside.
@@ -109,7 +113,7 @@ export function AskOverlay() {
     const asked = question.trim();
     if (!asked || pending) return;
     setQuestion("");
-    const outcome = await submitAskQuestion({ question: asked, agent: selection });
+    const outcome = await submitAskQuestion({ question: asked, agent: selection, scope });
     // A failed turn is worth re-sending as typed — put the question back
     // rather than making the reader retype it out of the transcript.
     if (!outcome.ok) setQuestion(outcome.question);
@@ -171,7 +175,7 @@ export function AskOverlay() {
           </p>
         ) : (
           exchanges.map((exchange) => (
-            <AskExchangeView key={exchange.key} exchange={exchange} />
+            exchange.kind === "project" && <AskExchangeView key={exchange.key} exchange={exchange} />
           ))
         )}
       </div>

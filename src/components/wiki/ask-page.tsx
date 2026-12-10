@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  FolderGit2,
   MessageCircleQuestion,
   SendHorizontal,
   Trash2,
@@ -20,20 +21,23 @@ import {
   clearAskConversation,
   submitAskQuestion,
   useAskConversation,
+  type AskExchange,
+  type AskScope,
 } from "./ask-store";
 import { AskExchangeView } from "./ask-turns";
 import { useAgents } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
-import { Link } from "@/components/wiki/project-link";
+import { Link, useProjectScope } from "@/components/wiki/project-link";
 import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
+import { workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
 
 /** Every Page the conversation has landed on, with how often. */
 function citedPages(
-  exchanges: readonly { answer: { pages: AskPageRef[] } | null }[],
+  exchanges: readonly AskExchange[],
 ): { page: AskPageRef; count: number }[] {
   const byId = new Map<string, { page: AskPageRef; count: number }>();
   for (const exchange of exchanges) {
-    if (!exchange.answer) continue;
+    if (exchange.kind !== "project" || !exchange.answer) continue;
     for (const page of exchange.answer.pages) {
       const entry = byId.get(page.id);
       if (entry) entry.count += 1;
@@ -43,8 +47,41 @@ function citedPages(
   return [...byId.values()].sort((a, b) => b.count - a.count);
 }
 
-export function AskPage() {
-  const { exchanges, pending } = useAskConversation();
+/**
+ * Project Ask asks this project only. A Workspace the project belongs to is
+ * offered as a separate, explicit choice — every one of them when there are
+ * several, none guessed — and opens that Workspace's own Ask with its own
+ * conversation: nothing asked here is carried into it.
+ */
+function WorkspaceChoice({ workspaces }: { workspaces: readonly { id: string; name: string }[] }) {
+  if (workspaces.length === 0) return null;
+  return (
+    <nav
+      aria-label="Ask across a Workspace"
+      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-1.5 text-xs text-muted-foreground md:px-6"
+    >
+      <span>
+        Scope: <span className="font-medium text-foreground">this project</span>.
+      </span>
+      <span>{workspaces.length === 1 ? "It is also in a Workspace:" : "It is also in these Workspaces:"}</span>
+      {workspaces.map((workspace) => (
+        <a
+          key={workspace.id}
+          href={workspaceUrl(workspace.id, "ask")}
+          className="inline-flex min-w-0 items-center gap-1 rounded font-medium text-primary underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <FolderGit2 className="size-3 shrink-0" aria-hidden="true" />
+          Ask across {workspace.name}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+export function AskPage({ workspaces = [] }: { workspaces?: readonly { id: string; name: string }[] }) {
+  const { projectId } = useProjectScope();
+  const scope = useMemo<AskScope>(() => ({ kind: "project", projectId }), [projectId]);
+  const { exchanges, pending } = useAskConversation(scope);
   const [question, setQuestion] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -67,7 +104,7 @@ export function AskPage() {
     const asked = question.trim();
     if (!asked || pending) return;
     setQuestion("");
-    const outcome = await submitAskQuestion({ question: asked, agent: selection });
+    const outcome = await submitAskQuestion({ question: asked, agent: selection, scope });
     if (!outcome.ok) setQuestion(outcome.question);
   };
 
@@ -100,6 +137,7 @@ export function AskPage() {
           />
         )}
       </header>
+      <WorkspaceChoice workspaces={workspaces} />
 
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
@@ -118,7 +156,7 @@ export function AskPage() {
                   </p>
                 </div>
               ) : (
-                exchanges.map((exchange) => (
+                exchanges.map((exchange) => exchange.kind === "project" && (
                   <AskExchangeView
                     key={exchange.key}
                     exchange={exchange}
@@ -189,7 +227,7 @@ export function AskPage() {
           )}
           {exchanges.length > 0 && (
             <button
-              onClick={clearAskConversation}
+              onClick={() => clearAskConversation(scope)}
               className="mt-auto flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
             >
               <Trash2 className="size-3" />

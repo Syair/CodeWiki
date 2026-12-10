@@ -30,7 +30,8 @@ export function renderAskInline(text: string): ReactNode[] {
       return (
         <code
           key={i}
-          className="rounded bg-muted px-1 py-px font-mono text-[0.85em]"
+          // A path or symbol is often one unbroken token: it breaks rather than widen the thread.
+          className="rounded bg-muted px-1 py-px font-mono text-[0.85em] [overflow-wrap:anywhere]"
         >
           {part.slice(1, -1)}
         </code>
@@ -106,7 +107,9 @@ function parseBlocks(text: string): Block[] {
 
 export function AskMarkdown({ text }: { text: string }) {
   return (
-    <>
+    // Answers quote paths and URLs that are one long token: every block breaks
+    // anywhere rather than scroll a narrow thread sideways.
+    <div className="min-w-0 [overflow-wrap:anywhere]">
       {parseBlocks(text).map((block, i) => {
         if (block.kind === "heading") {
           return (
@@ -136,6 +139,6 @@ export function AskMarkdown({ text }: { text: string }) {
           </p>
         );
       })}
-    </>
+    </div>
   );
 }

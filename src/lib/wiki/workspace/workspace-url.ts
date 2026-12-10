@@ -34,10 +34,9 @@ const WORKSPACE_SEGMENT = "w";
 
 /**
  * The screens of one Workspace, in the order its navigation lists them. The
- * Overview is the Workspace's own URL. `ask` is reserved for the Ask screen
- * (COD-304) and is no section until that screen exists, so nothing links to it.
+ * Overview is the Workspace's own URL. `ask` is Workspace Ask's full page (COD-305).
  */
-export const WORKSPACE_SECTIONS = ["overview", "map", "search", "projects", "settings"] as const;
+export const WORKSPACE_SECTIONS = ["overview", "map", "search", "ask", "projects", "settings"] as const;
 export type WorkspaceSection = (typeof WORKSPACE_SECTIONS)[number];
 
 /** The path segment under `/w/<id>` of each section; the Overview has none. */
@@ -45,6 +44,7 @@ export const SECTION_SEGMENTS: Record<WorkspaceSection, string | null> = {
   overview: null,
   map: "map",
   search: "search",
+  ask: "ask",
   projects: "projects",
   settings: "settings",
 };
@@ -65,6 +65,40 @@ export function workspaceSearchUrl(workspace: string, query = ""): string {
 /** The query a Search screen's URL asks, trimmed; empty for none. */
 export function readWorkspaceSearchQuery(params: PageSearchParams | URLSearchParams): string {
   return (param(params, SEARCH_PARAM) ?? "").trim();
+}
+
+/**
+ * A Page a Workspace Ask answer cites: the member that supplied it, the
+ * Project id it was read under, its address, and the opaque token of the very
+ * checkout it was read from (`checkout-token.ts`), so a checkout that later
+ * takes the member's place, at its path or as its wiki, is not taken for it.
+ */
+export type WorkspaceAskCitation = { memberId: string; projectId: string; url: string; checkout: string };
+
+const CITATION_PARAMS = { memberId: "m", projectId: "p", url: "to", checkout: "c" } as const;
+
+/**
+ * Where a Workspace Ask citation is followed (COD-305): a step that opens
+ * `citation.url` only while its Project id still opens the checkout of the
+ * member that supplied the Page. Two checkouts can hold one id, and its
+ * binding can move after the answer, so the address alone could open the other.
+ */
+export function workspaceAskCitationUrl(workspace: string, citation: WorkspaceAskCitation): string {
+  return withSearchParams(`${workspaceUrl(workspace, "ask")}/open`, {
+    [CITATION_PARAMS.memberId]: citation.memberId,
+    [CITATION_PARAMS.projectId]: citation.projectId,
+    [CITATION_PARAMS.url]: citation.url,
+    [CITATION_PARAMS.checkout]: citation.checkout,
+  });
+}
+
+/** The citation a resolver URL names, or null when it names none in full. */
+export function readWorkspaceAskCitation(params: PageSearchParams | URLSearchParams): WorkspaceAskCitation | null {
+  const memberId = param(params, CITATION_PARAMS.memberId);
+  const projectId = param(params, CITATION_PARAMS.projectId);
+  const url = param(params, CITATION_PARAMS.url);
+  const checkout = param(params, CITATION_PARAMS.checkout);
+  return memberId && projectId && url && checkout ? { memberId, projectId, url, checkout } : null;
 }
 
 /**
@@ -116,6 +150,9 @@ export type WorkspacePath = { kind: "list" } | { kind: "workspace"; workspaceId:
  */
 export function parseWorkspacePath(pathname: string): WorkspacePath | null {
   if (pathname === WORKSPACES_URL || pathname === `${WORKSPACES_URL}/`) return { kind: "list" };
+  // A followed Ask citation that is not opened is explained on Ask's own screen.
+  const citation = new RegExp(`^/${WORKSPACE_SEGMENT}/([^/]+)/${SECTION_SEGMENTS.ask}/open/?$`).exec(pathname);
+  if (citation) return { kind: "workspace", workspaceId: workspaceIdFromSegment(citation[1]!), section: "ask" };
   const match = new RegExp(`^/${WORKSPACE_SEGMENT}/([^/]+)(?:/([^/]*))?/?$`).exec(pathname);
   if (!match) return null;
   const workspaceId = workspaceIdFromSegment(match[1]!);

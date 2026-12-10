@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import { AskPage } from "@/components/wiki/ask-page";
+import { workspacesOf } from "@/lib/wiki/workspace/hand-overs";
 import { servedScope, type ReaderParams } from "../scope";
 
 export const metadata: Metadata = { title: "Ask" };
+
+// The current project and the Workspaces that hold it are read per request:
+// prerendered, the legacy route would offer the Workspaces of build time.
+export const dynamic = "force-dynamic";
 
 /**
  * `/wiki/ask` — the full-page mode of the **Ask** overlay. Not a
@@ -11,6 +16,9 @@ export const metadata: Metadata = { title: "Ask" };
  * `static-routes.ts` so no generated page can shadow this route.
  */
 export default async function Page({ params }: { params: ReaderParams }) {
-  if (!(await servedScope(params, { wikiUrl: "/wiki/ask" }))) return null;
-  return <AskPage />;
+  const scope = await servedScope(params, { wikiUrl: "/wiki/ask" });
+  if (!scope) return null;
+  // Offered, never chosen: Project Ask stays this project's until the reader picks a Workspace.
+  const { workspaces } = await workspacesOf(scope.target.cwd);
+  return <AskPage workspaces={workspaces.map(({ id, name }) => ({ id, name }))} />;
 }

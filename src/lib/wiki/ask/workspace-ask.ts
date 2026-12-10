@@ -15,7 +15,7 @@ import type {
   WorkspaceAskPage, WorkspaceAskResponse, WorkspaceAskScope,
 } from "./workspace-contract";
 import { foldAskWhitespace, workspaceRetrieval } from "./workspace-retrieval";
-import { askPublicText, readAskMembers, sameAskWiki } from "./workspace-scope";
+import { AskScopeChangedError, askPublicText, readAskMembers, readAskScope, sameAskWiki } from "./workspace-scope";
 
 export const DEFAULT_WORKSPACE_ASK_LIMITS: Readonly<WorkspaceAskLimits> = Object.freeze({
   timeoutMs: 90_000,
@@ -41,6 +41,7 @@ export const WorkspaceAskScopeSchema = z.strictObject({
   workspaceId: z.string().min(1).max(80),
   projectIds: z.array(idSchema).min(1).max(MAX_WORKSPACE_MEMBERS)
     .transform((ids) => [...new Set(ids)].sort()).optional(),
+  authority: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
 export const WorkspaceAskContextSchema = z.strictObject({
   projectId: idSchema,
@@ -176,6 +177,7 @@ export async function runWorkspaceAskTurn(input: WorkspaceAskInput): Promise<Wor
     discardedReferences: 0, partial: false,
   };
   let agent: Agent | null = input.agent ?? null;
+  let authority: string | null = null;
   const base = () => {
     coverage.requests = ledger.usage().requests;
     coverage.partial ||= coverage.discardedReferences > 0 || coverage.members.some(
@@ -183,6 +185,7 @@ export async function runWorkspaceAskTurn(input: WorkspaceAskInput): Promise<Wor
     );
     return {
       scope,
+      authority,
       coverage: structuredClone(coverage),
       agent: agent && { id: agent.id, model: agent.model, effort: agent.effort },
     };
@@ -194,8 +197,14 @@ export async function runWorkspaceAskTurn(input: WorkspaceAskInput): Promise<Wor
   const progress: { stage: "scope" | "agent" | "recheck" } = { stage: "scope" };
   try {
     return await untilAbort(signal, async () => {
-      const members = await readAskMembers(scope, signal);
+      const read = await readAskScope(scope, signal);
+      const members = read.members;
       coverage.members = members.map(({ info }) => info);
+      authority = read.authority;
+      // Asked under other members or checkouts than the caller froze, on a
+      // first turn as on a follow-up: neither its transcript nor an Agent is
+      // used with the scope as it is now.
+      if (scope.authority !== undefined && scope.authority !== authority) return fail("scope-changed");
       if ((agent && agent.toolChannel !== "api") ||
           AGENTS.some(({ id, transport }) => id === input.selection?.agentId && transport === "cli")) {
         return fail("unsupported-agent");
@@ -282,6 +291,7 @@ export async function runWorkspaceAskTurn(input: WorkspaceAskInput): Promise<Wor
   } catch (error) {
     if (signal.aborted) return fail(deadline.aborted && signal.reason === deadline.reason ? "timeout" : "cancelled");
     if (error instanceof RequestBudgetError) return fail("budget-exhausted");
+    if (error instanceof AskScopeChangedError) return fail("scope-changed");
     if (progress.stage === "recheck") return fail("scope-changed");
     if (error instanceof OperationError && (error.outcome === "bad-request" || error.outcome === "not-found")) {
       throw new OperationError(error.outcome, askPublicText(error.message, 240));

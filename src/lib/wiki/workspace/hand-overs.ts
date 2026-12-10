@@ -129,7 +129,7 @@ export async function resolveCrossProjectLinks(
 }
 
 /** The Workspaces the project at `cwd` is a member of, and its identity in them; none for a project not registered here. */
-async function workspacesOf(cwd: string): Promise<{ identity: string | null; workspaces: Workspace[] }> {
+export async function workspacesOf(cwd: string): Promise<{ identity: string | null; workspaces: Workspace[] }> {
   const identity = (await getProjectByPath(cwd))?.canonicalPath ?? null;
   if (!identity) return { identity: null, workspaces: [] };
   // A Workspace whose save location cannot be read names no members here; its own view says why.

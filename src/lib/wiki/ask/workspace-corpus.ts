@@ -1,4 +1,5 @@
 import { lstat } from "node:fs/promises";
+import { checkoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { OperationError } from "@/lib/outcome";
 import { isValidPageId } from "@/lib/wiki/page/id-format";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
@@ -190,7 +191,8 @@ export function askPage(corpus: MemberCorpus, id: string): WorkspaceAskPage | nu
   const projectId = corpus.member.wiki.projectId;
   const page = corpus.map.pages.find((page) => page.id === id);
   return page ? {
-    projectId, pageId: page.id, slug: page.slug,
+    projectId, pageId: page.id, memberId: corpus.member.info.memberId,
+    checkout: checkoutToken(projectId, corpus.member.wiki.source, corpus.member.wiki.wiki), slug: page.slug,
     title: askPublicText(page.title, 240), url: inProject(projectId, page.url),
   } : null;
 }

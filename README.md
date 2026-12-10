@@ -179,8 +179,20 @@ pnpm dev
 | `/wiki/coverage/map` | Explore Coverage as a file-centric graph. |
 | `/wiki/drift` | Find Pages whose References are Stale or Broken and choose a repair path. |
 | `/wiki/consolidate` | Review proposed merges, re-parenting, Category rebalancing, and Refresh Areas before anything is written. |
-| `/wiki/ask` | Ask a question the wiki answers across several Pages, with quotes and links back to them. |
+| `/wiki/ask` | Ask a question the wiki answers across several Pages, with quotes and links back to them. It asks this project only; when the project belongs to Workspaces, each is offered as a separate choice. |
+| `/w/<id>/ask` | Ask across a Workspace's member wikis. See [Workspace Ask](#workspace-ask). |
 | `/wiki/models` | Inspect local Agents and configure the optional DeepSeek credential. |
+
+### Workspace Ask
+
+Open Ask from a Workspace's navigation, with its button on any Workspace screen, or with ⇧⌘A (Ctrl+Shift+A). Search stays a separate screen. The panel and the full page at `/w/<id>/ask` show the same conversation. **Open as full page** keeps the turns, the scope and any answer still on its way.
+
+- **Scope.** Ask searches every member's wiki by default (**All projects**). Choose **Only the projects checked below** to ask a subset. A member whose wiki cannot be searched here is listed with the reason: not registered on this machine, no usable Project id, or a Project id that opens another checkout.
+- **Context.** **Ask about this** on a Feature or a Connection in the Feature map adds that selection as context, shown apart from the scope. Context guides the answer but does not narrow the projects searched. Use **Clear** to remove it.
+- **Answers.** Each cited Page names the project that supplied it, so two Pages with the same title stay distinct, even when two checkouts share a Project id. When you follow a cited Page, Ask first checks that its Project id still opens that project's checkout. If the id now opens another checkout, Ask explains why instead of opening it. Under each answer, Ask lists the projects it searched and keeps matched, no matches, not searched and unavailable apart.
+- **Conversations.** Each scope has its own conversation. A changed scope starts empty or returns to its earlier turns, and a turn's question is never sent with another scope's history. Changing the scope stops a pending answer in the old scope. A late answer is discarded. If the Workspace's members or their checkouts change, for example in another tab, Ask refuses the follow-up before any Agent runs. It then reads the members again, puts your question back in the field, and does not send the earlier turns.
+- **Agents.** Workspace Ask runs only an API Agent (DeepSeek). If the Ask profile uses a CLI Agent, Ask says so and sends nothing. Choose an API Agent in Model setup.
+- **Nothing is stored.** Conversations live in the tab's memory. A reload starts afresh.
 
 ## Agents and models
 
