@@ -52,6 +52,23 @@ describe("atomicReplace", () => {
     expect(unlink).toHaveBeenCalledWith("/wiki/index.json.test-id.tmp");
   });
 
+  it("rechecks the guard before retrying a transient rename failure", async () => {
+    const rename = vi.fn(async () => {
+      throw Object.assign(new Error("rename busy"), { code: "EPERM" });
+    });
+    const beforeRename = vi.fn(async () => {})
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("review changed"));
+    const unlink = vi.fn(async () => {});
+    await expect(atomicReplace("/wiki/index.json", "{}\n", {
+      ops: { writeFile: async () => {}, sync: async () => {}, rename, unlink, randomId: () => "test-id" },
+      beforeRename,
+    })).rejects.toThrow("review changed");
+    expect(beforeRename).toHaveBeenCalledTimes(2);
+    expect(rename).toHaveBeenCalledTimes(1);
+    expect(unlink).toHaveBeenCalledTimes(1);
+  });
+
   it("flushes the staged bytes to disk before the rename publishes them", async () => {
     // A rename that outruns the data blocks publishes a torn file on a crash,
     // so the sync must land between the write and the rename — not after it.

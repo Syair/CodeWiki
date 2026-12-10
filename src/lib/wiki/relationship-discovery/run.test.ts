@@ -1,4 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, open, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decorateAgent } from "@/lib/agents/agent";
@@ -8,22 +10,39 @@ import type { ModelTurnRequest } from "@/lib/agents/runtime/contract";
 import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
 import { estimateTokens } from "@/lib/agents/token-usage";
 import { sourceFingerprint } from "@/lib/code/hash";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { addProject, removeProject } from "@/lib/projects/registry";
-import { createWorkspace } from "@/lib/projects/workspaces";
+import { definitionPath } from "@/lib/projects/workspace-location";
+import { createWorkspace, deleteWorkspace, moveWorkspace, resolveWorkspaceMembers, updateWorkspace } from "@/lib/projects/workspaces";
 import { isRunInFlight } from "@/lib/runs/run-model";
+import { DEFAULT_RETENTION_TTL_MS } from "@/lib/runs/run-ownership";
+import { userStateLockDir } from "@/lib/util/user-state";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
 import { parseProjectId } from "@/lib/wiki/placement/policy";
 import { featureMapPath, wikiPolicyPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { collectWorkspaceRelationshipEvidence } from "@/lib/wiki/workspace/relationship-evidence";
 import { readHttpSurface } from "@/lib/wiki/workspace/http-routes";
-import { ConnectionIdSchema, serializeWorkspaceMap, type Connection } from "@/lib/wiki/workspace/workspace-map-file";
-import { workspaceMapPath } from "@/lib/wiki/workspace/workspace-map-store";
+import { agentChangeExternals } from "@/lib/wiki/workspace/workspace-map-agent";
+import { readWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-read";
+import { ConnectionIdSchema, MAX_CONNECTIONS, serializeWorkspaceMap, type Connection, type External } from "@/lib/wiki/workspace/workspace-map-file";
+import { readWorkspaceMapFile, workspaceMapPath, workspaceMapRevision } from "@/lib/wiki/workspace/workspace-map-store";
+import { POST as postDecision } from "@/app/api/workspaces/relationship-discovery/decision/route";
 import { answer, callTools, createFakeAgent, createScriptedModel, type ScriptedTurn } from "@/test/agents";
 import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
 import type { Decision, DiscoveryRow } from "./proposal";
 import { cancelDiscoveryRun, discardDiscoveryRun, prepareDiscoveryStart, readDiscoveryProposal, readDiscoveryRun, startDiscoveryRun } from "./run";
+
+vi.mock("@/lib/fs/atomic-file", async (actual) => {
+  const fs = await actual<typeof import("@/lib/fs/atomic-file")>();
+  return { ...fs, atomicReplace: vi.fn(fs.atomicReplace) };
+});
+
+vi.mock("node:fs/promises", async (actual) => {
+  const fs = await actual<typeof import("node:fs/promises")>();
+  return { ...fs, readFile: vi.fn(fs.readFile) };
+});
 
 let root: string;
 const runs = new Map<string, string>();
@@ -34,6 +53,8 @@ beforeEach(async () => {
   vi.stubEnv("CODEWIKI_TARGET", join(root, "unregistered"));
 });
 afterEach(async () => {
+  vi.mocked(atomicReplace).mockReset();
+  vi.mocked(readFile).mockReset();
   for (const [workspaceId, runId] of runs) {
     if (readDiscoveryRun(workspaceId)) discardDiscoveryRun(workspaceId, runId);
     await vi.waitFor(() => expect(readDiscoveryRun(workspaceId)).toBeNull());
@@ -140,6 +161,512 @@ async function finished(workspaceId: string) {
   }, { timeout: 5_000 });
   return readDiscoveryRun(workspaceId)!;
 }
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", [
+    "-c", "user.name=Discovery test", "-c", "user.email=test@example.invalid",
+    "-c", "core.autocrlf=false", "-c", "commit.gpgSign=false", ...args,
+  ], { cwd });
+
+type ApprovalFixture = Awaited<ReturnType<typeof shop>>;
+async function approvalShop(options: Parameters<typeof shop>[0] & { two?: boolean } = {}) {
+  const fixture = await shop(options);
+  const { web, api } = fixture;
+  if (options.two) {
+    await writeFile(join(web.path, "Other.ts"), clientSource());
+    web.features!.push(feature("Repeat order", reference("Other.ts", 1)));
+    await writeFile(featureMapPath(web.wiki), serializeFeatureMap(testMap(web.features!)));
+  }
+  for (const { path } of [web, api]) {
+    git(path, "init", "-q", "-b", "main");
+    git(path, "add", ".");
+    git(path, "commit", "-q", "-m", "fixture");
+  }
+  return fixture;
+}
+
+function decisionRequest(id: string, body: unknown, signal?: AbortSignal) {
+  return postDecision(new Request(`http://localhost/api/workspaces/relationship-discovery/decision?id=${id}`, {
+    method: "POST", body: JSON.stringify(body), signal,
+  }));
+}
+
+async function review(
+  { workspace }: ApprovalFixture,
+  { turn = judge, collect }: { turn?: ScriptedTurn; collect?: Parameters<typeof startDiscoveryRun>[1] } = {},
+) {
+  const { agent } = native([turn]);
+  const run = start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent }, collect);
+  const done = await finished(workspace.id);
+  expect(done.phase).toBe("complete");
+  const { rows, workspaceRevision } = done.proposal!;
+  const body = {
+    action: "approve" as const,
+    runId: run.id,
+    seenWorkspaceRevision: workspaceRevision,
+    candidateIds: rows.map(({ candidateId }) => candidateId),
+  };
+  return {
+    rows, body,
+    approve: (overrides: Partial<typeof body> = {}, signal?: AbortSignal) =>
+      decisionRequest(workspace.id, { ...body, ...overrides }, signal),
+  };
+}
+
+function heldConnection(row: DiscoveryRow, unverified = false): Connection {
+  const end = ({ projectId, featureId }: DiscoveryRow["from"]) => ({ kind: "feature" as const, projectId, featureId });
+  return {
+    connectionId: ConnectionIdSchema.parse("00000000000000000000000091"),
+    from: end(row.from), to: end(row.to), verb: "calls", note: "Keep this reviewed note.", evidence: [],
+    ...(unverified && { unverified: true }),
+  };
+}
+
+const mapWith = (connections: Connection[]) => serializeWorkspaceMap({ schemaVersion: 4, connections, handOvers: [], externals: [] });
+const realReplace = async () => (await vi.importActual<typeof import("@/lib/fs/atomic-file")>("@/lib/fs/atomic-file")).atomicReplace;
+const QUEUE = { key: "queue:fixture", kind: "queue", name: "Fixture", note: "" } satisfies External;
+
+async function pauseFinalMapRead(map: string) {
+  const replace = await realReplace();
+  const read = (await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises")).readFile;
+  const captured = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  vi.mocked(atomicReplace).mockImplementationOnce((path, text, options) => replace(path, text, {
+    ...options,
+    async beforeRename() {
+      vi.mocked(readFile).mockImplementation(async (file, encoding) => {
+        const bytes = await read(file, encoding);
+        if (file === map) {
+          vi.mocked(readFile).mockReset();
+          captured.resolve();
+          await resume.promise;
+        }
+        return bytes;
+      });
+      await options?.beforeRename?.();
+    },
+  }));
+  return { captured: captured.promise, resume: resume.resolve };
+}
+
+describe("Relationship Discovery approval", () => {
+  it("writes a moved Workspace once, keeps existing Connections, and commits inferred rows in proposal order", async () => {
+    const fixture = await approvalShop({ two: true });
+    const { workspace, web, api, map, tracked } = fixture;
+    const old = {
+      connectionId: ConnectionIdSchema.parse("00000000000000000000000092"),
+      from: { kind: "feature", projectId: api.projectId, featureId: api.features![0]!.featureId },
+      to: { kind: "feature", projectId: web.projectId, featureId: web.features![0]!.featureId },
+      verb: "calls", note: "Existing unverified assertion.", unverified: true,
+      evidence: [{ projectId: api.projectId, reference: reference("Server.js", 1), capture: { state: "uncaptured" } }],
+    } satisfies Connection;
+    const approved = { ...old, connectionId: ConnectionIdSchema.parse("00000000000000000000000093"), verb: "triggers" as const };
+    delete (approved as Partial<Connection>).unverified;
+    await writeFile(map, mapWith([old, approved]));
+    // Collection and approval both see the dirty checkout.
+    await writeFile(join(web.path, "Client.ts"), clientSource().trimEnd() + "  \n");
+    const { rows, body, approve } = await review(fixture);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toMatchObject({ committable: true, ownershipConfirmed: false });
+    const before = await snapshotBytes(tracked.slice(1));
+    const moved = await moveWorkspace(workspace.id, join(root, "moved"));
+    const newMap = workspaceMapPath(moved.location!);
+    vi.mocked(atomicReplace).mockClear();
+    const response = await approve({ candidateIds: [...body.candidateIds].reverse() });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const saved = await readWorkspaceMapFile(moved.location!);
+    expect(saved.status).toBe("ok");
+    if (saved.status !== "ok") throw new Error("Expected a readable Workspace map");
+    const { connections } = saved.file;
+    expect(await response.json()).toEqual({
+      approved: true, connectionIds: connections.slice(2).map(({ connectionId }) => connectionId), revision: saved.revision,
+    });
+    expect(connections.slice(0, 2)).toEqual([old, approved]);
+    for (const [index, row] of rows.entries()) {
+      const connection = connections[index + 2]!;
+      expect(connection).toMatchObject({
+        from: { kind: "feature", featureId: row.from.featureId }, to: { kind: "feature", featureId: row.to.featureId },
+        verb: "calls", note: row.justification, evidence: [
+          { capture: { state: "captured", snapshot: { clean: row.from.featureName !== "Place order" } } },
+          { capture: { state: "captured" } },
+        ],
+      });
+      expect(connection).not.toHaveProperty("unverified");
+      expect(connection).not.toHaveProperty("ownershipConfirmed");
+    }
+    expect(vi.mocked(atomicReplace).mock.calls.map(([path]) => path)).toEqual([newMap]);
+    expect(await snapshotBytes(tracked.slice(1))).toEqual(before);
+    await expect(readFile(map)).rejects.toMatchObject({ code: "ENOENT" });
+    const bytes = await readFile(newMap);
+    expect((await approve()).status).toBe(404);
+    expect(await readFile(newMap)).toEqual(bytes);
+  });
+
+  it("upgrades a legacy file, approves only the selected row and reads later Connection Drift", async () => {
+    const fixture = await approvalShop({ two: true });
+    const { rows, approve } = await review(fixture);
+    expect(rows).toHaveLength(2);
+    const client = rows.find(({ from }) => from.featureName === "Place order")!;
+    const response = await approve({ candidateIds: [client.candidateId] });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const { connectionIds } = await response.json();
+    const saved = await readWorkspaceMapFile(fixture.workspace.location!);
+    expect(saved).toMatchObject({ status: "ok", file: { schemaVersion: 4, connections: [{ connectionId: connectionIds[0] }] } });
+    const members = await resolveWorkspaceMembers(fixture.workspace);
+    const read = () => readWorkspaceMap(members, { member: null, feature: null }, fixture.workspace.location);
+    expect((await read()).connections[0]?.verdict?.state).toBe("fresh");
+    await writeFile(join(fixture.web.path, "Client.ts"), clientSource("/changed"));
+    expect((await read()).connections[0]?.verdict?.state).toBe("stale");
+  });
+
+  it("captures both the FastAPI decorator and handler and detects decorator-only Drift", async () => {
+    const source = '@app.get("/orders")\r\ndef orders():\r\n    return []\r\n';
+    const handler: ReferenceAnchor = { kind: "symbol", path: "main.py", symbol: "orders" };
+    const fixture = await approvalShop({ server: { file: "main.py", source, anchor: handler } });
+    const { rows, approve } = await review(fixture);
+    expect(rows[0]?.evidence[0]?.previews?.route).toBe('@app.get("/orders")');
+    const response = await approve();
+    expect(response.status, await response.clone().text()).toBe(200);
+    const members = await resolveWorkspaceMembers(fixture.workspace);
+    const read = () => readWorkspaceMap(members, { member: null, feature: null }, fixture.workspace.location);
+    const saved = (await read()).connections[0]!;
+    const decorator = reference("main.py", 1);
+    expect(saved.connection.evidence.map(({ reference }) => reference)).toEqual([reference("Client.ts", 1), handler, decorator]);
+    expect(saved.verdict?.state).toBe("fresh");
+    await writeFile(join(fixture.api.path, "main.py"), source.replace("/orders", "/other"));
+    expect((await read()).connections[0]?.verdict).toMatchObject({
+      state: "stale",
+      evidence: [{ status: "fresh" }, { reference: handler, status: "fresh" }, { reference: decorator, status: "stale" }],
+    });
+  });
+
+  it("refuses both malformed UTF-8 sequences FFFD would otherwise equate", async () => {
+    const fixture = await approvalShop();
+    const { map, workspace } = fixture;
+    const prefix = '{"schemaVersion":1,"externals":[{"key":"queue:fixture","kind":"queue","name":"Fixture","note":"';
+    const suffix = '"}]}';
+    const malformed = (byte: number) => Buffer.concat([Buffer.from(prefix), Buffer.from([byte]), Buffer.from(suffix)]);
+    const first = malformed(0x80);
+    const second = malformed(0x81);
+    expect(first.toString("utf8")).toBe(second.toString("utf8"));
+    await writeFile(map, first);
+    await expect(prepareDiscoveryStart(workspace.id, signal())).rejects.toMatchObject({
+      outcome: "conflict", message: expect.stringContaining("invalid UTF-8"),
+    });
+    expect(await readFile(map)).toEqual(first);
+
+    await writeFile(map, first.toString("utf8"));
+    const { approve, body } = await review(fixture);
+    expect(body.seenWorkspaceRevision).toBe(workspaceMapRevision(second.toString("utf8")));
+    const replace = await realReplace();
+    vi.mocked(atomicReplace).mockImplementationOnce((path, text, options) => replace(path, text, {
+      ...options,
+      async beforeRename() {
+        await writeFile(map, second);
+        await options?.beforeRename?.();
+      },
+    }));
+    const response = await approve();
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain("invalid UTF-8");
+    expect(await readFile(map)).toEqual(second);
+  });
+
+  it("fences a headless External write while approval reads the final revision past the TTL", async () => {
+    const fixture = await approvalShop();
+    const { body, approve } = await review(fixture);
+    const { captured, resume } = await pauseFinalMapRead(fixture.map);
+    const pending = approve();
+    let contender: unknown;
+    try {
+      await Promise.race([captured, pending.then(() => { throw new Error("Approval did not reach the final read"); })]);
+      let clock = Date.now() + 120_000;
+      const now = vi.spyOn(Date, "now").mockImplementation(() => (clock += 20_000));
+      try {
+        contender = await agentChangeExternals(fixture.workspace.location!, body.seenWorkspaceRevision, { op: "add", ...QUEUE })
+          .catch((error: unknown) => error);
+      } finally {
+        now.mockRestore();
+      }
+    } finally {
+      resume();
+    }
+    const response = await pending;
+    expect(contender).toMatchObject({ outcome: "busy" });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const { revision, connectionIds } = await response.json();
+    const written = await agentChangeExternals(fixture.workspace.location!, revision, { op: "add", ...QUEUE });
+    expect(written.connections.map(({ connectionId }) => connectionId)).toEqual(connectionIds);
+    expect(written.externals).toEqual([{ ...QUEUE, unverified: true }]);
+  });
+
+  it("checks the lease token after the final revision read", async () => {
+    const fixture = await approvalShop();
+    const { approve } = await review(fixture);
+    const before = await readFile(fixture.map);
+    const { captured, resume } = await pauseFinalMapRead(fixture.map);
+    const pending = approve();
+    try {
+      await Promise.race([captured, pending.then(() => { throw new Error("Approval did not reach the final read"); })]);
+      const locks = userStateLockDir("workspace");
+      const [held] = await readdir(locks);
+      const [record] = await readdir(join(locks, held!));
+      const meta = join(locks, held!, record!);
+      await writeFile(meta, JSON.stringify({ ...JSON.parse(await readFile(meta, "utf8")), token: randomUUID() }));
+    } finally {
+      resume();
+    }
+    const response = await pending;
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain("lock was lost");
+    expect(await readFile(fixture.map)).toEqual(before);
+  });
+
+  it("allows unrelated Feature map revisions to change", async () => {
+    const fixture = await approvalShop();
+    const other = await member("unrelated", 3, {}, []);
+    fixture.workspace = await updateWorkspace(fixture.workspace.id, { members: [fixture.web.path, fixture.api.path, other.path] });
+    const { approve } = await review(fixture);
+    const changedMap = serializeFeatureMap(testMap([testFeature("Unrelated Feature")]));
+    await writeFile(featureMapPath(other.wiki), changedMap);
+    const response = await approve();
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await readFile(featureMapPath(other.wiki), "utf8")).toBe(changedMap);
+  });
+
+  it.each([
+    "definition", "missing save folder", "unregistered save location", "registry pairing",
+    "Project id", "duplicate Project id", "relevant Feature map", "retired Feature", "missing Feature", "dirty source",
+    "future schema", "corrupt schema", "approved conflict", "unverified conflict",
+  ] as const)("refuses a stale %s without replacing the Workspace map", async (change) => {
+    const fixture = await approvalShop();
+    const { workspace, web, api, map } = fixture;
+    const extra = await member("unrelated", 3, {});
+    fixture.workspace = await updateWorkspace(workspace.id, { members: [web.path, api.path, extra.path] });
+    const { rows, approve } = await review(fixture);
+    expect(rows[0]?.committable).toBe(true);
+    const client = web.features![0]!;
+    switch (change) {
+      case "definition": await updateWorkspace(workspace.id, { name: "Renamed" }); break;
+      case "missing save folder": {
+        const before = await readFile(map);
+        await moveWorkspace(workspace.id, join(root, "new-location"));
+        const gone = workspaceMapPath(join(root, "new-location"));
+        const orphaned = join(root, "orphaned");
+        await rename(join(root, "new-location"), orphaned);
+        expect((await approve()).ok).toBe(false);
+        await expect(readFile(gone)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(await readFile(workspaceMapPath(orphaned))).toEqual(before);
+        return;
+      }
+      case "unregistered save location": await deleteWorkspace(workspace.id); break;
+      case "registry pairing": await removeProject(web.path); break;
+      case "Project id": await writeFile(wikiPolicyPath(web.wiki), JSON.stringify({ project: { id: id(11) } })); break;
+      case "duplicate Project id": await writeFile(wikiPolicyPath(extra.wiki), JSON.stringify({ project: { id: web.projectId } })); break;
+      case "relevant Feature map": await writeFile(featureMapPath(web.wiki), serializeFeatureMap(testMap([{ ...client, name: "Changed" }]))); break;
+      case "retired Feature": {
+        const retired = { featureId: client.featureId, name: client.name, successors: [] };
+        await writeFile(featureMapPath(web.wiki), serializeFeatureMap({ ...testMap([]), retiredFeatures: [retired] }));
+        break;
+      }
+      case "missing Feature": await writeFile(featureMapPath(web.wiki), serializeFeatureMap(testMap([]))); break;
+      case "dirty source": await writeFile(join(web.path, "Client.ts"), clientSource().trimEnd() + " \n"); break;
+      case "future schema": await writeFile(map, '{"schemaVersion":99}'); break;
+      case "corrupt schema": await writeFile(map, '{"schemaVersion":4,'); break;
+      case "approved conflict": await writeFile(map, mapWith([heldConnection(rows[0]!)])); break;
+      case "unverified conflict": await writeFile(map, mapWith([heldConnection(rows[0]!, true)])); break;
+    }
+    const before = await readFile(map);
+    const response = await approve();
+    expect(response.ok, await response.clone().text()).toBe(false);
+    if (change === "duplicate Project id") expect(await response.text()).toContain("is ambiguous");
+    expect(await readFile(map)).toEqual(before);
+  });
+
+  it("refuses empty, invalid, non-committable, duplicate, wrong-revision and caller-authored data", async () => {
+    const fixture = await approvalShop({ two: true });
+    const { approve, body, rows } = await review(fixture, {
+      turn: (request) => decisions(...roster(request).map((row, i) => decide(row, i === 0 ? "connection" : "hand-over"))),
+    });
+    const before = await readFile(fixture.map);
+    const first = rows[0]!.candidateId;
+    for (const candidateIds of [[], ["invalid"], [`c_${"f".repeat(64)}`], [first, first], body.candidateIds]) {
+      expect((await approve({ candidateIds })).status).toBe(400);
+      expect(await readFile(fixture.map)).toEqual(before);
+    }
+    expect((await approve({ seenWorkspaceRevision: "none" })).status).toBe(409);
+    expect((await decisionRequest(fixture.workspace.id, { ...body, from: "caller supplied" })).status).toBe(400);
+    expect(await readFile(fixture.map)).toEqual(before);
+  });
+
+  it("refuses discarded, cancelled and expired proposals", async () => {
+    const fixture = await approvalShop();
+    const { workspace } = fixture;
+    const before = await readFile(fixture.map);
+    const discarded = await review(fixture);
+    discardDiscoveryRun(workspace.id, discarded.body.runId);
+    expect((await discarded.approve()).status).toBe(404);
+    const { agent } = native([judge]);
+    const started = start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    cancelDiscoveryRun(workspace.id, started.id);
+    expect((await finished(workspace.id)).phase).toBe("cancelled");
+    expect((await discarded.approve({ runId: started.id })).status).toBe(409);
+    const expired = await review(fixture);
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + DEFAULT_RETENTION_TTL_MS + 1000);
+    try {
+      expect((await expired.approve()).status).toBe(404);
+    } finally {
+      now.mockRestore();
+    }
+    expect(await readFile(fixture.map)).toEqual(before);
+  });
+
+  it("rejects over capacity with every byte preserved", async () => {
+    const fixture = await approvalShop();
+    const { rows, body } = await review(fixture);
+    discardDiscoveryRun(fixture.workspace.id, body.runId);
+    const template = heldConnection(rows[0]!);
+    const held = Array.from({ length: MAX_CONNECTIONS }, (_, index): Connection => ({
+      ...template, connectionId: ConnectionIdSchema.parse(String(index).padStart(26, "0")),
+      verb: "triggers",
+    }));
+    const before = mapWith(held);
+    await writeFile(fixture.map, before);
+    const response = await (await review(fixture)).approve();
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(String(MAX_CONNECTIONS));
+    expect(await readFile(fixture.map, "utf8")).toBe(before);
+  });
+
+  it.each([false, true])("does not append the first row if the last conflicts with a held key (unverified=%s)", async (unverified) => {
+    const fixture = await approvalShop({ two: true });
+    const { rows, body } = await review(fixture);
+    expect(rows).toHaveLength(2);
+    discardDiscoveryRun(fixture.workspace.id, body.runId);
+    const before = mapWith([heldConnection(rows[1]!, unverified)]);
+    await writeFile(fixture.map, before);
+    const { approve } = await review(fixture, {
+      // Simulate a collector that missed an existing key. Keep the revision
+      // exact so the batch must fall through to the store's directed-key check.
+      collect: async (input) => {
+        const evidence = await collectWorkspaceRelationshipEvidence(input);
+        if (evidence.workspaceMap.status === "ok") evidence.workspaceMap.connections = [];
+        return evidence;
+      },
+    });
+    vi.mocked(atomicReplace).mockClear();
+    const response = await approve();
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain("already has that Connection");
+    expect(atomicReplace).not.toHaveBeenCalled();
+    expect(await readFile(fixture.map, "utf8")).toBe(before);
+  });
+
+  it.each(["source", "definition", "map", "Feature map", "HEAD", "lease"] as const)("rechecks %s after staging and fails closed", async (target) => {
+    const fixture = await approvalShop();
+    const { approve } = await review(fixture);
+    let expected = await readFile(fixture.map, "utf8");
+    const replace = await realReplace();
+    vi.mocked(atomicReplace).mockImplementationOnce((path, text, options) => replace(path, text, {
+      ...options,
+      async beforeRename() {
+        switch (target) {
+          case "source": await writeFile(join(fixture.web.path, "Client.ts"), clientSource() + "\n"); break;
+          case "definition": {
+            const file = definitionPath(fixture.workspace.location!);
+            await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), name: "Edited externally" }));
+            break;
+          }
+          case "map":
+            expected = '{"schemaVersion":99}';
+            await writeFile(fixture.map, expected);
+            break;
+          case "Feature map": await writeFile(featureMapPath(fixture.web.wiki), serializeFeatureMap(testMap([]))); break;
+          case "HEAD": git(fixture.web.path, "commit", "-q", "--allow-empty", "-m", "Moved capture HEAD"); break;
+          case "lease": {
+            const locks = userStateLockDir("workspace");
+            const [held] = await readdir(locks);
+            const [record] = await readdir(join(locks, held!));
+            await writeFile(join(locks, held!, record!), '{"token":"somebody-else"}');
+            break;
+          }
+        }
+        await options?.beforeRename?.();
+      },
+    }));
+    expect((await approve()).status).toBe(409);
+    expect(await readFile(fixture.map, "utf8")).toBe(expected);
+    expect(await readdir(fixture.workspace.location!)).not.toContainEqual(expect.stringMatching(/\.tmp$/u));
+  });
+
+  it("refuses concurrent decisions and ignores a disconnected client", async () => {
+    const fixture = await approvalShop();
+    const { approve, body } = await review(fixture);
+    const replace = await realReplace();
+    const staged = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    vi.mocked(atomicReplace).mockImplementationOnce((path, text, options) => replace(path, text, {
+      ...options,
+      async beforeRename() {
+        staged.resolve();
+        await release.promise;
+        await options?.beforeRename?.();
+      },
+    }));
+    const controller = new AbortController();
+    const pending = approve({}, controller.signal);
+    try {
+      await Promise.race([staged.promise, pending.then(() => { throw new Error("Approval did not reach the rename"); })]);
+      controller.abort();
+      expect((await approve()).status).toBe(409);
+      expect((await decisionRequest(fixture.workspace.id, { action: "discard", runId: body.runId })).status).toBe(409);
+      expect(() => cancelDiscoveryRun(fixture.workspace.id, body.runId)).toThrow("being approved");
+    } finally {
+      release.resolve();
+    }
+    expect((await pending).status).toBe(200);
+    expect((await approve()).status).toBe(404);
+  });
+
+  it.each([false, true])("reconciles a write failure without appending twice (renamed=%s)", async (renamed) => {
+    const fixture = await approvalShop();
+    const { approve } = await review(fixture);
+    const before = await readFile(fixture.map);
+    const replace = await realReplace();
+    vi.mocked(atomicReplace).mockImplementationOnce((path, text, options) => replace(path, text, {
+      ...options,
+      ops: {
+        writeFile, unlink, randomId: randomUUID,
+        async sync(file) {
+          const handle = await open(file, "r+");
+          try {
+            await handle.sync();
+          } finally {
+            await handle.close();
+          }
+        },
+        async rename(from, to) {
+          if (renamed) await rename(from, to);
+          throw new Error("Injected rename error");
+        },
+      },
+    }));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await approve()).status).toBe(renamed ? 200 : 500);
+      if (renamed) {
+        const after = await readFile(fixture.map);
+        expect(after).not.toEqual(before);
+        expect((await approve()).status).toBe(404);
+        expect(await readFile(fixture.map)).toEqual(after);
+      } else {
+        expect(await readFile(fixture.map)).toEqual(before);
+      }
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
 
 describe("Relationship Discovery Run", () => {
   it("seals the FastAPI decorator and retains the handler symbol as the route dependency", async () => {

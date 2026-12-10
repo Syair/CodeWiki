@@ -1,7 +1,10 @@
-import { spawn } from "node:child_process";
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "@/test/scratch-dir";
 import {
@@ -14,11 +17,59 @@ import {
 
 const roots: string[] = [];
 
+vi.mock("node:fs/promises", async (actual) => {
+  const fs = await actual<typeof import("node:fs/promises")>();
+  return { ...fs, rename: vi.fn(fs.rename), rmdir: vi.fn(fs.rmdir), unlink: vi.fn(fs.unlink), writeFile: vi.fn(fs.writeFile) };
+});
+
 afterEach(async () => {
+  vi.mocked(rename).mockReset();
+  vi.mocked(rmdir).mockReset();
+  vi.mocked(unlink).mockReset();
+  vi.mocked(writeFile).mockReset();
   await Promise.all(
     roots.splice(0).map((path) => rm(path, { recursive: true, force: true })),
   );
 });
+
+function holdWindowsOwnerRecord(path: string) {
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    $record = [IO.File]::Open($env:CODEWIKI_TEST_OWNER_RECORD, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+      [Console]::WriteLine('ready')
+      [void][Console]::ReadLine()
+    } finally {
+      $record.Dispose()
+    }
+  `;
+  const child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], {
+    env: { ...process.env, CODEWIKI_TEST_OWNER_RECORD: path },
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  let stderr = "";
+  child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+  const lines = createInterface({ input: child.stdout });
+  const exited = new Promise<void>((done, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code === 0) done();
+      else reject(new Error(`Owner-record fixture exited ${code}: ${stderr}`));
+    });
+  });
+  const ready = Promise.race([
+    once(lines, "line").then(([line]) => { expect(line).toBe("ready"); }),
+    exited.then(() => { throw new Error("Owner-record fixture exited before opening the handle"); }),
+  ]);
+  return {
+    ready,
+    async close() {
+      if (child.exitCode === null) child.stdin.end();
+      await exited;
+    },
+  };
+}
 
 function runWorker(env: Record<string, string>): Promise<void> {
   const tsx = join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
@@ -109,6 +160,180 @@ describe("cross-process lock", () => {
   it("breaks a lock older than the TTL even if the PID looks alive", async () => {
     await forge({ pid: process.pid, host: hostname(), startedAt: 1000 });
     expect(await acquireCrossProcessLock(lockDir, { ttlMs: 10, now: 1_000_000 })).not.toBeNull();
+  });
+
+  it("protects machine-local owners from age and fences simultaneous recovery of a dead holder", async () => {
+    const machineLocal = { machineLocal: true, ttlMs: 1 };
+    const mine = await acquireCrossProcessLock(lockDir, { ...machineLocal, now: 1_000 });
+    expect(mine).not.toBeNull();
+    expect(await acquireCrossProcessLock(lockDir, { ...machineLocal, now: 60_000 })).toBeNull();
+
+    const path = join(lockDir, `owner-${mine}.json`);
+    await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, "utf8")), pid: 2 ** 30 }));
+    const contenders = await Promise.all([
+      acquireCrossProcessLock(lockDir, machineLocal),
+      acquireCrossProcessLock(lockDir, machineLocal),
+    ]);
+    const successor = contenders.find((token) => token !== null);
+    expect(contenders.filter((token) => token !== null)).toHaveLength(1);
+    expect(successor).not.toBe(mine);
+    expect(JSON.parse(await readFile(join(lockDir, `owner-${successor}.json`), "utf8")).token).toBe(successor);
+  });
+
+  it("allows a new owner after an interrupted private acquisition", async () => {
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    const interrupted = Object.assign(new Error("interrupted owner record write"), { code: "EIO" });
+    vi.mocked(writeFile).mockRejectedValueOnce(interrupted);
+    await expect(withCrossProcessLock(lockDir, async () => "unreachable", machineLocal)).rejects.toBe(interrupted);
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readdir(dirname(lockDir))).toEqual([]);
+
+    // A process that exits before its rename also leaves the canonical
+    // lock untouched, even when its private staging directory survives.
+    await mkdir(`${lockDir}.pending-abandoned`);
+    await expect(withCrossProcessLock(lockDir, async () => "acquired", machineLocal)).resolves.toBe("acquired");
+    expect(await readdir(dirname(lockDir))).toEqual(["write.pending-abandoned"]);
+  });
+
+  it("finishes a token-marked release after interrupted record removal without waiting for owner death", async () => {
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    const interrupted = Object.assign(new Error("interrupted release record removal"), { code: "EIO" });
+    vi.mocked(unlink).mockRejectedValueOnce(interrupted);
+    await expect(withCrossProcessLock(lockDir, async () => "written", machineLocal)).resolves.toBe("written");
+    const [released] = await readdir(lockDir);
+    expect(released).toMatch(/^released-/u);
+    expect(JSON.parse(await readFile(join(lockDir, released!), "utf8")).pid).toBe(process.pid);
+    await expect(withCrossProcessLock(lockDir, async () => "next", machineLocal)).resolves.toBe("next");
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("announces release while a Windows handle denies deletion through every retry", async ({ skip }) => {
+    if (process.platform !== "win32") return skip("POSIX permits renaming an open file and has no Windows delete-sharing mode");
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    let fixture: ReturnType<typeof holdWindowsOwnerRecord> | undefined;
+    let owner = "";
+    let marker = "";
+    try {
+      await withCrossProcessLock(lockDir, async () => {
+        const [record] = await readdir(lockDir);
+        const { token } = JSON.parse(await readFile(join(lockDir, record!), "utf8"));
+        owner = join(lockDir, record!);
+        marker = `${lockDir}.released-${token}`;
+        fixture = holdWindowsOwnerRecord(owner);
+        await fixture.ready;
+      }, machineLocal);
+
+      expect(vi.mocked(rename).mock.calls.filter(([from]) => from === owner)).toHaveLength(5);
+      expect((await stat(owner)).isFile()).toBe(true);
+      expect((await stat(marker)).isFile()).toBe(true);
+    } finally {
+      await fixture?.close();
+    }
+    const successor = await acquireCrossProcessLock(lockDir, { ...machineLocal, now: Date.now() + 120_000 });
+    expect(successor).not.toBeNull();
+    await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
+
+    // A delayed announcement for the previous token must leave the successor held.
+    await writeFile(marker, "", { flag: "wx" });
+    expect(await acquireCrossProcessLock(lockDir, machineLocal)).toBeNull();
+    expect(await readdir(lockDir)).toEqual([`owner-${successor}.json`]);
+  }, 10_000);
+
+  it("remembers a release across bundles when both the rename and marker write fail", async () => {
+    const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    const denied = Object.assign(new Error("release cannot be written"), { code: "EACCES" });
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (String(from).startsWith(join(lockDir, "owner-"))) throw denied;
+      await fs.rename(from, to);
+    });
+    vi.mocked(writeFile).mockImplementation(async (path, value, options) => {
+      if (String(path).startsWith(`${lockDir}.released-`)) throw denied;
+      await fs.writeFile(path, value, options);
+    });
+    await expect(withCrossProcessLock(lockDir, async () => "written", machineLocal)).resolves.toBe("written");
+    expect(await readdir(dirname(lockDir))).toEqual(["write"]);
+    expect(await readdir(lockDir)).toEqual([expect.stringMatching(/^owner-/u)]);
+
+    vi.mocked(rename).mockReset();
+    vi.resetModules();
+    const otherBundle = await import("./cross-process-lock");
+    await expect(otherBundle.withCrossProcessLock(lockDir, async () => "next", machineLocal)).resolves.toBe("next");
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("republishes a failed release for a separate process while the owner stays idle", async ({ skip }) => {
+    if (process.platform !== "win32") return skip("POSIX permits renaming an open file and has no Windows delete-sharing mode");
+    const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    let fixture: ReturnType<typeof holdWindowsOwnerRecord> | undefined;
+    let owner = "";
+    let failures = 0;
+    vi.mocked(writeFile).mockImplementation(async (path, value, options) => {
+      if (String(path).startsWith(`${lockDir}.released-`) && failures === 0) {
+        failures += 1;
+        throw Object.assign(new Error("temporary marker write failure"), { code: "EACCES" });
+      }
+      await fs.writeFile(path, value, options);
+    });
+    try {
+      await withCrossProcessLock(lockDir, async () => {
+        const [record] = await readdir(lockDir);
+        owner = join(lockDir, record!);
+        fixture = holdWindowsOwnerRecord(owner);
+        await fixture.ready;
+      }, machineLocal);
+      expect(vi.mocked(rename).mock.calls.filter(([from]) => from === owner)).toHaveLength(5);
+      expect(failures).toBe(1);
+    } finally {
+      await fixture?.close();
+    }
+
+    // The parent makes no more lock calls. Only its scheduled retry can
+    // announce the release to this separate Node process.
+    const script = `
+      import { withCrossProcessLock } from "./src/lib/fs/cross-process-lock.ts";
+      withCrossProcessLock(process.env.CODEWIKI_TEST_LOCK, async () => "acquired", { machineLocal: true, waitMs: 3500 })
+        .then((result) => console.log(result), (error) => { console.error(error); process.exitCode = 1; });
+    `;
+    const result = await promisify(execFile)(process.execPath, [
+      join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs"), "--eval", script,
+    ], { env: { ...process.env, CODEWIKI_TEST_LOCK: lockDir }, timeout: 8_000 });
+    expect(result.stdout.trim()).toBe("acquired");
+    expect(await readdir(dirname(lockDir))).toEqual([]);
+  }, 10_000);
+
+  it("retries transient Windows directory removal errors", async () => {
+    for (const code of ["EBUSY", "EPERM", "ENOTEMPTY"]) {
+      vi.mocked(rmdir).mockRejectedValueOnce(Object.assign(new Error("transient removal error"), { code }));
+    }
+    await expect(withCrossProcessLock(lockDir, async () => "written", { machineLocal: true })).resolves.toBe("written");
+    expect(rmdir).toHaveBeenCalledTimes(4);
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("keeps a successor's populated lease when an earlier cleanup reaches rmdir late", async () => {
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const delayed = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    vi.mocked(rmdir).mockImplementationOnce(async (path) => {
+      delayed.resolve();
+      await resume.promise;
+      return fs.rmdir(path);
+    });
+    const old = withCrossProcessLock(lockDir, async () => "previous write", machineLocal);
+    let successor: string | null = null;
+    try {
+      await Promise.race([delayed.promise, old.then(() => { throw new Error("Release did not reach rmdir"); })]);
+      successor = await acquireCrossProcessLock(lockDir, machineLocal);
+    } finally {
+      resume.resolve();
+    }
+    expect(await old).toBe("previous write");
+    expect(successor).not.toBeNull();
+    expect(await readdir(lockDir)).toEqual([`owner-${successor}.json`]);
+    expect(await acquireCrossProcessLock(lockDir, machineLocal)).toBeNull();
   });
 
   it("keeps a live holder's lock within the TTL", async () => {

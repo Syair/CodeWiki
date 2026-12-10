@@ -14,7 +14,7 @@ import {
 type StagingWrite = { encoding: "utf8"; flag: "wx"; mode?: number };
 
 type AtomicReplaceOps = {
-  writeFile(path: string, contents: string, options: StagingWrite): Promise<unknown>;
+  writeFile(path: string, contents: string | Uint8Array, options: StagingWrite): Promise<unknown>;
   /** Flush a staged file's bytes to stable storage. See {@link atomicReplace}. */
   sync(path: string): Promise<unknown>;
   rename(from: string, to: string): Promise<unknown>;
@@ -56,8 +56,11 @@ async function renameWithRetry(
   from: string,
   to: string,
   rename: AtomicReplaceOps["rename"],
+  beforeRename?: () => Promise<void>,
 ): Promise<void> {
   for (let retry = 0; ; retry += 1) {
+    // A failed rename can leave time for the reviewed dependencies to change.
+    if (beforeRename) await beforeRename();
     try {
       await rename(from, to);
       return;
@@ -72,7 +75,7 @@ async function renameWithRetry(
 }
 
 /**
- * Replace a text file through a unique sibling staging file. The staging file
+ * Replace a file through a unique sibling staging file. The staging file
  * is removed on every failed publish so crashes and Windows rename failures do
  * not accumulate artifacts that resemble wiki pages or routing maps.
  *
@@ -90,8 +93,8 @@ async function renameWithRetry(
  */
 export async function atomicReplace(
   path: string,
-  contents: string,
-  options: { mode?: number; ops?: AtomicReplaceOps } = {},
+  contents: string | Uint8Array,
+  options: { mode?: number; ops?: AtomicReplaceOps; beforeRename?: () => Promise<void> } = {},
 ): Promise<void> {
   const ops = options.ops ?? defaultOps;
   const tmp = `${path}.${ops.randomId()}.tmp`;
@@ -102,7 +105,7 @@ export async function atomicReplace(
       ...(options.mode === undefined ? {} : { mode: options.mode }),
     });
     await ops.sync(tmp);
-    await renameWithRetry(tmp, path, ops.rename);
+    await renameWithRetry(tmp, path, ops.rename, options.beforeRename);
   } finally {
     await ops.unlink(tmp).catch(() => {});
   }

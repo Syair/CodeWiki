@@ -54,7 +54,7 @@ async function pathEntries(root: string, path: string, signal: AbortSignal) {
   return entries;
 }
 
-/** The reader is used only while preparing packs. Tool execution never holds it. */
+/** Tool execution holds sealed excerpts, never this reader. */
 export function createSourceSealer(signal: AbortSignal, limit = SOURCE_READ_BYTES) {
   const files = new Map<string, SourceFile>();
   let remaining = limit;
@@ -116,19 +116,25 @@ export function createSourceSealer(signal: AbortSignal, limit = SOURCE_READ_BYTE
     }
   }
 
-  return {
-    async seal(root: string, anchor: ReferenceAnchor, fingerprint: string, observation: ObservationSpan) {
+  async function exactFile(root: string, path: string, fingerprint: string): Promise<SourceFile> {
+    signal.throwIfAborted();
+    const key = JSON.stringify([root, path]);
+    let file = files.get(key);
+    if (!file) {
+      file = await read(root, path, fingerprint);
       signal.throwIfAborted();
-      const key = JSON.stringify([root, anchor.path]);
-      let file = files.get(key);
-      if (!file) {
-        file = await read(root, anchor.path, fingerprint);
-        signal.throwIfAborted();
-        files.set(key, file);
-      }
-      if (!file.ok) return file;
-      if (file.fingerprint !== fingerprint) return unavailable("changed-source");
+      files.set(key, file);
+    }
+    return file.ok && file.fingerprint !== fingerprint ? unavailable("changed-source") : file;
+  }
 
+  return {
+    async verify(root: string, path: string, fingerprint: string): Promise<boolean> {
+      return (await exactFile(root, path, fingerprint)).ok;
+    },
+    async seal(root: string, anchor: ReferenceAnchor, fingerprint: string, observation: ObservationSpan) {
+      const file = await exactFile(root, anchor.path, fingerprint);
+      if (!file.ok) return file;
       let code: string | null = null;
       let start = -1;
       if (anchor.kind === "symbol") {

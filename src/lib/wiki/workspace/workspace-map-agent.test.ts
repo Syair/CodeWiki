@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { OperationError } from "@/lib/outcome";
 import { addProject } from "@/lib/projects/registry";
 import { createWorkspace, withWorkspaceLocation, type Workspace } from "@/lib/projects/workspaces";
+import { userStateLockDir } from "@/lib/util/user-state";
 import { newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { Feature } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
@@ -24,6 +25,11 @@ import {
 } from "./workspace-map-agent";
 import { NO_WORKSPACE_MAP } from "./workspace-map-file";
 import { changeConnections, changeExternals, workspaceMapPath, type ConnectionWriteDeps } from "./workspace-map-store";
+
+vi.mock("node:fs/promises", async (actual) => {
+  const fs = await actual<typeof import("node:fs/promises")>();
+  return { ...fs, rmdir: vi.fn(fs.rmdir) };
+});
 
 /**
  * The Live endpoint's and the CLI's writes to `workspace-map.json`, reached
@@ -49,6 +55,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.mocked(rmdir).mockReset();
   vi.unstubAllEnvs();
   await rm(home, { recursive: true, force: true });
   await rm(work, { recursive: true, force: true });
@@ -57,6 +64,24 @@ afterEach(async () => {
 const location = () => workspace.location!;
 const fileText = () => readFile(workspaceMapPath(location()), "utf8");
 const linkType = process.platform === "win32" ? "junction" : "dir";
+
+it("lets a headless writer finish an app release after EBUSY strands an empty Workspace lock", async () => {
+  const external = { key: "queue:orders", kind: "queue", name: "Orders" };
+  const other = { key: "queue:returns", kind: "queue", name: "Returns" };
+  // Inject the Windows refusal at the final directory removal on every
+  // attempt so this also exercises recovery by another writer on POSIX.
+  vi.mocked(rmdir).mockClear().mockRejectedValue(Object.assign(new Error("directory is in use"), { code: "EBUSY" }));
+  const written = await changeExternals(workspace.id, NO_WORKSPACE_MAP, { op: "add", external });
+  expect(rmdir).toHaveBeenCalledTimes(5);
+  vi.mocked(rmdir).mockReset();
+
+  const locks = userStateLockDir("workspace");
+  const [held] = await readdir(locks);
+  expect(await readdir(join(locks, held!))).toEqual([]);
+  const retried = await agentChangeExternals(location(), written.revision, { op: "add", ...other });
+  expect(retried.externals.map(({ key }) => key)).toEqual([external.key, other.key]);
+  expect(await readdir(locks)).toEqual([]);
+});
 
 describe("Workspace save location aliases", () => {
   it.for(["app", "headless"])("serializes app and headless writes when the %s writer uses an alias", async (writer, { skip }) => {

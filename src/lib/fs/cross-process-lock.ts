@@ -1,10 +1,8 @@
 /**
- * The one cross-process lock: an exclusive directory, because `mkdir` is
- * atomically exclusive across processes on every platform (the MCP server, the
- * web server and the CLI are *separate* processes, so an in-memory mutex won't
- * do). Every lease in CodeWiki is this lock under a different directory and
- * policy: the machine-local registry, credentials and decisions, the Planning
- * backlog, and the wiki write lock (`wiki/store/write-lock.ts`).
+ * Cross-process leases use an exclusive directory: the MCP server, web server
+ * and CLI run in separate processes. The default lease claims it with `mkdir`.
+ * Callers choose a directory and policy, including the registry, credentials,
+ * decisions, Planning backlog and wiki write lock (`wiki/store/write-lock.ts`).
  *
  * A `meta.json` records the holder so a crashed holder's lock can be broken:
  *   - same host + dead PID  ⇒ stale (the common crash case, detected at once)
@@ -21,6 +19,19 @@
  * token a TTL-broken holder deletes the *new* holder's lock on the way out,
  * and two breakers can both believe they hold it.
  *
+ * Machine-local Workspace leases have these states:
+ * - Acquiring: stage `owner-<token>.json` privately, then rename the populated
+ *   directory into place. An empty canonical directory is safe to reclaim.
+ * - Held: a live local owner keeps its lease through publication regardless
+ *   of age. A contender can recover a verified dead owner.
+ * - Released: rename the exact owner to `released-<token>.json`. If the owner
+ *   file is held open, publish a token-specific sibling marker. When that
+ *   write fails, remember the release in the owning process across bundles
+ *   and retry the marker with bounded, unref'd backoff.
+ * - Cleanup: a later contender can move the announced owner to the released
+ *   state and remove its records. Token-specific paths fence old cleanup.
+ *   Removing an empty directory leaves a populated successor alone.
+ *
  * Leases are **re-entrant**, keyed by resolved lock directory: write paths nest
  * (a route takes the lock, then calls a service that writes), and a directory
  * lock re-acquired by its own holder would wait out its deadline against
@@ -30,17 +41,24 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { processGlobal } from "@/lib/util/process-global";
 
 const META_FILE = "meta.json";
 const DEFAULT_WAIT_MS = 10_000;
 const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_POLL_MS = 25;
+const LOCAL_CLEANUP_DELAYS_MS = [25, 50, 100, 200] as const;
+const LOCAL_CLEANUP_RETRY_CODES = new Set(["EBUSY", "EPERM", "ENOTEMPTY"]);
+const LOCAL_RELEASE_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 4000, 4000] as const;
+const LOCAL_RECORD = /^(owner|released)-([0-9a-f-]{36})\.json$/u;
+const localReleases = processGlobal("fs.cross-process-lock.local-releases", () => new Set<string>());
 
 /** `token` is absent only in a meta file forged by hand; it then fences nothing. */
-type LockMeta = { pid: number; host?: string; startedAt: number; token?: string };
+type LockMeta = { pid: number; host?: string; startedAt: number; token?: string; machineLocal?: true };
 
 export type LockResult<T> = { ok: true; value: T } | { ok: false; reason: "busy" };
 
@@ -50,6 +68,8 @@ type CrossProcessLockOptions = {
   /** Age past which a holder that cannot be probed is presumed dead. */
   ttlMs?: number;
   pollMs?: number;
+  /** Protect a live owner on this machine from expiry and recover interrupted releases. */
+  machineLocal?: boolean;
 };
 
 /**
@@ -67,6 +87,62 @@ function metaPath(lockDir: string): string {
   return join(lockDir, META_FILE);
 }
 
+function localRecord(lockDir: string, phase: "owner" | "released", token: string): string {
+  return join(lockDir, `${phase}-${token}.json`);
+}
+
+function releaseMarker(lockDir: string, token: string): string {
+  return `${lockDir}.released-${token}`;
+}
+
+async function localReleaseAnnounced(lockDir: string, token: string): Promise<boolean> {
+  const marker = releaseMarker(lockDir, token);
+  return localReleases.has(marker) || ((await lstat(marker).catch(() => null))?.isFile() ?? false);
+}
+
+async function publishLocalRelease(marker: string): Promise<boolean> {
+  try {
+    // Only existence matters, so creation publishes the whole marker.
+    await writeFile(marker, "", { flag: "wx", mode: 0o600 });
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EEXIST" &&
+      ((await lstat(marker).catch(() => null))?.isFile() ?? false);
+  }
+}
+
+async function retryLocalReleaseAnnouncement(lockDir: string, token: string, marker: string): Promise<void> {
+  const owner = localRecord(lockDir, "owner", token);
+  for (const ms of LOCAL_RELEASE_RETRY_DELAYS_MS) {
+    // The owner may be idle or exiting. Leave cleanup to the next contender
+    // once the marker is visible, and never keep an idle process alive.
+    await delay(ms, undefined, { ref: false });
+    if (!localReleases.has(marker)) return;
+    try {
+      await lstat(owner);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") continue;
+      localReleases.delete(marker);
+      return;
+    }
+    if (!localReleases.has(marker)) return;
+    if (await publishLocalRelease(marker)) {
+      localReleases.delete(marker);
+      return;
+    }
+  }
+}
+
+function processIsDead(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
 /** True if `pid` names a live process on this host. EPERM ⇒ alive but not ours. */
 function pidAlive(pid: number): boolean {
   try {
@@ -77,15 +153,19 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-async function readMeta(lockDir: string): Promise<LockMeta | null> {
+async function readLockMeta(path: string): Promise<LockMeta | null> {
   try {
-    const value = JSON.parse(await readFile(metaPath(lockDir), "utf8")) as LockMeta;
+    const value = JSON.parse(await readFile(path, "utf8")) as LockMeta;
     return typeof value?.pid === "number" && typeof value?.startedAt === "number"
       ? value
       : null;
   } catch {
     return null;
   }
+}
+
+function readMeta(lockDir: string): Promise<LockMeta | null> {
+  return readLockMeta(metaPath(lockDir));
 }
 
 /** Whether the holder `meta` describes (or, with no meta, the directory) has aged out. */
@@ -99,6 +179,7 @@ async function breakIfStale(lockDir: string, ttlMs: number, now: number): Promis
   const info = await stat(lockDir).catch(() => null);
   if (!info) return;
   const meta = await readMeta(lockDir);
+  if (meta?.machineLocal) return;
   if (!isStale(meta, info.mtimeMs, ttlMs, now)) return;
 
   // Re-read the holder token immediately before acting: deciding "stale" took
@@ -106,6 +187,10 @@ async function breakIfStale(lockDir: string, ttlMs: number, now: number): Promis
   // meantime. That fresh holder must not be evicted.
   const current = await readMeta(lockDir);
   if (current?.token !== meta?.token) return;
+  if (!current) {
+    const entries = await readdir(lockDir).catch(() => null);
+    if (!entries || entries.some((entry) => LOCAL_RECORD.test(entry))) return;
+  }
 
   // Move the doomed lock aside rather than `rm`-ing it in place: of two
   // contenders that both decided "stale", only one wins the rename, and the
@@ -120,6 +205,93 @@ async function breakIfStale(lockDir: string, ttlMs: number, now: number): Promis
     `codewiki: breaking stale lock ${lockDir} (pid ${meta?.pid ?? "?"}, host ${meta?.host ?? "?"})`,
   );
   await rm(broken, { recursive: true, force: true }).catch(() => {});
+}
+
+async function retryLocalCleanup(work: () => Promise<void>): Promise<"done" | "missing" | "blocked"> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await work();
+      return "done";
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") return "missing";
+      const delay = LOCAL_CLEANUP_DELAYS_MS[attempt];
+      if (!code || !LOCAL_CLEANUP_RETRY_CODES.has(code) || delay === undefined) return "blocked";
+      await new Promise<void>((resume) => setTimeout(resume, delay));
+    }
+  }
+}
+
+function removeEmptyLocalLock(lockDir: string) {
+  // Only a released directory can be empty. A successor arrives populated,
+  // so even delayed rmdir retries cannot remove a live lease.
+  return retryLocalCleanup(() => rmdir(lockDir));
+}
+
+async function finishLocalRelease(lockDir: string, token: string): Promise<boolean> {
+  if (await retryLocalCleanup(() => unlink(localRecord(lockDir, "released", token))) === "blocked") return false;
+  const marker = releaseMarker(lockDir, token);
+  localReleases.delete(marker);
+  await unlink(marker).catch(() => {});
+  return await removeEmptyLocalLock(lockDir) !== "blocked";
+}
+
+async function releaseLocalOwner(lockDir: string, token: string, announceOnFailure = false): Promise<boolean> {
+  const released = localRecord(lockDir, "released", token);
+  // Renaming the exact owner's record commits release and preserves its
+  // identity for a later contender if cleanup is interrupted.
+  const result = await retryLocalCleanup(() => rename(localRecord(lockDir, "owner", token), released));
+  if (result === "done") return finishLocalRelease(lockDir, token);
+  if (result === "blocked" && announceOnFailure) {
+    const marker = releaseMarker(lockDir, token);
+    if (!await publishLocalRelease(marker)) {
+      localReleases.add(marker);
+      void retryLocalReleaseAnnouncement(lockDir, token, marker);
+    }
+  }
+  return false;
+}
+
+async function clearLocalSlot(lockDir: string): Promise<boolean> {
+  let entries: string[];
+  try {
+    entries = await readdir(lockDir);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+  if (entries.length === 0) return await removeEmptyLocalLock(lockDir) !== "blocked";
+  if (entries.length !== 1) return false;
+  const entry = entries[0]!;
+  const match = LOCAL_RECORD.exec(entry);
+  if (!match) return false;
+  const [, phase] = match;
+  const token = match[2]!;
+  const record = join(lockDir, entry);
+  const meta = await readLockMeta(record);
+  if (meta?.machineLocal !== true || meta.host !== hostname() || meta.token !== token) return false;
+  if (phase === "released") return finishLocalRelease(lockDir, token);
+  return (await localReleaseAnnounced(lockDir, token) || processIsDead(meta.pid)) && await releaseLocalOwner(lockDir, token);
+}
+
+async function acquireLocalLock(lockDir: string, now: number): Promise<string | null> {
+  if (!await clearLocalSlot(lockDir)) return null;
+  const token = randomUUID();
+  const staging = await mkdtemp(`${lockDir}.pending-`);
+  try {
+    const meta: LockMeta = { pid: process.pid, host: hostname(), startedAt: now, token, machineLocal: true };
+    await writeFile(localRecord(staging, "owner", token), JSON.stringify(meta), { encoding: "utf8", flag: "wx", mode: 0o600 });
+    try {
+      // A populated destination is exclusive on both POSIX and Windows.
+      await rename(staging, lockDir);
+      return token;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EEXIST" || code === "ENOTEMPTY" || code === "EPERM" || code === "EBUSY") return null;
+      throw error;
+    }
+  } finally {
+    await rm(staging, { recursive: true, force: true, maxRetries: 4, retryDelay: 25 }).catch(() => {});
+  }
 }
 
 /**
@@ -141,20 +313,19 @@ async function claim(lockDir: string, now: number): Promise<string | null> {
 }
 
 /**
- * One non-blocking attempt: create the lock directory, breaking a stale holder
- * once if it is taken. Returns the ownership token {@link releaseCrossProcessLock}
- * needs to tell "my lock" from "the lock that replaced mine", or null. The
- * leases below are the interface; this and the release are the primitive a
- * test uses to stand in for a holder in another process.
+ * One non-blocking attempt, with one chance to recover a prior holder. The
+ * leases below pair acquisition with release for both policies. Tests use
+ * this primitive to stand in for a holder and inspect its ownership token.
  */
 export async function acquireCrossProcessLock(
   rawLockDir: string,
-  opts: { ttlMs?: number; now?: number } = {},
+  opts: { ttlMs?: number; now?: number; machineLocal?: boolean } = {},
 ): Promise<string | null> {
   const lockDir = resolve(rawLockDir);
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
   const now = opts.now ?? Date.now();
   await mkdir(dirname(lockDir), { recursive: true });
+  if (opts.machineLocal) return acquireLocalLock(lockDir, now);
   const create = async (): Promise<boolean> => {
     try {
       await mkdir(lockDir);
@@ -183,16 +354,26 @@ export async function releaseCrossProcessLock(rawLockDir: string, token?: string
   await rm(lockDir, { recursive: true, force: true }).catch(() => {});
 }
 
-const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
+const heldLocks = new AsyncLocalStorage<ReadonlyMap<string, string | null>>();
 
 /** Whether this async call chain already holds `lockDir`. */
 export function holdsCrossProcessLock(lockDir: string): boolean {
   return heldLocks.getStore()?.has(resolve(lockDir)) ?? false;
 }
 
-function runHolding<T>(lockDir: string, work: () => Promise<T>): Promise<T> {
-  const next = new Set(heldLocks.getStore() ?? []);
-  next.add(lockDir);
+/** Check that this call chain holds a machine-local lease protected from expiry. */
+export async function ownsLocalCrossProcessLock(lockDir: string): Promise<boolean> {
+  const path = resolve(lockDir);
+  const token = heldLocks.getStore()?.get(path);
+  if (!token) return false;
+  const meta = await readLockMeta(localRecord(path, "owner", token));
+  return meta?.token === token && meta.host === hostname() && meta.pid === process.pid &&
+    meta.machineLocal === true && !await localReleaseAnnounced(path, token);
+}
+
+function runHolding<T>(lockDir: string, token: string | null, work: () => Promise<T>): Promise<T> {
+  const next = new Map(heldLocks.getStore());
+  next.set(lockDir, token);
   return heldLocks.run(next, work);
 }
 
@@ -203,10 +384,11 @@ async function acquireWithin(
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
   const pollMs = opts.pollMs ?? DEFAULT_POLL_MS;
   const deadline = Date.now() + (opts.waitMs ?? DEFAULT_WAIT_MS);
-  let token = await acquireCrossProcessLock(lockDir, { ttlMs });
+  const acquisition = { ...opts, ttlMs };
+  let token = await acquireCrossProcessLock(lockDir, acquisition);
   while (token === null && Date.now() < deadline) {
     await new Promise<void>((resolveSleep) => setTimeout(resolveSleep, pollMs));
-    token = await acquireCrossProcessLock(lockDir, { ttlMs });
+    token = await acquireCrossProcessLock(lockDir, acquisition);
   }
   return token;
 }
@@ -225,12 +407,13 @@ async function lease<T>(
     if (onBusy === "busy") return { ok: false, reason: "busy" };
     if (onBusy === "throw") throw new Error(`Timed out waiting for cross-process lock: ${lockDir}`);
     onBusy.proceed();
-    return { ok: true, value: await runHolding(lockDir, work) };
+    return { ok: true, value: await runHolding(lockDir, null, work) };
   }
   try {
-    return { ok: true, value: await runHolding(lockDir, work) };
+    return { ok: true, value: await runHolding(lockDir, token, work) };
   } finally {
-    await releaseCrossProcessLock(lockDir, token);
+    if (opts.machineLocal) await releaseLocalOwner(lockDir, token, true);
+    else await releaseCrossProcessLock(lockDir, token);
   }
 }
 
