@@ -16,7 +16,6 @@ const VIEW_ROUTES = [
   "/wiki/coverage",
   "/wiki/consolidate",
   "/wiki/ask",
-  "/wiki/workspace",
   "/wiki/models",
 ];
 

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 
 /**
  * Journey: a Workspace drawn as one diagram of its members (COD-280). Two
@@ -119,7 +119,7 @@ test.afterAll(async () => {
 test("a Workspace draws its members, a hand-over and a package dependency between them, each with its evidence", async ({
   page,
 }) => {
-  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(workspaceId)}`));
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}`);
   const diagram = page.locator("[data-system-diagram]");
   await expect(diagram.getByRole("heading", { name: "How the members relate" })).toBeVisible();
 
@@ -188,7 +188,7 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
 test("a Workspace's Feature map joins the Features of its members, and leaves each Feature to its own project", async ({
   page,
 }) => {
-  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(workspaceId)}`));
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}`);
   await page.getByRole("link", { name: /every member.s Features on one map/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E workspace diagram: Feature map" })).toBeVisible();
 

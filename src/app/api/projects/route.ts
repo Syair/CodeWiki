@@ -9,6 +9,7 @@ import {
   type EnrichedRegistry,
 } from "@/lib/projects/registry";
 import { readWikiProjectId } from "@/lib/wiki/placement/policy";
+import { projectIdOpenings } from "@/lib/wiki/workspace/project-checkouts";
 import { migrateOutput, wikiDirMigratable } from "@/lib/wiki/store/wiki-dir-migration";
 import { handle, parseBody } from "@/app/api/http-errors";
 
@@ -28,21 +29,24 @@ const ProjectPath = z.string().min(1);
 export async function GET() {
   return handle(async () => {
     const reg = await loadRegistry();
-    const projects = await Promise.all(
+    const checkouts = await Promise.all(
       reg.projects.map(async (p) => {
         const dir = effectiveWikiDir(p);
         const [wikiMigratable, reading] = await Promise.all([
           wikiDirMigratable(dir),
           readWikiProjectId(dir),
         ]);
-        return {
-          ...p,
-          effectiveWikiDir: dir,
-          wikiMigratable,
-          projectId: reading.kind === "valid" ? reading.id : null,
-        };
+        return { project: p, wikiDir: dir, reading, wikiMigratable };
       }),
     );
+    const openings = await projectIdOpenings(checkouts);
+    const projects = checkouts.map(({ project, wikiDir, reading, wikiMigratable }) => ({
+      ...project,
+      effectiveWikiDir: wikiDir,
+      wikiMigratable,
+      projectId: reading.kind === "valid" ? reading.id : null,
+      projectIdOpens: openings.get(project.path) ?? null,
+    }));
     return NextResponse.json({ projects, currentPath: reg.currentPath } satisfies EnrichedRegistry);
   }, "api/projects");
 }

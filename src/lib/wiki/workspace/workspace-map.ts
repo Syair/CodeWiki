@@ -40,7 +40,7 @@ import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ApiCallCertainty, ApiCallEvidence } from "./api-calls";
 import { foldedCounts, unfolded, type CallFold } from "./call-folds";
 import type { ConnectionVerdict, ConnectionVerdicts } from "./connection-drift-model";
-import type { WorkspaceMapPlace } from "./map-url";
+import type { WorkspaceMapPlace } from "./workspace-url";
 import type { Connection, ConnectionEnd, External, ExternalKind } from "./workspace-map-file";
 
 /** A member as the map reads it: its map, or why it has none to draw. */

@@ -94,7 +94,20 @@ export type ProjectWikiState = {
   effectiveWikiDir: string;
   wikiMigratable: boolean;
   projectId: string | null;
+  /** Where a link to `projectId` opens on this machine; null when the wiki holds no readable one. */
+  projectIdOpens: ProjectIdOpening;
 };
+
+/**
+ * Where a link to a project's own Project id leads among the registered
+ * checkouts: this one, another one that holds the same id and was chosen to
+ * serve it, or no one yet because several hold it and none was chosen.
+ */
+export type ProjectIdOpening =
+  | { kind: "self" }
+  | { kind: "elsewhere"; path: string }
+  | { kind: "ambiguous" }
+  | null;
 
 /** What `GET /api/projects` answers: the registry, each project enriched. */
 export type EnrichedRegistry = {

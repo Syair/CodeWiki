@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 import { NOW } from "./generation-fixtures";
 
 /**
@@ -277,7 +277,7 @@ const fulfil = () => end(shopApi, "shop-api", FULFIL, "Fulfil an order");
 const track = () => end(shopApi, "shop-api", TRACK, "Track an order");
 
 async function open(page: Page) {
-  await page.goto(await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(workspaceId)}`));
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}/map`);
   await expect(page.getByRole("heading", { level: 1, name: "E2E discovery: Feature map" })).toBeVisible();
   return page.getByRole("region", { name: "Relationship discovery" });
 }

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 
 /**
  * Journey: a Workspace's save location (COD-286). A Workspace is created
@@ -48,13 +48,13 @@ async function openForm(page: Page, button: string): Promise<void> {
   }).toPass({ timeout: 20_000 });
 }
 
-const workspaceIdOf = (url: string): string => new URL(url).searchParams.get("w") ?? "";
+const workspaceIdOf = (url: string): string => decodeURIComponent(/\/w\/([^/?#]+)/.exec(new URL(url).pathname)?.[1] ?? "");
 
 test("a Workspace is created in the folder typed, opens from it, and moves to another", async ({ page }) => {
   const saved = join(scratch, "saved");
   const moved = join(scratch, "moved");
 
-  await page.goto(await projectUrl(page, "/wiki/workspace"));
+  await page.goto("/workspaces");
   await openForm(page, "New workspace");
   await page.getByLabel("Name", { exact: true }).fill("E2E save location");
   await page
@@ -78,24 +78,29 @@ test("a Workspace is created in the folder typed, opens from it, and moves to an
   // A folder that does not exist yet is created.
   await location.fill(saved);
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page).toHaveURL(/[?&]w=/);
+  // The new Workspace opens at its own URL.
+  await expect(page).toHaveURL(/\/w\/[^/]+$/);
   const id = workspaceIdOf(page.url());
   made.push(id);
+  await expect(page.getByRole("heading", { level: 1, name: "E2E save location" })).toBeVisible();
+  await page.goto(`/w/${encodeURIComponent(id)}/settings`);
   await expect(page.locator("[data-save-location] code")).toHaveText(saved);
   const definition = JSON.parse(await readFile(join(saved, "workspace.json"), "utf8")) as Record<string, unknown>;
   expect(definition).toMatchObject({ version: 1, id, name: "E2E save location" });
 
   // Opened afresh, it is read from the folder.
-  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(id)}`));
+  await page.goto(`/w/${encodeURIComponent(id)}`);
   await expect(page.getByRole("heading", { name: "Search E2E save location" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toBeVisible();
 
+  await page.goto(`/w/${encodeURIComponent(id)}/settings`);
   await openForm(page, "Move");
   await page.getByLabel("Save location", { exact: true }).fill(moved);
   await page.getByRole("button", { name: "Move workspace" }).click();
   await expect(page.locator("[data-save-location] code")).toHaveText(moved);
   expect(JSON.parse(await readFile(join(moved, "workspace.json"), "utf8"))).toEqual(definition);
   await expect(stat(join(saved, "workspace.json"))).rejects.toThrow();
+  await page.goto(`/w/${encodeURIComponent(id)}`);
   await expect(page.getByRole("heading", { name: "Search E2E save location" })).toBeVisible();
 });
 
@@ -113,13 +118,14 @@ test("a save location holding a corrupt workspace.json, or gone, is a named gap,
   const bytes = '{ "version": 1, "name": "E2E save location gap", "members": [ trunc';
   await writeFile(join(folder, "workspace.json"), bytes, "utf8");
 
-  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(id)}`));
+  await page.goto(`/w/${encodeURIComponent(id)}`);
   const gap = page.locator("[data-location-gap='corrupt']");
   await expect(gap.getByRole("heading", { name: /cannot be used/ })).toBeVisible();
   await expect(gap).toContainText(join(folder, "workspace.json"));
-  await expect(page.getByRole("combobox", { name: "Workspace" })).toHaveValue(id);
+  // The shell still names the Workspace the URL asked for, and nothing of another one.
+  await expect(page.getByRole("navigation", { name: "Workspace sections" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Rename", exact: true })).toHaveCount(0);
   expect(await blockingViolations(page)).toEqual([]);
   if (process.env.CODEWIKI_SHOTS) {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -128,11 +134,11 @@ test("a save location holding a corrupt workspace.json, or gone, is a named gap,
   expect(await readFile(join(folder, "workspace.json"), "utf8")).toBe(bytes);
 
   // Its Feature map names the same gap rather than failing.
-  await page.goto(await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(id)}`));
+  await page.goto(`/w/${encodeURIComponent(id)}/map`);
   await expect(page.locator("[data-location-gap='corrupt']")).toBeVisible();
 
   await rm(folder, { recursive: true, force: true });
-  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(id)}`));
+  await page.goto(`/w/${encodeURIComponent(id)}`);
   await expect(page.locator("[data-location-gap='folder-missing']").getByRole("heading", { name: "Save location is gone" })).toBeVisible();
   // Nothing recreated the folder.
   await expect(stat(folder)).rejects.toThrow();

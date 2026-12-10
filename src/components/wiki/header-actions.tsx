@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { parseWorkspacePath } from "@/lib/wiki/workspace/workspace-url";
+import { useWikiPathname } from "./project-link";
 import { OPEN_SEARCH_EVENT } from "./command-palette";
 import { GenerateModal } from "./generate-modal";
 
@@ -14,6 +16,10 @@ import { GenerateModal } from "./generate-modal";
  */
 export function HeaderActions() {
   const [generateOpen, setGenerateOpen] = useState(false);
+  const pathname = useWikiPathname();
+  // Both act on one project's wiki, and a Workspace route is inside no project:
+  // offering them there would search or write the app's current project.
+  if (parseWorkspacePath(pathname) !== null) return <div className="flex-1" />;
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">

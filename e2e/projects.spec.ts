@@ -129,7 +129,7 @@ test("each tab stays on the project its URL names when the default project chang
   await expect(tabA).toHaveURL(new RegExp(`/p/${firstId}/wiki/coverage$`));
 });
 
-test("the Workspace page opens from the project switcher, inside the tab's project", async ({ page }) => {
+test("the Workspace list opens from the project switcher, outside the tab's project", async ({ page }) => {
   await page.goto(`/p/${SECOND_ID}/wiki/features`);
   // A Workspace groups projects, so one project's wiki sidebar does not offer it (COD-272).
   await expect(page.locator("#wiki-navigation").getByRole("link", { name: /workspace/i })).toHaveCount(0);
@@ -137,8 +137,10 @@ test("the Workspace page opens from the project switcher, inside the tab's proje
   await page.getByRole("button", { name: /switch project/i }).click();
   await page.getByRole("link", { name: "Workspace", exact: true }).click();
 
-  await expect(page).toHaveURL(new RegExp(`/p/${SECOND_ID}/wiki/workspace$`));
-  await expect(page.getByRole("heading", { level: 1, name: "Workspace" })).toBeVisible();
+  // A Workspace is no project's, so its URL carries no project (COD-301).
+  await expect(page).toHaveURL(/\/workspaces$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Workspaces" })).toBeVisible();
+  await expect(page.locator("#wiki-navigation")).toHaveCount(0);
   // The panel closed behind the navigation.
   await expect(page.getByRole("link", { name: "Workspace", exact: true })).toHaveCount(0);
 });

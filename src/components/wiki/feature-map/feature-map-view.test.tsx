@@ -11,7 +11,7 @@ import type { StateChartModel } from "@/lib/wiki/page/state-chart";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { layOutFeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
 import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
-import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
+import { workspaceMapUrl } from "@/lib/wiki/workspace/workspace-url";
 import { FIXTURE_CHART_ID, featureMapFixture, testFeature, testMap } from "@/test/feature-map";
 import { FeatureGoneNotice } from "./feature-map-notices";
 import { FeatureMapUnavailable, type FeatureMapFailure } from "./feature-map-unavailable";
@@ -721,9 +721,11 @@ describe("a Feature selected inside its Feature domain", () => {
 
     tab.pathname = `/p/${API_PROJECT}/wiki/features`;
     await show({ selected: view });
+    // The Workspace's own URL: no project prefix, so it opens whichever project the tab shows (COD-301).
     expect(href("Show in the Shop Workspace map")).toBe(
-      `/p/${API_PROJECT}${workspaceMapWikiUrl("ws1", { member: API_PROJECT as ProjectId, feature: features.plan.featureId })}`,
+      workspaceMapUrl("ws1", { member: API_PROJECT as ProjectId, feature: features.plan.featureId }),
     );
+    expect(href("Show in the Shop Workspace map")).toMatch(/^\/w\/ws1\/map\?/);
   });
 
   it("says an uncaptured piece of Map evidence is not captured, and never calls it Fresh", async () => {

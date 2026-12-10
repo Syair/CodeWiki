@@ -19,7 +19,7 @@
 import { layoutGroupedFlow } from "@/lib/util/flow-layout";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature-map-flow";
-import type { WorkspaceMapPlace } from "./map-url";
+import type { WorkspaceMapPlace } from "./workspace-url";
 import { readApiCalls } from "./api-calls";
 import { JudgedFiles, readCallSites } from "./call-coverage";
 import { readHttpSurface } from "./http-routes";

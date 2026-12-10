@@ -9,7 +9,8 @@ import {
   readPage,
   RESERVED_SLUGS,
 } from "./read";
-import { GRANDFATHERED_ROUTE_SLUGS, STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
+import { GRANDFATHERED_ROUTE_SLUGS, REDIRECTED_WIKI_ROUTE_SLUGS, STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
+import { config as proxyConfig } from "@/proxy";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("isValidSlug", () => {
@@ -73,7 +74,15 @@ describe("isValidSlug", () => {
       .sort();
 
     expect([...STATIC_WIKI_ROUTE_SLUGS].sort()).toEqual(staticRoutes);
-    expect([...RESERVED_SLUGS].sort()).toEqual(staticRoutes);
+    expect([...RESERVED_SLUGS].sort()).toEqual([...staticRoutes, ...REDIRECTED_WIKI_ROUTE_SLUGS].sort());
+  });
+
+  it("reserves only redirect words the proxy answers in both reader trees", () => {
+    for (const slug of REDIRECTED_WIKI_ROUTE_SLUGS) {
+      expect(proxyConfig.matcher).toEqual(
+        expect.arrayContaining([`/wiki/${slug}/:path*`, `/p/:projectId/wiki/${slug}/:path*`]),
+      );
+    }
   });
 
   it("accepts the shapes slugify actually produces", () => {

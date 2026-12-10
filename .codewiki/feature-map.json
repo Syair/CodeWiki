@@ -385,17 +385,33 @@
         {
           "reference": {
             "kind": "symbol",
-            "path": "src/app/(app)/wiki/workspace/page.tsx",
-            "symbol": "WorkspacePage"
+            "path": "src/app/(app)/w/[workspaceId]/page.tsx",
+            "symbol": "WorkspaceOverviewPage"
           },
           "capture": {
             "state": "captured",
-            "contentHash": "cf94ef6ef8ca6230",
+            "contentHash": "01a3ef0f70bb0ffb",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "725f4e9b1aa2",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:32:04.488Z"
+            "capturedAt": "2026-12-10T12:51:01.425Z"
+          }
+        },
+        {
+          "reference": {
+            "kind": "symbol",
+            "path": "src/app/(app)/workspaces/page.tsx",
+            "symbol": "WorkspacesPage"
+          },
+          "capture": {
+            "state": "captured",
+            "contentHash": "28d6b7bf3f186ecd",
+            "snapshot": {
+              "commit": "725f4e9b1aa2",
+              "clean": true
+            },
+            "capturedAt": "2026-12-10T12:51:01.425Z"
           }
         },
         {
@@ -406,12 +422,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "ebe8f1b9b0dd4144",
+            "contentHash": "e2dd15fc0c612c11",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "725f4e9b1aa2",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:32:04.488Z"
+            "capturedAt": "2026-12-10T12:51:01.425Z"
           }
         },
         {
@@ -422,12 +438,12 @@
           },
           "capture": {
             "state": "captured",
-            "contentHash": "563296314c7b280e",
+            "contentHash": "53dc19eecbb4e5a3",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "725f4e9b1aa2",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:32:04.488Z"
+            "capturedAt": "2026-12-10T12:51:01.425Z"
           }
         },
         {
@@ -440,10 +456,10 @@
             "state": "captured",
             "contentHash": "5f597c2bb3ea1da9",
             "snapshot": {
-              "commit": "e611ac5d41cc",
+              "commit": "725f4e9b1aa2",
               "clean": true
             },
-            "capturedAt": "2026-11-27T13:32:04.488Z"
+            "capturedAt": "2026-12-10T12:51:01.425Z"
           }
         }
       ],

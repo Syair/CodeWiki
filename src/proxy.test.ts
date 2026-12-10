@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
 
 function request(
   url: string,
@@ -97,5 +97,39 @@ describe("localhost API proxy", () => {
         }),
       ).status,
     ).toBe(403);
+  });
+});
+
+/**
+ * A Workspace URL from before COD-301 lived under a project's reader. The
+ * redirect reads no registry, so it holds for a project removed since.
+ */
+describe("legacy Workspace URLs", () => {
+  const REMOVED_PROJECT = "01M7PK86KVDGX0ZMQ0XSJ84VEA";
+
+  it.each([
+    ["/wiki/workspace?w=w1", "/w/w1"],
+    [`/p/${REMOVED_PROJECT}/wiki/workspace?w=w1`, "/w/w1"],
+    [
+      `/p/${REMOVED_PROJECT}/wiki/workspace/map?w=w1&m=${REMOVED_PROJECT}&f=01M7PK86KVDGX0ZMQ0XSJ84VEB`,
+      `/w/w1/map?m=${REMOVED_PROJECT}&f=01M7PK86KVDGX0ZMQ0XSJ84VEB`,
+    ],
+    ["/wiki/workspace/map?w=w1&x=n8n%3Aorder-sync", "/w/w1/map?x=n8n%3Aorder-sync"],
+    ["/wiki/workspace", "/workspaces"],
+    // An id a URL parser would resolve as `..` or `.` stays in its own segment.
+    ["/wiki/workspace?w=..", "/w/~.."],
+    ["/wiki/workspace/map?w=..", "/w/~../map"],
+    ["/wiki/workspace?w=.", "/w/~."],
+  ])("redirects %s to %s for good", (from, to) => {
+    const response = proxy(request(`http://localhost:3000${from}`));
+    expect(response.status).toBe(308);
+    expect(response.headers.get("location")).toBe(`http://localhost:3000${to}`);
+  });
+
+  it("matches both legacy trees and nothing else of the reader", () => {
+    expect(config.matcher).toEqual(
+      expect.arrayContaining(["/wiki/workspace/:path*", "/p/:projectId/wiki/workspace/:path*"]),
+    );
+    expect(proxy(request("http://localhost:3000/wiki/features")).status).toBe(200);
   });
 });

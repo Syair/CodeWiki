@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 
 /**
  * Journey: a Workspace's **Connection**s (COD-288). Repo A's "Check out"
@@ -133,7 +133,7 @@ const PUBLISHES = "Check out in shop-web publishes to Order sync workflow.";
 const TRIGGERS = "Order sync workflow triggers Fulfil an order in shop-api.";
 
 test("Check out in repo A publishes to a workflow that triggers Fulfilment in repo B, read as one path", async ({ page }) => {
-  const mapUrl = await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(workspaceId)}`);
+  const mapUrl = `/w/${encodeURIComponent(workspaceId)}/map`;
   await page.goto(mapUrl);
   await expect(page.getByRole("heading", { level: 1, name: "E2E connections: Feature map" })).toBeVisible();
   const editor = page.locator("[data-connections-editor]");

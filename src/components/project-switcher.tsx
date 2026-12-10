@@ -9,6 +9,7 @@ import {
   FolderGit2,
   FolderInput,
   Trash2,
+  ArrowUpRight,
 } from "lucide-react";
 import type { Project, ProjectWikiState, Registry } from "@/lib/projects/registry";
 import {
@@ -25,6 +26,8 @@ import {
   useDialogPanel,
 } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
+import { parseWorkspacePath, WORKSPACES_URL } from "@/lib/wiki/workspace/workspace-url";
+import { inProject, parseProjectSegment } from "@/lib/wiki/placement/reader-url";
 import { Link, useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { describeFailure } from "@/lib/http/action-result";
 
@@ -34,7 +37,9 @@ type Props = {
    * to name the project the URL shows. The other enriched fields populate on
    * the first refresh.
    */
-  initial: Registry & { projects: (Project & Pick<ProjectWikiState, "projectId">)[] };
+  initial: Registry & {
+    projects: (Project & Pick<ProjectWikiState, "projectId"> & Partial<Pick<ProjectWikiState, "projectIdOpens">>)[];
+  };
 };
 
 /**
@@ -103,6 +108,11 @@ export function ProjectSwitcher({ initial }: Props) {
       : named.length === 1
         ? (named[0] ?? null)
         : null;
+  // A Workspace route is inside no project (COD-301): it shows none, so a
+  // change to the registry's default leaves it where it is, and a project's
+  // own wiki is managed from that project's pages, never from here.
+  const onWorkspace = parseWorkspacePath(scope.wikiPath) !== null;
+  const shown = onWorkspace ? null : current;
   const [idError, setIdError] = useState<string | null>(null);
 
   const refresh = async () => {
@@ -154,7 +164,7 @@ export function ProjectSwitcher({ initial }: Props) {
     }
     await refresh();
     // The project this tab shows now has a canonical URL: go to it.
-    if (path === current?.path) openDefaultProject();
+    if (path === shown?.path) openDefaultProject();
   };
 
   const addAndSwitch = async () => {
@@ -182,13 +192,14 @@ export function ProjectSwitcher({ initial }: Props) {
   const remove = async (path: string) => {
     setError(null);
     setPendingRemoval(null);
-    const wasShown = path === current?.path;
+    const wasShown = path === shown?.path;
     const result = await removeProject(path);
     if (!result.ok) {
       setError(result.error);
       return;
     }
     // The project this tab shows is gone: open the default project instead.
+    // Any other tab, a Workspace's included, stays and reads the registry anew.
     if (wasShown) {
       openDefaultProject();
       return;
@@ -240,10 +251,22 @@ export function ProjectSwitcher({ initial }: Props) {
             <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Projects
             </p>
+            {onWorkspace && (
+              <p className="px-2 pb-1.5 text-[11px] text-muted-foreground" data-manage-elsewhere>
+                A project&rsquo;s wiki location and Project id are managed from its own wiki: open it first.
+              </p>
+            )}
             <ul className="space-y-0.5">
               {registry.projects.map((p) => {
                 const isCurrent = p.path === current?.path;
                 const isManaging = managingPath === p.path;
+                // Offered only where a link to the id opens this very checkout: another
+                // checkout may hold the same id and have been chosen to serve it.
+                const ownWiki =
+                  onWorkspace && p.projectId && p.projectIdOpens?.kind === "self"
+                    ? parseProjectSegment(p.projectId)
+                    : null;
+                const opensElsewhere = onWorkspace && p.projectId ? p.projectIdOpens : null;
                 return (
                   <li
                     key={p.path}
@@ -275,6 +298,19 @@ export function ProjectSwitcher({ initial }: Props) {
                           )}
                         </span>
                       </button>
+                      {onWorkspace ? (
+                        ownWiki && (
+                          // A full load: the reader's client state belongs to the project it opens.
+                          <a
+                            href={inProject(ownWiki, "/wiki/features")}
+                            title={`Open ${p.name} to manage its wiki`}
+                            className="rounded p-1 opacity-0 transition-opacity hover:bg-muted focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                            aria-label={`Open ${p.name} to manage its wiki`}
+                          >
+                            <ArrowUpRight className="size-3 text-muted-foreground" />
+                          </a>
+                        )
+                      ) : (
                       <button
                         onClick={() =>
                           isManaging ? setManagingPath(null) : openOutputEditor(p)
@@ -285,6 +321,7 @@ export function ProjectSwitcher({ initial }: Props) {
                       >
                         <FolderInput className="size-3 text-muted-foreground" />
                       </button>
+                      )}
                       <button
                         onClick={() => setPendingRemoval(p.path)}
                         title={`Remove ${p.name} from the project list`}
@@ -295,7 +332,21 @@ export function ProjectSwitcher({ initial }: Props) {
                       </button>
                     </div>
 
-                    {isManaging && (
+                    {opensElsewhere?.kind === "elsewhere" && (
+                      <p className="px-2 pb-1.5 pl-8 text-[10px] text-muted-foreground" data-id-opens-elsewhere>
+                        {/* What a link does, and no more: picking this row would open the
+                            shared id's URL, which is the other checkout's. */}
+                        Links to its Project id open{" "}
+                        <span className="break-all font-mono">{opensElsewhere.path}</span>, the checkout chosen to serve
+                        that id on this machine.
+                      </p>
+                    )}
+                    {opensElsewhere?.kind === "ambiguous" && (
+                      <p className="px-2 pb-1.5 pl-8 text-[10px] text-muted-foreground" data-id-opens-elsewhere>
+                        Several checkouts here hold its Project id. Opening a link to that id asks which one serves it.
+                      </p>
+                    )}
+                    {isManaging && !onWorkspace && (
                       <div className="space-y-2 px-2 pb-2 pt-1">
                         {p.projectId ? (
                           <p className="text-[10px] text-muted-foreground">
@@ -519,9 +570,10 @@ export function ProjectSwitcher({ initial }: Props) {
                 </button>
                 {/* A Workspace groups registered projects, so it opens from
                     the project list rather than from one project's wiki
-                    sidebar (COD-272). */}
+                    sidebar (COD-272), at a URL of its own that no project
+                    prefix reaches (COD-301). */}
                 <Link
-                  href="/wiki/workspace"
+                  href={WORKSPACES_URL}
                   onClick={() => setOpen(false)}
                   title="Group registered projects and search their wikis together"
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"

@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 import { NOW, RUN } from "./generation-fixtures";
 
 /**
@@ -83,7 +83,7 @@ test("a Workspace starts its members' Feature map generation, and sends each rev
     });
   });
 
-  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(workspaceId)}`));
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}`);
   const section = page.getByRole("region", { name: "Feature maps" });
   await expect(section).toBeVisible();
   expect(await blockingViolations(page)).toEqual([]);

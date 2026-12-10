@@ -11,8 +11,15 @@ export const STATIC_WIKI_ROUTE_SLUGS = [
   "features",
   "models",
   "plan",
-  "workspace",
 ] as const;
+
+/**
+ * First-level `/wiki/*` words that are no route but a redirect `src/proxy.ts`
+ * answers before any route, under either reader tree: a Page of one of these
+ * slugs could never be opened at its URL, so none is given one. `workspace`
+ * was the Workspace view until it moved to its own URL (COD-301).
+ */
+export const REDIRECTED_WIKI_ROUTE_SLUGS = ["workspace"] as const;
 
 /**
  * Route words that became routes after a wiki could already hold a Page file

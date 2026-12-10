@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { loadRegistry } from "@/lib/projects/registry";
-import { readProjectCheckouts } from "@/lib/wiki/workspace/project-checkouts";
+import { projectIdOpenings, readProjectCheckouts } from "@/lib/wiki/workspace/project-checkouts";
 import { ProjectSwitcher } from "@/components/project-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderActions } from "@/components/wiki/header-actions";
@@ -22,9 +22,13 @@ export default async function AppLayout({
       reading.kind === "valid" ? reading.id : null,
     ]),
   );
+  // And where a link to that id opens, so a Workspace's switcher offers a
+  // project's own wiki only when its id leads to that very checkout.
+  const openings = await projectIdOpenings(checkouts);
   const projects = registry.projects.map((project) => ({
     ...project,
     projectId: idByPath.get(project.path) ?? null,
+    projectIdOpens: openings.get(project.path) ?? null,
   }));
 
   return (
@@ -41,8 +45,10 @@ export default async function AppLayout({
       </a>
       {/* Named for a View Transition (globals.css), so a card moving on the Feature map passes under it. */}
       <header className="z-30 flex shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur [view-transition-name:app-header] sm:gap-3 sm:px-5">
+        {/* Named for a narrow viewport too, where the word beside the logo is hidden. */}
         <Link
           href={PROJECT_HOME_URL}
+          aria-label="CodeWiki"
           className="flex shrink-0 items-center gap-2 text-sm font-semibold"
         >
           <Image

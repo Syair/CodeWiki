@@ -7,8 +7,6 @@ import { AgentModelBadge } from "@/components/wiki/agent-model-control";
 import { Link } from "@/components/wiki/project-link";
 import { useAgents } from "@/components/wiki/use-agents";
 import { useProcessRun } from "@/components/wiki/use-process-run";
-import { describeFailure } from "@/lib/http/action-result";
-import { createProjectId } from "@/lib/projects/projects-client";
 import { isRunInFlight } from "@/lib/runs/run-model";
 import type { MapRunStep } from "@/lib/wiki/map-generation/map-run";
 import type { WorkspaceMapRunSnapshot, WorkspaceMemberRun } from "@/lib/wiki/map-generation/workspace-run";
@@ -65,10 +63,10 @@ export function WorkspaceMapGeneration({
   const snapshot = process.snapshot;
   const running = process.running;
 
-  const start = (only?: string) =>
+  const start = () =>
     void process.start({
       selection,
-      members: only ? [only] : members.filter((m) => picked.has(m.identity)).map((m) => m.identity),
+      members: members.filter((m) => picked.has(m.identity)).map((m) => m.identity),
     });
 
   return (
@@ -146,12 +144,7 @@ export function WorkspaceMapGeneration({
           </p>
           <ul aria-label="Feature map generation by member" className="mt-2 space-y-2">
             {snapshot.members.map((member) => (
-              <MemberRunRow
-                key={member.identity}
-                member={member}
-                canStart={canRun && !running}
-                onStart={() => start(member.identity)}
-              />
+              <MemberRunRow key={member.identity} member={member} />
             ))}
           </ul>
         </div>
@@ -160,28 +153,8 @@ export function WorkspaceMapGeneration({
   );
 }
 
-function MemberRunRow({
-  member,
-  canStart,
-  onStart,
-}: {
-  member: WorkspaceMemberRun;
-  canStart: boolean;
-  onStart: () => void;
-}) {
-  const [idError, setIdError] = useState<string | null>(null);
-  const [idCreated, setIdCreated] = useState(false);
+function MemberRunRow({ member }: { member: WorkspaceMemberRun }) {
   const { projectId } = member;
-
-  const giveProjectId = async () => {
-    setIdError(null);
-    const result = await createProjectId(member.path);
-    if (!result.ok) {
-      setIdError(describeFailure(result, "Creating the Project id"));
-      return;
-    }
-    setIdCreated(true);
-  };
 
   return (
     <li className="rounded-lg border border-border p-3" data-member-status={member.status}>
@@ -221,19 +194,14 @@ function MemberRunRow({
       {member.status === "skipped" && member.skip && (
         <div className="mt-1 space-y-2 text-xs">
           <p>{member.skip.message}</p>
-          {member.skip.kind === "no-project-id" &&
-            (idCreated ? (
-              <Button size="sm" onClick={onStart} disabled={!canStart}>
-                Generate for {member.name}
-              </Button>
-            ) : (
-              <Button size="sm" variant="outline" onClick={() => void giveProjectId()}>
-                Create Project id
-              </Button>
-            ))}
-          {idError && (
-            <p role="alert" className="text-destructive">
-              {idError}
+          {/* A Project id is written into the member's own wiki, so it is set
+              there, and a wiki with none has no address of its own to link to.
+              Nothing here switches the default project for the reader (COD-301). */}
+          {member.skip.kind === "no-project-id" && (
+            <p className="text-muted-foreground" data-needs-project-id>
+              {member.name} needs a Project id before its Feature map can be generated here. Set it from{" "}
+              {member.name}&rsquo;s own wiki: switch to it with the project switcher in the header, then choose
+              Create Project id there.
             </p>
           )}
         </div>

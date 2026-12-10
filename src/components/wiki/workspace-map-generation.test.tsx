@@ -102,7 +102,7 @@ describe("WorkspaceMapGeneration", () => {
     expect(JSON.parse(String(init!.body))).toMatchObject({ agentId: "codex", members: ["/repo/web"] });
   });
 
-  it("sends the reviewer to each member's own Feature map, and offers a Project id where one is missing", async () => {
+  it("sends the reviewer to each member's own Feature map, and a member with no Project id to its own wiki", async () => {
     stub(
       run([
         memberRun("web", { status: "review", projectId: WEB_ID, addedFeatures: 2, usage: { calls: 1, promptTokens: 1, outputTokens: 1 } }),
@@ -118,6 +118,21 @@ describe("WorkspaceMapGeneration", () => {
     expect(review).toHaveAttribute("href", `/p/${WEB_ID}/wiki/features`);
     expect(screen.getByText(/2 Features proposed/)).toBeInTheDocument();
     expect(screen.getByText("This wiki has no Project id.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create Project id" })).toBeInTheDocument();
+    // A Workspace writes nothing into a member's wiki (COD-301): the id is given there.
+    expect(screen.queryByRole("button", { name: "Create Project id" })).not.toBeInTheDocument();
+    expect(screen.getByText(/api needs a Project id/)).toBeInTheDocument();
+  });
+
+  it("tells a member with no Project id where to set it, and offers no action that switches the default project", async () => {
+    const fetchMock = stub(
+      run([memberRun("api", { status: "skipped", skip: { kind: "no-project-id", message: "This wiki has no Project id." } })]),
+    );
+    render(<WorkspaceMapGeneration workspaceId="ws" members={[status("api")]} />);
+
+    const row = (await screen.findByText("This wiki has no Project id.")).closest("li")!;
+    expect(row).toHaveTextContent(/api needs a Project id .* project switcher in the header/);
+    // No control in the row, so nothing here can switch the default project.
+    expect(row.querySelectorAll("button")).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/projects"))).toBe(false);
   });
 });
