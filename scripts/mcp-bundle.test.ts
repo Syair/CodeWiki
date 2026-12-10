@@ -83,7 +83,7 @@ describe("the packaged codewiki-mcp", () => {
     expect(existsSync(join(root, "dist", "node_modules", "web-tree-sitter"))).toBe(true);
   });
 
-  it("stops an oversized impact frame before its terminating newline arrives", async () => {
+  it("stops a frame above 16 MiB before its terminating newline arrives", async () => {
     const child = spawn(process.execPath, [bin], {
       cwd, env: { ...process.env, ...spawnEnv("direct") }, stdio: "pipe",
     });
@@ -93,23 +93,18 @@ describe("the packaged codewiki-mcp", () => {
     child.stdin.on("error", () => {});
     child.stdout.on("data", (chunk) => { stdout += String(chunk); });
     child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-    const frame = JSON.stringify({
-      jsonrpc: "2.0", id: 1, method: "tools/call", params: {
-        name: "get_workspace_impact",
-        arguments: { version: 1, input: { kind: "diff", diff: "x".repeat(1_597_440) } },
-      },
-    });
+    const limit = 16 * 1024 * 1024;
     try {
-      child.stdin.write(frame);
-      expect(await Promise.race([closed, delay(4000, null, { ref: false })])).toEqual([1, null]);
-      expect(stderr).toMatch(/^codewiki-mcp: stdio frame exceeds \d+ bytes\r?\n$/);
+      child.stdin.write(Buffer.alloc(limit + 1, 0x20));
+      expect(await Promise.race([closed, delay(10_000, null, { ref: false })])).toEqual([1, null]);
+      expect(stderr.trimEnd()).toBe(`codewiki-mcp: stdio frame exceeds ${limit} bytes`);
       expect(stdout).toBe("");
     } finally {
       child.stdin.destroy();
       if (child.exitCode === null && child.signalCode === null) child.kill();
       await closed;
     }
-  }, 15_000);
+  }, 20_000);
 
   it("starts over stdio and lists the same tools the source server exposes", async () => {
     const client = new Client({ name: "bundle-smoke", version: "0.0.0" });
@@ -416,14 +411,51 @@ describe("the packaged codewiki-mcp", () => {
       });
     });
 
-    it("accepts a valid save_page request with a one MiB fenced example", async () => {
+    it("refuses over-budget impact requests without closing the stdio session", async () => {
       await withImpactClient(async (client) => {
-        const body = "# Fixture data format\n\n```text\n" + "x".repeat(1024 * 1024) + "\n```\n";
-        const result = await client.callTool({
-          name: "save_page", arguments: { title: "Fixture data format", type: "module", body },
+        const request = impactRequest();
+        for (const [name, arguments_] of [
+          [summarize, { ...request, input: { ...request.input, diff: "x".repeat(1_597_440) } }],
+          [expand, { padding: "x".repeat(16 * 1024) }],
+        ] as const) {
+          const result = await client.callTool({ name, arguments: arguments_ });
+          expect(result).toMatchObject({
+            isError: true,
+            content: [{ text: expect.stringContaining("request byte limit") }],
+            _meta: { "codewiki/workspace-impact-error": { version: 1, code: "bad-request" } },
+          });
+          expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(512);
+        }
+        expect((await client.listTools()).tools.map(({ name }) => name)).toContain(summarize);
+      });
+    });
+
+    it("updates an existing Page with a 1,542,936-byte fenced JSON Lines body", async () => {
+      await withImpactClient(async (client) => {
+        const title = "Fixture data format";
+        const created = await client.callTool({
+          name: "save_page", arguments: { title, type: "module", body: `# ${title}\n\nInitial data format.\n` },
         });
-        expect(result).toMatchObject({ structuredContent: { status: "created" } });
+        expect(created).toMatchObject({ structuredContent: { status: "created" } });
+        const { page } = created.structuredContent as { page: { id: string; slug: string } };
+
+        // JSON Lines exercises the wire expansion for quote-heavy MDX in a real update.
+        const bodySize = 1_542_936;
+        const prefix = "# " + title + "\n\n```jsonl\n";
+        const suffix = "```\n";
+        const line = (width: number) => JSON.stringify({ row: 1, status: "ok", payload: "x".repeat(width) }) + "\n";
+        const lines = line(16).repeat(28_639);
+        const body = prefix + lines + line(bodySize - prefix.length - lines.length - suffix.length - line(0).length) + suffix;
+        const request = { name: "save_page", arguments: { id: page.id, title, type: "module", body } };
+        expect(Buffer.byteLength(body)).toBe(bodySize);
+        const frame = JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: request });
+        expect(Buffer.byteLength(frame)).toBeGreaterThanOrEqual(1_858_122);
+
+        const updated = await client.callTool(request);
+        expect(updated).toMatchObject({ structuredContent: { status: "updated", page: { id: page.id, slug: page.slug } } });
+        const stored = await readFile(join(fixture.outside, ".codewiki", `${page.slug}.mdx`), "utf8");
+        expect(stored.includes(body.trimEnd())).toBe(true);
       }, { CODEWIKI_MCP_READONLY: "0", CODEWIKI_MCP_AUTHORITY: "direct" });
-    }, 30_000);
+    }, 60_000);
   });
 });

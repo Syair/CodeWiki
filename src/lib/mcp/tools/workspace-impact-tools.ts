@@ -2,7 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { addTool, errorResult, text, type ToolResult } from "@/lib/mcp/tool-registration";
+import { OperationError } from "@/lib/outcome";
 import {
+  MAX_IMPACT_DETAIL_REQUEST_BYTES, MAX_IMPACT_REQUEST_BYTES,
   WORKSPACE_IMPACT_VERSION, workspaceImpactDetailOp, workspaceImpactFailure, workspaceImpactSummaryOp,
 } from "@/lib/wiki/operations/workspace-impact-ops";
 import {
@@ -30,8 +32,11 @@ function impactInput(schema: z.ZodObject) {
   return z.looseObject({}).meta(z.toJSONSchema(schema, { io: "input", target: "draft-7" }));
 }
 
-async function guardImpact<S>(run: () => Promise<ToolResult<S>>): Promise<ToolResult<S>> {
+async function guardImpact<S>(request: unknown, maxBytes: number, run: () => Promise<ToolResult<S>>): Promise<ToolResult<S>> {
   try {
+    if (Buffer.byteLength(JSON.stringify(request)) > maxBytes) {
+      throw new OperationError("bad-request", `Workspace impact arguments exceed the request byte limit of ${maxBytes} bytes.`);
+    }
     return await run();
   } catch (error) {
     const failure = workspaceImpactFailure(error);
@@ -57,7 +62,7 @@ export function registerWorkspaceImpactTools(server: McpServer): void {
     annotations: { readOnlyHint: true },
     inputSchema: impactInput(WorkspaceImpactLocalRequestSchema),
     outputSchema: WorkspaceImpactSummarySchema,
-  }, async (request, { signal }) => guardImpact(async () => {
+  }, async (request, { signal }) => guardImpact(request, MAX_IMPACT_REQUEST_BYTES, async () => {
     const summary = await workspaceImpactSummaryOp(request, { workspaceLocation: agentWorkspacePath(), signal });
     const next = summary.context
       ? "Inspect coverage, then use get_workspace_impact_detail for selected ids."
@@ -78,7 +83,7 @@ export function registerWorkspaceImpactTools(server: McpServer): void {
     annotations: { readOnlyHint: true },
     inputSchema: impactInput(WorkspaceImpactLocalDetailRequestSchema),
     outputSchema: WorkspaceImpactDetailSchema,
-  }, async (request, { signal }) => guardImpact(async () => {
+  }, async (request, { signal }) => guardImpact(request, MAX_IMPACT_DETAIL_REQUEST_BYTES, async () => {
     const detail = await workspaceImpactDetailOp(request, { workspaceLocation: agentWorkspacePath(), signal });
     return {
       content: text(`Workspace impact detail returned ${detail.evidence.length} evidence records across ${detail.paths.length} paths. Check coverage before reading the indicated code.`),

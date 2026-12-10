@@ -219,12 +219,15 @@ Client cancellation reaches the analysis or replay signal. A cancelled MCP
 client may discard the reply. Read the listed code locations and revisions
 for the selected items, and widen the investigation where coverage is missing.
 
-The packaged server accepts stdio frames up to 1,593,344 bytes before the
-newline. It stops the session with a fixed stderr diagnostic when a frame
-exceeds that bound. This leaves room for the largest impact JSON request
-and its JSON-RPC envelope, plus headroom over the one-MiB Page exercised in
-the packaged `save_page` test. The impact operation still enforces its own
-bound on decoded diff text.
+The packaged server accepts stdio frames up to 16 MiB before the newline.
+This safety net leaves room for large Page updates, whose JSON encoding can
+roughly double quote- or backslash-heavy MDX. The server stops the session
+with a fixed stderr diagnostic when a frame exceeds the bound.
+
+Within that transport limit, the impact tools cap serialized JSON arguments
+at 1,589,248 bytes for summary and 16 KiB for detail. Over-budget arguments
+return a V1 `bad-request` tool error and the session can continue. The impact
+operation also enforces the 256 KiB limit on decoded diff text.
 
 ## Public contract
 

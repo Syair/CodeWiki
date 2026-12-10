@@ -1,9 +1,8 @@
 import { Transform } from "node:stream";
-import { MAX_IMPACT_REQUEST_BYTES } from "@/lib/wiki/operations/workspace-impact-ops";
 
-// Leave room for the JSON-RPC envelope above the largest impact JSON body.
-// The bundled save_page regression also sends a valid one-MiB example.
-export const MAX_MCP_STDIO_FRAME_BYTES = MAX_IMPACT_REQUEST_BYTES + 4096;
+// Server-wide safety net with room for large Page updates. JSON escaping
+// can roughly double quote- or backslash-heavy MDX before the envelope.
+export const MAX_MCP_STDIO_FRAME_BYTES = 16 * 1024 * 1024;
 
 /** Count bytes before the SDK buffers a line or decodes its JSON. */
 export function boundedStdioInput(): Transform {
