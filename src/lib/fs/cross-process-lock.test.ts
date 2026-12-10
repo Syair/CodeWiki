@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdir, readdir, readFile, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdir, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "@/test/scratch-dir";
 import {
@@ -16,10 +18,11 @@ const roots: string[] = [];
 
 vi.mock("node:fs/promises", async (actual) => {
   const fs = await actual<typeof import("node:fs/promises")>();
-  return { ...fs, rmdir: vi.fn(fs.rmdir), unlink: vi.fn(fs.unlink), writeFile: vi.fn(fs.writeFile) };
+  return { ...fs, rename: vi.fn(fs.rename), rmdir: vi.fn(fs.rmdir), unlink: vi.fn(fs.unlink), writeFile: vi.fn(fs.writeFile) };
 });
 
 afterEach(async () => {
+  vi.mocked(rename).mockReset();
   vi.mocked(rmdir).mockReset();
   vi.mocked(unlink).mockReset();
   vi.mocked(writeFile).mockReset();
@@ -27,6 +30,45 @@ afterEach(async () => {
     roots.splice(0).map((path) => rm(path, { recursive: true, force: true })),
   );
 });
+
+function holdWindowsOwnerRecord(path: string) {
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    $record = [IO.File]::Open($env:CODEWIKI_TEST_OWNER_RECORD, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+      [Console]::WriteLine('ready')
+      [void][Console]::ReadLine()
+    } finally {
+      $record.Dispose()
+    }
+  `;
+  const child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], {
+    env: { ...process.env, CODEWIKI_TEST_OWNER_RECORD: path },
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  let stderr = "";
+  child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+  const lines = createInterface({ input: child.stdout });
+  const exited = new Promise<void>((done, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code === 0) done();
+      else reject(new Error(`Owner-record fixture exited ${code}: ${stderr}`));
+    });
+  });
+  const ready = Promise.race([
+    once(lines, "line").then(([line]) => { expect(line).toBe("ready"); }),
+    exited.then(() => { throw new Error("Owner-record fixture exited before opening the handle"); }),
+  ]);
+  return {
+    ready,
+    async close() {
+      if (child.exitCode === null) child.stdin.end();
+      await exited;
+    },
+  };
+}
 
 function runWorker(env: Record<string, string>): Promise<void> {
   const tsx = join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
@@ -161,6 +203,62 @@ describe("cross-process lock", () => {
     expect(released).toMatch(/^released-/u);
     expect(JSON.parse(await readFile(join(lockDir, released!), "utf8")).pid).toBe(process.pid);
     await expect(withCrossProcessLock(lockDir, async () => "next", machineLocal)).resolves.toBe("next");
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("announces release while a Windows handle denies deletion through every retry", async ({ skip }) => {
+    if (process.platform !== "win32") return skip("POSIX permits renaming an open file and has no Windows delete-sharing mode");
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    let fixture: ReturnType<typeof holdWindowsOwnerRecord> | undefined;
+    let owner = "";
+    let marker = "";
+    try {
+      await withCrossProcessLock(lockDir, async () => {
+        const [record] = await readdir(lockDir);
+        const { token } = JSON.parse(await readFile(join(lockDir, record!), "utf8"));
+        owner = join(lockDir, record!);
+        marker = `${lockDir}.released-${token}`;
+        fixture = holdWindowsOwnerRecord(owner);
+        await fixture.ready;
+      }, machineLocal);
+
+      expect(vi.mocked(rename).mock.calls.filter(([from]) => from === owner)).toHaveLength(5);
+      expect((await stat(owner)).isFile()).toBe(true);
+      expect((await stat(marker)).isFile()).toBe(true);
+    } finally {
+      await fixture?.close();
+    }
+    const successor = await acquireCrossProcessLock(lockDir, { ...machineLocal, now: Date.now() + 120_000 });
+    expect(successor).not.toBeNull();
+    await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
+
+    // A delayed announcement for the previous token must leave the successor held.
+    await writeFile(marker, "", { flag: "wx" });
+    expect(await acquireCrossProcessLock(lockDir, machineLocal)).toBeNull();
+    expect(await readdir(lockDir)).toEqual([`owner-${successor}.json`]);
+  }, 10_000);
+
+  it("remembers a release across bundles when both the rename and marker write fail", async () => {
+    const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const machineLocal = { machineLocal: true, waitMs: 0 };
+    const denied = Object.assign(new Error("release cannot be written"), { code: "EACCES" });
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (String(from).startsWith(join(lockDir, "owner-"))) throw denied;
+      await fs.rename(from, to);
+    });
+    vi.mocked(writeFile).mockImplementation(async (path, value, options) => {
+      if (String(path).startsWith(`${lockDir}.released-`)) throw denied;
+      await fs.writeFile(path, value, options);
+    });
+    await expect(withCrossProcessLock(lockDir, async () => "written", machineLocal)).resolves.toBe("written");
+    expect(await readdir(dirname(lockDir))).toEqual(["write"]);
+    expect(await readdir(lockDir)).toEqual([expect.stringMatching(/^owner-/u)]);
+
+    vi.mocked(rename).mockReset();
+    vi.mocked(writeFile).mockReset();
+    vi.resetModules();
+    const otherBundle = await import("./cross-process-lock");
+    await expect(otherBundle.withCrossProcessLock(lockDir, async () => "next", machineLocal)).resolves.toBe("next");
     await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
