@@ -8,6 +8,10 @@
  * **Hand-over**s the Workspace stores, and those other Workspaces store, are
  * laid over the members' maps (`cross-member-hand-overs.ts`), so a Hand-over
  * is drawn the same whether a member's map or a Workspace holds it.
+ * A request an approved, Fresh `calls` Connection demonstrably cites is
+ * drawn as that Connection by default (`call-folds.ts`, sited by
+ * `call-coverage.ts`), and the map without that fold is laid out beside it
+ * for the reader who asks for the raw arrows.
  * Stored nowhere and asks no **Agent**. App only, as everything that reads
  * the registry.
  */
@@ -17,6 +21,9 @@ import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature-map-flow";
 import type { WorkspaceMapPlace } from "./map-url";
 import { readApiCalls } from "./api-calls";
+import { JudgedFiles, readCallSites } from "./call-coverage";
+import { readHttpSurface } from "./http-routes";
+import { foldCalls, type CallFold } from "./call-folds";
 import { judgeConnections } from "./connection-drift";
 import { distinctHandOvers, nameEnd, withStoredHandOvers, type NamedHandOverEnd } from "./cross-member-hand-overs";
 import { readMapMember } from "./map-members";
@@ -38,7 +45,12 @@ import {
 } from "./workspace-map";
 
 export type WorkspaceMapView = {
+  /** The map as it is drawn by default: the requests `folds` cover drawn as their Connections. */
   laid: LaidOut<WorkspaceOverview>;
+  /** The map with every API call its own arrow; null when nothing folds, so `laid` is that map. */
+  rawLaid: LaidOut<WorkspaceOverview> | null;
+  /** The requests drawn as a Connection rather than an arrow of their own, by call and Connection. */
+  folds: CallFold[];
   selection: WorkspaceSelection | null;
   /** The External selected, when the place names one instead of a Feature. */
   externalSelection: WorkspaceExternalSelection | null;
@@ -77,6 +89,11 @@ export function connectionLabel({ connection, verdict }: WorkspaceConnection): s
   return verdict?.state === "stale" ? `${verb} · changed` : verb;
 }
 
+/** A Connection's label where it is drawn for API call requests too: how many. */
+export function foldedConnectionLabel(connection: WorkspaceConnection, folded: number): string {
+  return `${connectionLabel(connection)} · ${folded} ${folded === 1 ? "request" : "requests"}`;
+}
+
 /** An arrow label's size, as the Feature map sizes one. */
 function labelSize(text: string) {
   const { charWidth, padding, height } = FLOW_TYPE.label;
@@ -100,7 +117,11 @@ async function layOutOverview(flow: WorkspaceOverview): Promise<LaidOut<Workspac
   // A Connection's verb is its label: the one thing its line says that the boxes do not,
   // with a mark when its cited code changed or went away, so drift is seen on the map itself.
   const labels = Object.fromEntries(
-    flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [[arrow.id, connectionLabel(arrow.connection)] as const] : [])),
+    flow.arrows.flatMap((arrow) =>
+      arrow.kind === "connection"
+        ? [[arrow.id, arrow.folded ? foldedConnectionLabel(arrow.connection, arrow.folded) : connectionLabel(arrow.connection)] as const]
+        : [],
+    ),
   );
   const layout = await layoutGroupedFlow({
     groups: flow.frames.map((member) => ({
@@ -156,20 +177,38 @@ export async function readWorkspaceMap(
   /** The cross-member Hand-overs other Workspaces store, which this one reads between its own members too. */
   elsewhere: readonly CrossMemberHandOver[] = [],
 ): Promise<WorkspaceMapView> {
+  // The fingerprint of each file the API calls are read from, by source root: a fold is sited only in those very bytes.
+  const scanned = new Map<string, Map<string, string>>();
+  const scan = (root: string) => {
+    const fingerprints = new Map<string, string>();
+    scanned.set(root, fingerprints);
+    return readHttpSurface(root, { onScannedFile: (file, fingerprint) => fingerprints.set(file, fingerprint) });
+  };
   const [own, api, state] = await Promise.all([
     Promise.all(members.map(readMapMember)),
-    readApiCalls(members),
+    readApiCalls(members, scan),
     readWorkspaceMapState(location),
   ]);
   const held = state.status === "ok" ? state.handOvers : [];
   const stored = distinctHandOvers([...held, ...elsewhere]);
   const read = own.map((member) => (member.map ? { ...member, map: withStoredHandOvers(member.map, member.projectId, stored) } : member));
   // Every member's checkout is read once for every Connection that cites it.
-  const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read) : {};
+  // Each checkout's cited files are read once, and a fold is sited on the very text its verdict was judged on.
+  const judged = new Map<string, JudgedFiles>();
+  const files = (cwd: string) => judged.get(cwd) ?? judged.set(cwd, new JudgedFiles()).get(cwd)!;
+  const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read, { files }) : {};
   const model = workspaceMapModel(read, api.calls, state.status === "ok" ? { ...state, verdicts } : {});
   const { selection, externalSelection, missing } = workspaceMapStop(model, place);
+  const sites = await readCallSites(
+    model,
+    (cwd) => judged.get(cwd),
+    (identity) => scanned.get(members.find((member) => member.identity === identity)?.project?.path ?? ""),
+  );
+  const folds = foldCalls(model.calls, model.connections, sites);
   return {
-    laid: await layOutOverview(workspaceOverview(model)),
+    laid: await layOutOverview(workspaceOverview(model, model.externals, folds)),
+    rawLaid: folds.length > 0 ? await layOutOverview(workspaceOverview(model)) : null,
+    folds,
     selection,
     externalSelection: externalSelection ?? null,
     missing,

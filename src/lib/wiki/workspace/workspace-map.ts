@@ -15,7 +15,10 @@
  * to another, labelled with its verb; a path lit through a Feature or an
  * External follows Connections as it follows hand-overs and calls, so a
  * Feature that publishes to a workflow which triggers another member's
- * Feature reads as one path.
+ * Feature reads as one path. A request an approved, Fresh `calls`
+ * Connection demonstrably cites is drawn as that Connection rather than as
+ * a dotted arrow beside it, unless the raw arrows are asked for
+ * (`call-folds.ts`): the call itself is kept whole in the model.
  *
  * Derived from the members' own maps on every ask and stored nowhere: each
  * member keeps its own `feature-map.json`, and a change to the map is made
@@ -35,6 +38,7 @@ import type { FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
 import type { Feature, FeatureDomain, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ApiCallCertainty, ApiCallEvidence } from "./api-calls";
+import { foldedCounts, unfolded, type CallFold } from "./call-folds";
 import type { ConnectionVerdict, ConnectionVerdicts } from "./connection-drift-model";
 import type { WorkspaceMapPlace } from "./map-url";
 import type { Connection, ConnectionEnd, External, ExternalKind } from "./workspace-map-file";
@@ -143,7 +147,8 @@ export type WorkspaceFrame = {
 export type WorkspaceArrow = { id: string; from: string; to: string; acrossMembers: boolean } & (
   | { kind: "hand-over"; handOver: WorkspaceHandOver }
   | { kind: "call"; call: WorkspaceCall }
-  | { kind: "connection"; connection: WorkspaceConnection }
+  /** `folded`: how many API call requests it is drawn for, when any (`call-folds.ts`). */
+  | { kind: "connection"; connection: WorkspaceConnection; folded?: number }
 );
 
 /** An External's box, outside every member's frame. */
@@ -443,8 +448,18 @@ function find(model: WorkspaceMapModel, projectId: string): Drawn | null {
   return model.drawn.find((member) => member.projectId === projectId) ?? null;
 }
 
-/** Every member's frame of Features, every External's box, and every line the map draws. */
-export function workspaceOverview(model: WorkspaceMapModel, externals: readonly External[] = model.externals): WorkspaceOverview {
+/**
+ * Every member's frame of Features, every External's box, and every line the
+ * map draws. A request `folds` covers is drawn as its Connection and left
+ * out of its call's arrow, which is drawn for the rest, if any; a call
+ * keeps its arrow's id, `call:<index>`, folded or not.
+ */
+export function workspaceOverview(
+  model: WorkspaceMapModel,
+  externals: readonly External[] = model.externals,
+  folds: readonly CallFold[] = [],
+): WorkspaceOverview {
+  const counts = foldedCounts(folds);
   const drawnConnections = model.connections.filter(isDrawn);
   const joined = new Set([
     ...[...model.handOvers, ...model.calls].flatMap(({ from, to }) => [
@@ -497,16 +512,20 @@ export function workspaceOverview(model: WorkspaceMapModel, externals: readonly 
           acrossMembers: handOver.from.projectId !== handOver.to.projectId,
         }),
       ),
-      ...model.calls.map(
-        (call, index): WorkspaceArrow => ({
-          kind: "call",
-          id: `call:${index}`,
-          from: featureNodeId(call.from.projectId, call.from.featureId),
-          to: featureNodeId(call.to.projectId, call.to.featureId),
-          call,
-          acrossMembers: true,
-        }),
-      ),
+      ...model.calls.flatMap((all, index): WorkspaceArrow[] => {
+        const call = unfolded(all, folds.filter((fold) => fold.call === index));
+        if (!call) return [];
+        return [
+          {
+            kind: "call",
+            id: `call:${index}`,
+            from: featureNodeId(call.from.projectId, call.from.featureId),
+            to: featureNodeId(call.to.projectId, call.to.featureId),
+            call,
+            acrossMembers: true,
+          },
+        ];
+      }),
       ...drawnConnections.map(
         (connection): WorkspaceArrow => ({
           kind: "connection",
@@ -514,6 +533,7 @@ export function workspaceOverview(model: WorkspaceMapModel, externals: readonly 
           from: endNodeId(connection.from)!,
           to: endNodeId(connection.to)!,
           connection,
+          ...(counts.has(connection.connection.connectionId) && { folded: counts.get(connection.connection.connectionId)! }),
           acrossMembers:
             connection.from.kind !== "feature" ||
             connection.to.kind !== "feature" ||

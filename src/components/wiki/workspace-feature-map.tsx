@@ -4,6 +4,7 @@ import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
 import { isDrifted } from "@/lib/wiki/workspace/connection-drift-model";
+import type { CallFold } from "@/lib/wiki/workspace/call-folds";
 import { EXTERNAL_KIND_LABELS } from "@/lib/wiki/workspace/workspace-map-file";
 // Types only: the map is read on the server, and its module reads the members' checkouts.
 import type { WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
@@ -43,6 +44,13 @@ import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
 import { WorkspaceReview } from "@/components/wiki/workspace-review";
 import { WorkspaceHandOverMove } from "@/components/wiki/workspace-hand-over-move";
 import { WorkspaceRelationshipDiscovery } from "@/components/wiki/workspace-relationship-discovery";
+import {
+  CallFoldCanvas,
+  CallFoldSwitch,
+  CallFoldView,
+  FoldedCallItem,
+  FoldedCallsSummary,
+} from "@/components/wiki/workspace-call-folds";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const KICKER = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
@@ -53,16 +61,47 @@ type Workspace = { id: string; name: string };
 
 /**
  * What every list of Connections reads besides the Connections: the
- * Workspace, its members' names for a citation, and the revision of the file
- * a re-verify is built on (null when the file cannot be written).
+ * Workspace, its members' names for a citation, the revision of the file
+ * a re-verify is built on (null when the file cannot be written), and the
+ * API call requests the map draws as a Connection.
  */
-type ConnectionReading = { workspace: string; memberNames: ReadonlyMap<string, string>; revision: string | null };
+type ConnectionReading = {
+  workspace: string;
+  memberNames: ReadonlyMap<string, string>;
+  revision: string | null;
+  folds: readonly CallFold[];
+};
+
+/**
+ * The API call requests the map draws as this Connection, behind a count:
+ * each with the request and the route it reaches, so the evidence the fold
+ * leaves off the map is one click away.
+ */
+function FoldedCalls({ workspace, folds }: { workspace: string; folds: readonly CallFold[] }) {
+  const count = folds.reduce((sum, fold) => sum + fold.covered.evidence.length, 0);
+  return (
+    <details className="mt-1 pl-4 text-sm" data-folded-calls>
+      <summary className={`cursor-pointer rounded text-xs text-muted-foreground hover:text-foreground ${FOCUS}`}>
+        <FoldedCallsSummary count={count} />
+      </summary>
+      <ul className="mt-1 space-y-1">
+        {folds.map((fold) => (
+          <li key={fold.call} aria-label={callSentence(fold.covered)}>
+            <CallWords workspace={workspace} call={fold.covered} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 /** One Connection in a list: its words, the citations whose code drifted, and re-verify where it settles it. */
 function ConnectionItem({ reading, connection }: { reading: ConnectionReading; connection: WorkspaceConnection }) {
+  const folds = reading.folds.filter((fold) => fold.connectionId === connection.connection.connectionId);
   return (
     <li aria-label={connectionSentence(connection)} data-connection-item={connection.connection.connectionId}>
       <ConnectionWords workspace={reading.workspace} connection={connection} memberNames={reading.memberNames} evidence="drifted" />
+      {folds.length > 0 && <FoldedCalls workspace={reading.workspace} folds={folds} />}
       {reading.revision !== null && (
         <div className="mt-1 pl-4">
           <ReverifyConnection workspaceId={reading.workspace} revision={reading.revision} connection={connection} />
@@ -274,6 +313,147 @@ function ExternalNode({
  * A selected Feature or External lights the whole path through it, in any
  * member and through any External, and fades the rest.
  */
+function MapCanvas({ workspace, laid, selectedId }: { workspace: string; laid: WorkspaceMapView["laid"]; selectedId: string | null }) {
+  const { flow, layout, labels } = laid;
+  const path = selectedId ? workspacePath(flow.arrows, selectedId) : null;
+  const emphasis = (id: string): FlowEmphasis => (path === null ? "plain" : path.boxes.has(id) ? "lit" : "faded");
+  const connections = flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [arrow] : []));
+  return (
+    <FlowCanvas
+      layout={layout}
+      label="Every member's Features, every External, and every line between two of them"
+      arrows={flow.arrows.map((arrow) => ({
+        id: arrow.id,
+        emphasis: path === null ? "plain" : path.arrows.has(arrow.id) ? "lit" : "faded",
+        line: arrow.kind === "connection" ? "dash-dot" : arrow.kind === "call" ? "dotted" : arrow.acrossMembers ? "dashed" : undefined,
+        ...(arrow.kind === "connection" && { tone: "connection" as const }),
+        data: {
+          "data-arrow-kind": arrow.kind,
+          "data-across-members": arrow.acrossMembers ? "true" : "false",
+          "data-from": arrow.from,
+          "data-to": arrow.to,
+        },
+      }))}
+    >
+      <ul aria-label="Members">
+        {flow.frames.map((frame, index) => {
+          const rect = layout.boxes[frameNodeId(frame.identity)];
+          if (!rect) return null;
+          const note = layout.boxes[noteNodeId(frame.identity)];
+          const alone = layout.boxes[aloneNodeId(frame.identity)];
+          const holdsSelected = frame.alone.some((feature) => feature.id === selectedId);
+          return (
+            <li
+              key={frame.identity}
+              data-member-frame={frame.name}
+              style={placed(rect)}
+              className={`rounded-xl border ${frame.projectId ? "border-border bg-muted/30" : "border-dashed border-border"}`}
+            >
+              <p className="truncate px-2.5 pt-1 text-xs font-semibold leading-5 text-muted-foreground">{frame.name}</p>
+              {note && (
+                <p
+                  style={placed(inside(note, rect))}
+                  data-member-note
+                  className="flex items-center px-2.5 text-xs leading-4 text-muted-foreground"
+                >
+                  {frame.note}
+                </p>
+              )}
+              {frame.features.length > 0 && (
+                <ul aria-label={`Features of ${frame.name} that hand over`}>
+                  {frame.features.map((feature) => {
+                    const box = layout.boxes[feature.id];
+                    if (!box) return null;
+                    return (
+                      <li key={feature.id} style={placed(inside(box, rect))}>
+                        <FeatureNode
+                          workspace={workspace}
+                          feature={feature}
+                          emphasis={emphasis(feature.id)}
+                          selected={feature.id === selectedId}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {alone && (
+                <a
+                  href={`#workspace-map-alone-${index}`}
+                  style={placed(inside(alone, rect))}
+                  data-alone-box={frame.name}
+                  className={`flex items-center justify-center gap-1 rounded-lg border border-dashed px-2 text-center text-[13px] ${FOCUS} ${
+                    holdsSelected
+                      ? BOX_EMPHASIS.selected
+                      : path
+                        ? "border-border/50 text-muted-foreground"
+                        : "border-muted-foreground/60 bg-card hover:border-foreground/50"
+                  }`}
+                >
+                  <span className="font-medium">+{frame.alone.length}</span>
+                  <span className="text-xs text-muted-foreground">with no hand-over</span>
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {flow.externals.length > 0 && (
+        <ul aria-label="Externals on the map">
+          {flow.externals.map((external) => {
+            const box = layout.boxes[external.id];
+            if (!box) return null;
+            return (
+              <li key={external.id} style={placed(box)}>
+                <ExternalNode
+                  workspace={workspace}
+                  external={external}
+                  emphasis={emphasis(external.id)}
+                  selected={external.id === selectedId}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {/* The verb on each Connection's line. The sentence it belongs to is read from the list under the map. */}
+      {connections.map((arrow) => {
+        const rect = layout.arrows[arrow.id]?.label;
+        if (!rect || !labels[arrow.id]) return null;
+        const lit = path === null || path.arrows.has(arrow.id);
+        const drift = arrow.connection.verdict?.state;
+        // A drifted one keeps its colour when faded: drift is what the reader must not miss.
+        const tone =
+          drift === "broken"
+            ? "font-medium not-italic text-rose-800 ring-1 ring-rose-500/60 dark:text-rose-200"
+            : drift === "stale"
+              ? "font-medium not-italic text-amber-800 ring-1 ring-amber-500/60 dark:text-amber-200"
+              : lit
+                ? "text-sky-800 dark:text-sky-200"
+                : "text-muted-foreground";
+        return (
+          <span
+            key={arrow.id}
+            aria-hidden
+            style={placed(rect)}
+            data-connection-label={arrow.id}
+            {...(isDrifted(drift) && { "data-connection-drift": drift })}
+            className={`truncate rounded bg-background/90 px-1 text-center text-[11px] italic leading-[18px] ${tone}`}
+          >
+            {labels[arrow.id]}
+          </span>
+        );
+      })}
+    </FlowCanvas>
+  );
+}
+
+/**
+ * The map, drawn with the API call requests an approved Connection cites
+ * folded into it unless the reader asks for the raw arrows, and read out
+ * under it: the selected Feature or External, the lines across members as
+ * sentences, and what the map cannot draw.
+ */
 function OverviewDiagram({
   workspace,
   view,
@@ -289,150 +469,35 @@ function OverviewDiagram({
   /** Where the Externals are read and edited, under the diagram that draws them. */
   externals: React.ReactNode;
 }) {
-  const { flow, layout, labels } = view.laid;
+  const { flow } = view.laid;
   const { selection, externalSelection } = view;
   const selectedId = selection
     ? featureNodeId(selection.projectId, selection.feature.featureId)
     : externalSelection
       ? externalNodeId(externalSelection.external.key)
       : null;
-  const path = selectedId ? workspacePath(flow.arrows, selectedId) : null;
-  const emphasis = (id: string): FlowEmphasis => (path === null ? "plain" : path.boxes.has(id) ? "lit" : "faded");
   const handOvers = flow.arrows.flatMap((arrow) => (arrow.kind === "hand-over" ? [arrow] : []));
   const across = handOvers.filter((arrow) => arrow.acrossMembers);
   const within = handOvers.filter((arrow) => !arrow.acrossMembers);
-  const calls = flow.arrows.flatMap((arrow) => (arrow.kind === "call" ? [arrow] : []));
+  // Every call, whole: a fold changes how a request is drawn, never whether it is listed.
+  const calls = (view.rawLaid ?? view.laid).flow.arrows.flatMap((arrow) => (arrow.kind === "call" ? [arrow] : []));
   const connections = flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [arrow] : []));
   const connectionGaps = view.connections.filter((connection) => !isDrawn(connection));
   const lonely = flow.frames.filter((frame) => frame.alone.length > 0);
-  return (
+  const foldedInto = new Set(view.folds.map((fold) => fold.connectionId));
+  const body = (
     <>
-      <FlowCanvas
-        layout={layout}
-        label="Every member's Features, every External, and every line between two of them"
-        arrows={flow.arrows.map((arrow) => ({
-          id: arrow.id,
-          emphasis: path === null ? "plain" : path.arrows.has(arrow.id) ? "lit" : "faded",
-          line: arrow.kind === "connection" ? "dash-dot" : arrow.kind === "call" ? "dotted" : arrow.acrossMembers ? "dashed" : undefined,
-          ...(arrow.kind === "connection" && { tone: "connection" as const }),
-          data: {
-            "data-arrow-kind": arrow.kind,
-            "data-across-members": arrow.acrossMembers ? "true" : "false",
-            "data-from": arrow.from,
-            "data-to": arrow.to,
-          },
-        }))}
-      >
-        <ul aria-label="Members">
-          {flow.frames.map((frame, index) => {
-            const rect = layout.boxes[frameNodeId(frame.identity)];
-            if (!rect) return null;
-            const note = layout.boxes[noteNodeId(frame.identity)];
-            const alone = layout.boxes[aloneNodeId(frame.identity)];
-            const holdsSelected = frame.alone.some((feature) => feature.id === selectedId);
-            return (
-              <li
-                key={frame.identity}
-                data-member-frame={frame.name}
-                style={placed(rect)}
-                className={`rounded-xl border ${frame.projectId ? "border-border bg-muted/30" : "border-dashed border-border"}`}
-              >
-                <p className="truncate px-2.5 pt-1 text-xs font-semibold leading-5 text-muted-foreground">{frame.name}</p>
-                {note && (
-                  <p
-                    style={placed(inside(note, rect))}
-                    data-member-note
-                    className="flex items-center px-2.5 text-xs leading-4 text-muted-foreground"
-                  >
-                    {frame.note}
-                  </p>
-                )}
-                {frame.features.length > 0 && (
-                  <ul aria-label={`Features of ${frame.name} that hand over`}>
-                    {frame.features.map((feature) => {
-                      const box = layout.boxes[feature.id];
-                      if (!box) return null;
-                      return (
-                        <li key={feature.id} style={placed(inside(box, rect))}>
-                          <FeatureNode
-                            workspace={workspace}
-                            feature={feature}
-                            emphasis={emphasis(feature.id)}
-                            selected={feature.id === selectedId}
-                          />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                {alone && (
-                  <a
-                    href={`#workspace-map-alone-${index}`}
-                    style={placed(inside(alone, rect))}
-                    data-alone-box={frame.name}
-                    className={`flex items-center justify-center gap-1 rounded-lg border border-dashed px-2 text-center text-[13px] ${FOCUS} ${
-                      holdsSelected
-                        ? BOX_EMPHASIS.selected
-                        : path
-                          ? "border-border/50 text-muted-foreground"
-                          : "border-muted-foreground/60 bg-card hover:border-foreground/50"
-                    }`}
-                  >
-                    <span className="font-medium">+{frame.alone.length}</span>
-                    <span className="text-xs text-muted-foreground">with no hand-over</span>
-                  </a>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        {flow.externals.length > 0 && (
-          <ul aria-label="Externals on the map">
-            {flow.externals.map((external) => {
-              const box = layout.boxes[external.id];
-              if (!box) return null;
-              return (
-                <li key={external.id} style={placed(box)}>
-                  <ExternalNode
-                    workspace={workspace}
-                    external={external}
-                    emphasis={emphasis(external.id)}
-                    selected={external.id === selectedId}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {/* The verb on each Connection's line. The sentence it belongs to is read from the list under the map. */}
-        {connections.map((arrow) => {
-          const rect = layout.arrows[arrow.id]?.label;
-          if (!rect || !labels[arrow.id]) return null;
-          const lit = path === null || path.arrows.has(arrow.id);
-          const drift = arrow.connection.verdict?.state;
-          // A drifted one keeps its colour when faded: drift is what the reader must not miss.
-          const tone =
-            drift === "broken"
-              ? "font-medium not-italic text-rose-800 ring-1 ring-rose-500/60 dark:text-rose-200"
-              : drift === "stale"
-                ? "font-medium not-italic text-amber-800 ring-1 ring-amber-500/60 dark:text-amber-200"
-                : lit
-                  ? "text-sky-800 dark:text-sky-200"
-                  : "text-muted-foreground";
-          return (
-            <span
-              key={arrow.id}
-              aria-hidden
-              style={placed(rect)}
-              data-connection-label={arrow.id}
-              {...(isDrifted(drift) && { "data-connection-drift": drift })}
-              className={`truncate rounded bg-background/90 px-1 text-center text-[11px] italic leading-[18px] ${tone}`}
-            >
-              {labels[arrow.id]}
-            </span>
-          );
-        })}
-      </FlowCanvas>
+      {view.rawLaid ? (
+        <>
+          <CallFoldSwitch requests={view.folds.reduce((sum, fold) => sum + fold.covered.evidence.length, 0)} connections={foldedInto.size} />
+          <CallFoldCanvas
+            folded={<MapCanvas workspace={workspace} laid={view.laid} selectedId={selectedId} />}
+            raw={<MapCanvas workspace={workspace} laid={view.rawLaid} selectedId={selectedId} />}
+          />
+        </>
+      ) : (
+        <MapCanvas workspace={workspace} laid={view.laid} selectedId={selectedId} />
+      )}
 
       {detail && <div className="mt-4 max-w-2xl">{detail}</div>}
 
@@ -463,11 +528,20 @@ function OverviewDiagram({
         </h2>
         {calls.length > 0 ? (
           <ul className="mt-2 space-y-2 text-sm" data-calls>
-            {calls.map((arrow) => (
-              <li key={arrow.id} aria-label={callSentence(arrow.call)}>
-                <CallWords workspace={workspace} call={arrow.call} />
-              </li>
-            ))}
+            {calls.map((arrow) => {
+              const folded = view.folds
+                .filter((fold) => `call:${fold.call}` === arrow.id)
+                .reduce((sum, fold) => sum + fold.covered.evidence.length, 0);
+              return folded > 0 ? (
+                <FoldedCallItem key={arrow.id} sentence={callSentence(arrow.call)} folded={folded} of={arrow.call.evidence.length}>
+                  <CallWords workspace={workspace} call={arrow.call} />
+                </FoldedCallItem>
+              ) : (
+                <li key={arrow.id} aria-label={callSentence(arrow.call)}>
+                  <CallWords workspace={workspace} call={arrow.call} />
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">
@@ -538,6 +612,9 @@ function OverviewDiagram({
       {connectionGaps.length > 0 && <ConnectionGaps reading={reading} gaps={connectionGaps} />}
     </>
   );
+  // Everything below the map that says how a request is drawn reads the way it is drawn now. Always
+  // mounted: the first fold must not remount the review and the editors it wraps.
+  return <CallFoldView foldable={view.rawLaid !== null}>{body}</CallFoldView>;
 }
 
 /** Connections with an end the map does not hold now: named, never drawn as an arrow to nothing. */
@@ -857,6 +934,7 @@ export function WorkspaceFeatureMap({
     workspace: workspace.id,
     memberNames: new Map(members.map((member) => [member.projectId, member.name])),
     revision: state.status === "ok" ? state.revision : null,
+    folds: view.folds,
   };
   // A refresh after a write hands down the file as it is now, and starts each editor from it.
   const revisionKey = state.status === "ok" ? state.revision : state.status;
@@ -879,7 +957,9 @@ export function WorkspaceFeatureMap({
           API call, from the Feature whose files make the request to the Feature whose files serve it. A box outside
           every member is an External, a system the members work with, and a dash-dot arrow labelled with a verb is a
           Connection, what the system does between them; its label says &ldquo;changed&rdquo; or &ldquo;broken&rdquo; when
-          code it cites in a member changed or went away. Pick a Feature or an External to light every path through it.
+          code it cites in a member changed or went away. An API call request that an approved &ldquo;calls&rdquo;
+          Connection cites, unchanged since, is drawn as that Connection, its label counting the requests; the raw
+          arrows are one switch away. Pick a Feature or an External to light every path through it.
           Features are not changed here: a Feature opens in its own project to change its map. The Externals and
           Connections are this Workspace&rsquo;s, and are added and changed below the map.
         </p>

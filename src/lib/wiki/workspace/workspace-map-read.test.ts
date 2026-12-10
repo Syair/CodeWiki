@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureMapEvidence } from "@/lib/drift/map-evidence";
@@ -11,6 +11,7 @@ import { establishProjectId } from "@/lib/wiki/publication/project-id";
 import { featureMapPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
+import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { readWorkspaceMap } from "./workspace-map-read";
 import { aloneNodeId, externalNodeId, featureNodeId, frameNodeId, noteNodeId } from "./workspace-map";
 
@@ -243,6 +244,142 @@ describe("readWorkspaceMap", () => {
     expect(view.externalSelection!.connectionsIn[0]!.verdict).toMatchObject({
       state: "stale",
       evidence: [{ projectId: web.projectId, reference, status: "stale" }],
+    });
+  });
+
+  describe("API calls an approved calls Connection cites (COD-296)", () => {
+    const LOGIN = [
+      'export const logIn = () => fetch("/api/session", { method: "POST" });',
+      'export const logOut = () => fetch("/api/session", { method: "DELETE" });',
+      "",
+    ].join("\n");
+    const ROUTE = "export async function POST() {}\nexport async function DELETE() {}\n";
+    const reading = { commit: "0123456789ab", head: `0123456789ab${"0".repeat(28)}`, cleanliness: null };
+
+    /** `web`'s "Log in" logs in and out against `api`'s "Issue a session"; one Connection, citing `cited`, joins them. */
+    async function folded(cited: { member: "web" | "api"; reference: ReferenceAnchor }[], extra: Record<string, unknown> = {}) {
+      const api = await checkout("api", true, { "src/app/api/session/route.ts": ROUTE });
+      const web = await checkout("web", true, { "src/login.ts": LOGIN });
+      const session = testFeature("Issue a session", { files: ["src/app/api/session/route.ts"] });
+      const logIn = testFeature("Log in", { files: ["src/login.ts"] });
+      logIn.handsOverTo = [{ projectId: api.projectId!, featureId: session.featureId }];
+      await writeMap(api.wikiDir, testMap([session]));
+      await writeMap(web.wikiDir, testMap([logIn]));
+      const evidence = [];
+      for (const { member, reference } of cited) {
+        const at = member === "web" ? web : api;
+        const captured = await captureMapEvidence(dirname(at.wikiDir), reference, reading, new Date("2026-12-04T09:00:00.000Z"));
+        if (!captured.ok) throw new Error(captured.refusal.message);
+        evidence.push({ projectId: at.projectId, reference, capture: captured.capture });
+      }
+      const location = join(scratch, "saved");
+      await mkdir(location, { recursive: true });
+      await writeFile(
+        join(location, "workspace-map.json"),
+        JSON.stringify({
+          schemaVersion: 4,
+          externals: [],
+          connections: [
+            {
+              connectionId: "01M9EX00000000000000000C01",
+              from: { kind: "feature", projectId: web.projectId, featureId: logIn.featureId },
+              to: { kind: "feature", projectId: api.projectId, featureId: session.featureId },
+              verb: "calls",
+              note: "",
+              evidence,
+              ...extra,
+            },
+          ],
+          handOvers: [],
+        }),
+      );
+      return { api, web, session, logIn, location, members: [web.member, api.member] };
+    }
+
+    const logInSite = { member: "web", reference: { kind: "symbol", path: "src/login.ts", symbol: "logIn" } } as const;
+    const postSite = { member: "api", reference: { kind: "symbol", path: "src/app/api/session/route.ts", symbol: "POST" } } as const;
+    const methods = (evidence: readonly { call: { method: string | null } }[]) => evidence.map(({ call }) => call.method);
+
+    it("draws the request the Connection cites as the Connection, the other as the call's arrow, and writes nothing", async () => {
+      const { api, web, location, members } = await folded([logInSite, postSite]);
+      const files = [join(location, "workspace-map.json"), featureMapPath(web.wikiDir), featureMapPath(api.wikiDir)];
+      const before = await Promise.all(files.map((file) => readFile(file)));
+
+      const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
+
+      expect(view.connections[0]!.verdict?.state).toBe("fresh");
+      expect(view.folds.map((fold) => methods(fold.covered.evidence))).toEqual([["POST"]]);
+      const call = view.laid.flow.arrows.find((arrow) => arrow.kind === "call");
+      expect(call?.kind === "call" && methods(call.call.evidence)).toEqual(["DELETE"]);
+      const connection = view.laid.flow.arrows.find((arrow) => arrow.kind === "connection")!;
+      expect(view.laid.labels[connection.id]).toBe("calls · 1 request");
+      // The raw map draws the call whole, beside the Connection with its verb alone.
+      const raw = view.rawLaid!.flow.arrows;
+      const whole = raw.find((arrow) => arrow.kind === "call");
+      expect(whole?.kind === "call" && methods(whole.call.evidence)).toEqual(["POST", "DELETE"]);
+      expect(view.rawLaid!.labels[connection.id]).toBe("calls");
+      expect(view.rawLaid!.layout.arrows[whole!.id]).toBeDefined();
+      // The Hand-over between the same two Features stays its own arrow in both.
+      expect(view.laid.flow.arrows.filter((arrow) => arrow.kind === "hand-over")).toHaveLength(1);
+      expect(raw.filter((arrow) => arrow.kind === "hand-over")).toHaveLength(1);
+
+      expect(await Promise.all(files.map((file) => readFile(file)))).toEqual(before);
+      const again = await readWorkspaceMap(members, { member: null, feature: null }, location);
+      expect(again.folds.map((fold) => methods(fold.covered.evidence))).toEqual([["POST"]]);
+    });
+
+    it("folds every request the Connection cites, leaving no call arrow", async () => {
+      const { members, location } = await folded([
+        logInSite,
+        postSite,
+        { member: "web", reference: { kind: "symbol", path: "src/login.ts", symbol: "logOut" } },
+        { member: "api", reference: { kind: "symbol", path: "src/app/api/session/route.ts", symbol: "DELETE" } },
+      ]);
+      const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
+      expect(view.laid.flow.arrows.filter((arrow) => arrow.kind === "call")).toEqual([]);
+      expect(view.folds.map((fold) => methods(fold.covered.evidence))).toEqual([["POST", "DELETE"]]);
+    });
+
+    it("does not fold on equal ends when the Connection cites the files whole, and lays out no raw map", async () => {
+      const { members, location } = await folded([
+        { member: "web", reference: { kind: "file", path: "src/login.ts" } },
+        { member: "api", reference: { kind: "file", path: "src/app/api/session/route.ts" } },
+      ]);
+      const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
+      expect(view.connections[0]!.verdict?.state).toBe("fresh");
+      expect(view.folds).toEqual([]);
+      expect(view.rawLaid).toBeNull();
+      const call = view.laid.flow.arrows.find((arrow) => arrow.kind === "call");
+      expect(call?.kind === "call" && methods(call.call.evidence)).toEqual(["POST", "DELETE"]);
+    });
+
+    it("does not fold into an unverified Connection", async () => {
+      const { members, location } = await folded([logInSite, postSite], { unverified: true });
+      expect((await readWorkspaceMap(members, { member: null, feature: null }, location)).folds).toEqual([]);
+    });
+
+    it("does not fold once the cited code changed", async () => {
+      const { web, members, location } = await folded([logInSite, postSite]);
+      await writeFile(join(dirname(web.wikiDir), "src", "login.ts"), LOGIN.replace("logIn = () =>", "logIn = async () =>"));
+      const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
+      expect(view.connections[0]!.verdict?.state).toBe("stale");
+      expect(view.folds).toEqual([]);
+    });
+
+    // Review of PR #208, finding 1: a verdict judged in one checkout never vouches for another's request.
+    it("does not fold when two members hold the Project id, whichever comes first", async () => {
+      const { web, api, location } = await folded([logInSite, postSite]);
+      // A second checkout of `web` with no Feature map, whose cited code still matches the capture.
+      const copy = await checkout("web-copy", true, { "src/login.ts": LOGIN });
+      await copyFile(join(web.wikiDir, "policy.json"), join(copy.wikiDir, "policy.json"));
+      // The checkout on the map changed its request inside the cited function.
+      await writeFile(join(dirname(web.wikiDir), "src", "login.ts"), LOGIN.replace('"/api/session", { method: "POST" }', '"/api/session", { method: "POST", body: "x" }'));
+
+      const first = await readWorkspaceMap([copy.member, web.member, api.member], { member: null, feature: null }, location);
+      expect(first.connections[0]!.verdict?.state).toBe("fresh");
+      expect(first.folds).toEqual([]);
+      const second = await readWorkspaceMap([web.member, copy.member, api.member], { member: null, feature: null }, location);
+      expect(second.folds).toEqual([]);
     });
   });
 });

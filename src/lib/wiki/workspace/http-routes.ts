@@ -252,6 +252,7 @@ export function readCalls(text: string, file: string): HttpCall[] {
       absolute: url.absolute,
       file,
       line: lineAt(text, start),
+      offset: start,
       text: oneLine(text.slice(start, start + whole.length + 1)),
     });
   }
@@ -286,9 +287,15 @@ export function readRoutes(text: string, file: string): HttpRoute[] {
     // Route groups `(group)` and parallel slots `@slot` are no part of the URL.
     const segments = parsePath(next.dirs.filter((dir) => !/^\(.*\)$/.test(dir) && !dir.startsWith("@")).join("/"));
     const methods = next.framework === "next-app" ? [...text.matchAll(NEXT_METHOD)] : [];
-    const entries = methods.length > 0 ? methods.map((m) => ({ method: m[1] as HttpMethod, index: m.index! })) : [{ method: null, index: 0 }];
-    for (const { method, index } of entries) {
-      routes.push({ path: showPath(segments), segments, method, framework: next.framework, file, line: lineAt(text, index) });
+    // A method's export ends where its name ends, as the syntax reader's `endOffset` does.
+    const entries = methods.length > 0
+      ? methods.map((m) => ({ method: m[1] as HttpMethod, index: m.index!, end: m.index! + m[0].length }))
+      : [{ method: null, index: 0, end: undefined }];
+    for (const { method, index, end } of entries) {
+      routes.push({
+        path: showPath(segments), segments, method, framework: next.framework, file, line: lineAt(text, index), offset: index,
+        ...(end !== undefined && { endOffset: end }),
+      });
     }
     return routes;
   }
@@ -306,6 +313,7 @@ export function readRoutes(text: string, file: string): HttpRoute[] {
       framework: extname(file) === PYTHON ? "fastapi" : "express",
       file,
       line: lineAt(text, match.index!),
+      offset: match.index!,
     });
   }
   return routes;
@@ -657,4 +665,35 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
   }
   signal?.throwIfAborted();
   return { routes, calls, truncated };
+}
+
+/**
+ * One file's text read both ways: the text reader's routes and requests, as
+ * the Workspace map's API calls are read, and the syntax reader's, as the
+ * relationship scan reads them (excerpt details included), with the symbols
+ * the relationship evidence anchors a site to. Each site carries its exact
+ * offset in `text`, so the two readings can be matched site by site.
+ */
+export type SourceSurface = {
+  text: string;
+  /** The text reader's, as `readHttpSurface` without syntax reads the file. */
+  legacy: { routes: HttpRoute[]; calls: HttpCall[] };
+  routes: HttpRoute[];
+  calls: HttpCall[];
+  symbols: ReturnType<typeof indexSymbolsFromTree>;
+};
+
+/**
+ * `text`, the bytes another reader already holds of `file`, read both ways;
+ * null when it is over the scan's size bound or has no grammar. Reads no
+ * file itself: the caller decides which snapshot is read.
+ */
+export async function readSourceSurface(file: string, text: string): Promise<SourceSurface | null> {
+  const lang = langForPath(file);
+  if (!lang || Buffer.byteLength(text, "utf8") > SCAN_LIMITS.bytes) return null;
+  const legacy = { routes: readRoutes(text, file), calls: SCRIPT.has(extname(file)) ? readCalls(text, file) : [] };
+  return withTree(text, lang, (tree) => {
+    const { routes, calls } = readSyntaxSurface(tree, text, file, { includeExcerptDetails: true });
+    return { text, legacy, routes, calls, symbols: indexSymbolsFromTree(tree) };
+  }).catch(() => null);
 }
