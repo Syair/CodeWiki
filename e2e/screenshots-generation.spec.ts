@@ -1,9 +1,9 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { ADDED, ADDED_DOMAIN, CHANGED, NOW, proposalWaiting, REMOVED, RUN } from "./generation-fixtures";
-import { openFeatureWithChart, projectUrl, selectedFeature } from "./helpers";
+import { openFeatureWithChart, projectUrl, selectedFeature, wikiDirUnderTest } from "./helpers";
 
 /**
  * Screenshots of Feature map generation, review and binding, for visual
@@ -19,20 +19,6 @@ import { openFeatureWithChart, projectUrl, selectedFeature } from "./helpers";
 test.skip(!process.env.CODEWIKI_SHOTS, "set CODEWIKI_SHOTS=1 to capture");
 
 const shot = (name: string) => `screenshots/${name}.png`;
-
-/**
- * The wiki dir of the project the app shows. The registry decides it, and on
- * a machine that already has one it need not be this checkout.
- */
-async function wikiDirUnderTest(request: APIRequestContext): Promise<string> {
-  const registry = (await (await request.get("/api/projects")).json()) as {
-    projects: { path: string; effectiveWikiDir: string }[];
-    currentPath: string | null;
-  };
-  const current = registry.projects.find((project) => project.path === registry.currentPath);
-  if (!current) throw new Error("the app shows no project");
-  return current.effectiveWikiDir;
-}
 
 /** The first Feature of the map under test that waits for a State chart and links a Page. */
 async function featureWaitingForChart(
