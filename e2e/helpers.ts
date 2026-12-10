@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 /**
  * Routes the sidebar's fixed view switcher points at, as opposed to pages.
@@ -50,6 +50,23 @@ export async function pageHrefs(page: Page): Promise<string[]> {
   );
 }
 
+async function currentProject(request: APIRequestContext) {
+  const response = await request.get("/api/projects");
+  if (!response.ok()) throw new Error(`Could not read the e2e registry: HTTP ${response.status()}`);
+  const registry = (await response.json()) as {
+    projects: { path: string; projectId: string | null; effectiveWikiDir: string }[];
+    currentPath: string | null;
+  };
+  return registry.projects.find((project) => project.path === registry.currentPath);
+}
+
+/** The wiki dir the app reads for the currently selected project. */
+export async function wikiDirUnderTest(request: APIRequestContext): Promise<string> {
+  const project = await currentProject(request);
+  if (!project) throw new Error("The e2e registry has no current project");
+  return project.effectiveWikiDir;
+}
+
 let projectPrefix: string | undefined;
 
 /**
@@ -61,11 +78,7 @@ let projectPrefix: string | undefined;
  */
 export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
   if (projectPrefix === undefined) {
-    const registry = (await (await page.request.get("/api/projects")).json()) as {
-      projects: { path: string; projectId: string | null }[];
-      currentPath: string | null;
-    };
-    const current = registry.projects.find((project) => project.path === registry.currentPath);
+    const current = await currentProject(page.request);
     projectPrefix = current?.projectId ? `/p/${current.projectId}` : "";
   }
   return `${projectPrefix}${wikiUrl}`;

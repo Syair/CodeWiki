@@ -46,6 +46,8 @@ A test outside those patterns is silently never collected — name component tes
 
 E2E specs (`e2e/`) run serially (one worker, one dev server on port 3210) against the checked-in `.codewiki/` wiki as fixture. Keep them content-agnostic: address pages by role/position, never by title.
 
+Playwright sets `CODEWIKI_TEST_STATE_DIR` to an absolute scratch directory for the server, workers, and their children. Windows overrides require a drive-qualified path or a UNC share. This test-only override redirects machine-local CodeWiki state and skips the legacy credential file. Git and Playwright keep their normal home paths. Node children register before they use the profile. The runner cleans up idle profiles on exit and at startup, after the recorded processes have exited.
+
 ## Architecture
 
 The core domain: a **Page** is a user-owned MDX file with frontmatter (immutable `id`, `references`, `capabilities`, drift hashes) living in a **wiki dir** (default `<target>/.codewiki`). Every read/write resolves a **WikiTarget** — the (source root, wiki dir) pair — via one of two adapters: the app adapter (`resolveAppWikiTarget`, honors the multi-project registry) or the agent adapter (`resolveAgentWikiTarget`, driven by `CODEWIKI_TARGET`/`CODEWIKI_WIKI_DIR` env; beside them, `CODEWIKI_WORKSPACE_DIR` points the Live endpoint and CLI at one Workspace save location's `workspace-map.json`, `resolveAgentWorkspaceDir`). The Pages are the source of truth; `.codewiki/index.json` (the **Routing map**) is a derived, rebuildable cache.
