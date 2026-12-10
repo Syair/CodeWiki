@@ -56,6 +56,16 @@ describe("the Workspace impact HTTP boundary", () => {
     expect((await summary(json({ ...request(), member: fixture.outsideId }))).status).toBe(404);
   });
 
+  it("answers the V1 response without checkout tokens unless the request asks for them (COD-309 review)", async () => {
+    const plain = await (await summary(json(request()))).text();
+    expect(plain).not.toContain("checkoutToken");
+    const asked = WorkspaceImpactSummarySchema.parse(await (await summary(json({ ...request(), include: ["checkoutTokens"] }))).json());
+    expect(asked.members.some(({ checkoutToken }) => /^[0-9a-f]{64}$/.test(checkoutToken ?? ""))).toBe(true);
+    expect(asked.analysisId).toBe(WorkspaceImpactSummarySchema.parse(JSON.parse(plain)).analysisId);
+    expect((await summary(json({ ...request(), include: ["paths"] }))).status).toBe(400);
+    expect((await summary(json({ ...request(), include: [] }))).status).toBe(400);
+  });
+
   it("rejects malformed JSON, unsupported versions, invalid refs, forged ids and over-ceiling limits", async () => {
     expect((await summary(new Request(url, { method: "POST", body: "{", headers }))).status).toBe(400);
     const rejected = await summary(json({ ...request(), version: 2, [transportSecret]: "private" }));

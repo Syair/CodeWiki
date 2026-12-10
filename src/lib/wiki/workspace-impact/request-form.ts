@@ -133,7 +133,11 @@ export function impactRequest(
   /** The selected member's Feature ids: a Feature seed must be one of them. */
   options: { features?: readonly string[] } = {},
 ): { ok: true; request: WorkspaceImpactRequest } | { ok: false; problems: string[] } {
-  const request: WorkspaceImpactRequest = { version: WORKSPACE_IMPACT_VERSION, workspaceId, member: form.member, input: impactInput(form) };
+  const request: WorkspaceImpactRequest = {
+    version: WORKSPACE_IMPACT_VERSION, workspaceId, member: form.member, input: impactInput(form),
+    // The screen links a target only with the token of the checkout the analysis read: it asks for them.
+    include: ["checkoutTokens"],
+  };
   const parsed = WorkspaceImpactRequestSchema.safeParse(request);
   const problems = new Map<string, string>();
   // A Feature seed names a Feature of the selected member; one left from another member is refused, never sent.

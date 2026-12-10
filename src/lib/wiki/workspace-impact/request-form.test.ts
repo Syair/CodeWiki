@@ -42,7 +42,10 @@ describe("Workspace impact form (COD-309)", () => {
     const ok = impactRequest("w1", { ...DEFAULT_IMPACT_FORM, member: MEMBER, base: " HEAD~2 " });
     expect(ok).toEqual({
       ok: true,
-      request: { version: 1, workspaceId: "w1", member: MEMBER, input: { kind: "commits", base: "HEAD~2", head: "HEAD" } },
+      request: {
+        version: 1, workspaceId: "w1", member: MEMBER, input: { kind: "commits", base: "HEAD~2", head: "HEAD" },
+        include: ["checkoutTokens"],
+      },
     });
     if (ok.ok) expect(WorkspaceImpactRequestSchema.parse(ok.request)).toBeTruthy();
 

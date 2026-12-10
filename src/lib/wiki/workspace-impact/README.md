@@ -254,8 +254,12 @@ operation also enforces the 256 KiB limit on decoded diff text.
   Project id and wiki the analysis pinned also has an optional `checkoutToken`.
   It is an opaque digest of that Project id and the file identities of the
   source and wiki directories the analysis read, with no path in it. A reader
-  can use it to open only that checkout. The field is additive: older results
-  and members without a Project id or wiki omit it.
+  can use it to open only that checkout. A summary carries it only when its
+  request asks with `"include": ["checkoutTokens"]`, which the request schema
+  validates. A caller that sends no `include` gets the V1 response byte for
+  byte, without the field. The token is no part of the snapshot digest, so a
+  context is the same with or without it, and contexts issued earlier still
+  expand. Members without a Project id or wiki never carry it.
 - **Detail** — WorkspaceImpactDetailRequestSchema takes version, the same
   workspaceId, the returned context and up to 100 issued item or evidence ids.
   WorkspaceImpactDetailSchema returns whole bounded evidence records, complete

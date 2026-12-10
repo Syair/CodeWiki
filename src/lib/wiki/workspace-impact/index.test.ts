@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { build } from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { contentHash } from "@/lib/code/hash";
 import * as gitPort from "@/lib/git";
 import { addProject } from "@/lib/projects/registry";
@@ -229,27 +230,53 @@ describe("Workspace impact operation", () => {
     expect(summary.items.filter(({ reach }) => reach === "direct").every(({ target }) => target.memberId === wsId(workspace, api))).toBe(true);
   });
 
-  it("issues each member's checkout token from the directories this analysis pinned, never an earlier wiki's (COD-309 review)", async () => {
+  it("gives a caller that asks no checkout tokens the V1 response, and one that asks the tokens of the directories it pinned (COD-309 review)", async () => {
     const { request, api } = await fixture();
-    const before = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact(request));
-    const read = before.members.find(({ projectId }) => projectId === api.projectId)!;
-    const tokenA = await readCheckoutToken(api.projectId, { cwd: api.path, wikiDir: api.wiki });
-    expect(read.checkoutToken).toBe(tokenA);
+    // The member shape published before checkout tokens existed, as strict as it was.
+    const v1Member = z.strictObject({
+      id: z.string(), projectId: z.string().nullable(), name: z.string(),
+      checkout: z.enum(["resolved", "unavailable", "ambiguous"]),
+      revision: z.strictObject({
+        commit: z.string().nullable(), dirty: z.boolean().nullable(),
+        dirtyStatusHash: z.string().nullable(), scannedContentHash: z.string().nullable(),
+      }),
+      mapRevision: z.string().nullable(),
+    });
+    const plain = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact(request));
+    expect(z.array(v1Member).safeParse(plain.members).success).toBe(true);
+    expect(JSON.stringify(plain)).not.toContain("checkoutToken");
 
-    // Wiki A is replaced by a copy, B, before the next analysis runs.
+    const asked = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact({ ...request, include: ["checkoutTokens"] }));
+    const tokenA = await readCheckoutToken(api.projectId, { cwd: api.path, wikiDir: api.wiki });
+    expect(asked.members.find(({ projectId }) => projectId === api.projectId)!.checkoutToken).toBe(tokenA);
+    // The token is no part of the analysis: the same id, context and items either way.
+    expect(asked.analysisId).toBe(plain.analysisId);
+    expect(asked.items.map(({ id }) => id)).toEqual(plain.items.map(({ id }) => id));
+    // An unknown include is refused by the request schema.
+    await expect(summarizeWorkspaceImpact({ ...request, include: ["paths"] })).rejects.toThrow();
+
+    // Wiki A is replaced by a copy, B, before the next analysis runs: that analysis names B, never A.
     await rename(api.wiki, join(root, "wiki-a"));
     await mkdir(api.wiki);
     for (const name of [wikiPolicyPath(""), featureMapPath("")]) {
       await writeFile(join(api.wiki, name), await readFile(join(root, "wiki-a", name)));
     }
-    const after = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact(request));
+    const after = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact({ ...request, include: ["checkoutTokens"] }));
     const tokenB = await readCheckoutToken(api.projectId, { cwd: api.path, wikiDir: api.wiki });
     expect(tokenB).not.toBe(tokenA);
-    // The analysis names the checkout it read: B, never A.
     expect(after.members.find(({ projectId }) => projectId === api.projectId)!.checkoutToken).toBe(tokenB);
-    // A member with no Project id or wiki gets none: the field is optional.
-    const withoutTokens: unknown = JSON.parse(JSON.stringify(after, (key, value) => (key === "checkoutToken" ? undefined : value)));
-    expect(WorkspaceImpactSummarySchema.safeParse(withoutTokens).success).toBe(true);
+  });
+
+  it("still expands a context its summary issued without checkout tokens, and one issued with them (COD-309 review)", async () => {
+    const { request } = await fixture();
+    for (const include of [undefined, ["checkoutTokens"] as const]) {
+      const summary = WorkspaceImpactSummarySchema.parse(
+        await summarizeWorkspaceImpact(include ? { ...request, include: [...include] } : request),
+      );
+      const expanded = WorkspaceImpactDetailSchema.parse(await explainWorkspaceImpact(detail(summary)));
+      expect(expanded.analysisId).toBe(summary.analysisId);
+      expect(expanded.evidence.length).toBeGreaterThan(0);
+    }
   });
 
   it("keeps published IDs deterministic across Workspace member and seed order", async () => {

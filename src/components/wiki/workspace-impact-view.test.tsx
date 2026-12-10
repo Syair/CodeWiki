@@ -131,7 +131,10 @@ describe("WorkspaceImpactView", () => {
     await user.type(screen.getByRole("textbox", { name: "Base commit, branch or tag" }), "main");
     await analyse(user);
     expect(calls[0]!.url).toBe("/api/workspaces/impact");
-    expect(calls[0]!.body).toEqual({ version: 1, workspaceId: "w1", member: A, input: { kind: "commits", base: "main", head: "HEAD" } });
+    // The screen asks for the checkout tokens it links with; a caller that does not gets the V1 response.
+    expect(calls[0]!.body).toEqual({
+      version: 1, workspaceId: "w1", member: A, input: { kind: "commits", base: "main", head: "HEAD" }, include: ["checkoutTokens"],
+    });
     expect(router.replace).toHaveBeenCalledWith(`/w/w1/impact?member=${A}&mode=commits&base=main&head=HEAD`, { scroll: false });
   });
 
