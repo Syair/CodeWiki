@@ -116,6 +116,10 @@ describe("legacy Workspace URLs", () => {
     ],
     ["/wiki/workspace/map?w=w1&x=n8n%3Aorder-sync", "/w/w1/map?x=n8n%3Aorder-sync"],
     ["/wiki/workspace", "/workspaces"],
+    // An id a URL parser would resolve as `..` or `.` stays in its own segment.
+    ["/wiki/workspace?w=..", "/w/~.."],
+    ["/wiki/workspace/map?w=..", "/w/~../map"],
+    ["/wiki/workspace?w=.", "/w/~."],
   ])("redirects %s to %s for good", (from, to) => {
     const response = proxy(request(`http://localhost:3000${from}`));
     expect(response.status).toBe(308);

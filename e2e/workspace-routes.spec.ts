@@ -20,14 +20,15 @@ type Registry = { projects: { path: string; projectId: string | null }[]; curren
 
 /** A well-formed Project id no registered wiki holds: the project a legacy link was written under, removed since. */
 const REMOVED_PROJECT = `01M7E2E${"0".repeat(18)}R`;
-const NAMES = { a: "E2E routes alpha", b: "E2E routes beta" };
+/** `long` is the longest name a Workspace may have, as one unbroken word: nothing to wrap at. */
+const NAMES = { a: "E2E routes alpha", b: "E2E routes beta", long: `E2E${"W".repeat(77)}` };
 
 let origin: string;
 let api: APIRequestContext;
 let scratch: string;
 let original: Registry;
 let other: string;
-const ids = { a: "", b: "" };
+const ids = { a: "", b: "", long: "" };
 
 const write = (method: "post" | "delete", url: string, data: object) =>
   api[method](url, { data, headers: { Origin: origin } });
@@ -37,7 +38,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   api = await playwright.request.newContext({ baseURL });
   scratch = await realpath(await mkdtemp(join(tmpdir(), "codewiki-e2e-workspace-routes-")));
   original = (await (await api.get("/api/projects")).json()) as Registry;
-  for (const key of ["a", "b"] as const) {
+  for (const key of ["a", "b", "long"] as const) {
     const created = await write("post", "/api/workspaces", {
       name: NAMES[key],
       members: [original.currentPath],
@@ -200,3 +201,88 @@ for (const screen of SCREENS) {
     }
   });
 }
+
+test("an id a URL would resolve as a dot segment keeps its own path to the named missing state", async ({ page }) => {
+  for (const [legacy, canonical] of [
+    ["/wiki/workspace?w=..", "/w/~.."],
+    ["/wiki/workspace/map?w=..", "/w/~../map"],
+    [`/p/${REMOVED_PROJECT}/wiki/workspace?w=.`, "/w/~."],
+  ] as const) {
+    const response = await page.request.get(legacy, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(new URL(response.headers()["location"]!, origin).pathname).toBe(canonical);
+
+    await page.goto(legacy);
+    await expect(page).toHaveURL(new RegExp(`${canonical.replace(/[.]/g, "\\.")}$`));
+    await expect(page.getByRole("heading", { level: 1, name: "This workspace is not on this machine" })).toBeVisible();
+    await expect(page.locator("[data-workspace-missing] code")).toHaveText(canonical.includes("~..") ? ".." : ".");
+  }
+});
+
+test("the project switcher on a Workspace screen offers no write into a project's wiki", async ({ page }) => {
+  await page.goto("/workspaces");
+  await expect(page.getByRole("heading", { level: 1, name: "Workspaces" })).toBeVisible();
+  const toggle = page.getByRole("button", { name: /switch project/i });
+  const panel = page.locator("[data-manage-elsewhere]");
+  await expect(async () => {
+    if (!(await panel.isVisible())) await toggle.click();
+    await expect(panel).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^Edit wiki output location for / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Migrate now|Create Project id/ })).toHaveCount(0);
+  // Registry functions stay: each project can still be removed from the list.
+  await expect(page.getByRole("button", { name: /^Remove / }).first()).toBeVisible();
+  if (process.env.CODEWIKI_SHOTS) {
+    // Checkout paths are this machine's: masked, as screenshots.spec.ts does.
+    await page.screenshot({ path: "screenshots/desktop-16-workspace-switcher.png", mask: [page.locator("header .font-mono")] });
+  }
+});
+
+test("removing the default project keeps a Workspace tab on its own URL", async ({ page }) => {
+  // The removal is answered here, so the project under test stays registered for the other specs.
+  let removed: unknown = null;
+  await page.route("**/api/projects", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    removed = route.request().postDataJSON();
+    await route.fulfill({ json: { ok: true } });
+  });
+  const settings = url(ids.a, "/settings");
+  await page.goto(settings);
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  const toggle = page.getByRole("button", { name: /switch project/i });
+  const panel = page.locator("[data-manage-elsewhere]");
+  await expect(async () => {
+    if (!(await panel.isVisible())) await toggle.click();
+    await expect(panel).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  const registry = (await (await api.get("/api/projects")).json()) as { projects: { path: string; name: string }[]; currentPath: string };
+  const shownByDefault = registry.projects.find((project) => project.path === registry.currentPath)!;
+  await page.getByRole("button", { name: `Remove ${shownByDefault.name}`, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+
+  await expect.poll(() => removed).toEqual({ path: shownByDefault.path });
+  // Still the Workspace's own screen: nothing sent the tab to the default project's reader.
+  await page.waitForTimeout(1_500);
+  expect(new URL(page.url()).pathname).toBe(settings);
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+});
+
+test("a Workspace name as long as allowed, in one word, fits each screen's content on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [path, region] of [
+    [url(ids.long), "Workspace"],
+    [url(ids.long, "/projects"), "Workspace projects"],
+    [url(ids.long, "/settings"), "Workspace settings"],
+    [url(ids.long, "/map"), "Workspace Feature map"],
+  ] as const) {
+    await page.goto(path);
+    const content = page.getByRole("region", { name: region, exact: true });
+    await expect(content.getByRole("heading", { level: 1 })).toBeVisible();
+    // The content itself fits; a diagram may still pan inside its own frame.
+    const overflow = await content.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, path).toBeLessThanOrEqual(1);
+    if (process.env.CODEWIKI_SHOTS && !path.endsWith("/projects") && !path.endsWith("/settings")) {
+      await page.screenshot({ path: `screenshots/mobile-16-workspace-long-name-${path.endsWith("/map") ? "map" : "overview"}.png` });
+    }
+  }
+});

@@ -197,18 +197,18 @@ function Crumbs({ workspace, selected }: { workspace: Workspace; selected: strin
     <nav aria-label="Levels of the Workspace map" className="mb-4 text-sm">
       <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         {trail.map((crumb, index) => (
-          <li key={index} className="flex items-center gap-1.5">
-            {index > 0 && <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />}
+          <li key={index} className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
+            {index > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
             {crumb.href ? (
               <Link
                 href={crumb.href}
                 scroll={false}
-                className={`rounded text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground ${FOCUS}`}
+                className={`min-w-0 rounded text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground ${FOCUS}`}
               >
                 {crumb.name}
               </Link>
             ) : (
-              <span aria-current={index === trail.length - 1 ? "location" : undefined} className="font-medium">
+              <span aria-current={index === trail.length - 1 ? "location" : undefined} className="min-w-0 font-medium">
                 {crumb.name}
               </span>
             )}
@@ -948,8 +948,9 @@ export function WorkspaceFeatureMap({
       <div className="mx-auto w-full max-w-7xl px-5 pb-24 pt-10 sm:px-8">
         <Crumbs workspace={workspace} selected={selection?.feature.name ?? externalSelection?.external.name ?? null} />
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <MapIcon className="size-5 text-muted-foreground" aria-hidden />
-          {workspace.name}: Feature map
+          <MapIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+          {/* A Workspace name may be one unbroken word of 80 characters: it breaks rather than widen the page. */}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{workspace.name}: Feature map</span>
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Every member&rsquo;s Features on one map, read from each member&rsquo;s own Feature map and code. A solid or

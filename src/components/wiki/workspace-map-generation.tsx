@@ -8,7 +8,7 @@ import { Link } from "@/components/wiki/project-link";
 import { useAgents } from "@/components/wiki/use-agents";
 import { useProcessRun } from "@/components/wiki/use-process-run";
 import { describeFailure } from "@/lib/http/action-result";
-import { createProjectId } from "@/lib/projects/projects-client";
+import { switchProject } from "@/lib/projects/projects-client";
 import { isRunInFlight } from "@/lib/runs/run-model";
 import type { MapRunStep } from "@/lib/wiki/map-generation/map-run";
 import type { WorkspaceMapRunSnapshot, WorkspaceMemberRun } from "@/lib/wiki/map-generation/workspace-run";
@@ -65,10 +65,10 @@ export function WorkspaceMapGeneration({
   const snapshot = process.snapshot;
   const running = process.running;
 
-  const start = (only?: string) =>
+  const start = () =>
     void process.start({
       selection,
-      members: only ? [only] : members.filter((m) => picked.has(m.identity)).map((m) => m.identity),
+      members: members.filter((m) => picked.has(m.identity)).map((m) => m.identity),
     });
 
   return (
@@ -146,12 +146,7 @@ export function WorkspaceMapGeneration({
           </p>
           <ul aria-label="Feature map generation by member" className="mt-2 space-y-2">
             {snapshot.members.map((member) => (
-              <MemberRunRow
-                key={member.identity}
-                member={member}
-                canStart={canRun && !running}
-                onStart={() => start(member.identity)}
-              />
+              <MemberRunRow key={member.identity} member={member} />
             ))}
           </ul>
         </div>
@@ -160,27 +155,21 @@ export function WorkspaceMapGeneration({
   );
 }
 
-function MemberRunRow({
-  member,
-  canStart,
-  onStart,
-}: {
-  member: WorkspaceMemberRun;
-  canStart: boolean;
-  onStart: () => void;
-}) {
-  const [idError, setIdError] = useState<string | null>(null);
-  const [idCreated, setIdCreated] = useState(false);
+function MemberRunRow({ member }: { member: WorkspaceMemberRun }) {
+  const [openError, setOpenError] = useState<string | null>(null);
   const { projectId } = member;
 
-  const giveProjectId = async () => {
-    setIdError(null);
-    const result = await createProjectId(member.path);
+  // A Project id is written into the member's own wiki, so it is given there,
+  // never from a Workspace (COD-301). A member with none has no URL of its
+  // own yet: making it the default project is the one way to open it.
+  const openMember = async () => {
+    setOpenError(null);
+    const result = await switchProject(member.path);
     if (!result.ok) {
-      setIdError(describeFailure(result, "Creating the Project id"));
+      setOpenError(describeFailure(result, `Opening ${member.name}`));
       return;
     }
-    setIdCreated(true);
+    window.location.assign("/");
   };
 
   return (
@@ -221,19 +210,19 @@ function MemberRunRow({
       {member.status === "skipped" && member.skip && (
         <div className="mt-1 space-y-2 text-xs">
           <p>{member.skip.message}</p>
-          {member.skip.kind === "no-project-id" &&
-            (idCreated ? (
-              <Button size="sm" onClick={onStart} disabled={!canStart}>
-                Generate for {member.name}
+          {member.skip.kind === "no-project-id" && (
+            <>
+              <p className="text-muted-foreground">
+                Give it a Project id from its own wiki (the project switcher there offers it), then generate again here.
+              </p>
+              <Button size="sm" variant="outline" onClick={() => void openMember()}>
+                Open {member.name}
               </Button>
-            ) : (
-              <Button size="sm" variant="outline" onClick={() => void giveProjectId()}>
-                Create Project id
-              </Button>
-            ))}
-          {idError && (
+            </>
+          )}
+          {openError && (
             <p role="alert" className="text-destructive">
-              {idError}
+              {openError}
             </p>
           )}
         </div>

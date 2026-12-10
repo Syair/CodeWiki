@@ -9,6 +9,7 @@ import {
   FolderGit2,
   FolderInput,
   Trash2,
+  ArrowUpRight,
 } from "lucide-react";
 import type { Project, ProjectWikiState, Registry } from "@/lib/projects/registry";
 import {
@@ -25,7 +26,8 @@ import {
   useDialogPanel,
 } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
-import { WORKSPACES_URL } from "@/lib/wiki/workspace/workspace-url";
+import { parseWorkspacePath, WORKSPACES_URL } from "@/lib/wiki/workspace/workspace-url";
+import { inProject, parseProjectSegment } from "@/lib/wiki/placement/reader-url";
 import { Link, useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { describeFailure } from "@/lib/http/action-result";
 
@@ -104,6 +106,11 @@ export function ProjectSwitcher({ initial }: Props) {
       : named.length === 1
         ? (named[0] ?? null)
         : null;
+  // A Workspace route is inside no project (COD-301): it shows none, so a
+  // change to the registry's default leaves it where it is, and a project's
+  // own wiki is managed from that project's pages, never from here.
+  const onWorkspace = parseWorkspacePath(scope.wikiPath) !== null;
+  const shown = onWorkspace ? null : current;
   const [idError, setIdError] = useState<string | null>(null);
 
   const refresh = async () => {
@@ -155,7 +162,7 @@ export function ProjectSwitcher({ initial }: Props) {
     }
     await refresh();
     // The project this tab shows now has a canonical URL: go to it.
-    if (path === current?.path) openDefaultProject();
+    if (path === shown?.path) openDefaultProject();
   };
 
   const addAndSwitch = async () => {
@@ -183,13 +190,14 @@ export function ProjectSwitcher({ initial }: Props) {
   const remove = async (path: string) => {
     setError(null);
     setPendingRemoval(null);
-    const wasShown = path === current?.path;
+    const wasShown = path === shown?.path;
     const result = await removeProject(path);
     if (!result.ok) {
       setError(result.error);
       return;
     }
     // The project this tab shows is gone: open the default project instead.
+    // Any other tab, a Workspace's included, stays and reads the registry anew.
     if (wasShown) {
       openDefaultProject();
       return;
@@ -241,10 +249,16 @@ export function ProjectSwitcher({ initial }: Props) {
             <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Projects
             </p>
+            {onWorkspace && (
+              <p className="px-2 pb-1.5 text-[11px] text-muted-foreground" data-manage-elsewhere>
+                A project&rsquo;s wiki location and Project id are managed from its own wiki: open it first.
+              </p>
+            )}
             <ul className="space-y-0.5">
               {registry.projects.map((p) => {
                 const isCurrent = p.path === current?.path;
                 const isManaging = managingPath === p.path;
+                const ownWiki = onWorkspace && p.projectId ? parseProjectSegment(p.projectId) : null;
                 return (
                   <li
                     key={p.path}
@@ -276,6 +290,19 @@ export function ProjectSwitcher({ initial }: Props) {
                           )}
                         </span>
                       </button>
+                      {onWorkspace ? (
+                        ownWiki && (
+                          // A full load: the reader's client state belongs to the project it opens.
+                          <a
+                            href={inProject(ownWiki, "/wiki/features")}
+                            title={`Open ${p.name} to manage its wiki`}
+                            className="rounded p-1 opacity-0 transition-opacity hover:bg-muted focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                            aria-label={`Open ${p.name} to manage its wiki`}
+                          >
+                            <ArrowUpRight className="size-3 text-muted-foreground" />
+                          </a>
+                        )
+                      ) : (
                       <button
                         onClick={() =>
                           isManaging ? setManagingPath(null) : openOutputEditor(p)
@@ -286,6 +313,7 @@ export function ProjectSwitcher({ initial }: Props) {
                       >
                         <FolderInput className="size-3 text-muted-foreground" />
                       </button>
+                      )}
                       <button
                         onClick={() => setPendingRemoval(p.path)}
                         title={`Remove ${p.name} from the project list`}
@@ -296,7 +324,7 @@ export function ProjectSwitcher({ initial }: Props) {
                       </button>
                     </div>
 
-                    {isManaging && (
+                    {isManaging && !onWorkspace && (
                       <div className="space-y-2 px-2 pb-2 pt-1">
                         {p.projectId ? (
                           <p className="text-[10px] text-muted-foreground">

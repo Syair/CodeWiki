@@ -50,6 +50,11 @@ type Editing = "rename" | "members";
 const CHIP_WARN =
   "inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100";
 const LINK = "font-medium text-primary underline-offset-2 hover:underline";
+/**
+ * A name the user typed may be one unbroken word as long as the store allows
+ * (80 characters): it breaks anywhere rather than push a phone's screen sideways.
+ */
+const WRAP = "[overflow-wrap:anywhere]";
 
 const HEADINGS: Record<WorkspaceViewSection, string | null> = {
   overview: null,
@@ -136,12 +141,12 @@ export function WorkspaceView({ section, selected, projects }: Props) {
     >
       <div className="mx-auto w-full max-w-4xl px-4 pb-24 pt-8 sm:px-8 sm:pt-10">
         <div className="mb-2 flex items-center gap-2">
-          <FolderGit2 className="size-4 text-muted-foreground" aria-hidden="true" />
-          <span className="font-mono text-xs text-muted-foreground">
+          <FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className={`min-w-0 font-mono text-xs text-muted-foreground ${WRAP}`}>
             {heading ? selected.name : "Workspace"} · this machine only
           </span>
         </div>
-        <h1 className="break-words text-2xl font-semibold">{heading ?? selected.name}</h1>
+        <h1 className={`text-2xl font-semibold ${WRAP}`}>{heading ?? selected.name}</h1>
         {section === "overview" && (
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {readable
@@ -227,7 +232,7 @@ export function WorkspaceView({ section, selected, projects }: Props) {
                   Name
                 </h2>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="text-sm">{readable.name}</span>
+                  <span className={`min-w-0 text-sm ${WRAP}`}>{readable.name}</span>
                   {readable.location && editing !== "rename" && (
                     <Button variant="outline" size="sm" onClick={() => startEditing("rename")}>
                       <Pencil className="size-3.5" aria-hidden="true" />
@@ -254,7 +259,7 @@ export function WorkspaceView({ section, selected, projects }: Props) {
                 data-move-over
                 className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-50"
               >
-                <h2 id={`${ids}-move-over-title`} className="text-sm font-semibold">
+                <h2 id={`${ids}-move-over-title`} className={`text-sm font-semibold ${WRAP}`}>
                   Pick a save location for {readable.name}
                 </h2>
                 <p className="mt-1 text-xs">
@@ -336,7 +341,7 @@ export function WorkspaceView({ section, selected, projects }: Props) {
                   aria-labelledby={`${ids}-delete-title`}
                   className="mt-3 rounded-lg border border-border bg-card p-4"
                 >
-                  <p id={`${ids}-delete-title`} className="text-sm font-medium">
+                  <p id={`${ids}-delete-title`} className={`text-sm font-medium ${WRAP}`}>
                     Delete the workspace &ldquo;{selected.name}&rdquo;?
                   </p>
                   <div className="mt-3 flex gap-2">
@@ -404,7 +409,7 @@ function WorkspaceSearch({ workspace }: { workspace: ReadableSelection }) {
 
   return (
     <section aria-labelledby={`${ids}-search-title`} className="mt-8">
-      <h2 id={`${ids}-search-title`} className="text-base font-semibold">
+      <h2 id={`${ids}-search-title`} className={`text-base font-semibold ${WRAP}`}>
         Search {workspace.name}
       </h2>
       <form
@@ -445,7 +450,7 @@ function MemberRow({ member }: { member: WorkspaceMemberStatus }) {
   return (
     <li className="rounded-lg border border-border p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">{member.name}</span>
+        <span className={`min-w-0 text-sm font-semibold ${WRAP}`}>{member.name}</span>
         {member.gap ? (
           <span className={CHIP_WARN}>
             <TriangleAlert className="size-3" aria-hidden="true" />
@@ -534,7 +539,7 @@ function SearchResults({ query, members }: { query: string; members: MemberSearc
             className="rounded-lg border border-border"
           >
             <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-4 py-2">
-              <h3 className="text-sm font-semibold">{member.name}</h3>
+              <h3 className={`min-w-0 text-sm font-semibold ${WRAP}`}>{member.name}</h3>
               {member.projectId && (
                 <span className="text-xs text-muted-foreground">results open in this project</span>
               )}

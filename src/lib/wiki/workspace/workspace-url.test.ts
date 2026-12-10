@@ -8,6 +8,7 @@ import {
   readWorkspaceMapPlace,
   workspaceIdFromSegment,
   workspaceMapUrl,
+  workspaceSegment,
   workspaceUrl,
   WORKSPACES_URL,
 } from "./workspace-url";
@@ -35,6 +36,28 @@ describe("Workspace URLs", () => {
     expect(workspaceIdFromSegment("team%2Fdocs")).toBe("team/docs");
     // Already decoded by the router, or not decodable: taken as it is.
     expect(workspaceIdFromSegment("100%")).toBe("100%");
+  });
+
+  it("keeps an id a URL parser would collapse as a dot segment in its own segment", () => {
+    expect(workspaceUrl(".")).toBe("/w/~.");
+    expect(workspaceUrl("..", "map")).toBe("/w/~../map");
+    // Resolved as a browser and the proxy resolve them: still under /w/, still the same id.
+    for (const id of [".", ".."]) {
+      for (const section of ["overview", "map"] as const) {
+        const { pathname } = new URL(workspaceUrl(id, section), "http://x/w/other/settings");
+        expect(parseWorkspacePath(pathname)).toEqual({ kind: "workspace", workspaceId: id, section });
+      }
+    }
+  });
+
+  it("reads every segment back to the one id it was built from, escape character included", () => {
+    const ids = [".", "..", "...", "~", "~.", "~..", "~~", "~a", "a~", ".a", "%2e", "%2E%2E", "team/docs", "w 1", "100%"];
+    const segments = ids.map(workspaceSegment);
+    expect(new Set(segments).size).toBe(ids.length);
+    for (const [index, id] of ids.entries()) {
+      expect(workspaceIdFromSegment(segments[index]!)).toBe(id);
+      expect(parseWorkspacePath(workspaceUrl(id, "settings"))).toEqual({ kind: "workspace", workspaceId: id, section: "settings" });
+    }
   });
 
   it("reads which Workspace route a path is, and nothing else as one", () => {
@@ -97,6 +120,12 @@ describe("legacy Workspace URLs", () => {
 
   it("keeps an id that needs encoding", () => {
     expect(redirect("/wiki/workspace?w=team%2Fdocs")).toBe("/w/team%2Fdocs");
+  });
+
+  it("keep a dot-segment id in the Workspace's own path rather than resolving it away", () => {
+    expect(redirect("/wiki/workspace?w=..")).toBe("/w/~..");
+    expect(redirect("/wiki/workspace/map?w=..")).toBe("/w/~../map");
+    expect(redirect(`/p/${PROJECT}/wiki/workspace?w=.`)).toBe("/w/~.");
   });
 
   it("go to the Workspace list when they name no Workspace, rather than picking one", () => {

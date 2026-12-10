@@ -29,7 +29,7 @@ export default async function WorkspaceMapPage({
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl px-4 pb-24 pt-8 sm:px-8 sm:pt-10">
-          <h1 className="text-2xl font-semibold">{workspaceLabel(entry)}: Feature map</h1>
+          <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{workspaceLabel(entry)}: Feature map</h1>
           <WorkspaceLocationGap gap={entry.gap} />
         </div>
       </div>

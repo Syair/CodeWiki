@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Project, Registry } from "@/lib/projects/registry";
 
@@ -147,5 +147,22 @@ describe("ProjectSwitcher Workspace entry", () => {
       "href",
       "/workspaces",
     );
+  });
+});
+
+/** A reader tab shows its project, so removing that one opens the default project in its place. */
+describe("ProjectSwitcher removal on a reader route", () => {
+  it("leaves for the default project when the project the tab shows is removed", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const user = userEvent.setup();
+    render(<ProjectSwitcher initial={REGISTRY} />);
+    await user.click(screen.getByRole("button", { name: /switch project/i }));
+    // The output editor is still the reader's to offer.
+    expect(screen.getByRole("button", { name: "Edit wiki output location for Alpha" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove Alpha" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
   });
 });

@@ -102,7 +102,7 @@ describe("WorkspaceMapGeneration", () => {
     expect(JSON.parse(String(init!.body))).toMatchObject({ agentId: "codex", members: ["/repo/web"] });
   });
 
-  it("sends the reviewer to each member's own Feature map, and offers a Project id where one is missing", async () => {
+  it("sends the reviewer to each member's own Feature map, and a member with no Project id to its own wiki", async () => {
     stub(
       run([
         memberRun("web", { status: "review", projectId: WEB_ID, addedFeatures: 2, usage: { calls: 1, promptTokens: 1, outputTokens: 1 } }),
@@ -118,6 +118,25 @@ describe("WorkspaceMapGeneration", () => {
     expect(review).toHaveAttribute("href", `/p/${WEB_ID}/wiki/features`);
     expect(screen.getByText(/2 Features proposed/)).toBeInTheDocument();
     expect(screen.getByText("This wiki has no Project id.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create Project id" })).toBeInTheDocument();
+    // A Workspace writes nothing into a member's wiki (COD-301): the id is given there.
+    expect(screen.queryByRole("button", { name: "Create Project id" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open api" })).toBeInTheDocument();
+  });
+
+  it("opens a member with no Project id as the default project, and writes nothing to its wiki", async () => {
+    const fetchMock = stub(
+      run([memberRun("api", { status: "skipped", skip: { kind: "no-project-id", message: "This wiki has no Project id." } })]),
+    );
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const user = userEvent.setup();
+    render(<WorkspaceMapGeneration workspaceId="ws" members={[status("api")]} />);
+    await user.click(await screen.findByRole("button", { name: "Open api" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(posts.map(([url, init]) => [String(url), JSON.parse(String(init!.body))])).toEqual([
+      ["/api/projects/current", { path: "/repo/api" }],
+    ]);
   });
 });

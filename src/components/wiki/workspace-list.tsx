@@ -107,7 +107,7 @@ export function WorkspaceList({
                   className="flex items-center gap-3 rounded-lg border border-border p-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-semibold">{workspace.name}</span>
+                    <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{workspace.name}</span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                       {workspace.gap ? (
                         <>

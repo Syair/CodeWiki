@@ -47,24 +47,43 @@ export const SECTION_SEGMENTS: Record<WorkspaceSection, string | null> = {
   settings: "settings",
 };
 
+/**
+ * Marks a segment whose id was escaped. A URL parser collapses a `.` or `..`
+ * segment, percent-encoded or not, so such an id would lose its own path:
+ * `/w/..` is `/`. One `~` before the encoded id keeps it a segment, and an id
+ * that itself starts with `~` gets one too, so every segment reads back to
+ * exactly one id. `~` is unreserved: no encoder or router rewrites it.
+ */
+const ESCAPE = "~";
+const DOT_SEGMENT = /^\.{1,2}$/;
+
+/** The `/w/<segment>` path segment of a Workspace id. */
+export function workspaceSegment(workspace: string): string {
+  const encoded = encodeURIComponent(workspace);
+  return DOT_SEGMENT.test(workspace) || workspace.startsWith(ESCAPE) ? `${ESCAPE}${encoded}` : encoded;
+}
+
 /** `workspace`'s `section`, its Overview by default. */
 export function workspaceUrl(workspace: string, section: WorkspaceSection = "overview"): string {
-  const base = `/${WORKSPACE_SEGMENT}/${encodeURIComponent(workspace)}`;
+  const base = `/${WORKSPACE_SEGMENT}/${workspaceSegment(workspace)}`;
   const segment = SECTION_SEGMENTS[section];
   return segment === null ? base : `${base}/${segment}`;
 }
 
 /**
- * The Workspace id a `/w/<segment>` path segment names. The router may hand
- * the segment over still percent-encoded or already decoded; an id is opaque,
- * so a segment that does not decode is taken as it is rather than refused.
+ * The Workspace id a `/w/<segment>` path segment names, the inverse of
+ * {@link workspaceSegment}. The router hands the segment over still
+ * percent-encoded; an id is opaque, so a segment that does not decode is
+ * taken as it is rather than refused.
  */
 export function workspaceIdFromSegment(segment: string): string {
+  let decoded: string;
   try {
-    return decodeURIComponent(segment);
+    decoded = decodeURIComponent(segment);
   } catch {
-    return segment;
+    decoded = segment;
   }
+  return decoded.startsWith(ESCAPE) ? decoded.slice(ESCAPE.length) : decoded;
 }
 
 /** Where a path stands among the Workspace routes, or null for a path that is none of them. */
