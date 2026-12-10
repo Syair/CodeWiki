@@ -1,7 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isolateE2eState } from "./e2e/profile.mjs";
 
 /**
  * Browser-level protection for the reader (AUD-004). The unit suite is large and
@@ -27,35 +25,11 @@ const PORT = Number(process.env.CODEWIKI_E2E_PORT ?? 3210);
 // reason that has nothing to do with the app.
 const BASE_URL = `http://localhost:${PORT}`;
 
-function globalGitConfig(profile: string): string {
-  const { GIT_CONFIG_GLOBAL, HOME, HOMEDRIVE, HOMEPATH, XDG_CONFIG_HOME } = process.env;
-  if (GIT_CONFIG_GLOBAL !== undefined) return GIT_CONFIG_GLOBAL;
-
-  // Git for Windows can use HOMEDRIVE/HOMEPATH before USERPROFILE. Keep both
-  // default global files in Git's normal order, at global scope (safe.directory).
-  const windowsHome = process.platform === "win32" && HOMEDRIVE && HOMEPATH && `${HOMEDRIVE}${HOMEPATH}`;
-  const gitHome = HOME || windowsHome || homedir();
-  const xdgConfig = resolve(XDG_CONFIG_HOME || join(gitHome, ".config"), "git", "config");
-  const homeConfig = resolve(gitHome, ".gitconfig");
-  const config = join(profile, ".gitconfig");
-  writeFileSync(config, `[include]\n\tpath = ${JSON.stringify(xdgConfig)}\n\tpath = ${JSON.stringify(homeConfig)}\n`);
-  return config;
-}
-
-function serverEnv(): Record<string, string> {
-  // Workers load this config too, but only the runner starts the web server.
-  if (process.env.TEST_WORKER_INDEX !== undefined) return {};
-  // Workspace lock paths add a SHA-256 key and a lease token under this root.
-  const profile = mkdtempSync(resolve(tmpdir(), "cw-"));
-  // The runner exits after Playwright stops the server, including on startup
-  // failure. A global teardown runs too early and is skipped if startup fails.
-  process.once("exit", () => rmSync(profile, { recursive: true, force: true, maxRetries: 4 }));
-  return {
-    HOME: profile, // os.homedir() on Ubuntu
-    USERPROFILE: profile, // os.homedir() on Windows
-    GIT_CONFIG_GLOBAL: globalGitConfig(profile),
-    CODEWIKI_TARGET: __dirname,
-  };
+// The web server and workers inherit one CodeWiki state directory. The OS
+// home stays available for Git's ~/ paths and Playwright's browser cache.
+if (process.env.TEST_WORKER_INDEX === undefined) {
+  isolateE2eState();
+  process.env.CODEWIKI_TARGET = __dirname;
 }
 
 export default defineConfig({
@@ -81,12 +55,11 @@ export default defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
-    // Same entry point as pnpm dev, without starting pnpm under the scratch home.
+    // Same dev entry point as pnpm dev.
     command: `node scripts/dev.mjs --port ${PORT}`,
     // A TCP probe refuses an existing server without making a wiki request to it.
     port: PORT,
     reuseExistingServer: false,
     timeout: 180_000,
-    env: serverEnv(),
   },
 });
