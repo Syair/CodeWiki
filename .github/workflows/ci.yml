@@ -65,7 +65,7 @@ jobs:
     #
     # Linux only: this checks behaviour and accessibility, not platform
     # behaviour, and the Windows half of the matrix exists for path and
-    # line-ending bugs that a browser cannot see. One OS, one browser, ~2 min.
+    # line-ending bugs that a browser cannot see. One OS, one browser.
     name: e2e
     runs-on: ubuntu-latest
     steps:
@@ -86,11 +86,25 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Chromium only, with its system libraries. `--with-deps` is what makes
       # this work on a bare runner image.
-      - run: pnpm test:e2e:install
+      - name: Install Chromium and system dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if pnpm test:e2e:install; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Playwright install attempt $attempt failed. Retrying."
+              sleep "$((10 * attempt))"
+            fi
+          done
+          echo "::error::Playwright could not install Chromium and its dependencies after three attempts. No browser tests ran."
+          exit 1
       # The suite documents *this repository*: CodeWiki bootstraps its target
       # from CODEWIKI_TARGET, so the checked-in .codewiki/ is the fixture.
-      - run: pnpm test:e2e
-      - if: failure()
+      - name: Run browser tests
+        id: browser_tests
+        run: pnpm test:e2e
+      - if: failure() && steps.browser_tests.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
