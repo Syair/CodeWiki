@@ -130,6 +130,8 @@ _Avoid_: Monorepo, system, product (a workspace stores no copy of its members' P
 
 **Workspace save location**:
 The folder a user picks for one **Workspace**, named by its exact path in `~/.codewiki/workspaces.json` and nowhere else. It holds `workspace.json`, the Workspace's name and its members, each by exact path, and `workspace-map.json`, what crosses members: cross-member **Hand-over**s, **External**s and **Connection**s. Local only: nothing in a member's wiki names it, and whether it is committed to a repository of its own is the user's choice. The app reaches it through the registry. On the **Live endpoint** and the CLI, Workspace map reads and edits use the save location named by `CODEWIKI_WORKSPACE_DIR` and use the map file and the caller's own project for their checks. **Workspace impact** verifies the configured save location and its members against the local registry. A folder that is gone, unreadable or holds a corrupt file is a named gap, and a corrupt file is kept as it is and never overwritten. Moving a Workspace moves the folder's files and changes only the stored path.
+
+The save-location lease uses a SHA-256 key derived from the canonical location. Acquisition stages the owner record in a short sibling directory before the atomic rename. The staging path fits the Windows `mkdtemp` limit for profiles up to 180 characters. Older and newer binaries publish the same lock directory and owner records, so they contend on the same lease. Older binaries still need the fix for their own long-profile acquisitions.
 _Avoid_: Workspace repo (it need not be one), workspace wiki (it holds no Pages), workspace dir (alone)
 
 **Workspace Relationship Discovery**:

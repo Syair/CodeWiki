@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import * as locks from "@/lib/fs/cross-process-lock";
 import { pathIdentity } from "@/lib/util/path";
@@ -174,6 +175,26 @@ describe("workspaces store", () => {
       version: 2,
       workspaces: [{ id: created.id, location: saveAt("checkout") }],
     });
+  });
+
+  it("creates, moves and updates a Workspace with a 180-character profile path", async ({ skip }) => {
+    if (home.length + 1 >= 180) return skip("The scratch parent is too long for the 180-character profile fixture.");
+    const profile = join(home, "p".repeat(180 - home.length - 1));
+    await mkdir(profile);
+    vi.stubEnv("HOME", profile);
+    vi.stubEnv("USERPROFILE", profile);
+    expect(homedir()).toHaveLength(180);
+
+    const original = saveAt("long-profile");
+    const destination = saveAt("moved");
+    const created = await create("Checkout", [await project("shop")], original);
+    expect((await readWorkspace(created.id)).location).toBe(original);
+
+    await expect(moveWorkspace(created.id, destination)).resolves.toMatchObject({ location: destination });
+    await expect(stat(join(original, "workspace.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(updateWorkspace(created.id, { name: "Updated" })).resolves.toMatchObject({ name: "Updated" });
+    expect(await readJson(join(destination, "workspace.json"))).toMatchObject({ id: created.id, name: "Updated" });
+    expect(await readdir(userStateLockDir("workspace"))).toEqual([]);
   });
 
   it("keeps the registry file free of workspaces", async () => {
