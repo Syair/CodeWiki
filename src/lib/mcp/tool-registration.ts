@@ -23,6 +23,7 @@ export type ToolResult<S = Record<string, unknown>> = {
   content: { type: "text"; text: string }[];
   structuredContent?: S;
   isError?: boolean;
+  _meta?: Record<string, unknown>;
 };
 
 export function text(summary: string): { type: "text"; text: string }[] {

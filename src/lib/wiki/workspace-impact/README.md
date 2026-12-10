@@ -208,12 +208,23 @@ if (context && item) {
 ```
 
 Both tools return the V1 result in `structuredContent` and a brief text
-summary. Partial results carry their coverage and omissions in the same
-shape. An invalid request, unconfigured save location, or stale context
-returns an MCP tool error. Client cancellation reaches the analysis or
-replay signal. A cancelled MCP client may discard the reply. Read the listed
-code locations and revisions for the selected items, and widen the
-investigation where the coverage calls for it.
+summary. A path-shaped registry display name is replaced by its opaque
+member id in all transports. Partial results carry coverage and omissions
+in the same shape. On refusal, the MCP result sets `isError` and supplies
+`_meta["codewiki/workspace-impact-error"]` with `{ version: 1, code, message }`.
+The codes use the CLI vocabulary, including `configuration` for a missing
+setting, `bad-request` for invalid arguments and `conflict` for a stale
+context. A `conflict` message indicates when a new summary is required.
+Client cancellation reaches the analysis or replay signal. A cancelled MCP
+client may discard the reply. Read the listed code locations and revisions
+for the selected items, and widen the investigation where coverage is missing.
+
+The packaged server accepts stdio frames up to 1,593,344 bytes before the
+newline. It stops the session with a fixed stderr diagnostic when a frame
+exceeds that bound. This leaves room for the largest impact JSON request
+and its JSON-RPC envelope, plus headroom over the one-MiB Page exercised in
+the packaged `save_page` test. The impact operation still enforces its own
+bound on decoded diff text.
 
 ## Public contract
 

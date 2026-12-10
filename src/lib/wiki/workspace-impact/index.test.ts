@@ -103,6 +103,19 @@ function detail(summary: WorkspaceImpactSummary, ids = summary.items.map(({ id }
   return { version: 1, workspaceId: summary.workspaceId, context: summary.context!, ids };
 }
 
+it("replaces absolute and file-URL registry display names with opaque member ids", async () => {
+  const { request, api, web, third } = await fixture(true);
+  await addProject({ path: api.path, name: api.path });
+  await addProject({ path: web.path, name: ' "file:///C:/Users/fixture/private-checkout" ' });
+  const summary = await summarizeWorkspaceImpact(request);
+  for (const project of [api, web]) {
+    const member = summary.members.find(({ projectId }) => projectId === project.projectId);
+    expect(member).toBeDefined();
+    expect(member?.name).toBe(member?.id);
+  }
+  expect(summary.members.find(({ projectId }) => projectId === third?.projectId)?.name).toBe("isolated");
+});
+
 describe("Workspace impact operation", () => {
   it("finds direct Features, reverse package and HTTP consumers, distinct observations, cycles and an isolated member", async () => {
     const { request, workspace, api, web, third, clientFeature, providerFeature } = await fixture(true);

@@ -1,6 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { addTool, guard, text } from "@/lib/mcp/tool-registration";
-import { workspaceImpactDetailOp, workspaceImpactSummaryOp } from "@/lib/wiki/operations/workspace-impact-ops";
+import { z } from "zod";
+import { addTool, errorResult, text, type ToolResult } from "@/lib/mcp/tool-registration";
+import {
+  WORKSPACE_IMPACT_VERSION, workspaceImpactDetailOp, workspaceImpactFailure, workspaceImpactSummaryOp,
+} from "@/lib/wiki/operations/workspace-impact-ops";
 import {
   WorkspaceImpactDetailSchema,
   WorkspaceImpactLocalDetailRequestSchema,
@@ -8,6 +11,26 @@ import {
   WorkspaceImpactSummarySchema,
 } from "@/lib/wiki/workspace-impact/schema";
 import { agentWorkspacePath } from "@/lib/wiki/workspace/workspace-map-agent";
+
+/** Advertise the shared schema and let the operation validate the arguments and own the error. */
+function impactInput(schema: z.ZodObject) {
+  return z.looseObject({}).meta(z.toJSONSchema(schema, { io: "input", target: "draft-7" }));
+}
+
+async function guardImpact<S>(run: () => Promise<ToolResult<S>>): Promise<ToolResult<S>> {
+  try {
+    return await run();
+  } catch (error) {
+    const failure = workspaceImpactFailure(error);
+    // The text and metadata both carry the message.
+    const message = Buffer.byteLength(JSON.stringify(failure.message)) <= 160
+      ? failure.message : "Workspace impact request was refused.";
+    return {
+      ...errorResult(message),
+      _meta: { "codewiki/workspace-impact-error": { version: WORKSPACE_IMPACT_VERSION, code: failure.code, message } },
+    };
+  }
+}
 
 export function registerWorkspaceImpactTools(server: McpServer): void {
   addTool(server, "get_workspace_impact", {
@@ -19,9 +42,9 @@ export function registerWorkspaceImpactTools(server: McpServer): void {
       "seeds. Inspect coverage and omissions. Pass the returned context and selected item or evidence ids to " +
       "get_workspace_impact_detail. A gap in coverage may require wider investigation.",
     annotations: { readOnlyHint: true },
-    inputSchema: WorkspaceImpactLocalRequestSchema,
+    inputSchema: impactInput(WorkspaceImpactLocalRequestSchema),
     outputSchema: WorkspaceImpactSummarySchema,
-  }, async (request, { signal }) => guard(async () => {
+  }, async (request, { signal }) => guardImpact(async () => {
     const summary = await workspaceImpactSummaryOp(request, { workspaceLocation: agentWorkspacePath(), signal });
     const next = summary.context
       ? "Inspect coverage, then use get_workspace_impact_detail for selected ids."
@@ -40,9 +63,9 @@ export function registerWorkspaceImpactTools(server: McpServer): void {
       "Replay uses the original limits. Obtain a fresh summary if the context is refused. Read only the indicated " +
       "code at its stated revision and widen the investigation where coverage is missing.",
     annotations: { readOnlyHint: true },
-    inputSchema: WorkspaceImpactLocalDetailRequestSchema,
+    inputSchema: impactInput(WorkspaceImpactLocalDetailRequestSchema),
     outputSchema: WorkspaceImpactDetailSchema,
-  }, async (request, { signal }) => guard(async () => {
+  }, async (request, { signal }) => guardImpact(async () => {
     const detail = await workspaceImpactDetailOp(request, { workspaceLocation: agentWorkspacePath(), signal });
     return {
       content: text(`Workspace impact detail returned ${detail.evidence.length} evidence records across ${detail.paths.length} paths. Check coverage before reading the indicated code.`),

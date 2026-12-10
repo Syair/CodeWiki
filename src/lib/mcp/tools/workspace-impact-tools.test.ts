@@ -47,7 +47,10 @@ describe("Workspace impact tool requests", () => {
         }],
       ] as const) {
         const result = await client.callTool({ name, arguments: args });
-        expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Set CODEWIKI_WORKSPACE_DIR") }] });
+        expect(result).toMatchObject({
+          isError: true, content: [{ text: expect.stringContaining("Set CODEWIKI_WORKSPACE_DIR") }],
+          _meta: { "codewiki/workspace-impact-error": { version: 1, code: "configuration" } },
+        });
       }
     });
   });

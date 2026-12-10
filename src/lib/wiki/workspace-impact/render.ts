@@ -1,3 +1,4 @@
+import { posix, win32 } from "node:path";
 import { DEFAULT_EVIDENCE_CONFIG, selectEvidencePack } from "@/lib/evidence/pack";
 import type { ImpactCoverage, ImpactEvidence, ImpactItem, WorkspaceImpactDetail, WorkspaceImpactSummary } from "./schema";
 import { compareText } from "./snapshot";
@@ -56,6 +57,10 @@ export function fitSummary(
   const { limits } = summary;
   let clippedLabels = 0;
   const members = summary.members.map((member) => {
+    const label = member.name.trim().replace(/^["'`]/, "");
+    if (posix.isAbsolute(label) || win32.isAbsolute(label) || /^file:/i.test(label)) {
+      return { ...member, name: member.id };
+    }
     const name = boundedLabel(member.name);
     if (name !== member.name) clippedLabels++;
     return { ...member, name };

@@ -323,6 +323,7 @@ describe("the packaged codewiki CLI", () => {
       expect(detail).toEqual(await (await impactDetail(http({ version: 1, workspaceId: shown.workspaceId, context: shown.context, ids }))).json());
     });
 
+    // Five packaged CLI startups and an HTTP replay do Git and Workspace reads under CI load.
     it("refuses copied Workspace definitions, invalid refs, forged IDs and stale evidence", async () => {
       const copied = join(impactRoot, "copied");
       await mkdir(copied);
@@ -347,6 +348,6 @@ describe("the packaged codewiki CLI", () => {
       const api = await impactDetail(http({ version: 1, workspaceId: shown.workspaceId, context: shown.context, ids }));
       expect(api.status).toBe(409);
       expect(JSON.parse(stale.stdout)).toMatchObject({ error: { code: "conflict", message: (await api.json()).error } });
-    });
+    }, 20_000);
   });
 });

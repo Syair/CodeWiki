@@ -14,12 +14,14 @@
  * differently from the source, this fails.
  */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -80,6 +82,34 @@ describe("the packaged codewiki-mcp", () => {
     // resolves a symbol — a silent degradation, which is why it shipped.
     expect(existsSync(join(root, "dist", "node_modules", "web-tree-sitter"))).toBe(true);
   });
+
+  it("stops an oversized impact frame before its terminating newline arrives", async () => {
+    const child = spawn(process.execPath, [bin], {
+      cwd, env: { ...process.env, ...spawnEnv("direct") }, stdio: "pipe",
+    });
+    const closed = once(child, "close");
+    let stdout = "";
+    let stderr = "";
+    child.stdin.on("error", () => {});
+    child.stdout.on("data", (chunk) => { stdout += String(chunk); });
+    child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+    const frame = JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "tools/call", params: {
+        name: "get_workspace_impact",
+        arguments: { version: 1, input: { kind: "diff", diff: "x".repeat(1_597_440) } },
+      },
+    });
+    try {
+      child.stdin.write(frame);
+      expect(await Promise.race([closed, delay(4000, null, { ref: false })])).toEqual([1, null]);
+      expect(stderr).toMatch(/^codewiki-mcp: stdio frame exceeds \d+ bytes\r?\n$/);
+      expect(stdout).toBe("");
+    } finally {
+      child.stdin.destroy();
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+      await closed;
+    }
+  }, 15_000);
 
   it("starts over stdio and lists the same tools the source server exposes", async () => {
     const client = new Client({ name: "bundle-smoke", version: "0.0.0" });
@@ -247,7 +277,9 @@ describe("the packaged codewiki-mcp", () => {
       }
     }, 20_000);
 
-    async function withImpactClient<T>(run: (client: Client, pid: number) => Promise<T>) {
+    async function withImpactClient<T>(
+      run: (client: Client, pid: number) => Promise<T>, overrides: Record<string, string> = {},
+    ) {
       const client = new Client({ name: "impact-bundle-smoke", version: "1" });
       const transport = new StdioClientTransport({
         command: process.execPath,
@@ -257,6 +289,7 @@ describe("the packaged codewiki-mcp", () => {
           ...spawnEnv("unattended"), HOME: home, USERPROFILE: home, CODEWIKI_MCP_READONLY: "1",
           CODEWIKI_WORKSPACE_DIR: fixture.location, CODEWIKI_TARGET: fixture.outside,
           CODEWIKI_WIKI_DIR: join(fixture.outside, ".codewiki"),
+          ...overrides,
         },
         stderr: "pipe",
       });
@@ -304,7 +337,10 @@ describe("the packaged codewiki-mcp", () => {
         await appendFile(source, "\n// Snapshot has changed.\n");
         await withImpactClient(async (client) => {
           const result = await client.callTool({ name: expand, arguments: args });
-          expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("evidence changed") }] });
+          expect(result).toMatchObject({
+            isError: true, content: [{ text: expect.stringContaining("evidence changed") }],
+            _meta: { "codewiki/workspace-impact-error": { version: 1, code: "conflict" } },
+          });
         });
       } finally {
         await writeFile(source, previous);
@@ -317,6 +353,14 @@ describe("the packaged codewiki-mcp", () => {
         const toolList = (await client.listTools()).tools;
         expect(toolList).toEqual(expect.arrayContaining([summarize, expand].map((name) =>
           expect.objectContaining({ name, annotations: { readOnlyHint: true }, outputSchema: expect.any(Object) }))));
+        expect(toolList.find(({ name }) => name === summarize)?.inputSchema).toMatchObject({
+          additionalProperties: false,
+          required: expect.arrayContaining(["version", "member", "input"]),
+          properties: { version: { const: 1 }, member: expect.any(Object), input: expect.any(Object) },
+        });
+        expect(toolList.find(({ name }) => name === expand)?.inputSchema).toMatchObject({
+          additionalProperties: false, required: expect.arrayContaining(["version", "context", "ids"]),
+        });
 
         for (const args of [
           { ...request, version: 2 },
@@ -324,7 +368,9 @@ describe("the packaged codewiki-mcp", () => {
           { ...request, limits: { depth: 6 } },
         ]) {
           const invalid = await client.callTool({ name: summarize, arguments: args });
-          expect(invalid).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Input validation error") }] });
+          expect(invalid).toMatchObject({
+            isError: true, _meta: { "codewiki/workspace-impact-error": { version: 1, code: "bad-request" } },
+          });
         }
         const wide = await client.callTool({
           name: summarize, arguments: { ...request, input: { ...request.input, diff: "é".repeat(MAX_IMPACT_DIFF_BYTES / 2 + 1) } },
@@ -347,6 +393,32 @@ describe("the packaged codewiki-mcp", () => {
         expect(detail.omittedEvidence).toBeGreaterThan(0);
         expect(Buffer.byteLength(JSON.stringify(detail))).toBeLessThanOrEqual(limits.detailBytes);
       });
+    }, 30_000);
+
+    it("redacts an oversized unknown key and returns a bounded V1 error on both impact tools", async () => {
+      await withImpactClient(async (client) => {
+        const key = "private-unknown-key".padEnd(17_008, "x");
+        for (const name of [summarize, expand]) {
+          const result = await client.callTool({ name, arguments: { ...impactRequest(), [key]: true } });
+          const serialized = JSON.stringify(result);
+          expect(Buffer.byteLength(serialized)).toBeLessThan(512);
+          expect(serialized).not.toContain("private-unknown-key");
+          expect(result).toMatchObject({
+            isError: true,
+            _meta: { "codewiki/workspace-impact-error": { version: 1, code: "bad-request" } },
+          });
+        }
+      });
+    });
+
+    it("accepts a valid save_page request with a one MiB fenced example", async () => {
+      await withImpactClient(async (client) => {
+        const body = "# Fixture data format\n\n```text\n" + "x".repeat(1024 * 1024) + "\n```\n";
+        const result = await client.callTool({
+          name: "save_page", arguments: { title: "Fixture data format", type: "module", body },
+        });
+        expect(result).toMatchObject({ structuredContent: { status: "created" } });
+      }, { CODEWIKI_MCP_READONLY: "0", CODEWIKI_MCP_AUTHORITY: "direct" });
     }, 30_000);
   });
 });
