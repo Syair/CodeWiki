@@ -407,6 +407,11 @@ describe("the packaged codewiki-mcp", () => {
             isError: true,
             _meta: { "codewiki/workspace-impact-error": { version: 1, code: "bad-request" } },
           });
+          const absent = await client.callTool({ name });
+          expect(absent).toMatchObject({
+            isError: true,
+            _meta: { "codewiki/workspace-impact-error": { version: 1, code: "bad-request" } },
+          });
         }
       });
     });

@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { addTool, errorResult, text, type ToolResult } from "@/lib/mcp/tool-registration";
 import {
@@ -11,6 +12,18 @@ import {
   WorkspaceImpactSummarySchema,
 } from "@/lib/wiki/workspace-impact/schema";
 import { agentWorkspacePath } from "@/lib/wiki/workspace/workspace-map-agent";
+
+const SUMMARY_TOOL = "get_workspace_impact";
+const DETAIL_TOOL = "get_workspace_impact_detail";
+
+/** The protocol permits omitted arguments; the impact operation owns their V1 refusal. */
+export function defaultImpactToolArguments(message: JSONRPCMessage): void {
+  if (!("method" in message) || !("id" in message) || message.method !== "tools/call") return;
+  const params = message.params;
+  if (params && (params.name === SUMMARY_TOOL || params.name === DETAIL_TOOL) && params.arguments === undefined) {
+    params.arguments = {};
+  }
+}
 
 /** Advertise the shared schema and let the operation validate the arguments and own the error. */
 function impactInput(schema: z.ZodObject) {
@@ -33,7 +46,7 @@ async function guardImpact<S>(run: () => Promise<ToolResult<S>>): Promise<ToolRe
 }
 
 export function registerWorkspaceImpactTools(server: McpServer): void {
-  addTool(server, "get_workspace_impact", {
+  addTool(server, SUMMARY_TOOL, {
     title: "Summarize potential Workspace impact",
     description:
       "Start here before editing code or after preparing a diff. Analyze a member of the registered Workspace at " +
@@ -55,7 +68,7 @@ export function registerWorkspaceImpactTools(server: McpServer): void {
     };
   }));
 
-  addTool(server, "get_workspace_impact_detail", {
+  addTool(server, DETAIL_TOOL, {
     title: "Expand Workspace impact evidence",
     description:
       "Pass version 1, the complete context from a Workspace impact summary, and selected item or evidence ids. " +

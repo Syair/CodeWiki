@@ -12,11 +12,13 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createCodewikiMcpServer } from "@/lib/mcp/server";
 import { boundedStdioInput } from "@/lib/mcp/stdio-frames";
+import { defaultImpactToolArguments } from "@/lib/mcp/tools/workspace-impact-tools";
 
 async function main(): Promise<void> {
   const server = createCodewikiMcpServer();
   const input = boundedStdioInput();
   const transport = new StdioServerTransport(input);
+  transport.onmessage = defaultImpactToolArguments;
   input.once("error", (error) => {
     process.exitCode = 1;
     console.error(`codewiki-mcp: ${error.message}`);
