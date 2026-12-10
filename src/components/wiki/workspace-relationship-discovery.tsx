@@ -31,9 +31,15 @@ type Outcome =
   | { kind: "approved"; count: number }
   | { kind: "discarded" }
   /** The proposal is no longer current: decided in another tab or by a request whose answer was lost, or expired. */
-  | { kind: "gone"; message: string }
+  | { kind: "gone"; message: string; recovery: Recovery }
   /** No answer came back, so the decision may or may not have taken effect. */
-  | { kind: "unconfirmed"; action: "approval" | "discard"; message: string };
+  | { kind: "unconfirmed"; action: "approval" | "discard"; message: string; recovery: Recovery };
+/**
+ * Reading the run again after an outcome this client cannot vouch for. Until
+ * it succeeds, neither the run nor the map on screen is known to be current.
+ */
+type Recovery = { status: "reading" } | { status: "failed"; error: string } | { status: "done" };
+type Unsettled = Extract<Outcome, { recovery: Recovery }>;
 type Deciding = "approve" | "discard" | "rerun" | "reread" | null;
 
 /** No answer reached the browser: the server may still have acted on the request. */
@@ -123,7 +129,7 @@ const isCliAgent = (agentId: string) => AGENTS.some(({ id, transport }) => id ==
 export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspaceId: string; state: WorkspaceMapState }) {
   const ids = useId();
   const router = useRouter();
-  const [, startTransition] = useTransition();
+  const [refreshing, startTransition] = useTransition();
   const client = useMemo(() => discoveryRunClient(workspaceId), [workspaceId]);
   const choice = useAgents({ profile: "planning" });
   const process = useProcessRun<DiscoverySnapshot, AgentSelection>({
@@ -135,6 +141,8 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
   const [deciding, setDeciding] = useState<Deciding>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // Bumped on each recovery, so a proposal read back is reviewed from a fresh selection.
+  const [generation, setGeneration] = useState(0);
   const snapshot = process.snapshot;
   const review = snapshot?.phase === "complete" && snapshot.proposal ? (snapshot as ReviewSnapshot) : null;
   const unavailable = state.status === "ok" ? null : state.message;
@@ -146,24 +154,36 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
   };
 
   /**
-   * An outcome this client cannot vouch for. The map and the run are read
-   * again before another decision is offered: a proposal still waiting comes
-   * back for review, and one that was decided does not.
+   * Read the run again, then the map, after an outcome this client cannot
+   * vouch for. A proposal still waiting comes back for review, and one that
+   * was decided does not; nothing is offered for a decision until the read
+   * succeeds, and a failed read can be retried.
    */
-  const reconcile = async (next: Outcome) => {
-    process.detach();
-    setOutcome(next);
+  const recover = async (next: Unsettled) => {
+    setOutcome({ ...next, recovery: { status: "reading" } });
     setDeciding("reread");
-    startTransition(() => router.refresh());
-    await process.reread();
+    const read = await process.reread();
     setDeciding(null);
+    if (!read.ok) {
+      setOutcome({ ...next, recovery: { status: "failed", error: read.error } });
+      return;
+    }
+    setOutcome({ ...next, recovery: { status: "done" } });
+    startTransition(() => router.refresh());
+  };
+
+  const reconcile = async (next: Unsettled) => {
+    process.detach();
+    setGeneration((current) => current + 1);
+    await recover(next);
   };
 
   /** A refused decision leaves the proposal for review; a lost answer or a proposal that is gone is reconciled. */
   const settle = async (failure: ActionFailure, action: "approval" | "discard") => {
     const message = describeFailure(failure, action === "approval" ? "Approving the selected Connections" : "Discarding the proposal");
-    if (unanswered(failure)) await reconcile({ kind: "unconfirmed", action, message });
-    else if (failure.status === 404) await reconcile({ kind: "gone", message });
+    const recovery = { status: "reading" } as const;
+    if (unanswered(failure)) await reconcile({ kind: "unconfirmed", action, message, recovery });
+    else if (failure.status === 404) await reconcile({ kind: "gone", message, recovery });
     else setRefusal({ message });
   };
 
@@ -219,7 +239,9 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
     await start();
   };
 
-  const canStart = choice.canRun && !process.running && !review && unavailable === null && deciding === null;
+  // An outcome not yet confirmed holds back a new run as well as a new decision.
+  const unsettled = outcome !== null && "recovery" in outcome && outcome.recovery.status !== "done";
+  const canStart = choice.canRun && !process.running && !review && unavailable === null && deciding === null && !unsettled;
 
   return (
     <section aria-labelledby={`${ids}-title`} data-relationship-discovery className="mt-6">
@@ -301,7 +323,7 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
         </p>
       )}
 
-      {outcome && (
+      {outcome && !("recovery" in outcome && outcome.recovery.status === "failed") && (
         <p role="status" data-discovery-outcome={outcome.kind} className="mt-3 flex items-start gap-1.5 text-xs">
           {outcome.kind === "approved" ? (
             <>
@@ -310,22 +332,46 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
             </>
           ) : outcome.kind === "discarded" ? (
             "The proposal was discarded. Nothing was written."
-          ) : outcome.kind === "gone" ? (
-            `${outcome.message} This proposal is no longer current: it was approved or discarded elsewhere, or it expired. The Workspace map and the run were read again.`
           ) : (
-            `No answer came back for the ${outcome.action}, so whether it took effect is not confirmed. ${outcome.message} The Workspace map and the run were read again: check the map's Connections before deciding again.`
+            <span>
+              {outcome.kind === "gone"
+                ? `${outcome.message} This proposal is no longer current: it was approved or discarded elsewhere, or it expired.`
+                : `No answer came back for the ${outcome.action}, so whether it took effect is not confirmed. ${outcome.message}`}{" "}
+              {outcome.recovery.status === "reading"
+                ? "Reading the run again before anything else is offered."
+                : refreshing
+                  ? "The run was read again; refreshing the Workspace map."
+                  : `The run was read again and the Workspace map refreshed${outcome.kind === "unconfirmed" ? ": check the map's Connections before deciding again" : ""}.`}
+            </span>
           )}
         </p>
       )}
-      {deciding === "reread" && (
-        <p role="status" className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> Reading the run again…
-        </p>
+      {outcome && "recovery" in outcome && outcome.recovery.status === "failed" && (
+        <div role="alert" data-discovery-recovery="failed" className={NAMED_GAP}>
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden />
+            Could not confirm the outcome
+          </p>
+          <p className="mt-2 break-words text-sm">
+            {outcome.kind === "gone"
+              ? `${outcome.message} This proposal is no longer current.`
+              : `No answer came back for the ${outcome.action}, so whether it took effect is not known. ${outcome.message}`}
+          </p>
+          <p className="mt-2 break-words text-xs">
+            Reading the run again failed: {outcome.recovery.error} Whether the Workspace map on this page is current is not
+            known, and nothing is offered for a decision until the outcome is confirmed.
+          </p>
+          <div className="mt-3">
+            <Button size="sm" onClick={() => void recover(outcome)} disabled={deciding !== null}>
+              Try again
+            </Button>
+          </div>
+        </div>
       )}
 
       {review && (
         <DiscoveryReview
-          key={review.id}
+          key={`${review.id}:${generation}`}
           snapshot={review}
           deciding={deciding}
           refusal={refusal}

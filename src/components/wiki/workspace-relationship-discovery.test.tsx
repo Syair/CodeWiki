@@ -325,6 +325,51 @@ describe("WorkspaceRelationshipDiscovery", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Discover relationships" })).toBeEnabled());
   });
 
+  // Verification of PR #207: the read that should settle a lost answer can fail as well.
+  it("says it could not confirm the outcome when reading the run again fails, and confirms it on a retry", async () => {
+    let committed = false;
+    let offline = false;
+    const reads: string[] = [];
+    stub(({ method, url }) => {
+      if (url.includes("/decision")) {
+        // The server commits; the answer and the connection are lost.
+        committed = true;
+        offline = true;
+        throw new TypeError("Failed to fetch");
+      }
+      if (method === "GET") {
+        reads.push(offline ? "failed" : "ok");
+        if (offline) throw new TypeError("Failed to fetch");
+      }
+      return Response.json({ run: committed ? null : snapshot() });
+    });
+    const user = userEvent.setup();
+    render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
+    await user.click(await screen.findByRole("checkbox", { name: /^Feature 1 / }));
+    await user.click(screen.getByRole("button", { name: "Approve selected (1)" }));
+    await user.click(screen.getByRole("button", { name: "Approve 1 Connection" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not confirm the outcome");
+    expect(alert).toHaveTextContent("Reading the run again failed: Failed to fetch");
+    expect(alert).toHaveTextContent("Whether the Workspace map on this page is current is not known");
+    expect(screen.queryByText(/read again/)).not.toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+    // The old proposal is not offered for a decision, and no new run can start, until the outcome is known.
+    expect(screen.queryByRole("list", { name: "Discovered candidates" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discover relationships" })).toBeDisabled();
+
+    offline = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/The run was read again and the Workspace map refreshed: check the map's Connections/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(reads).toEqual(["ok", "failed", "ok"]);
+    // The approval landed, so there is nothing left to decide.
+    expect(screen.queryByRole("list", { name: "Discovered candidates" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discover relationships" })).toBeEnabled();
+  });
+
   it("brings a proposal back for review when its approval's answer was lost before it landed", async () => {
     stub(({ method, url }) => {
       if (url.includes("/decision")) throw new TypeError("Failed to fetch");

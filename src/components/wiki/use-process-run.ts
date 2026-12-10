@@ -90,9 +90,10 @@ type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
   cancel(): Promise<void>;
   /**
    * Read the run again and adopt it as on mount, under `attach`. For a
-   * surface that detached after an outcome it could not confirm.
+   * surface that detached after an outcome it could not confirm; the read is
+   * returned, so a failure is the surface's to report and retry.
    */
-  reread(): Promise<void>;
+  reread(): Promise<ActionResult<RunRead<TSnapshot>>>;
   /** Stop following without stopping the run. */
   detach(): void;
 };
@@ -250,7 +251,9 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   }, [client, consume, snapshot]);
 
   const reread = useCallback(async () => {
-    adoptRead(await client.read());
+    const result = await client.read();
+    adoptRead(result);
+    return result;
   }, [client, adoptRead]);
 
   const detach = useCallback(() => {
