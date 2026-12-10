@@ -1,6 +1,6 @@
 # Workspace impact V1
 
-The HTTP and CLI adapters share the operations in
+The HTTP, CLI and Live endpoint adapters share the operations in
 `../operations/workspace-impact-ops.ts`. The engine uses the local registry to
 resolve the explicit Workspace and member. It reads Workspace relationships,
 the COD-210 symbol comparison and the EvidencePack selector.
@@ -160,7 +160,74 @@ definition establishes the Workspace id, `workspaceId` is null. HTTP retains the
 id supplied in the request. HTTP propagates the request's abort signal and the
 CLI handles SIGINT and SIGTERM during the command. Serialized response byte limits apply to the JSON document, with a
 trailing line feed added to CLI stdout. A summary's limits and coverage are
-the authority for its detail context. MCP wrapping is a follow-up.
+the authority for its detail context.
+
+## Live endpoint (MCP)
+
+Set `CODEWIKI_WORKSPACE_DIR` to the registered Workspace's absolute save
+location. The tools are available in the Live endpoint's read-only mode.
+Workspace impact reads that Workspace's definition and checks its physical
+directory and members against the local registry. A caller supplies the
+member in its request and the server selects the Workspace from its environment.
+
+`get_workspace_impact` takes the shared local V1 summary schema.
+Supply `version: 1`, `member` (a Project id or opaque
+Workspace member id), `input`, and optional `limits`. The `input` can be
+`{ "kind": "commits", "base": "HEAD~1", "head": "HEAD" }`, a `diff` with
+`base`, `source` and raw `diff` text, or `seeds` with the V1 seed array.
+
+`get_workspace_impact_detail` takes `version: 1`, the complete summary
+`context` object, and 1 to 100 issued item or evidence `ids`. Detail uses
+the original limits and replays the saved snapshot. HTTP and CLI summaries
+can also supply the context when they use the same registered Workspace and
+local CodeWiki user state.
+
+```js
+const response = await client.callTool({
+  name: "get_workspace_impact",
+  arguments: {
+    version: 1,
+    member: "00000000000000000000000001",
+    input: { kind: "commits", base: "HEAD~1", head: "HEAD" },
+    limits: { items: 10, detailItems: 5 }
+  }
+});
+if (response.isError) throw new Error(response.content[0].text);
+const { coverage, context, items } = response.structuredContent;
+console.log(coverage);
+const item = items[0];
+if (context && item) {
+  // This client can be connected to a fresh server with the same local scope.
+  const detail = await laterClient.callTool({
+    name: "get_workspace_impact_detail",
+    arguments: { version: 1, context, ids: [item.id] }
+  });
+  if (detail.isError) throw new Error(detail.content[0].text);
+  console.log(detail.structuredContent);
+}
+```
+
+Both tools return the V1 result in `structuredContent` and a brief text
+summary. A path-shaped registry display name is replaced by its opaque
+member id in all transports. Partial results carry coverage and omissions
+in the same shape. On refusal, the MCP result sets `isError` and supplies
+`_meta["codewiki/workspace-impact-error"]` with `{ version: 1, code, message }`.
+The codes use the CLI vocabulary, including `configuration` for a missing
+setting, `bad-request` for invalid arguments and `conflict` for a stale
+context. A `conflict` message indicates when a new summary is required.
+Client cancellation reaches the analysis or replay signal. A cancelled MCP
+client may discard the reply. Read the listed code locations and revisions
+for the selected items, and widen the investigation where coverage is missing.
+
+The packaged server accepts stdio frames up to 16 MiB before the newline.
+This safety net leaves room for large Page updates, whose JSON encoding can
+roughly double quote- or backslash-heavy MDX. The server stops the session
+with a fixed stderr diagnostic when a frame exceeds the bound.
+
+Within that transport limit, the impact tools cap serialized JSON arguments
+at 1,589,248 bytes for summary and 16 KiB for detail. Over-budget arguments
+return a V1 `bad-request` tool error and the session can continue. The impact
+operation also enforces the 256 KiB limit on decoded diff text.
 
 ## Public contract
 

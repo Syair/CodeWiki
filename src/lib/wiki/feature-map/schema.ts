@@ -38,13 +38,9 @@ import type { FeatureDomainId, FeatureId, FeatureMapId } from "./id";
 export const FEATURE_MAP_SCHEMA_VERSION = 3;
 
 function mintedId<Id extends MintedId<string>>(name: string) {
-  return z.string().transform((value, ctx): Id => {
-    if (hasMintedIdFormat(value)) return value as Id;
-    ctx.addIssue({
-      code: "custom",
-      message: `${JSON.stringify(value)} is not ${name}: expected the 26-character id CodeWiki mints`,
-    });
-    return z.NEVER;
+  // The brand changes only the TypeScript type, so the wire schema is a string in both directions.
+  return z.string().refine((value): value is Id => hasMintedIdFormat(value), {
+    error: ({ input }) => `${JSON.stringify(input)} is not ${name}: expected the 26-character id CodeWiki mints`,
   });
 }
 
