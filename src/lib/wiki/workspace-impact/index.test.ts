@@ -1,11 +1,14 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { build } from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contentHash } from "@/lib/code/hash";
+import * as gitPort from "@/lib/git";
 import { addProject } from "@/lib/projects/registry";
+import * as workspaceLocation from "@/lib/projects/workspace-location";
 import { createWorkspace, updateWorkspace, type Workspace } from "@/lib/projects/workspaces";
 import { pathIdentity } from "@/lib/util/path";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
@@ -17,12 +20,14 @@ import { workspaceMapPath } from "@/lib/wiki/workspace/workspace-map-store";
 import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
 import { parseImpactDiff } from "./diff";
+import { ImpactGit } from "./git";
 import {
   explainWorkspaceImpact, summarizeWorkspaceImpact, WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema,
   workspaceImpactMemberId, type WorkspaceImpactRequest, type WorkspaceImpactSummary,
 } from "./index";
 
 const exec = promisify(execFile);
+const { definitionPath, readDefinition } = workspaceLocation;
 const git = async (cwd: string, ...args: string[]) => (await exec("git", [
   "-c", "user.email=impact@example.test", "-c", "user.name=Impact", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", ...args,
 ], { cwd })).stdout.trimEnd();
@@ -55,7 +60,7 @@ async function write(path: string, text: string | Uint8Array) {
   await writeFile(path, text);
 }
 
-async function checkout(name: string, serial: number, files: Record<string, string>, features: Feature[] | null = []) {
+async function checkout(name: string, serial: number, files: Record<string, string>, features: Feature[] | null = [], register = true) {
   const path = join(root, name);
   const wiki = join(path, WIKI_DIR);
   const pid = projectId(serial);
@@ -67,7 +72,7 @@ async function checkout(name: string, serial: number, files: Record<string, stri
   await git(path, "add", "-A");
   await git(path, "commit", "-m", "Initial");
   const head = await git(path, "rev-parse", "HEAD");
-  await addProject({ path });
+  if (register) await addProject({ path });
   return { path, wiki, projectId: pid, head, identity: pathIdentity(await realpath(path)) };
 }
 
@@ -339,6 +344,233 @@ describe("Workspace impact operation", () => {
     expect(summary.input).toEqual({ kind: "commits", base: api.head, head: api.head });
     expect(summary.items).toEqual([]);
   });
+});
+
+
+describe("PR 209 review regressions", () => {
+  it("refuses a junction retargeted to an NTFS checkout whose path folds to the registered key", async ({ skip }) => {
+    if (process.platform !== "win32") return skip("Requires Windows path folding and NTFS junctions.");
+    const first = await checkout("ClientK", 1, { "src/shared.ts": "export const value = 1;\n" }, [], false);
+    const secondPath = join(root, "Client\u212A");
+    if (await realpath(secondPath).catch(() => null)) return skip("This volume aliases ASCII K and Kelvin sign K.");
+    const second = await checkout("Client\u212A", 2, { "src/shared.ts": "export const value = 2;\n" }, [], false);
+    const [left, right] = await Promise.all([stat(first.path, { bigint: true }), stat(second.path, { bigint: true })]);
+    if (left.ino === right.ino && left.dev === right.dev) return skip("This volume reports one physical directory for both names.");
+    expect(first.identity).toBe(second.identity);
+    const alias = join(root, "registered-link");
+    await symlink(first.path, alias, "junction");
+    await addProject({ path: alias });
+    const workspace = await createWorkspace({ name: "Pinned", members: [alias], location: join(root, "saved") });
+    const request = {
+      version: 1, workspaceId: workspace.id, member: wsId(workspace, first),
+      input: { kind: "seeds", seeds: [{ kind: "file", path: "src/shared.ts" }] },
+    };
+    expect((await summarizeWorkspaceImpact(request)).members[0].revision.commit).toBe(first.head);
+    await unlink(alias);
+    await symlink(second.path, alias, "junction");
+    const reported = await summarizeWorkspaceImpact(request);
+    expect(reported.members[0]).toMatchObject({
+      checkout: "unavailable", projectId: null, revision: { commit: null, scannedContentHash: null },
+    });
+    expect(reported.coverage).toContainEqual(expect.objectContaining({ code: "member-source-missing-or-moved" }));
+    expect(reported.items.flatMap(({ suggestedReads }) => suggestedReads)).toEqual([]);
+  });
+
+  it("keeps the dirty consumer's shared relative symbol out of the provider's parse cache", async () => {
+    const path = "src/shared.ts";
+    const cleanBody = "export function link() { return 1; }";
+    const dirtyBody = "export function link() { return 2; }";
+    const reference = { kind: "symbol", path, symbol: "link" } as const;
+    const provider = testFeature("Provider");
+    provider.evidence[0].reference = reference;
+    const consumer = testFeature("Consumer");
+    consumer.evidence[0].reference = reference;
+    const api = await checkout("api", 1, { [path]: cleanBody + "\n" }, [provider]);
+    const web = await checkout("web", 2, { [path]: cleanBody + "\n" }, [consumer]);
+    await write(join(web.path, path), dirtyBody + "\n");
+    const workspace = await createWorkspace({ name: "Independent symbols", members: [api.path, web.path], location: join(root, "saved") });
+    await write(workspaceMapPath(workspace.location!), serializeWorkspaceMap({
+      schemaVersion: 4, externals: [], handOvers: [],
+      connections: [{
+        connectionId: ConnectionIdSchema.parse(projectId(22)), verb: "triggers", note: "",
+        from: { kind: "feature", projectId: api.projectId, featureId: provider.featureId },
+        to: { kind: "feature", projectId: web.projectId, featureId: consumer.featureId },
+        evidence: [api, web].map(({ projectId, head }) => ({
+          projectId, reference, capture: { state: "captured", snapshot: { commit: head, clean: true },
+            contentHash: contentHash(cleanBody), capturedAt: "2026-12-01T00:00:00.000Z" },
+        })),
+      }],
+    }));
+    const summary = await summarizeWorkspaceImpact({
+      version: 1, workspaceId: workspace.id, member: api.projectId, input: { kind: "seeds", seeds: [{ kind: "file", path }] },
+    });
+    const connection = summary.evidence.find(({ kind }) => kind === "connection");
+    expect(connection).toMatchObject({ freshness: "stale", effect: "review-only" });
+    expect((await explainWorkspaceImpact(detail(summary, [connection!.id]))).evidence[0]).toMatchObject({
+      freshness: "stale", effect: "review-only",
+    });
+  });
+
+  it("refuses a 24 MiB Workspace definition even when source scanning is disabled", async () => {
+    const { workspace, request } = await fixture();
+    const definition = definitionPath(workspace.location!);
+    const text = await readFile(definition, "utf8");
+    await writeFile(definition, text + " ".repeat(24 * 1024 * 1024));
+    await expect(summarizeWorkspaceImpact({
+      ...request, limits: { scanFiles: 0, scanBytes: 0, scanEntries: 0 },
+    })).rejects.toMatchObject({ outcome: "conflict", message: expect.stringMatching(/(limit|too large)/i) });
+  });
+
+  it("refuses a Workspace definition linked outside its save directory", async ({ skip }) => {
+    const { workspace, request } = await fixture();
+    const definition = definitionPath(workspace.location!);
+    const outside = join(root, "outside.json");
+    await rename(definition, outside);
+    try {
+      await symlink(outside, definition, "file");
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+        return skip("The environment cannot create file symlinks.");
+      }
+      throw error;
+    }
+    await expect(summarizeWorkspaceImpact(request)).rejects.toMatchObject({
+      outcome: "conflict", message: expect.stringMatching(/(unsafe|link)/i),
+    });
+  });
+
+  it("rejects a replaced save directory between the definition and the map reads", async () => {
+    const { workspace, request } = await fixture();
+    const directory = workspace.location!;
+    const definition = await readFile(definitionPath(directory));
+    const reader = vi.spyOn(workspaceLocation, "readDefinition").mockImplementationOnce(async (...args) => {
+      const parsed = await readDefinition(...args);
+      await rename(directory, join(root, "original-save"));
+      await write(definitionPath(directory), definition);
+      return parsed;
+    });
+    try {
+      await expect(summarizeWorkspaceImpact(request)).rejects.toMatchObject({
+        outcome: "conflict", message: expect.stringContaining("pinned Workspace directory changed"),
+      });
+    } finally {
+      reader.mockRestore();
+    }
+  });
+
+  it.each(["workspaces.json", "config.json"])("bounds %s before parsing registry metadata", async (name) => {
+    const { request } = await fixture();
+    const file = join(root, "home", ".codewiki", name);
+    await writeFile(file, (await readFile(file, "utf8")) + " ".repeat(2 * 1024 * 1024));
+    await expect(summarizeWorkspaceImpact(request)).rejects.toMatchObject({
+      outcome: "conflict", message: expect.stringMatching(/(limit|too large)/i),
+    });
+  });
+
+  it("preflights four oversized historical blobs and still reads a later affordable change", async () => {
+    const large = (n: number) => "export const x = " + n + ";\n//" + "a".repeat(8192) + "\n";
+    const api = await checkout("api", 1, { "a.ts": large(1), "b.ts": large(1), "c.ts": "export const z = 1;\n" });
+    await write(join(api.path, "a.ts"), large(2));
+    await write(join(api.path, "b.ts"), large(2));
+    await write(join(api.path, "c.ts"), "export const z = 2;\n");
+    await git(api.path, "add", "-A");
+    await git(api.path, "commit", "-m", "Three modifications");
+    const head = await git(api.path, "rev-parse", "HEAD");
+    const probe = new ImpactGit(api.path, new AbortController().signal);
+    expect(await probe.checkout()).toBe(head);
+    const process = vi.spyOn(gitPort, "runGit");
+    try {
+      const budget = { files: 6, bytes: 1024, entries: 0 };
+      for (const path of ["a.ts", "b.ts"]) {
+        expect(await probe.symbols({ path, status: "modified" }, api.head, head, budget)).toMatchObject({ status: "limit" });
+      }
+      expect(process.mock.calls.filter(([, args]) => args.includes("cat-file") && args.includes("blob"))).toHaveLength(0);
+      expect(budget.bytes).toBe(1024);
+      expect(await probe.symbols({ path: "c.ts", status: "modified" }, api.head, head, budget)).toMatchObject({
+        status: "ok", symbols: { changed: ["z"] },
+      });
+      expect(budget.bytes).toBe(1024 - 2 * Buffer.byteLength("export const z = 1;\n"));
+    } finally {
+      process.mockRestore();
+    }
+  });
+
+  it("attributes a changed declaration without promoting an unchanged named sibling", async () => {
+    const path = "src/actions.ts";
+    const updated = testFeature("Update");
+    updated.evidence[0].reference = { kind: "symbol", path, symbol: "update" };
+    const unchanged = testFeature("Unchanged");
+    unchanged.evidence[0].reference = { kind: "symbol", path, symbol: "unchanged" };
+    const fileOnly = testFeature("File", { files: [path] });
+    const initial = "export function update() { return 1; }\nexport function unchanged() { return true; }\n";
+    const api = await checkout("api", 1, { [path]: initial }, [updated, unchanged, fileOnly]);
+    const workspace = await createWorkspace({ name: "Precision", members: [api.path], location: join(root, "saved") });
+    await write(join(api.path, path), initial.replace("return 1", "return 2"));
+    await git(api.path, "add", "-A");
+    await git(api.path, "commit", "-m", "Change update only");
+    const reported = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact({
+      version: 1, workspaceId: workspace.id, member: api.projectId,
+      input: { kind: "commits", base: api.head, head: "HEAD" },
+    }));
+    expect(reported.items.some(({ target }) => target.featureId === unchanged.featureId)).toBe(false);
+    expect(reported.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "feature-reference", to: expect.objectContaining({ featureId: updated.featureId }), referenceMatch: "symbol" }),
+      expect.objectContaining({ kind: "feature-reference", to: expect.objectContaining({ featureId: fileOnly.featureId }), referenceMatch: "file" }),
+    ]));
+  });
+
+  it("reads the same stored relationship through a Windows 8.3 Workspace save path", async ({ skip }) => {
+    if (process.platform !== "win32") return skip("Requires Windows 8.3 aliases.");
+    const rawTemp = tmpdir();
+    const physicalTemp = await realpath(rawTemp);
+    if (!/~\d/i.test(rawTemp) || pathIdentity(rawTemp) === pathIdentity(physicalTemp)) {
+      return skip("The Windows temp directory does not expose an 8.3 alias.");
+    }
+    const { workspace, workspaceMap, request, api, web, providerFeature, clientFeature } = await fixture();
+    const alias = join(rawTemp, relative(physicalTemp, workspace.location!));
+    expect(await realpath(alias)).toBe(await realpath(workspace.location!));
+    expect((await readDefinition(alias, workspace.id)).ok).toBe(true);
+    const index = join(root, "home", ".codewiki", "workspaces.json");
+    await write(index, JSON.stringify({ version: 2, workspaces: [{ id: workspace.id, location: alias }] }));
+    await write(workspaceMap, serializeWorkspaceMap({
+      schemaVersion: 4, externals: [], connections: [],
+      handOvers: [{
+        from: { projectId: api.projectId, featureId: providerFeature.featureId },
+        to: { projectId: web.projectId, featureId: clientFeature.featureId },
+      }],
+    }));
+    const summary = await summarizeWorkspaceImpact({ ...request, input: {
+      kind: "seeds", seeds: [{ kind: "feature", featureId: providerFeature.featureId }],
+    } });
+    expect(summary.evidence).toContainEqual(expect.objectContaining({ kind: "hand-over" }));
+    expect(summary.coverage.some(({ code }) => code === "workspace-map-location-unavailable")).toBe(false);
+  });
+
+  it("fits the fixed summary envelope with twelve JSON-escaped registered labels and zero candidates", async () => {
+    const members: string[] = [];
+    for (let i = 1; i <= 12; i++) {
+      const path = join(root, "project-" + i);
+      await write(wikiPolicyPath(join(path, WIKI_DIR)), JSON.stringify({ project: { id: projectId(i) } }));
+      await write(join(path, "tracked.ts"), "export const fixture = true;\n");
+      await git(path, "init", "-b", "main");
+      await git(path, "add", "-A");
+      await git(path, "commit", "-m", "Initial");
+      await addProject({ path, name: "\u0001".repeat(120) });
+      members.push(path);
+    }
+    const workspace = await createWorkspace({ name: "Large labels", members, location: join(root, "saved") });
+    const limit = 12288;
+    const summary = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact({
+      version: 1, workspaceId: workspace.id, member: projectId(1),
+      input: { kind: "seeds", seeds: [{ kind: "file", path: "tracked.ts" }] },
+      limits: { items: 0, summaryBytes: limit, timeMs: 25000 },
+    }));
+    expect(summary.context).not.toBeNull();
+    expect(summary.members).toHaveLength(12);
+    expect(summary.items).toEqual([]);
+    expect(Buffer.byteLength(JSON.stringify(summary))).toBeLessThanOrEqual(limit);
+    expect(summary.coverage).toContainEqual(expect.objectContaining({ code: "member-label-output-limit" }));
+  }, 30000);
 });
 
 describe("Workspace impact diff parser", () => {

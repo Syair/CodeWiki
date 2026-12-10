@@ -12,6 +12,10 @@ EvidencePack selector. These layers do not depend on it.
   member, input and optional limit overrides. Use a unique Project id or the
   opaque member id derived by workspaceImpactMemberId from this Workspace and
   its registered member identity. A duplicate Project id requires the latter.
+  Impact verifies the checkout against its exact path, device and inode from
+  registration. A legacy entry without a pin can use its exact direct path.
+  For a legacy filesystem alias, remove the old registration and register the
+  direct checkout path to establish a pin.
 - **Summary** — WorkspaceImpactSummarySchema returns the input basis, members
   with checkout and scanned-content fingerprints, coverage, ranked candidates
   and typed evidence pointers. Each candidate has a scoped id, direct or
@@ -19,6 +23,7 @@ EvidencePack selector. These layers do not depend on it.
   locations identify files actually observed. Test suggestions require a
   captured path matching a conventional test location. Source, raw patches,
   HTTP destinations, manifest version ranges and authored notes are omitted.
+  Reference evidence pointers include their match precision.
 - **Detail** — WorkspaceImpactDetailRequestSchema takes version, the same
   workspaceId, the returned context and up to 100 issued item or evidence ids.
   WorkspaceImpactDetailSchema returns whole bounded evidence records, complete
@@ -66,8 +71,10 @@ files or run clean filters. A current freshness verdict compares the available
 capture hash with the observed anchor. It does not perform historical
 checkout placement.
 
-Direct hits use exact file or symbol References. File attribution is retained
-when a change cannot be assigned to a named declaration. A changed file can
+Direct hits use exact file or symbol References. When declaration evidence is
+available, symbol References must cite a touched name. Line-only citations on
+those paths report a coverage gap because this comparison cannot place the
+touched declarations in a line range. A changed file can
 reach a Feature and a Page independently. The graph follows package edges
 from provider to consumer at member granularity. It follows HTTP observations
 from route to caller, using bounded syntactic attribution to Features where
@@ -97,8 +104,12 @@ These are unmeasured defaults. Request overrides are bounded by the schemas.
 The Workspace limit is 12 members. The diff input limit is 256 KiB. V1 also
 caps individual file sizes, Reference comparisons, stored citations, package
 glob work, HTTP traversal depth, sites, route comparisons and matches. Omitted
-work is reported. Scope metadata and Git result buffers have separate small
-hard bounds. If an entire directory cannot be enumerated within the remaining
+work is reported. The two registry files have a 1 MiB limit each and the
+Workspace definition has a 128 KiB limit. The definition and map share one
+pinned save directory, which can be registered through a valid filesystem
+alias. Git checks each historical blob's size before streaming and debits its
+bytes against the shared scan budget. Summary labels have a 240-byte JSON
+limit. If an entire directory cannot be enumerated within the remaining
 entry budget, it contributes a gap instead of an order-dependent prefix.
 
 The summary stores a versioned artifact under the local CodeWiki user-state

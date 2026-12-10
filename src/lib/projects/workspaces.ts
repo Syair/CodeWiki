@@ -77,6 +77,8 @@ type WorkspacesFile = {
 };
 
 type IndexState = { located: LocatedEntry[]; unmoved: UnmovedWorkspace[] };
+type IndexReadOptions = { readOnly?: boolean; readIndexText?: (path: string) => Promise<string> };
+type WorkspaceReadOptions = IndexReadOptions & { readLocated?: typeof readDefinition };
 
 /** A member as the registry resolves it now; `project` is null once it is no longer registered. */
 export type ResolvedMember = { identity: string; project: Project | null };
@@ -110,10 +112,10 @@ function isLocated(value: unknown): value is LocatedEntry {
   return typeof candidate.id === "string" && typeof candidate.location === "string";
 }
 
-async function readIndex({ readOnly = false } = {}): Promise<IndexState> {
+async function readIndex({ readOnly = false, readIndexText = (path) => readFile(path, "utf8") }: IndexReadOptions = {}): Promise<IndexState> {
   let text: string;
   try {
-    text = await readFile(filePath(), "utf8");
+    text = await readIndexText(filePath());
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return { located: [], unmoved: [] };
     throw err;
@@ -265,10 +267,10 @@ export async function getWorkspace(id: string): Promise<WorkspaceListing | null>
 }
 
 /** The Workspace `id`, refused when there is none or its save location cannot be read. */
-export async function readWorkspace(id: string, options: { readOnly?: boolean } = {}): Promise<Workspace> {
+export async function readWorkspace(id: string, options: WorkspaceReadOptions = {}): Promise<Workspace> {
   const entry = await requireEntry(id, options);
   if (!("location" in entry)) return { ...entry, location: null };
-  return asWorkspace(await requireDefinition(id, entry.location), entry.location);
+  return asWorkspace(await requireDefinition(id, entry.location, options.readLocated), entry.location);
 }
 
 /** Every Workspace whose definition can be read now; one that cannot is left out. */
@@ -314,7 +316,7 @@ export async function createWorkspace(input: {
   });
 }
 
-async function requireEntry(id: string, options?: { readOnly?: boolean }): Promise<LocatedEntry | UnmovedWorkspace> {
+async function requireEntry(id: string, options?: IndexReadOptions): Promise<LocatedEntry | UnmovedWorkspace> {
   const { located, unmoved } = await readIndex(options);
   const found = unmoved.find((entry) => entry.id === id) ?? located.find((entry) => entry.id === id);
   if (!found) throw new OperationError("not-found", `Workspace not found: ${id}`);
@@ -330,8 +332,8 @@ async function requireStillAt(id: string, location: string, options?: { readOnly
 }
 
 /** The definition at `location`, or a refusal naming its gap: a gap is never written over. */
-async function requireDefinition(id: string, location: string): Promise<WorkspaceDefinition> {
-  const read = await readDefinition(location, id);
+async function requireDefinition(id: string, location: string, reader = readDefinition): Promise<WorkspaceDefinition> {
+  const read = await reader(location, id);
   if (!read.ok) throw new OperationError("conflict", read.gap.message);
   return read.definition;
 }

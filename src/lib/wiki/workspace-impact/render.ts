@@ -3,6 +3,20 @@ import type { ImpactCoverage, ImpactEvidence, ImpactItem, WorkspaceImpactDetail,
 import { compareText } from "./snapshot";
 
 const bytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
+const MEMBER_LABEL_BYTES = 240;
+
+function boundedLabel(name: string): string {
+  if (bytes(name) <= MEMBER_LABEL_BYTES) return name;
+  let label = "";
+  let remaining = MEMBER_LABEL_BYTES - bytes("…");
+  for (const character of name) {
+    const cost = bytes(character) - 2;
+    if (cost > remaining) break;
+    remaining -= cost;
+    label += character;
+  }
+  return label + "…";
+}
 
 export function orderedCoverage(coverage: readonly ImpactCoverage[]): ImpactCoverage[] {
   const rows = new Map<string, ImpactCoverage>();
@@ -18,8 +32,8 @@ export function orderedCoverage(coverage: readonly ImpactCoverage[]): ImpactCove
     compareText(a.memberId ?? "", b.memberId ?? "") || compareText(a.path ?? "", b.path ?? ""));
 }
 
-const pointer = ({ id, kind, from, to, freshness, review, effect }: ImpactEvidence) => ({
-  id, kind, ...(from && { from }), to, freshness, review, ...(effect && { effect }),
+const pointer = ({ id, kind, from, to, freshness, review, effect, referenceMatch }: ImpactEvidence) => ({
+  id, kind, ...(from && { from }), to, freshness, review, ...(effect && { effect }), ...(referenceMatch && { referenceMatch }),
 });
 
 export function variedPaths(paths: readonly string[][], evidence: ReadonlyMap<string, ImpactEvidence>): string[][] {
@@ -40,11 +54,28 @@ export function fitSummary(
   fullEvidence: ReadonlyMap<string, ImpactEvidence>,
 ): WorkspaceImpactSummary {
   const { limits } = summary;
-  let remaining = limits.summaryBytes - bytes({ ...summary, coverage: [] }) - 300;
+  let clippedLabels = 0;
+  const members = summary.members.map((member) => {
+    const name = boundedLabel(member.name);
+    if (name !== member.name) clippedLabels++;
+    return { ...member, name };
+  });
+  const beforeProjection = summary;
+  const refuse = (): WorkspaceImpactSummary => ({
+    ...beforeProjection, analysisId: null, context: null, input: null, members: [], items: [], evidence: [],
+    coverage: [{ stage: "summary", status: "truncated", code: "summary-envelope-byte-limit" }],
+    omittedItems: beforeProjection.omittedItems + items.length,
+  });
+  const fixed: ImpactCoverage[] = clippedLabels ? [{
+    stage: "summary", status: "truncated", code: "member-label-output-limit", count: clippedLabels,
+  }] : [];
+  const envelope = { ...summary, members, items: [], evidence: [], coverage: fixed };
+  let remaining = limits.summaryBytes - bytes(envelope) - 300;
+  if (remaining < 0) return refuse();
   const coverageAllowance = Math.max(0, Math.floor(remaining / 3));
   let coverageBytes = 0;
   let skippedCoverage = 0;
-  const coverage = orderedCoverage(summary.coverage).filter((row) => {
+  const coverage = [...fixed, ...orderedCoverage(summary.coverage).filter((row) => {
     const cost = bytes(row) + 1;
     if (coverageBytes + cost > coverageAllowance) {
       skippedCoverage++;
@@ -52,8 +83,8 @@ export function fitSummary(
     }
     coverageBytes += cost;
     return true;
-  });
-  summary = { ...summary, items: [], evidence: [], coverage };
+  })];
+  summary = { ...envelope, coverage };
   remaining -= coverageBytes;
   if (skippedCoverage) coverage.push({ stage: "summary", status: "truncated", code: "coverage-output-limit", count: skippedCoverage });
 
@@ -108,7 +139,7 @@ export function fitSummary(
   summary.omittedItems += missingItems;
   if (missingItems) coverage.push({ stage: "summary", status: "truncated", code: "item-or-summary-byte-limit", count: missingItems });
   if (shortened) coverage.push({ stage: "summary", status: "truncated", code: "path-output-limit", count: shortened });
-  return summary;
+  return bytes(summary) <= limits.summaryBytes ? summary : refuse();
 }
 
 export function fitDetail(

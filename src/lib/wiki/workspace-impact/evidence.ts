@@ -73,7 +73,10 @@ export class EvidenceReader {
     const files = createFileCache();
     files.set(reference.path, Promise.resolve({ kind: "ok", text: file.text, fingerprint: file.hash }));
     const expectedHash = capture?.state === "captured" ? capture.contentHash : hash;
-    const verdict = await checkReference({ ...reference, body_hash: expectedHash }, null, source.root, this.resolver, COMPARED, files);
+    // The sweep resolver's path key is safe only within one fixed source snapshot.
+    const sourceKey = JSON.stringify([source.root, reference.path, file.hash]);
+    const verdict = await checkReference({ ...reference, body_hash: expectedHash }, null, source.root,
+      (text, lang, symbol) => this.resolver(text, lang, symbol, sourceKey), COMPARED, files);
     this.signal.throwIfAborted();
     const location: ImpactLocation = {
       memberId: member.info.id, basis: "current", commit: member.info.revision.commit, path: reference.path, contentHash: file.hash,

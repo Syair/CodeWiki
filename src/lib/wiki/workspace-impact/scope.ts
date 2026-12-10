@@ -1,20 +1,24 @@
-import { isAbsolute, relative, resolve } from "node:path";
+import { basename, isAbsolute, relative } from "node:path";
 import { OperationError } from "@/lib/outcome";
-import { effectiveWikiDir } from "@/lib/projects/registry";
-import { MAX_WORKSPACE_MEMBERS, readWorkspace, resolveWorkspaceMembers, type Workspace } from "@/lib/projects/workspaces";
-import { WORKSPACE_MAP_FILE } from "@/lib/projects/workspace-location";
+import { readRegistry, type Project } from "@/lib/projects/registry";
+import { MAX_WORKSPACE_MEMBERS, readWorkspace, type Workspace } from "@/lib/projects/workspaces";
+import { readDefinition, WORKSPACE_FILE, WORKSPACE_MAP_FILE, type SaveDirectory } from "@/lib/projects/workspace-location";
 import { pathIdentity } from "@/lib/util/path";
+import { userStateDir } from "@/lib/util/user-state";
 import { parseFeatureMap } from "@/lib/wiki/feature-map/load";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { readProjectId } from "@/lib/wiki/placement/policy";
-import { featureMapPath, WIKI_POLICY_FILE } from "@/lib/wiki/store/layout";
-import { memberName } from "@/lib/wiki/workspace/members";
+import { featureMapPath, WIKI_DIR, WIKI_POLICY_FILE } from "@/lib/wiki/store/layout";
 import { NO_WORKSPACE_MAP, parseWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-file";
 import { workspaceDefinitionFingerprint } from "@/lib/wiki/workspace/workspace-basis";
 import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 import { ImpactGit } from "./git";
 import type { ImpactCoverage, ImpactMember, ImpactTarget } from "./schema";
-import { canonicalDirectory, compareText, digest, ImpactSnapshot, MAX_MAP_BYTES, safePath, type ScanBudget } from "./snapshot";
+import { assertImpactDirectory, compareText, digest, ImpactSnapshot, MAX_MAP_BYTES,
+  readExact, readImpactDirectory, safePath, type ScanBudget } from "./snapshot";
+
+const MAX_REGISTRY_BYTES = 1024 * 1024;
+const MAX_DEFINITION_BYTES = 128 * 1024;
 
 export type ImpactScopeMember = {
   identity: string;
@@ -44,54 +48,93 @@ export function memberTarget(member: ImpactScopeMember): ImpactTarget {
   return { kind: "member", memberId: member.info.id, projectId: member.info.projectId };
 }
 
+async function metadataText(directory: SaveDirectory, name: string, limit: number, signal: AbortSignal): Promise<string> {
+  await assertImpactDirectory(directory, signal);
+  const file = await readExact(directory.path, name, limit, signal);
+  await assertImpactDirectory(directory, signal);
+  if (file.kind === "ok") return file.text;
+  const code = {
+    missing: "ENOENT", unsafe: "unsafe path or link", unreadable: "unreadable", limit: "metadata byte limit exceeded",
+  }[file.kind];
+  throw Object.assign(new OperationError("conflict", `Cannot read ${name} (${code}).`), { code });
+}
+
+function matchesRegistration(project: Project, identity: string, directory: SaveDirectory): boolean {
+  if (pathIdentity(directory.path) !== identity) return false;
+  const pin = project.registeredRoot;
+  // Older registrations only stored a folded key. The exact display path is
+  // usable when it names the directory directly. It cannot establish an alias's old target.
+  if (pin === undefined) return directory.path === project.path;
+  return !!pin && pin.path === directory.path && pin.device === String(directory.device) && pin.inode === String(directory.inode);
+}
+
 export async function loadImpactScope(
   workspaceId: string, selector: string, budget: ScanBudget, coverage: ImpactCoverage[], signal: AbortSignal,
 ): Promise<ImpactScope> {
-  const workspace = await readWorkspace(workspaceId, { readOnly: true });
+  const stateDir = await readImpactDirectory(userStateDir(), signal);
+  if (!stateDir) throw new OperationError("not-found", "The Workspace registry directory is unavailable.");
+  const readState = (path: string) => metadataText(stateDir, basename(path), MAX_REGISTRY_BYTES, signal);
+  const save: { directory: SaveDirectory | null } = { directory: null };
+  const workspace = await readWorkspace(workspaceId, {
+    readOnly: true,
+    readIndexText: readState,
+    readLocated: async (location, id) => {
+      const directory = isAbsolute(location) ? await readImpactDirectory(location, signal) : null;
+      if (!directory) throw new OperationError("conflict", "The Workspace save directory is unavailable.");
+      save.directory = directory;
+      return readDefinition(directory.path, id, () => metadataText(directory, WORKSPACE_FILE, MAX_DEFINITION_BYTES, signal));
+    },
+  });
   signal.throwIfAborted();
   if (workspace.members.length > MAX_WORKSPACE_MEMBERS || new Set(workspace.members).size !== workspace.members.length) {
     throw new OperationError("conflict", "The Workspace member list exceeds its bound or contains duplicate checkouts.");
   }
-  const resolved = await resolveWorkspaceMembers(workspace, { readOnly: true });
+  const { projects } = await readRegistry({ readText: readState, identity: "stored" });
+  const registered = new Map<string, Project | null>();
+  for (const project of projects) {
+    const key = project.canonicalPath;
+    if (key) registered.set(key, registered.has(key) ? null : project);
+  }
   signal.throwIfAborted();
   const members: ImpactScopeMember[] = [];
-  for (const entry of resolved.sort((a, b) => compareText(a.identity, b.identity))) {
-    const { project, identity } = entry;
+  for (const identity of [...workspace.members].sort(compareText)) {
+    const project = registered.get(identity);
     const id = workspaceImpactMemberId(workspaceId, identity);
     const info: ImpactMember = {
-      id, projectId: null, name: memberName(entry).slice(0, 120), checkout: "unavailable", mapRevision: null,
+      id, projectId: null, name: (typeof project?.name === "string" ? project.name : basename(identity) || identity).slice(0, 120),
+      checkout: "unavailable", mapRevision: null,
       revision: { commit: null, dirty: null, dirtyStatusHash: null, scannedContentHash: null },
     };
     const member: ImpactScopeMember = { identity, info, git: null, source: null, wiki: null, metadata: null, map: null };
     members.push(member);
     if (!project) {
-      coverage.push({ stage: "scope", status: "unavailable", code: "member-not-registered", memberId: id });
+      if (project === null) info.checkout = "ambiguous";
+      coverage.push({ stage: "scope", status: "unavailable",
+        code: project === null ? "ambiguous-registered-root" : "member-not-registered", memberId: id });
       continue;
     }
-    const root = await canonicalDirectory(project.path, signal);
-    const rootMatches = root !== null && pathIdentity(root) === identity;
-    if (rootMatches) {
-      member.git = new ImpactGit(root, signal);
-      info.revision.commit = await member.git.checkout();
-      member.source = new ImpactSnapshot(root, budget, signal);
-      if (info.revision.commit) info.checkout = "resolved";
-      else coverage.push({ stage: "scope", status: "unavailable", code: "checkout-revision-unavailable", memberId: id });
-    } else {
+    const root = await readImpactDirectory(project.path, signal);
+    if (!root || !matchesRegistration(project, identity, root)) {
       coverage.push({ stage: "scope", status: "unavailable", code: "member-source-missing-or-moved", memberId: id });
+      continue;
     }
+    member.git = new ImpactGit(root.path, signal, root);
+    info.revision.commit = await member.git.checkout();
+    member.source = new ImpactSnapshot(root.path, budget, signal, root);
+    if (info.revision.commit) info.checkout = "resolved";
+    else coverage.push({ stage: "scope", status: "unavailable", code: "checkout-revision-unavailable", memberId: id });
 
     // A registry override is an explicit WikiTarget. The in-repo default may
     // never be redirected by a checkout-controlled symlink or junction.
-    const wiki = effectiveWikiDir(project);
-    const safeWiki = project.outputPath ? await canonicalDirectory(wiki, signal)
-      : rootMatches ? await safePath(root, ".codewiki", signal) : null;
-    const wikiDir = typeof safeWiki === "string" ? safeWiki : safeWiki?.kind === "ok" ? safeWiki.path : null;
-    if (!wikiDir) {
+    const defaultWiki = project.outputPath ? null : await safePath(root.path, WIKI_DIR, signal);
+    const wiki = project.outputPath ?? (defaultWiki?.kind === "ok" ? defaultWiki.path : null);
+    const wikiDir = wiki ? await readImpactDirectory(wiki, signal) : null;
+    if (!wikiDir || (!project.outputPath && wikiDir.path !== wiki)) {
       coverage.push({ stage: "references", status: "unavailable", code: "wiki-and-feature-map-missing-or-unsafe", memberId: id });
       continue;
     }
-    member.wiki = new ImpactSnapshot(wikiDir, budget, signal);
-    member.metadata = new ImpactSnapshot(wikiDir, { files: 2, entries: 0, bytes: 2 * MAX_MAP_BYTES }, signal);
+    member.wiki = new ImpactSnapshot(wikiDir.path, budget, signal, wikiDir);
+    member.metadata = new ImpactSnapshot(wikiDir.path, { files: 2, entries: 0, bytes: 2 * MAX_MAP_BYTES }, signal, wikiDir);
     const policy = await member.metadata.read(WIKI_POLICY_FILE, 64 * 1024);
     if (policy.kind === "ok") {
       try {
@@ -136,10 +179,10 @@ export async function loadImpactScope(
   if (!selected) throw new OperationError("not-found", "The selected member does not belong to this Workspace.");
 
   let workspaceMap: WorkspaceMapState = { status: "no-location", message: "No Workspace map could be read." };
-  const mapDir = workspace.location ? await canonicalDirectory(workspace.location, signal) : null;
+  const mapDir = save.directory;
   let workspaceMapFingerprint: string | null = null;
-  if (mapDir && pathIdentity(mapDir) === pathIdentity(resolve(workspace.location!))) {
-    const snapshot = new ImpactSnapshot(mapDir, { files: 1, entries: 0, bytes: MAX_MAP_BYTES }, signal);
+  if (mapDir) {
+    const snapshot = new ImpactSnapshot(mapDir.path, { files: 1, entries: 0, bytes: MAX_MAP_BYTES }, signal, mapDir);
     const file = await snapshot.read(WORKSPACE_MAP_FILE, MAX_MAP_BYTES);
     workspaceMapFingerprint = snapshot.fingerprint();
     if (file.kind === "ok") {

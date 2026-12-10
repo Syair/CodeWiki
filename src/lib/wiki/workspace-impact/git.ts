@@ -1,23 +1,26 @@
 import { isFullSha, parseNameStatus, runGit, type GitRun } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
+import type { SaveDirectory } from "@/lib/projects/workspace-location";
 import { compareChangedSymbols } from "@/lib/wiki/freshness/impact-io";
 import { langForPath } from "@/lib/code/treesitter";
 import type { ChangedFile } from "@/lib/wiki/freshness/impact";
 import { isImpactPath, type ImpactChange } from "./schema";
 import { compareChanges } from "./diff";
-import { MAX_FILE_BYTES, type ScanBudget } from "./snapshot";
+import { assertImpactDirectory, MAX_FILE_BYTES, type ScanBudget } from "./snapshot";
 
 const LIST_BYTES = 2 * 1024 * 1024;
 
 export class ImpactGit {
   private prefix = "";
-  constructor(readonly root: string, private readonly signal: AbortSignal) {}
+  constructor(readonly root: string, private readonly signal: AbortSignal, private readonly directory?: SaveDirectory) {}
 
   private async run(args: string[], maxBuffer = LIST_BYTES): Promise<GitRun> {
     this.signal.throwIfAborted();
+    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
     const result = await runGit(this.root, ["--literal-pathspecs", ...args], {
       signal: this.signal, maxBuffer, isolated: true,
     });
+    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
     this.signal.throwIfAborted();
     return result;
   }
@@ -76,9 +79,16 @@ export class ImpactGit {
     budget.files--;
     const object = (await this.tree(commit, path))?.get(path);
     if (!object) return { kind: "unavailable" } as const;
-    const result = await this.run(["cat-file", "blob", object], Math.min(MAX_FILE_BYTES, budget.bytes));
+    const measured = await this.run(["cat-file", "-s", object], 128);
+    if (!measured.ok) return { kind: measured.kind === "timeout" ? "limit" : "unavailable" } as const;
+    const size = measured.stdout.trim();
+    if (!/^\d+$/.test(size)) return { kind: "unavailable" } as const;
+    const blobBytes = Number(size);
+    if (blobBytes > Math.min(MAX_FILE_BYTES, budget.bytes)) return { kind: "limit" } as const;
+    // Charge the immutable object's byte size before streaming it, even if the process fails.
+    budget.bytes -= blobBytes;
+    const result = await this.run(["cat-file", "blob", object], Math.max(1, blobBytes));
     if (!result.ok) return { kind: result.kind === "timeout" ? "limit" : "unavailable" } as const;
-    budget.bytes = Math.max(0, budget.bytes - Buffer.byteLength(result.stdout));
     return { kind: "ok", path, source: result.stdout } as const;
   }
 

@@ -211,6 +211,11 @@ export async function directImpact(
       if (origin.symbol && anchor.kind === "symbol" && origin.symbol !== anchor.symbol) continue;
       const symbol = anchor.kind === "symbol" ? anchor.symbol : null;
       const symbolHit = symbol && (symbol === origin.symbol || origin.names?.has(symbol) || origin.names?.has(symbol.split(".").at(-1)!));
+      if (origin.names && anchor.kind === "symbol" && !symbolHit) continue;
+      if (origin.names && anchor.kind === "lines") {
+        refGap("unsupported", "line-range-change-attribution-unavailable", anchor.path);
+        continue;
+      }
       const referenceMatch = symbolHit ? "symbol" : "file";
       const { freshness, locations, capture: stamp, limited } = await reader.reference(selected, anchor, capture, hash);
       if (limited) refGap("truncated", "reference-file-read-limit", anchor.path);

@@ -3,6 +3,8 @@ import { constants, type Dirent } from "node:fs";
 import { lstat, open, opendir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { sourceFingerprint } from "@/lib/code/hash";
+import { OperationError } from "@/lib/outcome";
+import { readSaveDirectory, sameSaveDirectory, type SaveDirectory } from "@/lib/projects/workspace-location";
 import { resolveContainedPath } from "@/lib/repository-path";
 import { isImpactPath, type ImpactLimits } from "./schema";
 
@@ -10,6 +12,20 @@ export const compareText = (a: string, b: string): number => a < b ? -1 : a > b 
 export const digest = (value: unknown): string => sourceFingerprint(JSON.stringify(value));
 export const MAX_FILE_BYTES = 400_000;
 export const MAX_MAP_BYTES = 1_048_576;
+
+export async function readImpactDirectory(path: string, signal: AbortSignal): Promise<SaveDirectory | null> {
+  signal.throwIfAborted();
+  const directory = await readSaveDirectory(path).catch(() => null);
+  signal.throwIfAborted();
+  return directory;
+}
+
+export async function assertImpactDirectory(directory: SaveDirectory, signal: AbortSignal): Promise<void> {
+  const current = await readImpactDirectory(directory.path, signal);
+  if (!current || !sameSaveDirectory(directory, current)) {
+    throw new OperationError("conflict", "A pinned Workspace directory changed during analysis.");
+  }
+}
 
 type ReadResult =
   | { kind: "ok"; text: string; hash: string; bytes: number; gitBlob: [string, string] }
@@ -101,7 +117,10 @@ export class ImpactSnapshot {
   private readonly files = new Map<string, ReadResult>();
   private readonly directories = new Map<string, Listing>();
 
-  constructor(readonly root: string, private readonly budget: ScanBudget, readonly signal: AbortSignal) {}
+  constructor(
+    readonly root: string, private readonly budget: ScanBudget, readonly signal: AbortSignal,
+    private readonly directory?: SaveDirectory,
+  ) {}
 
   async read(path: string, limit = MAX_FILE_BYTES): Promise<ReadResult> {
     this.signal.throwIfAborted();
@@ -109,7 +128,9 @@ export class ImpactSnapshot {
     if (cached) return cached;
     if (this.budget.files === 0 || this.budget.bytes === 0) return { kind: "limit" };
     this.budget.files--;
+    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
     const result = await readExact(this.root, path, Math.min(this.budget.bytes, limit), this.signal);
+    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
     this.signal.throwIfAborted();
     if (result.kind === "ok") this.budget.bytes -= result.bytes;
     this.files.set(path, result);
@@ -120,7 +141,9 @@ export class ImpactSnapshot {
     this.signal.throwIfAborted();
     const cached = this.directories.get(path);
     if (cached) return cached;
+    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
     const result = await this.listOnce(path);
+    if (this.directory) await assertImpactDirectory(this.directory, this.signal);
     this.signal.throwIfAborted();
     this.directories.set(path, result);
     return result;
@@ -152,7 +175,8 @@ export class ImpactSnapshot {
       [path, result.kind, result.kind === "ok" ? result.hash : null]);
     const directories = [...this.directories].sort(([a], [b]) => compareText(a, b)).map(([path, result]) =>
       [path, result.kind, result.kind === "ok" ? result.entries.map((e) => [e.name, e.isFile(), e.isDirectory(), e.isSymbolicLink()]) : null]);
-    return digest([this.root, files, directories]);
+    const physical = this.directory ? [String(this.directory.device), String(this.directory.inode)] : null;
+    return digest([this.root, physical, files, directories]);
   }
 
   fileFingerprint(): string {

@@ -97,6 +97,8 @@ export async function summarizeWorkspaceImpact(raw: unknown, options: ImpactOpti
     const analyzed = await analyze(request.workspaceId, request.member, limits, signal,
       (scope) => freezeInput(request.input, scope, limits));
     let summary = fitSummary(analyzed.result, analyzed.graph.items, analyzed.graph.evidence);
+    signal.throwIfAborted();
+    if (!summary.context) return summary;
     const issuedIds = [...summary.items, ...summary.evidence].map(({ id }) => id);
     if (!await writeImpactArtifact({ ...analyzed.artifact, issuedIds }, signal)) {
       analyzed.result.context = null;

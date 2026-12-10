@@ -131,7 +131,9 @@ const item = z.strictObject({
   reason: kind, paths: z.array(z.array(evidenceId)), omittedPaths: z.number().int().nonnegative(),
   suggestedReads: z.array(location), suggestedTests: z.array(location),
 });
-const evidencePointer = evidence.pick({ id: true, kind: true, from: true, to: true, freshness: true, review: true, effect: true });
+const evidencePointer = evidence.pick({
+  id: true, kind: true, from: true, to: true, freshness: true, review: true, effect: true, referenceMatch: true,
+});
 export const WorkspaceImpactSummarySchema = z.strictObject({
   version, workspaceId, analysisId: analysisId.nullable(), context: context.nullable(),
   input: publicInput.nullable(), members: z.array(member), items: z.array(item),
