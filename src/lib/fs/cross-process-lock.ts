@@ -276,13 +276,17 @@ async function clearLocalSlot(lockDir: string): Promise<boolean> {
 async function acquireLocalLock(lockDir: string, now: number): Promise<string | null> {
   if (!await clearLocalSlot(lockDir)) return null;
   const token = randomUUID();
-  const staging = await mkdtemp(`${lockDir}.pending-`);
+  // The Workspace lock key adds 64 characters, which can put mkdtemp past
+  // Windows MAX_PATH. Use a short sibling and publish to the same lock directory.
+  const staging = await mkdtemp(join(dirname(lockDir), ".pending-"));
+  let published = false;
   try {
     const meta: LockMeta = { pid: process.pid, host: hostname(), startedAt: now, token, machineLocal: true };
     await writeFile(localRecord(staging, "owner", token), JSON.stringify(meta), { encoding: "utf8", flag: "wx", mode: 0o600 });
     try {
       // A populated destination is exclusive on both POSIX and Windows.
       await rename(staging, lockDir);
+      published = true;
       return token;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
@@ -290,7 +294,10 @@ async function acquireLocalLock(lockDir: string, now: number): Promise<string | 
       throw error;
     }
   } finally {
-    await rm(staging, { recursive: true, force: true, maxRetries: 4, retryDelay: 25 }).catch(() => {});
+    // After publication another acquisition can reuse the vacant staging name.
+    if (!published) {
+      await rm(staging, { recursive: true, force: true, maxRetries: 4, retryDelay: 25 }).catch(() => {});
+    }
   }
 }
 

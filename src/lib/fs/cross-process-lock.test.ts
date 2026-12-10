@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -178,6 +179,43 @@ describe("cross-process lock", () => {
     expect(contenders.filter((token) => token !== null)).toHaveLength(1);
     expect(successor).not.toBe(mine);
     expect(JSON.parse(await readFile(join(lockDir, `owner-${successor}.json`), "utf8")).token).toBe(successor);
+  });
+
+  it("contends with a machine-local lease published from the legacy staging name", async () => {
+    await mkdir(dirname(lockDir), { recursive: true });
+    const staging = await mkdtemp(`${lockDir}.pending-`);
+    const token = randomUUID();
+    const owner = `owner-${token}.json`;
+    await writeFile(join(staging, owner), JSON.stringify({
+      pid: process.pid, host: hostname(), startedAt: 1, token, machineLocal: true,
+    }));
+    await rename(staging, lockDir);
+
+    const opts = { machineLocal: true, waitMs: 0, ttlMs: 1 };
+    await expect(withCrossProcessLock(lockDir, async () => "unreachable", { ...opts, onBusy: "busy" }))
+      .resolves.toEqual({ ok: false, reason: "busy" });
+    expect(await readdir(lockDir)).toEqual([owner]);
+
+    await rename(join(lockDir, owner), join(lockDir, `released-${token}.json`));
+    await expect(withCrossProcessLock(lockDir, async () => "acquired", opts)).resolves.toBe("acquired");
+    expect(await readdir(dirname(lockDir))).toEqual([]);
+  });
+
+  it("leaves a staging path reused by another acquisition after publishing its own lease", async () => {
+    const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const otherOwner = `owner-${randomUUID()}.json`;
+    let reusedRecord = "";
+    vi.mocked(rename).mockImplementationOnce(async (from, to) => {
+      await fs.rename(from, to);
+      // A different writer can claim the newly vacant temporary name.
+      await mkdir(String(from));
+      reusedRecord = join(String(from), otherOwner);
+      await writeFile(reusedRecord, "another staged owner");
+    });
+
+    await expect(withCrossProcessLock(lockDir, async () => "acquired", { machineLocal: true })).resolves.toBe("acquired");
+    await expect(readFile(reusedRecord, "utf8")).resolves.toBe("another staged owner");
+    await expect(stat(lockDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("allows a new owner after an interrupted private acquisition", async () => {

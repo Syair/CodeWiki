@@ -1,10 +1,12 @@
 import { z, type ZodRawShape } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { classifyError, type ClassifiedError } from "@/lib/outcome";
 import type { McpToolName } from "@/lib/mcp/tool-names";
 
 /** Minimal view of the tool-callback extra we rely on (progress + cancel). */
 type ToolExtra = {
+  signal: AbortSignal;
   _meta?: { progressToken?: string | number };
   sendNotification?: (notification: {
     method: string;
@@ -21,6 +23,7 @@ export type ToolResult<S = Record<string, unknown>> = {
   content: { type: "text"; text: string }[];
   structuredContent?: S;
   isError?: boolean;
+  _meta?: Record<string, unknown>;
 };
 
 export function text(summary: string): { type: "text"; text: string }[] {
@@ -53,18 +56,27 @@ export async function guard<S>(fn: () => Promise<ToolResult<S>>): Promise<ToolRe
   }
 }
 
-type ToolHandler<I extends ZodRawShape, O extends ZodRawShape> = (
-  args: z.infer<z.ZodObject<I>>,
+type ToolHandler<I, O> = (
+  args: I,
   extra: ToolExtra,
-) => Promise<ToolResult<z.infer<z.ZodObject<O>>>>;
+) => Promise<ToolResult<O>>;
+
+type ToolConfig<I, O> = {
+  title?: string;
+  description?: string;
+  annotations?: ToolAnnotations;
+  inputSchema?: I;
+  outputSchema?: O;
+};
 
 /**
  * Register a tool with fully-typed handler args. The cast is needed only
  * because the SDK bundles its own copy of zod, so its registerTool generics
  * reference a nominally-distinct `$ZodType` brand than this package's zod and
  * won't unify in types. The schemas are valid zod v4 and validate at runtime;
- * the handler keeps real types via `z.infer` on the input shape, and its
- * structured answer is held to `z.infer` of the output shape, so a domain
+ * accepting an object directly retains its unknown-field policy. The handler
+ * keeps real types via `z.infer` on the input schema, and its structured
+ * answer is held to `z.infer` of the output schema, so a domain
  * value the output schema would refuse fails the build.
  *
  * `name` is constrained to the declared surface in tool-names.ts so the tool
@@ -73,14 +85,16 @@ type ToolHandler<I extends ZodRawShape, O extends ZodRawShape> = (
 export function addTool<I extends ZodRawShape, O extends ZodRawShape = ZodRawShape>(
   server: McpServer,
   name: McpToolName,
-  config: {
-    title?: string;
-    description?: string;
-    inputSchema?: I;
-    outputSchema?: O;
-  },
-  handler: ToolHandler<I, O>,
-): void {
+  config: ToolConfig<I, O>,
+  handler: ToolHandler<z.infer<z.ZodObject<I>>, z.infer<z.ZodObject<O>>>,
+): void;
+export function addTool<I extends z.ZodObject, O extends z.ZodObject>(
+  server: McpServer,
+  name: McpToolName,
+  config: ToolConfig<I, O> & { inputSchema: I; outputSchema: O },
+  handler: ToolHandler<z.infer<I>, z.infer<O>>,
+): void;
+export function addTool(server: McpServer, name: McpToolName, config: unknown, handler: unknown): void {
   const register = server.registerTool.bind(server) as unknown as (
     n: string,
     c: unknown,

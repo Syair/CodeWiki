@@ -1,9 +1,8 @@
-import { classifyError } from "@/lib/outcome";
 import {
   MAX_IMPACT_DIFF_BYTES, MAX_IMPACT_DETAIL_REQUEST_BYTES, MAX_IMPACT_REQUEST_BYTES, WORKSPACE_IMPACT_VERSION,
-  workspaceImpactDetailOp, workspaceImpactSummaryOp,
+  workspaceImpactDetailOp, workspaceImpactFailure, workspaceImpactSummaryOp,
 } from "@/lib/wiki/operations/workspace-impact-ops";
-import { agentWorkspacePath, WorkspaceNotConfiguredError, WORKSPACE_DIR_VARIABLE } from "@/lib/wiki/workspace/workspace-map-agent";
+import { agentWorkspacePath, WORKSPACE_DIR_VARIABLE } from "@/lib/wiki/workspace/workspace-map-agent";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { parseImpactJson, readImpactInput } from "./impact-input";
 import { CliError, EXIT, EXIT_FOR_OUTCOME, type CliIo, type ExitCode } from "./io";
@@ -58,18 +57,19 @@ async function summaryInput(args: string[], io: CliIo, signal?: AbortSignal): Pr
 }
 
 function printError(error: unknown, io: CliIo): ExitCode {
-  const classified = classifyError(error);
-  let code: string = classified?.outcome ?? "internal";
-  let message = classified?.issues ? "Invalid Workspace impact V1 request." : classified?.message ?? "Workspace impact failed unexpectedly.";
-  let exitCode: ExitCode = classified ? EXIT_FOR_OUTCOME[classified.outcome] : EXIT.failure;
-  if (error instanceof WorkspaceNotConfiguredError) {
-    code = "configuration";
+  const failure = workspaceImpactFailure(error);
+  let code: string = failure.code;
+  let message = failure.message;
+  let exitCode: ExitCode;
+  if (failure.code === "configuration") {
     message = `Set --workspace or ${WORKSPACE_DIR_VARIABLE} to a Workspace save directory.`;
     exitCode = EXIT.config;
   } else if (error instanceof CliError) {
     code = error.exitCode === EXIT.refused ? "interrupted" : "bad-request";
     message = error.message;
     exitCode = error.exitCode;
+  } else {
+    exitCode = failure.code === "internal" ? EXIT.failure : EXIT_FOR_OUTCOME[failure.code];
   }
   io.stdout(JSON.stringify({ version: WORKSPACE_IMPACT_VERSION, error: { code, message } }) + "\n");
   io.stderr(`codewiki workspace-impact: ${message}\n`);

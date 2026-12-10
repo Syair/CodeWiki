@@ -5,7 +5,7 @@
  * `codewiki://page/{slug}`, `codewiki://authoring-guide`) and the **Tools**
  * enumerated in `tool-names.ts` — wiki reads (routing map, pages, source
  * windows, related/body/capability search, the import graph), health reads
- * (dedup precheck, coverage, drift), the Workspace map read, and the writes
+ * (dedup precheck, coverage, drift), Workspace map and impact reads, and the writes
  * (`save_page`, `revalidate_page`, `repair_crosslink`, `edit_feature_map` and
  * the Workspace map's Externals and Connections) that `CODEWIKI_MCP_READONLY`
  * withholds — over the transport-neutral operations in `lib/wiki/operations/operations.ts`
@@ -49,6 +49,7 @@ import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";
 import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
 import { registerWorkspaceMapReadTool, registerWorkspaceMapWriteTools } from "@/lib/mcp/tools/workspace-map-tools";
+import { registerWorkspaceImpactTools } from "@/lib/mcp/tools/workspace-impact-tools";
 import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
 // A named import, so the bundlers inline this one field of package.json, not
 // the whole manifest: the handshake reports the version that was published.
@@ -264,6 +265,7 @@ export function createCodewikiMcpServer(
   registerReadTools(server, policy, { authority });
   registerHealthTools(server, policy, { authority });
   registerWorkspaceMapReadTool(server);
+  registerWorkspaceImpactTools(server);
   if (!readOnly) {
     registerWriteTools(server, { authority });
     // Every Agent write to the Workspace map waits for a person's approval in
