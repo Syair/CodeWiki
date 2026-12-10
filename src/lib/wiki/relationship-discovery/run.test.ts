@@ -302,6 +302,7 @@ describe("Relationship Discovery approval", () => {
     expect(await readFile(newMap)).toEqual(bytes);
   });
 
+  // Creates two Git histories, approves a Connection, and rereads Drift after a source edit.
   it("upgrades a legacy file, approves only the selected row and reads later Connection Drift", async () => {
     const fixture = await approvalShop({ two: true });
     const { rows, approve } = await review(fixture);
@@ -317,8 +318,9 @@ describe("Relationship Discovery approval", () => {
     expect((await read()).connections[0]?.verdict?.state).toBe("fresh");
     await writeFile(join(fixture.web.path, "Client.ts"), clientSource("/changed"));
     expect((await read()).connections[0]?.verdict?.state).toBe("stale");
-  });
+  }, 15_000);
 
+  // Creates two Git histories and recaptures Python decorator and handler evidence.
   it("captures both the FastAPI decorator and handler and detects decorator-only Drift", async () => {
     const source = '@app.get("/orders")\r\ndef orders():\r\n    return []\r\n';
     const handler: ReferenceAnchor = { kind: "symbol", path: "main.py", symbol: "orders" };
@@ -338,7 +340,7 @@ describe("Relationship Discovery approval", () => {
       state: "stale",
       evidence: [{ status: "fresh" }, { reference: handler, status: "fresh" }, { reference: decorator, status: "stale" }],
     });
-  });
+  }, 15_000);
 
   it("refuses both malformed UTF-8 sequences FFFD would otherwise equate", async () => {
     const fixture = await approvalShop();

@@ -133,6 +133,7 @@ describe("capturing Map evidence again on the Trunk", () => {
     expect(await readFile(featureMapPath(wikiDir), "utf8")).not.toBe(before);
   });
 
+  // Reads real Git history across two branches and exercises both recapture refusals.
   it("refuses from a HEAD off the first-parent line, and when the map changed after the review", async () => {
     const plan = await previewEvidenceRecapture(scope());
     if (!plan.ok) throw new Error(plan.message);
@@ -144,7 +145,7 @@ describe("capturing Map evidence again on the Trunk", () => {
     await scratchGit(repo, "switch", "--quiet", "feature");
     _resetPlacementMemoForTests();
     expect(await previewEvidenceRecapture(scope())).toMatchObject({ ok: false, code: "head-off-trunk" });
-  });
+  }, 15_000);
 
   it("is refused to an Unattended caller", async () => {
     expect(await previewEvidenceRecapture({ ...scope(), authority: "unattended" })).toMatchObject({
