@@ -16,14 +16,16 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_UNATTENDED_TOOL_NAMES } from "@/lib/mcp/tool-names";
+import { MAX_IMPACT_DIFF_BYTES, WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema } from "@/lib/wiki/workspace-impact/schema";
+import { createImpactTransportFixture, transportSecret } from "@/test/workspace-impact-transport";
 import { DIST_DIR, locateBundle } from "../bin/dist-layout.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -226,4 +228,125 @@ describe("the packaged codewiki-mcp", () => {
     }
   }, 60_000);
 
+  describe("packaged Workspace impact", () => {
+    const summarize = "get_workspace_impact";
+    const expand = "get_workspace_impact_detail";
+    let fixture: Awaited<ReturnType<typeof createImpactTransportFixture>>;
+    let home: string;
+
+    beforeAll(async () => {
+      const workspaceRoot = join(cwd, "impact");
+      home = join(workspaceRoot, "home");
+      await mkdir(home, { recursive: true });
+      vi.stubEnv("HOME", home);
+      vi.stubEnv("USERPROFILE", home);
+      try {
+        fixture = await createImpactTransportFixture(workspaceRoot);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }, 20_000);
+
+    async function withImpactClient<T>(run: (client: Client, pid: number) => Promise<T>) {
+      const client = new Client({ name: "impact-bundle-smoke", version: "1" });
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [bin],
+        cwd: fixture.outside,
+        env: {
+          ...spawnEnv("unattended"), HOME: home, USERPROFILE: home, CODEWIKI_MCP_READONLY: "1",
+          CODEWIKI_WORKSPACE_DIR: fixture.location, CODEWIKI_TARGET: fixture.outside,
+          CODEWIKI_WIKI_DIR: join(fixture.outside, ".codewiki"),
+        },
+        stderr: "pipe",
+      });
+      try {
+        await client.connect(transport);
+        expect(transport.pid).toBeGreaterThan(0);
+        return await run(client, transport.pid!);
+      } finally {
+        await client.close().catch(() => {});
+      }
+    }
+
+    const impactRequest = () => ({
+      version: 1, member: fixture.member,
+      input: { kind: "diff", base: fixture.base, source: "external", diff: fixture.diff },
+    });
+
+    it("expands a multi-member impact context after an MCP restart and refuses changed evidence", async () => {
+      const first = await withImpactClient(async (client, pid) => {
+        const result = await client.callTool({ name: summarize, arguments: impactRequest() });
+        const summary = WorkspaceImpactSummarySchema.parse(result.structuredContent);
+        expect(summary.members.map(({ projectId }) => projectId)).toHaveLength(2);
+        expect(summary.members.map(({ projectId }) => projectId)).not.toContain(fixture.outsideId);
+        expect(summary.input).toMatchObject({ kind: "diff", base: fixture.base, source: "external" });
+        expect(summary.context).not.toBeNull();
+        const item = summary.items.find(({ reach }) => reach === "expanded");
+        expect(item).toBeDefined();
+        expect(JSON.stringify(result)).not.toContain(transportSecret);
+        return { pid, context: summary.context, itemId: item!.id };
+      });
+      const args = { version: 1, context: first.context, ids: [first.itemId] };
+      await withImpactClient(async (client, pid) => {
+        expect(pid).not.toBe(first.pid);
+        const result = await client.callTool({ name: expand, arguments: args });
+        const detail = WorkspaceImpactDetailSchema.parse(result.structuredContent);
+        expect(detail.analysisId).toBe(first.context?.analysisId);
+        expect(detail.paths).toContainEqual(expect.objectContaining({ itemId: first.itemId }));
+        expect(detail.evidence.some(({ kind }) => kind === "package-dependency" || kind === "http-observation")).toBe(true);
+        expect(JSON.stringify(result)).not.toContain(transportSecret);
+      });
+
+      const source = join(fixture.consumer, "client.ts");
+      const previous = await readFile(source);
+      try {
+        await appendFile(source, "\n// Snapshot has changed.\n");
+        await withImpactClient(async (client) => {
+          const result = await client.callTool({ name: expand, arguments: args });
+          expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("evidence changed") }] });
+        });
+      } finally {
+        await writeFile(source, previous);
+      }
+    }, 30_000);
+
+    it("enforces version, Workspace scope and inherited output ceilings over packaged stdio", async () => {
+      await withImpactClient(async (client) => {
+        const request = impactRequest();
+        const toolList = (await client.listTools()).tools;
+        expect(toolList).toEqual(expect.arrayContaining([summarize, expand].map((name) =>
+          expect.objectContaining({ name, annotations: { readOnlyHint: true }, outputSchema: expect.any(Object) }))));
+
+        for (const args of [
+          { ...request, version: 2 },
+          { ...request, workspaceId: fixture.workspace.id },
+          { ...request, limits: { depth: 6 } },
+        ]) {
+          const invalid = await client.callTool({ name: summarize, arguments: args });
+          expect(invalid).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Input validation error") }] });
+        }
+        const wide = await client.callTool({
+          name: summarize, arguments: { ...request, input: { ...request.input, diff: "é".repeat(MAX_IMPACT_DIFF_BYTES / 2 + 1) } },
+        });
+        expect(wide).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("256 KiB input limit") }] });
+        const outside = await client.callTool({ name: summarize, arguments: { ...request, member: fixture.outsideId } });
+        expect(outside).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("does not belong to this Workspace") }] });
+
+        const limits = { items: 1, summaryBytes: 12288, detailItems: 0, detailBytes: 1024 };
+        const response = await client.callTool({ name: summarize, arguments: { ...request, limits } });
+        const summary = WorkspaceImpactSummarySchema.parse(response.structuredContent);
+        expect(summary.items).toHaveLength(1);
+        expect(summary.omittedItems).toBeGreaterThan(0);
+        expect(Buffer.byteLength(JSON.stringify(summary))).toBeLessThanOrEqual(limits.summaryBytes);
+        const args = { version: 1, context: summary.context, ids: [summary.items[0]!.id] };
+        const forged = await client.callTool({ name: expand, arguments: { ...args, ids: ["ii_" + "0".repeat(64)] } });
+        expect(forged).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("was not issued") }] });
+        const expanded = await client.callTool({ name: expand, arguments: args });
+        const detail = WorkspaceImpactDetailSchema.parse(expanded.structuredContent);
+        expect(detail.omittedEvidence).toBeGreaterThan(0);
+        expect(Buffer.byteLength(JSON.stringify(detail))).toBeLessThanOrEqual(limits.detailBytes);
+      });
+    }, 30_000);
+  });
 });

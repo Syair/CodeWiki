@@ -32,6 +32,8 @@ export const MCP_READ_TOOL_NAMES = [
   "get_page",
   "get_routing_map",
   "get_source",
+  "get_workspace_impact",
+  "get_workspace_impact_detail",
   "get_workspace_map",
   "search_wiki",
 ] as const;

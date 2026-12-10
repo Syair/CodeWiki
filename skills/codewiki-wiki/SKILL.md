@@ -20,16 +20,23 @@ and it is anchored to real code.
 
 ## Before changing code across a Workspace
 
-Run `codewiki workspace-impact summary --workspace <save-dir> --member <Project-id> commits <base> <head>`
-to analyze two local revisions. Use `diff <base> <worktree|external> <file|->`
-for a patch or `seeds <file|->` for a JSON array of file, symbol and Feature seeds.
-Read `coverage` first. Exit `3` returns a usable partial result as JSON.
-Save the summary's `context` object and run
-`codewiki workspace-impact detail --workspace <save-dir> --context context.json <item-or-evidence-id>`
-to expand selected evidence. Use its indicated locations and revisions to read
-targeted code. Widen the investigation where coverage is missing, and obtain
-a new summary if detail reports that the context changed or was evicted.
-Run `codewiki workspace-impact --help` for options.
+1. Use `get_workspace_impact` on the registered Workspace at
+   `CODEWIKI_WORKSPACE_DIR`. Pass `version: 1`, a Project or Workspace member id
+   as `member`, and an `input` with local commits, a provenance-bearing diff,
+   or file, symbol and Feature seeds.
+2. Inspect `coverage` and omissions in the summary's `structuredContent`.
+3. Call `get_workspace_impact_detail` with `version: 1`, the complete
+   `context` object, and selected item or evidence `ids`. Keep the same Workspace
+   and local CodeWiki user state when expanding in a later process.
+4. Read only the indicated code and revisions.
+5. Widen the investigation where coverage is missing. Obtain a new summary
+   if detail reports that the context changed or was evicted.
+
+For standalone use, run
+`codewiki workspace-impact summary --workspace <save-dir> --member <Project-id> commits <base> <head>`
+or use `diff <base> <worktree|external> <file|->` or `seeds <file|->`.
+Exit `3` returns versioned partial JSON. Expand with
+`codewiki workspace-impact detail --workspace <save-dir> --context context.json <item-or-evidence-id>`.
 
 ## 1. Read — start from the routing map
 

@@ -207,7 +207,8 @@ CodeWiki ships a stdio MCP server so coding Agents can use the wiki while workin
       "command": "codewiki-mcp",
       "env": {
         "CODEWIKI_TARGET": "/absolute/path/to/repo",
-        "CODEWIKI_WIKI_DIR": "/absolute/path/to/wiki"
+        "CODEWIKI_WIKI_DIR": "/absolute/path/to/wiki",
+        "CODEWIKI_WORKSPACE_DIR": "/absolute/path/to/workspace-save-directory"
       }
     }
   }
@@ -223,6 +224,7 @@ The endpoint provides read operations such as:
 - `get_code_graph` and `get_file_imports` (the import graph: load-bearing files, cycles, and one file's importers/imports joined to the pages citing them)
 - `get_coverage`, `check_dedup`, and `check_drift`
 - `get_feature_map` and `get_workspace_map`
+- `get_workspace_impact` and `get_workspace_impact_detail` for potential Workspace impact and its evidence
 - `get_authoring_guide`
 
 It also provides validated write operations:
@@ -235,7 +237,9 @@ It also provides validated write operations:
 
 The calling Agent authors the Page body; CodeWiki validates that References resolve, stamps identity and Drift evidence, and prevents duplicate authoring.
 
-The Workspace map tools work on the Workspace whose save location `CODEWIKI_WORKSPACE_DIR` names, by its exact absolute path (the folder that holds `workspace.json`); without it they answer that no Workspace is configured. The endpoint never reads the registry, so it checks what the file and its own project can show, captures evidence only in its own code, and marks everything it writes unverified. A person approves each entry in the app's Workspace Feature map, which runs the app's checks against every member, or rejects it.
+Set `CODEWIKI_WORKSPACE_DIR` to the optional exact absolute path of a Workspace's save location, the folder holding `workspace.json`. The Workspace tools report when it is unset. Workspace map edits use the map file and the server's own project to check evidence and mark each edit unverified. A person approves or rejects each edit in the app's Workspace Feature map after checks against the members.
+
+Workspace impact uses that save location and the local registry to verify the Workspace and its member checkouts. Request `get_workspace_impact`, inspect coverage, then pass its context and selected ids to `get_workspace_impact_detail`. Detail can run in a later process using the same Workspace and local CodeWiki user state. Use the indicated code locations and widen the investigation where coverage is missing. See the [MCP schema and examples](src/lib/wiki/workspace-impact/README.md#live-endpoint-mcp).
 
 Set `CODEWIKI_MCP_READONLY=1` to expose only the read surface: the write tools are withheld from `tools/list` entirely, and the read operations that would otherwise persist a derived import-graph cache compute it in memory instead, so the wiki directory is left untouched. The variable accepts `1`, `true`, `yes`, or `on` to enable read-only and `0`, `false`, `no`, `off`, or empty to disable it (case-insensitive). Any other value enables read-only and logs a warning on stderr — an unreadable setting of a write gate is resolved by keeping the gate closed.
 
