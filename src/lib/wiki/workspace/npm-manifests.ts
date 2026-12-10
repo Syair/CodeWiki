@@ -53,6 +53,12 @@ const MAX_GLOB_DEPTH = 6;
 
 type Manifest = Record<string, unknown>;
 
+type ManifestIO = {
+  readText: (path: string) => Promise<string>;
+  children: (path: string) => Promise<string[]>;
+  visit?: () => void;
+};
+
 /** `file` relative to `root`, spelled with `/` whatever the platform's separator. */
 export function manifestLabel(
   root: string,
@@ -62,10 +68,10 @@ export function manifestLabel(
   return path.relative(root, file).split(path.sep).join("/");
 }
 
-async function readManifest(path: string): Promise<Manifest | "missing"> {
+async function readManifest(path: string, io: ManifestIO): Promise<Manifest | "missing"> {
   let text: string;
   try {
-    text = await readFile(path, "utf8");
+    text = await io.readText(path);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return "missing";
     throw err;
@@ -82,10 +88,10 @@ function stringList(value: unknown): string[] {
 }
 
 /** The package globs a root lists: pnpm's file first, then the manifest's `workspaces`. */
-async function packageGlobs(root: string, rootManifest: Manifest | null): Promise<string[]> {
+async function packageGlobs(root: string, rootManifest: Manifest | null, io: ManifestIO): Promise<string[]> {
   const globs: string[] = [];
   try {
-    const parsed: unknown = parseYaml(await readFile(join(root, "pnpm-workspace.yaml"), "utf8"));
+    const parsed: unknown = parseYaml(await io.readText(join(root, "pnpm-workspace.yaml")));
     if (parsed && typeof parsed === "object") globs.push(...stringList((parsed as Manifest).packages));
   } catch {
     // No pnpm workspace file, or one that does not parse: the manifest's field may still list them.
@@ -116,22 +122,27 @@ async function subdirectories(dir: string): Promise<string[]> {
 }
 
 /** The directories under `root` a glob of `/`-separated segments names. */
-async function expandGlob(root: string, segments: readonly string[], depth = 0): Promise<string[]> {
+async function expandGlob(root: string, segments: readonly string[], io: ManifestIO, depth = 0): Promise<string[]> {
+  io.visit?.();
   if (segments.length === 0) return [root];
   const [head, ...rest] = segments;
   if (head === "**") {
-    const here = await expandGlob(root, rest, depth);
+    const here = await expandGlob(root, rest, io, depth);
     if (depth >= MAX_GLOB_DEPTH) return here;
-    const below = await Promise.all(
-      (await subdirectories(root)).map((name) => expandGlob(join(root, name), segments, depth + 1)),
-    );
-    return [...here, ...below.flat()];
+    const names = await io.children(root);
+    const expand = (name: string) => expandGlob(join(root, name), segments, io, depth + 1);
+    if (!io.visit) return [...here, ...(await Promise.all(names.map(expand))).flat()];
+    for (const name of names) here.push(...await expand(name));
+    return here;
   }
-  if (!/[*?]/.test(head!)) return expandGlob(join(root, head!), rest, depth + 1);
+  if (!/[*?]/.test(head!)) return expandGlob(join(root, head!), rest, io, depth + 1);
   const pattern = segmentPattern(head!);
-  const matches = (await subdirectories(root)).filter((name) => pattern.test(name));
-  const below = await Promise.all(matches.map((name) => expandGlob(join(root, name), rest, depth + 1)));
-  return below.flat();
+  const names = (await io.children(root)).filter((name) => pattern.test(name));
+  const expand = (name: string) => expandGlob(join(root, name), rest, io, depth + 1);
+  if (!io.visit) return (await Promise.all(names.map(expand))).flat();
+  const below: string[] = [];
+  for (const name of names) below.push(...await expand(name));
+  return below;
 }
 
 function globSegments(glob: string): string[] {
@@ -143,16 +154,16 @@ function globSegments(glob: string): string[] {
 }
 
 /** The package directories a root lists, root excluded, each once in a stable order. */
-async function packageDirs(root: string, globs: readonly string[]): Promise<string[]> {
+async function packageDirs(root: string, globs: readonly string[], io: ManifestIO): Promise<string[]> {
   const include = globs.filter((glob) => !glob.startsWith("!"));
   const exclude = globs.filter((glob) => glob.startsWith("!")).map((glob) => glob.slice(1));
   const found = new Set<string>();
   for (const glob of include) {
-    for (const dir of await expandGlob(root, globSegments(glob))) found.add(dir);
+    for (const dir of await expandGlob(root, globSegments(glob), io)) found.add(dir);
   }
   const excluded = new Set<string>();
   for (const glob of exclude) {
-    for (const dir of await expandGlob(root, globSegments(glob))) excluded.add(dir);
+    for (const dir of await expandGlob(root, globSegments(glob), io)) excluded.add(dir);
   }
   found.delete(root);
   return [...found].filter((dir) => !excluded.has(dir)).sort();
@@ -164,11 +175,12 @@ async function packageDirs(root: string, globs: readonly string[]): Promise<stri
  * an npm checkout, which is not an error. A manifest that does not parse is
  * the other kind and names its file. Never throws.
  */
-export async function readNpmManifests(root: string): Promise<ManifestRead> {
+export async function readNpmManifests(root: string, scoped?: ManifestIO): Promise<ManifestRead> {
+  const io = scoped ?? { readText: (path) => readFile(path, "utf8"), children: subdirectories };
   const rootPath = join(root, "package.json");
   let rootManifest: Manifest | null;
   try {
-    const read = await readManifest(rootPath);
+    const read = await readManifest(rootPath, io);
     rootManifest = read === "missing" ? null : read;
   } catch {
     return {
@@ -180,10 +192,17 @@ export async function readNpmManifests(root: string): Promise<ManifestRead> {
   const manifests: { path: string; manifest: Manifest }[] = rootManifest
     ? [{ path: rootPath, manifest: rootManifest }]
     : [];
-  for (const dir of await packageDirs(root, await packageGlobs(root, rootManifest))) {
+  const globs = await packageGlobs(root, rootManifest, io);
+  if (scoped && (globs.length > 256 || globs.some((raw) => {
+    const glob = raw.replace(/^!/, "");
+    const segments = globSegments(glob);
+    return /^[/\\]/.test(glob) || segments.length > MAX_GLOB_DEPTH || segments.some((part) => part === ".." || part.includes(":") ||
+      part.length > 128 || (part !== "**" && (part.match(/\*/g)?.length ?? 0) > 1));
+  }))) return { ok: false, gap: { kind: "unreadable-manifest", message: "Workspace package globs exceed the scoped reader's limits." } };
+  for (const dir of await packageDirs(root, globs, io)) {
     const path = join(dir, "package.json");
     try {
-      const read = await readManifest(path);
+      const read = await readManifest(path, io);
       // A directory the glob matches that holds no manifest is no package.
       if (read !== "missing") manifests.push({ path, manifest: read });
     } catch {

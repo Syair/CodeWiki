@@ -56,6 +56,8 @@ type VersionedArtifactConfig<T> = {
    * first write leaves that directory ignoring itself.
    */
   ensureDir?: () => Promise<unknown>;
+  /** A caller with filesystem and byte bounds can read through its own gate. */
+  readText?: () => Promise<string>;
 };
 
 type VersionedArtifact<T> = {
@@ -122,7 +124,7 @@ export function versionedArtifact<T extends object>(
     },
     async read(matches) {
       try {
-        const value = decode(await readFile(config.path, "utf8"));
+        const value = decode(await (config.readText?.() ?? readFile(config.path, "utf8")));
         if (value === null) return null;
         if (matches && !(await matches(value))) return null;
         return value;

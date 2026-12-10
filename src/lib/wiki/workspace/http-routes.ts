@@ -103,6 +103,12 @@ export type HttpSurface = { routes: HttpRoute[]; calls: HttpCall[]; truncated: b
 
 export type HttpScanOptions = {
   signal?: AbortSignal;
+  scoped?: {
+    files: readonly string[];
+    truncated: boolean;
+    sites: number;
+    read: (file: string) => Promise<{ text: string; fingerprint: string } | null>;
+  };
   inspectSyntax?: boolean;
   /** Include display coordinates for the bounded Discovery evidence pack. */
   includeExcerptDetails?: boolean;
@@ -560,6 +566,10 @@ function readSyntaxSurface(root: Node, text: string, file: string, options: Http
 
 const POSSIBLE_SCRIPT_HTTP = /\b(?:fetch|axios|ky|got|ofetch|app|router|server|api|routes)\b/;
 
+export const isHttpDirectory = (name: string): boolean => !SKIPPED_DIRS.has(name) && !name.startsWith(".");
+export const isHttpSourceFile = (name: string): boolean =>
+  (SCRIPT.has(extname(name)) || extname(name) === PYTHON) && !name.endsWith(".d.ts") && !/\.(test|spec)\.\w+$/.test(name);
+
 /** Every source file under `root` the reader looks at, in a stable order, within {@link SCAN_LIMITS}. */
 async function sourceFiles(root: string, signal?: AbortSignal): Promise<{ files: string[]; truncated: boolean }> {
   const files: string[] = [];
@@ -584,9 +594,8 @@ async function sourceFiles(root: string, signal?: AbortSignal): Promise<{ files:
     for (const entry of entries) {
       signal?.throwIfAborted();
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRS.has(entry.name) && !entry.name.startsWith(".")) await walk(join(dir, entry.name), depth + 1);
-      } else if (entry.isFile() && (SCRIPT.has(extname(entry.name)) || extname(entry.name) === PYTHON)) {
-        if (entry.name.endsWith(".d.ts") || /\.(test|spec)\.\w+$/.test(entry.name)) continue;
+        if (isHttpDirectory(entry.name)) await walk(join(dir, entry.name), depth + 1);
+      } else if (entry.isFile() && isHttpSourceFile(entry.name)) {
         if (files.length >= SCAN_LIMITS.files) {
           truncated = true;
           stopped = true;
@@ -603,16 +612,26 @@ async function sourceFiles(root: string, signal?: AbortSignal): Promise<{ files:
 
 /** The routes and requests in the readable part of a checkout. Cancellation rejects the scan. */
 export async function readHttpSurface(root: string, options: HttpScanOptions = {}): Promise<HttpSurface> {
-  const { signal, onScannedFile, onSource, inspectSyntax } = options;
-  const found = await sourceFiles(root, signal);
+  const { signal, onScannedFile, onSource, inspectSyntax, scoped } = options;
+  const found = scoped ?? await sourceFiles(root, signal);
   let truncated = found.truncated;
   const routes: HttpRoute[] = [];
   const calls: HttpCall[] = [];
   const buffer = Buffer.allocUnsafe(SCAN_LIMITS.bytes + 1);
   for (const path of found.files) {
     signal?.throwIfAborted();
-    let bytes: Buffer;
-    try {
+    let text: string;
+    let fingerprint: string;
+    const file = scoped ? path : manifestLabel(root, path);
+    if (scoped) {
+      const held = await scoped.read(file);
+      signal?.throwIfAborted();
+      if (!held) {
+        truncated = true;
+        continue;
+      }
+      ({ text, fingerprint } = held);
+    } else try {
       const handle = await open(path, "r");
       try {
         if ((await handle.stat()).size > SCAN_LIMITS.bytes) {
@@ -630,7 +649,9 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
           truncated = true;
           continue;
         }
-        bytes = buffer.subarray(0, size);
+        const bytes = buffer.subarray(0, size);
+        fingerprint = onScannedFile ? sourceFingerprint(bytes) : "";
+        text = bytes.toString("utf8");
       } finally {
         await handle.close();
       }
@@ -639,10 +660,6 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
       truncated = true;
       continue;
     }
-    // UTF-8 replacement characters can represent distinct byte sequences.
-    const fingerprint = onScannedFile ? sourceFingerprint(bytes) : "";
-    const text = bytes.toString("utf8");
-    const file = manifestLabel(root, path);
     // Files without any supported HTTP syntax do not need to load a grammar.
     if (inspectSyntax && (extname(file) === PYTHON
       ? !text.includes("@")
@@ -655,6 +672,10 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
       ? lang && await withTree(text, lang, (tree) => readSyntaxSurface(tree, text, file, options)).catch(() => null)
       : { file, text, routes: readRoutes(text, file), calls: SCRIPT.has(extname(path)) ? readCalls(text, file) : [] };
     if (!scan) {
+      truncated = true;
+      continue;
+    }
+    if (scoped && routes.length + calls.length + scan.routes.length + scan.calls.length > scoped.sites) {
       truncated = true;
       continue;
     }

@@ -44,12 +44,13 @@
 
 import { execFile as execFileCb } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import { readEnvInt } from "@/lib/util/fail-closed-env";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { access, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, win32 } from "node:path";
+import { delimiter, isAbsolute, join, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
-import { toPosixPath } from "@/lib/util/path";
+import { containsPath, toPosixPath } from "@/lib/util/path";
 
 import {
   answered,
@@ -147,6 +148,24 @@ function spawnEnv(): NodeJS.ProcessEnv {
   return { ...process.env, [LAZY_FETCH_ENV]: "1" };
 }
 
+// An untrusted checkout must not supply git.exe through Windows' cwd lookup.
+async function isolatedExecutable(cwd: string, signal?: AbortSignal): Promise<string | null> {
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    signal?.throwIfAborted();
+    const path = dir.replace(/^"|"$/g, "");
+    if (!isAbsolute(path) || containsPath(cwd, path)) continue;
+    try {
+      const file = await realpath(join(path, process.platform === "win32" ? "git.exe" : "git"));
+      if (containsPath(cwd, file) || !(await stat(file)).isFile()) continue;
+      await access(file, constants.X_OK);
+      return file;
+    } catch {
+      // The next installed executable may be readable.
+    }
+  }
+  return null;
+}
+
 /**
  * Spawn `git args` in `cwd`: the one place a git process starts. Resolves on
  * every outcome. Callers shape-check what they put in `args`; this only runs
@@ -162,14 +181,23 @@ function spawnEnv(): NodeJS.ProcessEnv {
 export async function runGit(
   cwd: string,
   args: readonly string[],
-  opts: { timeoutMs?: number; maxBuffer?: number } = {},
+  opts: { timeoutMs?: number; maxBuffer?: number; signal?: AbortSignal; isolated?: boolean } = {},
 ): Promise<GitRun> {
   try {
-    const { stdout } = await execFile("git", [...args], {
+    const env = spawnEnv();
+    if (opts.isolated) {
+      for (const key of Object.keys(env)) if (/^git_/i.test(key)) delete env[key];
+      Object.assign(env, { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" });
+    }
+    const prefix = opts.isolated ? ["--no-replace-objects", "-c", "core.fsmonitor=false"] : [];
+    const executable = opts.isolated ? await isolatedExecutable(cwd, opts.signal) : "git";
+    if (!executable) return { ok: false, kind: "spawn", code: "ENOENT", stderr: "Git is not installed on an absolute PATH entry." };
+    const { stdout } = await execFile(executable, [...prefix, ...args], {
       cwd,
       timeout: opts.timeoutMs ?? TIMEOUT_MS,
       maxBuffer: opts.maxBuffer ?? MAX_BUFFER,
-      env: spawnEnv(),
+      env,
+      signal: opts.signal,
       windowsHide: true,
     });
     return { ok: true, stdout };
@@ -862,7 +890,7 @@ const NAME_STATUS: Record<string, FileChange["status"]> = {
  * new\0` for renames and copies, so the stream is walked by status rather
  * than by line.
  */
-function parseNameStatus(stdout: string): FileChange[] {
+export function parseNameStatus(stdout: string, pathSpelling = toPosixPath): FileChange[] {
   const records = splitNul(stdout);
   const changes: FileChange[] = [];
   for (let i = 0; i < records.length; ) {
@@ -875,12 +903,12 @@ function parseNameStatus(stdout: string): FileChange[] {
       if (first && second) {
         changes.push({
           status: NAME_STATUS[code[0]],
-          path: toPosixPath(second),
-          oldPath: toPosixPath(first),
+          path: pathSpelling(second),
+          oldPath: pathSpelling(first),
         });
       }
     } else if (first) {
-      changes.push({ status: NAME_STATUS[code[0]] ?? "modified", path: toPosixPath(first) });
+      changes.push({ status: NAME_STATUS[code[0]] ?? "modified", path: pathSpelling(first) });
     }
   }
   return changes;

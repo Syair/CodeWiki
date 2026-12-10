@@ -1,0 +1,110 @@
+import { isFullSha, parseNameStatus, runGit, type GitRun } from "@/lib/git";
+import { OperationError } from "@/lib/outcome";
+import { compareChangedSymbols } from "@/lib/wiki/freshness/impact-io";
+import { langForPath } from "@/lib/code/treesitter";
+import type { ChangedFile } from "@/lib/wiki/freshness/impact";
+import { isImpactPath, type ImpactChange } from "./schema";
+import { compareChanges } from "./diff";
+import { MAX_FILE_BYTES, type ScanBudget } from "./snapshot";
+
+const LIST_BYTES = 2 * 1024 * 1024;
+
+export class ImpactGit {
+  private prefix = "";
+  constructor(readonly root: string, private readonly signal: AbortSignal) {}
+
+  private async run(args: string[], maxBuffer = LIST_BYTES): Promise<GitRun> {
+    this.signal.throwIfAborted();
+    const result = await runGit(this.root, ["--literal-pathspecs", ...args], {
+      signal: this.signal, maxBuffer, isolated: true,
+    });
+    this.signal.throwIfAborted();
+    return result;
+  }
+
+  async checkout(): Promise<string | null> {
+    const answer = await this.run(["rev-parse", "--is-inside-work-tree", "--show-prefix"], 8192);
+    const match = answer.ok ? /^true\r?\n([^\r\n]*)\r?\n$/.exec(answer.stdout) : null;
+    if (!match || (match[1] && (!match[1].endsWith("/") || !isImpactPath(match[1].slice(0, -1))))) return null;
+    this.prefix = match[1];
+    return this.commit("HEAD");
+  }
+
+  async commit(ref: string): Promise<string | null> {
+    const answer = await this.run(["rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}"], 8192);
+    const sha = answer.ok ? answer.stdout.trim() : "";
+    return isFullSha(sha) ? sha : null;
+  }
+
+  async requireCommit(ref: string): Promise<string> {
+    const commit = await this.commit(ref);
+    if (!commit) throw new OperationError("bad-request", "A revision did not resolve to a local commit.");
+    return commit;
+  }
+
+  async changes(base: string, head: string) {
+    const result = await this.run([
+      "diff", "--relative", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=dirty",
+      "--name-status", "-z", "-M", "-l256", base, head, "--",
+    ]);
+    if (!result.ok) return { kind: result.kind === "timeout" ? "limit" : "unavailable" } as const;
+    const changes = parseNameStatus(result.stdout, (path) => path);
+    return { kind: "ok", changes: changes.sort(compareChanges) } as const;
+  }
+
+  async staged(head: string): Promise<string | null> {
+    const result = await this.run(["diff", "--relative", "--cached", "--no-ext-diff", "--no-textconv", "--raw", "--no-abbrev", "-z", head, "--"]);
+    return result.ok ? result.stdout : null;
+  }
+
+  async tree(head: string, path?: string): Promise<Map<string, string> | null> {
+    const selected = path === undefined ? this.prefix : this.prefix + path;
+    const result = await this.run(["ls-tree", "-r", "-z", "--full-tree", head, ...(selected ? ["--", selected] : [])]);
+    if (!result.ok) return null;
+    const entries = new Map<string, string>();
+    for (const record of result.stdout.split("\0")) {
+      const row = /^100(?:644|755) blob ([a-f0-9]{40}|[a-f0-9]{64})\t([\s\S]+)$/.exec(record);
+      if (!row || !row[2].startsWith(this.prefix)) continue;
+      const relative = row[2].slice(this.prefix.length);
+      if (isImpactPath(relative)) entries.set(relative, row[1]);
+    }
+    return entries;
+  }
+
+  private async blob(path: string, commit: string, budget: ScanBudget) {
+    if (budget.files === 0 || budget.bytes === 0) return { kind: "limit" } as const;
+    budget.files--;
+    const object = (await this.tree(commit, path))?.get(path);
+    if (!object) return { kind: "unavailable" } as const;
+    const result = await this.run(["cat-file", "blob", object], Math.min(MAX_FILE_BYTES, budget.bytes));
+    if (!result.ok) return { kind: result.kind === "timeout" ? "limit" : "unavailable" } as const;
+    budget.bytes = Math.max(0, budget.bytes - Buffer.byteLength(result.stdout));
+    return { kind: "ok", path, source: result.stdout } as const;
+  }
+
+  async symbols(change: ImpactChange, base: string, head: string | null, budget: ScanBudget): Promise<{
+    symbols: ChangedFile["symbols"];
+    status: "ok" | "unavailable" | "limit" | "unsupported";
+    beforeRead?: boolean;
+    afterRead?: boolean;
+  }> {
+    const before = change.oldPath ?? change.path;
+    if (!langForPath(change.path) || !langForPath(before) || (head === null && change.status !== "deleted")) {
+      return { symbols: null, status: "unsupported" };
+    }
+    const old = change.status === "added" ? { kind: "ok" as const, path: before, source: null } : await this.blob(before, base, budget);
+    const current = change.status === "deleted" ? { kind: "ok" as const, path: change.path, source: null }
+      : await this.blob(change.path, head!, budget);
+    const proven = { beforeRead: old.kind === "ok" && old.source !== null, afterRead: current.kind === "ok" && current.source !== null };
+    if (old.kind !== "ok" || current.kind !== "ok") return {
+      ...proven, symbols: null, status: old.kind === "limit" || current.kind === "limit" ? "limit" : "unavailable",
+    };
+    const selected = await compareChangedSymbols(old, current);
+    this.signal.throwIfAborted();
+    if (!selected) return { ...proven, symbols: null, status: "unavailable" };
+    const bounded = { added: selected.added, changed: selected.changed, removed: selected.removed };
+    if (Object.values(bounded).flat().some((symbol) => symbol.length > 256 || /[\p{Cc}]/u.test(symbol)) ||
+        Object.values(bounded).flat().length > 256) return { ...proven, symbols: null, status: "limit" };
+    return { ...proven, symbols: bounded, status: "ok" };
+  }
+}

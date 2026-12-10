@@ -137,6 +137,32 @@ export function mostSpecific(
   };
 }
 
+/** Compare the declarations in two already-read sides. A null side denotes an absent file. */
+export async function compareChangedSymbols(
+  before: { path: string; source: string | null },
+  after: { path: string; source: string | null },
+): Promise<ChangedFile["symbols"]> {
+  const [then, now] = await Promise.all([
+    declarations(before.source, before.path),
+    declarations(after.source, after.path),
+  ]);
+  if (!then || !now) return null;
+  const changed: string[] = [];
+  const added: string[] = [];
+  const removed: string[] = [];
+  for (const name of new Set([...then.keys(), ...now.keys()])) {
+    const a = then.get(name);
+    const b = now.get(name);
+    if (a === undefined) added.push(name);
+    else if (b === undefined) removed.push(name);
+    else if (a.hash !== b.hash) changed.push(name);
+  }
+  return mostSpecific(
+    { changed: changed.sort(), added: added.sort(), removed: removed.sort() },
+    (name) => new Set([...(then.get(name)?.containers ?? []), ...(now.get(name)?.containers ?? [])]),
+  );
+}
+
 /**
  * The files that differ between two revisions, under `root` and relative to
  * it, as References name them ({@link GitPort.changesBetween}), outside the
@@ -175,9 +201,9 @@ export async function changedFiles(
   // every declaration would then count as added or removed and a transient
   // failure would read as a code change.
   const side = async (absent: boolean, sha: string, path: string) => {
-    if (absent) return declarations(null, path);
+    if (absent) return { path, source: null };
     const blob = await git.showFileAtSha(root, sha, path);
-    return blob.ok ? declarations(blob.value, path) : null;
+    return blob.ok ? { path, source: blob.value } : null;
   };
   const out: ChangedFile[] = [];
   for (const { path, status, oldPath } of listed) {
@@ -185,23 +211,7 @@ export async function changedFiles(
       side(status === "added", before, oldPath ?? path),
       side(status === "deleted", after, path),
     ]);
-    let symbols: ChangedFile["symbols"] = null;
-    if (then && now) {
-      const changed: string[] = [];
-      const added: string[] = [];
-      const removed: string[] = [];
-      for (const name of new Set([...then.keys(), ...now.keys()])) {
-        const a = then.get(name);
-        const b = now.get(name);
-        if (a === undefined) added.push(name);
-        else if (b === undefined) removed.push(name);
-        else if (a.hash !== b.hash) changed.push(name);
-      }
-      symbols = mostSpecific(
-        { changed: changed.sort(), added: added.sort(), removed: removed.sort() },
-        (name) => new Set([...(then.get(name)?.containers ?? []), ...(now.get(name)?.containers ?? [])]),
-      );
-    }
+    const symbols = then && now ? await compareChangedSymbols(then, now) : null;
     out.push({ path, status, ...(oldPath ? { oldPath } : {}), symbols });
   }
   return out;

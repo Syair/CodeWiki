@@ -144,6 +144,7 @@ async function readMember(
   resolved: ResolvedMember,
   { signal, includeExcerptDetails }: Pick<CollectRelationshipEvidenceInput, "signal" | "includeExcerptDetails">,
   readSurface: typeof readHttpSurface,
+  prepared?: MapMember,
 ): Promise<Reading> {
   signal?.throwIfAborted();
   const name = memberName(resolved);
@@ -152,31 +153,21 @@ async function readMember(
   const sources = new Map<string, Map<number, RelationshipSource>>();
   const sourceFingerprints = new Map<string, string>();
   const gap = (kind: RelationshipGap["kind"], message: string) => gaps.push({ kind, memberIdentity: identity, message });
-  const access = await accessMemberSource(resolved);
+  const access = prepared ? null : await accessMemberSource(resolved);
   signal?.throwIfAborted();
-  if (!access.ok) {
-    gap("missing-member", access.gap.message);
+  if (access?.ok === false || (prepared && !prepared.cwd)) {
+    const note = access?.ok === false ? access.gap.message : prepared?.note ?? "The member's source is unavailable.";
+    gap("missing-member", note);
     return {
-      member: { identity, name, projectId: null, map: null, note: access.gap.message, scan: null, sourceFingerprints },
+      member: { identity, name, projectId: null, map: null, note, scan: null, sourceFingerprints },
       surface: null, sources, gaps,
     };
   }
-  const { cwd, wikiDir } = access.target;
-  const [id, loaded] = await Promise.all([readWikiProjectId(wikiDir), readFeatureMap(wikiDir)]);
+  const member = prepared ?? await readRelationshipMember(resolved, access!.target, gap);
   signal?.throwIfAborted();
-  const projectId = id.kind === "valid" ? id.id : null;
-  const map = loaded.load.status === "ok" ? loaded.load.map : null;
-  if (id.kind !== "valid") {
-    gap("missing-project-id", "problem" in id ? id.problem :
-      id.kind === "invalid" ? `${name} has an invalid Project id.` : `${name} has no Project id.`);
-  }
-  if (!map) {
-    gap("missing-feature-map", loaded.load.status === "missing"
-      ? `${name} has no Feature map at ${loaded.load.path}.`
-      : `${name}'s Feature map at ${loaded.load.path} could not be loaded (${loaded.load.status}).`);
-  }
+  const { cwd, map } = member;
   const citations = indexFeatureCitations(map);
-  const surface = await readSurface(cwd, {
+  const surface = await readSurface(cwd!, {
     signal,
     inspectSyntax: true,
     includeExcerptDetails,
@@ -194,13 +185,35 @@ async function readMember(
   if (surface.truncated) gap("incomplete-scan", `${name}'s HTTP scan skipped unreadable source or reached a scan limit.`);
   return {
     member: {
-      identity, name, projectId, map, cwd, wikiDir, revision: loaded.revision,
+      ...member,
       note: gaps[0]?.message ?? null,
       scan: { calls: surface.calls.length, routes: surface.routes.length, truncated: surface.truncated },
       sourceFingerprints,
     },
     surface, sources, gaps,
   };
+}
+
+async function readRelationshipMember(
+  resolved: ResolvedMember,
+  { cwd, wikiDir }: { cwd: string; wikiDir: string },
+  gap: (kind: RelationshipGap["kind"], message: string) => void,
+): Promise<MapMember> {
+  const { identity } = resolved;
+  const name = memberName(resolved);
+  const [id, loaded] = await Promise.all([readWikiProjectId(wikiDir), readFeatureMap(wikiDir)]);
+  const projectId = id.kind === "valid" ? id.id : null;
+  const map = loaded.load.status === "ok" ? loaded.load.map : null;
+  if (id.kind !== "valid") {
+    gap("missing-project-id", "problem" in id ? id.problem :
+      id.kind === "invalid" ? `${name} has an invalid Project id.` : `${name} has no Project id.`);
+  }
+  if (!map) {
+    gap("missing-feature-map", loaded.load.status === "missing"
+      ? `${name} has no Feature map at ${loaded.load.path}.`
+      : `${name}'s Feature map at ${loaded.load.path} could not be loaded (${loaded.load.status}).`);
+  }
+  return { identity, name, projectId, map, cwd, wikiDir, revision: loaded.revision, note: null };
 }
 
 function site(reading: Reading, source: HttpCall | HttpRoute): RelationshipSite {
@@ -486,7 +499,11 @@ async function existingRelationships(
 /** Collect one HTTP surface per readable member. Call again to read a later snapshot. */
 export async function collectWorkspaceRelationshipEvidence(
   input: CollectRelationshipEvidenceInput,
-  deps: { readSurface?: typeof readHttpSurface; connectionDrift?: ConnectionDriftDeps } = {},
+  deps: {
+    readSurface?: typeof readHttpSurface;
+    connectionDrift?: ConnectionDriftDeps;
+    prepared?: { members: ReadonlyMap<string, MapMember>; workspaceMap: WorkspaceMapState };
+  } = {},
 ): Promise<WorkspaceRelationshipEvidence> {
   const { signal, workspaceId, includeExcerptDetails } = input;
   signal?.throwIfAborted();
@@ -495,7 +512,8 @@ export async function collectWorkspaceRelationshipEvidence(
   // A bounded file read per member is still expensive across a large Workspace.
   // Process members in order to bound simultaneous filesystem and parser work.
   for (const identity of [...resolved.keys()].sort(compareText)) {
-    readings.push(await readMember(resolved.get(identity)!, { signal, includeExcerptDetails }, deps.readSurface ?? readHttpSurface));
+    readings.push(await readMember(resolved.get(identity)!, { signal, includeExcerptDetails },
+      deps.readSurface ?? readHttpSurface, deps.prepared?.members.get(identity)));
   }
   const members = readings.map(({ member }) => member);
   const gaps = readings.flatMap((reading) => reading.gaps);
@@ -511,7 +529,7 @@ export async function collectWorkspaceRelationshipEvidence(
       gaps.push({ kind: "duplicate-project-id", memberIdentity: identity, message: `${name} shares Project id ${projectId} with another member.` });
     }
   }
-  const workspaceMap = await readWorkspaceMapState(input.location);
+  const workspaceMap = deps.prepared?.workspaceMap ?? await readWorkspaceMapState(input.location);
   signal?.throwIfAborted();
   const existing = input.includeExisting === false
     ? []
