@@ -132,6 +132,25 @@ describe("readMemberCards", () => {
     for (const card of [invalidCard, corruptCard, absentCard]) expect(card!.wikiUrl).toBeNull();
   });
 
+  it("names an invalid id it cannot quote by its type, and still reads every other member", async () => {
+    // About 10 KB: an array nested 5,000 levels deep where the id should be.
+    const deep = await checkout("deep");
+    const nested = `${"[".repeat(5_000)}${"]".repeat(5_000)}`;
+    await writeFile(join(deep.path, WIKI_DIR, "policy.json"), `{ "project": { "id": ${nested} } }`, "utf8");
+    const long = await checkout("long");
+    await writeFile(join(long.path, WIKI_DIR, "policy.json"), JSON.stringify({ project: { id: "x".repeat(5_000) } }), "utf8");
+    const healthy = await checkout("healthy", { id: true, map: featureMap() });
+    for (const path of [deep.path, long.path, healthy.path]) await addProject({ path });
+
+    const [deepCard, longCard, healthyCard] = await readMemberCards(await members(deep.path, long.path, healthy.path));
+
+    expect(deepCard!.wikiNote).toMatch(/Project id that is not one \(an array\).*Repair project\.id/);
+    // A string is quoted only up to a bounded preview.
+    expect(longCard!.wikiNote).toContain(`("${"x".repeat(40)}…")`);
+    expect(longCard!.wikiNote!.length).toBeLessThan(400);
+    expect(healthyCard).toMatchObject({ wikiUrl: `/p/${healthy.id}/wiki/features`, map: "ok", features: 1 });
+  });
+
   it("names no checkout for an id several checkouts hold and none was chosen to serve", async () => {
     const first = await checkout("first", { id: true });
     const second = join(work, "second");

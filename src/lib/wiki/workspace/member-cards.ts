@@ -36,6 +36,26 @@ export type MemberCard = WorkspaceMemberStatus & {
 const NO_ID_NOTE =
   "Its wiki has no Project id, so it has no address of its own yet. Set one from its own wiki: switch to it with the project switcher, then choose Create Project id.";
 
+/** Longest stretch of an invalid string id quoted back to the reader. */
+const PREVIEW_CHARS = 40;
+
+/**
+ * What an invalid `project.id` holds, in a few words. It comes off disk and
+ * may be anything: a string is quoted up to a bounded preview, and an array
+ * or object is named by its type and never walked, so a deeply nested value
+ * cannot make describing it throw and take the other members down with it.
+ */
+function describeRaw(raw: unknown): string {
+  if (typeof raw === "string") {
+    const preview = raw.length > PREVIEW_CHARS ? `${raw.slice(0, PREVIEW_CHARS)}…` : raw;
+    return `"${preview}"`;
+  }
+  if (Array.isArray(raw)) return "an array";
+  if (raw === null) return "null";
+  if (typeof raw === "object") return "an object";
+  return typeof raw === "number" || typeof raw === "boolean" ? String(raw) : `a ${typeof raw}`;
+}
+
 /**
  * Why a wiki has no Project id to link by. Only an absent one is created from
  * the project's own wiki; one that is there but cannot be used is never minted
@@ -44,7 +64,7 @@ const NO_ID_NOTE =
 function noIdNote(reading: WikiProjectIdReading | undefined): string {
   switch (reading?.kind) {
     case "invalid":
-      return `Its wiki's policy.json holds a Project id that is not one (${JSON.stringify(reading.raw)}), so it has no address of its own. Repair project.id in that policy.json: a new Project id is not created over it.`;
+      return `Its wiki's policy.json holds a Project id that is not one (${describeRaw(reading.raw)}), so it has no address of its own. Repair project.id in that policy.json: a new Project id is not created over it.`;
     case "corrupt":
       return `Its wiki's policy.json cannot be used (${reading.problem}), so it has no address of its own. Repair that file: a Project id is not created over it.`;
     case "unreadable":
