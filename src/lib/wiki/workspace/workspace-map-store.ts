@@ -264,12 +264,33 @@ function applyChange(file: WorkspaceMapFile, change: ExternalChange): WorkspaceM
  * `workspace.json` defines, both re-checked under the lock. The app's lock
  * names the Workspace by id; the Live endpoint's and the CLI's name the folder.
  */
-export type LocationLock = <T>(work: (location: string, definition: WorkspaceDefinition) => Promise<T>) => Promise<T>;
+export type LocationLock = <T>(work: (
+  location: string,
+  definition: WorkspaceDefinition,
+  rereadDefinition?: () => Promise<WorkspaceDefinition>,
+) => Promise<T>) => Promise<T>;
 
 export const appLock =
-  (id: string): LocationLock =>
+  (id: string, options?: { readOnly?: boolean }): LocationLock =>
   (work) =>
-    withWorkspaceLocation(id, work);
+    withWorkspaceLocation(id, (path, definition, _registeredLocation, rereadDefinition) =>
+      work(path, definition, rereadDefinition), options);
+
+async function requireWorkspaceMapRevision(location: string, baseRevision: WorkspaceMapRevision | null) {
+  const load = await readWorkspaceMapFile(location);
+  const problem = workspaceMapProblem(load);
+  if (problem !== null) throw new OperationError("conflict", `${problem} Nothing was written.`);
+  const found = load.status === "ok" ? load.revision : NO_WORKSPACE_MAP;
+  if (baseRevision !== null && found !== baseRevision) {
+    throw new OperationError(
+      "conflict",
+      found === NO_WORKSPACE_MAP
+        ? `${load.path} is gone since this change was made. Nothing was written; reload to see what the Workspace holds now.`
+        : `${load.path} changed since this change was made. Nothing was written and nothing was merged; reload to see what the Workspace holds now.`,
+    );
+  }
+  return load;
+}
 
 /**
  * Write the file at the save location `lock` holds that `change` makes of
@@ -283,25 +304,37 @@ export async function writeWorkspaceMapAt(
   lock: LocationLock,
   baseRevision: WorkspaceMapRevision | null,
   change: (file: WorkspaceMapFile, definition: WorkspaceDefinition) => WorkspaceMapFile | Promise<WorkspaceMapFile>,
+  options?: { beforeReplace: (rereadDefinition: () => Promise<WorkspaceDefinition>) => Promise<void> },
 ): Promise<WorkspaceMapWritten> {
-  return lock(async (location, definition) => {
-    const load = await readWorkspaceMapFile(location);
-    const problem = workspaceMapProblem(load);
-    if (problem !== null) throw new OperationError("conflict", `${problem} Nothing was written.`);
-    const found = load.status === "ok" ? load.revision : NO_WORKSPACE_MAP;
-    if (baseRevision !== null && found !== baseRevision) {
-      throw new OperationError(
-        "conflict",
-        found === NO_WORKSPACE_MAP
-          ? `${load.path} is gone since this change was made. Nothing was written; reload to see what the Workspace holds now.`
-          : `${load.path} changed since this change was made. Nothing was written and nothing was merged; reload to see what the Workspace holds now.`,
-      );
-    }
+  return lock(async (location, definition, rereadDefinition) => {
+    const load = await requireWorkspaceMapRevision(location, baseRevision);
     const next = await change(load.status === "ok" ? load.file : EMPTY_WORKSPACE_MAP, definition);
     const text = serializeWorkspaceMap(next);
-    await atomicReplace(load.path, text);
+    const revision = workspaceMapRevision(text);
+    if (options) {
+      if (baseRevision === null || !rereadDefinition) throw new Error("A guarded replace requires a revision and an app lock.");
+      if (parseWorkspaceMap(text).status !== "ok") throw new Error("The prepared Workspace map is invalid.");
+      let attempted = false;
+      try {
+        await atomicReplace(load.path, text, {
+          async beforeRename() {
+            await options.beforeReplace(rereadDefinition);
+            await requireWorkspaceMapRevision(location, baseRevision);
+            attempted = true;
+          },
+        });
+      } catch (error) {
+        // A publish may have reached the filesystem before an error reached
+        // the caller. Recognize only the exact revision this batch prepared.
+        if (!attempted) throw error;
+        const current = await readWorkspaceMapFile(location);
+        if (current.status !== "ok" || current.revision !== revision) throw error;
+      }
+    } else {
+      await atomicReplace(load.path, text);
+    }
     const { externals, connections, handOvers } = next;
-    return { externals, connections, handOvers, revision: workspaceMapRevision(text) };
+    return { externals, connections, handOvers, revision };
   });
 }
 

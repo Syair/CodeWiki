@@ -195,7 +195,7 @@ export function applyDiscoveryDecision(
     ...row,
     decision: decision.decision,
     evidenceIds: decision.evidenceIds,
-    justification: publicText(decision.justification.trim(), 320),
+    justification: publicText(decision.justification.trim(), 320).trim(),
     committable,
     ownershipConfirmed,
     reason,

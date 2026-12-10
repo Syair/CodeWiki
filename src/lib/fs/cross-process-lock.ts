@@ -183,16 +183,23 @@ export async function releaseCrossProcessLock(rawLockDir: string, token?: string
   await rm(lockDir, { recursive: true, force: true }).catch(() => {});
 }
 
-const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
+const heldLocks = new AsyncLocalStorage<ReadonlyMap<string, string | null>>();
 
 /** Whether this async call chain already holds `lockDir`. */
 export function holdsCrossProcessLock(lockDir: string): boolean {
   return heldLocks.getStore()?.has(resolve(lockDir)) ?? false;
 }
 
-function runHolding<T>(lockDir: string, work: () => Promise<T>): Promise<T> {
-  const next = new Set(heldLocks.getStore() ?? []);
-  next.add(lockDir);
+/** Check the on-disk lease as well as the call chain before a guarded publish. */
+export async function ownsCrossProcessLock(lockDir: string): Promise<boolean> {
+  const path = resolve(lockDir);
+  const token = heldLocks.getStore()?.get(path);
+  return !!token && (await readMeta(path))?.token === token;
+}
+
+function runHolding<T>(lockDir: string, token: string | null, work: () => Promise<T>): Promise<T> {
+  const next = new Map(heldLocks.getStore());
+  next.set(lockDir, token);
   return heldLocks.run(next, work);
 }
 
@@ -225,10 +232,10 @@ async function lease<T>(
     if (onBusy === "busy") return { ok: false, reason: "busy" };
     if (onBusy === "throw") throw new Error(`Timed out waiting for cross-process lock: ${lockDir}`);
     onBusy.proceed();
-    return { ok: true, value: await runHolding(lockDir, work) };
+    return { ok: true, value: await runHolding(lockDir, null, work) };
   }
   try {
-    return { ok: true, value: await runHolding(lockDir, work) };
+    return { ok: true, value: await runHolding(lockDir, token, work) };
   } finally {
     await releaseCrossProcessLock(lockDir, token);
   }

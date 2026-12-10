@@ -9,6 +9,8 @@ import { OperationError } from "@/lib/outcome";
 import { resolveWorkspaceMembers, withWorkspaceLocation, type ResolvedMember } from "@/lib/projects/workspaces";
 import { isRunInFlight, type RunSnapshot } from "@/lib/runs/run-model";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
+import { processGlobal } from "@/lib/util/process-global";
+import type { WorkspaceMapRevision } from "@/lib/wiki/workspace/workspace-map-file";
 import { buildRelationshipCandidates, relationshipCandidateKey, selectRelationshipCandidates } from "@/lib/wiki/workspace/relationship-candidates";
 import { collectWorkspaceRelationshipEvidence, type WorkspaceRelationshipEvidence } from "@/lib/wiki/workspace/relationship-evidence";
 import { readWorkspaceDefinitionBasis, readWorkspaceMemberBasis, type WorkspaceBasis } from "@/lib/wiki/workspace/workspace-basis";
@@ -89,7 +91,7 @@ type Detail = {
 };
 
 export type DiscoverySnapshot = Omit<RunSnapshot<Detail>, "proposal" | "projectPath"> & {
-  proposal: { rows: DiscoveryRow[] } | null;
+  proposal: { rows: DiscoveryRow[]; workspaceRevision: WorkspaceMapRevision } | null;
 };
 
 type DiscoveryStart = {
@@ -182,7 +184,9 @@ function publicSnapshot(snapshot: RunSnapshot<Detail> | null): DiscoverySnapshot
       model: agent.model === null ? null : publicText(agent.model, 120),
       effort: agent.effort === null ? null : publicText(agent.effort, 80),
     },
-    proposal: snapshot.phase === "complete" && proposal ? { rows: proposal.rows } : null,
+    proposal: snapshot.phase === "complete" && proposal
+      ? { rows: proposal.rows, workspaceRevision: proposal.basis.workspaceMapRevision }
+      : null,
   };
 }
 
@@ -429,8 +433,18 @@ const store = createRunStore<Detail, Start>({
 });
 
 const runKey = (workspaceId: string) => `workspace:${workspaceId}`;
+// Approval, discard and cancellation can be served by separate route bundles.
+const decisions = processGlobal("relationship-discovery.decisions", () => new Map<string, string>());
+
+function requireNoDecision(workspaceId: string, runId?: string): void {
+  const active = decisions.get(workspaceId);
+  if (active !== undefined && (runId === undefined || runId === active)) {
+    throw new OperationError("busy", "This Relationship Discovery proposal is being approved.");
+  }
+}
 
 export function requireDiscoverySlot(workspaceId: string): void {
+  requireNoDecision(workspaceId);
   const current = store.get(runKey(workspaceId));
   if (current && (isRunInFlight(current.phase) || current.proposal)) {
     throw new OperationError("busy", "A Relationship Discovery Run is active or a proposal awaits review.");
@@ -463,12 +477,37 @@ function requireRun(workspaceId: string, runId: string) {
 }
 
 export function cancelDiscoveryRun(workspaceId: string, runId: string): DiscoverySnapshot | null {
+  requireNoDecision(workspaceId, runId);
   requireRun(workspaceId, runId);
   return publicSnapshot(store.cancel(runKey(workspaceId)));
 }
 
 export function discardDiscoveryRun(workspaceId: string, runId: string): void {
+  requireNoDecision(workspaceId, runId);
   if (!store.discard(runKey(workspaceId), runId)) {
     throw new OperationError("not-found", "This Relationship Discovery Run is no longer current.");
+  }
+}
+
+/** Keep the decision independent of the request signal and of run eviction. */
+export async function withDiscoveryDecision<T>(
+  workspaceId: string,
+  runId: string,
+  approve: (proposal: DiscoveryProposal) => Promise<T>,
+): Promise<T> {
+  requireNoDecision(workspaceId);
+  const current = requireRun(workspaceId, runId);
+  if (current.phase !== "complete" || !current.proposal) {
+    throw new OperationError("conflict", "This Relationship Discovery Run has no completed proposal to approve.");
+  }
+  decisions.set(workspaceId, runId);
+  try {
+    const result = await approve(current.proposal);
+    // Success consumes the proposal. A refusal leaves it visible for review
+    // or discard. Another decision must still pass the original revision.
+    store.discard(runKey(workspaceId), runId);
+    return result;
+  } finally {
+    decisions.delete(workspaceId);
   }
 }

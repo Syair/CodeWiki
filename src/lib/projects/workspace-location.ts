@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { withCrossProcessLocks } from "@/lib/fs/cross-process-lock";
+import { ownsCrossProcessLock, withCrossProcessLocks } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
 import { containsPath, pathIdentity } from "@/lib/util/path";
 import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
@@ -266,6 +266,7 @@ type LockedLocation = {
   path: string;
   directory: SaveDirectory | null;
   verify: (mustExist: boolean) => Promise<void>;
+  ownsLease: () => Promise<boolean>;
 };
 
 /** Run `work` holding every named save location's lock; contention is the caller's `busy`. */
@@ -279,6 +280,7 @@ export async function withLocationLocks<T, const Locations extends readonly stri
     return {
       path: first.path,
       directory: existed ? first.ancestor : null,
+      ownsLease: () => ownsCrossProcessLock(locationLockDir(first.path)),
       async verify(mustExist) {
         const current = await resolveForWrite(location);
         const exists = current.ancestor.path === current.path;

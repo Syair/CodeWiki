@@ -6,6 +6,7 @@ import { readWorkspace, resolveWorkspaceMembers, type ResolvedMember, type Works
 import { pathIdentity } from "@/lib/util/path";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import type { FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
+import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import { NO_WORKSPACE_MAP, type WorkspaceMapRevision } from "./workspace-map-file";
 import { readWorkspaceMapFile, workspaceMapProblem } from "./workspace-map-store";
@@ -38,11 +39,18 @@ async function readBasisDirectory(location: string): Promise<string | null> {
   }
 }
 
-export async function readWorkspaceMemberBasis({ identity, project }: ResolvedMember): Promise<WorkspaceMemberBasis> {
+/** The map and revision used for an endpoint check must come from one read. */
+export async function readWorkspaceMemberState({ identity, project }: ResolvedMember): Promise<{
+  basis: WorkspaceMemberBasis;
+  map: FeatureMap | null;
+}> {
   if (!project) {
     return {
-      identity, status: "unavailable", projectId: null, cwd: null, wikiDir: null, featureMapRevision: null,
-      problems: [`No longer a registered project: ${identity}`],
+      basis: {
+        identity, status: "unavailable", projectId: null, cwd: null, wikiDir: null, featureMapRevision: null,
+        problems: [`No longer a registered project: ${identity}`],
+      },
+      map: null,
     };
   }
   const wiki = effectiveWikiDir(project);
@@ -53,7 +61,10 @@ export async function readWorkspaceMemberBasis({ identity, project }: ResolvedMe
 
   if (wikiDir === null) {
     problems.push(`Cannot resolve the wiki dir: ${wiki}`);
-    return { identity, status: "unavailable", projectId: null, cwd, wikiDir, featureMapRevision: null, problems };
+    return {
+      basis: { identity, status: "unavailable", projectId: null, cwd, wikiDir, featureMapRevision: null, problems },
+      map: null,
+    };
   }
   // Wiki policy and map bytes can change independently, including while either file has a gap.
   const [id, featureMap] = await Promise.all([readWikiProjectId(wikiDir), readFeatureMap(wikiDir)]);
@@ -63,22 +74,33 @@ export async function readWorkspaceMemberBasis({ identity, project }: ResolvedMe
   if (featureMap.load.status !== "ok" && featureMap.load.status !== "missing") {
     problems.push(`Cannot read the Feature map for ${project.name} (${featureMap.load.status}).`);
   }
+  const map = featureMap.load.status === "ok" ? featureMap.load.map : null;
   if (problems.length === 0 && cwd !== null && projectId !== null && featureMapRevision !== null) {
-    return { identity, status: "ok", projectId, cwd, wikiDir, featureMapRevision };
+    return { basis: { identity, status: "ok", projectId, cwd, wikiDir, featureMapRevision }, map };
   }
-  return { identity, status: "unavailable", projectId, cwd, wikiDir, featureMapRevision, problems };
+  return { basis: { identity, status: "unavailable", projectId, cwd, wikiDir, featureMapRevision, problems }, map };
+}
+
+export async function readWorkspaceMemberBasis(member: ResolvedMember): Promise<WorkspaceMemberBasis> {
+  return (await readWorkspaceMemberState(member)).basis;
+}
+
+export function workspaceDefinitionFingerprint(
+  { id, name, createdAt, members }: Pick<Workspace, "id" | "name" | "createdAt" | "members">,
+): string {
+  // The registry already stores members by canonical identity. The location can move without changing this definition.
+  return sourceFingerprint(JSON.stringify({ id, name, createdAt, members }));
 }
 
 export async function readWorkspaceDefinitionBasis(
-  { id, name, createdAt, members }: Pick<Workspace, "id" | "name" | "createdAt" | "members">,
+  definition: Pick<Workspace, "id" | "name" | "createdAt" | "members">,
   location: string,
 ): Promise<Omit<WorkspaceBasis, "members">> {
   const map = await readWorkspaceMapFile(location);
   if (map.status !== "ok" && map.status !== "missing") throw new OperationError("conflict", workspaceMapProblem(map)!);
   return {
-    workspaceId: id,
-    // The registry already stores members by canonical identity. The location can move without changing this definition.
-    definitionFingerprint: sourceFingerprint(JSON.stringify({ id, name, createdAt, members })),
+    workspaceId: definition.id,
+    definitionFingerprint: workspaceDefinitionFingerprint(definition),
     workspaceMapRevision: map.status === "ok" ? map.revision : NO_WORKSPACE_MAP,
   };
 }

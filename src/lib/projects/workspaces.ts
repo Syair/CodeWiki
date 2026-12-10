@@ -370,7 +370,12 @@ export async function updateWorkspace(
  */
 export async function withWorkspaceLocation<T>(
   id: string,
-  work: (location: string, definition: WorkspaceDefinition, registeredLocation: string) => Promise<T>,
+  work: (
+    location: string,
+    definition: WorkspaceDefinition,
+    registeredLocation: string,
+    rereadDefinition: () => Promise<WorkspaceDefinition>,
+  ) => Promise<T>,
   options?: { readOnly?: boolean },
 ): Promise<T> {
   const entry = await requireEntry(id, options);
@@ -384,7 +389,16 @@ export async function withWorkspaceLocation<T>(
   return withLocationLocks([location], async ([locked]) => {
     await requireStillAt(id, location, options);
     const path = locked.path;
-    return work(path, await requireDefinition(id, path), location);
+    const rereadDefinition = async () => {
+      await requireStillAt(id, location, options);
+      await locked.verify(true);
+      const definition = await requireDefinition(id, path);
+      if (!await locked.ownsLease()) {
+        throw new OperationError("conflict", "The Workspace save-location lock was lost. Reload and try again.");
+      }
+      return definition;
+    };
+    return work(path, await requireDefinition(id, path), location, rereadDefinition);
   });
 }
 

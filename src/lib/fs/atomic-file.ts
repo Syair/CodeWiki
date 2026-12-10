@@ -56,8 +56,11 @@ async function renameWithRetry(
   from: string,
   to: string,
   rename: AtomicReplaceOps["rename"],
+  beforeRename?: () => Promise<void>,
 ): Promise<void> {
   for (let retry = 0; ; retry += 1) {
+    // A failed rename can leave time for the reviewed dependencies to change.
+    if (beforeRename) await beforeRename();
     try {
       await rename(from, to);
       return;
@@ -91,7 +94,7 @@ async function renameWithRetry(
 export async function atomicReplace(
   path: string,
   contents: string,
-  options: { mode?: number; ops?: AtomicReplaceOps } = {},
+  options: { mode?: number; ops?: AtomicReplaceOps; beforeRename?: () => Promise<void> } = {},
 ): Promise<void> {
   const ops = options.ops ?? defaultOps;
   const tmp = `${path}.${ops.randomId()}.tmp`;
@@ -102,7 +105,7 @@ export async function atomicReplace(
       ...(options.mode === undefined ? {} : { mode: options.mode }),
     });
     await ops.sync(tmp);
-    await renameWithRetry(tmp, path, ops.rename);
+    await renameWithRetry(tmp, path, ops.rename, options.beforeRename);
   } finally {
     await ops.unlink(tmp).catch(() => {});
   }
