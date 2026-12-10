@@ -17,7 +17,7 @@ describe("controls keep contrast while they change state (COD-314)", () => {
       </Button>,
     );
     const classes = screen.getByRole("button", { name: "Run" }).className.split(/\s+/);
-    expect(classes).toContain("transition-[box-shadow,transform]");
+    expect(classes).toContain("transition-[box-shadow,translate]");
     expect(classes).toContain("motion-reduce:transition-none");
     expect(classes.filter((name) => /^transition(-all|-colors|-opacity)?$/.test(name))).toEqual([]);
     // Disabled still dims it; it is the change between the two that is no longer animated.
