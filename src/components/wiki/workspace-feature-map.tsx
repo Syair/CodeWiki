@@ -266,7 +266,7 @@ function FeatureNode({
       aria-current={selected ? "true" : undefined}
       data-feature-box={feature.name}
       data-emphasis={selected ? "selected" : emphasis}
-      className={`flex h-full flex-col justify-center rounded-lg border px-2.5 text-center shadow-sm transition-colors hover:border-foreground/50 ${FOCUS} ${BOX_EMPHASIS[selected ? "selected" : emphasis]}`}
+      className={`flex h-full flex-col justify-center rounded-lg border px-2.5 text-center shadow-sm transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 ${FOCUS} ${BOX_EMPHASIS[selected ? "selected" : emphasis]}`}
     >
       <span className="line-clamp-4 text-[13px] font-medium leading-[18px]">{feature.name}</span>
       {feature.domainName && (
@@ -308,7 +308,7 @@ function ExternalNode({
       aria-current={selected ? "true" : undefined}
       data-external-box={external.key}
       data-emphasis={selected ? "selected" : emphasis}
-      className={`flex h-full flex-col justify-center rounded-lg border-2 border-double px-2.5 text-center shadow-sm transition-colors hover:border-foreground/50 ${FOCUS} ${
+      className={`flex h-full flex-col justify-center rounded-lg border-2 border-double px-2.5 text-center shadow-sm transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 ${FOCUS} ${
         selected
           ? BOX_EMPHASIS.selected
           : emphasis === "faded"

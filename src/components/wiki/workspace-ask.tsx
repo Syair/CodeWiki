@@ -628,7 +628,7 @@ export function WorkspaceAskOverlay() {
         onClick={openOverlay}
         aria-label="Ask this Workspace"
         title={`Ask this Workspace (${ASK_SHORTCUT_LABEL})`}
-        className={`fixed bottom-4 right-4 z-30 flex size-11 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg transition-colors hover:bg-muted ${FOCUS}`}
+        className={`fixed bottom-4 right-4 z-30 flex size-11 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg transition-colors motion-reduce:transition-none hover:bg-muted ${FOCUS}`}
       >
         <MessageCircleQuestion className="size-5" />
       </button>
@@ -639,7 +639,7 @@ export function WorkspaceAskOverlay() {
     <section
       aria-labelledby="workspace-ask-panel-title"
       data-workspace-ask-panel
-      className="fixed bottom-4 right-4 z-30 flex max-h-[75vh] w-[400px] max-w-[calc(100vw-2rem)] origin-bottom-right animate-in fade-in-0 slide-in-from-bottom-2 zoom-in-95 duration-150 ease-out flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+      className="fixed bottom-4 right-4 z-30 flex max-h-[75vh] w-[400px] max-w-[calc(100vw-2rem)] origin-bottom-right animate-in slide-in-from-bottom-2 zoom-in-95 duration-150 ease-out motion-reduce:animate-none flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
         <MessageCircleQuestion className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
