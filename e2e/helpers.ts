@@ -85,6 +85,16 @@ export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
 }
 
 /**
+ * How long a Workspace screen that reads every member's source may take to
+ * answer: the Overview and the Map draw the system diagram, which scans each
+ * member's checkout on every request, several seconds per screen on a dev
+ * server and over the default 15s on a hosted runner. A client navigation
+ * stays on the previous screen until that answer arrives, so a wait for the
+ * new URL is a wait for the server (COD-319).
+ */
+export const MEMBER_READ_TIMEOUT = 45_000;
+
+/**
  * Wait until no button is part-way through fading in. The shared Button fades
  * from its disabled opacity when it is enabled, and a scan taken mid-fade
  * reads a contrast no reader sees once it settles (COD-314). Disabled buttons

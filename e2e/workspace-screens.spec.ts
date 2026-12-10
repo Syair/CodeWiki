@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations, buttonsSettled } from "./helpers";
+import { blockingViolations, buttonsSettled, MEMBER_READ_TIMEOUT } from "./helpers";
 
 /**
  * Journey: a Workspace's focused screens (COD-302). The Overview opens search
@@ -110,8 +110,10 @@ test("a search started in one Workspace never shows its answer in another's scre
 });
 
 test("every screen of a Workspace is reached by keyboard from its navigation", async ({ page }) => {
+  // Two Overview renders, each reading every member (MEMBER_READ_TIMEOUT), and three more screens.
+  test.slow();
   await page.goto(url(ids.a));
-  await expect(page.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   const nav = page.getByRole("navigation", { name: "Workspace sections" });
   for (const [label, path, heading] of [
     ["Search", "/search", "Search"],
@@ -123,7 +125,7 @@ test("every screen of a Workspace is reached by keyboard from its navigation", a
     await link.focus();
     await expect(link).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(new RegExp(`${url(ids.a, path)}$`));
+    await expect(page).toHaveURL(new RegExp(`${url(ids.a, path)}$`), { timeout: MEMBER_READ_TIMEOUT });
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
     await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
   }

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations, buttonsSettled } from "./helpers";
+import { blockingViolations, buttonsSettled, MEMBER_READ_TIMEOUT } from "./helpers";
 
 /**
  * Journey: a Workspace in its own place (COD-301). A Workspace has URLs of
@@ -78,20 +78,22 @@ async function expectNoProjectShell(page: Page) {
 test("two tabs on two Workspaces each keep the Workspace their URL names, whatever project is current", async ({
   context,
 }) => {
+  // Four Overview renders, each reading every member (MEMBER_READ_TIMEOUT), outlast the default budget on a hosted runner.
+  test.slow();
   const tabA = await context.newPage();
   const tabB = await context.newPage();
   await tabA.goto(url(ids.a));
   await tabB.goto(url(ids.b));
-  await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible();
-  await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible();
+  await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
+  await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   await expectNoProjectShell(tabA);
 
   // Another project becomes current; neither tab follows it.
   expect((await write("post", "/api/projects/current", { path: other })).ok()).toBe(true);
   await tabA.reload();
   await tabB.reload();
-  await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible();
-  await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible();
+  await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
+  await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
 
   // The shell's navigation stays in the tab's Workspace.
   const nav = tabA.getByRole("navigation", { name: "Workspace sections" });

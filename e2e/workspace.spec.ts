@@ -1,15 +1,16 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { blockingViolations, buttonsSettled } from "./helpers";
 import { NOW, RUN } from "./generation-fixtures";
 
 /**
  * Journey: Feature map generation over a Workspace's members (COD-271). A run
- * needs an Agent, so the run endpoint answers with a canned snapshot; what is
- * under test is the section that starts it and sends each member's reviewer
- * to that member's own Feature map.
+ * needs an Agent, so the run endpoint answers with a canned snapshot and
+ * `/api/agents` offers one, whatever this machine has installed (COD-318);
+ * what is under test is the section that starts it and sends each member's
+ * reviewer to that member's own Feature map.
  *
  * The suite's server reads the machine's registry, so this spec makes one
  * workspace over the project under test, saved in a scratch folder, and
@@ -46,8 +47,20 @@ test.afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
+async function fakeAgents(page: Page) {
+  const real = (await (await api.get("/api/agents")).json()) as { agents: { id: string; transport: string; api?: object }[] };
+  // The button waits for a Planning Agent: a hosted runner has no CLI and no key, so offer the API Agent.
+  const agents = real.agents.map((agent) =>
+    agent.transport === "api"
+      ? { ...agent, available: true, api: { ...agent.api, credentialSource: "environment" } }
+      : { ...agent, available: false },
+  );
+  await page.route("**/api/agents", (route) => route.fulfill({ json: { agents } }));
+}
+
 test("a Workspace starts its members' Feature map generation, and sends each review to its member", async ({ page }) => {
   test.skip(!member.projectId, "the wiki under test has no Project id, so its proposal has no address");
+  await fakeAgents(page);
   let started: unknown = null;
   await page.route("**/api/workspaces/feature-map?id=*", async (route) => {
     const request = route.request();
