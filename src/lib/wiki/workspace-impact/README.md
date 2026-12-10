@@ -1,10 +1,161 @@
 # Workspace impact V1
 
-Import summarizeWorkspaceImpact, explainWorkspaceImpact and their schemas from
-this directory. They use the local registry to resolve the explicit Workspace
-and member. HTTP and CLI callers can invoke them from wiki/operations. This
-layer can read Workspace relationships, the COD-210 symbol comparison and the
-EvidencePack selector. These layers do not depend on it.
+The HTTP and CLI adapters share the operations in
+`../operations/workspace-impact-ops.ts`. The engine uses the local registry to
+resolve the explicit Workspace and member. It reads Workspace relationships,
+the COD-210 symbol comparison and the EvidencePack selector.
+
+## HTTP and CLI
+
+### Choose the scope and input
+
+Use a registered Workspace and a unique **Project id** from that Workspace, or
+an opaque Workspace member id when a Project id occurs in several checkouts.
+The CLI selects the save directory through the agent adapter. `--workspace`
+is resolved against the shell's working directory and overrides the absolute
+`CODEWIKI_WORKSPACE_DIR` setting. The bounded impact operation reads the
+directory's `workspace.json` to identify the Workspace and requires the same
+physical directory in the local Workspace registry. It uses the registry to
+resolve that Workspace's members and wiki overrides. The app's current project,
+`CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR` are irrelevant to impact.
+
+```sh
+codewiki workspace-impact summary --workspace "$WORKSPACE" --member "$MEMBER" commits "$BASE" "$HEAD"
+codewiki workspace-impact summary --workspace "$WORKSPACE" --member "$MEMBER" diff "$BASE" external changes.diff
+git diff --no-ext-diff --no-textconv "$BASE" | codewiki workspace-impact summary --workspace "$WORKSPACE" --member "$MEMBER" diff "$BASE" worktree -
+codewiki workspace-impact summary --workspace "$WORKSPACE" --member "$MEMBER" seeds seeds.json
+```
+
+Use the selected member's working directory to generate a `worktree` diff.
+The `external` provenance also requires a base ref, and accepts a patch from
+another process. `diff`, `seeds` and `--context` accept a file or `-` for
+standard input. Seed files contain a JSON array.
+
+```json
+[
+  { "kind": "file", "path": "src/orders.ts" },
+  { "kind": "symbol", "path": "src/orders.ts", "symbol": "OrderService.fetchOrder" }
+]
+```
+
+A Feature seed has the form `{ "kind": "feature", "featureId": "<Feature id>" }`.
+Use an id from the selected member's Feature map.
+
+### Expand only the evidence you need
+
+1. Request a summary before editing or after preparing a diff.
+2. Read `coverage` and the omissions first. A gap tells you which member, reader
+   or bound limits the answer.
+3. Select relevant item or evidence IDs. Copy the entire summary `context` for
+   detail, and use the same CodeWiki user state and Workspace in the next process.
+4. Read the returned locations in the named members at their indicated revisions.
+   Widen the investigation where coverage is missing. Use a new summary if the
+   context became stale or if you need larger bounds.
+
+```sh
+status=0
+codewiki workspace-impact summary --workspace "$WORKSPACE" --member "$MEMBER" seeds seeds.json > summary.json || status=$?
+case "$status" in 0|3) ;; *) exit "$status";; esac
+
+node -e 'const s = require("./summary.json"); if (!s.context || !s.items[0]) process.exit(1); require("node:fs").writeFileSync("context.json", JSON.stringify(s.context))' || exit "$?"
+ITEM="$(node -p 'require("./summary.json").items[0].id')"
+codewiki workspace-impact detail --workspace "$WORKSPACE" --context context.json "$ITEM"
+```
+
+`--limits '{"depth":1,"items":10,"detailItems":5,"detailBytes":8192}'` on
+summary bounds both the summary and its future detail calls. Keep the context
+as returned. Detail has no independent traversal override. The CLI uses compact
+versioned JSON by default, also accepted explicitly with `--json`. Diagnostics
+for refusals are on stderr.
+
+### Send requests over HTTP
+
+POST JSON to `/api/workspaces/impact` for a summary and
+`/api/workspaces/impact/detail` to expand evidence. Use the Workspace id from
+its definition or the Workspace list. Each request carries its own scope.
+The local API accepts browser requests from the same loopback origin. An Agent
+using the packaged server reads its base URL and token from the local
+`~/.codewiki/server.json` discovery record and sends the token in the
+`x-codewiki-local-token` header. Keep the token out of transcripts.
+
+The V1 JSON summary request uses this shape. Replace the sample Workspace and
+Project ids with values from the same local Workspace.
+
+```json
+{
+  "version": 1,
+  "workspaceId": "orders-workspace",
+  "member": "00000000000000000000000001",
+  "input": { "kind": "commits", "base": "HEAD~1", "head": "HEAD" },
+  "limits": { "depth": 1, "items": 10, "detailItems": 5 }
+}
+```
+
+For a diff put the patch text in
+`"input": { "kind": "diff", "base": "HEAD", "source": "worktree", "diff": "..." }`.
+For pre-change analysis use `"input": { "kind": "seeds", "seeds": [...] }`
+with the same seed objects as the CLI. For detail, POST
+`{ "version": 1, "workspaceId": summary.workspaceId, "context": summary.context, "ids": [summary.items[0].id] }`
+after checking that both the context and the selected item exist.
+
+```js
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const { url, localToken } = JSON.parse(await readFile(join(homedir(), ".codewiki", "server.json"), "utf8"));
+async function impact(path, body) {
+  const response = await fetch(new URL(path, url), {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-codewiki-local-token": localToken },
+    body: JSON.stringify(body)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${result.error}`);
+  return result;
+}
+
+const request = JSON.parse(await readFile("summary-request.json", "utf8"));
+const summary = await impact("/api/workspaces/impact", request);
+console.log(summary.coverage);
+// Replace this selection with an item that answers the Agent's question.
+const item = summary.items[0];
+if (summary.context && item) {
+  const detail = await impact("/api/workspaces/impact/detail", {
+    version: 1, workspaceId: summary.workspaceId, context: summary.context, ids: [item.id]
+  });
+  console.log(detail);
+}
+```
+
+### Results and errors
+
+HTTP returns successful V1 results with status `200`, including partial
+results. The CLI marks partial or gapped results with exit `3` and still
+writes the V1 result. A completed result without reported gaps or omissions
+exits `0`. HTTP errors use the existing `{ "error": "…" }` shape. CLI errors
+use `{ "version": 1, "error": { "code": "…", "message": "…" } }`.
+
+| Condition | HTTP | CLI exit and error code |
+| --- | --- | --- |
+| Malformed input, unsafe source path, unsupported V1 schema, unknown ref, foreign context or unissued id | 400 | 64 `bad-request` |
+| Workspace or member outside scope, or an unavailable explicit save directory | 404 | 64 `not-found` |
+| Oversized request body or CLI input file | 413 (body) or 400 (diff field) | 64 `bad-request` |
+| Missing CLI Workspace configuration | — | 78 `configuration` |
+| HTTP origin or local-token check refused | 403 | — |
+| Ambiguous Project id, Workspace directory mismatch, missing or stale artifact, interrupted detail replay | 409 | 2 `conflict` |
+| Upload or CLI input read cancelled or timed out | 408 | 2 `interrupted` |
+| Summary analysis cancelled or past its deadline | 200 with a named gap and null context | 3 with the same gap |
+| Unexpected failure | 500 | 1 `internal` |
+
+The HTTP envelopes have byte caps of 1,552 KiB for summary and 16 KiB for
+detail. The actual patch is at most 256 KiB in either transport. CLI diff
+files and stdin are checked before parsing, as are seed and context JSON
+inputs. Upload and CLI input reads have a 10-second deadline. HTTP propagates
+the request's abort signal. The CLI handles SIGINT and SIGTERM during the
+command. Serialized response byte limits apply to the JSON document, with a
+trailing line feed added to CLI stdout. A summary's limits and coverage are
+the authority for its detail context. MCP wrapping is a follow-up.
 
 ## Public contract
 
@@ -98,14 +249,18 @@ once with distinct evidence paths.
 
 These are unmeasured defaults. Request overrides are bounded by the schemas.
 
-| Bound | Default |
-| --- | --- |
-| Expansion depth, candidate nodes, examined edges, retained paths | 3 / 128 / 256 / 256 |
-| Changed paths or seeds analyzed | 64 |
-| Source and Page file attempts, directory entries, bytes | 768 / 12,000 / 12 MiB |
-| Operation deadline | 15 seconds |
-| Summary items and serialized size | 30 / 48 KiB |
-| Detail evidence records and serialized size | 30 / 24 KiB |
+| V1 limit fields | Default | Maximum |
+| --- | --- | --- |
+| `depth`, `nodes`, `edges`, `paths` | 3 / 128 / 256 / 256 | 5 / 256 / 1,024 / 1,024 |
+| `changes` | 64 | 256 |
+| `scanFiles`, `scanEntries`, `scanBytes` | 768 / 12,000 / 12 MiB | 2,400 / 40,000 / 32 MiB |
+| `timeMs` | 15,000 | 30,000 |
+| `items`, `summaryBytes` | 30 / 48 KiB | 100 / 96 KiB |
+| `detailItems`, `detailBytes` | 30 / 24 KiB | 100 / 48 KiB |
+
+Limits are integers. The minimum is zero except for `changes` and `timeMs`
+(1), `summaryBytes` (12 KiB), and `detailBytes` (1 KiB). Use byte counts for
+all fields ending in `Bytes`.
 
 The Workspace limit is 12 members. The diff input limit is 256 KiB. V1 also
 caps individual file sizes, Reference comparisons, stored citations, package

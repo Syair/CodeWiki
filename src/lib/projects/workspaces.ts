@@ -129,7 +129,7 @@ async function readIndex({ readOnly = false, readIndexText = (path) => readFile(
     const unmoved = Array.isArray(parsed.unmoved) ? parsed.unmoved.filter(isUnmoved) : [];
     return { located: parsed.workspaces.filter(isLocated), unmoved };
   } catch {
-    if (readOnly) throw new OperationError("conflict", `The Workspace registry cannot be read: ${filePath()}`);
+    if (readOnly) throw new OperationError("conflict", "The Workspace registry cannot be read.");
     // Same rule as the registry: an unreadable file must not fail the view,
     // and the user's bytes are kept beside it rather than lost to the next
     // write.

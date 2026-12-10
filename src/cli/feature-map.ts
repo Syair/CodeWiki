@@ -10,7 +10,7 @@ import { booleanFlag, parseArgs } from "./args";
 import { cliAuthority } from "./authority";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";
-import { cliWorkspaceLocation } from "./workspace-map";
+import { cliWorkspaceLocation } from "./workspace-location";
 
 export const FEATURE_MAP_USAGE = `Usage: codewiki feature-map [<feature>] [--json] [--source <dir>] [--wiki <dir>] [--workspace <dir>]
        codewiki feature-map edit <file|-> [--dry-run] [--json] [--source <dir>] [--wiki <dir>] [--workspace <dir>]

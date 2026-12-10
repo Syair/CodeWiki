@@ -84,6 +84,16 @@ export class WorkspaceNotConfiguredError extends OperationError {
  * the process happens to run. `configured.name` is what the refusal calls it.
  */
 export async function resolveAgentWorkspaceDir(configured: { dir?: string; name?: string } = {}): Promise<string> {
+  const location = agentWorkspacePath(configured);
+  const read = await readSaveLocation(location);
+  if (!read.ok) {
+    throw new WorkspaceNotConfiguredError(`${configured.name ?? WORKSPACE_DIR_VARIABLE} does not name a Workspace save location. ${read.gap.message}`);
+  }
+  return location;
+}
+
+/** Select the agent path. Operations with bounded readers validate it themselves. */
+export function agentWorkspacePath(configured: { dir?: string; name?: string } = {}): string {
   const name = configured.name ?? WORKSPACE_DIR_VARIABLE;
   const raw = (configured.dir ?? process.env[WORKSPACE_DIR_VARIABLE] ?? "").trim();
   if (raw === "") {
@@ -95,12 +105,7 @@ export async function resolveAgentWorkspaceDir(configured: { dir?: string; name?
   if (!isAbsolute(raw)) {
     throw new WorkspaceNotConfiguredError(`${name} must be the absolute path of a Workspace save location: ${raw}`);
   }
-  const location = resolve(raw);
-  const read = await readSaveLocation(location);
-  if (!read.ok) {
-    throw new WorkspaceNotConfiguredError(`${name} does not name a Workspace save location. ${read.gap.message}`);
-  }
-  return location;
+  return resolve(raw);
 }
 
 /** The guarded write's lock for a folder named by path: the app's lock on it, the folder re-checked under it. */

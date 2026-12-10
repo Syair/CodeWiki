@@ -21,6 +21,7 @@ import type { z } from "zod";
 import { PROJECT_ID_HEADER } from "@/lib/http/project-header";
 import { classifyError, type FailureOutcome, type Outcome } from "@/lib/outcome";
 import type { CheckoutRemedyRefusal, RefusalCarrier } from "@/lib/wiki/placement/checkout-refusal";
+import { BoundedTextError, readBoundedText } from "@/lib/util/bounded-text";
 
 /**
  * A semantic failure the route seam maps to an HTTP status + JSON `{ error }`
@@ -203,7 +204,10 @@ export function etagJson<T>(
  * one: a body that is not JSON is a 400 "Invalid JSON body", one the schema
  * rejects a 400 naming each issue.
  */
-export async function parseBody<S extends z.ZodType>(req: Request, schema: S): Promise<z.output<S>> {
+export async function parseBody<S extends z.ZodType>(
+  req: Request, schema: S, bounds?: { bytes: number; timeMs: number },
+): Promise<z.output<S>> {
+  if (bounds) return schema.parse(await readBoundedJson(req, bounds));
   let raw: unknown;
   try {
     raw = await req.json();
@@ -211,4 +215,24 @@ export async function parseBody<S extends z.ZodType>(req: Request, schema: S): P
     throw new HttpError(400, "Invalid JSON body");
   }
   return schema.parse(raw);
+}
+
+async function readBoundedJson(req: Request, { bytes, timeMs }: { bytes: number; timeMs: number }): Promise<unknown> {
+  const signal = AbortSignal.any([req.signal, AbortSignal.timeout(timeMs)]);
+  const body = req.body;
+  if (!body) throw new HttpError(400, "Invalid JSON body");
+  if (Number(req.headers.get("content-length")) > bytes) {
+    void body.cancel().catch(() => {});
+    throw new HttpError(413, "Request body exceeds the byte limit");
+  }
+  try {
+    const text = await readBoundedText(body, bytes, signal);
+    return JSON.parse(text.replace(/^\uFEFF/, "")) as unknown;
+  } catch (error) {
+    if (signal.aborted) throw new HttpError(408, "Request body cancelled or timed out");
+    if (error instanceof BoundedTextError && error.reason === "size") {
+      throw new HttpError(413, "Request body exceeds the byte limit");
+    }
+    throw new HttpError(400, "Invalid JSON body");
+  }
 }

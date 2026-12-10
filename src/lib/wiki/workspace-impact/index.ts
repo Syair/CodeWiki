@@ -5,20 +5,22 @@ import { EvidenceReader } from "./evidence";
 import { relationships } from "./relationships";
 import { fitDetail, fitSummary, variedPaths } from "./render";
 import {
-  DEFAULT_IMPACT_LIMITS, ImpactReplaySchema, WORKSPACE_IMPACT_VERSION, WorkspaceImpactDetailRequestSchema, WorkspaceImpactRequestSchema,
+  DEFAULT_IMPACT_LIMITS, ImpactReplaySchema, MAX_IMPACT_TIME_MS, WORKSPACE_IMPACT_VERSION,
+  WorkspaceImpactDetailRequestSchema, WorkspaceImpactLocalDetailRequestSchema, WorkspaceImpactLocalRequestSchema, WorkspaceImpactRequestSchema,
   type ImpactCoverage, type ImpactLimits, type ImpactReplay, type WorkspaceImpactDetail, type WorkspaceImpactSummary,
 } from "./schema";
-import { loadImpactScope } from "./scope";
-import { digest, scanBudget } from "./snapshot";
+import { loadImpactScope, readImpactSaveLocation, type ImpactSaveLocation } from "./scope";
+import { assertImpactDirectory, digest, scanBudget } from "./snapshot";
 import { traverseImpact } from "./traverse";
 
 export * from "./schema";
 export { workspaceImpactMemberId } from "./scope";
 
 type ImpactOptions = { signal?: AbortSignal };
+type ImpactDetailOptions = ImpactOptions & { workspaceLocation?: string };
 
-function deadline(limits: ImpactLimits, caller?: AbortSignal): AbortSignal {
-  const timer = AbortSignal.timeout(limits.timeMs);
+function deadline(timeMs: number, caller?: AbortSignal): AbortSignal {
+  const timer = AbortSignal.timeout(timeMs);
   return caller ? AbortSignal.any([caller, timer]) : timer;
 }
 
@@ -37,10 +39,11 @@ function inputSummary(input: ImpactReplay): NonNullable<WorkspaceImpactSummary["
 async function analyze(
   workspaceId: string, member: string, limits: ImpactLimits, signal: AbortSignal,
   prepare: (scope: Awaited<ReturnType<typeof loadImpactScope>>) => Promise<ImpactReplay>,
+  location?: ImpactSaveLocation,
 ) {
   const coverage: ImpactCoverage[] = [];
   const budget = scanBudget(limits);
-  const scope = await loadImpactScope(workspaceId, member, budget, coverage, signal);
+  const scope = await loadImpactScope(workspaceId, member, budget, coverage, signal, location);
   const input = ImpactReplaySchema.parse(await prepare(scope));
   signal.throwIfAborted();
   const reader = new EvidenceReader(signal);
@@ -68,6 +71,8 @@ async function analyze(
     if (await git.checkout() !== head) throw new OperationError("conflict", "A Workspace checkout changed HEAD during analysis.");
   }
   await Promise.all(scope.members.map(({ source }) => source?.verify()));
+  if (scope.saveDirectory) await assertImpactDirectory(scope.saveDirectory, signal);
+  if (location) await assertImpactDirectory(location.directory, signal);
   if (input.kind !== "seeds" && scope.selected.info.revision.dirty) coverage.push({
     stage: "scope", status: "unavailable", code: "current-evidence-includes-dirty-content", memberId: scope.selected.info.id,
   });
@@ -90,13 +95,33 @@ async function analyze(
 
 /** Run bounded potential-impact analysis using the explicit local Workspace registry entry. */
 export async function summarizeWorkspaceImpact(raw: unknown, options: ImpactOptions = {}): Promise<WorkspaceImpactSummary> {
-  const request = WorkspaceImpactRequestSchema.parse(raw);
+  return summarize(WorkspaceImpactRequestSchema.parse(raw), options);
+}
+
+/** The headless caller chooses the save location; the registry still authorizes its members. */
+export async function summarizeWorkspaceImpactAt(
+  path: string, raw: unknown, options: ImpactOptions = {},
+): Promise<WorkspaceImpactSummary> {
+  const request = WorkspaceImpactLocalRequestSchema.parse(raw);
+  const signal = deadline(DEFAULT_IMPACT_LIMITS.timeMs, options.signal);
+  const location = await readImpactSaveLocation(path, signal).catch((error: unknown) => {
+    if (signal.aborted) throw new OperationError("conflict", "The Workspace save directory could not be read before cancellation or the deadline.");
+    throw error;
+  });
+  const id = WorkspaceImpactRequestSchema.shape.workspaceId.safeParse(location.definition.id);
+  if (!id.success) throw new OperationError("conflict", "The Workspace definition has an invalid id.");
+  return summarize({ ...request, workspaceId: id.data }, options, location);
+}
+
+async function summarize(
+  request: ReturnType<typeof WorkspaceImpactRequestSchema.parse>, options: ImpactOptions, location?: ImpactSaveLocation,
+): Promise<WorkspaceImpactSummary> {
   const limits = { ...DEFAULT_IMPACT_LIMITS, ...request.limits };
-  const signal = deadline(limits, options.signal);
+  const signal = deadline(limits.timeMs, options.signal);
   try {
     signal.throwIfAborted();
     const analyzed = await analyze(request.workspaceId, request.member, limits, signal,
-      (scope) => freezeInput(request.input, scope, limits));
+      (scope) => freezeInput(request.input, scope, limits), location);
     let summary = fitSummary(analyzed.result, analyzed.graph.items, analyzed.graph.evidence);
     signal.throwIfAborted();
     if (!summary.context) return summary;
@@ -119,19 +144,26 @@ export async function summarizeWorkspaceImpact(raw: unknown, options: ImpactOpti
 }
 
 /** Validate the original context and expand only item or evidence ids issued in its summary. */
-export async function explainWorkspaceImpact(raw: unknown, options: ImpactOptions = {}): Promise<WorkspaceImpactDetail> {
-  const request = WorkspaceImpactDetailRequestSchema.parse(raw);
-  if (request.workspaceId !== request.context.workspaceId) throw new OperationError("bad-request", "The context belongs to a different Workspace.");
-  const lookupSignal = options.signal ?? AbortSignal.timeout(DEFAULT_IMPACT_LIMITS.timeMs);
-  const artifact = await readImpactArtifact(request.context, lookupSignal);
+export async function explainWorkspaceImpact(raw: unknown, options: ImpactDetailOptions = {}): Promise<WorkspaceImpactDetail> {
+  const request = options.workspaceLocation === undefined
+    ? WorkspaceImpactDetailRequestSchema.parse(raw) : WorkspaceImpactLocalDetailRequestSchema.parse(raw);
+  const workspaceId = "workspaceId" in request ? request.workspaceId : request.context.workspaceId;
+  if (workspaceId !== request.context.workspaceId) throw new OperationError("bad-request", "The context belongs to a different Workspace.");
+  const lookupSignal = deadline(MAX_IMPACT_TIME_MS, options.signal);
+  const interrupted = () => new OperationError("conflict", "The impact context could not be validated before cancellation or the deadline.");
+  const artifact = await readImpactArtifact(request.context, lookupSignal).catch((error: unknown) => {
+    if (lookupSignal.aborted) throw interrupted();
+    throw error;
+  });
   const issued = new Set(artifact.issuedIds);
   if (request.ids.some((id) => !issued.has(id))) throw new OperationError("bad-request", "An impact id was not issued in this summary.");
-  const signal = deadline(artifact.limits, options.signal);
+  const signal = deadline(artifact.limits.timeMs, lookupSignal);
   let current: Awaited<ReturnType<typeof analyze>>;
   try {
-    current = await analyze(request.workspaceId, artifact.context.memberId, artifact.limits, signal, async () => artifact.input);
+    const location = options.workspaceLocation === undefined ? undefined : await readImpactSaveLocation(options.workspaceLocation, signal);
+    current = await analyze(workspaceId, artifact.context.memberId, artifact.limits, signal, async () => artifact.input, location);
   } catch (error) {
-    if (signal.aborted) throw new OperationError("conflict", "The impact context could not be validated before cancellation or the deadline.");
+    if (signal.aborted) throw interrupted();
     if (!(error instanceof OperationError)) throw error;
     throw new OperationError("conflict", "Workspace impact evidence changed. Run a new summary.");
   }
@@ -150,8 +182,10 @@ export async function explainWorkspaceImpact(raw: unknown, options: ImpactOption
     else if (issuedEvidence.has(id)) ids.add(id);
     else throw new OperationError("bad-request", "An impact id was not issued in this summary.");
   }
-  return fitDetail({
-    version: WORKSPACE_IMPACT_VERSION, workspaceId: request.workspaceId, analysisId: request.context.analysisId,
+  const detail = fitDetail({
+    version: WORKSPACE_IMPACT_VERSION, workspaceId, analysisId: request.context.analysisId,
     evidence: [], coverage: [], paths: [], omittedEvidence: 0, omittedPaths: 0,
   }, current.graph.evidence, ids, paths, artifact.limits);
+  if (signal.aborted) throw interrupted();
+  return detail;
 }

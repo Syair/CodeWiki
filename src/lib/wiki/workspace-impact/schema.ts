@@ -5,6 +5,7 @@ import { CONNECTION_VERBS } from "@/lib/wiki/workspace/workspace-map-file";
 
 export const WORKSPACE_IMPACT_VERSION = 1;
 export const MAX_IMPACT_DIFF_BYTES = 256 * 1024;
+export const MAX_IMPACT_TIME_MS = 30000;
 
 // Starting points for V1. These are policy bounds, not measured capacity.
 export const DEFAULT_IMPACT_LIMITS = Object.freeze({
@@ -17,7 +18,7 @@ const whole = (max: number, min = 0) => z.number().int().min(min).max(max);
 const limits = z.strictObject({
   depth: whole(5), nodes: whole(256), edges: whole(1024), paths: whole(1024), changes: whole(256, 1),
   scanFiles: whole(2400), scanEntries: whole(40000), scanBytes: whole(32 * 1024 * 1024),
-  timeMs: whole(30000, 1), items: whole(100), summaryBytes: whole(96 * 1024, 12288),
+  timeMs: whole(MAX_IMPACT_TIME_MS, 1), items: whole(100), summaryBytes: whole(96 * 1024, 12288),
   detailItems: whole(100), detailBytes: whole(48 * 1024, 1024),
 });
 
@@ -50,14 +51,15 @@ const seed = z.discriminatedUnion("kind", [
 ]);
 
 const seedInput = z.strictObject({ kind: z.literal("seeds"), seeds: z.array(seed).min(1).max(256) });
-export const WorkspaceImpactRequestSchema = z.strictObject({
-  version, workspaceId, member: selector, limits: limits.partial().optional(),
+export const WorkspaceImpactLocalRequestSchema = z.strictObject({
+  version, member: selector, limits: limits.partial().optional(),
   input: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("commits"), base: ref, head: ref }),
     z.strictObject({ kind: z.literal("diff"), base: ref, source, diff: z.string().max(MAX_IMPACT_DIFF_BYTES) }),
     seedInput,
   ]),
 });
+export const WorkspaceImpactRequestSchema = WorkspaceImpactLocalRequestSchema.extend({ workspaceId });
 
 const status = z.enum(["added", "modified", "deleted", "renamed", "copied"]);
 const change = z.strictObject({ path: filePath, oldPath: filePath.optional(), status }).refine(
@@ -71,14 +73,16 @@ export const ImpactReplaySchema = z.discriminatedUnion("kind", [resolvedCommits,
 const publicInput = z.discriminatedUnion("kind", [
   resolvedCommits, z.strictObject(diffHeader), z.strictObject({ kind: z.literal("seeds"), seedCount: whole(256) }),
 ]);
-const context = z.strictObject({ version, workspaceId, memberId, analysisId });
+export const WorkspaceImpactContextSchema = z.strictObject({ version, workspaceId, memberId, analysisId });
+const context = WorkspaceImpactContextSchema;
 export const ImpactArtifactSchema = z.strictObject({
   context, snapshot: fingerprint, input: ImpactReplaySchema, limits, issuedIds: z.array(z.union([itemId, evidenceId])).max(2048),
 });
-export const WorkspaceImpactDetailRequestSchema = z.strictObject({
-  version, workspaceId, context,
+export const WorkspaceImpactLocalDetailRequestSchema = z.strictObject({
+  version, context,
   ids: z.array(z.union([itemId, evidenceId])).min(1).max(100),
 });
+export const WorkspaceImpactDetailRequestSchema = WorkspaceImpactLocalDetailRequestSchema.extend({ workspaceId });
 
 const stage = z.enum(["scope", "changes", "references", "packages", "http", "relationships", "traversal", "summary", "detail"]);
 const coverageStatus = z.enum(["searched", "searched-without-matches", "unavailable", "unsupported", "not-scanned", "truncated"]);

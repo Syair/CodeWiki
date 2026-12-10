@@ -97,8 +97,8 @@ export async function readDefinition(location: string, id: string, readText?: De
  * whose `workspace.json` this version reads is a save location, and anything
  * else is refused before a `workspace-map.json` lands in it.
  */
-export async function readSaveLocation(location: string): Promise<DefinitionRead> {
-  return readDefinitionAt(location, null);
+export async function readSaveLocation(location: string, readText?: DefinitionReader): Promise<DefinitionRead> {
+  return readDefinitionAt(location, null, readText);
 }
 
 async function readDefinitionAt(
