@@ -12,5 +12,6 @@ export function proxy(request: NextRequest): Response {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/wiki/workspace/:path*", "/p/:projectId/wiki/workspace/:path*"],
+  // Proxy buffers request bodies. These two handlers guard and bound their own uploads.
+  matcher: ["/api/:path((?!workspaces/impact(?:/detail)?/?$).*)?", "/wiki/workspace/:path*", "/p/:projectId/wiki/workspace/:path*"],
 };

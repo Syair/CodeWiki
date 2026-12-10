@@ -145,15 +145,20 @@ use `{ "version": 1, "error": { "code": "…", "message": "…" } }`.
 | HTTP origin or local-token check refused | 403 | — |
 | Ambiguous Project id, Workspace directory mismatch, missing or stale artifact, interrupted detail replay | 409 | 2 `conflict` |
 | Upload or CLI input read cancelled or timed out | 408 | 2 `interrupted` |
-| Summary analysis cancelled or past its deadline | 200 with a named gap and null context | 3 with the same gap |
+| Summary preflight or analysis cancelled or past its deadline | 200 with a named gap and null context | 3 with the same gap |
 | Unexpected failure | 500 | 1 `internal` |
 
 The HTTP envelopes have byte caps of 1,552 KiB for summary and 16 KiB for
 detail. The actual patch is at most 256 KiB in either transport. CLI diff
 files and stdin are checked before parsing, as are seed and context JSON
-inputs. Upload and CLI input reads have a 10-second deadline. HTTP propagates
-the request's abort signal. The CLI handles SIGINT and SIGTERM during the
-command. Serialized response byte limits apply to the JSON document, with a
+inputs. HTTP checks the local origin or token before reading the upload.
+Upload and CLI input reads have a 10-second deadline, separate from the
+summary's `timeMs`. The summary deadline covers the definition read, analysis
+and context publication. An interruption returns `analysis-cancelled` or
+`analysis-deadline` with no context. If a CLI interruption occurs before the
+definition establishes the Workspace id, `workspaceId` is null. HTTP retains the
+id supplied in the request. HTTP propagates the request's abort signal and the
+CLI handles SIGINT and SIGTERM during the command. Serialized response byte limits apply to the JSON document, with a
 trailing line feed added to CLI stdout. A summary's limits and coverage are
 the authority for its detail context. MCP wrapping is a follow-up.
 

@@ -1,21 +1,24 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as gitPort from "@/lib/git";
 import { EXIT } from "@/cli/io";
 import { workspaceImpactCommand } from "@/cli/workspace-impact";
 import { MAX_IMPACT_DETAIL_REQUEST_BYTES, MAX_IMPACT_REQUEST_BYTES } from "@/lib/wiki/operations/workspace-impact-ops";
 import { WorkspaceImpactSummarySchema } from "@/lib/wiki/workspace-impact/schema";
+import * as impactSnapshot from "@/lib/wiki/workspace-impact/snapshot";
 import { scratchDir } from "@/test/scratch-dir";
 import { createImpactTransportFixture, transportRoute, transportSecret } from "@/test/workspace-impact-transport";
 import { POST as detail } from "./detail/route";
 import { POST as summary } from "./route";
 
 const url = "http://localhost/api/workspaces/impact";
+const headers = { host: "localhost", origin: "http://localhost" };
 const json = (value: unknown, signal?: AbortSignal) =>
-  new Request(url, { method: "POST", body: JSON.stringify(value), signal });
+  new Request(url, { method: "POST", headers, body: JSON.stringify(value), signal });
 const streamRequest = (body: ReadableStream<Uint8Array>, signal?: AbortSignal) =>
-  new Request(url, Object.assign({ method: "POST", body, signal }, { duplex: "half" }));
+  new Request(url, Object.assign({ method: "POST", headers, body, signal }, { duplex: "half" }));
 
 describe("the Workspace impact HTTP boundary", () => {
   let root: string;
@@ -54,7 +57,7 @@ describe("the Workspace impact HTTP boundary", () => {
   });
 
   it("rejects malformed JSON, unsupported versions, invalid refs, forged ids and over-ceiling limits", async () => {
-    expect((await summary(new Request(url, { method: "POST", body: "{" }))).status).toBe(400);
+    expect((await summary(new Request(url, { method: "POST", body: "{", headers }))).status).toBe(400);
     const rejected = await summary(json({ ...request(), version: 2, [transportSecret]: "private" }));
     expect(rejected.status).toBe(400);
     expect(await rejected.text()).not.toContain(transportSecret);
@@ -78,7 +81,7 @@ describe("the Workspace impact HTTP boundary", () => {
     }));
     expect((await detail(huge)).status).toBe(413);
     expect(cancel).toHaveBeenCalledOnce();
-    const header = new Request(url, { method: "POST", body: "{}", headers: { "content-length": String(MAX_IMPACT_REQUEST_BYTES + 1) } });
+    const header = new Request(url, { method: "POST", body: "{}", headers: { ...headers, "content-length": String(MAX_IMPACT_REQUEST_BYTES + 1) } });
     expect((await summary(header)).status).toBe(413);
   });
 
@@ -130,6 +133,44 @@ describe("the Workspace impact HTTP boundary", () => {
       expect(dispose).toHaveBeenCalledOnce();
     } finally {
       probe.mockRestore();
+    }
+  });
+
+  it.each(["deadline", "cancelled"] as const)("gives CLI and HTTP the same %s outcome during the definition read", async (reason) => {
+    let current = new AbortController();
+    const readExact = impactSnapshot.readExact;
+    const definition = vi.fn();
+    const read = vi.spyOn(impactSnapshot, "readExact").mockImplementation(async (...args) => {
+      if (args[1] === "workspace.json") {
+        definition();
+        if (reason === "deadline") await delay(2380);
+        else current.abort();
+      }
+      return readExact(...args);
+    });
+    try {
+      const input = { kind: "commits", base: fixture.base, head: fixture.head };
+      const result = await summary(json({ ...request(), input, limits: { timeMs: 2000 } }, current.signal));
+      expect(result.status).toBe(200);
+      const expected = WorkspaceImpactSummarySchema.parse(await result.json());
+      expect(expected).toMatchObject({ context: null, coverage: [{ code: `analysis-${reason}` }] });
+
+      current = new AbortController();
+      const out: string[] = [];
+      const stderr = vi.fn();
+      const status = await workspaceImpactCommand([
+        "summary", "--workspace", fixture.location, "--member", fixture.member, "--limits", '{"timeMs":2000}',
+        "commits", fixture.base, fixture.head,
+      ], {
+        cwd: fixture.outside, env: {}, interactive: false, stdout: (line) => out.push(line), stderr,
+        startCancellation: () => ({ signal: current.signal, dispose: vi.fn() }),
+      });
+      expect(definition).toHaveBeenCalledTimes(2);
+      expect(status).toBe(EXIT.partial);
+      expect(stderr).not.toHaveBeenCalled();
+      expect(WorkspaceImpactSummarySchema.parse(JSON.parse(out.join("")))).toEqual({ ...expected, workspaceId: null });
+    } finally {
+      read.mockRestore();
     }
   });
 });

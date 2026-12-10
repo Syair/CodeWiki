@@ -222,7 +222,9 @@ describe("the packaged codewiki CLI", () => {
     const request = (input: unknown = seedRequest(), limits?: object) => ({
       version: 1, workspaceId: fixture.workspace.id, member: fixture.member, input, limits,
     });
-    const http = (body: unknown) => new Request("http://localhost/api/workspaces/impact", { method: "POST", body: JSON.stringify(body) });
+    const http = (body: unknown) => new Request("http://localhost/api/workspaces/impact", {
+      method: "POST", headers: { host: "localhost", origin: "http://localhost" }, body: JSON.stringify(body),
+    });
     const cli = (args: string[], stdin?: string) => codewiki(["workspace-impact", ...args], impactRoot, env, stdin);
     const cliSummary = (args: string[], stdin?: string, opts: string[] = []) =>
       cli(["summary", "--member", fixture.member, ...opts, ...args], stdin);
@@ -298,7 +300,9 @@ describe("the packaged codewiki CLI", () => {
       expect(timed.status).toBe(3);
       const timedResult = parseSummary(timed);
       expect(timedResult).toMatchObject({ context: null, coverage: [expect.objectContaining({ code: "analysis-deadline" })] });
-      expect(timedResult).toEqual(await (await impactSummary(http(request(seedRequest(), deadline)))).json());
+      const timedHttp = await (await impactSummary(http(request(seedRequest(), deadline)))).json();
+      expect([null, timedHttp.workspaceId]).toContain(timedResult.workspaceId);
+      expect(timedResult).toEqual({ ...timedHttp, workspaceId: timedResult.workspaceId });
 
       const limits = { items: 1, summaryBytes: 12288, detailItems: 0, detailBytes: 1024 };
       const short = cliSummary(["seeds", "-"], JSON.stringify(seeds()), ["--limits", JSON.stringify(limits)]);

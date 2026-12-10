@@ -139,7 +139,7 @@ const evidencePointer = evidence.pick({
   id: true, kind: true, from: true, to: true, freshness: true, review: true, effect: true, referenceMatch: true,
 });
 export const WorkspaceImpactSummarySchema = z.strictObject({
-  version, workspaceId, analysisId: analysisId.nullable(), context: context.nullable(),
+  version, workspaceId: workspaceId.nullable(), analysisId: analysisId.nullable(), context: context.nullable(),
   input: publicInput.nullable(), members: z.array(member), items: z.array(item),
   evidence: z.array(evidencePointer), coverage: z.array(coverage),
   limits, omittedItems: z.number().int().nonnegative(),

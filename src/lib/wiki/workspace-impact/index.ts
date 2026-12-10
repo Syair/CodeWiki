@@ -18,13 +18,14 @@ export { workspaceImpactMemberId } from "./scope";
 
 type ImpactOptions = { signal?: AbortSignal };
 type ImpactDetailOptions = ImpactOptions & { workspaceLocation?: string };
+type SummaryTarget = { kind: "registry"; id: string } | { kind: "directory"; path: string };
 
 function deadline(timeMs: number, caller?: AbortSignal): AbortSignal {
   const timer = AbortSignal.timeout(timeMs);
   return caller ? AbortSignal.any([caller, timer]) : timer;
 }
 
-function emptySummary(workspaceId: string, limits: ImpactLimits): WorkspaceImpactSummary {
+function emptySummary(workspaceId: string | null, limits: ImpactLimits): WorkspaceImpactSummary {
   return { version: WORKSPACE_IMPACT_VERSION, workspaceId, analysisId: null, context: null, input: null, members: [],
     items: [], evidence: [], coverage: [], limits, omittedItems: 0 };
 }
@@ -95,32 +96,37 @@ async function analyze(
 
 /** Run bounded potential-impact analysis using the explicit local Workspace registry entry. */
 export async function summarizeWorkspaceImpact(raw: unknown, options: ImpactOptions = {}): Promise<WorkspaceImpactSummary> {
-  return summarize(WorkspaceImpactRequestSchema.parse(raw), options);
+  const request = WorkspaceImpactRequestSchema.parse(raw);
+  return summarize(request, options, { kind: "registry", id: request.workspaceId });
 }
 
 /** The headless caller chooses the save location; the registry still authorizes its members. */
 export async function summarizeWorkspaceImpactAt(
   path: string, raw: unknown, options: ImpactOptions = {},
 ): Promise<WorkspaceImpactSummary> {
-  const request = WorkspaceImpactLocalRequestSchema.parse(raw);
-  const signal = deadline(DEFAULT_IMPACT_LIMITS.timeMs, options.signal);
-  const location = await readImpactSaveLocation(path, signal).catch((error: unknown) => {
-    if (signal.aborted) throw new OperationError("conflict", "The Workspace save directory could not be read before cancellation or the deadline.");
-    throw error;
-  });
-  const id = WorkspaceImpactRequestSchema.shape.workspaceId.safeParse(location.definition.id);
-  if (!id.success) throw new OperationError("conflict", "The Workspace definition has an invalid id.");
-  return summarize({ ...request, workspaceId: id.data }, options, location);
+  return summarize(WorkspaceImpactLocalRequestSchema.parse(raw), options, { kind: "directory", path });
 }
 
 async function summarize(
-  request: ReturnType<typeof WorkspaceImpactRequestSchema.parse>, options: ImpactOptions, location?: ImpactSaveLocation,
+  request: ReturnType<typeof WorkspaceImpactLocalRequestSchema.parse>, options: ImpactOptions, target: SummaryTarget,
 ): Promise<WorkspaceImpactSummary> {
   const limits = { ...DEFAULT_IMPACT_LIMITS, ...request.limits };
   const signal = deadline(limits.timeMs, options.signal);
+  let knownId = target.kind === "registry" ? target.id : null;
   try {
     signal.throwIfAborted();
-    const analyzed = await analyze(request.workspaceId, request.member, limits, signal,
+    let location: ImpactSaveLocation | undefined;
+    let workspaceId: string;
+    if (target.kind === "registry") {
+      workspaceId = target.id;
+    } else {
+      location = await readImpactSaveLocation(target.path, signal);
+      const id = WorkspaceImpactRequestSchema.shape.workspaceId.safeParse(location.definition.id);
+      if (!id.success) throw new OperationError("conflict", "The Workspace definition has an invalid id.");
+      workspaceId = id.data;
+    }
+    knownId = workspaceId;
+    const analyzed = await analyze(workspaceId, request.member, limits, signal,
       (scope) => freezeInput(request.input, scope, limits), location);
     let summary = fitSummary(analyzed.result, analyzed.graph.items, analyzed.graph.evidence);
     signal.throwIfAborted();
@@ -135,10 +141,11 @@ async function summarize(
     return summary;
   } catch (error) {
     if (!signal.aborted) throw error;
+    const cancelled = options.signal?.aborted && signal.reason === options.signal.reason;
     return {
-      ...emptySummary(request.workspaceId, limits),
-      coverage: [{ stage: "scope", status: options.signal?.aborted ? "not-scanned" : "truncated",
-        code: options.signal?.aborted ? "analysis-cancelled" : "analysis-deadline" }],
+      ...emptySummary(knownId, limits),
+      coverage: [{ stage: "scope", status: cancelled ? "not-scanned" : "truncated",
+        code: cancelled ? "analysis-cancelled" : "analysis-deadline" }],
     };
   }
 }
