@@ -132,13 +132,24 @@ export async function projectIdOpenings(
   checkouts: readonly ProjectCheckout[],
 ): Promise<Map<string, ProjectIdOpening>> {
   const openings = new Map<string, ProjectIdOpening>();
+  // One resolution per distinct id, shared by every checkout that holds it:
+  // resolving per checkout would read each holder's binding once per holder.
+  const resolutions = new Map<ProjectId, Promise<ProjectIdResolution>>();
+  const resolve = (id: ProjectId) => {
+    let resolution = resolutions.get(id);
+    if (resolution === undefined) {
+      resolution = narrowByBinding(id, resolveProjectId(id, checkouts));
+      resolutions.set(id, resolution);
+    }
+    return resolution;
+  };
   for (const checkout of checkouts) {
     const { path } = checkout.project;
     if (checkout.reading.kind !== "valid") {
       openings.set(path, null);
       continue;
     }
-    const resolution = await narrowByBinding(checkout.reading.id, resolveProjectId(checkout.reading.id, checkouts));
+    const resolution = await resolve(checkout.reading.id);
     openings.set(
       path,
       resolution.kind === "resolved"

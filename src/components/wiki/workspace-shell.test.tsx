@@ -156,7 +156,10 @@ describe("the project chrome around a Workspace", () => {
     ]);
     // The copy's id is bound to Beta, so the same href would open Beta's wiki: no link, and why.
     const copy = screen.getByRole("button", { name: "Remove Beta copy" }).closest("li")!;
-    expect(within(copy).getByText(/opens another checkout here/)).toHaveTextContent("/repo/beta");
+    const why = within(copy).getByText(/Links to its Project id open/);
+    expect(why).toHaveTextContent("/repo/beta");
+    // Picking the copy would open the shared id's URL, which is Beta's: no such advice.
+    expect(copy).not.toHaveTextContent(/pick|switch to/i);
     const gamma = screen.getByRole("button", { name: "Remove Gamma" }).closest("li")!;
     expect(within(gamma).getByText(/Several checkouts here hold its Project id/)).toBeInTheDocument();
     expect(within(gamma).queryByRole("link")).not.toBeInTheDocument();

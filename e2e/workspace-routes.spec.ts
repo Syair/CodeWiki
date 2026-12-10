@@ -321,7 +321,10 @@ test("a project's own wiki is offered only where its Project id opens that check
 
     const row = (path: string) => page.locator("li").filter({ has: page.getByRole("button", { name: `Remove ${nameOf(path)}`, exact: true }) });
     await expect(row(twinOriginal).getByRole("link")).toHaveCount(0);
-    await expect(row(twinOriginal).locator("[data-id-opens-elsewhere]")).toContainText(copy);
+    const why = row(twinOriginal).locator("[data-id-opens-elsewhere]");
+    await expect(why).toContainText(copy);
+    // Picking the original would open the shared id's URL, the copy's: nothing advises it.
+    await expect(why).not.toContainText(/pick|switch to/i);
     const open = row(copy).getByRole("link", { name: `Open ${nameOf(copy)} to manage its wiki` });
     await expect(open).toHaveAttribute("href", `/p/${twinId}/wiki/features`);
     // The link does open the checkout it names.

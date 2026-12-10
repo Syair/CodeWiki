@@ -334,9 +334,11 @@ export function ProjectSwitcher({ initial }: Props) {
 
                     {opensElsewhere?.kind === "elsewhere" && (
                       <p className="px-2 pb-1.5 pl-8 text-[10px] text-muted-foreground" data-id-opens-elsewhere>
-                        Its Project id opens another checkout here,{" "}
-                        <span className="break-all font-mono">{opensElsewhere.path}</span>, the one chosen to serve it. Pick
-                        this project above to open this checkout.
+                        {/* What a link does, and no more: picking this row would open the
+                            shared id's URL, which is the other checkout's. */}
+                        Links to its Project id open{" "}
+                        <span className="break-all font-mono">{opensElsewhere.path}</span>, the checkout chosen to serve
+                        that id on this machine.
                       </p>
                     )}
                     {opensElsewhere?.kind === "ambiguous" && (
