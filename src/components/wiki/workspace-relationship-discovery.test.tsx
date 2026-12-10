@@ -297,9 +297,37 @@ describe("WorkspaceRelationshipDiscovery", () => {
     ]);
   });
 
-  it("says a proposal has expired when the run is gone", async () => {
+  // Review finding 1: the server completes an approval whose client went away, and answers a replay with 404.
+  it("calls an approval with a lost answer unconfirmed, and reads the map and the run again before anything else", async () => {
+    let reads = 0;
+    let committed = false;
     stub(({ method, url }) => {
-      if (url.includes("/decision")) return Response.json({ error: "This Relationship Discovery Run is no longer current." }, { status: 404 });
+      if (url.includes("/decision")) {
+        committed = true;
+        throw new TypeError("Failed to fetch");
+      }
+      if (method === "GET") reads += 1;
+      return Response.json({ run: committed ? null : snapshot() });
+    });
+    const user = userEvent.setup();
+    render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
+    await user.click(await screen.findByRole("checkbox", { name: /^Feature 1 / }));
+    await user.click(screen.getByRole("button", { name: "Approve selected (1)" }));
+    await user.click(screen.getByRole("button", { name: "Approve 1 Connection" }));
+
+    const outcome = await screen.findByText(/No answer came back for the approval, so whether it took effect is not confirmed\./);
+    expect(outcome).toHaveTextContent("check the map's Connections before deciding again.");
+    expect(outcome).not.toHaveTextContent("was not changed");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(reads).toBe(2));
+    // The approval landed, so no proposal is offered for a second decision.
+    expect(screen.queryByRole("list", { name: "Discovered candidates" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Discover relationships" })).toBeEnabled());
+  });
+
+  it("brings a proposal back for review when its approval's answer was lost before it landed", async () => {
+    stub(({ method, url }) => {
+      if (url.includes("/decision")) throw new TypeError("Failed to fetch");
       return method === "GET" ? Response.json({ run: snapshot() }) : Response.json({});
     });
     const user = userEvent.setup();
@@ -307,8 +335,116 @@ describe("WorkspaceRelationshipDiscovery", () => {
     await user.click(await screen.findByRole("checkbox", { name: /^Feature 1 / }));
     await user.click(screen.getByRole("button", { name: "Approve selected (1)" }));
     await user.click(screen.getByRole("button", { name: "Approve 1 Connection" }));
-    expect(await screen.findByText(/The proposal has expired, and the Workspace map was not changed\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Discover relationships" })).toBeEnabled();
+    await screen.findByText(/whether it took effect is not confirmed/);
+    // Read again, the proposal still waits, with a fresh selection.
+    expect(await screen.findByRole("checkbox", { name: /^Feature 1 / })).not.toBeChecked();
+    expect(screen.getByText(/whether it took effect is not confirmed/)).toBeInTheDocument();
+  });
+
+  it("says neutrally that an approved proposal is gone, and reads the map and the run again", async () => {
+    let reads = 0;
+    stub(({ method, url }) => {
+      if (url.includes("/decision")) return Response.json({ error: "This Relationship Discovery Run is no longer current." }, { status: 404 });
+      if (method === "GET") reads += 1;
+      return Response.json({ run: reads === 1 ? snapshot() : null });
+    });
+    const user = userEvent.setup();
+    render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
+    await user.click(await screen.findByRole("checkbox", { name: /^Feature 1 / }));
+    await user.click(screen.getByRole("button", { name: "Approve selected (1)" }));
+    await user.click(screen.getByRole("button", { name: "Approve 1 Connection" }));
+    const outcome = await screen.findByText(/This proposal is no longer current: it was approved or discarded elsewhere, or it expired\./);
+    expect(outcome).not.toHaveTextContent("was not changed");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(reads).toBe(2));
+  });
+
+  it("does not call a discard successful when another tab approved the proposal first", async () => {
+    let reads = 0;
+    stub(({ method, url }) => {
+      if (url.includes("/decision")) return Response.json({ error: "This Relationship Discovery Run is no longer current." }, { status: 404 });
+      if (method === "GET") reads += 1;
+      return Response.json({ run: reads === 1 ? snapshot() : null });
+    });
+    const user = userEvent.setup();
+    render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
+    await user.click(await screen.findByRole("button", { name: "Discard proposal" }));
+    expect(await screen.findByText(/This proposal is no longer current/)).toBeInTheDocument();
+    expect(screen.queryByText("The proposal was discarded. Nothing was written.")).not.toBeInTheDocument();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(reads).toBe(2));
+  });
+
+  // Review finding 3: a poll answered late must not change which run Cancel stops.
+  it("cancels the run it shows, even when a late poll answers for an earlier one", async () => {
+    const a = snapshot({ id: "run-a", phase: "running", step: "scanning", proposal: null });
+    const b = snapshot({ id: "run-b", phase: "running", step: "evaluating", proposal: null });
+    let lateA: (response: Response) => void = () => {};
+    let gets = 0;
+    const deletes: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "DELETE") {
+          deletes.push(String(input));
+          return Response.json({ run: { ...b, phase: "cancelled" } });
+        }
+        gets += 1;
+        // The mount read shows run A; its first poll is answered only after run B is on screen.
+        if (gets === 1) return Response.json({ run: a });
+        if (gets === 2) return new Promise<Response>((resolve) => (lateA = resolve));
+        return Response.json({ run: b });
+      }),
+    );
+    render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
+    expect(await screen.findByText(/Waiting for the Agent's decisions/, undefined, { timeout: 4_000 })).toBeInTheDocument();
+    lateA(Response.json({ run: a }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(deletes).toEqual(["/api/workspaces/relationship-discovery?id=ws&runId=run-b"]));
+  });
+
+  // Review finding 4: the confirmation sends what it names, and nothing behind it changes that.
+  it("freezes the selection while the confirmation is open, and keeps a submitted approval from being backed out of", async () => {
+    let answer: (response: Response) => void = () => {};
+    const decisions: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes("/decision")) {
+          decisions.push(JSON.parse(String(init!.body)));
+          return new Promise<Response>((resolve) => (answer = resolve));
+        }
+        return Response.json({ run: snapshot({}, [row(1), row(2)]) });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
+    const first = await screen.findByRole("checkbox", { name: /^Feature 1 / });
+    await user.click(first);
+    await user.click(screen.getByRole("button", { name: "Approve selected (1)" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Approve 1 Connection?" });
+
+    // Unticking the row behind the open confirmation does nothing.
+    expect(first).toBeDisabled();
+    await user.click(first);
+    expect(first).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^Feature 2 / })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Discard proposal" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Approve 1 Connection" })).toBeEnabled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Approve 1 Connection" }));
+    // Submitted: neither Escape nor Cancel backs out while the approval runs.
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    answer(Response.json({ approved: true, revision: `sha256:${"b".repeat(32)}`, connectionIds: ["01M9RV000000000000000000C1"] }));
+    expect(await screen.findByText("1 Connection added to the Workspace map.")).toBeInTheDocument();
+    expect(decisions).toEqual([
+      { action: "approve", runId: "relationship-discovery-1", seenWorkspaceRevision: REVISION, candidateIds: [id(1)] },
+    ]);
   });
 
   it("reads totals from an incomplete scan as lower bounds, and names its gaps and skips", async () => {
@@ -316,7 +452,7 @@ describe("WorkspaceRelationshipDiscovery", () => {
       snapshot({
         diagnostics: diagnostics({
           discovered: 12, lowerBound: true, duplicateApproved: 2, duplicateUnverified: 1, deferredByCalls: 4, remainingUnattempted: 4,
-          samplesOmitted: 3, unresolvedOwnership: 1, gaps: [{ kind: "incomplete-scan", member: "shop-api" }], gapsOmitted: 5,
+          samplesOmitted: 3, pairsDeferred: 1, incompleteRouteRequests: 2, unresolvedOwnership: 1, gaps: [{ kind: "incomplete-scan", member: "shop-api" }], gapsOmitted: 5,
           budgetStop: "request-limit",
         }),
       }),
@@ -328,6 +464,10 @@ describe("WorkspaceRelationshipDiscovery", () => {
     expect(review).toHaveTextContent("Skipped because the Workspace map already holds them: at least 2 approved Connections and at least 1 unverified Connection.");
     expect(review).toHaveTextContent("Deferred: 0 for the token budget, 0 for the row limit, 4 for the request limit; 4 not attempted.");
     expect(review).toHaveTextContent("Omitted: 3 evidence samples not shown.");
+    // Review finding 5: a pair past the retention limit was compared and matched, not left unexamined.
+    expect(review).toHaveTextContent("Matched and omitted: at least 1 request and route pair past what the scan keeps.");
+    expect(review).not.toHaveTextContent("did not compare");
+    expect(review).toHaveTextContent("Truncated: route matching stopped early for 2 requests.");
     // A count of nothing is left out rather than read as "at least 0".
     expect(review).toHaveTextContent("Requests: at least 1 request whose receiving member is unresolved.");
     expect(review).not.toHaveTextContent("at least 0");

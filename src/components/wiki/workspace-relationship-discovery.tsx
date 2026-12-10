@@ -10,7 +10,7 @@ import { useAgents } from "@/components/wiki/use-agents";
 import { useProcessRun } from "@/components/wiki/use-process-run";
 import { AGENTS } from "@/lib/agents/catalog";
 import type { AgentSelection } from "@/lib/agents/preferences";
-import { describeFailure } from "@/lib/http/action-result";
+import { describeFailure, type ActionFailure } from "@/lib/http/action-result";
 import { isRunInFlight } from "@/lib/runs/run-model";
 import {
   approveDiscovery,
@@ -25,9 +25,19 @@ import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store
 
 type Proposal = NonNullable<DiscoverySnapshot["proposal"]>;
 type ReviewSnapshot = DiscoverySnapshot & { proposal: Proposal };
-/** An approval or discard the server refused, with what the person can do next. */
-type Refusal = { message: string; expired: boolean };
-type Outcome = { kind: "approved"; count: number } | { kind: "discarded" } | { kind: "expired"; message: string };
+/** An approval or discard the server refused: the proposal is still current. */
+type Refusal = { message: string };
+type Outcome =
+  | { kind: "approved"; count: number }
+  | { kind: "discarded" }
+  /** The proposal is no longer current: decided in another tab or by a request whose answer was lost, or expired. */
+  | { kind: "gone"; message: string }
+  /** No answer came back, so the decision may or may not have taken effect. */
+  | { kind: "unconfirmed"; action: "approval" | "discard"; message: string };
+type Deciding = "approve" | "discard" | "rerun" | "reread" | null;
+
+/** No answer reached the browser: the server may still have acted on the request. */
+const unanswered = (failure: ActionFailure) => failure.status === undefined && !failure.aborted;
 
 const NAMED_GAP =
   "mt-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-50";
@@ -122,7 +132,7 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
     // A proposal waits on the server until a person approves or discards it.
     attach: (snapshot) => isRunInFlight(snapshot.phase) || snapshot.proposal !== null,
   });
-  const [deciding, setDeciding] = useState<"approve" | "discard" | "rerun" | null>(null);
+  const [deciding, setDeciding] = useState<Deciding>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const snapshot = process.snapshot;
@@ -135,10 +145,34 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
     await process.start(choice.selection);
   };
 
+  /**
+   * An outcome this client cannot vouch for. The map and the run are read
+   * again before another decision is offered: a proposal still waiting comes
+   * back for review, and one that was decided does not.
+   */
+  const reconcile = async (next: Outcome) => {
+    process.detach();
+    setOutcome(next);
+    setDeciding("reread");
+    startTransition(() => router.refresh());
+    await process.reread();
+    setDeciding(null);
+  };
+
+  /** A refused decision leaves the proposal for review; a lost answer or a proposal that is gone is reconciled. */
+  const settle = async (failure: ActionFailure, action: "approval" | "discard") => {
+    const message = describeFailure(failure, action === "approval" ? "Approving the selected Connections" : "Discarding the proposal");
+    if (unanswered(failure)) await reconcile({ kind: "unconfirmed", action, message });
+    else if (failure.status === 404) await reconcile({ kind: "gone", message });
+    else setRefusal({ message });
+  };
+
   const approve = async (candidateIds: string[]): Promise<boolean> => {
-    if (!review) return false;
+    // The API refuses an empty selection; never send one.
+    if (!review || candidateIds.length === 0) return false;
     setDeciding("approve");
     setRefusal(null);
+    setOutcome(null);
     const result = await approveDiscovery(workspaceId, {
       runId: review.id,
       seenWorkspaceRevision: review.proposal.workspaceRevision,
@@ -146,14 +180,7 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
     });
     setDeciding(null);
     if (!result.ok) {
-      const message = describeFailure(result, "Approving the selected Connections");
-      // The run is gone: nothing is left to review or discard.
-      if (result.status === 404) {
-        process.detach();
-        setOutcome({ kind: "expired", message });
-      } else {
-        setRefusal({ message, expired: false });
-      }
+      await settle(result, "approval");
       return false;
     }
     process.detach();
@@ -162,31 +189,32 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
     return true;
   };
 
-  /** Release the proposal; a run that is already gone needs no release. */
+  /** Release the proposal; true only when the server confirmed it. */
   const release = async (): Promise<boolean> => {
-    if (!review) return true;
+    if (!review) return false;
+    setRefusal(null);
+    setOutcome(null);
     const result = await discardDiscovery(workspaceId, review.id);
-    if (result.ok || result.status === 404) return true;
-    setRefusal({ message: describeFailure(result, "Discarding the proposal"), expired: false });
+    if (result.ok) return true;
+    setDeciding(null);
+    await settle(result, "discard");
     return false;
   };
 
   const discard = async () => {
+    if (!review) return;
     setDeciding("discard");
-    setRefusal(null);
-    const released = await release();
+    if (!(await release())) return;
     setDeciding(null);
-    if (!released) return;
     process.detach();
     setOutcome({ kind: "discarded" });
   };
 
   const rerun = async () => {
+    if (!review) return;
     setDeciding("rerun");
-    setRefusal(null);
-    const released = await release();
+    if (!(await release())) return;
     setDeciding(null);
-    if (!released) return;
     process.detach();
     await start();
   };
@@ -282,9 +310,16 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
             </>
           ) : outcome.kind === "discarded" ? (
             "The proposal was discarded. Nothing was written."
+          ) : outcome.kind === "gone" ? (
+            `${outcome.message} This proposal is no longer current: it was approved or discarded elsewhere, or it expired. The Workspace map and the run were read again.`
           ) : (
-            `${outcome.message} The proposal has expired, and the Workspace map was not changed. Run discovery again to review a new one.`
+            `No answer came back for the ${outcome.action}, so whether it took effect is not confirmed. ${outcome.message} The Workspace map and the run were read again: check the map's Connections before deciding again.`
           )}
+        </p>
+      )}
+      {deciding === "reread" && (
+        <p role="status" className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> Reading the run again…
         </p>
       )}
 
@@ -316,7 +351,7 @@ export function DiscoveryReview({
   onRerun,
 }: {
   snapshot: ReviewSnapshot;
-  deciding: "approve" | "discard" | "rerun" | null;
+  deciding: Deciding;
   refusal: Refusal | null;
   onApprove: (candidateIds: string[]) => Promise<boolean>;
   onDiscard: () => Promise<void>;
@@ -325,19 +360,23 @@ export function DiscoveryReview({
   const ids = useId();
   const { rows } = snapshot.proposal;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [confirming, setConfirming] = useState(false);
+  // The rows the confirmation names, frozen when it opens: that is what an approval sends.
+  const [confirming, setConfirming] = useState<readonly DiscoveryRow[] | null>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const wasConfirming = useRef(false);
   // The proposal's order, which is also the order the approval writes in.
   const chosen = rows.filter((row) => row.committable && selected.has(row.candidateId));
   const committable = rows.filter((row) => row.committable).length;
+  // Nothing behind an open confirmation changes what it names.
+  const locked = deciding !== null || confirming !== null;
+  const open = confirming !== null;
 
   useEffect(() => {
-    if (confirming) confirmRef.current?.focus();
+    if (open) confirmRef.current?.focus();
     else if (wasConfirming.current) openRef.current?.focus();
-    wasConfirming.current = confirming;
-  }, [confirming]);
+    wasConfirming.current = open;
+  }, [open]);
 
   const toggle = (candidateId: string, on: boolean) =>
     setSelected((current) => {
@@ -361,7 +400,7 @@ export function DiscoveryReview({
               key={row.candidateId}
               row={row}
               selected={selected.has(row.candidateId)}
-              disabled={deciding !== null}
+              disabled={locked}
               onToggle={(on) => toggle(row.candidateId, on)}
             />
           ))}
@@ -377,10 +416,10 @@ export function DiscoveryReview({
           <p className="mt-2 break-words text-sm">{refusal.message}</p>
           <p className="mt-2 text-xs">The Workspace map was not changed. Run discovery again on the current code, or discard this proposal.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => void onRerun()} disabled={deciding !== null}>
+            <Button size="sm" onClick={() => void onRerun()} disabled={locked}>
               Run discovery again
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void onDiscard()} disabled={deciding !== null}>
+            <Button size="sm" variant="outline" onClick={() => void onDiscard()} disabled={locked}>
               Discard proposal
             </Button>
           </div>
@@ -390,13 +429,13 @@ export function DiscoveryReview({
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button
           ref={openRef}
-          onClick={() => setConfirming(true)}
-          disabled={chosen.length === 0 || deciding !== null || confirming}
+          onClick={() => setConfirming(chosen)}
+          disabled={chosen.length === 0 || locked}
           aria-haspopup="dialog"
         >
           Approve selected ({chosen.length})
         </Button>
-        <Button variant="outline" onClick={() => void onDiscard()} disabled={deciding !== null}>
+        <Button variant="outline" onClick={() => void onDiscard()} disabled={locked}>
           {deciding === "discard" ? "Discarding…" : "Discard proposal"}
         </Button>
         {deciding === "approve" && (
@@ -420,11 +459,12 @@ export function DiscoveryReview({
           data-discovery-confirm
           className="mt-3 rounded-md border border-border bg-card p-3"
           onKeyDown={(event) => {
-            if (event.key === "Escape") setConfirming(false);
+            // Once submitted, the approval runs to its answer.
+            if (event.key === "Escape" && deciding === null) setConfirming(null);
           }}
         >
           <p id={`${ids}-confirm-title`} className="text-sm font-medium">
-            Approve {plural(chosen.length, "Connection")}?
+            Approve {plural(confirming.length, "Connection")}?
           </p>
           <div id={`${ids}-confirm-detail`} className="mt-1 text-xs text-muted-foreground">
             <p>
@@ -432,7 +472,7 @@ export function DiscoveryReview({
               against the revision this review was shown at. If anything it relies on changed, nothing is written.
             </p>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-foreground">
-              {chosen.map((row) => (
+              {confirming.map((row) => (
                 <li key={row.candidateId} className="break-words">
                   {candidateSentence(row)}.
                   {!row.ownershipConfirmed && (
@@ -448,16 +488,17 @@ export function DiscoveryReview({
             <Button
               ref={confirmRef}
               size="sm"
-              disabled={deciding !== null}
+              disabled={deciding !== null || confirming.length === 0}
               onClick={async () => {
-                const approved = await onApprove(chosen.map((row) => row.candidateId));
+                if (confirming.length === 0) return;
+                const approved = await onApprove(confirming.map((row) => row.candidateId));
                 if (approved) return;
-                setConfirming(false);
+                setConfirming(null);
               }}
             >
-              Approve {plural(chosen.length, "Connection")}
+              Approve {plural(confirming.length, "Connection")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>
+            <Button size="sm" variant="outline" disabled={deciding !== null} onClick={() => setConfirming(null)}>
               Cancel
             </Button>
           </div>
@@ -489,11 +530,12 @@ function DiscoverySummary({ snapshot, committable }: { snapshot: ReviewSnapshot;
       `Deferred: ${d.deferredByTokens} for the token budget, ${d.deferredByRows} for the row limit, ${d.deferredByCalls} for the request limit; ${d.remainingUnattempted} not attempted.`,
     );
   }
-  const omitted = [
-    d.samplesOmitted > 0 && `${plural(d.samplesOmitted, "evidence sample")} not shown`,
-    d.pairsDeferred > 0 && `${plural(d.pairsDeferred, "request and route pair")} the scan did not compare`,
-  ].filter(Boolean);
-  if (omitted.length) lines.push(`Omitted: ${omitted.join(", and ")}.`);
+  if (d.samplesOmitted > 0) lines.push(`Omitted: ${plural(d.samplesOmitted, "evidence sample")} not shown.`);
+  // These pairs were compared and matched; the scan keeps only so many of them.
+  if (d.pairsDeferred > 0) {
+    lines.push(`Matched and omitted: ${count(d.pairsDeferred, "request and route pair")} past what the scan keeps.`);
+  }
+  // Work that stopped early is the route matching's own count.
   const truncated = [
     d.incompleteRouteRequests > 0 && plural(d.incompleteRouteRequests, "request"),
     d.incompleteRouteShapes > 0 && plural(d.incompleteRouteShapes, "route shape"),

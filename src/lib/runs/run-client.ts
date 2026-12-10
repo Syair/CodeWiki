@@ -25,7 +25,12 @@ export type RunClient<TSnapshot, TStartBody> = {
   /** Start a run. A 409 (one already in flight) arrives as a failure with that status. */
   start(body: TStartBody): Promise<ActionResult<TSnapshot>>;
   read(): Promise<ActionResult<RunRead<TSnapshot>>>;
-  cancel(): Promise<ActionResult<RunRead<TSnapshot>>>;
+  /**
+   * `current` is the run the surface shows, for an endpoint whose cancel names
+   * the run it stops. The transport keeps no run of its own: a late read must
+   * not change which run a Cancel stops.
+   */
+  cancel(current?: TSnapshot | null): Promise<ActionResult<RunRead<TSnapshot>>>;
 };
 
 /**

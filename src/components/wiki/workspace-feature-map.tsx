@@ -913,8 +913,8 @@ export function WorkspaceFeatureMap({
                   handOvers={view.storedHandOvers}
                   members={members}
                 />
-                {/* Not keyed by revision: its proposal lives on the server, and an approval's refresh must not remount it. */}
-                <WorkspaceRelationshipDiscovery workspaceId={workspace.id} state={state} />
+                {/* Keyed by Workspace, not by revision: another Workspace starts it afresh, and an approval's refresh must not. */}
+                <WorkspaceRelationshipDiscovery key={`discovery:${workspace.id}`} workspaceId={workspace.id} state={state} />
                 <WorkspaceExternals key={revisionKey} workspaceId={workspace.id} state={state} connections={view.connections} />
                 <WorkspaceConnections
                   key={`connections:${revisionKey}`}

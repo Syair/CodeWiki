@@ -1,8 +1,8 @@
 /**
  * Browser transport for a **Workspace**'s Relationship Discovery Run
  * (`/api/workspaces/relationship-discovery`) and its decision. The run speaks
- * the three run verbs, except that a cancel names the run it stops, so this
- * client remembers the last run it was answered with.
+ * the three run verbs, except that a cancel names the run it stops: the one
+ * the surface shows.
  */
 
 import { agentSelectionBody } from "@/lib/agents/agents-client";
@@ -17,26 +17,12 @@ import type { DiscoverySnapshot } from "./run";
 const endpoint = (workspaceId: string) => `/api/workspaces/relationship-discovery?id=${encodeURIComponent(workspaceId)}`;
 
 export function discoveryRunClient(workspaceId: string): RunClient<DiscoverySnapshot, AgentSelection> {
-  const base = createRunClient<DiscoverySnapshot, AgentSelection>(endpoint(workspaceId), agentSelectionBody);
-  let runId: string | null = null;
-  const seen = (run: DiscoverySnapshot | null) => {
-    if (run) runId = run.id;
-  };
   return {
-    start: async (selection) => {
-      const started = await base.start(selection);
-      if (started.ok) seen(started.data);
-      return started;
-    },
-    read: async () => {
-      const read = await base.read();
-      if (read.ok) seen(read.data.run);
-      return read;
-    },
-    cancel: async () =>
-      runId === null
-        ? { ok: false, error: "There is no Relationship Discovery Run to cancel." }
-        : deleteJson<RunRead<DiscoverySnapshot>>(`${endpoint(workspaceId)}&runId=${encodeURIComponent(runId)}`),
+    ...createRunClient<DiscoverySnapshot, AgentSelection>(endpoint(workspaceId), agentSelectionBody),
+    cancel: async (current) =>
+      current
+        ? deleteJson<RunRead<DiscoverySnapshot>>(`${endpoint(workspaceId)}&runId=${encodeURIComponent(current.id)}`)
+        : { ok: false, error: "There is no Relationship Discovery Run to cancel." },
   };
 }
 

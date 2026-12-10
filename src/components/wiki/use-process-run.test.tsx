@@ -254,6 +254,37 @@ describe("useProcessRun", () => {
     expect(terminal.map((s) => s.phase)).toEqual(["cancelled"]);
   });
 
+  it("names the run it shows when it cancels", async () => {
+    client.read.mockResolvedValue(ok({ run: snap("running", "shown") }));
+    const { result } = mount();
+    await flush();
+
+    await act(async () => {
+      await result.current.cancel();
+    });
+    expect(client.cancel).toHaveBeenCalledWith(snap("running", "shown"));
+  });
+
+  it("rereads after a detach and adopts what the surface would adopt on mount", async () => {
+    client.read.mockResolvedValue(ok({ run: snap("running") }));
+    const { result } = mount();
+    await flush();
+    act(() => result.current.detach());
+
+    await act(async () => {
+      await result.current.reread();
+    });
+    expect(result.current.snapshot).toEqual(snap("running"));
+
+    act(() => result.current.detach());
+    client.read.mockResolvedValue(ok({ run: snap("complete") }));
+    await act(async () => {
+      await result.current.reread();
+    });
+    // Terminal history is not adopted by default, as on mount.
+    expect(result.current.snapshot).toBeNull();
+  });
+
   describe("terminal observation", () => {
     for (const phase of ["complete", "cancelled", "error"] as const) {
       it(`fires exactly once when a run ends in "${phase}"`, async () => {
