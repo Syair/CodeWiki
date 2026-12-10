@@ -2,6 +2,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decorateAgent } from "@/lib/agents/agent";
+import { AGENTS } from "@/lib/agents/catalog";
+import { createDeepSeekAgent } from "@/lib/agents/deepseek";
 import type { ModelTurnRequest } from "@/lib/agents/runtime/contract";
 import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
 import { estimateTokens } from "@/lib/agents/token-usage";
@@ -61,9 +63,14 @@ async function member(name: string, project: number, sources: Record<string, str
 
 const clientSource = (destination = "/orders") => `fetch("${destination}");\n`;
 const serverSource = 'app.get("/orders", orders);\n';
-async function shop(options: { destination?: string; fileOnly?: boolean; ambiguous?: boolean; extras?: boolean } = {}) {
-  const web = await member("web", 1, { "Client.ts": clientSource(options.destination) }, [
-    feature("Place order", options.fileOnly ? { kind: "file", path: "Client.ts" } : reference("Client.ts", 1)),
+async function shop(options: {
+  destination?: string; fileOnly?: boolean; ambiguous?: boolean; extras?: boolean;
+  label?: string; source?: string; anchor?: ReferenceAnchor;
+} = {}) {
+  const web = await member("web", 1, { "Client.ts": options.source ?? clientSource(options.destination) }, [
+    feature(options.label ?? "Place order", options.anchor ?? (options.fileOnly
+      ? { kind: "file", path: "Client.ts" }
+      : reference("Client.ts", 1))),
   ]);
   const api = await member("api", 2, {
     "Server.js": serverSource + (options.ambiguous ? serverSource.replace("orders);", "replacement);") : ""),
@@ -131,6 +138,72 @@ async function finished(workspaceId: string) {
 }
 
 describe("Relationship Discovery Run", () => {
+  it("redacts Markdown-delimited POSIX, drive and UNC paths before the provider and in the final snapshot", async () => {
+    const secrets = ["/home/reviewer/project/private.ts", "C:\\Users\\Private Name\\drive.ts", "\\\\host\\share\\unc.ts", "/private/link.ts"];
+    const label = `See [${secrets[0]}] [${secrets[1]}] [${secrets[2]}] [more](${secrets[3]})`;
+    const { workspace } = await shop({ label });
+    const api = AGENTS.find(({ id }) => id === "deepseek")!.api!;
+    const bodies: ModelTurnRequest[] = [];
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const wire = JSON.parse(String(init?.body)) as ModelTurnRequest;
+      bodies.push(wire);
+      return Response.json({ choices: [{ finish_reason: "stop", message: {
+        content: JSON.stringify({ decisions: [{ ...decide(roster(wire)[0]!), justification: `${label} /orders` }] }),
+      } }] });
+    };
+    const agent = createDeepSeekAgent({ api, model: api.defaultModel, apiKey: "fixture", fetchImpl, effort: "none" });
+    start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    const run = await finished(workspace.id);
+    const prompted = roster(bodies[0]!)[0]!;
+    const published = run.proposal!.rows[0]!;
+    for (const secret of secrets) {
+      expect(bodies[0]!.messages.find(({ role }) => role === "user")!.content).not.toContain(JSON.stringify(secret).slice(1, -1));
+      expect(prompted.from.featureName).not.toContain(secret);
+      expect(published.from.featureName).not.toContain(secret);
+      expect(published.justification).not.toContain(secret);
+    }
+    expect(published.justification).not.toContain("/orders");
+    expect(published.evidence[0]?.requestPath).toBe("/orders");
+    expect(prompted.evidence[0]?.routePath).toBe("/orders");
+  });
+
+  it("shows the observed call late in a long symbol in both the preview and sealed tool result", async () => {
+    const source = "export function placeOrder() {\r\n" + "  // résumé: context before the call.\r\n".repeat(100) +
+      '  return fetch("/orders", { method: "GET" });\r\n}\r\n';
+    const { workspace } = await shop({ source, anchor: { kind: "symbol", path: "Client.ts", symbol: "placeOrder" } });
+    const { agent, model } = native([(request) => callTools(readCall(roster(request)[0]!)), judge]);
+    start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    const run = await finished(workspace.id);
+    expect(run.proposal?.rows[0]).toMatchObject({
+      committable: true,
+      evidence: [{ caller: { line: 102 }, previews: { caller: expect.stringContaining("fetch("), callerTruncated: true } }],
+    });
+    const tool = model.requests[1]!.messages.find(({ role }) => role === "tool");
+    expect(JSON.parse(tool!.content!).untrustedSource).toContain("fetch(");
+    expect(JSON.parse(tool!.content!).untrustedSource).not.toContain("résumé");
+  });
+
+  it("records a source gap when the observed call cannot fit inside a sealed excerpt", async () => {
+    const source = 'export function placeOrder() { return fetch("/orders", { /*' + "x".repeat(1_700) + '*/ method: "GET" }); }';
+    const { workspace } = await shop({ source, anchor: { kind: "symbol", path: "Client.ts", symbol: "placeOrder" } });
+    const { agent, model } = native([judge]);
+    start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    const run = await finished(workspace.id);
+    expect(run.diagnostics.gaps).toContainEqual({ kind: "observation-outside-excerpt", member: "web", path: "Client.ts" });
+    expect(run.proposal?.rows[0]).toMatchObject({ committable: false, evidence: [] });
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it("reports a fully searched GET /missing as unmatched and separate from incomplete routing or ownership", async () => {
+    const { workspace } = await shop({ destination: "/missing" });
+    const { agent, model } = native([]);
+    start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });
+    const run = await finished(workspace.id);
+    expect(run.diagnostics).toMatchObject({ discovered: 0, unmatchedRequests: 1, unresolvedRequests: 0, unresolvedOwnership: 0 });
+    expect(run.diagnostics.gaps).toContainEqual({ kind: "unmatched-request", member: "web", path: "Client.ts", line: 1 });
+    expect(model.requests).toHaveLength(0);
+  });
+
   it("publishes an inferred Connection with exact private dependencies and a redacted public snapshot", async () => {
     const { workspace, web, tracked } = await shop();
     const before = await snapshotBytes(tracked);
@@ -408,7 +481,12 @@ describe("Relationship Discovery Run", () => {
     expect(() => start({ ...input, agent })).toThrow("active");
     expect(cancelDiscoveryRun(workspace.id, run.id)?.phase).toBe("cancelling");
     resume.resolve();
-    expect(await finished(workspace.id)).toMatchObject({ phase: "cancelled", proposal: null });
+    const cancelled = await finished(workspace.id);
+    expect(cancelled).toMatchObject({ phase: "cancelled", proposal: null, usage: { requests: stage === "scan" ? 0 : 1 } });
+    if (stage === "Agent work") {
+      expect(cancelled.usage).toMatchObject({ providerInputTokens: 500, providerOutputTokens: 80 });
+      expect(cancelled.usage.estimatedInputTokens).toBeGreaterThan(0);
+    }
     expect(readDiscoveryProposal(workspace.id, run.id)).toBeNull();
     expect(await snapshotBytes(tracked)).toEqual(before);
   });
@@ -427,5 +505,30 @@ describe("Relationship Discovery Run", () => {
     hold.resolve();
     await vi.waitFor(() => expect(readDiscoveryRun(workspace.id)).toBeNull());
     expect(await snapshotBytes(tracked)).toEqual(before);
+  });
+
+  it("releases an in-flight run discarded through a separately loaded module instance", async () => {
+    const { workspace } = await shop();
+    const input = await prepareDiscoveryStart(workspace.id, signal());
+    const hold = Promise.withResolvers<void>();
+    const { agent } = native([]);
+    const run = start({ ...input, agent }, async (input) => {
+      await hold.promise;
+      return collectWorkspaceRelationshipEvidence(input);
+    });
+    vi.resetModules();
+    const reloaded = await import("./run");
+    expect(reloaded.discardDiscoveryRun).not.toBe(discardDiscoveryRun);
+    expect(reloaded.readDiscoveryRun(workspace.id)?.id).toBe(run.id);
+    reloaded.discardDiscoveryRun(workspace.id, run.id);
+    hold.resolve();
+    await vi.waitFor(() => expect(readDiscoveryRun(workspace.id)).toBeNull());
+    const next = start({ ...input, agent }, async (input) => ({
+      ...await collectWorkspaceRelationshipEvidence(input),
+      requests: [],
+    }));
+    expect(next.id).not.toBe(run.id);
+    expect(() => reloaded.discardDiscoveryRun(workspace.id, run.id)).toThrow("no longer current");
+    expect(await finished(workspace.id)).toMatchObject({ id: next.id, phase: "complete" });
   });
 });

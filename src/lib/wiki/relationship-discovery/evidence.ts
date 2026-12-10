@@ -14,13 +14,14 @@ const TOOL_NAME = "read_relationship_evidence";
 const MAX_ARGUMENT_BYTES = 512;
 export const MAX_RETRIEVAL_ATTEMPTS = 8;
 export const MAX_RETRIEVAL_CHARS = 6_400;
-const PREVIEW_CHARS = 120;
 const REJECTED = '{"ok":false,"reason":"Evidence request refused."}';
 
 export type DiscoveryGap = {
-  kind: RelationshipGap["kind"] | SourceGap | "changed-member" | "partial-feature-map" | "incomplete-routing" | "unattributed-request";
+  kind: RelationshipGap["kind"] | SourceGap | "changed-member" | "partial-feature-map" | "incomplete-routing" |
+    "unmatched-request" | "unattributed-request";
   member?: string;
   path?: string;
+  line?: number;
 };
 
 type MemberBasis = Extract<WorkspaceMemberBasis, { status: "ok" }>;
@@ -123,7 +124,7 @@ export async function sealCandidate(input: {
   const dependencies: CandidateDependencies = { members: [], pairs: new Map(), committableEvidenceIds: [] };
   const evidence: EvidenceReview[] = [];
 
-  async function prepare(site: RelationshipSite, memberName: string, httpPaths: readonly string[]) {
+  async function prepare(site: RelationshipSite, memberName: string) {
     const member = members.get(site.memberIdentity);
     const fingerprint = member?.fingerprints.get(site.anchor.path);
     const location = {
@@ -134,7 +135,11 @@ export async function sealCandidate(input: {
       gap({ kind: "unavailable-source", ...location });
       return null;
     }
-    const sealed = await sealer.seal(member.basis.cwd, site.anchor, fingerprint);
+    if (!site.observation) {
+      gap({ kind: "observation-outside-excerpt", ...location });
+      return null;
+    }
+    const sealed = await sealer.seal(member.basis.cwd, site.anchor, fingerprint, site.observation);
     signal.throwIfAborted();
     if (!sealed.ok) {
       gap({ kind: sealed.reason, ...location });
@@ -143,8 +148,16 @@ export async function sealCandidate(input: {
     const dependency: EvidenceDependency = {
       projectId: member.basis.projectId, reference: site.anchor, line: site.line, fingerprint,
     };
+    const observed = publicText(sealed.observed, RESULT_CODE_CHARS + 1);
+    if (observed.length > RESULT_CODE_CHARS) {
+      gap({ kind: "observation-outside-excerpt", ...location });
+      return null;
+    }
+    const context = publicText(sealed.range.code, RESULT_CODE_CHARS + 1);
+    const code = context.length > RESULT_CODE_CHARS ? observed : context;
     return {
-      range: { ...sealed.range, code: publicText(sealed.range.code, RESULT_CODE_CHARS, httpPaths) },
+      range: { code, truncated: sealed.range.truncated || code !== context },
+      preview: observed,
       dependency,
       basis: member.basis,
     };
@@ -157,8 +170,8 @@ export async function sealCandidate(input: {
     const previous = evidenceKeys.get(sample.id);
     if (previous !== undefined && previous !== key) throw new Error("Discovery evidence ID collision.");
     evidenceKeys.set(sample.id, key);
-    const caller = await prepare(detail.caller, description.from.memberName, [sample.requestPath]);
-    const route = await prepare(detail.match.callee, description.to.memberName, [sample.routePath]);
+    const caller = await prepare(detail.caller, description.from.memberName);
+    const route = await prepare(detail.match.callee, description.to.memberName);
     if (!caller || !route) continue;
     pairs.set(sample.id, { caller: caller.range, route: route.range });
     dependencies.members = [caller.basis, route.basis];
@@ -166,10 +179,10 @@ export async function sealCandidate(input: {
     evidence.push({
       ...sample,
       previews: {
-        caller: caller.range.code.slice(0, PREVIEW_CHARS).toWellFormed(),
-        route: route.range.code.slice(0, PREVIEW_CHARS).toWellFormed(),
-        callerTruncated: caller.range.truncated || caller.range.code.length > PREVIEW_CHARS,
-        routeTruncated: route.range.truncated || route.range.code.length > PREVIEW_CHARS,
+        caller: caller.preview,
+        route: route.preview,
+        callerTruncated: caller.range.truncated || caller.preview !== caller.range.code,
+        routeTruncated: route.range.truncated || route.preview !== route.range.code,
       },
     });
   }

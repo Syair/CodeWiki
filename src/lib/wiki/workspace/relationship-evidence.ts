@@ -38,7 +38,14 @@ export type RelationshipMember = MapMember & {
 export type RouteMatch = "exact" | "compatible" | "ambiguous";
 export type ServiceResolution = "corroborated" | "inferred" | "unresolved";
 
-export type RelationshipSite = RelationshipSource & { memberIdentity: string; projectId: ProjectId | null; line: number; offset?: number };
+export type RelationshipSite = RelationshipSource & {
+  memberIdentity: string;
+  projectId: ProjectId | null;
+  line: number;
+  offset?: number;
+  /** Exact span in the fingerprinted source text. */
+  observation?: { start: number; end: number };
+};
 
 export type RouteObservation = {
   /** Null when either Project id is missing. */
@@ -190,10 +197,11 @@ async function readMember(
   };
 }
 
-function site(reading: Reading, { file, line, offset }: HttpCall | HttpRoute): RelationshipSite {
+function site(reading: Reading, { file, line, offset, endOffset }: HttpCall | HttpRoute): RelationshipSite {
   return {
     ...(reading.sources.get(file)?.get(offset ?? line) ?? missingRelationshipSource(file, line)),
     memberIdentity: reading.member.identity, projectId: reading.member.projectId, line, offset,
+    ...(offset !== undefined && endOffset !== undefined && { observation: { start: offset, end: endOffset } }),
   };
 }
 

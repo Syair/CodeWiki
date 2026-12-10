@@ -4,6 +4,7 @@ import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { RelationshipCandidate, RelationshipDetail } from "@/lib/wiki/workspace/relationship-candidates";
 import type { RelationshipSite } from "@/lib/wiki/workspace/relationship-evidence";
 import type { WorkspaceBasis, WorkspaceMemberBasis } from "@/lib/wiki/workspace/workspace-basis";
+import { isExactSourcePath } from "./sealed-source";
 
 const candidateId = z.string().regex(/^c_[0-9a-f]{64}$/);
 const evidenceId = z.string().regex(/^e_[0-9a-f]{64}$/);
@@ -33,12 +34,13 @@ export const discoveryEvidenceId = (id: string, detail: RelationshipDetail) =>
 
 // Authored labels, snippets and Agent prose are data. Withhold filesystem paths
 // in free text in addition to keeping the typed local fields private.
-export function publicText(value: string, max: number, httpPaths: readonly string[] = []): string {
+export function publicText(value: string, max: number): string {
   return value
-    .replace(/(?:[a-z]:[\\/]|\\\\)[^\s"'<>*,;]+/giu, "[local path]")
-    .replace(/(^|[\s="'`(:,])(\/[^\s"'`<>*,;)]+)/gu, (_match, prefix: string, path: string) =>
-      httpPaths.includes(path) || httpPaths.includes(path.replace(/[.!?]$/u, "")) ? prefix + path : prefix + "[absolute path]")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, "")
+    // Delimiters can contain spaces, for example a Markdown link destination
+    // or a quoted Windows path. Keep the delimiters and withhold their path.
+    .replace(/([[(<"'`])(?:[a-z]:[\\/]+|\\?\/+|\\{2,})[^\s[\]<>()"'`][^[\]\r\n<>()"'`]*(?=[\])>"'`])/giu, "$1[path]")
+    .replace(/(?<![\p{L}\p{N}.\\/-])(?:[a-z]:[\\/]+[^\s[\]<>()"'`*,;]*|(?:\\?\/+|\\{2,})[^\s[\]<>()"'`*,;\\/][^\s[\]<>()"'`*,;]*)/giu, "[path]")
     .slice(0, max).toWellFormed();
 }
 
@@ -55,7 +57,7 @@ export function publicEnd(end: RelationshipCandidate["from"]) {
 
 function publicSite(site: RelationshipSite) {
   return {
-    path: site.anchor.path.slice(0, 220).toWellFormed(),
+    path: isExactSourcePath(site.anchor.path) ? site.anchor.path.slice(0, 220).toWellFormed() : "[path withheld]",
     line: site.line,
     attribution: site.attribution.kind,
     ...(site.anchor.kind === "symbol" && { symbol: publicText(site.anchor.symbol, 100) }),
@@ -192,7 +194,7 @@ export function applyDiscoveryDecision(
     ...row,
     decision: decision.decision,
     evidenceIds: decision.evidenceIds,
-    justification: publicText(decision.justification.trim(), 320, cited.flatMap(({ requestPath, routePath }) => [requestPath, routePath])),
+    justification: publicText(decision.justification.trim(), 320),
     committable,
     ownershipConfirmed,
     reason,

@@ -19,7 +19,7 @@ import {
   applyDiscoveryDecision, checkDiscoveryAnswer, DiscoveryAnswerSchema, discoveryCandidateId, publicText,
   type Decision, type DiscoveryProposal, type DiscoveryRow,
 } from "./proposal";
-import { createSourceSealer } from "./sealed-source";
+import { createSourceSealer, isExactSourcePath } from "./sealed-source";
 
 const LIMITS = { requests: 4, inputTokens: 8_000, outputTokens: 4_096 };
 const BATCH_ROWS = 30;
@@ -57,6 +57,7 @@ function discoveryDiagnostics() {
     samplesOmitted: 0,
     unresolvedOwnership: 0,
     unresolvedRequests: 0,
+    unmatchedRequests: 0,
     pairsDeferred: 0,
     routeComparisons: 0,
     incompleteRouteShapes: 0,
@@ -185,12 +186,15 @@ function publicSnapshot(snapshot: RunSnapshot<Detail> | null): DiscoverySnapshot
   };
 }
 
-async function evaluate(input: Start, ctx: RunContext<Detail>) {
+async function evaluate(
+  input: Start,
+  ctx: RunContext<Detail>,
+  usage: ReturnType<typeof discoveryUsage>,
+  ledger: ReturnType<typeof createRequestLedger>,
+) {
   const { basis, members, location, agent } = input;
   const { signal } = ctx;
   const diagnostics = discoveryDiagnostics();
-  const usage = discoveryUsage();
-  const ledger = createRequestLedger(LIMITS);
   const metered = meteredAgent(agent, (call) => {
     // A denied outbound request is an invocation, but its prompt was not billed.
     if (!call.invocation || call.invocation.apiRounds || call.usage) recordCall(usage, call);
@@ -207,11 +211,10 @@ async function evaluate(input: Start, ctx: RunContext<Detail>) {
   };
   const publish = (step: Detail["step"], proposal?: DiscoveryProposal) => {
     signal.throwIfAborted();
-    Object.assign(usage, ledger.usage());
     ctx.update((snapshot) => {
       snapshot.step = step;
       snapshot.diagnostics = structuredClone(diagnostics);
-      snapshot.usage = { ...usage };
+      snapshot.usage = { ...usage, ...ledger.usage() };
       if (proposal) snapshot.proposal = proposal;
     });
   };
@@ -229,17 +232,24 @@ async function evaluate(input: Start, ctx: RunContext<Detail>) {
     }
   }
   const eligibleMembers = await matchMembers(evidence, basis, signal, gap);
-  diagnostics.lowerBound = evidence.gaps.some(({ kind }) => kind === "incomplete-scan" || kind === "missing-member") ||
-    evidence.pairs.deferred > 0 || evidence.routeMatching.incompleteRequests > 0;
+  const scanIncomplete = evidence.gaps.some(({ kind }) => kind === "incomplete-scan" || kind === "missing-member");
+  diagnostics.lowerBound = scanIncomplete || evidence.pairs.deferred > 0 || evidence.routeMatching.incompleteRequests > 0;
   diagnostics.pairsDeferred = evidence.pairs.deferred;
   diagnostics.routeComparisons = evidence.routeMatching.comparisons;
   diagnostics.incompleteRouteShapes = evidence.routeMatching.incompleteShapes;
   diagnostics.incompleteRouteRequests = evidence.routeMatching.incompleteRequests;
   for (const request of evidence.requests) {
     const member = names.get(request.caller.memberIdentity);
-    if (request.matchingStatus !== "complete" || request.deferredMatches > 0) {
+    if (request.matchingStatus !== "complete" || request.deferredMatches > 0 || (scanIncomplete && request.matchingMembers === 0)) {
       diagnostics.unresolvedRequests++;
       gap({ kind: "incomplete-routing", member });
+    } else if (request.matchingMembers === 0) {
+      diagnostics.unmatchedRequests++;
+      const path = request.caller.anchor.path;
+      gap({
+        kind: "unmatched-request", member, line: request.caller.line,
+        ...(isExactSourcePath(path) && { path: publicText(path, 220) }),
+      });
     }
     if (request.matches.some((match) => match.serviceResolution === "unresolved")) diagnostics.unresolvedOwnership++;
     if (request.caller.attribution.features.length !== 1 || request.matches.some(({ callee }) => callee.attribution.features.length !== 1)) {
@@ -386,7 +396,6 @@ async function evaluate(input: Start, ctx: RunContext<Detail>) {
   }
 }
 
-const discarding = new Set<string>();
 const store = createRunStore<Detail, Start>({
   kind: "workspace-relationship-discovery",
   initialDetail: ({ basis }) => ({
@@ -397,22 +406,22 @@ const store = createRunStore<Detail, Start>({
     proposal: null,
   }),
   async execute(input, ctx) {
+    const usage = discoveryUsage();
+    const ledger = createRequestLedger(LIMITS);
     try {
-      await evaluate(input, ctx);
+      await evaluate(input, ctx, usage, ledger);
     } catch (error) {
       if (error instanceof OperationError) throw error;
       ctx.signal.throwIfAborted();
       throw new Error("Relationship discovery could not finish.");
+    } finally {
+      // Paid turns can settle after cancellation. Account for them even when
+      // the signal prevents publishing the proposal.
+      ctx.update((snapshot) => { snapshot.usage = { ...usage, ...ledger.usage() }; });
     }
   },
   onTerminal(snapshot) {
     if (snapshot.phase !== "complete") snapshot.proposal = null;
-    if (discarding.delete(snapshot.id)) {
-      const { id, projectPath } = snapshot;
-      queueMicrotask(() => {
-        if (store.get(projectPath)?.id === id) store.release(projectPath);
-      });
-    }
   },
   dispose: (snapshot) => { snapshot.proposal = null; },
 });
@@ -457,12 +466,7 @@ export function cancelDiscoveryRun(workspaceId: string, runId: string): Discover
 }
 
 export function discardDiscoveryRun(workspaceId: string, runId: string): void {
-  const current = requireRun(workspaceId, runId);
-  const key = runKey(workspaceId);
-  if (isRunInFlight(current.phase)) {
-    discarding.add(runId);
-    store.cancel(key);
-  } else {
-    store.release(key);
+  if (!store.discard(runKey(workspaceId), runId)) {
+    throw new OperationError("not-found", "This Relationship Discovery Run is no longer current.");
   }
 }

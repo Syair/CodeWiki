@@ -55,6 +55,9 @@ export type HttpRoute = {
   file: string;
   line: number;
   offset?: number;
+  /** Exclusive end of the syntax that establishes this route. */
+  endOffset?: number;
+  endLine?: number;
   /** A FastAPI registration is observed at the decorator but belongs to its function. */
   handlerOffset?: number;
 };
@@ -76,6 +79,8 @@ export type HttpCall = {
   file: string;
   line: number;
   offset?: number;
+  /** Exclusive end of the request expression when the syntax scan resolves it. */
+  endOffset?: number;
   /** Inclusive end of the request expression when the syntax scan resolves it. */
   endLine?: number;
   /** The call as written, trimmed to one line. */
@@ -412,7 +417,7 @@ function syntaxCall(node: Node, file: string, text: string, client: string, verb
   const segments = parsePath(url.path);
   return {
     ...url, path: showPath(segments), segments, method, file,
-    line: node.startPosition.row + 1, endLine: node.endPosition.row + 1, offset: node.startIndex,
+    line: node.startPosition.row + 1, endLine: node.endPosition.row + 1, offset: node.startIndex, endOffset: node.endIndex,
     text: oneLine(text.slice(node.startIndex, first!.endIndex + 1)),
   };
 }
@@ -422,7 +427,7 @@ function expressRoute(node: Node, file: string, name: string, first: Node | unde
   if (!path?.startsWith("/") || !EXPRESS_METHODS.has(name)) return null;
   const segments = parsePath(path);
   return { path: showPath(segments), segments, method: httpMethod(name), framework: "express", file,
-    line: node.startPosition.row + 1, offset: node.startIndex };
+    line: node.startPosition.row + 1, endLine: node.endPosition.row + 1, offset: node.startIndex, endOffset: node.endIndex };
 }
 
 function fastApiRoute(decorator: Node, file: string): HttpRoute | null {
@@ -435,7 +440,8 @@ function fastApiRoute(decorator: Node, file: string): HttpRoute | null {
   if (!method || !path?.startsWith("/") || handler?.type !== "function_definition") return null;
   const segments = parsePath(path);
   return { path: showPath(segments), segments, method, framework: "fastapi", file,
-    line: decorator.startPosition.row + 1, offset: decorator.startIndex, handlerOffset: handler.startIndex };
+    line: decorator.startPosition.row + 1, endLine: decorator.endPosition.row + 1,
+    offset: decorator.startIndex, endOffset: decorator.endIndex, handlerOffset: handler.startIndex };
 }
 
 function nextMethodNodes(root: Node): { method: HttpMethod; node: Node }[] {
@@ -466,9 +472,15 @@ function readSyntaxSurface(root: Node, text: string, file: string, wantSymbols: 
     const path = showPath(segments);
     const methods = next.framework === "next-app" ? nextMethodNodes(root) : [];
     for (const { method, node } of methods) {
-      routes.push({ path, segments, method, framework: next.framework, file, offset: node.startIndex, line: node.startPosition.row + 1 });
+      const name = node.childForFieldName("alias") ?? node.childForFieldName("name") ?? node;
+      // The export name establishes the method. Its whole handler body is
+      // not part of the route declaration being cited.
+      routes.push({ path, segments, method, framework: next.framework, file,
+        offset: node.startIndex, endOffset: name.endIndex,
+        line: node.startPosition.row + 1, endLine: name.endPosition.row + 1 });
     }
-    if (methods.length === 0) routes.push({ path, segments, method: null, framework: next.framework, file, offset: 0, line: 1,
+    if (methods.length === 0) routes.push({ path, segments, method: null, framework: next.framework, file,
+      offset: 0, endOffset: text.split("\n", 1)[0]!.length, line: 1, endLine: 1,
       ...(next.framework === "next-app" && { methodCoverage: "unknown" as const }) });
   }
   const stack = [root];

@@ -4,8 +4,10 @@ import { handle, HttpError, parseBody } from "@/app/api/http-errors";
 import { AgentSelectionFields } from "@/app/api/preamble";
 import type { Agent } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
+import { agentResolutionOutcome, resolveAgent } from "@/lib/agents/resolve";
+import { OperationError } from "@/lib/outcome";
 import type { RunRead } from "@/lib/runs/run-model";
-import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
+import { publicText } from "@/lib/wiki/relationship-discovery/proposal";
 import {
   cancelDiscoveryRun, prepareDiscoveryStart, readDiscoveryRun, requireDiscoverySlot, startDiscoveryRun,
   type DiscoverySnapshot,
@@ -38,7 +40,14 @@ export async function POST(req: Request) {
     const selection = await parseBody(req, z.strictObject(AgentSelectionFields));
     requireDiscoverySlot(id);
     const input = await prepareDiscoveryStart(id, req.signal);
-    const agent = cliSelection(selection) ?? await requireProjectAgent({ cwd: input.agentCwd }, selection);
+    let agent = cliSelection(selection);
+    if (!agent) {
+      // Share capacity with other operations in this checkout. Discovery owns
+      // its usage and does not install the project's Planning telemetry sink.
+      const resolved = await resolveAgent({ ...selection, policy: { capacityKey: input.agentCwd } });
+      if (!resolved.ok) throw new OperationError(agentResolutionOutcome(resolved.reason), publicText(resolved.message, 360));
+      agent = resolved.agent;
+    }
     req.signal.throwIfAborted();
     return NextResponse.json(startDiscoveryRun({ ...input, agent }), { status: 202 });
   }, CONTEXT);

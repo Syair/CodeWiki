@@ -4,12 +4,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { addProject } from "@/lib/projects/registry";
 import { createWorkspace, type Workspace } from "@/lib/projects/workspaces";
 import { workspaceMapPath } from "@/lib/wiki/workspace/workspace-map-store";
-import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
+import { resolveAgent } from "@/lib/agents/resolve";
 import { createFakeAgent } from "@/test/agents";
 import { scratchDir } from "@/test/scratch-dir";
 
-vi.mock("@/lib/wiki/operations/project-agent", () => ({
-  requireProjectAgent: vi.fn(async () => createFakeAgent({ respond: "", toolChannel: null })),
+vi.mock("@/lib/agents/resolve", async (original) => ({
+  ...await original<typeof import("@/lib/agents/resolve")>(),
+  resolveAgent: vi.fn(async () => ({ ok: true, agent: createFakeAgent({ respond: "", toolChannel: null }) })),
 }));
 
 import { POST as decide } from "./decision/route";
@@ -65,14 +66,14 @@ it("requires a specific current run id for cancellation", async () => {
 });
 
 it("returns a pack-only run for a CLI selection without probing or resolving a CLI Agent", async () => {
-  vi.mocked(requireProjectAgent).mockClear();
+  vi.mocked(resolveAgent).mockClear();
   const started = await POST(post(base(), { agentId: "claude" }));
   expect(started.status).toBe(202);
   await vi.waitFor(async () => {
     const { run } = await (await GET(new Request(base()))).json();
     expect(run).toMatchObject({ phase: "complete", diagnostics: { mode: "pack-only" }, usage: { requests: 0 } });
   });
-  expect(requireProjectAgent).not.toHaveBeenCalled();
+  expect(resolveAgent).not.toHaveBeenCalled();
 });
 
 it("rejects callers' path authority and refuses corrupt or unsupported Workspace files", async () => {

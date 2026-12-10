@@ -251,6 +251,7 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
     model,
     serializeRequest,
     async turn(request, serializedRequest): Promise<ModelTurnOutcome> {
+      const budgeted = serializedRequest !== undefined;
       let payload: DeepSeekChatResponse | null;
       try {
         const response = await fetchImpl(endpoint, {
@@ -261,7 +262,12 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
           },
           body: serializedRequest ?? serializeRequest(request),
           signal: request.signal,
+          ...(budgeted && { redirect: "manual" }),
         });
+        if (budgeted && response.status >= 300 && response.status < 400) {
+          void response.body?.cancel().catch(() => {});
+          return { kind: "failure", reason: "provider-error", message: "DeepSeek redirected a budgeted request." };
+        }
         if (!response.ok) {
           const message = providerError(response.status, spec.api.credentialEnv, await errorDetail(response, request.maxResponseBytes));
           if (!TRANSIENT_STATUSES.has(response.status)) {

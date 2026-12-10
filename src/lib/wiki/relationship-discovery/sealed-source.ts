@@ -11,15 +11,25 @@ import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 export const SOURCE_READ_BYTES = 16 * 1024 * 1024;
 export const RESULT_CODE_CHARS = 1_600;
 
-export type SourceGap = "unsafe-source" | "changed-source" | "unavailable-source" | "source-read-limit";
+export type SourceGap = "unsafe-source" | "changed-source" | "unavailable-source" | "source-read-limit" | "observation-outside-excerpt";
 type SourceFailure = { ok: false; reason: SourceGap };
 export type SealedRange = { code: string; truncated: boolean };
+type ObservationSpan = { start: number; end: number };
 type SourceFile = { ok: true; text: string; fingerprint: string } | SourceFailure;
 
 const unavailable = (reason: SourceGap): SourceFailure => ({ ok: false, reason });
 const sameEntry = (a: BigIntStats, b: BigIntStats) => a.dev === b.dev && a.ino === b.ino;
 const sameFile = (a: BigIntStats, b: BigIntStats) =>
   sameEntry(a, b) && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+
+function lineStart(text: string, line: number): number {
+  let start = 0;
+  for (let current = 1; current < line; current++) {
+    start = text.indexOf("\n", start) + 1;
+    if (start === 0) return -1;
+  }
+  return start;
+}
 
 // Paths from the collector still need an exact spelling at this boundary.
 export function isExactSourcePath(path: string): boolean {
@@ -107,7 +117,7 @@ export function createSourceSealer(signal: AbortSignal, limit = SOURCE_READ_BYTE
   }
 
   return {
-    async seal(root: string, anchor: ReferenceAnchor, fingerprint: string) {
+    async seal(root: string, anchor: ReferenceAnchor, fingerprint: string, observation: ObservationSpan) {
       signal.throwIfAborted();
       const key = JSON.stringify([root, anchor.path]);
       let file = files.get(key);
@@ -120,19 +130,31 @@ export function createSourceSealer(signal: AbortSignal, limit = SOURCE_READ_BYTE
       if (file.fingerprint !== fingerprint) return unavailable("changed-source");
 
       let code: string | null = null;
+      let start = -1;
       if (anchor.kind === "symbol") {
         const language = langForPath(anchor.path);
         const symbol = language ? await defaultSymbolResolver(file.text, language, anchor.symbol) : null;
         signal.throwIfAborted();
-        if (symbol && !symbol.ambiguous) code = symbol.text;
+        if (symbol && !symbol.ambiguous) {
+          code = symbol.text;
+          start = symbol.span?.start ?? -1;
+        }
       } else if (anchor.kind === "lines") {
         code = sliceLines(file.text, anchor.lines);
+        start = lineStart(file.text, anchor.lines[0]);
       }
       if (code === null) return unavailable("unavailable-source");
-      return {
-        ok: true as const,
-        range: { code: code.slice(0, RESULT_CODE_CHARS).toWellFormed(), truncated: code.length > RESULT_CODE_CHARS },
-      };
+      const first = observation.start - start;
+      const last = observation.end - start;
+      if (start < 0 || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) ||
+          first < 0 || last <= first || last > code.length || last - first > RESULT_CODE_CHARS) {
+        return unavailable("observation-outside-excerpt");
+      }
+      const observed = code.slice(first, last);
+      // When the whole Reference cannot fit, use the complete observation.
+      // Omitting outer context avoids cutting through an adjacent construct.
+      const truncated = code.length > RESULT_CODE_CHARS;
+      return { ok: true as const, range: { code: truncated ? observed : code, truncated }, observed };
     },
     clear: () => files.clear(),
   };

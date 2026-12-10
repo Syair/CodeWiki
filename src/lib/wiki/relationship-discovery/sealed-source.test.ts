@@ -10,6 +10,7 @@ let root: string;
 beforeEach(async () => { root = await realpath(await scratchDir("discovery-sealed-")); });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 const lines = (path: string, end = 1) => ({ kind: "lines" as const, path, lines: [1, end] as [number, number] });
+const firstCharacter = { start: 0, end: 1 };
 const sealer = (limit?: number) => createSourceSealer(new AbortController().signal, limit);
 
 describe("source sealed for discovery", () => {
@@ -18,10 +19,10 @@ describe("source sealed for discovery", () => {
     const body = "a".repeat(2_000) + "\r\nsecond\r\nthird\r\n";
     await writeFile(join(root, path), body);
     const reader = sealer();
-    expect(await reader.seal(root, lines(path, 2), sourceFingerprint(body))).toEqual({
-      ok: true, range: { code: "a".repeat(1_600), truncated: true },
+    expect(await reader.seal(root, lines(path, 2), sourceFingerprint(body), { start: 2002, end: 2008 })).toEqual({
+      ok: true, range: { code: "second", truncated: true }, observed: "second",
     });
-    expect(await reader.seal(root, lines(path), sourceFingerprint(body.replaceAll("\r\n", "\n")))).toEqual({
+    expect(await reader.seal(root, lines(path), sourceFingerprint(body.replaceAll("\r\n", "\n")), firstCharacter)).toEqual({
       ok: false, reason: "changed-source",
     });
   });
@@ -32,14 +33,14 @@ describe("source sealed for discovery", () => {
     await writeFile(join(root, "bad.ts"), bad);
     await writeFile(join(root, "large.ts"), large);
     const reader = sealer();
-    expect(await reader.seal(root, lines("bad.ts"), sourceFingerprint(bad))).toEqual({ ok: false, reason: "unavailable-source" });
-    expect(await reader.seal(root, lines("large.ts"), sourceFingerprint(large))).toEqual({ ok: false, reason: "source-read-limit" });
+    expect(await reader.seal(root, lines("bad.ts"), sourceFingerprint(bad), firstCharacter)).toEqual({ ok: false, reason: "unavailable-source" });
+    expect(await reader.seal(root, lines("large.ts"), sourceFingerprint(large), firstCharacter)).toEqual({ ok: false, reason: "source-read-limit" });
 
     await writeFile(join(root, "one.ts"), "1234");
     await writeFile(join(root, "two.ts"), "5678");
     const tinyBudget = sealer(7);
-    expect(await tinyBudget.seal(root, lines("one.ts"), sourceFingerprint("1234"))).toHaveProperty("ok", true);
-    expect(await tinyBudget.seal(root, lines("two.ts"), sourceFingerprint("5678"))).toEqual({ ok: false, reason: "source-read-limit" });
+    expect(await tinyBudget.seal(root, lines("one.ts"), sourceFingerprint("1234"), firstCharacter)).toHaveProperty("ok", true);
+    expect(await tinyBudget.seal(root, lines("two.ts"), sourceFingerprint("5678"), firstCharacter)).toEqual({ ok: false, reason: "source-read-limit" });
   });
 
   it("rejects components that alias an allowed file or escape the checkout", async () => {
@@ -57,17 +58,24 @@ describe("source sealed for discovery", () => {
     const reader = sealer();
     for (const path of ["alias/Client.ts", "escape/Client.ts", "../other/Client.ts", "./safe/Client.ts",
       "safe//Client.ts", "safe/Client.ts:stream", "safe/NUL.ts", "safe/client.ts", join(safe, "Client.ts")]) {
-      const sealed = await reader.seal(checkout, lines(path), sourceFingerprint(code));
+      const sealed = await reader.seal(checkout, lines(path), sourceFingerprint(code), firstCharacter);
       expect(sealed, path).toHaveProperty("ok", false);
     }
-    expect(await reader.seal(checkout, lines("safe/Client.ts"), sourceFingerprint(code))).toHaveProperty("ok", true);
+    expect(await reader.seal(checkout, lines("safe/Client.ts"), sourceFingerprint(code), firstCharacter)).toHaveProperty("ok", true);
   });
 
   it("seals a unique symbol without adding adjacent source", async () => {
     const code = "const before = 1;\nexport function allowed() { return 2; }\nconst after = 3;\n";
     await writeFile(join(root, "source.ts"), code);
-    expect(await sealer().seal(root, { kind: "symbol", path: "source.ts", symbol: "allowed" }, sourceFingerprint(code))).toEqual({
-      ok: true, range: { code: "export function allowed() { return 2; }", truncated: false },
+    const reader = sealer();
+    const anchor = { kind: "symbol", path: "source.ts", symbol: "allowed" } as const;
+    const fingerprint = sourceFingerprint(code);
+    const start = code.indexOf("return 2");
+    expect(await reader.seal(root, anchor, fingerprint, { start, end: start + "return 2".length })).toEqual({
+      ok: true, range: { code: "export function allowed() { return 2; }", truncated: false }, observed: "return 2",
+    });
+    expect(await reader.seal(root, anchor, fingerprint, firstCharacter)).toEqual({
+      ok: false, reason: "observation-outside-excerpt",
     });
   });
 });
