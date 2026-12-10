@@ -92,10 +92,12 @@ const short = (sha: string | null) => (sha ? sha.slice(0, 12) : "unknown");
 
 /**
  * Where a target's own wiki location opens: through the Workspace's link
- * step, for the exact checkout the analysis read. The link carries the token
- * the analysis was asked under (the roster frozen with its run), and is drawn
- * only where the summary itself read that member as one resolved checkout under
- * the same Project id: an identity that cannot be checked gets no link.
+ * step, for the exact checkout the analysis read. The token is the one the
+ * analysis issued for that member (`checkoutToken`, from the source and wiki
+ * directories it pinned), never one the screen read itself; a member the
+ * summary did not read as one resolved checkout under that Project id, or
+ * issued no token for, gets no link. The roster gives only the member's id
+ * for the link step.
  */
 function targetHref(
   workspaceId: string,
@@ -106,7 +108,9 @@ function targetHref(
 ): string | null {
   const link = member?.link;
   if (!link || target.projectId !== link.projectId) return null;
-  if (!analysed || analysed.checkout !== "resolved" || analysed.projectId !== link.projectId) return null;
+  if (!analysed || analysed.checkout !== "resolved" || analysed.projectId !== link.projectId || !analysed.checkoutToken) {
+    return null;
+  }
   const projectId = link.projectId as ProjectId;
   let url: string | null = null;
   if (target.kind === "feature" && target.featureId && featureName !== undefined) {
@@ -117,7 +121,7 @@ function targetHref(
   if (!url) return null;
   return workspaceAskCitationUrl(
     workspaceId,
-    { memberId: link.memberId, projectId: link.projectId, url, checkout: link.checkout },
+    { memberId: link.memberId, projectId: link.projectId, url, checkout: analysed.checkoutToken },
     "impact",
   );
 }

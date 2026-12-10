@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contentHash } from "@/lib/code/hash";
 import * as gitPort from "@/lib/git";
 import { addProject } from "@/lib/projects/registry";
+import { readCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
 import * as workspaceLocation from "@/lib/projects/workspace-location";
 import { createWorkspace, updateWorkspace, type Workspace } from "@/lib/projects/workspaces";
 import { pathIdentity } from "@/lib/util/path";
@@ -226,6 +227,29 @@ describe("Workspace impact operation", () => {
       expect.objectContaining({ code: "ambiguous-project-checkout", memberId: wsId(workspace, api) }),
     ]));
     expect(summary.items.filter(({ reach }) => reach === "direct").every(({ target }) => target.memberId === wsId(workspace, api))).toBe(true);
+  });
+
+  it("issues each member's checkout token from the directories this analysis pinned, never an earlier wiki's (COD-309 review)", async () => {
+    const { request, api } = await fixture();
+    const before = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact(request));
+    const read = before.members.find(({ projectId }) => projectId === api.projectId)!;
+    const tokenA = await readCheckoutToken(api.projectId, { cwd: api.path, wikiDir: api.wiki });
+    expect(read.checkoutToken).toBe(tokenA);
+
+    // Wiki A is replaced by a copy, B, before the next analysis runs.
+    await rename(api.wiki, join(root, "wiki-a"));
+    await mkdir(api.wiki);
+    for (const name of [wikiPolicyPath(""), featureMapPath("")]) {
+      await writeFile(join(api.wiki, name), await readFile(join(root, "wiki-a", name)));
+    }
+    const after = WorkspaceImpactSummarySchema.parse(await summarizeWorkspaceImpact(request));
+    const tokenB = await readCheckoutToken(api.projectId, { cwd: api.path, wikiDir: api.wiki });
+    expect(tokenB).not.toBe(tokenA);
+    // The analysis names the checkout it read: B, never A.
+    expect(after.members.find(({ projectId }) => projectId === api.projectId)!.checkoutToken).toBe(tokenB);
+    // A member with no Project id or wiki gets none: the field is optional.
+    const withoutTokens: unknown = JSON.parse(JSON.stringify(after, (key, value) => (key === "checkoutToken" ? undefined : value)));
+    expect(WorkspaceImpactSummarySchema.safeParse(withoutTokens).success).toBe(true);
   });
 
   it("keeps published IDs deterministic across Workspace member and seed order", async () => {

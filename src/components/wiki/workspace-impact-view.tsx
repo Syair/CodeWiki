@@ -50,6 +50,13 @@ const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 /** The roster a run was asked under, frozen with it: its links name the checkouts that run read. */
 type Roster = ReadonlyMap<string, ImpactMemberOption>;
 
+/**
+ * The longest address the inputs are kept in. Eighty seeds make a URL of over
+ * 20 KB, which a server may refuse outright (HTTP 431); a request sends its
+ * seeds in its body, so only the address is spared them.
+ */
+export const MAX_KEPT_ADDRESS = 2048;
+
 type Run =
   | { status: "idle" }
   | { status: "running"; seq: number; request: WorkspaceImpactRequest }
@@ -321,6 +328,8 @@ export function WorkspaceImpactView({
     member: members.some(({ id }) => id === initial.member) ? initial.member : (members[0]?.id ?? ""),
   }));
   const [problems, setProblems] = useState<string[]>([]);
+  // Inputs too long for the address stay in the form only; a reload or a copied link will not bring them back.
+  const [unkept, setUnkept] = useState(false);
   const { run, details, start, cancel, expand, collapse } = useImpactRuns();
   const router = useRouter();
   const openers = useRef(new Map<string, HTMLElement>());
@@ -352,7 +361,10 @@ export function WorkspaceImpactView({
     }
     setProblems([]);
     // The inputs, not the analysis, are kept in the URL for a reload or Back.
-    router.replace(withSearchParams(workspaceUrl(workspace.id, "impact"), impactFormParams(form)), { scroll: false });
+    const address = withSearchParams(workspaceUrl(workspace.id, "impact"), impactFormParams(form));
+    const keep = address.length <= MAX_KEPT_ADDRESS;
+    setUnkept(!keep);
+    if (keep) router.replace(address, { scroll: false });
     void start(outcome.request, byId);
   };
 
@@ -478,6 +490,12 @@ export function WorkspaceImpactView({
               Add a seed
             </Button>
           </div>
+        )}
+        {unkept && (
+          <p role="status" className="mt-3 text-xs text-muted-foreground" data-impact-unkept>
+            These inputs are too long to keep in the address, so a reload or a copied link will not bring them back. The
+            analysis itself is unaffected.
+          </p>
         )}
         {problems.length > 0 && (
           <ul role="alert" className="mt-3 list-disc space-y-0.5 pl-5 text-xs text-red-700 dark:text-red-400" data-impact-problems>

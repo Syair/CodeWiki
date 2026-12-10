@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/w/w1/impact",
 }));
 
-import { WorkspaceImpactView } from "./workspace-impact-view";
+import { MAX_KEPT_ADDRESS, WorkspaceImpactView } from "./workspace-impact-view";
 
 const hex = (c: string) => c.repeat(64);
 const A = `im_${hex("a")}`;
@@ -24,6 +24,8 @@ const PB = "01M9QV0000000000000000000B" as ProjectId;
 const F1 = "01M9QV00000000000000000F01" as FeatureId;
 const F2 = "01M9QV00000000000000000F02" as FeatureId;
 const SHA = "1".repeat(40);
+/** The token the analysis issued for shop-web's checkout: the one it read, not the one the screen read. */
+const ANALYSED = "f".repeat(64);
 const id = (prefix: string, c: string) => `${prefix}_${hex(c)}`;
 
 const MEMBERS: ImpactMemberOption[] = [
@@ -46,7 +48,7 @@ function summary(over: Partial<WorkspaceImpactSummary> = {}): WorkspaceImpactSum
     context: { version: 1, workspaceId: "w1", memberId: A, analysisId: id("ia", "9") },
     input: { kind: "commits", base: SHA, head: "2".repeat(40) },
     members: [
-      { id: A, projectId: PA, name: "shop-web", checkout: "resolved", revision: { commit: SHA, dirty: false, dirtyStatusHash: null, scannedContentHash: null }, mapRevision: hex("d") },
+      { id: A, projectId: PA, name: "shop-web", checkout: "resolved", revision: { commit: SHA, dirty: false, dirtyStatusHash: null, scannedContentHash: null }, mapRevision: hex("d"), checkoutToken: ANALYSED },
       { id: B, projectId: PB, name: "shop-api", checkout: "resolved", revision: { commit: SHA, dirty: true, dirtyStatusHash: null, scannedContentHash: null }, mapRevision: null },
     ],
     items: [
@@ -161,7 +163,7 @@ describe("WorkspaceImpactView", () => {
       "href",
       workspaceAskCitationUrl(
         "w1",
-        { memberId: "askA", projectId: PA, url: inProject(PA, featureWikiUrl({ featureId: F1, name: "Check out" })), checkout: hex("c") },
+        { memberId: "askA", projectId: PA, url: inProject(PA, featureWikiUrl({ featureId: F1, name: "Check out" })), checkout: ANALYSED },
         "impact",
       ),
     );
@@ -294,19 +296,35 @@ describe("WorkspaceImpactView", () => {
     expect(cli.querySelector("[data-impact-cli-text]")!.textContent).toContain("--workspace $WorkspaceDir");
   });
 
-  it("keeps an old result's links on the checkout tokens it was analysed under after the roster is read again (COD-309 review)", async () => {
+  it("binds each link to the checkout token the analysis issued, never one the screen read (COD-309 re-review)", async () => {
     const user = userEvent.setup();
     const calls = heldFetch();
     const { rerender } = render(view());
     await analyse(user);
+    // The screen read wiki A (token c); a replacement, B, finished first, and the analysis read B.
     await act(async () => calls[0]!.release(summary()));
     const link = () => within(screen.getByRole("region", { name: "Direct changes in shop-web" })).getByRole("link", { name: /Feature “Check out”/ });
-    expect(new URL(link().getAttribute("href")!, "http://localhost").searchParams.get("c")).toBe(hex("c"));
-    // A refresh reads shop-web again: another checkout now stands at its path.
+    const token = () => new URL(link().getAttribute("href")!, "http://localhost").searchParams.get("c");
+    expect(token()).toBe(ANALYSED);
+    expect(token()).not.toBe(hex("c"));
+    // Reading the roster again changes nothing of a result already shown.
     const replaced = [{ ...MEMBERS[0]!, link: { ...MEMBERS[0]!.link!, checkout: hex("e") } }, MEMBERS[1]!];
     rerender(<WorkspaceImpactView workspace={{ id: "w1", name: "Shop" }} members={replaced} initial={{ ...DEFAULT_IMPACT_FORM, member: A }} />);
-    // The result still describes the original analysis, and so does its link.
-    expect(new URL(link().getAttribute("href")!, "http://localhost").searchParams.get("c")).toBe(hex("c"));
+    expect(token()).toBe(ANALYSED);
+  });
+
+  it("withholds a link when the analysis issued no checkout token (COD-309 re-review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    render(view());
+    await analyse(user);
+    const base = summary();
+    const { checkoutToken: _issued, ...untokened } = base.members[0]!;
+    expect(_issued).toBe(ANALYSED);
+    await act(async () => calls[0]!.release(summary({ members: [untokened, base.members[1]!] })));
+    const direct = screen.getByRole("region", { name: "Direct changes in shop-web" });
+    expect(within(direct).queryByRole("link")).toBeNull();
+    expect(direct.textContent).toContain("Feature “Check out”");
   });
 
   it("withholds a link whose checkout the summary itself could not resolve (COD-309 review)", async () => {
@@ -336,5 +354,24 @@ describe("WorkspaceImpactView", () => {
     await user.selectOptions(feature(), F2);
     await analyse(user);
     expect(calls[0]!.body).toMatchObject({ member: B, input: { kind: "seeds", seeds: [{ kind: "feature", featureId: F2 }] } });
+  });
+
+  it("keeps eighty seeds out of the address, which never grows past its limit, and still sends them (COD-309 re-review)", async () => {
+    const user = userEvent.setup();
+    const calls = heldFetch();
+    const seeds = Array.from({ length: 80 }, (_, i) => ({ kind: "file" as const, path: `src/module-${i}/a-rather-long-file-name-${i}.ts` }));
+    render(view({ ...DEFAULT_IMPACT_FORM, member: A, mode: "seeds", seeds }));
+    await analyse(user);
+    expect(calls[0]!.body.input).toEqual({ kind: "seeds", seeds });
+    // No navigation at all over the limit; the screen says the address will not bring them back.
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-impact-unkept]")!.textContent).toContain("too long to keep in the address");
+    await act(async () => calls[0]!.release(summary()));
+    // A short input set is kept again, and its address is within the limit.
+    await user.click(screen.getByRole("radio", { name: "Two commits" }));
+    await analyse(user);
+    const [address] = router.replace.mock.calls.at(-1)!;
+    expect(String(address).length).toBeLessThanOrEqual(MAX_KEPT_ADDRESS);
+    expect(document.querySelector("[data-impact-unkept]")).toBeNull();
   });
 });

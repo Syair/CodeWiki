@@ -98,6 +98,9 @@ const revision = z.strictObject({
 const member = z.strictObject({
   id: memberId, projectId: ProjectIdSchema.nullable(), name: z.string().max(120),
   checkout: z.enum(["resolved", "unavailable", "ambiguous"]), revision, mapRevision: fingerprint.nullable(),
+  // Optional and additive: an opaque digest of the Project id and the source and wiki directory
+  // identities this analysis pinned (`checkoutToken`). Absent when it pinned no Project id or wiki.
+  checkoutToken: fingerprint.optional(),
 });
 const target = z.strictObject({
   memberId, projectId: ProjectIdSchema.nullable(),

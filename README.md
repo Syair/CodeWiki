@@ -204,7 +204,7 @@ Open **Impact** from a Workspace's navigation. Choose the project the change is 
 - **Coverage, revisions and limits** lists each project's commit, uncommitted state and Feature map read, every gap, and anything left out by a limit. A partial or truncated scan with nothing found never reads as safe to change.
 - If the files changed since the analysis, its evidence can no longer be expanded. The screen says so and offers **Run the analysis again**. It never mixes two reads.
 - **The same analysis from a terminal** gives the equivalent `codewiki workspace-impact` command for bash/zsh/sh or PowerShell. The Workspace's save location is a placeholder, `<workspace-save-location>`, so no path of your machine is copied.
-- Your inputs stay in the address, so a reload or Back keeps them. No analysis is stored. Nothing here changes code, maps, wiki freshness or relations.
+- Your inputs stay in the address while they fit, so a reload or Back keeps them. Longer inputs, such as many seeds, stay only in the form, and the screen tells you so. No analysis is stored. Nothing here changes code, maps, wiki freshness or relations.
 
 The analysis is static: see [its boundaries](src/lib/wiki/workspace-impact/README.md#static-analysis-boundaries).
 

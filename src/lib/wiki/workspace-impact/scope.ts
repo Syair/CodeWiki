@@ -17,6 +17,7 @@ import { workspaceDefinitionFingerprint } from "@/lib/wiki/workspace/workspace-b
 import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 import { ImpactGit } from "./git";
 import type { ImpactCoverage, ImpactMember, ImpactTarget } from "./schema";
+import { checkoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { assertImpactDirectory, compareText, digest, ImpactSnapshot, MAX_MAP_BYTES,
   readDirectImpactDirectory, readExact, readImpactDirectory, safePath, type ImpactDirectory, type ScanBudget } from "./snapshot";
 
@@ -187,6 +188,8 @@ export async function loadImpactScope(
       }
     }
     if (!info.projectId) coverage.push({ stage: "scope", status: "unavailable", code: "project-id-unavailable", memberId: id });
+    // Names the very checkout this analysis read, for a reader to open no other.
+    else info.checkoutToken = checkoutToken(info.projectId, root, wikiDir);
     const mapFile = await member.metadata.read(featureMapPath(""), MAX_MAP_BYTES);
     if (mapFile.kind === "ok") {
       info.mapRevision = mapFile.hash;
