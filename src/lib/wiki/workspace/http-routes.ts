@@ -41,6 +41,9 @@ export type PathSegment =
 
 export type RouteFramework = "next-app" | "next-pages" | "express" | "fastapi";
 
+/** A parser-identified path token and its display text in a source excerpt. */
+export type HttpPathLiteral = { start: number; end: number; text: string };
+
 /** A route the checkout serves. */
 export type HttpRoute = {
   /** As the reader shows it: `/api/users/:id`. */
@@ -55,6 +58,11 @@ export type HttpRoute = {
   file: string;
   line: number;
   offset?: number;
+  /** Exclusive end of the syntax that establishes this route. */
+  endOffset?: number;
+  endLine?: number;
+  pathLiteral?: HttpPathLiteral;
+  excerptLines?: [number, number];
   /** A FastAPI registration is observed at the decorator but belongs to its function. */
   handlerOffset?: number;
 };
@@ -76,8 +84,11 @@ export type HttpCall = {
   file: string;
   line: number;
   offset?: number;
+  /** Exclusive end of the request expression when the syntax scan resolves it. */
+  endOffset?: number;
   /** Inclusive end of the request expression when the syntax scan resolves it. */
   endLine?: number;
+  pathLiteral?: HttpPathLiteral;
   /** The call as written, trimmed to one line. */
   text: string;
 };
@@ -93,6 +104,8 @@ export type HttpSurface = { routes: HttpRoute[]; calls: HttpCall[]; truncated: b
 export type HttpScanOptions = {
   signal?: AbortSignal;
   inspectSyntax?: boolean;
+  /** Include display coordinates for the bounded Discovery evidence pack. */
+  includeExcerptDetails?: boolean;
   /** The digest of the original analyzed bytes, including files with no supported HTTP syntax. */
   onScannedFile?: (file: string, fingerprint: string) => void;
   /** Receives the same bounded text used for detection, before it is discarded. */
@@ -316,6 +329,16 @@ function literalText(node: Node | undefined | null): string | undefined {
   return text.slice(1, -1);
 }
 
+function displayPathLiteral(node: Node, written: string, path = written): HttpPathLiteral | undefined {
+  const pathname = path.split(/[?#]/u, 1)[0]!;
+  if (!/^\/(?!\/)/u.test(pathname) || /[\s\\'"`<>\u0000-\u001f\u007f]|\$\{/u.test(pathname)) return;
+  // The pathname belongs in the excerpt. Credentials, origins, query
+  // values and template expressions do not inherit that exception.
+  const prefix = written.startsWith(path) ? "" : "[destination]";
+  const quote = node.text[0]!;
+  return { start: node.startIndex, end: node.endIndex, text: quote + prefix + pathname + quote };
+}
+
 /** An earlier spread cannot override an explicit property later in the same literal. */
 function option(options: Node | undefined, name: string): Node | "unresolved" | null {
   if (!options || options.type === "undefined" || options.type === "null") return null;
@@ -399,10 +422,13 @@ function syntaxUrlPath(literal: string, client: string, options: Node | undefine
     ...(path === null && { pathResolution: "unresolved" as const }) };
 }
 
-function syntaxCall(node: Node, file: string, text: string, client: string, verb: string | undefined, args: readonly Node[]): HttpCall | null {
+function syntaxCall(
+  node: Node, file: string, text: string, client: string, verb: string | undefined, args: readonly Node[],
+  includeExcerptDetails: boolean,
+): HttpCall | null {
   const first = args[0];
   const literal = literalText(first);
-  if (literal === undefined) return null;
+  if (!first || literal === undefined) return null;
   const options = args[client === "axios" && verb && DATA_METHODS.has(verb) ? 2 : 1];
   const url = syntaxUrlPath(literal, client, options);
   if (!url) return null;
@@ -410,32 +436,45 @@ function syntaxCall(node: Node, file: string, text: string, client: string, verb
   const method = verb ? httpMethod(verb) : methodOption === null ? "GET" :
     methodOption === "unresolved" ? null : httpMethod(literalText(methodOption));
   const segments = parsePath(url.path);
+  const pathLiteral = includeExcerptDetails ? displayPathLiteral(first, literal, urlPath(literal, true)?.path) : undefined;
   return {
     ...url, path: showPath(segments), segments, method, file,
-    line: node.startPosition.row + 1, endLine: node.endPosition.row + 1, offset: node.startIndex,
-    text: oneLine(text.slice(node.startIndex, first!.endIndex + 1)),
+    line: node.startPosition.row + 1, endLine: node.endPosition.row + 1, offset: node.startIndex, endOffset: node.endIndex,
+    ...(pathLiteral && { pathLiteral }),
+    text: oneLine(text.slice(node.startIndex, first.endIndex + 1)),
   };
 }
 
-function expressRoute(node: Node, file: string, name: string, first: Node | undefined): HttpRoute | null {
+function expressRoute(node: Node, file: string, name: string, first: Node | undefined, includeExcerptDetails: boolean): HttpRoute | null {
   const path = literalText(first);
-  if (!path?.startsWith("/") || !EXPRESS_METHODS.has(name)) return null;
+  if (!first || !path?.startsWith("/") || !EXPRESS_METHODS.has(name)) return null;
   const segments = parsePath(path);
+  const pathLiteral = includeExcerptDetails ? displayPathLiteral(first, path) : undefined;
+  // The method and path establish the registration. The remaining call
+  // supplies context when its inline handler fits the Reference excerpt.
   return { path: showPath(segments), segments, method: httpMethod(name), framework: "express", file,
-    line: node.startPosition.row + 1, offset: node.startIndex };
+    line: node.startPosition.row + 1, endLine: node.endPosition.row + 1, offset: node.startIndex, endOffset: first.endIndex,
+    ...(pathLiteral && { pathLiteral }) };
 }
 
-function fastApiRoute(decorator: Node, file: string): HttpRoute | null {
+function fastApiRoute(decorator: Node, file: string, includeExcerptDetails: boolean): HttpRoute | null {
   const call = decorator.namedChild(0);
   const attribute = call?.childForFieldName("function");
   if (call?.type !== "call" || attribute?.type !== "attribute" || decorator.hasError) return null;
   const method = httpMethod(attribute.childForFieldName("attribute")?.text);
-  const path = literalText(call.childForFieldName("arguments")?.namedChild(0));
+  const first = call.childForFieldName("arguments")?.namedChild(0);
+  const path = literalText(first);
   const handler = decorator.parent?.childForFieldName("definition");
-  if (!method || !path?.startsWith("/") || handler?.type !== "function_definition") return null;
+  if (!first || !method || !path?.startsWith("/") || handler?.type !== "function_definition") return null;
   const segments = parsePath(path);
+  const pathLiteral = includeExcerptDetails ? displayPathLiteral(first, path) : undefined;
+  const line = decorator.startPosition.row + 1;
+  const endLine = decorator.endPosition.row + 1;
   return { path: showPath(segments), segments, method, framework: "fastapi", file,
-    line: decorator.startPosition.row + 1, offset: decorator.startIndex, handlerOffset: handler.startIndex };
+    line, endLine,
+    offset: decorator.startIndex, endOffset: decorator.endIndex, handlerOffset: handler.startIndex,
+    ...(includeExcerptDetails && { excerptLines: [line, endLine] }),
+    ...(pathLiteral && { pathLiteral }) };
 }
 
 function nextMethodNodes(root: Node): { method: HttpMethod; node: Node }[] {
@@ -456,26 +495,33 @@ function nextMethodNodes(root: Node): { method: HttpMethod; node: Node }[] {
   return methods;
 }
 
-function readSyntaxSurface(root: Node, text: string, file: string, wantSymbols: boolean) {
+function readSyntaxSurface(root: Node, text: string, file: string, options: HttpScanOptions) {
   const calls: HttpCall[] = [];
   const routes: HttpRoute[] = [];
   const python = extname(file) === PYTHON;
+  const includeExcerptDetails = options.includeExcerptDetails ?? false;
   const next = python ? null : nextRoute(file);
   if (next) {
     const segments = parsePath(next.dirs.filter((dir) => !/^\(.*\)$/.test(dir) && !dir.startsWith("@")).join("/"));
     const path = showPath(segments);
     const methods = next.framework === "next-app" ? nextMethodNodes(root) : [];
     for (const { method, node } of methods) {
-      routes.push({ path, segments, method, framework: next.framework, file, offset: node.startIndex, line: node.startPosition.row + 1 });
+      const name = node.childForFieldName("alias") ?? node.childForFieldName("name") ?? node;
+      // The export name establishes the method. Its whole handler body is
+      // not part of the route declaration being cited.
+      routes.push({ path, segments, method, framework: next.framework, file,
+        offset: node.startIndex, endOffset: name.endIndex,
+        line: node.startPosition.row + 1, endLine: name.endPosition.row + 1 });
     }
-    if (methods.length === 0) routes.push({ path, segments, method: null, framework: next.framework, file, offset: 0, line: 1,
+    if (methods.length === 0) routes.push({ path, segments, method: null, framework: next.framework, file,
+      offset: 0, endOffset: text.split("\n", 1)[0]!.length, line: 1, endLine: 1,
       ...(next.framework === "next-app" && { methodCoverage: "unknown" as const }) });
   }
   const stack = [root];
   while (stack.length) {
     const node = stack.pop()!;
     if (python && node.type === "decorator") {
-      const route = fastApiRoute(node, file);
+      const route = fastApiRoute(node, file, includeExcerptDetails);
       if (route) routes.push(route);
     }
     if (!python && node.type === "call_expression" && !node.hasError) {
@@ -485,14 +531,14 @@ function readSyntaxSurface(root: Node, text: string, file: string, wantSymbols: 
       const client = verb ? receiver : fn?.type === "identifier" ? fn.text : undefined;
       const args = node.childForFieldName("arguments")?.namedChildren.filter((child) => child.type !== "comment") ?? [];
       if (verb === "fetch" && (receiver === "window" || receiver === "globalThis")) {
-        const call = syntaxCall(node, file, text, "fetch", undefined, args);
+        const call = syntaxCall(node, file, text, "fetch", undefined, args, includeExcerptDetails);
         if (call) calls.push(call);
       } else if (client && CLIENTS.has(client) && (!verb || (verb === verb.toLowerCase() && httpMethod(verb)))) {
-        const call = syntaxCall(node, file, text, client, verb, args);
+        const call = syntaxCall(node, file, text, client, verb, args, includeExcerptDetails);
         if (call) calls.push(call);
       }
       if (!next && receiver && verb && EXPRESS_RECEIVERS.has(receiver)) {
-        const route = expressRoute(node, file, verb, args[0]);
+        const route = expressRoute(node, file, verb, args[0], includeExcerptDetails);
         if (route) routes.push(route);
       }
     }
@@ -501,7 +547,7 @@ function readSyntaxSurface(root: Node, text: string, file: string, wantSymbols: 
       if (child) stack.push(child);
     }
   }
-  return { file, text, calls, routes, symbols: wantSymbols && (calls.length || routes.length) ? indexSymbolsFromTree(root) : undefined };
+  return { file, text, calls, routes, symbols: options.onSource && (calls.length || routes.length) ? indexSymbolsFromTree(root) : undefined };
 }
 
 const POSSIBLE_SCRIPT_HTTP = /\b(?:fetch|axios|ky|got|ofetch|app|router|server|api|routes)\b/;
@@ -598,7 +644,7 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
     }
     const lang = inspectSyntax ? langForPath(file) : null;
     const scan = inspectSyntax
-      ? lang && await withTree(text, lang, (tree) => readSyntaxSurface(tree, text, file, !!onSource)).catch(() => null)
+      ? lang && await withTree(text, lang, (tree) => readSyntaxSurface(tree, text, file, options)).catch(() => null)
       : { file, text, routes: readRoutes(text, file), calls: SCRIPT.has(extname(path)) ? readCalls(text, file) : [] };
     if (!scan) {
       truncated = true;

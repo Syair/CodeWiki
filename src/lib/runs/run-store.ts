@@ -71,6 +71,8 @@ export type RunContext<TDetail> = {
 /** What ownership holds for one project: the snapshot plus deferred failure. */
 type RunEntry<TDetail> = {
   snapshot: RunSnapshot<TDetail>;
+  /** A decision made through any module instance that shares this owned run. */
+  discardOnSettle?: boolean;
   /** Set by `markError`; decides the terminal phase on a clean return. */
   pendingError?: string;
 };
@@ -93,6 +95,8 @@ type RunStore<TDetail, TInput> = {
   ): StartRunResult<TDetail>;
   get(projectPath: string): RunSnapshot<TDetail> | null;
   cancel(projectPath: string): RunSnapshot<TDetail> | null;
+  /** Discard only the named run, aborting it first when it is still in flight. */
+  discard(projectPath: string, expectedId: string): boolean;
   /**
    * Drop a terminal run whose result was taken or discarded, so the next read
    * finds none. For a run whose result waits on a decision, such as a
@@ -165,6 +169,13 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Age
     entry.snapshot.updatedAt = now;
   };
 
+  const cancel = (entry: RunEntry<TDetail>, controller: AbortController): void => {
+    if (entry.snapshot.phase !== "running") return;
+    entry.snapshot.phase = "cancelling";
+    controller.abort();
+    touchActivity(entry);
+  };
+
   const execute = async (
     projectPath: string,
     runId: number,
@@ -192,7 +203,8 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Age
       if (error !== undefined) entry.snapshot.error = error;
       config.onTerminal?.(entry.snapshot);
       touchActivity(entry);
-      owner.refreshTerminal(projectPath);
+      if (entry.discardOnSettle && isCurrent()) owner.clear(projectPath);
+      else owner.refreshTerminal(projectPath);
     };
     try {
       await work(input, ctx);
@@ -278,12 +290,20 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Age
     cancel(projectPath) {
       const run = owner.get(projectPath);
       if (!run) return null;
-      if (run.entry.snapshot.phase === "running") {
-        run.entry.snapshot.phase = "cancelling";
-        run.controller.abort();
-        touchActivity(run.entry);
-      }
+      cancel(run.entry, run.controller);
       return snapshotOf(run.entry);
+    },
+
+    discard(projectPath, expectedId) {
+      const run = owner.get(projectPath);
+      if (!run || run.entry.snapshot.id !== expectedId) return false;
+      if (isRunInFlight(run.entry.snapshot.phase)) {
+        run.entry.discardOnSettle = true;
+        cancel(run.entry, run.controller);
+      } else {
+        owner.clear(projectPath);
+      }
+      return true;
     },
 
     release(projectPath) {

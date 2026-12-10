@@ -145,18 +145,43 @@ function providerError(status: number, credentialEnv: string, detail?: string): 
  * truncated or corrupted transfer, which is transient (COD-213). An abort while
  * reading is rethrown so cancellation stays cancellation.
  */
-async function readPayload(response: Response): Promise<DeepSeekChatResponse | null> {
+class ResponseTooLarge extends Error {}
+
+async function responseJson(response: Response, maxBytes?: number): Promise<unknown> {
+  if (maxBytes === undefined) return response.json();
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const bytes = new Uint8Array(maxBytes);
+  let length = 0;
   try {
-    return (await response.json()) as DeepSeekChatResponse;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value.length > maxBytes - length) {
+        void reader.cancel().catch(() => {});
+        throw new ResponseTooLarge();
+      }
+      bytes.set(value, length);
+      length += value.length;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length)));
+}
+
+async function readPayload(response: Response, maxBytes?: number): Promise<DeepSeekChatResponse | null> {
+  try {
+    return (await responseJson(response, maxBytes)) as DeepSeekChatResponse;
   } catch (error) {
-    if ((error as Error).name === "AbortError") throw error;
+    if ((error as Error).name === "AbortError" || error instanceof ResponseTooLarge) throw error;
     return null;
   }
 }
 
-async function errorDetail(response: Response): Promise<string | undefined> {
+async function errorDetail(response: Response, maxBytes?: number): Promise<string | undefined> {
   try {
-    const body = (await response.json()) as Record<string, unknown>;
+    const body = (await responseJson(response, maxBytes)) as Record<string, unknown>;
     const error = body.error;
     if (error && typeof error === "object") {
       const message = (error as Record<string, unknown>).message;
@@ -210,23 +235,23 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
   const fetchImpl = spec.fetchImpl ?? fetch;
   const endpoint = `${spec.api.baseUrl.replace(/\/$/, "")}/chat/completions`;
 
+  const serializeRequest = (request: ModelTurnRequest) => JSON.stringify({
+    model,
+    messages: wireMessages(request.messages),
+    ...(request.tools ? { tools: request.tools, tool_choice: request.toolChoice } : {}),
+    // Effort `none` turns thinking mode off; any other effort is a
+    // reasoning depth within it.
+    thinking: { type: spec.effort === "none" ? "disabled" : "enabled" },
+    max_tokens: request.maxOutputTokens,
+    ...(spec.effort && spec.effort !== "none" ? { reasoning_effort: spec.effort } : {}),
+  });
+
   return {
     label: "DeepSeek",
     model,
-    async turn(request: ModelTurnRequest): Promise<ModelTurnOutcome> {
-      const body = {
-        model,
-        messages: wireMessages(request.messages),
-        ...(request.tools
-          ? { tools: request.tools, tool_choice: request.toolChoice }
-          : {}),
-        // Effort `none` turns thinking mode off; any other effort is a
-        // reasoning depth within it.
-        thinking: { type: spec.effort === "none" ? "disabled" : "enabled" },
-        max_tokens: request.maxOutputTokens,
-        ...(spec.effort && spec.effort !== "none" ? { reasoning_effort: spec.effort } : {}),
-      };
-
+    serializeRequest,
+    async turn(request, serializedRequest): Promise<ModelTurnOutcome> {
+      const budgeted = serializedRequest !== undefined;
       let payload: DeepSeekChatResponse | null;
       try {
         const response = await fetchImpl(endpoint, {
@@ -235,11 +260,16 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
             "Content-Type": "application/json",
             Authorization: `Bearer ${spec.apiKey}`,
           },
-          body: JSON.stringify(body),
+          body: serializedRequest ?? serializeRequest(request),
           signal: request.signal,
+          ...(budgeted && { redirect: "manual" }),
         });
+        if (budgeted && response.status >= 300 && response.status < 400) {
+          void response.body?.cancel().catch(() => {});
+          return { kind: "failure", reason: "provider-error", message: "DeepSeek redirected a budgeted request." };
+        }
         if (!response.ok) {
-          const message = providerError(response.status, spec.api.credentialEnv, await errorDetail(response));
+          const message = providerError(response.status, spec.api.credentialEnv, await errorDetail(response, request.maxResponseBytes));
           if (!TRANSIENT_STATUSES.has(response.status)) {
             return { kind: "failure", reason: "provider-error", message };
           }
@@ -249,10 +279,13 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
             message,
           };
         }
-        payload = await readPayload(response);
+        payload = await readPayload(response, request.maxResponseBytes);
       } catch (error) {
         if (request.signal?.aborted || (error as Error).name === "AbortError") {
           return { kind: "cancelled" };
+        }
+        if (error instanceof ResponseTooLarge) {
+          return { kind: "failure", reason: "output-limit", message: "DeepSeek exceeded the response byte limit." };
         }
         const message = error instanceof Error ? error.message : String(error);
         return {

@@ -25,7 +25,7 @@ export type RelationshipSource = {
 };
 
 type Citation = MapEvidence & { featureId: FeatureId };
-type SourcePosition = { line: number; offset?: number; handlerOffset?: number };
+type SourcePosition = { line: number; endLine?: number; offset?: number; handlerOffset?: number };
 const precision = ["symbol", "lines", "file"] as const;
 const enclosesLine = (start: number, end: number, line: number) => start <= line && line <= end;
 const enclosesOffset = (symbol: ResolvedSymbol, offset: number | undefined) =>
@@ -126,11 +126,13 @@ export function locateRelationshipSource(
     current.push(citation);
   }
   const found = new Map<number, RelationshipSource>();
-  for (const { line, offset, handlerOffset } of positions) {
+  for (const { line, endLine, offset, handlerOffset } of positions) {
     const lookup = handlerOffset ?? offset;
     const match = declarations.find(({ declaration }) => enclosesOffset(declaration, lookup));
-    const anchor: ReferenceAnchor = match ? { kind: "symbol", path: file, symbol: match.symbol } : lineAnchor(file, line);
-    const source = match?.declaration.text ?? sourceLines[line - 1];
+    const lastLine = endLine ?? line;
+    const anchor: ReferenceAnchor = match ? { kind: "symbol", path: file, symbol: match.symbol } : lineAnchor(file, line, lastLine);
+    const source = match?.declaration.text ??
+      (line > 0 && lastLine <= sourceLines.length ? sourceLines.slice(line - 1, lastLine).join("\n") : undefined);
     const staleLineReferences = stale.flatMap(({ featureId, reference }) =>
       reference.kind === "lines" && enclosesLine(...reference.lines, line) ? [{ featureId, reference }] : [],
     ).sort((a, b) => compareText(a.featureId, b.featureId) ||
@@ -154,4 +156,5 @@ export function missingRelationshipSource(file: string, line: number): Relations
   };
 }
 
-const lineAnchor = (path: string, line: number): ReferenceAnchor => ({ kind: "lines", path, lines: [line, line] });
+const lineAnchor = (path: string, line: number, endLine = line): ReferenceAnchor =>
+  ({ kind: "lines", path, lines: [line, endLine] });

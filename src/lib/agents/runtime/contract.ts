@@ -51,6 +51,8 @@ export type ModelTurnRequest = {
   /** `none` keeps the tools declared but forbids calling them this turn. */
   toolChoice: "auto" | "none";
   maxOutputTokens: number;
+  /** Opt-in wire response cap before parsing a provider body. */
+  maxResponseBytes?: number;
   signal?: AbortSignal;
 };
 
@@ -96,7 +98,9 @@ export type ModelAdapter = {
   /** The provider's display name, used in the runtime's own failure text. */
   readonly label: string;
   readonly model: string;
-  turn(request: ModelTurnRequest): Promise<ModelTurnOutcome>;
+  /** Serialize exactly the body that turn sends, without I/O or credentials. */
+  serializeRequest?(request: ModelTurnRequest): string;
+  turn(request: ModelTurnRequest, serializedRequest?: string): Promise<ModelTurnOutcome>;
 };
 
 /** Executes one tool call and returns the text relayed to the model. */

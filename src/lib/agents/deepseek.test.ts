@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import type { AgentTraceEvent } from "./agent";
 import { createDeepSeekAgent } from "./deepseek";
+import { createRequestLedger } from "./runtime/request-budget";
+import { estimateTokens } from "./token-usage";
 import { AGENTS } from "@/lib/agents/catalog";
 
 /** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
@@ -20,6 +24,64 @@ const completion = (content: string, usage?: object) =>
   });
 
 describe("createDeepSeekAgent", () => {
+  it("charges only one POST for a redirect and preserves redirects for unbudgeted callers", async () => {
+    const posts: string[] = [];
+    const server = createServer((req, res) => {
+      posts.push(`${req.method} ${req.url}`);
+      req.resume();
+      if (req.url === "/chat/completions") res.writeHead(307, { Location: "/redirected" }).end();
+      else res.writeHead(429).end();
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("Expected a loopback port.");
+      const agent = createDeepSeekAgent({
+        ...DEEPSEEK,
+        api: { ...DEEPSEEK.api, baseUrl: `http://127.0.0.1:${address.port}` },
+        apiKey: "fixture",
+        policy: { roundAttempts: 4 },
+        sleep: async () => {},
+      });
+      const ledger = createRequestLedger({ requests: 4, inputTokens: 8_000, outputTokens: 4_096 });
+      const options = { cwd: process.cwd(), repositoryAccess: { mode: "none" as const } };
+      const bounded = await agent.invoke("Fixture", { ...options, requestLedger: ledger });
+      expect(posts).toEqual(["POST /chat/completions"]);
+      expect(ledger.usage().requests).toBe(1);
+      expect(bounded.invocation).toMatchObject({ terminalReason: "provider-error" });
+      expect(bounded.invocation).not.toHaveProperty("transientCause");
+      posts.length = 0;
+      await agent.invoke("Fixture", options);
+      expect(posts).toEqual(Array.from({ length: 4 }, () => ["POST /chat/completions", "POST /redirected"]).flat());
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
+  it("charges the exact outbound JSON and omits tool declarations on the last budgeted request", async () => {
+    let wire = "";
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      wire = String(init?.body);
+      return completion("answer");
+    }) as typeof fetch;
+    const ledger = createRequestLedger({ requests: 1, inputTokens: 8_000, outputTokens: 4_096 });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "k", fetchImpl, effort: "none" });
+    await expect(agent.invoke('escaped "line"\n', { cwd: "/repo", requestLedger: ledger })).resolves.toMatchObject({ code: 0 });
+    expect(JSON.parse(wire)).toMatchObject({ max_tokens: 4_096 });
+    expect(JSON.parse(wire)).not.toHaveProperty("tools");
+    expect(ledger.usage()).toEqual({ requests: 1, estimatedInputTokens: estimateTokens(wire), peakInputTokens: estimateTokens(wire) });
+  });
+
+  it("rejects an overlong bounded provider body without repeating the request", async () => {
+    const fetchImpl = vi.fn(async () => completion("a".repeat(256 * 1024))) as typeof fetch;
+    const ledger = createRequestLedger({ requests: 4, inputTokens: 8_000, outputTokens: 4_096 });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "k", fetchImpl, effort: "none" });
+    await expect(agent.invoke("q", { cwd: "/repo", requestLedger: ledger })).resolves.toMatchObject({
+      invocation: { terminalReason: "output-limit" },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
   it("turns thinking mode off for effort none, and sends no reasoning effort", async () => {
     const bodies: Record<string, unknown>[] = [];
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {

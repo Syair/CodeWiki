@@ -59,13 +59,15 @@ const LAYERS = [
   // Reads several members' wikis side by side; nothing below it
   // knows a second WikiTarget exists.
   { dirs: ["src/lib/wiki/workspace"] },
+  { dirs: ["src/lib/wiki/relationship-discovery"] },
   { dirs: ["src/lib/evidence"] },
   { dirs: ["src/lib/wiki/generation"] },
   { dirs: ["src/lib/wiki/refresh", "src/lib/wiki/categories"] },
   // Proposes a Feature map and adds a State chart to a Page a Feature names.
   // Below Planning on purpose: it cannot call Page Discovery, which refuses a
   // wiki with no Pages, and Planning reads its bindings.
-  { dirs: ["src/lib/wiki/map-generation"] },
+  // Workspace Relationship Discovery proposes a separate artifact.
+  { dirs: ["src/lib/wiki/map-generation"], excludes: ["src/lib/wiki/relationship-discovery"] },
   { dirs: ["src/lib/wiki/planning"] },
   { dirs: ["src/lib/wiki/consolidation"] },
   { dirs: ["src/lib/wiki/operations"] },
@@ -84,11 +86,12 @@ const ENTRY = [
 ];
 const LAYER_MESSAGE =
   "src/lib layering (eslint.config.mjs LAYERS): import only from lower rows; move the shared declaration down instead.";
-const layerZones = LAYERS.flatMap(({ dirs, peers, reads = [] }, i) =>
+const layerZones = LAYERS.flatMap(({ dirs, peers, reads = [], excludes = [] }, i) =>
   dirs.flatMap((target) => {
     const forbidden = [
       ...LAYERS.slice(i + 1).flatMap((l) => l.dirs),
       ...(peers ? [] : dirs.filter((d) => d !== target)),
+      ...excludes,
       ...ENTRY,
     ];
     // A dir holding a `reads` file gets a zone of its own, since an exception

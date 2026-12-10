@@ -322,8 +322,8 @@ async function requireEntry(id: string, options?: { readOnly?: boolean }): Promi
 }
 
 /** Under a location's lock, that the Workspace still saves there: a move may have run meanwhile. */
-async function requireStillAt(id: string, location: string): Promise<void> {
-  const entry = (await readIndex()).located.find((candidate) => candidate.id === id);
+async function requireStillAt(id: string, location: string, options?: { readOnly?: boolean }): Promise<void> {
+  const entry = (await readIndex(options)).located.find((candidate) => candidate.id === id);
   if (!entry || entry.location !== location) {
     throw new OperationError("conflict", "The Workspace was moved or deleted meanwhile. Reload and try again.");
   }
@@ -371,8 +371,9 @@ export async function updateWorkspace(
 export async function withWorkspaceLocation<T>(
   id: string,
   work: (location: string, definition: WorkspaceDefinition, registeredLocation: string) => Promise<T>,
+  options?: { readOnly?: boolean },
 ): Promise<T> {
-  const entry = await requireEntry(id);
+  const entry = await requireEntry(id, options);
   if (!("location" in entry)) {
     throw new OperationError(
       "conflict",
@@ -381,7 +382,7 @@ export async function withWorkspaceLocation<T>(
   }
   const { location } = entry;
   return withLocationLocks([location], async ([locked]) => {
-    await requireStillAt(id, location);
+    await requireStillAt(id, location, options);
     const path = locked.path;
     return work(path, await requireDefinition(id, path), location);
   });

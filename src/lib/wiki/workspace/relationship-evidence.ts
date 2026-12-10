@@ -13,7 +13,7 @@ import { matchPath } from "./api-calls";
 import { judgeConnections, type ConnectionDriftDeps } from "./connection-drift";
 import type { ConnectionVerdict } from "./connection-drift-model";
 import { distinctHandOvers, handOverProblems, handOversInMemberMap } from "./cross-member-hand-overs";
-import { joinRequestPath, parsePath, readHttpSurface, showPath, type HttpCall, type KnownHttpDestination, type HttpMethod, type HttpRoute, type HttpSurface } from "./http-routes";
+import { joinRequestPath, parsePath, readHttpSurface, showPath, type HttpCall, type HttpPathLiteral, type KnownHttpDestination, type HttpMethod, type HttpRoute, type HttpSurface } from "./http-routes";
 import { accessMemberSource, memberName } from "./members";
 import { indexFeatureCitations, locateRelationshipSource, missingRelationshipSource, type RelationshipSource } from "./relationship-attribution";
 import type { MapMember } from "./workspace-map";
@@ -38,7 +38,17 @@ export type RelationshipMember = MapMember & {
 export type RouteMatch = "exact" | "compatible" | "ambiguous";
 export type ServiceResolution = "corroborated" | "inferred" | "unresolved";
 
-export type RelationshipSite = RelationshipSource & { memberIdentity: string; projectId: ProjectId | null; line: number; offset?: number };
+export type RelationshipSite = RelationshipSource & {
+  memberIdentity: string;
+  projectId: ProjectId | null;
+  line: number;
+  offset?: number;
+  /** Exact span in the fingerprinted source text. */
+  observation?: { start: number; end: number };
+  pathLiteral?: HttpPathLiteral;
+  /** A route decorator can lie outside the handler Reference used for attribution. */
+  excerptReference?: ReferenceAnchor;
+};
 
 export type RouteObservation = {
   /** Null when either Project id is missing. */
@@ -96,6 +106,10 @@ export type CollectRelationshipEvidenceInput = {
   location: string | null;
   elsewhereHandOvers?: readonly CrossMemberHandOver[];
   serviceBindings?: readonly ServiceBinding[];
+  /** Discovery deduplicates from workspaceMap without adjudicating existing evidence. */
+  includeExisting?: boolean;
+  /** Discovery needs excerpt bounds that are distinct from attribution. */
+  includeExcerptDetails?: boolean;
   signal?: AbortSignal;
 };
 
@@ -128,7 +142,7 @@ export function requestRouteObservationKey(
 
 async function readMember(
   resolved: ResolvedMember,
-  signal: AbortSignal | undefined,
+  { signal, includeExcerptDetails }: Pick<CollectRelationshipEvidenceInput, "signal" | "includeExcerptDetails">,
   readSurface: typeof readHttpSurface,
 ): Promise<Reading> {
   signal?.throwIfAborted();
@@ -165,6 +179,7 @@ async function readMember(
   const surface = await readSurface(cwd, {
     signal,
     inspectSyntax: true,
+    includeExcerptDetails,
     onScannedFile: (file, fingerprint) => {
       signal?.throwIfAborted();
       sourceFingerprints.set(file, fingerprint);
@@ -188,10 +203,17 @@ async function readMember(
   };
 }
 
-function site(reading: Reading, { file, line, offset }: HttpCall | HttpRoute): RelationshipSite {
+function site(reading: Reading, source: HttpCall | HttpRoute): RelationshipSite {
+  const { file, line, offset, endOffset, pathLiteral } = source;
+  const excerptReference: ReferenceAnchor | undefined = "excerptLines" in source && source.excerptLines
+    ? { kind: "lines", path: file, lines: source.excerptLines }
+    : undefined;
   return {
     ...(reading.sources.get(file)?.get(offset ?? line) ?? missingRelationshipSource(file, line)),
     memberIdentity: reading.member.identity, projectId: reading.member.projectId, line, offset,
+    ...(offset !== undefined && endOffset !== undefined && { observation: { start: offset, end: endOffset } }),
+    ...(pathLiteral && { pathLiteral }),
+    ...(excerptReference && { excerptReference }),
   };
 }
 
@@ -466,14 +488,14 @@ export async function collectWorkspaceRelationshipEvidence(
   input: CollectRelationshipEvidenceInput,
   deps: { readSurface?: typeof readHttpSurface; connectionDrift?: ConnectionDriftDeps } = {},
 ): Promise<WorkspaceRelationshipEvidence> {
-  const { signal, workspaceId } = input;
+  const { signal, workspaceId, includeExcerptDetails } = input;
   signal?.throwIfAborted();
   const resolved = new Map(input.members.map((member) => [member.identity, member]));
   const readings: Reading[] = [];
   // A bounded file read per member is still expensive across a large Workspace.
   // Process members in order to bound simultaneous filesystem and parser work.
   for (const identity of [...resolved.keys()].sort(compareText)) {
-    readings.push(await readMember(resolved.get(identity)!, signal, deps.readSurface ?? readHttpSurface));
+    readings.push(await readMember(resolved.get(identity)!, { signal, includeExcerptDetails }, deps.readSurface ?? readHttpSurface));
   }
   const members = readings.map(({ member }) => member);
   const gaps = readings.flatMap((reading) => reading.gaps);
@@ -491,7 +513,9 @@ export async function collectWorkspaceRelationshipEvidence(
   }
   const workspaceMap = await readWorkspaceMapState(input.location);
   signal?.throwIfAborted();
-  const existing = await existingRelationships(input, workspaceMap, members, deps.connectionDrift);
+  const existing = input.includeExisting === false
+    ? []
+    : await existingRelationships(input, workspaceMap, members, deps.connectionDrift);
   signal?.throwIfAborted();
   const observations = await observeRequests(readings, input.serviceBindings ?? [], duplicates, signal);
   return { workspaceId, members, gaps, ...observations, existing, workspaceMap };
