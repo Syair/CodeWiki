@@ -40,13 +40,24 @@ export function WorkspaceDiscoverySummary({ workspaceId }: { workspaceId: string
 
   useEffect(() => {
     const client = discoveryRunClient(workspaceId);
-    let stopped = false;
+    let mounted = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let running = false;
-    const read = async () => {
+    // Each read takes the next number; only the newest may answer. A read
+    // overtaken by another, or outlived by the tab being hidden or the
+    // Overview leaving, neither updates the card nor schedules the next one,
+    // so one read and one timer are ever live.
+    let latest = 0;
+    const stopTimer = () => {
       clearTimeout(timer);
+      timer = undefined;
+    };
+    const read = async () => {
+      stopTimer();
+      if (!mounted || document.hidden) return;
+      const mine = ++latest;
       const result = await client.read();
-      if (stopped) return;
+      if (!mounted || mine !== latest || document.hidden) return;
+      let running = false;
       // A failed read says nothing new: the last answer stands until one succeeds.
       if (result.ok) {
         // A body with no run in it says there is none, as `{ run: null }` does.
@@ -54,20 +65,27 @@ export function WorkspaceDiscoverySummary({ workspaceId }: { workspaceId: string
         running = run !== null && isRunInFlight(run.phase);
         setSnapshot(worthSaying(run, workspaceId) ? run : null);
       }
-      // A hidden tab is read again when it is shown.
-      if (!document.hidden) timer = setTimeout(() => void read(), running ? RUN_POLL_MS : SUMMARY_REVALIDATE_MS);
+      timer = setTimeout(() => void read(), running ? RUN_POLL_MS : SUMMARY_REVALIDATE_MS);
     };
-    const again = () => {
-      if (!document.hidden) void read();
+    const onFocus = () => void read();
+    const onVisibility = () => {
+      if (!document.hidden) {
+        void read();
+        return;
+      }
+      // Hidden: nothing is asked until the tab is shown again, and a read in flight is let go.
+      stopTimer();
+      latest++;
     };
-    window.addEventListener("focus", again);
-    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
     void read();
     return () => {
-      stopped = true;
-      clearTimeout(timer);
-      window.removeEventListener("focus", again);
-      document.removeEventListener("visibilitychange", again);
+      mounted = false;
+      latest++;
+      stopTimer();
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [workspaceId]);
 

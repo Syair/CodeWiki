@@ -344,6 +344,20 @@ test("keyboard focus lands on the first panel a box opens, comes back to the box
   await expect(box).toBeFocused();
 });
 
+// Review of PR #216, second pass: the label that opened a Connection is hidden by its filter before Close.
+test("closing a panel whose opener a filter hid sends focus to the canvas's first switch", async ({ page }) => {
+  await openMap(page);
+  await page.locator(`[data-connection-label='connection:${CONNECTIONS.published}']`).click();
+  const panel = page.getByRole("complementary", { name: PUBLISHES });
+  await expect(panel).toBeVisible();
+  await page.getByRole("button", { name: "Connections", pressed: true }).click();
+  await expect(page.locator(`[data-connection-label='connection:${CONNECTIONS.published}']`)).toBeHidden();
+  await panel.getByRole("link", { name: "Close" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-map-detail-panel]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Hand-overs" })).toBeFocused();
+});
+
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=CodeWiki e2e", "-c", "user.email=e2e@example.invalid", ...args], { cwd, stdio: "pipe" });
 

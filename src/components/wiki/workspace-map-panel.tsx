@@ -114,7 +114,7 @@ export function MapFilterBar({ foldedRequests }: { foldedRequests: number }) {
  * - a selection opened or changed: the panel's heading, remembering what
  *   opened it (a box, a list link) unless the reader moved within the panel;
  * - the panel closed: back to that opener, or to the canvas's first control
- *   when the opener is gone;
+ *   when the opener is gone or cannot take focus (hidden by a filter);
  * - the first render, a reload or a shared link included: nothing moves, as
  *   the reader made no selection on this page yet.
  */
@@ -133,9 +133,12 @@ export function MapSelectionFocus({ subjectKey, headingId }: { subjectKey: strin
       document.getElementById(headingId)?.focus();
       return;
     }
-    const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-map-filter]");
-    back?.focus();
+    // Asked, then checked: an opener can be connected yet unable to take focus, such as a
+    // Connection's label its filter has hidden with display: none.
+    const back = opener.current;
     opener.current = null;
+    back?.focus();
+    if (!back || document.activeElement !== back) document.querySelector<HTMLElement>("[data-map-filter]")?.focus();
   }, [subjectKey, headingId]);
   return null;
 }

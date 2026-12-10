@@ -515,6 +515,21 @@ describe("WorkspaceFeatureMap", () => {
         expect(document.activeElement).toBe(document.querySelector(`[data-feature-box='${logIn.name}']`));
       });
 
+      // Review of PR #216, second pass: an opener can be connected yet hidden by its filter.
+      it("returns focus to the canvas's first control when the opener cannot take focus", () => {
+        const { model, state, connections } = connected();
+        const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        const label = document.querySelector<HTMLElement>(`[data-connection-label='connection:${connections[0]!.connectionId}']`)!;
+        label.focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(connections[0]!.connectionId), state)} />);
+        expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Log in in web publishes to Order sync." }));
+        // Its filter hides the label with display: none, and a browser does not focus a hidden element.
+        label.focus = () => {};
+        within(screen.getByRole("complementary")).getByRole("link", { name: "Close" }).focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Hand-overs" }));
+      });
+
       it("returns focus to the canvas's first control when the opener is gone", () => {
         const { model, state, connections } = connected();
         const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(connections[0]!.connectionId), state)} />);
