@@ -109,6 +109,8 @@ test("two tabs on two Workspaces each keep the Workspace their URL names, whatev
 test("a legacy Workspace map link keeps its Feature or External through the redirect, Back and a reload", async ({
   page,
 }) => {
+  // Four Map renders, each reading every member (MEMBER_READ_TIMEOUT), outlast the default budget on a hosted runner.
+  test.slow();
   await page.goto(url(ids.a, "/map"));
   await expect(page.getByRole("heading", { level: 1, name: `${NAMES.a}: Feature map` })).toBeVisible();
   const select = page.locator("a[href*='m='][href*='f=']").first();
@@ -120,7 +122,7 @@ test("a legacy Workspace map link keeps its Feature or External through the redi
   await page.goto("/workspaces");
   await page.goto(`/p/${REMOVED_PROJECT}/wiki/workspace/map?w=${encodeURIComponent(ids.a)}&m=${m}&f=${f}`);
   const canonical = `${url(ids.a, "/map")}?m=${m}&f=${f}`;
-  await expect(page).toHaveURL(new RegExp(`${canonical.replace(/[?]/g, "\\?")}$`));
+  await expect(page).toHaveURL(new RegExp(`${canonical.replace(/[?]/g, "\\?")}$`), { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.locator("[data-selected-feature]")).toBeVisible();
   await page.reload();
   await expect(page.locator("[data-selected-feature]")).toBeVisible();
@@ -136,7 +138,7 @@ test("a legacy Workspace map link keeps its Feature or External through the redi
   });
   expect(added.ok()).toBe(true);
   await page.goto(`/wiki/workspace/map?w=${encodeURIComponent(ids.a)}&x=n8n%3Ae2e-routes`);
-  await expect(page).toHaveURL(new RegExp(`${url(ids.a, "/map")}\\?x=n8n%3Ae2e-routes$`));
+  await expect(page).toHaveURL(new RegExp(`${url(ids.a, "/map")}\\?x=n8n%3Ae2e-routes$`), { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.locator("[data-selected-external='n8n:e2e-routes']")).toBeVisible();
 });
 

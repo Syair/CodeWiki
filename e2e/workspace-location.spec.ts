@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations } from "./helpers";
+import { blockingViolations, MEMBER_READ_TIMEOUT } from "./helpers";
 
 /**
  * Journey: a Workspace's save location (COD-286). A Workspace is created
@@ -51,6 +51,8 @@ async function openForm(page: Page, button: string): Promise<void> {
 const workspaceIdOf = (url: string): string => decodeURIComponent(/\/w\/([^/?#]+)/.exec(new URL(url).pathname)?.[1] ?? "");
 
 test("a Workspace is created in the folder typed, opens from it, and moves to another", async ({ page }) => {
+  // Three Overview renders, each reading every member (MEMBER_READ_TIMEOUT), outlast the default budget on a hosted runner.
+  test.slow();
   const saved = join(scratch, "saved");
   const moved = join(scratch, "moved");
 
@@ -78,8 +80,8 @@ test("a Workspace is created in the folder typed, opens from it, and moves to an
   // A folder that does not exist yet is created.
   await location.fill(saved);
   await page.getByRole("button", { name: "Create workspace" }).click();
-  // The new Workspace opens at its own URL.
-  await expect(page).toHaveURL(/\/w\/[^/]+$/);
+  // The new Workspace opens at its own URL, once its Overview has answered.
+  await expect(page).toHaveURL(/\/w\/[^/]+$/, { timeout: MEMBER_READ_TIMEOUT });
   const id = workspaceIdOf(page.url());
   made.push(id);
   await expect(page.getByRole("heading", { level: 1, name: "E2E save location" })).toBeVisible();
