@@ -61,6 +61,8 @@ const LAYERS = [
   { dirs: ["src/lib/wiki/workspace"] },
   { dirs: ["src/lib/wiki/relationship-discovery"] },
   { dirs: ["src/lib/evidence"] },
+  // Workspace impact reads Workspace relationships, freshness change mapping and EvidencePack.
+  { dirs: ["src/lib/wiki/workspace-impact"] },
   { dirs: ["src/lib/wiki/generation"] },
   { dirs: ["src/lib/wiki/refresh", "src/lib/wiki/categories"] },
   // Proposes a Feature map and adds a State chart to a Page a Feature names.

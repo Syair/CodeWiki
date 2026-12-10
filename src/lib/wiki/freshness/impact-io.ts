@@ -22,7 +22,8 @@ import { IMPORT_GRAPH_LANGS } from "@/lib/code/graph/imports";
 import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
 import { checkDriftForPaths } from "./affected";
 import { contentHash } from "@/lib/code/hash";
-import { indexSymbols } from "@/lib/code/symbol-index";
+import { indexSymbols, selectDeclaration } from "@/lib/code/symbol-index";
+import type { ResolvedSymbol } from "@/lib/code/symbol";
 import { langForPath } from "@/lib/code/treesitter";
 import {
   planImpact,
@@ -60,6 +61,10 @@ export async function resolveRevision(
 }
 
 type Declaration = { hash: string; containers: Set<string> };
+type DeclarationSnapshot = {
+  grouped: Map<string, Declaration>;
+  referenceHash: (symbol: string) => string | null | undefined;
+};
 
 /**
  * One left-to-right pass: a string or template literal is matched first and
@@ -93,13 +98,12 @@ export function withoutComments(text: string, lang: string): string {
  * on, which declares nothing; null comes back when the file cannot be read
  * as symbols at all.
  */
-async function declarations(source: string | null, path: string): Promise<Map<string, Declaration> | null> {
+async function declarations(source: string | null, path: string): Promise<DeclarationSnapshot | null> {
   const lang = langForPath(path);
   if (!lang) return null;
-  if (source === null) return new Map();
   try {
-    const index = await indexSymbols(source, lang);
-    return new Map(
+    const index = source === null ? new Map<string, ResolvedSymbol[]>() : await indexSymbols(source, lang);
+    const grouped = new Map(
       [...index].map(([name, entries]) => [
         name,
         {
@@ -110,6 +114,23 @@ async function declarations(source: string | null, path: string): Promise<Map<st
         },
       ]),
     );
+    const referenceHashes = new WeakMap<ResolvedSymbol, string>();
+    return {
+      grouped,
+      referenceHash(symbol) {
+        const match = selectDeclaration(index, symbol);
+        if (!match) return null;
+        if (match.ambiguous) return undefined;
+        const qualifier = symbol.split(".").at(-2);
+        if (qualifier && match.container !== qualifier) return null;
+        let hash = referenceHashes.get(match);
+        if (hash === undefined) {
+          hash = contentHash(match.text);
+          referenceHashes.set(match, hash);
+        }
+        return hash;
+      },
+    };
   } catch {
     return null;
   }
@@ -135,6 +156,52 @@ export function mostSpecific(
     added: names.added,
     removed: names.removed,
   };
+}
+
+type ChangeSide = { path: string; source: string | null };
+export type CompareSymbolReference = (symbol: string, requireBefore?: boolean) => "changed" | "unchanged" | "ambiguous";
+
+/** Compare two already-read sides, where null source denotes an absent file. */
+export async function compareChangedDeclarations(before: ChangeSide, after: ChangeSide): Promise<{
+  symbols: NonNullable<ChangedFile["symbols"]>; referenceChange: CompareSymbolReference;
+} | null> {
+  const [then, now] = await Promise.all([
+    declarations(before.source, before.path),
+    declarations(after.source, after.path),
+  ]);
+  if (!then || !now) return null;
+  const { grouped: older } = then;
+  const { grouped: newer } = now;
+  const changed: string[] = [];
+  const added: string[] = [];
+  const removed: string[] = [];
+  for (const name of new Set([...older.keys(), ...newer.keys()])) {
+    const a = older.get(name);
+    const b = newer.get(name);
+    if (a === undefined) added.push(name);
+    else if (b === undefined) removed.push(name);
+    else if (a.hash !== b.hash) changed.push(name);
+  }
+  const symbols = mostSpecific(
+    { changed: changed.sort(), added: added.sort(), removed: removed.sort() },
+    (name) => new Set([...(older.get(name)?.containers ?? []), ...(newer.get(name)?.containers ?? [])]),
+  );
+  return {
+    symbols,
+    referenceChange(symbol, requireBefore = false) {
+      // The refresh planner's minimal names drop containers and combine
+      // same-named declarations. A citation needs the exact resolved anchor.
+      const prior = then.referenceHash(symbol);
+      const next = now.referenceHash(symbol);
+      if (prior === undefined || next === undefined) return "ambiguous";
+      if (requireBefore && prior === null) return "unchanged";
+      return prior === next ? "unchanged" : "changed";
+    },
+  };
+}
+
+export async function compareChangedSymbols(before: ChangeSide, after: ChangeSide): Promise<ChangedFile["symbols"]> {
+  return (await compareChangedDeclarations(before, after))?.symbols ?? null;
 }
 
 /**
@@ -175,9 +242,9 @@ export async function changedFiles(
   // every declaration would then count as added or removed and a transient
   // failure would read as a code change.
   const side = async (absent: boolean, sha: string, path: string) => {
-    if (absent) return declarations(null, path);
+    if (absent) return { path, source: null };
     const blob = await git.showFileAtSha(root, sha, path);
-    return blob.ok ? declarations(blob.value, path) : null;
+    return blob.ok ? { path, source: blob.value } : null;
   };
   const out: ChangedFile[] = [];
   for (const { path, status, oldPath } of listed) {
@@ -185,23 +252,7 @@ export async function changedFiles(
       side(status === "added", before, oldPath ?? path),
       side(status === "deleted", after, path),
     ]);
-    let symbols: ChangedFile["symbols"] = null;
-    if (then && now) {
-      const changed: string[] = [];
-      const added: string[] = [];
-      const removed: string[] = [];
-      for (const name of new Set([...then.keys(), ...now.keys()])) {
-        const a = then.get(name);
-        const b = now.get(name);
-        if (a === undefined) added.push(name);
-        else if (b === undefined) removed.push(name);
-        else if (a.hash !== b.hash) changed.push(name);
-      }
-      symbols = mostSpecific(
-        { changed: changed.sort(), added: added.sort(), removed: removed.sort() },
-        (name) => new Set([...(then.get(name)?.containers ?? []), ...(now.get(name)?.containers ?? [])]),
-      );
-    }
+    const symbols = then && now ? await compareChangedSymbols(then, now) : null;
     out.push({ path, status, ...(oldPath ? { oldPath } : {}), symbols });
   }
   return out;

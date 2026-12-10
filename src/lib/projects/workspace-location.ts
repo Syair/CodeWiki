@@ -84,8 +84,10 @@ function isDefinition(value: unknown): value is WorkspaceDefinition {
  * is instead. A `workspace.json` naming another id is a gap too: it is not
  * this Workspace's, so nothing here reads or replaces it.
  */
-export async function readDefinition(location: string, id: string): Promise<DefinitionRead> {
-  return readDefinitionAt(location, id);
+type DefinitionReader = (path: string) => Promise<string>;
+
+export async function readDefinition(location: string, id: string, readText?: DefinitionReader): Promise<DefinitionRead> {
+  return readDefinitionAt(location, id, readText);
 }
 
 /**
@@ -99,7 +101,9 @@ export async function readSaveLocation(location: string): Promise<DefinitionRead
   return readDefinitionAt(location, null);
 }
 
-async function readDefinitionAt(location: string, id: string | null): Promise<DefinitionRead> {
+async function readDefinitionAt(
+  location: string, id: string | null, readText: DefinitionReader = (file) => readFile(file, "utf8"),
+): Promise<DefinitionRead> {
   const gap = (kind: LocationGap["kind"], message: string): DefinitionRead => ({
     ok: false,
     gap: { kind, location, message },
@@ -107,7 +111,7 @@ async function readDefinitionAt(location: string, id: string | null): Promise<De
   const file = definitionPath(location);
   let text: string;
   try {
-    text = await readFile(file, "utf8");
+    text = await readText(file);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") {
@@ -223,7 +227,7 @@ function locationLockDir(location: string): string {
   return join(userStateLockDir("workspace"), key);
 }
 
-type SaveDirectory = { path: string; device: bigint; inode: bigint };
+export type SaveDirectory = { path: string; device: bigint; inode: bigint };
 type ResolvedLocation = { path: string; ancestor: SaveDirectory };
 
 /** Read an existing directory's identity without applying the lock key's case fold. */
