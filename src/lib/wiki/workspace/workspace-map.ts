@@ -176,6 +176,12 @@ export type SelectedEnd =
 
 export type WorkspaceSelection = {
   projectId: ProjectId;
+  /**
+   * The member drawn for `projectId`, by its registry identity: the one
+   * checkout this Feature was read from. Two checkouts may share a Project id,
+   * so the id alone does not name it (COD-303).
+   */
+  memberIdentity: string;
   memberName: string;
   feature: Feature;
   /** The Feature domains around it in its own map, outermost first. */
@@ -567,6 +573,7 @@ export function workspaceSelection(
   const isIt = (end: WorkspaceFeature) => end.projectId === projectId && end.featureId === feature.featureId;
   return {
     projectId,
+    memberIdentity: member.identity,
     memberName: member.name,
     feature,
     domains: domainPath(member.map, feature),

@@ -100,6 +100,9 @@ describe("workspaceMapModel", () => {
 
     expect(model.drawn.map((member) => member.name)).toEqual(["web", "api"]);
     expect(model.members.at(-1)!.note).toBe("api has the same Project id, and is on the map in its place.");
+    // A selected Feature names the very checkout it was read from, not just the id the twins share (COD-303).
+    const feature = members[1]!.map!.features[0]!;
+    expect(workspaceSelection(model, members[1]!.projectId!, feature.featureId)!.memberIdentity).toBe(members[1]!.identity);
   });
 });
 

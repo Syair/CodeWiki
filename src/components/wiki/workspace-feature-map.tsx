@@ -57,6 +57,7 @@ import {
 import {
   FilteredCanvas,
   MapDetailPanel,
+  MapSelectionFocus,
   MapFilterBar,
   MapFilterView,
   type MapSubject,
@@ -548,6 +549,8 @@ function OverviewDiagram({
         </div>
         {detail}
       </div>
+      {/* The lists under the map say the same names, routes and paths as the panel: they break anywhere too. */}
+      <div className="[overflow-wrap:anywhere]">
 
       {externals}
 
@@ -658,6 +661,7 @@ function OverviewDiagram({
       {view.gaps.length > 0 && <Gaps workspace={workspace} gaps={view.gaps} />}
       {view.callGaps.length > 0 && <CallGaps gaps={view.callGaps} />}
       {connectionGaps.length > 0 && <ConnectionGaps reading={reading} gaps={connectionGaps} />}
+      </div>
     </>
   );
   // Everything below the map that says how a request is drawn reads the way it is drawn now. Always
@@ -990,9 +994,10 @@ function SelectionDetail({
 
       {/* The map is read here and changed nowhere: a change is made in the member's own Feature map. */}
       {opensHere ? (
-        <a href={featureUrl(projectId, feature)} data-open-in-project className={`mt-5 inline-flex items-center gap-1.5 text-sm ${LINK}`}>
-          <ExternalLink className="size-3.5" aria-hidden />
-          Open in {memberName}&rsquo;s Feature map
+        // The words shrink and wrap beside the icon: a member's name may be one long unbroken token.
+        <a href={featureUrl(projectId, feature)} data-open-in-project className={`mt-5 flex max-w-full items-start gap-1.5 text-sm ${LINK}`}>
+          <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 [overflow-wrap:anywhere]">Open in {memberName}&rsquo;s Feature map</span>
         </a>
       ) : (
         <p className="mt-5 text-xs text-muted-foreground [overflow-wrap:anywhere]" data-open-in-project-gap>
@@ -1139,9 +1144,10 @@ export function WorkspaceFeatureMap({
   /** What a move of the members' own cross-member Hand-overs into this Workspace would change; absent where it was not read. */
   move?: HandOverMovePlan;
   /**
-   * The members' Project ids that open their own member's checkout here
-   * (`projectIdOpenings`): a selected Feature links to its member's map only
-   * by one of these. Absent, every id is taken to open its member.
+   * The members, by registry identity, whose own checkout a link by their
+   * Project id opens here (`openableMemberIdentities`): a selected Feature
+   * links to its member's map only when the member it was read from is one.
+   * Absent, every member is taken to be openable.
    */
   openable?: readonly string[];
   /**
@@ -1172,6 +1178,14 @@ export function WorkspaceFeatureMap({
   };
   // A refresh after a write hands down the file as it is now, and starts each editor from it.
   const revisionKey = state.status === "ok" ? state.revision : state.status;
+  // What is selected, as focus follows it: one key per selection, null for none.
+  const [subjectKey, headingId] = selection
+    ? [`feature:${selection.projectId}/${selection.feature.featureId}`, PANEL_TITLE.feature]
+    : connectionSelection
+      ? [`connection:${connectionSelection.connection.connection.connectionId}`, PANEL_TITLE.connection]
+      : externalSelection
+        ? [`external:${externalSelection.external.key}`, PANEL_TITLE.external]
+        : [null, null];
   return (
     <div
       role="region"
@@ -1207,6 +1221,7 @@ export function WorkspaceFeatureMap({
           Externals and Connections are this Workspace&rsquo;s, and are added and changed below the map.
         </p>
 
+        <MapSelectionFocus subjectKey={subjectKey} headingId={headingId} />
         {view.missing && (
           <p role="status" className="mt-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm" data-missing-place>
             {view.missing} Nothing is selected.
@@ -1220,16 +1235,13 @@ export function WorkspaceFeatureMap({
             reading={reading}
             detail={
               selection ? (
-                <MapDetailPanel
-                  subjectKey={`feature:${selection.projectId}/${selection.feature.featureId}`}
-                  labelledBy={PANEL_TITLE.feature}
-                >
+                <MapDetailPanel labelledBy={PANEL_TITLE.feature}>
                   <SelectionDetail
                     workspace={workspace.id}
                     reading={reading}
                     selection={selection}
                     up={up}
-                    opensHere={!openable || openable.includes(selection.projectId)}
+                    opensHere={!openable || openable.includes(selection.memberIdentity)}
                     actions={subjectActions?.({
                       kind: "feature",
                       projectId: selection.projectId,
@@ -1240,10 +1252,7 @@ export function WorkspaceFeatureMap({
                   />
                 </MapDetailPanel>
               ) : connectionSelection ? (
-                <MapDetailPanel
-                  subjectKey={`connection:${connectionSelection.connection.connection.connectionId}`}
-                  labelledBy={PANEL_TITLE.connection}
-                >
+                <MapDetailPanel labelledBy={PANEL_TITLE.connection}>
                   <ConnectionDetail
                     workspace={workspace.id}
                     reading={reading}
@@ -1257,7 +1266,7 @@ export function WorkspaceFeatureMap({
                   />
                 </MapDetailPanel>
               ) : externalSelection ? (
-                <MapDetailPanel subjectKey={`external:${externalSelection.external.key}`} labelledBy={PANEL_TITLE.external}>
+                <MapDetailPanel labelledBy={PANEL_TITLE.external}>
                   <ExternalDetail
                     reading={reading}
                     selected={externalSelection}

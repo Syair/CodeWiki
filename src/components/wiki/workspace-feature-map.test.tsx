@@ -467,7 +467,7 @@ describe("WorkspaceFeatureMap", () => {
       it("reads a selected Feature's owner, relations and Map evidence, and links its member's map only where its id opens it", () => {
         const { model, state, logIn } = connected();
         const place = { member: W, feature: logIn.featureId };
-        const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={[W]} />);
+        const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={["/web"]} />);
         const panel = screen.getByRole("complementary", { name: "Log in" });
         expect(panel.textContent).toContain("Feature of web");
         expect(panel.querySelector("[data-goes-to]")).toBeTruthy();
@@ -477,7 +477,7 @@ describe("WorkspaceFeatureMap", () => {
         unmount();
 
         // Another checkout serves web's Project id here: the link would open the wrong one.
-        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={[A]} />);
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={["/api"]} />);
         expect(document.querySelector("[data-open-in-project]")).toBeNull();
         expect(document.querySelector("[data-open-in-project-gap]")!.textContent).toContain("does not open its checkout on this machine");
       });
@@ -498,6 +498,29 @@ describe("WorkspaceFeatureMap", () => {
         // Without a caller's action the head holds Close alone: no placeholder.
         expect(within(screen.getByRole("complementary")).queryAllByRole("button")).toHaveLength(0);
         expect(within(screen.getByRole("complementary")).getAllByRole("link", { name: "Close" })).toHaveLength(1);
+      });
+
+      // Review finding 3 of PR #216. The test renderer runs each effect once, as production React does.
+      it("focuses the first panel a keyboard activation opens, and returns focus to its opener when it closes", () => {
+        const { model, state, logIn } = connected();
+        const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        const box = document.querySelector<HTMLElement>(`[data-feature-box='${logIn.name}']`)!;
+        box.focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, { member: W, feature: logIn.featureId }, state)} />);
+        const heading = screen.getByRole("heading", { level: 2, name: logIn.name });
+        expect(document.activeElement).toBe(heading);
+
+        within(screen.getByRole("complementary")).getByRole("link", { name: "Close" }).focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        expect(document.activeElement).toBe(document.querySelector(`[data-feature-box='${logIn.name}']`));
+      });
+
+      it("returns focus to the canvas's first control when the opener is gone", () => {
+        const { model, state, connections } = connected();
+        const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, sel(connections[0]!.connectionId), state)} />);
+        within(screen.getByRole("complementary")).getByRole("link", { name: "Close" }).focus();
+        rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, undefined, state)} />);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Hand-overs" }));
       });
 
       it("moves focus to the panel's heading on a new selection, and not on the first render", () => {
@@ -746,6 +769,34 @@ describe("WorkspaceFeatureMap", () => {
       await user.click(screen.getByRole("button", { name: "Show raw API-call arrows" }));
       await waitFor(() => expect(status.textContent).not.toContain("hidden with them"));
       expect(callArrows()).toHaveLength(1);
+    });
+
+    // Review finding 6 of PR #216: a caption never says a request is drawn a way the canvas now leaves out.
+    it("says a folded request is not drawn while its kind is off, and names the switch that draws it again", async () => {
+      const user = userEvent.setup();
+      const { built, state, folds } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+      const caption = () => document.querySelector("[data-call-folds-summary]")!.textContent!;
+      const note = () => document.querySelector("[data-call-folded]")!.getAttribute("aria-label")!;
+
+      await user.click(screen.getByRole("button", { name: "API calls", pressed: true }));
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+      expect(caption()).toBe(
+        "1 API call request is drawn as the approved Connection that cites it, and it is not drawn now: turn on “Connections”, or turn on “API calls” and show the raw arrows, to see it.",
+      );
+      expect(note()).toContain("The Connection is not drawn now: turn on “Connections” to see it.");
+      expect(document.querySelector("[data-map-filter-status]")!.textContent).toContain(
+        "turn on “Connections”, or turn on “API calls” and show the raw API-call arrows",
+      );
+
+      await user.click(screen.getByRole("button", { name: "Show raw API-call arrows" }));
+      await waitFor(() => expect(caption()).toContain("but API calls are not drawn now: turn on “API calls” to see them."));
+      expect(note()).toContain("API calls are not drawn now: turn on “API calls” to see this arrow.");
+      // Nothing hidden: the captions read as before.
+      await user.click(screen.getByRole("button", { name: "API calls", pressed: false }));
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: false }));
+      expect(caption()).toBe("The original API-call arrows are drawn, one for each pair of Features, beside the Connections.");
+      expect(note()).not.toContain("not drawn now");
     });
 
     it("offers no switch when nothing folds", () => {

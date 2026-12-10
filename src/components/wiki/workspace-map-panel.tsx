@@ -1,8 +1,15 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { plural } from "@/components/wiki/feature-map/plural";
 import { useCallFoldRaw } from "@/components/wiki/workspace-call-folds";
+import {
+  RELATION_KINDS,
+  RELATION_WORDS,
+  RelationVisibility,
+  turnOn,
+  useRelationVisibility,
+} from "@/components/wiki/workspace-map-visibility";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -17,46 +24,20 @@ export type MapSubject =
   | { kind: "connection"; connectionId: string; sentence: string }
   | { kind: "external"; key: string; name: string };
 
-/** The relationships the map can draw, each shown or hidden on its own. */
-export const RELATION_KINDS = ["hand-over", "connection", "call"] as const;
-export type RelationKind = (typeof RELATION_KINDS)[number];
-
-const RELATION_WORDS: Record<RelationKind, string> = {
-  "hand-over": "Hand-overs",
-  connection: "Connections",
-  call: "API calls",
-};
-
-type Hidden = ReadonlySet<RelationKind>;
-const Filters = createContext<{ hidden: Hidden; toggle: (kind: RelationKind) => void }>({
-  hidden: new Set(),
-  toggle: () => {},
-});
-
 /**
  * Which relationships the canvas draws (COD-303). Presentation only: held in
  * this tab's memory and nowhere else, it reads and writes nothing, and it
  * hides lines on the canvas without touching the lists under the map, so
  * every Hand-over, call, Connection and named gap stays readable there.
  */
-export function MapFilterView({ children }: { children: ReactNode }) {
-  const [hidden, setHidden] = useState<Hidden>(new Set());
-  const toggle = (kind: RelationKind) =>
-    setHidden((current) => {
-      const next = new Set(current);
-      if (next.has(kind)) next.delete(kind);
-      else next.add(kind);
-      return next;
-    });
-  return <Filters.Provider value={{ hidden, toggle }}>{children}</Filters.Provider>;
-}
+export const MapFilterView = RelationVisibility;
 
 /**
  * The canvas, with the lines of each hidden kind taken off it by style alone:
  * the laid-out map, its boxes and its paths stay exactly as the server drew them.
  */
 export function FilteredCanvas({ children }: { children: ReactNode }) {
-  const { hidden } = useContext(Filters);
+  const { hidden } = useRelationVisibility();
   return (
     <div
       data-map-filters={RELATION_KINDS.filter((kind) => !hidden.has(kind)).join(" ")}
@@ -77,7 +58,7 @@ export function FilteredCanvas({ children }: { children: ReactNode }) {
  * raw arrows, rather than drawing a map the two switches disagree about.
  */
 export function MapFilterBar({ foldedRequests }: { foldedRequests: number }) {
-  const { hidden, toggle } = useContext(Filters);
+  const { hidden, toggle } = useRelationVisibility();
   const raw = useCallFoldRaw();
   const shown = RELATION_KINDS.filter((kind) => !hidden.has(kind));
   return (
@@ -114,7 +95,9 @@ export function MapFilterBar({ foldedRequests }: { foldedRequests: number }) {
           <>
             {" "}
             {plural(foldedRequests, "API call request")} drawn as {foldedRequests === 1 ? "a Connection is" : "Connections are"} hidden
-            with them; show the raw API-call arrows to draw {foldedRequests === 1 ? "it" : "them"} as calls.
+            with them: {turnOn("connection")}, or{" "}
+            {hidden.has("call") ? `${turnOn("call")} and show the raw API-call arrows` : "show the raw API-call arrows"}, to see{" "}
+            {foldedRequests === 1 ? "it" : "them"}.
           </>
         )}
       </p>
@@ -123,37 +106,59 @@ export function MapFilterBar({ foldedRequests }: { foldedRequests: number }) {
 }
 
 /**
+ * Where keyboard focus goes as the selection changes (COD-303). Rendered
+ * whether or not anything is selected, so it sees every transition, the
+ * first opening included, with React running its effect once per change as
+ * production does:
+ *
+ * - a selection opened or changed: the panel's heading, remembering what
+ *   opened it (a box, a list link) unless the reader moved within the panel;
+ * - the panel closed: back to that opener, or to the canvas's first control
+ *   when the opener is gone;
+ * - the first render, a reload or a shared link included: nothing moves, as
+ *   the reader made no selection on this page yet.
+ */
+export function MapSelectionFocus({ subjectKey, headingId }: { subjectKey: string | null; headingId: string | null }) {
+  const shown = useRef(subjectKey);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    // The first render, and a development re-run of its effect, see no change.
+    if (shown.current === subjectKey) return;
+    shown.current = subjectKey;
+    if (subjectKey !== null && headingId !== null) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body && !active.closest("[data-map-detail-panel]")) {
+        opener.current = active;
+      }
+      document.getElementById(headingId)?.focus();
+      return;
+    }
+    const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-map-filter]");
+    back?.focus();
+    opener.current = null;
+  }, [subjectKey, headingId]);
+  return null;
+}
+
+/**
  * The selected Feature, Connection or External, read in a panel beside the
- * map on a wide screen and under it on a narrow one. It is a complementary
- * landmark named by its heading, and a new selection moves focus to that
- * heading, so a keyboard or screen-reader reader who picked a box from the
- * map lands on what it says. The first render keeps focus where it is: a
- * reload or a shared link is not a selection the reader just made.
+ * map on a wide screen and under it on a narrow one: a complementary
+ * landmark named by its heading. {@link MapSelectionFocus} moves focus to it.
  */
 export function MapDetailPanel({
-  subjectKey,
   labelledBy,
   children,
 }: {
-  /** Changes with the selection; focus follows it. */
-  subjectKey: string;
   /** The id of the heading the panel's content gives it. */
   labelledBy: string;
   children: ReactNode;
 }) {
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    document.getElementById(labelledBy)?.focus();
-  }, [subjectKey, labelledBy]);
   return (
     <aside
       aria-labelledby={labelledBy}
       data-map-detail-panel
-      className="mt-4 min-w-0 lg:sticky lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto"
+      // Member and Feature names, routes and paths may each be one long unbroken token: they break anywhere.
+      className="mt-4 min-w-0 [overflow-wrap:anywhere] lg:sticky lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto"
     >
       {children}
     </aside>

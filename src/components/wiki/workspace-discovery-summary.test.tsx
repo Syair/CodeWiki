@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/w/ws", useRouter: () => ({ refresh: vi.fn() }) }));
 
-import { WorkspaceDiscoverySummary } from "./workspace-discovery-summary";
+import { SUMMARY_REVALIDATE_MS, WorkspaceDiscoverySummary } from "./workspace-discovery-summary";
 
 type Row = { committable: boolean };
 
@@ -34,6 +34,7 @@ function stub(held: unknown) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -61,13 +62,77 @@ describe("WorkspaceDiscoverySummary", () => {
     expect(screen.getByRole("link", { name: "Follow it on the Feature map" })).toBeTruthy();
   });
 
-  it("draws nothing with no run, a finished run with no proposal, or another Workspace's run", async () => {
-    for (const held of [null, run("ws", "complete", null), run("other", "complete", [{ committable: true }])]) {
+  it("draws nothing with no run, a finished run with no proposal or no candidate, or another Workspace's run", async () => {
+    for (const held of [
+      null,
+      run("ws", "complete", null),
+      // A scan that found nothing still publishes a proposal: there is nothing in it to review.
+      run("ws", "complete", []),
+      run("other", "complete", [{ committable: true }]),
+    ]) {
       const fetchMock = stub(held);
       const { container, unmount } = render(<WorkspaceDiscoverySummary workspaceId="ws" />);
       await waitFor(() => expect(fetchMock).toHaveBeenCalled());
       expect(container).toBeEmptyDOMElement();
       unmount();
     }
+  });
+});
+
+/** The run endpoint answering `answers` in turn, the last one from then on. */
+function sequence(...answers: unknown[]) {
+  let index = 0;
+  const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () =>
+    Response.json({ run: answers[Math.min(index++, answers.length - 1)] }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+describe("WorkspaceDiscoverySummary while the Overview stays open", () => {
+  it("asks again while a proposal waits, and clears once the server no longer holds it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = sequence(run("ws", "complete", [{ committable: true }]), null);
+    render(<WorkspaceDiscoverySummary workspaceId="ws" />);
+    expect(await screen.findByRole("status")).toHaveTextContent("1 discovered candidate waits for your review");
+
+    // Discarded or approved in another tab: the next read answers with no run.
+    await vi.advanceTimersByTimeAsync(SUMMARY_REVALIDATE_MS);
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(fetchMock.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
+  });
+
+  it("asks again when the window regains focus, and shows a run started elsewhere", async () => {
+    const fetchMock = sequence(null, run("ws", "running", null));
+    const { container } = render(<WorkspaceDiscoverySummary workspaceId="ws" />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(container).toBeEmptyDOMElement();
+
+    window.dispatchEvent(new Event("focus"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Relationship discovery is running.");
+  });
+
+  it("reads a response with no run in it as no run, without throwing", async () => {
+    const fetchMock = vi.fn(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = render(<WorkspaceDiscoverySummary workspaceId="ws" />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps what it last read through a failed read", async () => {
+    let fail = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => (fail ? new Response("down", { status: 503 }) : Response.json({ run: run("ws", "complete", [{ committable: true }]) }))),
+    );
+    render(<WorkspaceDiscoverySummary workspaceId="ws" />);
+    expect(await screen.findByRole("status")).toBeTruthy();
+    fail = true;
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("status")).toHaveTextContent("1 discovered candidate waits for your review");
   });
 });
