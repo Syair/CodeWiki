@@ -353,4 +353,23 @@ describe("Connections on the Workspace map", () => {
       missing: "This Workspace has no External with that key now.",
     });
   });
+
+  it("selects a Connection by its id, lighting its arrow and its two ends, and one it cannot draw lighting nothing (COD-303)", () => {
+    const { model, connections, W, logIn } = connected();
+    const [published, , dangling] = connections;
+    const stop = workspaceMapStop(model, { member: null, feature: null, connection: published!.connectionId });
+    expect(stop.selection).toBeNull();
+    expect(stop.connectionSelection!.connection.connection).toEqual(published);
+    expect([...stop.connectionSelection!.lit.arrows]).toEqual([`connection:${published!.connectionId}`]);
+    expect([...stop.connectionSelection!.lit.boxes]).toEqual([featureNodeId(W, logIn.featureId), externalNodeId(QUEUE.key)]);
+
+    const gap = workspaceMapStop(model, { member: null, feature: null, connection: dangling!.connectionId });
+    expect(gap.connectionSelection!.connection.to.kind).toBe("gap");
+    expect(gap.connectionSelection!.lit.arrows.size + gap.connectionSelection!.lit.boxes.size).toBe(0);
+
+    expect(workspaceMapStop(model, { member: null, feature: null, connection: cid() })).toMatchObject({
+      connectionSelection: null,
+      missing: "This Workspace has no Connection with that id now.",
+    });
+  });
 });

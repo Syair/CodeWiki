@@ -64,6 +64,11 @@ export function CallFoldSwitch({
   );
 }
 
+/** Whether the map is drawn with the raw API-call arrows now: what a note about the folds must say. */
+export function useCallFoldRaw(): boolean {
+  return useContext(RawView).raw;
+}
+
 /** The map drawn the way the reader picked. */
 export function CallFoldCanvas({ folded, raw }: { folded: ReactNode; raw: ReactNode }) {
   return useContext(RawView).raw ? raw : folded;

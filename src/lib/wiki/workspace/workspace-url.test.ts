@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
+import type { ConnectionId } from "@/lib/wiki/workspace/workspace-map-file";
 import { scopedHref } from "@/components/wiki/project-link";
 import {
   legacyWorkspaceRedirect,
@@ -92,6 +93,20 @@ describe("Workspace search URLs", () => {
     expect(readWorkspaceSearchQuery({ q: ["  first ", "second"] })).toBe("first");
     expect(readWorkspaceSearchQuery({})).toBe("");
     expect(parseWorkspacePath("/w/~../search")).toEqual({ kind: "workspace", workspaceId: "..", section: "search" });
+  });
+});
+
+describe("Workspace map URLs for a Connection (COD-303)", () => {
+  it("round-trip a selected Connection, which selects no Feature beside it, and yield to an External", () => {
+    const connection = newFeatureId() as string as ConnectionId;
+    const url = workspaceMapUrl("w", { member, feature: newFeatureId(), connection });
+    expect(url).toBe(`/w/w/map?c=${connection}`);
+    expect(read(url)).toEqual({ member: null, feature: null, connection });
+    expect(workspaceMapUrl("w", { connection, external: "n8n:a" })).toBe("/w/w/map?x=n8n%3Aa");
+    expect(readWorkspaceMapPlace({ x: "n8n:a", c: connection })).toEqual({ member: null, feature: null, external: "n8n:a" });
+    // What is not a minted id selects nothing.
+    expect(readWorkspaceMapPlace({ c: "nope" })).toEqual({ member: null, feature: null });
+    expect(readWorkspaceMapPlace({ c: connection.toLowerCase() })).toEqual({ member: null, feature: null, connection });
   });
 });
 

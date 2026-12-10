@@ -201,10 +201,21 @@ export type WorkspaceExternalSelection = {
   connectionsIn: WorkspaceConnection[];
 };
 
-/** The place a URL names, as the map holds it now: a Feature or an External selected, or none. */
+/**
+ * A selected Connection (COD-303): the Connection as the map reads it now,
+ * with its ends and its evidence's verdict, and the boxes and arrow it lights.
+ */
+export type WorkspaceConnectionSelection = {
+  connection: WorkspaceConnection;
+  /** Its arrow and the boxes at its two ends; empty sets for one the map cannot draw. */
+  lit: { boxes: Set<string>; arrows: Set<string> };
+};
+
+/** The place a URL names, as the map holds it now: a Feature, an External or a Connection selected, or none. */
 export type WorkspaceMapStop = {
   selection: WorkspaceSelection | null;
   externalSelection?: WorkspaceExternalSelection | null;
+  connectionSelection?: WorkspaceConnectionSelection | null;
   /** What the URL named that the map does not hold now; null when it named nothing more. */
   missing: string | null;
 };
@@ -595,6 +606,23 @@ export function workspaceExternalSelection(model: WorkspaceMapModel, key: string
 export function workspaceMapStop(model: WorkspaceMapModel, place: WorkspaceMapPlace): WorkspaceMapStop {
   const { member: projectId, feature: featureId } = place;
   const key = place.external ?? null;
+  const connectionId = place.connection ?? null;
+  if (key === null && connectionId !== null) {
+    const connection = model.connections.find((entry) => entry.connection.connectionId === connectionId);
+    if (!connection) {
+      return { selection: null, connectionSelection: null, missing: "This Workspace has no Connection with that id now." };
+    }
+    const drawn = isDrawn(connection);
+    const ends = drawn ? [endNodeId(connection.from)!, endNodeId(connection.to)!] : [];
+    return {
+      selection: null,
+      connectionSelection: {
+        connection,
+        lit: { boxes: new Set(ends), arrows: new Set(drawn ? [`connection:${connectionId}`] : []) },
+      },
+      missing: null,
+    };
+  }
   if (key !== null) {
     const externalSelection = workspaceExternalSelection(model, key);
     return externalSelection
