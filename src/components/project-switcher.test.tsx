@@ -127,7 +127,7 @@ describe("ProjectSwitcher Workspace entry", () => {
     await user.click(screen.getByRole("button", { name: /switch project/i }));
 
     const entry = screen.getByRole("link", { name: "Workspace" });
-    expect(entry).toHaveAttribute("href", "/wiki/workspace");
+    expect(entry).toHaveAttribute("href", "/workspaces");
 
     await user.click(entry);
     expect(screen.queryByRole("link", { name: "Workspace" })).not.toBeInTheDocument();
@@ -145,7 +145,7 @@ describe("ProjectSwitcher Workspace entry", () => {
 
     expect(screen.getByRole("link", { name: "Workspace" })).toHaveAttribute(
       "href",
-      "/wiki/workspace",
+      "/workspaces",
     );
   });
 });

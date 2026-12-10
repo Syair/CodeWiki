@@ -1,0 +1,202 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { blockingViolations } from "./helpers";
+
+/**
+ * Journey: a Workspace in its own place (COD-301). A Workspace has URLs of
+ * its own (`/workspaces`, `/w/<id>/…`) and a shell of its own, never a
+ * project's: two tabs keep their Workspaces whatever project is current, a
+ * link from before keeps its Feature or External through the redirect, and an
+ * id no Workspace holds is named rather than replaced.
+ *
+ * The suite's server reads the machine's registry, so this spec makes its two
+ * Workspaces over the project under test in scratch folders, registers one
+ * throwaway project to make current, and undoes all of it when done.
+ */
+
+type Registry = { projects: { path: string; projectId: string | null }[]; currentPath: string | null };
+
+/** A well-formed Project id no registered wiki holds: the project a legacy link was written under, removed since. */
+const REMOVED_PROJECT = `01M7E2E${"0".repeat(18)}R`;
+const NAMES = { a: "E2E routes alpha", b: "E2E routes beta" };
+
+let origin: string;
+let api: APIRequestContext;
+let scratch: string;
+let original: Registry;
+let other: string;
+const ids = { a: "", b: "" };
+
+const write = (method: "post" | "delete", url: string, data: object) =>
+  api[method](url, { data, headers: { Origin: origin } });
+
+test.beforeAll(async ({ playwright, baseURL }) => {
+  origin = baseURL!;
+  api = await playwright.request.newContext({ baseURL });
+  scratch = await realpath(await mkdtemp(join(tmpdir(), "codewiki-e2e-workspace-routes-")));
+  original = (await (await api.get("/api/projects")).json()) as Registry;
+  for (const key of ["a", "b"] as const) {
+    const created = await write("post", "/api/workspaces", {
+      name: NAMES[key],
+      members: [original.currentPath],
+      location: join(scratch, key),
+    });
+    expect(created.ok()).toBe(true);
+    ids[key] = ((await created.json()) as { id: string }).id;
+  }
+  // A second project, to be made current while the Workspace tabs are open.
+  other = join(scratch, "other-project");
+  await mkdir(join(other, ".codewiki"), { recursive: true });
+  await writeFile(
+    join(other, ".codewiki", "only-page.mdx"),
+    "---\ntitle: Other project page\ntype: overview\ngenerated_at_sha: abc123\n---\n\nA Page of a fixture project.\n",
+    "utf8",
+  );
+  expect((await write("post", "/api/projects", { path: other })).ok()).toBe(true);
+});
+
+test.afterAll(async () => {
+  if (original.currentPath) await write("post", "/api/projects/current", { path: original.currentPath });
+  await write("delete", "/api/projects", { path: other });
+  for (const id of Object.values(ids)) if (id) await write("delete", "/api/workspaces", { id });
+  await api.dispose();
+  await rm(scratch, { recursive: true, force: true });
+});
+
+const url = (id: string, section = "") => `/w/${encodeURIComponent(id)}${section}`;
+
+/** Nothing of a project is drawn around a Workspace screen: no wiki tree and no project's actions. */
+async function expectNoProjectShell(page: Page) {
+  await expect(page.locator("#wiki-navigation")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Search wiki" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create a new page" })).toHaveCount(0);
+}
+
+test("two tabs on two Workspaces each keep the Workspace their URL names, whatever project is current", async ({
+  context,
+}) => {
+  const tabA = await context.newPage();
+  const tabB = await context.newPage();
+  await tabA.goto(url(ids.a));
+  await tabB.goto(url(ids.b));
+  await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible();
+  await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible();
+  await expectNoProjectShell(tabA);
+
+  // Another project becomes current; neither tab follows it.
+  expect((await write("post", "/api/projects/current", { path: other })).ok()).toBe(true);
+  await tabA.reload();
+  await tabB.reload();
+  await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible();
+  await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible();
+
+  // The shell's navigation stays in the tab's Workspace.
+  const nav = tabA.getByRole("navigation", { name: "Workspace sections" });
+  await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("link", { name: "Projects" }).click();
+  await expect(tabA).toHaveURL(new RegExp(`${url(ids.a, "/projects")}$`));
+  await expect(tabA.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
+  await expectNoProjectShell(tabA);
+  await expect(tabB).toHaveURL(new RegExp(`${url(ids.b)}$`));
+});
+
+test("a legacy Workspace map link keeps its Feature or External through the redirect, Back and a reload", async ({
+  page,
+}) => {
+  await page.goto(url(ids.a, "/map"));
+  await expect(page.getByRole("heading", { level: 1, name: `${NAMES.a}: Feature map` })).toBeVisible();
+  const select = page.locator("a[href*='m='][href*='f=']").first();
+  test.skip((await select.count()) === 0, "the wiki under test has no Feature on its map to select");
+  const picked = new URL((await select.getAttribute("href"))!, origin).searchParams;
+  const [m, f] = [picked.get("m")!, picked.get("f")!];
+
+  // Followed from a page of the app, under a project this machine no longer holds.
+  await page.goto("/workspaces");
+  await page.goto(`/p/${REMOVED_PROJECT}/wiki/workspace/map?w=${encodeURIComponent(ids.a)}&m=${m}&f=${f}`);
+  const canonical = `${url(ids.a, "/map")}?m=${m}&f=${f}`;
+  await expect(page).toHaveURL(new RegExp(`${canonical.replace(/[?]/g, "\\?")}$`));
+  await expect(page.locator("[data-selected-feature]")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("[data-selected-feature]")).toBeVisible();
+  // The legacy URL left no entry of its own: Back is where the reader came from.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/workspaces$/);
+
+  const added = await write("post", `/api/workspaces/externals?id=${encodeURIComponent(ids.a)}`, {
+    baseRevision: "none",
+    key: "n8n:e2e-routes",
+    kind: "workflow",
+    name: "Routes workflow",
+  });
+  expect(added.ok()).toBe(true);
+  await page.goto(`/wiki/workspace/map?w=${encodeURIComponent(ids.a)}&x=n8n%3Ae2e-routes`);
+  await expect(page).toHaveURL(new RegExp(`${url(ids.a, "/map")}\\?x=n8n%3Ae2e-routes$`));
+  await expect(page.locator("[data-selected-external='n8n:e2e-routes']")).toBeVisible();
+});
+
+test("a legacy Workspace link opens its Workspace with no project behind it, and one naming none opens the list", async ({
+  page,
+}) => {
+  await page.goto(`/p/${REMOVED_PROJECT}/wiki/workspace?w=${encodeURIComponent(ids.b)}`);
+  await expect(page).toHaveURL(new RegExp(`${url(ids.b)}$`));
+  await expect(page.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible();
+
+  await page.goto("/wiki/workspace");
+  await expect(page).toHaveURL(/\/workspaces$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Workspaces" })).toBeVisible();
+});
+
+test("an id no Workspace holds is named as missing, and no other Workspace is opened in its place", async ({ page }) => {
+  for (const missing of [url("no-such-workspace"), url("no-such-workspace", "/map")]) {
+    await page.goto(missing);
+    await expect(page.getByRole("heading", { level: 1, name: "This workspace is not on this machine" })).toBeVisible();
+    await expect(page.getByText("no-such-workspace", { exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Workspace sections" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: NAMES.a })).toHaveCount(0);
+    await expectNoProjectShell(page);
+  }
+  expect(await blockingViolations(page)).toEqual([]);
+  await page.getByRole("link", { name: "See every workspace on this machine" }).click();
+  await expect(page).toHaveURL(/\/workspaces$/);
+});
+
+const SCREENS = [
+  { name: "list", path: () => "/workspaces", heading: "Workspaces" },
+  { name: "overview", path: () => url(ids.a), heading: NAMES.a },
+  { name: "map", path: () => url(ids.a, "/map"), heading: `${NAMES.a}: Feature map` },
+  { name: "projects", path: () => url(ids.a, "/projects"), heading: "Projects" },
+  { name: "settings", path: () => url(ids.a, "/settings"), heading: "Settings" },
+  { name: "missing", path: () => url("no-such-workspace"), heading: "This workspace is not on this machine" },
+];
+
+for (const screen of SCREENS) {
+  test(`the Workspace ${screen.name} screen has no serious accessibility violations and fits a narrow viewport`, async ({
+    page,
+  }) => {
+    await page.goto(screen.path());
+    await expect(page.getByRole("heading", { level: 1, name: screen.heading })).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+    if (process.env.CODEWIKI_SHOTS) {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.screenshot({ path: `screenshots/desktop-16-workspace-${screen.name}.png` });
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole("heading", { level: 1, name: screen.heading })).toBeVisible();
+    if (screen.name !== "list" && screen.name !== "missing") {
+      // The sections stay one tap away on a phone.
+      const nav = page.getByRole("navigation", { name: "Workspace sections" });
+      await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
+    }
+    // Nothing pushes the page sideways: the Feature map scrolls inside its own frame.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    expect(await blockingViolations(page)).toEqual([]);
+    if (process.env.CODEWIKI_SHOTS) {
+      await page.screenshot({ path: `screenshots/mobile-16-workspace-${screen.name}.png` });
+    }
+  });
+}

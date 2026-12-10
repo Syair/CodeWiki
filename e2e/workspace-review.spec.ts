@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 
 /**
  * Journey: a person reviews what an **Agent** wrote to a Workspace's map
@@ -155,7 +155,7 @@ const saved = async () => JSON.parse(await readFile(join(folder, "workspace-map.
 const PUBLISHES = "Check out in shop-web publishes to Order sync workflow.";
 
 test("a person approves and rejects what an Agent wrote, each approval running the app's checks", async ({ page }) => {
-  await page.goto(await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(workspaceId)}`));
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}/map`);
   await expect(page.getByRole("heading", { level: 1, name: "E2E review: Feature map" })).toBeVisible();
   const review = page.getByRole("region", { name: "Written by an Agent, not verified" });
   await expect(review.locator("[data-review-external]")).toHaveCount(1);

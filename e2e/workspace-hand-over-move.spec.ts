@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 
 /**
  * Journey: a person moves the cross-member **Hand-over**s a member's own
@@ -110,7 +110,7 @@ const webMap = () => readFile(join(web.path, ".codewiki", "feature-map.json"), "
 const exists = (path: string) => readFile(path).then(() => true, () => false);
 
 test("a person moves the Hand-overs a member's map holds into the Workspace, after seeing what moves and what cannot", async ({ page }) => {
-  await page.goto(await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(workspaceId)}`));
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}/map`);
   await expect(page.getByRole("heading", { level: 1, name: "E2E move: Feature map" })).toBeVisible();
   const arrow = page.locator("[data-arrow-kind='hand-over']");
   await expect(arrow).toHaveCount(1);

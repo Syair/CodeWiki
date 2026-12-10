@@ -9,7 +9,7 @@ import type {
   ReachedFromView,
   RelatedFeatureView,
 } from "@/lib/wiki/reader/feature-view-model";
-import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
+import { workspaceMapUrl } from "@/lib/wiki/workspace/workspace-url";
 import { Link, useProjectScope } from "@/components/wiki/project-link";
 import { ChartLinkRow, FeatureFacts, LINK, PageLinkRow } from "./feature-detail";
 import { DETAIL_ID, DETAIL_TITLE_ID, transitionName } from "./feature-dom-id";
@@ -179,7 +179,7 @@ function WorkspaceMaps({ view }: { view: FeatureView }) {
       {view.workspaces.map((workspace) => (
         <li key={workspace.id}>
           <Link
-            href={workspaceMapWikiUrl(workspace.id, { member: projectId, feature: view.feature.featureId })}
+            href={workspaceMapUrl(workspace.id, { member: projectId, feature: view.feature.featureId })}
             className={`inline-flex items-center gap-1.5 ${LINK}`}
           >
             <MapIcon className="size-3.5" aria-hidden />

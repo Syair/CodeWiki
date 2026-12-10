@@ -1,0 +1,157 @@
+/**
+ * Every address a **Workspace** has, and the one place they are built and
+ * read (COD-301). A Workspace is not a project and is never served inside
+ * one: its URLs are absolute app paths (`/workspaces`, `/w/<id>/…`) that the
+ * reader's link layer passes through untouched, so a link to a Workspace
+ * opens the same Workspace from any tab, whichever project is current and
+ * whichever project the tab shows.
+ *
+ * The Feature map's place is the Workspace's Feature map, and the Feature it
+ * selects, named by its member and its Feature id, or the **External** it
+ * selects, named by its key. A member is named by its **Project id**, the one
+ * name a Feature of another project has (a hand-over stores it), so a link
+ * here keeps working when the member's checkout moves.
+ *
+ * Before COD-301 a Workspace lived under a project's reader, at
+ * `/wiki/workspace?w=<id>` and `/wiki/workspace/map?w=<id>&m=&f=&x=`, with or
+ * without a `/p/<projectId>` prefix. {@link legacyWorkspaceRedirect} maps
+ * those to their canonical URL without reading the registry, so a link keeps
+ * working after the project it was written under is removed.
+ *
+ * Free of Node imports: client components and the proxy build these.
+ */
+
+import { hasMintedIdFormat } from "@/lib/wiki/page/id-format";
+import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page/page-url";
+import type { FeatureId } from "@/lib/wiki/feature-map/id";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
+
+/** Every Workspace on this machine, and where a new one is made. */
+export const WORKSPACES_URL = "/workspaces";
+
+const WORKSPACE_SEGMENT = "w";
+
+/**
+ * The screens of one Workspace, in the order its navigation lists them. The
+ * Overview is the Workspace's own URL. `ask` is reserved for the Ask screen
+ * (COD-304) and is no section until that screen exists, so nothing links to it.
+ */
+export const WORKSPACE_SECTIONS = ["overview", "map", "projects", "settings"] as const;
+export type WorkspaceSection = (typeof WORKSPACE_SECTIONS)[number];
+
+/** The path segment under `/w/<id>` of each section; the Overview has none. */
+export const SECTION_SEGMENTS: Record<WorkspaceSection, string | null> = {
+  overview: null,
+  map: "map",
+  projects: "projects",
+  settings: "settings",
+};
+
+/** `workspace`'s `section`, its Overview by default. */
+export function workspaceUrl(workspace: string, section: WorkspaceSection = "overview"): string {
+  const base = `/${WORKSPACE_SEGMENT}/${encodeURIComponent(workspace)}`;
+  const segment = SECTION_SEGMENTS[section];
+  return segment === null ? base : `${base}/${segment}`;
+}
+
+/**
+ * The Workspace id a `/w/<segment>` path segment names. The router may hand
+ * the segment over still percent-encoded or already decoded; an id is opaque,
+ * so a segment that does not decode is taken as it is rather than refused.
+ */
+export function workspaceIdFromSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** Where a path stands among the Workspace routes, or null for a path that is none of them. */
+export type WorkspacePath = { kind: "list" } | { kind: "workspace"; workspaceId: string; section: WorkspaceSection | null };
+
+/**
+ * Read a pathname as a Workspace route. A path under `/w/<id>` that names no
+ * section (a reserved or mistyped one) is still that Workspace's, with a null
+ * section: the shell around it is the Workspace's either way.
+ */
+export function parseWorkspacePath(pathname: string): WorkspacePath | null {
+  if (pathname === WORKSPACES_URL || pathname === `${WORKSPACES_URL}/`) return { kind: "list" };
+  const match = new RegExp(`^/${WORKSPACE_SEGMENT}/([^/]+)(?:/([^/]*))?/?$`).exec(pathname);
+  if (!match) return null;
+  const workspaceId = workspaceIdFromSegment(match[1]!);
+  const rest = match[2] ?? "";
+  const section =
+    rest === "" ? "overview" : (WORKSPACE_SECTIONS.find((name) => SECTION_SEGMENTS[name] === rest) ?? null);
+  return { kind: "workspace", workspaceId, section };
+}
+
+/**
+ * The Feature the reader selected, by its member's Project id and its id,
+ * both null for none; or the External, by its key. One place selects one
+ * thing: an External selected selects no Feature.
+ */
+export type WorkspaceMapPlace = { member: ProjectId | null; feature: FeatureId | null; external?: string | null };
+
+const PARAMS = { member: "m", feature: "f", external: "x" } as const;
+/** The query parameter that named the Workspace before it had a path of its own. */
+const LEGACY_WORKSPACE_PARAM = "w";
+
+/** `workspace`'s Feature map, with `place`'s Feature or External selected when it names one. */
+export function workspaceMapUrl(workspace: string, place: Partial<WorkspaceMapPlace> = {}): string {
+  const { member = null, feature = null, external = null } = place;
+  const selects = external === null && member !== null && feature !== null;
+  return withSearchParams(workspaceUrl(workspace, "map"), {
+    [PARAMS.member]: selects ? member : undefined,
+    [PARAMS.feature]: selects ? feature : undefined,
+    [PARAMS.external]: external ?? undefined,
+  });
+}
+
+function param(params: PageSearchParams | URLSearchParams, key: string): string | null {
+  if (params instanceof URLSearchParams) return params.get(key);
+  const value = params[key];
+  return (Array.isArray(value) ? value[0] : value) ?? null;
+}
+
+/** `raw` as a minted id, ASCII case folded as reader-url.ts reads one, or null. */
+function minted<Id extends string>(raw: string | null): Id | null {
+  if (raw === null) return null;
+  const id = raw.replace(/[a-z]+/g, (letters) => letters.toUpperCase());
+  return hasMintedIdFormat(id) ? (id as Id) : null;
+}
+
+/**
+ * The place a Feature map query names. What is not an id is dropped, and a
+ * member or a Feature without the other selects nothing: the view then shows
+ * the map with nothing selected, never an error.
+ */
+export function readWorkspaceMapPlace(params: PageSearchParams | URLSearchParams): WorkspaceMapPlace {
+  const member = minted<ProjectId>(param(params, PARAMS.member));
+  const feature = minted<FeatureId>(param(params, PARAMS.feature));
+  // A key is checked against the Workspace's Externals when the map is read; an empty one names none.
+  const external = param(params, PARAMS.external) || null;
+  return external !== null
+    ? { member: null, feature: null, external }
+    : member && feature
+      ? { member, feature }
+      : { member: null, feature: null };
+}
+
+/** `/wiki/workspace` and `/wiki/workspace/map`, under a `/p/<segment>` prefix or none. */
+const LEGACY_PATH = /^(?:\/p\/[^/]+)?\/wiki\/workspace(\/map)?\/?$/;
+
+/**
+ * The canonical URL of a pre-COD-301 Workspace URL, or null when `url` is not
+ * one. The project segment is ignored, never resolved: a Workspace never
+ * belonged to the project it was served under. A URL that names no Workspace
+ * goes to the list, where nothing is picked for the reader; one that names a
+ * Workspace keeps it, and on the map keeps the selected Feature or External.
+ */
+export function legacyWorkspaceRedirect(url: URL): string | null {
+  const match = LEGACY_PATH.exec(url.pathname);
+  if (!match) return null;
+  const workspace = url.searchParams.get(LEGACY_WORKSPACE_PARAM);
+  if (!workspace) return WORKSPACES_URL;
+  return match[1] ? workspaceMapUrl(workspace, readWorkspaceMapPlace(url.searchParams)) : workspaceUrl(workspace);
+}

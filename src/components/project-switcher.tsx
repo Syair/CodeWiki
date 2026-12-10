@@ -25,6 +25,7 @@ import {
   useDialogPanel,
 } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
+import { WORKSPACES_URL } from "@/lib/wiki/workspace/workspace-url";
 import { Link, useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { describeFailure } from "@/lib/http/action-result";
 
@@ -519,9 +520,10 @@ export function ProjectSwitcher({ initial }: Props) {
                 </button>
                 {/* A Workspace groups registered projects, so it opens from
                     the project list rather than from one project's wiki
-                    sidebar (COD-272). */}
+                    sidebar (COD-272), at a URL of its own that no project
+                    prefix reaches (COD-301). */}
                 <Link
-                  href="/wiki/workspace"
+                  href={WORKSPACES_URL}
                   onClick={() => setOpen(false)}
                   title="Group registered projects and search their wikis together"
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"

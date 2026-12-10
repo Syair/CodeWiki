@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { extname, basename } from "node:path";
 import type { PageType, Role } from "@/lib/wiki/page/schema";
-import { GRANDFATHERED_ROUTE_SLUGS, STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
+import { GRANDFATHERED_ROUTE_SLUGS, REDIRECTED_WIKI_ROUTE_SLUGS, STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
 import { scannableBodyLines } from "@/lib/wiki/page/body-view";
 import { PAGE_FILE_EXTENSION, pagePath } from "./layout";
 
@@ -128,9 +128,10 @@ export async function readPage(
 /**
  * Slugs reserved for /wiki/* routes that aren't actual wiki pages. Pages with
  * these slugs are refused at read+write time so a generated page can't shadow
- * the route. Keep in sync with sibling routes under `src/app/(app)/wiki/`.
+ * the route. Keep in sync with sibling routes under `src/app/(app)/wiki/`, and
+ * with the redirects `src/proxy.ts` answers in their place.
  */
-export const RESERVED_SLUGS = new Set<string>(STATIC_WIKI_ROUTE_SLUGS);
+export const RESERVED_SLUGS = new Set<string>([...STATIC_WIKI_ROUTE_SLUGS, ...REDIRECTED_WIKI_ROUTE_SLUGS]);
 
 /**
  * Slugs are stable filename keys and legacy URL segments. Restrict them to a

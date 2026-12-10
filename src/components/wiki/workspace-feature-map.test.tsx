@@ -5,7 +5,7 @@ import type { FlowLayout } from "@/lib/util/flow-layout";
 import { newFeatureDomainId, newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
-import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
+import { workspaceMapUrl } from "@/lib/wiki/workspace/workspace-url";
 import { connectionLabel, foldedConnectionLabel, type WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
 import { foldCalls, type CallFold } from "@/lib/wiki/workspace/call-folds";
 import type { ApiCallEvidence } from "@/lib/wiki/workspace/api-calls";
@@ -184,7 +184,7 @@ describe("WorkspaceFeatureMap", () => {
 
     const web = within(screen.getByRole("list", { name: "Features of web that hand over" }));
     expect(web.getByRole("link", { name: "Log in" }).getAttribute("href")).toBe(
-      workspaceMapWikiUrl("ws1", { member: W, feature: logIn.featureId }),
+      workspaceMapUrl("ws1", { member: W, feature: logIn.featureId }),
     );
     // A box names the top-level Feature domain its Feature sits in.
     expect(screen.getByRole("link", { name: /Issue a session\s*Auth/ })).toBeTruthy();
@@ -197,7 +197,7 @@ describe("WorkspaceFeatureMap", () => {
     const across = document.querySelector<HTMLElement>("[data-across-hand-overs]")!;
     expect(across.textContent).toBe("Done with Log in in web, the user goes on to Issue a session in api.not verified");
     expect(within(across).getByRole("link", { name: "Issue a session" }).getAttribute("href")).toBe(
-      workspaceMapWikiUrl("ws1", { member: A, feature: session.featureId }),
+      workspaceMapUrl("ws1", { member: A, feature: session.featureId }),
     );
   });
 
@@ -209,7 +209,7 @@ describe("WorkspaceFeatureMap", () => {
     expect(box.textContent).toBe("+1with no hand-over");
     const list = document.getElementById(box.getAttribute("href")!.slice(1))!;
     expect(within(list).getByRole("link", { name: health.name }).getAttribute("href")).toBe(
-      workspaceMapWikiUrl("ws1", { member: A, feature: health.featureId }),
+      workspaceMapUrl("ws1", { member: A, feature: health.featureId }),
     );
   });
 
@@ -219,7 +219,7 @@ describe("WorkspaceFeatureMap", () => {
 
     const box = screen.getByRole("link", { name: /Issue a session/, current: true });
     // A selected box closes the selection, as the member's own overview does.
-    expect(box.getAttribute("href")).toBe(workspaceMapWikiUrl("ws1"));
+    expect(box.getAttribute("href")).toBe(workspaceMapUrl("ws1"));
     const emphasis = (name: string) => document.querySelector(`[data-feature-box='${name}']`)!.getAttribute("data-emphasis");
     expect([browse.name, logIn.name, refresh.name].map(emphasis)).toEqual(["lit", "lit", "lit"]);
     expect(document.querySelector("[data-alone-box='api']")!.className).toContain("text-muted-foreground");
@@ -228,12 +228,12 @@ describe("WorkspaceFeatureMap", () => {
     expect(detail.getByText("Feature of api · Auth")).toBeTruthy();
     expect(document.querySelector("[data-reached-from]")!.textContent).toBe("Log in in web");
     expect(document.querySelector("[data-goes-to]")!.textContent).toBe(refresh.name);
-    expect(detail.getByRole("link", { name: "Close" }).getAttribute("href")).toBe(workspaceMapWikiUrl("ws1"));
+    expect(detail.getByRole("link", { name: "Close" }).getAttribute("href")).toBe(workspaceMapUrl("ws1"));
     expect(detail.getByRole("link", { name: /Open in api.s Feature map/ }).getAttribute("href")).toBe(featureUrl(A, session));
 
     const crumbs = within(screen.getByRole("navigation", { name: "Levels of the Workspace map" }));
-    expect(crumbs.getByRole("link", { name: "Shop" }).getAttribute("href")).toBe("/wiki/workspace?w=ws1");
-    expect(crumbs.getByRole("link", { name: "Feature map" }).getAttribute("href")).toBe(workspaceMapWikiUrl("ws1"));
+    expect(crumbs.getByRole("link", { name: "Shop" }).getAttribute("href")).toBe("/w/ws1");
+    expect(crumbs.getByRole("link", { name: "Feature map" }).getAttribute("href")).toBe(workspaceMapUrl("ws1"));
     expect(crumbs.getByText("Issue a session").getAttribute("aria-current")).toBe("location");
   });
 
@@ -272,7 +272,7 @@ describe("WorkspaceFeatureMap", () => {
 
     const calledBy = document.querySelector<HTMLElement>("[data-called-by]")!;
     expect(within(calledBy).getByRole("link", { name: "Check out" }).getAttribute("href")).toBe(
-      workspaceMapWikiUrl("ws1", { member: W, feature: checkout.featureId }),
+      workspaceMapUrl("ws1", { member: W, feature: checkout.featureId }),
     );
   });
 
@@ -294,7 +294,7 @@ describe("WorkspaceFeatureMap", () => {
     const box = onMap.getByRole("link", { name: "External Order sync: workflow, key n8n:order-sync." });
     expect(box.closest("[data-member-frame]")).toBeNull();
     expect(onMap.getByRole("link", { name: "External Stripe: third-party api, key stripe." })).toBeTruthy();
-    expect(box.getAttribute("href")).toBe(workspaceMapWikiUrl("ws1", { external: "n8n:order-sync" }));
+    expect(box.getAttribute("href")).toBe(workspaceMapUrl("ws1", { external: "n8n:order-sync" }));
     const entry = document.querySelector<HTMLElement>("[data-external='n8n:order-sync']")!;
     expect(entry.textContent).toContain("Pulls orders every hour.");
     expect(within(entry).getByRole("button", { name: "Edit Order sync" })).toBeTruthy();

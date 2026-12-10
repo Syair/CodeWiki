@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push }),
 }));
 
-import { WorkspaceView } from "./workspace-view";
+import { WorkspaceView, type WorkspaceViewSection } from "./workspace-view";
 
 const member = (over: Partial<WorkspaceMemberStatus> & { name: string }): WorkspaceMemberStatus => ({
   identity: `/repo/${over.name}`,
@@ -101,15 +101,10 @@ const ANSWER: WorkspaceSearchAnswer = {
 /** The members as the diagram draws them, with nothing between them: the diagram's own tests are its file's. */
 const NO_RELATION: SystemDiagram = { members: [], externals: { count: 0, problem: null }, arrows: [], layout: { width: 0, height: 0, boxes: {}, arrows: {} }, labels: {} };
 
-function renderView() {
-  render(
-    <WorkspaceView
-      workspaces={[{ id: "w1", name: "Shop" }]}
-      selected={{ id: "w1", name: "Shop", location: "/home/me/workspaces/shop", members: MEMBERS, system: NO_RELATION, gap: null }}
-      projects={MEMBERS.map(({ path, name }) => ({ path, name }))}
-      currentPath="/repo/frontend"
-    />,
-  );
+const SHOP = { id: "w1", name: "Shop", location: "/home/me/workspaces/shop", members: MEMBERS, system: NO_RELATION, gap: null };
+
+function renderView(section: WorkspaceViewSection = "overview") {
+  render(<WorkspaceView section={section} selected={SHOP} projects={MEMBERS.map(({ path, name }) => ({ path, name }))} />);
 }
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -139,15 +134,14 @@ async function searchFor(user: ReturnType<typeof userEvent.setup>, text: string)
   await screen.findByRole("status");
 }
 
-describe("WorkspaceView", () => {
-  it("lists every member with its own Trunk basis, and names what is wrong with each", () => {
-    renderView();
 
-    expect(screen.getAllByText("origin/main@3f2a9c01be47")).toHaveLength(2);
-    expect(screen.getByText("Checkout is off the trunk")).toBeInTheDocument();
-    expect(screen.getByText("Not searched")).toBeInTheDocument();
-    expect(screen.getByText("Source root not found: /repo/worker")).toBeInTheDocument();
-    expect(screen.getByText("current project")).toBeInTheDocument();
+describe("WorkspaceView Overview", () => {
+  it("names the Workspace and offers its search, without the member list or any write", () => {
+    renderView("overview");
+    expect(screen.getByRole("heading", { level: 1, name: "Shop" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Projects" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Delete|Edit projects|Rename|Move)$/ })).not.toBeInTheDocument();
   });
 
   it("groups results by member and says which member was not searched", async () => {
@@ -168,7 +162,7 @@ describe("WorkspaceView", () => {
     );
   });
 
-  it("opens a hit at its member's own project address, the current project's included", async () => {
+  it("opens each hit at its member's own project address, and switches no project", async () => {
     const user = userEvent.setup();
     renderView();
     await searchFor(user, "checkout");
@@ -177,7 +171,6 @@ describe("WorkspaceView", () => {
       "href",
       `/p/${FRONTEND}/wiki/cart-screen--CART?h=Submitting`,
     );
-    // Another member's hit opens under its own id, and nothing switches the current project.
     const orders = screen.getByRole("link", { name: /Orders API/ });
     expect(orders).toHaveAttribute("href", `/p/${BACKEND}/wiki/orders-api`);
     await user.click(orders);
@@ -201,27 +194,67 @@ describe("WorkspaceView", () => {
     }
   });
 
-  it("asks for a save location when creating a workspace, and sends it", async () => {
-    const user = userEvent.setup();
-    renderView();
-    await user.click(screen.getByRole("button", { name: /New workspace/ }));
-    await user.type(screen.getByLabelText("Name"), "Checkout");
-    const projects = screen.getByRole("group", { name: "Projects" });
-    await user.click(within(projects).getByRole("checkbox", { name: /frontend/ }));
-    await user.type(screen.getByLabelText("Save location"), "/home/me/workspaces/checkout");
-    await user.click(screen.getByRole("button", { name: "Create workspace" }));
+  it("points a Workspace with no save location to its Settings, and keeps search working", () => {
+    render(<WorkspaceView section="overview" selected={{ ...SHOP, location: null }} projects={[]} />);
+    expect(screen.getByRole("link", { name: "Pick one in Settings" })).toHaveAttribute("href", "/w/w1/settings");
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+  });
+});
 
-    const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "POST");
-    expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({
-      name: "Checkout",
-      members: ["/repo/frontend"],
-      location: "/home/me/workspaces/checkout",
+describe("WorkspaceView Projects", () => {
+  it("lists every member with its own Trunk basis, and names what is wrong with each", () => {
+    renderView("projects");
+
+    const members = screen.getByRole("list", { name: "Projects" });
+    expect(within(members).getAllByText("origin/main@3f2a9c01be47")).toHaveLength(2);
+    expect(within(members).getByText("Checkout is off the trunk")).toBeInTheDocument();
+    expect(within(members).getByText("Not searched")).toBeInTheDocument();
+    expect(within(members).getByText("Source root not found: /repo/worker")).toBeInTheDocument();
+    // The app's current project is not this Workspace's business.
+    expect(screen.queryByText("current project")).not.toBeInTheDocument();
+  });
+
+  it("replaces the member list, and sends nothing else", async () => {
+    const user = userEvent.setup();
+    renderView("projects");
+    await user.click(screen.getByRole("button", { name: "Edit projects" }));
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    // The unreadable member is still registered, so it stays ticked.
+    expect(screen.getByRole("checkbox", { name: /worker/ })).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: /backend/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
+    expect(JSON.parse(String((patch![1] as RequestInit).body))).toEqual({
+      id: "w1",
+      members: ["/repo/frontend", "/repo/worker"],
     });
+  });
+
+  it("keeps a Workspace with no save location read-only", () => {
+    render(<WorkspaceView section="projects" selected={{ ...SHOP, location: null }} projects={[]} />);
+    expect(screen.queryByRole("button", { name: "Edit projects" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Projects" })).toBeInTheDocument();
+  });
+});
+
+describe("WorkspaceView Settings", () => {
+  it("renames the Workspace and sends only its name, so no member is dropped", async () => {
+    const user = userEvent.setup();
+    renderView("settings");
+    await user.click(screen.getByRole("button", { name: "Rename" }));
+    const name = screen.getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "Checkout");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
+    expect(JSON.parse(String((patch![1] as RequestInit).body))).toEqual({ id: "w1", name: "Checkout" });
   });
 
   it("shows where a workspace is saved, and moves it to the folder typed", async () => {
     const user = userEvent.setup();
-    renderView();
+    renderView("settings");
     expect(screen.getByText("/home/me/workspaces/shop")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Move" }));
@@ -232,51 +265,61 @@ describe("WorkspaceView", () => {
     expect(JSON.parse(String((patch![1] as RequestInit).body))).toEqual({ id: "w1", location: "/srv/shop" });
   });
 
-  it("names a save location that cannot be read as a gap, and draws nothing of the workspace", () => {
+  it("deletes the Workspace after a confirmation, and goes to the Workspace list", async () => {
+    const user = userEvent.setup();
+    renderView("settings");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("alertdialog", { name: /Delete the workspace “Shop”/ });
+    await user.click(within(dialog).getByRole("button", { name: "Delete workspace" }));
+
+    const del = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "DELETE");
+    expect(JSON.parse(String((del![1] as RequestInit).body))).toEqual({ id: "w1" });
+    expect(push).toHaveBeenCalledWith("/workspaces");
+  });
+
+  it("names a save location that cannot be read as a gap, and offers only its removal", () => {
     render(
       <WorkspaceView
-        workspaces={[{ id: "w1", name: "shop (cannot be read)" }]}
+        section="settings"
         selected={{
           id: "w1",
           name: "shop (cannot be read)",
           gap: { kind: "corrupt", location: "/srv/shop", message: "/srv/shop/workspace.json is not valid JSON." },
         }}
         projects={[]}
-        currentPath={null}
       />,
     );
     expect(screen.getByRole("heading", { name: /cannot be used/ })).toBeInTheDocument();
     expect(screen.getByText("/srv/shop/workspace.json is not valid JSON.")).toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rename|Edit/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 
   it("asks for a save location for a workspace that has none, and keeps it read-only until then", async () => {
     const user = userEvent.setup();
-    render(
-      <WorkspaceView
-        workspaces={[{ id: "w1", name: "Shop" }]}
-        selected={{ id: "w1", name: "Shop", location: null, members: MEMBERS, system: NO_RELATION, gap: null }}
-        projects={MEMBERS.map(({ path, name }) => ({ path, name }))}
-        currentPath="/repo/frontend"
-      />,
-    );
+    render(<WorkspaceView section="settings" selected={{ ...SHOP, location: null }} projects={[]} />);
     const prompt = screen.getByRole("region", { name: "Pick a save location for Shop" });
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    // Search still reads the old entry's members.
-    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
 
     await user.type(within(prompt).getByLabelText("Save location"), "/home/me/workspaces/shop");
     await user.click(within(prompt).getByRole("button", { name: "Save it here" }));
     const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
     expect(JSON.parse(String((patch![1] as RequestInit).body))).toEqual({ id: "w1", location: "/home/me/workspaces/shop" });
   });
+});
 
-  it("offers to create a workspace when there is none", () => {
-    render(<WorkspaceView workspaces={[]} selected={null} projects={[]} currentPath={null} />);
-    expect(screen.getByText(/No workspace yet/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /New workspace/ })).toBeInTheDocument();
+describe("WorkspaceView on a Workspace whose save location cannot be read", () => {
+  it.each(["overview", "projects"] as const)("names the gap on its %s and sends the reader to Settings", (section) => {
+    render(
+      <WorkspaceView
+        section={section}
+        selected={{ id: "w1", name: "shop (cannot be read)", gap: { kind: "folder-missing", location: "/srv/shop", message: "gone" } }}
+        projects={[]}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Save location is gone" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Delete it in Settings" })).toHaveAttribute("href", "/w/w1/settings");
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 });

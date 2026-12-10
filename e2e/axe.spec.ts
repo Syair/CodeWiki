@@ -21,7 +21,6 @@ const ROUTES = [
   "/wiki/coverage",
   "/wiki/coverage/map",
   "/wiki/ask",
-  "/wiki/workspace",
   "/wiki/models",
 ];
 

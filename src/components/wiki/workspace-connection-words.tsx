@@ -1,5 +1,5 @@
 import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
-import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
+import { workspaceMapUrl } from "@/lib/wiki/workspace/workspace-url";
 import { isDrifted, type CitationStatus, type ConnectionVerdict } from "@/lib/wiki/workspace/connection-drift-model";
 import { CONNECTION_VERB_WORDS } from "@/lib/wiki/workspace/workspace-map-file";
 import type { ConnectionEndView, WorkspaceConnection } from "@/lib/wiki/workspace/workspace-map";
@@ -66,8 +66,8 @@ function End({ workspace, end }: { workspace: string; end: ConnectionEndView }) 
   }
   const href =
     end.kind === "feature"
-      ? workspaceMapWikiUrl(workspace, { member: end.feature.projectId, feature: end.feature.featureId })
-      : workspaceMapWikiUrl(workspace, { external: end.key });
+      ? workspaceMapUrl(workspace, { member: end.feature.projectId, feature: end.feature.featureId })
+      : workspaceMapUrl(workspace, { external: end.key });
   return (
     <>
       <Link href={href} scroll={false} className={LINK}>

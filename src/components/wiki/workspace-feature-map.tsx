@@ -1,7 +1,7 @@
 import { ArrowRightLeft, Cable, ChevronRight, ExternalLink, Map as MapIcon, Unplug, X } from "lucide-react";
 import type { Rect } from "@/lib/util/flow-layout";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
-import { workspaceMapWikiUrl } from "@/lib/wiki/workspace/map-url";
+import { workspaceMapUrl, workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
 import { isDrifted } from "@/lib/wiki/workspace/connection-drift-model";
 import type { CallFold } from "@/lib/wiki/workspace/call-folds";
@@ -113,7 +113,7 @@ function ConnectionItem({ reading, connection }: { reading: ConnectionReading; c
 
 /** The map with a Feature selected. */
 const selectUrl = (workspace: string, feature: Pick<WorkspaceFeature, "projectId" | "featureId">) =>
-  workspaceMapWikiUrl(workspace, { member: feature.projectId, feature: feature.featureId });
+  workspaceMapUrl(workspace, { member: feature.projectId, feature: feature.featureId });
 
 /** One hand-over as a reader says it, naming the members only when it crosses two. */
 export function handOverSentence(handOver: WorkspaceHandOver): string {
@@ -189,8 +189,8 @@ function CallWords({ workspace, call }: { workspace: string; call: WorkspaceCall
 /** The way back to the Workspace, then the map, then the selected Feature; where the reader stands is no link. */
 function Crumbs({ workspace, selected }: { workspace: Workspace; selected: string | null }) {
   const trail: { name: string; href: string | null }[] = [
-    { name: workspace.name, href: `/wiki/workspace?w=${encodeURIComponent(workspace.id)}` },
-    { name: "Feature map", href: selected !== null ? workspaceMapWikiUrl(workspace.id) : null },
+    { name: workspace.name, href: workspaceUrl(workspace.id) },
+    { name: "Feature map", href: selected !== null ? workspaceMapUrl(workspace.id) : null },
     ...(selected !== null ? [{ name: selected, href: null }] : []),
   ];
   return (
@@ -236,7 +236,7 @@ function FeatureNode({
 }) {
   return (
     <Link
-      href={selected ? workspaceMapWikiUrl(workspace) : selectUrl(workspace, feature)}
+      href={selected ? workspaceMapUrl(workspace) : selectUrl(workspace, feature)}
       scroll={false}
       aria-current={selected ? "true" : undefined}
       data-feature-box={feature.name}
@@ -277,7 +277,7 @@ function ExternalNode({
 }) {
   return (
     <Link
-      href={selected ? workspaceMapWikiUrl(workspace) : workspaceMapWikiUrl(workspace, { external: external.key })}
+      href={selected ? workspaceMapUrl(workspace) : workspaceMapUrl(workspace, { external: external.key })}
       scroll={false}
       aria-label={externalSentence(external)}
       aria-current={selected ? "true" : undefined}
@@ -918,7 +918,7 @@ export function WorkspaceFeatureMap({
   move?: HandOverMovePlan;
 }) {
   const { selection, externalSelection, state } = view;
-  const up = workspaceMapWikiUrl(workspace.id);
+  const up = workspaceMapUrl(workspace.id);
   const frames = view.laid.flow.frames.filter((frame) => frame.projectId !== null);
   // Every Feature on the map, in each member's order, is an end a Connection can name.
   const features: FeatureChoice[] = frames.flatMap((frame) =>

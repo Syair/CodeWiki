@@ -492,7 +492,7 @@ describe("inProject", () => {
     `${canonicalPageUrl(page)}?h=Two%20words#two-words`,
     planUrl({ kind: "coverage" }),
     planUrl({ kind: "area", slug: "drift-engine" }),
-    "/wiki/workspace?w=team%2Fdocs",
+    "/wiki/coverage?area=team%2Fdocs",
     consolidateUrl("refresh-areas"),
     "/wiki/ask",
   ])("keeps the path, query and fragment of %s", (url) => {

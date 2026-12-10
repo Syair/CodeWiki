@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 
 /**
  * Journey: API calls folded into the approved **Connection** that cites
@@ -147,7 +147,7 @@ async function showRaw(page: Page) {
 test("a request the approved Connection cites is drawn as it, the rest stay arrows, and the raw arrows are one switch away", async ({ page }, testInfo) => {
   const before = await stored();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto(await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(workspaceId)}`));
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}/map`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   // Folded: the Connection counts the POST, the DELETE is the one dotted arrow, the Hand-over its own line.
@@ -201,7 +201,7 @@ test("a request the approved Connection cites is drawn as it, the rest stay arro
 
   // Narrow: the switch and its summary wrap above the map.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(workspaceId)}`));
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}/map`);
   const narrow = page.getByRole("button", { name: "Show raw API-call arrows" });
   await expect(narrow).toBeVisible();
   await narrow.evaluate((button) => button.scrollIntoView({ block: "start" }));

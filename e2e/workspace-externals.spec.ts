@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations, projectUrl } from "./helpers";
+import { blockingViolations } from "./helpers";
 
 /**
  * Journey: a Workspace's **External**s (COD-287). A person adds an External
@@ -113,7 +113,7 @@ test("an External is added on the Workspace Feature map, drawn as its own box, e
 }) => {
   const folder = join(scratch, "shop");
   const id = await workspace("E2E externals", members, folder);
-  const mapUrl = await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(id)}`);
+  const mapUrl = `/w/${encodeURIComponent(id)}/map`;
   await page.goto(mapUrl);
   await expect(page.getByRole("heading", { level: 1, name: "E2E externals: Feature map" })).toBeVisible();
   await expect(page.locator("[data-alone-box='shop-web']")).toBeVisible();
@@ -186,7 +186,7 @@ test("an External is added on the Workspace Feature map, drawn as its own box, e
   ).toBeVisible();
 
   // The Workspace's diagram counts it.
-  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(id)}`));
+  await page.goto(`/w/${encodeURIComponent(id)}`);
   await expect(page.locator("[data-external-count='1']")).toContainText("1 External outside every member");
 
   // Remove it, once confirmed: the box goes and the file holds none.
@@ -208,7 +208,7 @@ test("a workspace-map.json of a newer version is reported, offers no change, and
   const bytes = '{ "schemaVersion": 5, "externals": [], "connections": [] }\n';
   await writeFile(join(folder, "workspace-map.json"), bytes);
 
-  await page.goto(await projectUrl(page, `/wiki/workspace/map?w=${encodeURIComponent(id)}`));
+  await page.goto(`/w/${encodeURIComponent(id)}/map`);
   const problem = page.locator("[data-externals-problem]");
   await expect(problem).toContainText("written by a newer CodeWiki (schemaVersion 5; this one reads 4)");
   await expect(page.getByRole("button", { name: "Add External" })).toHaveCount(0);
@@ -224,6 +224,6 @@ test("a workspace-map.json of a newer version is reported, offers no change, and
   expect(refused.status()).toBe(409);
   expect(await readFile(join(folder, "workspace-map.json"), "utf8")).toBe(bytes);
 
-  await page.goto(await projectUrl(page, `/wiki/workspace?w=${encodeURIComponent(id)}`));
+  await page.goto(`/w/${encodeURIComponent(id)}`);
   await expect(page.locator("[data-system-diagram]")).toContainText("written by a newer CodeWiki");
 });
