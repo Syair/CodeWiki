@@ -72,6 +72,23 @@ export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
 }
 
 /**
+ * Wait until no button is part-way through fading in. The shared Button fades
+ * from its disabled opacity when it is enabled, and a scan taken mid-fade
+ * reads a contrast no reader sees once it settles (COD-314). Disabled buttons
+ * are exempt from the contrast rule, so they need not settle.
+ */
+export async function buttonsSettled(page: Page): Promise<void> {
+  // A button is enabled once what it depends on has loaded (the Agent list for
+  // a generate button): until the page is quiet, a disabled one may be about to fade in.
+  await page.waitForLoadState("networkidle");
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("button")].every(
+      (button) => button.disabled || getComputedStyle(button).opacity === "1",
+    ),
+  );
+}
+
+/**
  * The blocking accessibility violations on the current page, each rendered
  * down to something you can act on without opening a trace: the rule, the
  * element, and axe's own account of why it failed.

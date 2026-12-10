@@ -130,9 +130,10 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
     /^\/p\/[0-9A-Z]{26}\/wiki\/features$/,
   );
 
-  // The diagram sits above the search and the members' rows.
+  // The diagram is the Overview's main content: under the search entry, above the members at a glance (COD-302).
   const top = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
-  expect(await top("[data-system-diagram]")).toBeLessThan(await top("form[role=search]"));
+  expect(await top("form[role=search]")).toBeLessThan(await top("[data-system-diagram]"));
+  expect(await top("[data-system-diagram]")).toBeLessThan(await top("[data-member-glance]"));
 
   const handOver = diagram.locator("g[data-flow-arrow][data-arrow-kind='hand-over']");
   const dependency = diagram.locator("g[data-flow-arrow][data-arrow-kind='package']");

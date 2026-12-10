@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { blockingViolations } from "./helpers";
+import { blockingViolations, buttonsSettled } from "./helpers";
 
 /**
  * Journey: a Workspace in its own place (COD-301). A Workspace has URLs of
@@ -179,6 +179,7 @@ for (const screen of SCREENS) {
   }) => {
     await page.goto(screen.path());
     await expect(page.getByRole("heading", { level: 1, name: screen.heading })).toBeVisible();
+    await buttonsSettled(page);
     expect(await blockingViolations(page)).toEqual([]);
     if (process.env.CODEWIKI_SHOTS) {
       await page.setViewportSize({ width: 1280, height: 900 });
@@ -195,6 +196,7 @@ for (const screen of SCREENS) {
     // Nothing pushes the page sideways: the Feature map scrolls inside its own frame.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
+    await buttonsSettled(page);
     expect(await blockingViolations(page)).toEqual([]);
     if (process.env.CODEWIKI_SHOTS) {
       await page.screenshot({ path: `screenshots/mobile-16-workspace-${screen.name}.png` });

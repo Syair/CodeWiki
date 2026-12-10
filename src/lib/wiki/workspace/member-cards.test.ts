@@ -1,0 +1,124 @@
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addProject, loadRegistry } from "@/lib/projects/registry";
+import type { ResolvedMember } from "@/lib/projects/workspaces";
+import { newFeatureId } from "@/lib/wiki/feature-map/id";
+import type { ProjectId } from "@/lib/wiki/placement/policy";
+import { establishProjectId } from "@/lib/wiki/publication/project-id";
+import { WIKI_DIR } from "@/lib/wiki/store/layout";
+import { scratchDir } from "@/test/scratch-dir";
+import { readMemberCards } from "./member-cards";
+import { bindProjectCheckout } from "./project-checkouts";
+
+/** A Feature map of one Feature, in the stored format. */
+function featureMap(): string {
+  return JSON.stringify({
+    schemaVersion: 3,
+    mapId: newFeatureId(),
+    appScope: "A shop.",
+    checkedScope: [],
+    unknowns: [],
+    featureDomains: [],
+    features: [
+      {
+        featureId: newFeatureId(),
+        name: "Check out",
+        handsOverTo: [],
+        userGoal: "Pay.",
+        actor: "A shopper",
+        expectedOutcome: "Paid.",
+        boundary: "The basket.",
+        nonGoals: [],
+        domainId: null,
+        evidence: [{ reference: { kind: "file", path: "package.json" }, capture: { state: "uncaptured" } }],
+        pages: [],
+        stateCharts: { applicability: "not-applicable", reason: "One step." },
+      },
+    ],
+    retiredFeatures: [],
+  });
+}
+
+/**
+ * A real registry in a scratch home and real wiki dirs: what the Projects
+ * screen may link to depends on which checkout a Project id resolves to.
+ */
+describe("readMemberCards", () => {
+  let scratch: string;
+  let work: string;
+
+  beforeEach(async () => {
+    scratch = await scratchDir("codewiki-member-cards-");
+    const home = join(scratch, "home");
+    work = join(scratch, "work");
+    await mkdir(home);
+    await mkdir(work);
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    vi.stubEnv("CODEWIKI_TARGET", join(scratch, "no-such-project"));
+    vi.stubEnv("CODEWIKI_WIKI_DIR", undefined);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(scratch, { recursive: true, force: true });
+  });
+
+  async function checkout(name: string, opts: { id?: boolean; map?: string } = {}): Promise<{ path: string; id: ProjectId | null }> {
+    const path = join(work, name);
+    await mkdir(join(path, WIKI_DIR), { recursive: true });
+    if (opts.map !== undefined) await writeFile(join(path, WIKI_DIR, "feature-map.json"), opts.map, "utf8");
+    let id: ProjectId | null = null;
+    if (opts.id) {
+      const minted = await establishProjectId(join(path, WIKI_DIR), { authority: "human", request: { kind: "init" } });
+      if (minted.status !== "minted") throw new Error(`expected a mint, got ${minted.status}`);
+      id = minted.id;
+    }
+    return { path, id };
+  }
+
+  /** Each path as a member resolves to the registry entry it was added as. */
+  async function members(...paths: string[]): Promise<ResolvedMember[]> {
+    const { projects } = await loadRegistry();
+    return paths.map((path) => ({ identity: path, project: projects.find((project) => project.path === path) ?? null }));
+  }
+
+  it("links a member to its own wiki only where its Project id opens that checkout, and counts its Features", async () => {
+    const own = await checkout("own", { id: true, map: featureMap() });
+    const bare = await checkout("bare", { map: "{ not json" });
+    const empty = await checkout("empty", { id: true });
+    const copy = join(work, "copy");
+    await cp(own.path, copy, { recursive: true });
+    for (const path of [own.path, bare.path, empty.path, copy]) await addProject({ path });
+    await bindProjectCheckout(own.id!, own.path);
+
+    const cards = await readMemberCards(await members(own.path, bare.path, empty.path, copy, join(work, "gone")));
+    const [ownCard, bareCard, emptyCard, copyCard, goneCard] = cards;
+
+    expect(ownCard).toMatchObject({ wikiUrl: `/p/${own.id}/wiki/features`, wikiNote: null, map: "ok", features: 1 });
+    // No Project id: no address, and the words say where one is set, never a write from here.
+    expect(bareCard).toMatchObject({ wikiUrl: null, map: "unreadable", features: null });
+    expect(bareCard!.wikiNote).toMatch(/no Project id.*project switcher/);
+    // A wiki with no Feature map yet is still a member the reader can open.
+    expect(emptyCard).toMatchObject({ wikiUrl: `/p/${empty.id}/wiki/features`, map: "none", features: null });
+    // The copy holds the same id, bound to the original: a link by that id would open the original.
+    expect(copyCard).toMatchObject({ wikiUrl: null, map: "ok", features: 1 });
+    expect(copyCard!.wikiNote).toContain(own.path);
+    // A member no longer registered is a gap, and the others are still read.
+    expect(goneCard).toMatchObject({ gap: { kind: "not-registered" }, wikiUrl: null, wikiNote: null, map: null });
+  });
+
+  it("names no checkout for an id several checkouts hold and none was chosen to serve", async () => {
+    const first = await checkout("first", { id: true });
+    const second = join(work, "second");
+    await cp(first.path, second, { recursive: true });
+    for (const path of [first.path, second]) await addProject({ path });
+
+    const cards = await readMemberCards(await members(first.path, second));
+    for (const card of cards) {
+      expect(card.wikiUrl).toBeNull();
+      expect(card.wikiNote).toMatch(/Several checkouts here hold its Project id/);
+    }
+  });
+});
