@@ -51,6 +51,13 @@ function fail(message) {
 const belowFloor = nodeFloorFailure();
 if (belowFloor) fail(belowFloor);
 
+let stateDir;
+try {
+  stateDir = userStateDir();
+} catch (error) {
+  fail(error.message);
+}
+
 // ---- headless commands -----------------------------------------------
 
 // `codewiki <command>` runs the headless CLI (P6); anything
@@ -227,7 +234,7 @@ function openBrowser() {
 // reads it now, but it is a documented record of the published CLI, so it
 // stays until that contract is withdrawn. One global file: the server
 // resolves the project per request.
-const serverInfoPath = join(userStateDir(), "server.json");
+const serverInfoPath = join(stateDir, "server.json");
 async function writeServerInfo() {
   try {
     await writeServerInfoFile(

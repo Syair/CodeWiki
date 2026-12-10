@@ -1,4 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { isolateE2eState } from "./e2e/profile.mjs";
 
 /**
  * Browser-level protection for the reader (AUD-004). The unit suite is large and
@@ -24,6 +27,13 @@ const PORT = Number(process.env.CODEWIKI_E2E_PORT ?? 3210);
 // reason that has nothing to do with the app.
 const BASE_URL = `http://localhost:${PORT}`;
 
+// The web server and workers inherit one CodeWiki state directory. The OS
+// home stays available for Git's ~/ paths and Playwright's browser cache.
+if (process.env.TEST_WORKER_INDEX === undefined) {
+  isolateE2eState(pathToFileURL(join(__dirname, "e2e", "profile-user.mjs")).href);
+  process.env.CODEWIKI_TARGET = __dirname;
+}
+
 export default defineConfig({
   testDir: "./e2e",
   // The wiki is read off disk on every request, so first paint of a cold
@@ -47,10 +57,11 @@ export default defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
-    command: `pnpm dev --port ${PORT}`,
-    url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    // Same dev entry point as pnpm dev.
+    command: `node scripts/dev.mjs --port ${PORT}`,
+    // A TCP probe refuses an existing server without making a wiki request to it.
+    port: PORT,
+    reuseExistingServer: false,
     timeout: 180_000,
-    env: { CODEWIKI_TARGET: process.cwd() },
   },
 });

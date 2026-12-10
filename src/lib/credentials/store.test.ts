@@ -79,6 +79,23 @@ describe("credential store", () => {
     }
   });
 
+  it("uses only the test state directory for stored credentials when it is set", async () => {
+    const testDir = join(home, "test-state");
+    const legacyPath = join(home, "secrets.json");
+    const legacy = JSON.stringify({ version: 1, providers: { deepseek: { apiKey: "sk-legacy" } } });
+    await writeFile(legacyPath, legacy, "utf8");
+    vi.stubEnv("CODEWIKI_TEST_STATE_DIR", testDir);
+    try {
+      const credentials = await import("./store");
+      expect(await credentials.getProviderCredential("deepseek")).toBeNull();
+      await credentials.saveProviderCredential("deepseek", "sk-test");
+      expect(await readFile(join(testDir, "secrets.json"), "utf8")).toContain("sk-test");
+      expect(await readFile(legacyPath, "utf8")).toBe(legacy);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("never lets a synchronous legacy fallback overwrite an owned store", async () => {
     const credentials = await import("./store");
     const legacyPath = join(home, "secrets.json");

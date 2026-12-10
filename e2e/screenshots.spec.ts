@@ -8,6 +8,7 @@ import {
   openFeatureWithChart as walkToFeatureWithChart,
   openFirstPageWhere,
   projectUrl,
+  wikiDirUnderTest,
   WIKI_LINK,
 } from "./helpers";
 
@@ -166,7 +167,7 @@ for (const scheme of ["light", "dark"] as const) {
   test(`desktop: a Feature's hand-overs, ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    const map = JSON.parse(await readFile(join(process.cwd(), ".codewiki", "feature-map.json"), "utf8")) as {
+    const map = JSON.parse(await readFile(join(await wikiDirUnderTest(page.request), "feature-map.json"), "utf8")) as {
       features: { featureId: string; handsOverTo?: unknown[] }[];
     };
     const from = map.features.find((feature) => (feature.handsOverTo ?? []).length > 0)!;

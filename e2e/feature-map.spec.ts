@@ -19,6 +19,7 @@ import {
   selectedFeature,
   sidewaysOverflow,
   urlEnding,
+  wikiDirUnderTest,
 } from "./helpers";
 
 /**
@@ -261,7 +262,7 @@ test("a Feature names the Features it shares a State chart, a Page or a source f
   page,
 }) => {
   // The first Feature, in the map's order, that cites a source file another Feature cites too.
-  const map = JSON.parse(await readFile(join(process.cwd(), ".codewiki", "feature-map.json"), "utf8")) as {
+  const map = JSON.parse(await readFile(join(await wikiDirUnderTest(page.request), "feature-map.json"), "utf8")) as {
     features: { featureId: string; evidence: { reference: { path: string } }[] }[];
   };
   const citing = new Map<string, Set<string>>();
@@ -338,7 +339,7 @@ test("a Feature says where it hands over to, and the Feature it hands over to sa
   page,
 }) => {
   // The map the repository commits names the Feature that hands over; the screen names nothing else.
-  const map = JSON.parse(await readFile(join(process.cwd(), ".codewiki", "feature-map.json"), "utf8")) as {
+  const map = JSON.parse(await readFile(join(await wikiDirUnderTest(page.request), "feature-map.json"), "utf8")) as {
     features: { featureId: string; handsOverTo?: { featureId: string; projectId?: string }[] }[];
   };
   const from = map.features.find((feature) => feature.handsOverTo?.some((entry) => !entry.projectId));

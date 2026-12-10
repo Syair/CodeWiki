@@ -6,12 +6,11 @@
  */
 
 import { mkdir, readFile, rm } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
-import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
+import { legacyUserSecretsPath, userStateDir, userStateLockDir } from "@/lib/util/user-state";
 import {
   CREDENTIAL_PROVIDERS,
   credentialProvider,
@@ -20,8 +19,6 @@ import {
 } from "./providers";
 
 const secretsPath = () => join(userStateDir(), "secrets.json");
-/** Where keys were stored before they moved under the CodeWiki home. */
-const legacySecretsPath = () => join(homedir(), "secrets.json");
 const secretsLockDir = () => userStateLockDir("secrets");
 const MAX_API_KEY_LENGTH = 4096;
 
@@ -89,6 +86,11 @@ async function readSecretFile(path: string): Promise<ReadSecretFile> {
   }
 }
 
+async function readLegacySecrets(): Promise<SecretFile | null> {
+  const path = legacyUserSecretsPath();
+  return path ? (await readSecretFile(path)).value : null;
+}
+
 /** Create and publish the secret file without ever staging world-readable bytes. */
 async function writeRestricted(contents: string): Promise<void> {
   await mkdir(userStateDir(), { recursive: true, mode: 0o700 });
@@ -113,10 +115,10 @@ async function readStored(opts: { migrateLegacy?: boolean } = {}): Promise<Secre
   const current = await readSecretFile(secretsPath());
   if (current.exists) return current.value ?? emptySecretFile();
 
-  const legacy = await readSecretFile(legacySecretsPath());
-  if (!legacy.value) return emptySecretFile();
-  if (opts.migrateLegacy) await migrateLegacy(legacy.value);
-  return legacy.value;
+  const legacy = await readLegacySecrets();
+  if (!legacy) return emptySecretFile();
+  if (opts.migrateLegacy) await migrateLegacy(legacy);
+  return legacy;
 }
 
 function normalizeApiKey(value: string, provider: CredentialProvider): string {
@@ -164,8 +166,7 @@ export async function removeStoredProviderCredential(provider: CredentialProvide
     if (Object.keys(secrets.providers).length === 0) {
       // Keep an empty owned file when a valid legacy file remains. Otherwise a
       // later read would migrate that legacy key back after the user removed it.
-      const legacy = await readSecretFile(legacySecretsPath());
-      if (legacy.value) {
+      if (await readLegacySecrets()) {
         await writeRestricted(serializeSecretFile(secrets));
         return;
       }
