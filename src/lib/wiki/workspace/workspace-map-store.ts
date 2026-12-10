@@ -28,7 +28,7 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import type { GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
 import { WORKSPACE_MAP_FILE, type WorkspaceDefinition } from "@/lib/projects/workspace-location";
-import { resolveWorkspaceMembers, withWorkspaceLocation } from "@/lib/projects/workspaces";
+import { resolveWorkspaceMembers, withWorkspaceLocation, type WorkspaceLocationGuard } from "@/lib/projects/workspaces";
 import { mapBounded } from "@/lib/util/async";
 import { newUlid } from "@/lib/wiki/page/id";
 import { checkConnection, type ConnectionInput } from "./connection-check";
@@ -135,23 +135,32 @@ export type ConnectionWriteDeps = {
 
 export const workspaceMapPath = (location: string): string => join(location, WORKSPACE_MAP_FILE);
 
-/** The revision of a `workspace-map.json` with exactly this text. */
-export function workspaceMapRevision(source: string): WorkspaceMapRevision {
-  return `sha256:${createHash("sha256").update(source, "utf8").digest("hex").slice(0, 32)}`;
+/** The revision of the stored bytes, or of the UTF-8 a text write will store. */
+export function workspaceMapRevision(source: string | Uint8Array): WorkspaceMapRevision {
+  return `sha256:${createHash("sha256").update(source).digest("hex").slice(0, 32)}`;
 }
+
+// Let the parser handle the BOM so it accepts exactly the same valid file shape.
+const workspaceDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export async function readWorkspaceMapFile(location: string): Promise<WorkspaceMapLoad> {
   const path = workspaceMapPath(location);
-  let text: string;
+  let bytes: Buffer;
   try {
-    text = await readFile(path, "utf8");
+    bytes = await readFile(path);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return { path, status: "missing" };
     return { path, status: "unreadable", reason: code ?? (err as Error).message };
   }
+  let text: string;
+  try {
+    text = workspaceDecoder.decode(bytes);
+  } catch {
+    return { path, status: "corrupt", problems: ["invalid UTF-8"] };
+  }
   const parsed = parseWorkspaceMap(text);
-  return parsed.status === "ok" ? { path, ...parsed, revision: workspaceMapRevision(text) } : { path, ...parsed };
+  return parsed.status === "ok" ? { path, ...parsed, revision: workspaceMapRevision(bytes) } : { path, ...parsed };
 }
 
 /** What is wrong with a file that cannot be used, for the reader; null when it can be. */
@@ -267,14 +276,14 @@ function applyChange(file: WorkspaceMapFile, change: ExternalChange): WorkspaceM
 export type LocationLock = <T>(work: (
   location: string,
   definition: WorkspaceDefinition,
-  rereadDefinition?: () => Promise<WorkspaceDefinition>,
+  guard?: WorkspaceLocationGuard,
 ) => Promise<T>) => Promise<T>;
 
 export const appLock =
   (id: string, options?: { readOnly?: boolean }): LocationLock =>
   (work) =>
-    withWorkspaceLocation(id, (path, definition, _registeredLocation, rereadDefinition) =>
-      work(path, definition, rereadDefinition), options);
+    withWorkspaceLocation(id, (path, definition, _registeredLocation, guard) =>
+      work(path, definition, guard), options);
 
 async function requireWorkspaceMapRevision(location: string, baseRevision: WorkspaceMapRevision | null) {
   const load = await readWorkspaceMapFile(location);
@@ -306,20 +315,21 @@ export async function writeWorkspaceMapAt(
   change: (file: WorkspaceMapFile, definition: WorkspaceDefinition) => WorkspaceMapFile | Promise<WorkspaceMapFile>,
   options?: { beforeReplace: (rereadDefinition: () => Promise<WorkspaceDefinition>) => Promise<void> },
 ): Promise<WorkspaceMapWritten> {
-  return lock(async (location, definition, rereadDefinition) => {
+  return lock(async (location, definition, guard) => {
     const load = await requireWorkspaceMapRevision(location, baseRevision);
     const next = await change(load.status === "ok" ? load.file : EMPTY_WORKSPACE_MAP, definition);
     const text = serializeWorkspaceMap(next);
     const revision = workspaceMapRevision(text);
     if (options) {
-      if (baseRevision === null || !rereadDefinition) throw new Error("A guarded replace requires a revision and an app lock.");
+      if (baseRevision === null || !guard) throw new Error("A guarded replace requires a revision and an app lock.");
       if (parseWorkspaceMap(text).status !== "ok") throw new Error("The prepared Workspace map is invalid.");
       let attempted = false;
       try {
         await atomicReplace(load.path, text, {
           async beforeRename() {
-            await options.beforeReplace(rereadDefinition);
+            await options.beforeReplace(guard.rereadDefinition);
             await requireWorkspaceMapRevision(location, baseRevision);
+            await guard.assertLease();
             attempted = true;
           },
         });

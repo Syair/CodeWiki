@@ -44,7 +44,7 @@ function planApproval(proposal: DiscoveryProposal, { seenWorkspaceRevision, cand
     if (!row.committable || !dependencies?.committableEvidenceIds.length) throw invalidSelection();
     for (const member of dependencies.members) members.set(member.projectId, member);
     const eligible = new Set(dependencies.committableEvidenceIds);
-    const citations = new Map<string, EvidenceDependency>();
+    const citations = new Map<string, ApprovalInput["evidence"][number]>();
     // Validate every cited file, even where only some pairs qualify as
     // persisted Connection evidence. Two pairs can cite the same Reference.
     const cited = row.evidence.filter(({ id }) => row.evidenceIds.includes(id));
@@ -52,15 +52,22 @@ function planApproval(proposal: DiscoveryProposal, { seenWorkspaceRevision, cand
     for (const { id } of cited) {
       const pair = dependencies.pairs.get(id);
       if (!pair) throw invalidSelection();
-      for (const source of [pair.caller, pair.route]) {
-        const { projectId, reference, fingerprint } = source;
+      for (const { projectId, reference, excerptReference, fingerprint } of [pair.caller, pair.route]) {
         if (!members.has(projectId) || !fingerprint) throw invalidSelection();
+        if (excerptReference && excerptReference.path !== reference.path) throw invalidSelection();
         const paths = fingerprints.get(projectId) ?? new Map<string, string>();
         const seen = paths.get(reference.path);
         if (seen !== undefined && seen !== fingerprint) throw changed("The cited source");
         paths.set(reference.path, fingerprint);
         fingerprints.set(projectId, paths);
-        if (eligible.has(id)) citations.set(JSON.stringify([projectId, referenceUnitKey(reference)]), source);
+        if (eligible.has(id)) {
+          // The reviewed declaration can sit outside the handler symbol, as
+          // with a FastAPI decorator. Drift needs both References in that case.
+          const anchors = excerptReference ? [reference, excerptReference] : [reference];
+          for (const anchor of anchors) {
+            citations.set(JSON.stringify([projectId, referenceUnitKey(anchor)]), { projectId, reference: anchor });
+          }
+        }
       }
     }
     if (citations.size === 0) throw invalidSelection();
@@ -68,7 +75,7 @@ function planApproval(proposal: DiscoveryProposal, { seenWorkspaceRevision, cand
     inputs.push({
       from: end(row.from), to: end(row.to), verb: row.verb,
       note: row.justification ?? "",
-      evidence: [...citations.values()].map(({ projectId, reference }) => ({ projectId, reference })),
+      evidence: [...citations.values()],
     });
   }
   if (ids.size) throw invalidSelection();

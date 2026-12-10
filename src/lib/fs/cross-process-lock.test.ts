@@ -111,6 +111,24 @@ describe("cross-process lock", () => {
     expect(await acquireCrossProcessLock(lockDir, { ttlMs: 10, now: 1_000_000 })).not.toBeNull();
   });
 
+  it("protects machine-local owners from age and fences simultaneous recovery of a dead holder", async () => {
+    const machineLocal = { machineLocal: true, ttlMs: 1 };
+    const mine = await acquireCrossProcessLock(lockDir, { ...machineLocal, now: 1_000 });
+    expect(mine).not.toBeNull();
+    expect(await acquireCrossProcessLock(lockDir, { ...machineLocal, now: 60_000 })).toBeNull();
+
+    const path = join(lockDir, "meta.json");
+    await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, "utf8")), pid: 2 ** 30 }));
+    const contenders = await Promise.all([
+      acquireCrossProcessLock(lockDir, machineLocal),
+      acquireCrossProcessLock(lockDir, machineLocal),
+    ]);
+    const successor = contenders.find((token) => token !== null);
+    expect(contenders.filter((token) => token !== null)).toHaveLength(1);
+    expect(successor).not.toBe(mine);
+    expect(JSON.parse(await readFile(path, "utf8")).token).toBe(successor);
+  });
+
   it("keeps a live holder's lock within the TTL", async () => {
     await forge({ pid: process.pid, host: hostname(), startedAt: Date.now(), token: "theirs" });
     expect(await acquireCrossProcessLock(lockDir)).toBeNull();

@@ -11,6 +11,7 @@
  *   - older than the TTL     ⇒ stale (cross-host / PID-reuse backstop)
  * The TTL is therefore a policy each lease must choose longer than its longest
  * live holder: past it, a holder on another host is presumed dead.
+ * Machine-local Workspace leases use verified process death instead of age.
  *
  * Breaking a stale lock is the one part that isn't a single atomic syscall, so
  * it is fenced by an *ownership token*: `meta.json` carries a per-acquisition
@@ -30,7 +31,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -40,7 +41,7 @@ const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_POLL_MS = 25;
 
 /** `token` is absent only in a meta file forged by hand; it then fences nothing. */
-type LockMeta = { pid: number; host?: string; startedAt: number; token?: string };
+type LockMeta = { pid: number; host?: string; startedAt: number; token?: string; machineLocal?: true };
 
 export type LockResult<T> = { ok: true; value: T } | { ok: false; reason: "busy" };
 
@@ -50,6 +51,8 @@ type CrossProcessLockOptions = {
   /** Age past which a holder that cannot be probed is presumed dead. */
   ttlMs?: number;
   pollMs?: number;
+  /** Recover only a verified dead process on this machine, through its owner marker. */
+  machineLocal?: boolean;
 };
 
 /**
@@ -65,6 +68,20 @@ type OnBusy = "throw" | "busy" | { proceed: () => void };
 
 function metaPath(lockDir: string): string {
   return join(lockDir, META_FILE);
+}
+
+function ownerMarker(lockDir: string, token: string): string {
+  return join(lockDir, `owner-${token}`);
+}
+
+function processIsDead(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
 }
 
 /** True if `pid` names a live process on this host. EPERM ⇒ alive but not ours. */
@@ -99,6 +116,7 @@ async function breakIfStale(lockDir: string, ttlMs: number, now: number): Promis
   const info = await stat(lockDir).catch(() => null);
   if (!info) return;
   const meta = await readMeta(lockDir);
+  if (meta?.machineLocal) return;
   if (!isStale(meta, info.mtimeMs, ttlMs, now)) return;
 
   // Re-read the holder token immediately before acting: deciding "stale" took
@@ -122,6 +140,23 @@ async function breakIfStale(lockDir: string, ttlMs: number, now: number): Promis
   await rm(broken, { recursive: true, force: true }).catch(() => {});
 }
 
+async function removeLocalOwner(lockDir: string, token: string): Promise<void> {
+  // Only the contender that removes this exact owner's marker may remove the
+  // remaining files. A delayed contender cannot remove a successor's marker.
+  const removed = await unlink(ownerMarker(lockDir, token)).then(() => true, () => false);
+  if (!removed) return;
+  await unlink(metaPath(lockDir)).catch(() => {});
+  await rmdir(lockDir).catch(() => {});
+}
+
+async function breakDeadLocalOwner(lockDir: string): Promise<void> {
+  const meta = await readMeta(lockDir);
+  // An incomplete, foreign or pre-marker lease cannot be reclaimed safely.
+  if (meta?.machineLocal !== true || meta.host !== hostname() ||
+      !meta.token || !/^[0-9a-f-]{36}$/u.test(meta.token) || !processIsDead(meta.pid)) return;
+  await removeLocalOwner(lockDir, meta.token);
+}
+
 /**
  * Stamp our ownership on a just-created lock directory and confirm it stuck.
  * The read-back is the fence: if a contender broke and recreated the lock
@@ -129,12 +164,14 @@ async function breakIfStale(lockDir: string, ttlMs: number, now: number): Promis
  * write means the directory was moved aside under us; it is not removed,
  * because the path may already name the next holder's lock.
  */
-async function claim(lockDir: string, now: number): Promise<string | null> {
+async function claim(lockDir: string, now: number, machineLocal: boolean): Promise<string | null> {
   const token = randomUUID();
-  const meta: LockMeta = { pid: process.pid, host: hostname(), startedAt: now, token };
+  const meta: LockMeta = { pid: process.pid, host: hostname(), startedAt: now, token, ...(machineLocal && { machineLocal: true }) };
   try {
+    if (machineLocal) await writeFile(ownerMarker(lockDir, token), "", { flag: "wx", mode: 0o600 });
     await writeFile(metaPath(lockDir), JSON.stringify(meta), { encoding: "utf8", mode: 0o600 });
   } catch {
+    if (machineLocal) await removeLocalOwner(lockDir, token);
     return null;
   }
   return (await readMeta(lockDir))?.token === token ? token : null;
@@ -149,11 +186,12 @@ async function claim(lockDir: string, now: number): Promise<string | null> {
  */
 export async function acquireCrossProcessLock(
   rawLockDir: string,
-  opts: { ttlMs?: number; now?: number } = {},
+  opts: { ttlMs?: number; now?: number; machineLocal?: boolean } = {},
 ): Promise<string | null> {
   const lockDir = resolve(rawLockDir);
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
   const now = opts.now ?? Date.now();
+  const machineLocal = opts.machineLocal ?? false;
   await mkdir(dirname(lockDir), { recursive: true });
   const create = async (): Promise<boolean> => {
     try {
@@ -164,9 +202,10 @@ export async function acquireCrossProcessLock(
       throw error;
     }
   };
-  if (await create()) return claim(lockDir, now);
-  await breakIfStale(lockDir, ttlMs, now);
-  if (await create()) return claim(lockDir, now);
+  if (await create()) return claim(lockDir, now, machineLocal);
+  if (machineLocal) await breakDeadLocalOwner(lockDir);
+  else await breakIfStale(lockDir, ttlMs, now);
+  if (await create()) return claim(lockDir, now, machineLocal);
   return null;
 }
 
@@ -190,11 +229,14 @@ export function holdsCrossProcessLock(lockDir: string): boolean {
   return heldLocks.getStore()?.has(resolve(lockDir)) ?? false;
 }
 
-/** Check the on-disk lease as well as the call chain before a guarded publish. */
-export async function ownsCrossProcessLock(lockDir: string): Promise<boolean> {
+/** Check that this call chain holds a machine-local lease protected from expiry. */
+export async function ownsLocalCrossProcessLock(lockDir: string): Promise<boolean> {
   const path = resolve(lockDir);
   const token = heldLocks.getStore()?.get(path);
-  return !!token && (await readMeta(path))?.token === token;
+  if (!token) return false;
+  const meta = await readMeta(path);
+  if (meta?.token !== token || meta.host !== hostname() || meta.pid !== process.pid || meta.machineLocal !== true) return false;
+  return (await stat(ownerMarker(path, token)).catch(() => null))?.isFile() ?? false;
 }
 
 function runHolding<T>(lockDir: string, token: string | null, work: () => Promise<T>): Promise<T> {
@@ -210,10 +252,11 @@ async function acquireWithin(
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
   const pollMs = opts.pollMs ?? DEFAULT_POLL_MS;
   const deadline = Date.now() + (opts.waitMs ?? DEFAULT_WAIT_MS);
-  let token = await acquireCrossProcessLock(lockDir, { ttlMs });
+  const acquisition = { ...opts, ttlMs };
+  let token = await acquireCrossProcessLock(lockDir, acquisition);
   while (token === null && Date.now() < deadline) {
     await new Promise<void>((resolveSleep) => setTimeout(resolveSleep, pollMs));
-    token = await acquireCrossProcessLock(lockDir, { ttlMs });
+    token = await acquireCrossProcessLock(lockDir, acquisition);
   }
   return token;
 }
@@ -237,7 +280,8 @@ async function lease<T>(
   try {
     return { ok: true, value: await runHolding(lockDir, token, work) };
   } finally {
-    await releaseCrossProcessLock(lockDir, token);
+    if (opts.machineLocal) await removeLocalOwner(lockDir, token);
+    else await releaseCrossProcessLock(lockDir, token);
   }
 }
 

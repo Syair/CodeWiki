@@ -93,6 +93,36 @@ describe("readWorkspaceMapState", () => {
 });
 
 describe("changeExternals", () => {
+  it("keeps the revision of valid UTF-8 with a BOM and writes it normally", async () => {
+    const previous = { ...ORDER_SYNC, note: "Résumé 📦" };
+    const text = "\uFEFF" + JSON.stringify({ schemaVersion: 1, externals: [previous] });
+    await writeFile(workspaceMapPath(location()), text);
+    const revision = workspaceMapRevision(text);
+    expect(await readWorkspaceMapState(location())).toMatchObject({ status: "ok", revision, externals: [previous] });
+    const written = await changeExternals(workspace.id, revision, {
+      op: "add", external: { ...ORDER_SYNC, key: "n8n:stock-sync" },
+    });
+    expect(written.externals[0]).toEqual(previous);
+    const bytes = await readFile(workspaceMapPath(location()));
+    expect(written.revision).toBe(workspaceMapRevision(bytes));
+    expect(bytes.toString("utf8")).not.toMatch(/^\uFEFF/u);
+  });
+
+  it("preserves a corrupt map through a save-location move and an ordinary write refusal", async () => {
+    const bytes = Buffer.concat([
+      Buffer.from('{"schemaVersion":1,"externals":[{"key":"n8n:order-sync","kind":"workflow","name":"Order sync","note":"'),
+      Buffer.from([0x80]), Buffer.from('"}]}'),
+    ]);
+    await writeFile(workspaceMapPath(location()), bytes);
+    const moved = await moveWorkspace(workspace.id, join(work, "moved"));
+    const path = workspaceMapPath(moved.location!);
+    const error = await refusal(changeExternals(workspace.id, workspaceMapRevision(bytes), {
+      op: "add", external: ORDER_SYNC,
+    }));
+    expect(error).toMatchObject({ outcome: "conflict", message: expect.stringContaining("invalid UTF-8") });
+    expect(await readFile(path)).toEqual(bytes);
+  });
+
   it("adds, edits and removes an External, each in workspace-map.json beside workspace.json", async () => {
     const added = await changeExternals(workspace.id, NO_WORKSPACE_MAP, {
       op: "add",

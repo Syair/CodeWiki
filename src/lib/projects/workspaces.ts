@@ -359,6 +359,11 @@ export async function updateWorkspace(
   });
 }
 
+export type WorkspaceLocationGuard = {
+  rereadDefinition: () => Promise<WorkspaceDefinition>;
+  assertLease: () => Promise<void>;
+};
+
 /**
  * Run `work` holding the Workspace `id`'s save location lock, with the folder
  * it saves to and the definition read there. Every edit of a file a
@@ -374,7 +379,7 @@ export async function withWorkspaceLocation<T>(
     location: string,
     definition: WorkspaceDefinition,
     registeredLocation: string,
-    rereadDefinition: () => Promise<WorkspaceDefinition>,
+    guard: WorkspaceLocationGuard,
   ) => Promise<T>,
   options?: { readOnly?: boolean },
 ): Promise<T> {
@@ -389,16 +394,22 @@ export async function withWorkspaceLocation<T>(
   return withLocationLocks([location], async ([locked]) => {
     await requireStillAt(id, location, options);
     const path = locked.path;
-    const rereadDefinition = async () => {
-      await requireStillAt(id, location, options);
-      await locked.verify(true);
-      const definition = await requireDefinition(id, path);
+    const assertLease = async () => {
       if (!await locked.ownsLease()) {
         throw new OperationError("conflict", "The Workspace save-location lock was lost. Reload and try again.");
       }
-      return definition;
     };
-    return work(path, await requireDefinition(id, path), location, rereadDefinition);
+    const guard = {
+      async rereadDefinition() {
+        await requireStillAt(id, location, options);
+        await locked.verify(true);
+        const definition = await requireDefinition(id, path);
+        await assertLease();
+        return definition;
+      },
+      assertLease,
+    };
+    return work(path, await requireDefinition(id, path), location, guard);
   });
 }
 
@@ -427,9 +438,9 @@ export async function moveWorkspace(id: string, rawLocation: string): Promise<Wo
     await prepareLocation(locked);
     const moved: string[] = [];
     for (const name of LOCATION_FILES) {
-      let bytes: string;
+      let bytes: Buffer;
       try {
-        bytes = await readFile(join(from, name), "utf8");
+        bytes = await readFile(join(from, name));
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
         throw err;

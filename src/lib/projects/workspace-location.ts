@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { ownsCrossProcessLock, withCrossProcessLocks } from "@/lib/fs/cross-process-lock";
+import { ownsLocalCrossProcessLock, withCrossProcessLocks } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
 import { containsPath, pathIdentity } from "@/lib/util/path";
 import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
@@ -280,7 +280,7 @@ export async function withLocationLocks<T, const Locations extends readonly stri
     return {
       path: first.path,
       directory: existed ? first.ancestor : null,
-      ownsLease: () => ownsCrossProcessLock(locationLockDir(first.path)),
+      ownsLease: () => ownsLocalCrossProcessLock(locationLockDir(first.path)),
       async verify(mustExist) {
         const current = await resolveForWrite(location);
         const exists = current.ancestor.path === current.path;
@@ -300,7 +300,7 @@ export async function withLocationLocks<T, const Locations extends readonly stri
       await Promise.all(pinned.map((location) => location.verify(false)));
       return work(pinned);
     },
-    { waitMs: LOCK_WAIT_MS },
+    { waitMs: LOCK_WAIT_MS, machineLocal: true },
   );
   if (!held.ok) {
     throw new OperationError("busy", "Another write holds this Workspace's save location. Try again.");

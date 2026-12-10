@@ -16,15 +16,17 @@ import { definitionPath } from "@/lib/projects/workspace-location";
 import { createWorkspace, deleteWorkspace, moveWorkspace, resolveWorkspaceMembers, updateWorkspace } from "@/lib/projects/workspaces";
 import { isRunInFlight } from "@/lib/runs/run-model";
 import { DEFAULT_RETENTION_TTL_MS } from "@/lib/runs/run-ownership";
+import { userStateLockDir } from "@/lib/util/user-state";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
 import { parseProjectId } from "@/lib/wiki/placement/policy";
 import { featureMapPath, wikiPolicyPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { collectWorkspaceRelationshipEvidence } from "@/lib/wiki/workspace/relationship-evidence";
 import { readHttpSurface } from "@/lib/wiki/workspace/http-routes";
+import { agentChangeExternals } from "@/lib/wiki/workspace/workspace-map-agent";
 import { readWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-read";
-import { ConnectionIdSchema, MAX_CONNECTIONS, serializeWorkspaceMap, type Connection } from "@/lib/wiki/workspace/workspace-map-file";
-import { readWorkspaceMapFile, workspaceMapPath } from "@/lib/wiki/workspace/workspace-map-store";
+import { ConnectionIdSchema, MAX_CONNECTIONS, serializeWorkspaceMap, type Connection, type External } from "@/lib/wiki/workspace/workspace-map-file";
+import { readWorkspaceMapFile, workspaceMapPath, workspaceMapRevision } from "@/lib/wiki/workspace/workspace-map-store";
 import { POST as postDecision } from "@/app/api/workspaces/relationship-discovery/decision/route";
 import { answer, callTools, createFakeAgent, createScriptedModel, type ScriptedTurn } from "@/test/agents";
 import { testFeature, testMap } from "@/test/feature-map";
@@ -37,6 +39,11 @@ vi.mock("@/lib/fs/atomic-file", async (actual) => {
   return { ...fs, atomicReplace: vi.fn(fs.atomicReplace) };
 });
 
+vi.mock("node:fs/promises", async (actual) => {
+  const fs = await actual<typeof import("node:fs/promises")>();
+  return { ...fs, readFile: vi.fn(fs.readFile) };
+});
+
 let root: string;
 const runs = new Map<string, string>();
 beforeEach(async () => {
@@ -47,6 +54,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.mocked(atomicReplace).mockReset();
+  vi.mocked(readFile).mockReset();
   for (const [workspaceId, runId] of runs) {
     if (readDiscoveryRun(workspaceId)) discardDiscoveryRun(workspaceId, runId);
     await vi.waitFor(() => expect(readDiscoveryRun(workspaceId)).toBeNull());
@@ -216,6 +224,30 @@ function heldConnection(row: DiscoveryRow, unverified = false): Connection {
 
 const mapWith = (connections: Connection[]) => serializeWorkspaceMap({ schemaVersion: 4, connections, handOvers: [], externals: [] });
 const realReplace = async () => (await vi.importActual<typeof import("@/lib/fs/atomic-file")>("@/lib/fs/atomic-file")).atomicReplace;
+const QUEUE = { key: "queue:fixture", kind: "queue", name: "Fixture", note: "" } satisfies External;
+
+async function pauseFinalMapRead(map: string) {
+  const replace = await realReplace();
+  const read = (await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises")).readFile;
+  const captured = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  vi.mocked(atomicReplace).mockImplementationOnce((path, text, options) => replace(path, text, {
+    ...options,
+    async beforeRename() {
+      vi.mocked(readFile).mockImplementation(async (file, encoding) => {
+        const bytes = await read(file, encoding);
+        if (file === map) {
+          vi.mocked(readFile).mockReset();
+          captured.resolve();
+          await resume.promise;
+        }
+        return bytes;
+      });
+      await options?.beforeRename?.();
+    },
+  }));
+  return { captured: captured.promise, resume: resume.resolve };
+}
 
 describe("Relationship Discovery approval", () => {
   it("writes a moved Workspace once, keeps existing Connections, and commits inferred rows in proposal order", async () => {
@@ -285,6 +317,108 @@ describe("Relationship Discovery approval", () => {
     expect((await read()).connections[0]?.verdict?.state).toBe("fresh");
     await writeFile(join(fixture.web.path, "Client.ts"), clientSource("/changed"));
     expect((await read()).connections[0]?.verdict?.state).toBe("stale");
+  });
+
+  it("captures both the FastAPI decorator and handler and detects decorator-only Drift", async () => {
+    const source = '@app.get("/orders")\r\ndef orders():\r\n    return []\r\n';
+    const handler: ReferenceAnchor = { kind: "symbol", path: "main.py", symbol: "orders" };
+    const fixture = await approvalShop({ server: { file: "main.py", source, anchor: handler } });
+    const { rows, approve } = await review(fixture);
+    expect(rows[0]?.evidence[0]?.previews?.route).toBe('@app.get("/orders")');
+    const response = await approve();
+    expect(response.status, await response.clone().text()).toBe(200);
+    const members = await resolveWorkspaceMembers(fixture.workspace);
+    const read = () => readWorkspaceMap(members, { member: null, feature: null }, fixture.workspace.location);
+    const saved = (await read()).connections[0]!;
+    const decorator = reference("main.py", 1);
+    expect(saved.connection.evidence.map(({ reference }) => reference)).toEqual([reference("Client.ts", 1), handler, decorator]);
+    expect(saved.verdict?.state).toBe("fresh");
+    await writeFile(join(fixture.api.path, "main.py"), source.replace("/orders", "/other"));
+    expect((await read()).connections[0]?.verdict).toMatchObject({
+      state: "stale",
+      evidence: [{ status: "fresh" }, { reference: handler, status: "fresh" }, { reference: decorator, status: "stale" }],
+    });
+  });
+
+  it("refuses both malformed UTF-8 sequences FFFD would otherwise equate", async () => {
+    const fixture = await approvalShop();
+    const { map, workspace } = fixture;
+    const prefix = '{"schemaVersion":1,"externals":[{"key":"queue:fixture","kind":"queue","name":"Fixture","note":"';
+    const suffix = '"}]}';
+    const malformed = (byte: number) => Buffer.concat([Buffer.from(prefix), Buffer.from([byte]), Buffer.from(suffix)]);
+    const first = malformed(0x80);
+    const second = malformed(0x81);
+    expect(first.toString("utf8")).toBe(second.toString("utf8"));
+    await writeFile(map, first);
+    await expect(prepareDiscoveryStart(workspace.id, signal())).rejects.toMatchObject({
+      outcome: "conflict", message: expect.stringContaining("invalid UTF-8"),
+    });
+    expect(await readFile(map)).toEqual(first);
+
+    await writeFile(map, first.toString("utf8"));
+    const { approve, body } = await review(fixture);
+    expect(body.seenWorkspaceRevision).toBe(workspaceMapRevision(second.toString("utf8")));
+    const replace = await realReplace();
+    vi.mocked(atomicReplace).mockImplementationOnce((path, text, options) => replace(path, text, {
+      ...options,
+      async beforeRename() {
+        await writeFile(map, second);
+        await options?.beforeRename?.();
+      },
+    }));
+    const response = await approve();
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain("invalid UTF-8");
+    expect(await readFile(map)).toEqual(second);
+  });
+
+  it("fences a headless External write while approval reads the final revision past the TTL", async () => {
+    const fixture = await approvalShop();
+    const { body, approve } = await review(fixture);
+    const { captured, resume } = await pauseFinalMapRead(fixture.map);
+    const pending = approve();
+    let contender: unknown;
+    try {
+      await Promise.race([captured, pending.then(() => { throw new Error("Approval did not reach the final read"); })]);
+      let clock = Date.now() + 120_000;
+      const now = vi.spyOn(Date, "now").mockImplementation(() => (clock += 20_000));
+      try {
+        contender = await agentChangeExternals(fixture.workspace.location!, body.seenWorkspaceRevision, { op: "add", ...QUEUE })
+          .catch((error: unknown) => error);
+      } finally {
+        now.mockRestore();
+      }
+    } finally {
+      resume();
+    }
+    const response = await pending;
+    expect(contender).toMatchObject({ outcome: "busy" });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const { revision, connectionIds } = await response.json();
+    const written = await agentChangeExternals(fixture.workspace.location!, revision, { op: "add", ...QUEUE });
+    expect(written.connections.map(({ connectionId }) => connectionId)).toEqual(connectionIds);
+    expect(written.externals).toEqual([{ ...QUEUE, unverified: true }]);
+  });
+
+  it("checks the lease token after the final revision read", async () => {
+    const fixture = await approvalShop();
+    const { approve } = await review(fixture);
+    const before = await readFile(fixture.map);
+    const { captured, resume } = await pauseFinalMapRead(fixture.map);
+    const pending = approve();
+    try {
+      await Promise.race([captured, pending.then(() => { throw new Error("Approval did not reach the final read"); })]);
+      const locks = userStateLockDir("workspace");
+      const [held] = await readdir(locks);
+      const meta = join(locks, held!, "meta.json");
+      await writeFile(meta, JSON.stringify({ ...JSON.parse(await readFile(meta, "utf8")), token: randomUUID() }));
+    } finally {
+      resume();
+    }
+    const response = await pending;
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain("lock was lost");
+    expect(await readFile(fixture.map)).toEqual(before);
   });
 
   it("allows unrelated Feature map revisions to change", async () => {
@@ -449,7 +583,6 @@ describe("Relationship Discovery approval", () => {
           case "Feature map": await writeFile(featureMapPath(fixture.web.wiki), serializeFeatureMap(testMap([]))); break;
           case "HEAD": git(fixture.web.path, "commit", "-q", "--allow-empty", "-m", "Moved capture HEAD"); break;
           case "lease": {
-            const { userStateLockDir } = await import("@/lib/util/user-state");
             const locks = userStateLockDir("workspace");
             const [held] = await readdir(locks);
             await writeFile(join(locks, held!, "meta.json"), '{"token":"somebody-else"}');
