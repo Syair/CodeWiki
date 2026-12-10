@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { FlowLayout } from "@/lib/util/flow-layout";
 import { newFeatureDomainId, newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
@@ -118,38 +119,44 @@ function viewOf(
   };
 }
 
+/** A finished Relationship discovery run of `workspaceId`, waiting for review with one committable candidate. */
+function discoveryRun(workspaceId: string) {
+  const evidence = {
+    id: `e_${"1".repeat(64)}`, method: "GET", requestPath: "/session", routePath: "/session",
+    caller: { path: "src/a.ts", line: 1, attribution: "symbol" }, route: { path: "src/b.ts", line: 1, attribution: "symbol" },
+    preferred: true, routeMatch: "exact", ownership: "inferred", ownershipReason: "Inferred.", alternativeRoutes: 0,
+    competingRoutes: [], routingComplete: true,
+  };
+  const end = { projectId: W, featureId: newFeatureId(), memberName: "web", featureName: "Log in", goal: "", boundary: "" };
+  const pending = {
+    id: `run-of-${workspaceId}`, workspaceId, phase: "complete", step: "finished",
+    agent: { id: "deepseek", model: null, effort: null },
+    startedAt: "", updatedAt: "", lastActivityAt: "", heartbeatAt: "",
+    usage: { requests: 1, calls: 1 },
+    diagnostics: {
+      discovered: 1, lowerBound: false, duplicateApproved: 0, duplicateUnverified: 0, evaluated: 1, validated: 1, unjudged: 0,
+      deferredByTokens: 0, deferredByRows: 0, deferredByCalls: 0, remainingUnattempted: 0, samplesOmitted: 0, unresolvedOwnership: 0,
+      unresolvedRequests: 0, unmatchedRequests: 0, pairsDeferred: 0, routeComparisons: 1, incompleteRouteShapes: 0,
+      incompleteRouteRequests: 0, gaps: [], gapsOmitted: 0, budgetStop: null, mode: "native",
+    },
+    proposal: {
+      workspaceRevision: "none",
+      rows: [{
+        candidateId: `c_${"1".repeat(64)}`, verb: "calls", from: end, to: { ...end, projectId: A, memberName: "api" },
+        evidence: [evidence], omittedSamples: 0, decision: "connection", evidenceIds: [evidence.id], justification: "Calls.",
+        committable: true, ownershipConfirmed: false, reason: null,
+      }],
+    },
+  };
+  return pending;
+}
+
 describe("WorkspaceFeatureMap", () => {
 
   // Review finding 2 of PR #207: one Workspace's discovery proposal never shows on another's map.
   it("starts Relationship discovery afresh for another Workspace, and keeps it through a refresh of the same one", async () => {
     const { model } = shop();
-    const evidence = {
-      id: `e_${"1".repeat(64)}`, method: "GET", requestPath: "/session", routePath: "/session",
-      caller: { path: "src/a.ts", line: 1, attribution: "symbol" }, route: { path: "src/b.ts", line: 1, attribution: "symbol" },
-      preferred: true, routeMatch: "exact", ownership: "inferred", ownershipReason: "Inferred.", alternativeRoutes: 0,
-      competingRoutes: [], routingComplete: true,
-    };
-    const end = { projectId: W, featureId: newFeatureId(), memberName: "web", featureName: "Log in", goal: "", boundary: "" };
-    const pending = {
-      id: "run-of-ws1", workspaceId: "ws1", phase: "complete", step: "finished",
-      agent: { id: "deepseek", model: null, effort: null },
-      startedAt: "", updatedAt: "", lastActivityAt: "", heartbeatAt: "",
-      usage: { requests: 1, calls: 1 },
-      diagnostics: {
-        discovered: 1, lowerBound: false, duplicateApproved: 0, duplicateUnverified: 0, evaluated: 1, validated: 1, unjudged: 0,
-        deferredByTokens: 0, deferredByRows: 0, deferredByCalls: 0, remainingUnattempted: 0, samplesOmitted: 0, unresolvedOwnership: 0,
-        unresolvedRequests: 0, unmatchedRequests: 0, pairsDeferred: 0, routeComparisons: 1, incompleteRouteShapes: 0,
-        incompleteRouteRequests: 0, gaps: [], gapsOmitted: 0, budgetStop: null, mode: "native",
-      },
-      proposal: {
-        workspaceRevision: "none",
-        rows: [{
-          candidateId: `c_${"1".repeat(64)}`, verb: "calls", from: end, to: { ...end, projectId: A, memberName: "api" },
-          evidence: [evidence], omittedSamples: 0, decision: "connection", evidenceIds: [evidence.id], justification: "Calls.",
-          committable: true, ownershipConfirmed: false, reason: null,
-        }],
-      },
-    };
+    const pending = discoveryRun("ws1");
     const reads: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -559,6 +566,37 @@ describe("WorkspaceFeatureMap", () => {
         "Check out in web calls POST /api/orders, DELETE /api/orders, served by Create an order in api. 1 of its 2 requests is cited by an approved Connection; all are drawn on this map as this arrow.",
       );
       expect(document.querySelector("[data-folded-calls] summary")!.textContent).toBe("Cites 1 API call request, drawn on this map as its call's arrow");
+    });
+
+    // Verification of PR #208, finding 3: the first fold does not remount the review under the map.
+    it("keeps an open approval confirmation, and the approval's outcome, when the map's first fold appears", async () => {
+      const { built, state, folds } = folded();
+      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/relationship-discovery/decision")) {
+          return Response.json({ approved: true, revision: `sha256:${"b".repeat(32)}`, connectionIds: [C1] });
+        }
+        if (url.includes("/relationship-discovery")) return Response.json({ run: init?.method && init.method !== "GET" ? null : discoveryRun("ws1") });
+        return Response.json({ agents: [] });
+      }));
+      const user = userEvent.setup();
+      const before: WorkspaceMapState = { ...state, revision: "none" };
+      const { rerender } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, before)} />);
+      const list = await screen.findByRole("list", { name: "Discovered candidates" });
+      await user.click(within(list).getAllByRole("checkbox")[0]!);
+      await user.click(screen.getByRole("button", { name: "Approve selected (1)" }));
+      expect(screen.getByRole("alertdialog", { name: "Approve 1 Connection?" })).toBeInTheDocument();
+
+      // A refresh lands while the confirmation is open, and with it the map's first fold.
+      const folding = (revision: string) => viewOf(built, undefined, { ...state, revision }, folds);
+      rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={folding("none")} />);
+      expect(document.querySelector("[data-call-folds='folded']")).not.toBeNull();
+      const dialog = screen.getByRole("alertdialog", { name: "Approve 1 Connection?" });
+
+      await user.click(within(dialog).getByRole("button", { name: "Approve 1 Connection" }));
+      expect(await screen.findByText("1 Connection added to the Workspace map.")).toBeInTheDocument();
+      rerender(<WorkspaceFeatureMap workspace={WORKSPACE} view={folding(`sha256:${"b".repeat(32)}`)} />);
+      expect(screen.getByText("1 Connection added to the Workspace map.")).toBeInTheDocument();
     });
 
     it("offers no switch when nothing folds", () => {

@@ -16,14 +16,13 @@
  * the registry.
  */
 
-import { createFileCache } from "@/lib/code/read-source";
-import type { FileCache } from "@/lib/drift/check";
 import { layoutGroupedFlow } from "@/lib/util/flow-layout";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature-map-flow";
 import type { WorkspaceMapPlace } from "./map-url";
 import { readApiCalls } from "./api-calls";
-import { readCallSites } from "./call-coverage";
+import { JudgedFiles, readCallSites } from "./call-coverage";
+import { readHttpSurface } from "./http-routes";
 import { foldCalls, type CallFold } from "./call-folds";
 import { judgeConnections } from "./connection-drift";
 import { distinctHandOvers, nameEnd, withStoredHandOvers, type NamedHandOverEnd } from "./cross-member-hand-overs";
@@ -178,9 +177,16 @@ export async function readWorkspaceMap(
   /** The cross-member Hand-overs other Workspaces store, which this one reads between its own members too. */
   elsewhere: readonly CrossMemberHandOver[] = [],
 ): Promise<WorkspaceMapView> {
+  // The fingerprint of each file the API calls are read from, by source root: a fold is sited only in those very bytes.
+  const scanned = new Map<string, Map<string, string>>();
+  const scan = (root: string) => {
+    const fingerprints = new Map<string, string>();
+    scanned.set(root, fingerprints);
+    return readHttpSurface(root, { onScannedFile: (file, fingerprint) => fingerprints.set(file, fingerprint) });
+  };
   const [own, api, state] = await Promise.all([
     Promise.all(members.map(readMapMember)),
-    readApiCalls(members),
+    readApiCalls(members, scan),
     readWorkspaceMapState(location),
   ]);
   const held = state.status === "ok" ? state.handOvers : [];
@@ -188,12 +194,17 @@ export async function readWorkspaceMap(
   const read = own.map((member) => (member.map ? { ...member, map: withStoredHandOvers(member.map, member.projectId, stored) } : member));
   // Every member's checkout is read once for every Connection that cites it.
   // Each checkout's cited files are read once, and a fold is sited on the very text its verdict was judged on.
-  const judged = new Map<string, FileCache>();
-  const files = (cwd: string) => judged.get(cwd) ?? judged.set(cwd, createFileCache()).get(cwd)!;
+  const judged = new Map<string, JudgedFiles>();
+  const files = (cwd: string) => judged.get(cwd) ?? judged.set(cwd, new JudgedFiles()).get(cwd)!;
   const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read, { files }) : {};
   const model = workspaceMapModel(read, api.calls, state.status === "ok" ? { ...state, verdicts } : {});
   const { selection, externalSelection, missing } = workspaceMapStop(model, place);
-  const folds = foldCalls(model.calls, model.connections, await readCallSites(model, (cwd) => judged.get(cwd)));
+  const sites = await readCallSites(
+    model,
+    (cwd) => judged.get(cwd),
+    (identity) => scanned.get(members.find((member) => member.identity === identity)?.project?.path ?? ""),
+  );
+  const folds = foldCalls(model.calls, model.connections, sites);
   return {
     laid: await layOutOverview(workspaceOverview(model, model.externals, folds)),
     rawLaid: folds.length > 0 ? await layOutOverview(workspaceOverview(model)) : null,

@@ -18,13 +18,15 @@ const RawView = createContext<{ raw: boolean; setRaw: (raw: boolean) => void }>(
  * The map and what is read under it, drawn one way or the other. Both ways
  * are laid out on the server, so the switch asks nothing; it is kept while
  * the reader selects Features, since each selection renders the same tree
- * around it.
+ * around it. Mounted whether or not anything folds, so the first fold after
+ * a write does not remount what it wraps: an editor or a review open below
+ * the map keeps its state.
  */
-export function CallFoldView({ children }: { children: ReactNode }) {
+export function CallFoldView({ foldable, children }: { foldable: boolean; children: ReactNode }) {
   const [raw, setRaw] = useState(false);
   return (
-    <RawView.Provider value={{ raw, setRaw }}>
-      <div data-call-folds={raw ? "raw" : "folded"}>{children}</div>
+    <RawView.Provider value={{ raw: foldable && raw, setRaw }}>
+      <div {...(foldable && { "data-call-folds": raw ? "raw" : "folded" })}>{children}</div>
     </RawView.Provider>
   );
 }

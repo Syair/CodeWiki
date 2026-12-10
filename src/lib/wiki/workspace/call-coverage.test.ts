@@ -1,17 +1,16 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFileCache, readProjectFileCached } from "@/lib/code/read-source";
-import type { FileCache } from "@/lib/drift/check";
+import { MAX_FILE_CACHE_ENTRIES, readProjectFileCached } from "@/lib/code/read-source";
 import { newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
 import { readApiCalls } from "./api-calls";
-import { readCallSites } from "./call-coverage";
+import { JudgedFiles, readCallSites } from "./call-coverage";
 import type { ConnectionVerdicts } from "./connection-drift-model";
-import { readSourceSurface, SCAN_LIMITS } from "./http-routes";
+import { readHttpSurface, readSourceSurface, SCAN_LIMITS } from "./http-routes";
 import type { Connection, ConnectionId } from "./workspace-map-file";
 import { workspaceMapModel, type MapMember } from "./workspace-map";
 
@@ -42,8 +41,8 @@ describe("readCallSites", () => {
   }
 
   /** The cache a judge of `paths` in `cwd` leaves behind: each file read once, as Drift reads it. */
-  async function judged(cwd: string, paths: readonly string[]): Promise<FileCache> {
-    const files = createFileCache();
+  async function judged(cwd: string, paths: readonly string[]): Promise<JudgedFiles> {
+    const files = new JudgedFiles();
     for (const path of paths) await readProjectFileCached(cwd, path, files);
     return files;
   }
@@ -57,7 +56,7 @@ describe("readCallSites", () => {
     beforeJudging?: (roots: { web: string; api: string }) => Promise<void>;
     /** Runs between judging and siting. */
     afterJudging?: (roots: { web: string; api: string }) => Promise<void>;
-    judge?: (roots: { web: string; api: string }) => Promise<Map<string, FileCache>>;
+    judge?: (roots: { web: string; api: string }) => Promise<Map<string, JudgedFiles>>;
   };
 
   /**
@@ -75,7 +74,13 @@ describe("readCallSites", () => {
       ...(others?.(roots) ?? []),
     ];
     const resolved = members.map((member) => ({ identity: member.identity, project: { path: member.cwd!, name: member.name } as never }));
-    const { calls } = await readApiCalls(resolved);
+    // As the map reads them: with the fingerprint of every file the text reader read.
+    const scanned = new Map<string, Map<string, string>>();
+    const { calls } = await readApiCalls(resolved, (root) => {
+      const fingerprints = new Map<string, string>();
+      scanned.set(root, fingerprints);
+      return readHttpSurface(root, { onScannedFile: (file, fingerprint) => fingerprints.set(file, fingerprint) });
+    });
     await beforeJudging?.(roots);
     const snapshots =
       (await judge?.(roots)) ??
@@ -97,7 +102,11 @@ describe("readCallSites", () => {
     };
     const verdicts = { [C1]: { state: "fresh", evidence: [] } } as unknown as ConnectionVerdicts;
     const model = workspaceMapModel(members, calls, { connections: [connection], verdicts });
-    const sitesOf = await readCallSites(model, (cwd) => snapshots.get(cwd));
+    const sitesOf = await readCallSites(
+      model,
+      (cwd) => snapshots.get(cwd),
+      (identity) => scanned.get(members.find((member) => member.identity === identity)!.cwd!),
+    );
     return model.calls.flatMap((call) => call.evidence.map((evidence) => sitesOf(evidence)));
   }
 
@@ -206,5 +215,49 @@ describe("readCallSites", () => {
     expect(sites).toEqual([null]);
     expect(await readSourceSurface("src/login.ts", big)).toBeNull();
     expect(await readSourceSurface("src/login.ts", LOG_IN)).not.toBeNull();
+  });
+
+  // Verification of PR #208, finding 1: the map read one request, and the judge another at the same offset.
+  it("sites nothing when the file the map read changed before judging, even back to code a capture matches", async () => {
+    const other = 'export const logIn = () => fetch("https://others.example/api/session", { method: "POST" });\n';
+    const orders = 'export const logIn = () => fetch("https://orders.example/api/session", { method: "POST" });\n';
+    expect(other.length).toBe(orders.length);
+    const sites = await sitesFor({ login: other, beforeJudging: ({ web }) => writeFile(join(web, "src/login.ts"), orders) });
+    expect(sites).toEqual([null]);
+    // Unchanged, the same request is sited: the refusal is the changed bytes alone.
+    expect(await sitesFor({ login: orders })).toEqual([logInSites]);
+  });
+
+  it("sites nothing when the route's file changed between the map's read and the judge's", async () => {
+    const sites = await sitesFor({
+      login: LOG_IN,
+      beforeJudging: ({ api }) => writeFile(join(api, "app/main.py"), ROUTE.replace("return {}", "return {'ok': 1}")),
+    });
+    expect(sites).toEqual([null]);
+  });
+
+  // Verification of PR #208, finding 2: a verdict on one read never vouches for another.
+  it("sites nothing in a file the judge read twice, as when its cache let it go before a save and a second citation", async () => {
+    const sites = await sitesFor({
+      login: LOG_IN,
+      judge: async ({ web, api }) => {
+        const files = new JudgedFiles();
+        await readProjectFileCached(web, "src/login.ts", files);
+        // Enough other cited files to push the caller out of the cache.
+        for (let index = 0; index < MAX_FILE_CACHE_ENTRIES; index++) {
+          await writeFile(join(web, `other-${index}.ts`), `export const n = ${index};\n`);
+          await readProjectFileCached(web, `other-${index}.ts`, files);
+        }
+        expect(files.has("src/login.ts")).toBe(false);
+        await writeFile(join(web, "src/login.ts"), LOG_IN.replace("logIn = () =>", "logIn = async () =>"));
+        await readProjectFileCached(web, "src/login.ts", files);
+        expect(files.reads.get("src/login.ts")).toBe(2);
+        return new Map([
+          [web, files],
+          [api, await judged(api, ["app/main.py"])],
+        ]);
+      },
+    });
+    expect(sites).toEqual([null]);
   });
 });

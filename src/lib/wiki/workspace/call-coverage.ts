@@ -8,11 +8,19 @@
  *
  * Every doubt leaves a request without sites, and so unfolded:
  *
- * - The text is the very text the Connection's verdict was judged on: each
- *   checkout's cited files are read once, through the cache the judge read
- *   them through (`connection-drift.ts`), bounded and contained. A file the
- *   judge did not read there, or read as anything but text, sites nothing,
- *   so a save between judging and anchoring cannot fold over changed code.
+ * - The text is the very text the Connection's verdict was judged on: the
+ *   judge reads each checkout's cited files through a {@link JudgedFiles}
+ *   (`connection-drift.ts`), bounded and contained, and a file it read
+ *   there exactly once is the one text every verdict on that file in that
+ *   checkout was judged on. A file it did not read there, read twice (the
+ *   cache let it go and read it again, so two verdicts may rest on two
+ *   texts), or read as anything but text sites nothing; so a save between
+ *   judging and anchoring cannot fold over changed code.
+ * - That text is byte for byte the file the map's API calls were read from:
+ *   its fingerprint equals the one the text reader took of the file, for
+ *   the calling file and the route's alike, or nothing in it is sited. A
+ *   file that changed between the two reads, even back to code a capture
+ *   matches, sites nothing.
  * - A Project id two members hold sites nothing: which checkout the verdict
  *   and the sites were read in would be a guess.
  * - The map's calls come from the text reader (`api-calls.ts`). Each is
@@ -30,8 +38,10 @@
  * reads nothing more. Reads, never writes. App only.
  */
 
-import type { FileCache } from "@/lib/drift/check";
+import { sourceFingerprint } from "@/lib/code/hash";
+import { MAX_FILE_CACHE_ENTRIES, type ProjectFile } from "@/lib/code/read-source";
 import { selectDeclaration } from "@/lib/code/symbol-index";
+import { LruMap } from "@/lib/util/memo";
 import { mapBounded } from "@/lib/util/async";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { ApiCallEvidence } from "./api-calls";
@@ -40,8 +50,28 @@ import { readSourceSurface, type HttpCall, type HttpRoute, type SourceSurface } 
 import { locateRelationshipSource } from "./relationship-attribution";
 import type { WorkspaceCall, WorkspaceConnection, WorkspaceMapModel } from "./workspace-map";
 
+/**
+ * A Drift file cache that counts how often each file was read into it. Bounded
+ * as every judge's cache is, so a file it lets go and reads again counts twice.
+ */
+export class JudgedFiles extends LruMap<string, Promise<ProjectFile>> {
+  readonly reads = new Map<string, number>();
+
+  constructor() {
+    super(MAX_FILE_CACHE_ENTRIES);
+  }
+
+  override set(key: string, value: Promise<ProjectFile>): this {
+    this.reads.set(key, (this.reads.get(key) ?? 0) + 1);
+    return super.set(key, value);
+  }
+}
+
 /** The cache a checkout's cited files were judged through, by source root; absent when none was judged there. */
-export type JudgedSnapshots = (cwd: string) => FileCache | undefined;
+export type JudgedSnapshots = (cwd: string) => JudgedFiles | undefined;
+
+/** The fingerprint of each file the map's text reader read, by member identity and the file as it names it. */
+export type ScannedFingerprints = (identity: string) => ReadonlyMap<string, string> | undefined;
 
 /** Files parsed at once: each is one parse of text already read. */
 const PARSES_AT_ONCE = 4;
@@ -155,21 +185,27 @@ function routeSites(file: string, surface: SourceSurface, route: HttpRoute): Ref
  * The sites of every request of `model`'s calls that a Connection able to
  * fold could cover, read off the text `snapshots` judged.
  */
-export async function readCallSites(model: WorkspaceMapModel, snapshots: JudgedSnapshots): Promise<SiteReader> {
+export async function readCallSites(
+  model: WorkspaceMapModel,
+  snapshots: JudgedSnapshots,
+  scanned: ScannedFingerprints,
+): Promise<SiteReader> {
   const eligible = model.connections.filter(canFold);
   if (eligible.length === 0) return () => null;
   const holders = new Map<string, number>();
   for (const { projectId } of model.members) if (projectId) holders.set(projectId, (holders.get(projectId) ?? 0) + 1);
   const cwdOf = new Map<string, string>();
+  const identityOf = new Map<string, string>();
   for (const drawn of model.drawn) {
     if (holders.get(drawn.projectId) !== 1) continue;
     const cwd = model.members.find((member) => member.identity === drawn.identity)?.cwd;
     if (cwd) cwdOf.set(drawn.projectId, cwd);
+    identityOf.set(drawn.projectId, drawn.identity);
   }
 
   type Wanted = { call: WorkspaceCall; evidence: ApiCallEvidence };
   const wanted: Wanted[] = [];
-  const files = new Map<string, { cwd: string; file: string }>();
+  const files = new Map<string, { cwd: string; identity: string; file: string }>();
   const fileKey = (projectId: string, file: string) => JSON.stringify([projectId, file]);
   for (const call of model.calls) {
     const connections = eligible.filter((connection) => along(connection, call));
@@ -184,20 +220,25 @@ export async function readCallSites(model: WorkspaceMapModel, snapshots: JudgedS
     for (const evidence of call.evidence) {
       if (!cited(call.from.projectId, evidence.call.file) || !cited(call.to.projectId, evidence.route.file)) continue;
       wanted.push({ call, evidence });
-      files.set(fileKey(call.from.projectId, evidence.call.file), { cwd: fromCwd, file: evidence.call.file });
-      files.set(fileKey(call.to.projectId, evidence.route.file), { cwd: toCwd, file: evidence.route.file });
+      const [from, to] = [identityOf.get(call.from.projectId)!, identityOf.get(call.to.projectId)!];
+      files.set(fileKey(call.from.projectId, evidence.call.file), { cwd: fromCwd, identity: from, file: evidence.call.file });
+      files.set(fileKey(call.to.projectId, evidence.route.file), { cwd: toCwd, identity: to, file: evidence.route.file });
     }
   }
   if (wanted.length === 0) return () => null;
 
   const keys = [...files.keys()];
   const read = await mapBounded(keys, PARSES_AT_ONCE, async (key) => {
-    const { cwd, file } = files.get(key)!;
+    const { cwd, identity, file } = files.get(key)!;
     const judged = snapshots(cwd);
-    // Only the text the verdict was judged on: never a read of its own.
-    if (!judged?.has(file)) return null;
+    // Only the one text every verdict on this file was judged on: never a read of its own.
+    if (!judged?.has(file) || judged.reads.get(file) !== 1) return null;
     const text = await judged.get(file)!.catch(() => null);
-    return text?.kind === "ok" ? readSourceSurface(file, text.text) : null;
+    if (text?.kind !== "ok") return null;
+    // The same bytes the map's API calls were read from. Text that decodes from malformed UTF-8 never re-encodes to them.
+    const seen = scanned(identity)?.get(file);
+    if (seen === undefined || sourceFingerprint(text.text) !== seen) return null;
+    return readSourceSurface(file, text.text);
   });
   const surfaces = new Map(keys.map((key, index) => [key, read[index] ?? null]));
   const sites = new Map<ApiCallEvidence, ObservationSites | null>();

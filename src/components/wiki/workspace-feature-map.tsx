@@ -612,8 +612,9 @@ function OverviewDiagram({
       {connectionGaps.length > 0 && <ConnectionGaps reading={reading} gaps={connectionGaps} />}
     </>
   );
-  // Everything below the map that says how a request is drawn reads the way it is drawn now.
-  return view.rawLaid ? <CallFoldView>{body}</CallFoldView> : body;
+  // Everything below the map that says how a request is drawn reads the way it is drawn now. Always
+  // mounted: the first fold must not remount the review and the editors it wraps.
+  return <CallFoldView foldable={view.rawLaid !== null}>{body}</CallFoldView>;
 }
 
 /** Connections with an end the map does not hold now: named, never drawn as an arrow to nothing. */
