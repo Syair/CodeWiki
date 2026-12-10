@@ -19,10 +19,12 @@
  *   under the member it names, with the exact path: no case folding.
  *
  * Equal ends alone never fold: a Connection written for one request does
- * not cover another between the same Features. A request two such
- * Connections cover, or whose sites cannot be anchored, stays a derived
- * arrow, since which one it belongs to is then a guess. A **Hand-over** is
- * what the user does next, not what the code calls, and never folds.
+ * not cover another between the same Features, and sites two requests
+ * share, such as one cited function that makes both, name neither. A
+ * request two such Connections cover, or whose sites cannot be anchored,
+ * stays a derived arrow, since which one it belongs to is then a guess. A
+ * **Hand-over** is what the user does next, not what the code calls, and
+ * never folds.
  *
  * Free of Node imports: the view reads these shapes.
  */
@@ -102,6 +104,19 @@ export function foldCalls(
 ): CallFold[] {
   const eligible = connections.filter(canFold);
   if (eligible.length === 0) return [];
+  // The References a request and its route are cited by must name that one
+  // request: two requests read at the same sites are told apart by nothing
+  // the Connection cites, so neither folds.
+  const at = new Map<string, Set<ApiCallEvidence>>();
+  for (const call of calls) {
+    for (const evidence of call.evidence) {
+      const sites = sitesOf(evidence);
+      if (!sites) continue;
+      const key = JSON.stringify([call.from.projectId, sites.request.map(unitKey).sort(), call.to.projectId, sites.route.map(unitKey).sort()]);
+      at.set(key, (at.get(key) ?? new Set()).add(evidence));
+    }
+  }
+  const alone = new Set([...at.values()].flatMap((same) => (same.size === 1 ? [...same] : [])));
   const folds: CallFold[] = [];
   calls.forEach((call, index) => {
     const along = eligible.filter((connection) => sameDirection(connection, call));
@@ -109,7 +124,7 @@ export function foldCalls(
     const byConnection = new Map<ConnectionId, ApiCallEvidence[]>();
     for (const evidence of call.evidence) {
       const sites = sitesOf(evidence);
-      if (!sites) continue;
+      if (!sites || !alone.has(evidence)) continue;
       const covering = along.filter(
         (connection) => cites(connection, call.from.projectId, sites.request) && cites(connection, call.to.projectId, sites.route),
       );

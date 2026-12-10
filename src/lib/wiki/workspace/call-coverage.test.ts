@@ -1,6 +1,8 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createFileCache, readProjectFileCached } from "@/lib/code/read-source";
+import type { FileCache } from "@/lib/drift/check";
 import { newFeatureId } from "@/lib/wiki/feature-map/id";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
@@ -9,12 +11,15 @@ import { scratchDir } from "@/test/scratch-dir";
 import { readApiCalls } from "./api-calls";
 import { readCallSites } from "./call-coverage";
 import type { ConnectionVerdicts } from "./connection-drift-model";
+import { readSourceSurface, SCAN_LIMITS } from "./http-routes";
 import type { Connection, ConnectionId } from "./workspace-map-file";
 import { workspaceMapModel, type MapMember } from "./workspace-map";
 
 const W = newFeatureId() as string as ProjectId;
 const A = newFeatureId() as string as ProjectId;
 const C1 = "01M9EX00000000000000000C01" as ConnectionId;
+const ROUTE = 'from fastapi import FastAPI\napp = FastAPI()\n\n@app.post(\n    "/api/session"\n)\ndef create_session():\n    return {}\n';
+const LOG_IN = 'export const logIn = () => fetch("/api/session", { method: "POST" });\n';
 
 describe("readCallSites", () => {
   let scratch: string;
@@ -36,27 +41,49 @@ describe("readCallSites", () => {
     return root;
   }
 
+  /** The cache a judge of `paths` in `cwd` leaves behind: each file read once, as Drift reads it. */
+  async function judged(cwd: string, paths: readonly string[]): Promise<FileCache> {
+    const files = createFileCache();
+    for (const path of paths) await readProjectFileCached(cwd, path, files);
+    return files;
+  }
+
+  type Setup = {
+    login: string;
+    cited?: { web: string; api: string };
+    /** Members beside `web` and `api`, such as a second checkout with `web`'s Project id. */
+    others?: (roots: { web: string; api: string }) => MapMember[];
+    /** Runs between the map's read of the calls and the judge's read of the files. */
+    beforeJudging?: (roots: { web: string; api: string }) => Promise<void>;
+    /** Runs between judging and siting. */
+    afterJudging?: (roots: { web: string; api: string }) => Promise<void>;
+    judge?: (roots: { web: string; api: string }) => Promise<Map<string, FileCache>>;
+  };
+
   /**
    * `web`'s "Log in" (citing `src/login.ts`) calls `api`'s "Issue a session"
    * (citing `app/main.py`), and an approved, Fresh `calls` Connection joins
-   * them citing `cited` in each.
+   * them citing `cited` in each. The sites of each request, in the map's order.
    */
-  async function sitesFor(login: string, cited: { web: string; api: string }) {
-    const web = await checkout("web", { "src/login.ts": login });
-    const api = await checkout("api", {
-      "app/main.py": 'from fastapi import FastAPI\napp = FastAPI()\n\n@app.post(\n    "/api/session"\n)\ndef create_session():\n    return {}\n',
-    });
+  async function sitesFor({ login, cited = { web: "src/login.ts", api: "app/main.py" }, others, beforeJudging, afterJudging, judge }: Setup) {
+    const roots = { web: await checkout("web", { "src/login.ts": login }), api: await checkout("api", { "app/main.py": ROUTE }) };
     const logIn = testFeature("Log in", { files: ["src/login.ts"] });
     const session = testFeature("Issue a session", { files: ["app/main.py"] });
     const members: MapMember[] = [
-      { identity: "/web", name: "web", projectId: W, note: null, map: testMap([logIn]), cwd: web },
-      { identity: "/api", name: "api", projectId: A, note: null, map: testMap([session]), cwd: api },
+      { identity: "/web", name: "web", projectId: W, note: null, map: testMap([logIn]), cwd: roots.web },
+      { identity: "/api", name: "api", projectId: A, note: null, map: testMap([session]), cwd: roots.api },
+      ...(others?.(roots) ?? []),
     ];
-    const resolved = [web, api].map((path, index) => ({
-      identity: members[index]!.identity,
-      project: { path, name: members[index]!.name } as never,
-    }));
+    const resolved = members.map((member) => ({ identity: member.identity, project: { path: member.cwd!, name: member.name } as never }));
     const { calls } = await readApiCalls(resolved);
+    await beforeJudging?.(roots);
+    const snapshots =
+      (await judge?.(roots)) ??
+      new Map([
+        [roots.web, await judged(roots.web, [cited.web])],
+        [roots.api, await judged(roots.api, [cited.api])],
+      ]);
+    await afterJudging?.(roots);
     const connection: Connection = {
       connectionId: C1,
       from: { kind: "feature", projectId: W, featureId: logIn.featureId },
@@ -70,45 +97,114 @@ describe("readCallSites", () => {
     };
     const verdicts = { [C1]: { state: "fresh", evidence: [] } } as unknown as ConnectionVerdicts;
     const model = workspaceMapModel(members, calls, { connections: [connection], verdicts });
-    const sitesOf = await readCallSites(model);
+    const sitesOf = await readCallSites(model, (cwd) => snapshots.get(cwd));
     return model.calls.flatMap((call) => call.evidence.map((evidence) => sitesOf(evidence)));
   }
 
+  const logInSites = {
+    request: [{ kind: "symbol", path: "src/login.ts", symbol: "logIn" }],
+    route: [
+      { kind: "symbol", path: "app/main.py", symbol: "create_session" },
+      { kind: "lines", path: "app/main.py", lines: [4, 6] },
+    ] satisfies ReferenceAnchor[],
+  };
+
   it("sites a request in its function and a FastAPI route at its handler and its decorator", async () => {
-    const sites = await sitesFor('export const logIn = () => fetch("/api/session", { method: "POST" });\n', {
-      web: "src/login.ts",
-      api: "app/main.py",
-    });
-    expect(sites).toEqual([
-      {
-        request: [{ kind: "symbol", path: "src/login.ts", symbol: "logIn" }],
-        route: [
-          { kind: "symbol", path: "app/main.py", symbol: "create_session" },
-          { kind: "lines", path: "app/main.py", lines: [4, 6] },
-        ] satisfies ReferenceAnchor[],
-      },
-    ]);
+    expect(await sitesFor({ login: LOG_IN })).toEqual([logInSites]);
   });
 
   it("sites a request outside every function at its lines", async () => {
-    const sites = await sitesFor('void fetch("/api/session", { method: "POST" });\n', { web: "src/login.ts", api: "app/main.py" });
+    const sites = await sitesFor({ login: 'void fetch("/api/session", { method: "POST" });\n' });
     expect(sites[0]?.request).toEqual([{ kind: "lines", path: "src/login.ts", lines: [1, 1] }]);
   });
 
-  it("leaves two requests on one line unsited: which one a citation names is a guess", async () => {
-    const sites = await sitesFor(
-      'export const twice = () => [fetch("/api/session", { method: "POST" }), fetch("/api/session", { method: "POST" })];\n',
-      { web: "src/login.ts", api: "app/main.py" },
-    );
-    expect(sites.length).toBeGreaterThan(0);
-    expect(sites.every((site) => site === null)).toBe(true);
+  it("reads no file the Connection does not cite by that exact path", async () => {
+    expect(await sitesFor({ login: LOG_IN, cited: { web: "SRC/Login.ts", api: "app/main.py" } })).toEqual([null]);
   });
 
-  it("reads no file the Connection does not cite by that exact path", async () => {
-    const sites = await sitesFor('export const logIn = () => fetch("/api/session", { method: "POST" });\n', {
-      web: "SRC/Login.ts",
-      api: "app/main.py",
+  // Review of PR #208, finding 2: a cited symbol must name one request.
+  it("sites neither of two requests one cited function makes, on separate lines or on one", async () => {
+    const lines = await sitesFor({
+      login: [
+        "export const checkout = async () => {",
+        '  await fetch("https://orders.example/api/session", { method: "POST" });',
+        '  await fetch("https://other.example/api/session", { method: "POST" });',
+        "};",
+        "",
+      ].join("\n"),
+    });
+    expect(lines).toHaveLength(2);
+    expect(lines).toEqual([null, null]);
+
+    const oneLine = await sitesFor({
+      login: 'export const both = () => [fetch("/api/session", { method: "POST" }), fetch("/api/sessions", { method: "POST" })];\n',
+    });
+    expect(oneLine.length).toBeGreaterThan(0);
+    expect(oneLine.every((site) => site === null)).toBe(true);
+  });
+
+  // Review of PR #208, finding 3: a lookalike only the text reader sees.
+  it("sites neither a request nor its commented-out lookalike on the same line", async () => {
+    const sites = await sitesFor({
+      login: 'export const logIn = () => fetch("/api/session", { method: "POST" }) /* fetch("/api/session", { method: "POST" }) */;\n',
+    });
+    expect(sites).toHaveLength(2);
+    expect(sites).toEqual([null, null]);
+  });
+
+  it("sites nothing the syntax reader places elsewhere than the text reader", async () => {
+    // A request through `window.fetch` starts at `window` for the syntax reader and at `fetch` for the text reader.
+    expect(await sitesFor({ login: 'export const logIn = () => window.fetch("/api/session", { method: "POST" });\n' })).toEqual([null]);
+  });
+
+  // Review of PR #208, finding 1: two checkouts of one project.
+  it("sites nothing in a Project id two members hold, whichever is drawn", async () => {
+    const twin = (roots: { web: string }): MapMember[] => [
+      { identity: "/web-copy", name: "web copy", projectId: W, note: null, map: null, cwd: roots.web },
+    ];
+    expect(await sitesFor({ login: LOG_IN, others: twin })).toEqual([null]);
+  });
+
+  it("sites nothing in a checkout whose cited files were not judged there", async () => {
+    const sites = await sitesFor({
+      login: LOG_IN,
+      judge: async (roots) => new Map([[roots.api, await judged(roots.api, ["app/main.py"])]]),
     });
     expect(sites).toEqual([null]);
+  });
+
+  // Review of PR #208, finding 4: the fold is sited on the text the verdict was judged on.
+  it("sites the text the verdict was judged on, never the file as a later save left it", async () => {
+    const saved = await sitesFor({
+      login: LOG_IN,
+      afterJudging: async ({ web }) => {
+        // A save after judging adds a second request inside the cited function.
+        await writeFile(join(web, "src/login.ts"), 'export const logIn = () => { fetch("/api/session", { method: "POST" }); fetch("/x"); };\n');
+      },
+    });
+    expect(saved).toEqual([logInSites]);
+    const gone = await sitesFor({ login: LOG_IN, afterJudging: ({ web }) => rm(join(web, "src/login.ts")) });
+    expect(gone).toEqual([logInSites]);
+  });
+
+  it("sites nothing when the judged text no longer holds the request where the map read it", async () => {
+    const sites = await sitesFor({
+      login: LOG_IN,
+      beforeJudging: ({ web }) => writeFile(join(web, "src/login.ts"), `// moved\n${LOG_IN}`),
+    });
+    expect(sites).toEqual([null]);
+  });
+
+  // Review of PR #208, finding 5: no read of its own, and the scan's bound on what it parses.
+  it("sites nothing in a judged file over the scan's bound, and reads none itself", async () => {
+    const big = `${LOG_IN}// ${"x".repeat(SCAN_LIMITS.bytes)}\n`;
+    const sites = await sitesFor({
+      login: LOG_IN,
+      // The judge reads the file grown past the scan's bound; the map read it before it grew.
+      beforeJudging: ({ web }) => writeFile(join(web, "src/login.ts"), big),
+    });
+    expect(sites).toEqual([null]);
+    expect(await readSourceSurface("src/login.ts", big)).toBeNull();
+    expect(await readSourceSurface("src/login.ts", LOG_IN)).not.toBeNull();
   });
 });

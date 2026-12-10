@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureMapEvidence } from "@/lib/drift/map-evidence";
@@ -364,6 +364,22 @@ describe("readWorkspaceMap", () => {
       const view = await readWorkspaceMap(members, { member: null, feature: null }, location);
       expect(view.connections[0]!.verdict?.state).toBe("stale");
       expect(view.folds).toEqual([]);
+    });
+
+    // Review of PR #208, finding 1: a verdict judged in one checkout never vouches for another's request.
+    it("does not fold when two members hold the Project id, whichever comes first", async () => {
+      const { web, api, location } = await folded([logInSite, postSite]);
+      // A second checkout of `web` with no Feature map, whose cited code still matches the capture.
+      const copy = await checkout("web-copy", true, { "src/login.ts": LOGIN });
+      await copyFile(join(web.wikiDir, "policy.json"), join(copy.wikiDir, "policy.json"));
+      // The checkout on the map changed its request inside the cited function.
+      await writeFile(join(dirname(web.wikiDir), "src", "login.ts"), LOGIN.replace('"/api/session", { method: "POST" }', '"/api/session", { method: "POST", body: "x" }'));
+
+      const first = await readWorkspaceMap([copy.member, web.member, api.member], { member: null, feature: null }, location);
+      expect(first.connections[0]!.verdict?.state).toBe("fresh");
+      expect(first.folds).toEqual([]);
+      const second = await readWorkspaceMap([web.member, copy.member, api.member], { member: null, feature: null }, location);
+      expect(second.folds).toEqual([]);
     });
   });
 });

@@ -16,6 +16,8 @@
  * the registry.
  */
 
+import { createFileCache } from "@/lib/code/read-source";
+import type { FileCache } from "@/lib/drift/check";
 import { layoutGroupedFlow } from "@/lib/util/flow-layout";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { FLOW_TYPE, wrappedLines, type LaidOut } from "@/lib/wiki/reader/feature-map-flow";
@@ -185,10 +187,13 @@ export async function readWorkspaceMap(
   const stored = distinctHandOvers([...held, ...elsewhere]);
   const read = own.map((member) => (member.map ? { ...member, map: withStoredHandOvers(member.map, member.projectId, stored) } : member));
   // Every member's checkout is read once for every Connection that cites it.
-  const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read) : {};
+  // Each checkout's cited files are read once, and a fold is sited on the very text its verdict was judged on.
+  const judged = new Map<string, FileCache>();
+  const files = (cwd: string) => judged.get(cwd) ?? judged.set(cwd, createFileCache()).get(cwd)!;
+  const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read, { files }) : {};
   const model = workspaceMapModel(read, api.calls, state.status === "ok" ? { ...state, verdicts } : {});
   const { selection, externalSelection, missing } = workspaceMapStop(model, place);
-  const folds = foldCalls(model.calls, model.connections, await readCallSites(model));
+  const folds = foldCalls(model.calls, model.connections, await readCallSites(model, (cwd) => judged.get(cwd)));
   return {
     laid: await layOutOverview(workspaceOverview(model, model.externals, folds)),
     rawLaid: folds.length > 0 ? await layOutOverview(workspaceOverview(model)) : null,

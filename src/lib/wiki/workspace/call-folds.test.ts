@@ -184,6 +184,25 @@ describe("foldCalls", () => {
     expect(fold(shopped, [connection(shopped, [{ projectId: W, reference: lines }, { projectId: A, reference: postSite }])]).folds).toEqual([]);
   });
 
+  // Review of PR #208, finding 2: one cited symbol pair cannot name two requests.
+  it("folds neither of two requests whose sites are the same References", () => {
+    const shopped = shop();
+    const shared = { request: [logInSite], route: [postSite] };
+    const sitesOf = (evidence: ApiCallEvidence) => (evidence === shopped.post || evidence === shopped.remove ? shared : null);
+    const connections = [connection(shopped, coveringPost)];
+    const model = workspaceMapModel(shopped.members, [{ from: "/web", to: "/api", evidence: [shopped.post, shopped.remove] }], {
+      connections,
+      verdicts: judged(connections),
+    });
+    expect(foldCalls(model.calls, model.connections, sitesOf)).toEqual([]);
+    // The same request read once is still one request.
+    const once = workspaceMapModel(shopped.members, [{ from: "/web", to: "/api", evidence: [shopped.post] }], {
+      connections,
+      verdicts: judged(connections),
+    });
+    expect(foldCalls(once.calls, once.connections, sitesOf)).toHaveLength(1);
+  });
+
   it("leaves a request two Connections cover as a derived arrow, since which one it belongs to is a guess", () => {
     const shopped = shop();
     const { folds } = fold(shopped, [connection(shopped, coveringPost), connection(shopped, coveringPost, { id: C2 })]);

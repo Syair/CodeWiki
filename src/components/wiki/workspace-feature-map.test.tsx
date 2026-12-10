@@ -527,6 +527,40 @@ describe("WorkspaceFeatureMap", () => {
       expect(lit()).toEqual(["call", "connection", "hand-over"]);
     });
 
+    // Review of PR #208, finding 6: nothing says a request is drawn as the Connection while the raw arrows are drawn.
+    it("says how each request is drawn on the map the reader sees, folded or raw", async () => {
+      const { built, state, post, remove } = folded();
+      // Both requests cited, so the raw view brings back one arrow for the pair, not one per request.
+      const folds = [{ call: 0, connectionId: C1, covered: { ...built.calls[0]!, evidence: [post, remove] } }];
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+
+      const listed = () => document.querySelector<HTMLElement>("[data-calls] li")!;
+      const summary = () => document.querySelector<HTMLElement>("[data-folded-calls] summary")!;
+      const sentence = "Check out in web calls POST /api/orders, DELETE /api/orders, served by Create an order in api.";
+      expect(callArrows()).toHaveLength(0);
+      expect(listed().getAttribute("aria-label")).toBe(`${sentence} Drawn on the map as the Connection that cites all 2.`);
+      expect(summary().textContent).toBe("Drawn for 2 API call requests it cites");
+
+      screen.getByRole("button", { name: "Show raw API-call arrows" }).click();
+      await waitFor(() => expect(document.querySelector("[data-call-folds='raw']")).not.toBeNull());
+      expect(callArrows()).toHaveLength(1);
+      expect(screen.getByText("The original API-call arrows are drawn, one for each pair of Features, beside the Connections.")).toBeTruthy();
+      expect(listed().getAttribute("aria-label")).toBe(`${sentence} All 2 are cited by an approved Connection, and drawn on this map as this arrow.`);
+      expect(listed().textContent).not.toContain("drawn on the map as the Connection");
+      expect(summary().textContent).toBe("Cites 2 API call requests, drawn on this map as their calls' arrows");
+    });
+
+    it("says in the raw view that a partly cited call draws every request as its arrow", async () => {
+      const { built, state, folds } = folded();
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+      screen.getByRole("button", { name: "Show raw API-call arrows" }).click();
+      await waitFor(() => expect(document.querySelector("[data-call-folds='raw']")).not.toBeNull());
+      expect(document.querySelector("[data-calls] li")!.getAttribute("aria-label")).toBe(
+        "Check out in web calls POST /api/orders, DELETE /api/orders, served by Create an order in api. 1 of its 2 requests is cited by an approved Connection; all are drawn on this map as this arrow.",
+      );
+      expect(document.querySelector("[data-folded-calls] summary")!.textContent).toBe("Cites 1 API call request, drawn on this map as its call's arrow");
+    });
+
     it("offers no switch when nothing folds", () => {
       const { built, state } = folded();
       render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state)} />);

@@ -44,7 +44,13 @@ import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
 import { WorkspaceReview } from "@/components/wiki/workspace-review";
 import { WorkspaceHandOverMove } from "@/components/wiki/workspace-hand-over-move";
 import { WorkspaceRelationshipDiscovery } from "@/components/wiki/workspace-relationship-discovery";
-import { CallFoldSwitch } from "@/components/wiki/workspace-call-folds";
+import {
+  CallFoldCanvas,
+  CallFoldSwitch,
+  CallFoldView,
+  FoldedCallItem,
+  FoldedCallsSummary,
+} from "@/components/wiki/workspace-call-folds";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const KICKER = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
@@ -76,7 +82,7 @@ function FoldedCalls({ workspace, folds }: { workspace: string; folds: readonly 
   return (
     <details className="mt-1 pl-4 text-sm" data-folded-calls>
       <summary className={`cursor-pointer rounded text-xs text-muted-foreground hover:text-foreground ${FOCUS}`}>
-        Drawn for {plural(count, "API call request")} it cites
+        <FoldedCallsSummary count={count} />
       </summary>
       <ul className="mt-1 space-y-1">
         {folds.map((fold) => (
@@ -142,12 +148,6 @@ function HandOverWords({ workspace, handOver }: { workspace: string; handOver: W
 
 /** The routes a call reaches, each once, in the order its requests reach them. */
 const routesOf = (call: WorkspaceCall) => [...new Set(call.evidence.map(({ route }) => routeName(route)))];
-
-/** What a call in the list says of its requests a Connection is drawn for. */
-const foldNote = (folded: number, of: number) =>
-  folded === of
-    ? `Drawn on the map as the Connection that cites ${of === 1 ? "it" : `all ${of}`}.`
-    : `${folded} of its ${of} requests drawn on the map as the Connection that cites them; the rest as this arrow.`;
 
 /** The calls from one Feature to another as a reader says them. */
 export function callSentence(call: WorkspaceCall): string {
@@ -485,15 +485,16 @@ function OverviewDiagram({
   const connectionGaps = view.connections.filter((connection) => !isDrawn(connection));
   const lonely = flow.frames.filter((frame) => frame.alone.length > 0);
   const foldedInto = new Set(view.folds.map((fold) => fold.connectionId));
-  return (
+  const body = (
     <>
       {view.rawLaid ? (
-        <CallFoldSwitch
-          requests={view.folds.reduce((sum, fold) => sum + fold.covered.evidence.length, 0)}
-          connections={foldedInto.size}
-          folded={<MapCanvas workspace={workspace} laid={view.laid} selectedId={selectedId} />}
-          raw={<MapCanvas workspace={workspace} laid={view.rawLaid} selectedId={selectedId} />}
-        />
+        <>
+          <CallFoldSwitch requests={view.folds.reduce((sum, fold) => sum + fold.covered.evidence.length, 0)} connections={foldedInto.size} />
+          <CallFoldCanvas
+            folded={<MapCanvas workspace={workspace} laid={view.laid} selectedId={selectedId} />}
+            raw={<MapCanvas workspace={workspace} laid={view.rawLaid} selectedId={selectedId} />}
+          />
+        </>
       ) : (
         <MapCanvas workspace={workspace} laid={view.laid} selectedId={selectedId} />
       )}
@@ -531,11 +532,13 @@ function OverviewDiagram({
               const folded = view.folds
                 .filter((fold) => `call:${fold.call}` === arrow.id)
                 .reduce((sum, fold) => sum + fold.covered.evidence.length, 0);
-              const note = folded > 0 ? ` ${foldNote(folded, arrow.call.evidence.length)}` : "";
-              return (
-                <li key={arrow.id} aria-label={`${callSentence(arrow.call)}${note}`} {...(folded > 0 && { "data-call-folded": folded })}>
+              return folded > 0 ? (
+                <FoldedCallItem key={arrow.id} sentence={callSentence(arrow.call)} folded={folded} of={arrow.call.evidence.length}>
                   <CallWords workspace={workspace} call={arrow.call} />
-                  {folded > 0 && <p className="mt-0.5 pl-4 text-xs text-muted-foreground">{note.trim()}</p>}
+                </FoldedCallItem>
+              ) : (
+                <li key={arrow.id} aria-label={callSentence(arrow.call)}>
+                  <CallWords workspace={workspace} call={arrow.call} />
                 </li>
               );
             })}
@@ -609,6 +612,8 @@ function OverviewDiagram({
       {connectionGaps.length > 0 && <ConnectionGaps reading={reading} gaps={connectionGaps} />}
     </>
   );
+  // Everything below the map that says how a request is drawn reads the way it is drawn now.
+  return view.rawLaid ? <CallFoldView>{body}</CallFoldView> : body;
 }
 
 /** Connections with an end the map does not hold now: named, never drawn as an arrow to nothing. */

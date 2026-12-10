@@ -13,6 +13,7 @@
  * Connection through the write that edits it.
  */
 
+import type { FileCache } from "@/lib/drift/check";
 import { judgeEvidence } from "@/lib/drift/map-verdict";
 import type { GitPort } from "@/lib/git";
 import { awaitWithAbort, mapBounded } from "@/lib/util/async";
@@ -27,6 +28,11 @@ export type ConnectionDriftDeps = {
   openPlacement?: (target: WikiTarget, signal?: AbortSignal) => Promise<EvidencePlacement>;
   git?: GitPort;
   signal?: AbortSignal;
+  /**
+   * The cache each checkout's cited files are read through, by source root,
+   * so a caller can read the very text a verdict was judged on.
+   */
+  files?: (cwd: string) => FileCache;
 };
 
 /** Where one citation sits: its Connection's index and its own. */
@@ -47,6 +53,7 @@ async function judgeGroup(
   members: readonly MapMember[],
   open: NonNullable<ConnectionDriftDeps["openPlacement"]>,
   signal?: AbortSignal,
+  files?: ConnectionDriftDeps["files"],
 ): Promise<Omit<CitationVerdict, "projectId">[]> {
   signal?.throwIfAborted();
   const gap = (reason: string) => group.entries.map(({ reference }) => ({ reference, status: "gap" as const, reason }));
@@ -58,7 +65,7 @@ async function judgeGroup(
   try {
     const target = { cwd: member.cwd, wikiDir: member.wikiDir };
     const placement = await awaitWithAbort(signal ? open(target, signal) : open(target), signal);
-    return await judgeEvidence(group.entries, { cwd: member.cwd, placement, signal });
+    return await judgeEvidence(group.entries, { cwd: member.cwd, placement, signal, ...(files && { files: files(member.cwd) }) });
   } catch (err) {
     signal?.throwIfAborted();
     return gap(`${member.name}'s checkout cannot be read (${(err as Error).message}). The citation is not checked.`);
@@ -93,7 +100,7 @@ export async function judgeConnections(
     openEvidencePlacement(target, { signal, git: deps.git }));
   const evidence = connections.map((connection) => new Array<CitationVerdict>(connection.evidence.length));
   await mapBounded([...groups.values()], signal ? 1 : groups.size, async (group) => {
-    const judged = await judgeGroup(group, members, open, signal);
+    const judged = await judgeGroup(group, members, open, signal, deps.files);
     judged.forEach((verdict, index) => {
       const slot = group.slots[index]!;
       evidence[slot.connection]![slot.citation] = { ...verdict, projectId: group.entries[index]!.projectId };

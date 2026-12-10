@@ -157,7 +157,7 @@ test("a request the approved Connection cites is drawn as it, the rest stay arro
   await expect(callArrows(page)).toHaveCount(1);
   await expect(page.locator("g[data-flow-arrow][data-arrow-kind='hand-over']")).toHaveCount(1);
   await expect(page.locator("[data-call-folds-summary]")).toHaveText("1 API call request is drawn as the approved Connection that cites it.");
-  await page.locator("[data-call-folds]").scrollIntoViewIfNeeded();
+  await page.locator("[data-call-folds-summary]").evaluate((summary) => summary.scrollIntoView({ block: "start" }));
   await page.screenshot({ path: testInfo.outputPath("folded-desktop.png") });
 
   // The folded request is reachable from the Connection, with its request and route.
@@ -181,8 +181,16 @@ test("a request the approved Connection cites is drawn as it, the rest stay arro
   await expect(connectionLabel(page)).toHaveText("calls");
   await expect(callArrows(page)).toHaveCount(1);
   await expect(page.locator("[data-call-folds]")).toHaveAttribute("data-call-folds", "raw");
+  // And what is read under the map says so: no request is said to be drawn as the Connection.
+  await expect(page.locator("[data-call-folds-summary]")).toHaveText(
+    "The original API-call arrows are drawn, one for each pair of Features, beside the Connections.",
+  );
+  await expect(listed).toHaveAttribute("aria-label", /1 of its 2 requests is cited by an approved Connection; all are drawn on this map as this arrow.$/);
+  await expect(folded.locator("summary")).toHaveText("Cites 1 API call request, drawn on this map as its call's arrow");
   expect(await blockingViolations(page)).toEqual([]);
-  await page.locator("[data-call-folds]").scrollIntoViewIfNeeded();
+  await listed.evaluate((call) => call.scrollIntoView({ block: "start" }));
+  await page.screenshot({ path: testInfo.outputPath("raw-evidence-desktop.png") });
+  await page.locator("[data-call-folds-summary]").evaluate((summary) => summary.scrollIntoView({ block: "start" }));
   await page.screenshot({ path: testInfo.outputPath("raw-desktop.png") });
 
   // Selecting a Feature keeps the raw arrows, and lights the call, the Connection and the Hand-over through it.
