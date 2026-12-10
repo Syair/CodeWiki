@@ -34,14 +34,10 @@ import {
 } from "@/lib/wiki/store/routing-map";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { WIKI_READ_TOOLS, type WikiReadTool } from "@/lib/wiki/operations/wiki-read-tools";
+import type { ProjectAskScope } from "./workspace-contract";
+import { ASK_TRANSCRIPT_WINDOW, MAX_ANSWER_PAGES, type AskTurn } from "./project-transcript";
 
-/** Turns of history resent per invocation. Tool traces are never resent —
- * only questions, answers, and cited slugs, so the window stays cheap. */
-const ASK_TRANSCRIPT_WINDOW = 6;
-/** Pages one answer may land on. */
-const MAX_ANSWER_PAGES = 8;
-/** Characters kept of one resent question or answer. */
-const MAX_TURN_CHARS = 8_000;
+export { parseAskTranscript, type AskTurn } from "./project-transcript";
 /** Quotes one answer may carry. */
 const MAX_ANSWER_QUOTES = 8;
 /** Passages pre-retrieved for an Agent with no tool channel (degraded form). */
@@ -64,14 +60,6 @@ type AskQuote = {
   verified: boolean;
 };
 
-/** One completed exchange, as the overlay stores and this module resends it. */
-export type AskTurn = {
-  question: string;
-  answer: string;
-  /** Slugs the answer landed on — enough for the window; refs re-resolve. */
-  pageSlugs: string[];
-};
-
 export type AskAnswer = {
   status: "answered";
   answer: string;
@@ -91,6 +79,8 @@ export type AskResult = AskAnswer | AskFailure;
  * it answered on.
  */
 export type AskResponse = AskAnswer & {
+  /** Omitted for legacy callers that did not send an explicit scope. */
+  scope?: ProjectAskScope;
   agent: { id: string; model: string | null; effort: string | null };
 };
 
@@ -291,33 +281,6 @@ type AgentAnswer = z.infer<typeof askResponseSchema>;
 
 function askWindow(turns: readonly AskTurn[]): AskTurn[] {
   return turns.slice(-ASK_TRANSCRIPT_WINDOW);
-}
-
-/**
- * A transcript as a transport received it. It is client-held state, so it is
- * read defensively and every field re-bounded by the limits the window and an
- * answer already have: a hostile window must not become prompt bloat, and a
- * malformed turn is dropped rather than refusing the question.
- */
-export function parseAskTranscript(value: unknown): AskTurn[] {
-  if (!Array.isArray(value)) return [];
-  const turns: AskTurn[] = [];
-  for (const item of value.slice(-ASK_TRANSCRIPT_WINDOW)) {
-    if (!item || typeof item !== "object") continue;
-    const record = item as Record<string, unknown>;
-    if (typeof record.question !== "string" || typeof record.answer !== "string") {
-      continue;
-    }
-    const pageSlugs = Array.isArray(record.pageSlugs)
-      ? record.pageSlugs.filter((s): s is string => typeof s === "string").slice(0, MAX_ANSWER_PAGES)
-      : [];
-    turns.push({
-      question: record.question.slice(0, MAX_TURN_CHARS),
-      answer: record.answer.slice(0, MAX_TURN_CHARS),
-      pageSlugs,
-    });
-  }
-  return turns;
 }
 
 function transcriptSection(turns: readonly AskTurn[]): string {

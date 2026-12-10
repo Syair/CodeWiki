@@ -84,7 +84,7 @@ test("a Workspace is created in the folder typed, opens from it, and moves to an
   made.push(id);
   await expect(page.getByRole("heading", { level: 1, name: "E2E save location" })).toBeVisible();
   await page.goto(`/w/${encodeURIComponent(id)}/settings`);
-  await expect(page.locator("[data-save-location] code")).toHaveText(saved);
+  await expect(page.locator("[data-save-location] [data-location-path]")).toHaveText(saved);
   const definition = JSON.parse(await readFile(join(saved, "workspace.json"), "utf8")) as Record<string, unknown>;
   expect(definition).toMatchObject({ version: 1, id, name: "E2E save location" });
 
@@ -97,7 +97,7 @@ test("a Workspace is created in the folder typed, opens from it, and moves to an
   await openForm(page, "Move");
   await page.getByLabel("Save location", { exact: true }).fill(moved);
   await page.getByRole("button", { name: "Move workspace" }).click();
-  await expect(page.locator("[data-save-location] code")).toHaveText(moved);
+  await expect(page.locator("[data-save-location] [data-location-path]")).toHaveText(moved);
   expect(JSON.parse(await readFile(join(moved, "workspace.json"), "utf8"))).toEqual(definition);
   await expect(stat(join(saved, "workspace.json"))).rejects.toThrow();
   await page.goto(`/w/${encodeURIComponent(id)}`);

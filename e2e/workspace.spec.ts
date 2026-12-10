@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { blockingViolations } from "./helpers";
+import { blockingViolations, buttonsSettled } from "./helpers";
 import { NOW, RUN } from "./generation-fixtures";
 
 /**
@@ -83,9 +83,12 @@ test("a Workspace starts its members' Feature map generation, and sends each rev
     });
   });
 
-  await page.goto(`/w/${encodeURIComponent(workspaceId)}`);
+  // The generation controls are on the Projects screen (COD-302).
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}/projects`);
   const section = page.getByRole("region", { name: "Feature maps" });
   await expect(section).toBeVisible();
+  // Scanned once the generate button has finished fading in, not mid-fade (COD-314).
+  await buttonsSettled(page);
   expect(await blockingViolations(page)).toEqual([]);
 
   const generate = section.getByRole("button", { name: "Generate Feature maps" });

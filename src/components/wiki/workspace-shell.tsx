@@ -1,13 +1,14 @@
 "use client";
 
 import { useSelectedLayoutSegment } from "next/navigation";
-import { ArrowLeft, FolderGit2, LayoutDashboard, Map as MapIcon, Settings, TriangleAlert } from "lucide-react";
+import { ArrowLeft, FolderGit2, LayoutDashboard, Map as MapIcon, Search, Settings, TriangleAlert } from "lucide-react";
 import { SECTION_SEGMENTS, workspaceUrl, WORKSPACES_URL, type WorkspaceSection } from "@/lib/wiki/workspace/workspace-url";
 import { Link } from "@/components/wiki/project-link";
 
 const ITEMS: { section: WorkspaceSection; label: string; icon: typeof MapIcon }[] = [
   { section: "overview", label: "Overview", icon: LayoutDashboard },
   { section: "map", label: "Feature Map", icon: MapIcon },
+  { section: "search", label: "Search", icon: Search },
   { section: "projects", label: "Projects", icon: FolderGit2 },
   { section: "settings", label: "Settings", icon: Settings },
 ];

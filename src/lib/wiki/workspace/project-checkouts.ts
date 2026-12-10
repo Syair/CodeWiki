@@ -14,6 +14,7 @@
 import { OperationError } from "@/lib/outcome";
 import {
   readProjectState,
+  readProjectStateSnapshot,
   updateProjectState,
   type ProjectStateSlot,
 } from "@/lib/projects/project-state";
@@ -113,9 +114,13 @@ export async function resolveRegisteredProjectId(id: ProjectId): Promise<Project
   return narrowByBinding(id, resolveProjectId(id, await readProjectCheckouts()));
 }
 
-async function narrowByBinding(id: ProjectId, resolution: ProjectIdResolution): Promise<ProjectIdResolution> {
+async function narrowByBinding(
+  id: ProjectId,
+  resolution: ProjectIdResolution,
+  hasBinding = isBoundTo,
+): Promise<ProjectIdResolution> {
   if (resolution.kind !== "ambiguous") return resolution;
-  const flags = await Promise.all(resolution.checkouts.map((checkout) => isBoundTo(id, checkout)));
+  const flags = await Promise.all(resolution.checkouts.map((checkout) => hasBinding(id, checkout)));
   const bound = resolution.checkouts.filter((_, index) => flags[index]);
   const [only] = bound;
   return only !== undefined && bound.length === 1 ? { kind: "resolved", checkout: only } : resolution;
@@ -130,15 +135,24 @@ async function narrowByBinding(id: ProjectId, resolution: ProjectIdResolution): 
  */
 export async function projectIdOpenings(
   checkouts: readonly ProjectCheckout[],
+  options?: { readStateText: (path: string) => Promise<string> },
 ): Promise<Map<string, ProjectIdOpening>> {
   const openings = new Map<string, ProjectIdOpening>();
+  let bindings: ReturnType<typeof readProjectStateSnapshot<CheckoutBinding>> | undefined;
+  const readStateText = options?.readStateText;
+  const hasBinding = readStateText
+    ? async (id: ProjectId, checkout: ProjectCheckout) => {
+      bindings ??= readProjectStateSnapshot(BINDING, readStateText);
+      return (await bindings)(checkout.project)?.projectId === id;
+    }
+    : isBoundTo;
   // One resolution per distinct id, shared by every checkout that holds it:
   // resolving per checkout would read each holder's binding once per holder.
   const resolutions = new Map<ProjectId, Promise<ProjectIdResolution>>();
   const resolve = (id: ProjectId) => {
     let resolution = resolutions.get(id);
     if (resolution === undefined) {
-      resolution = narrowByBinding(id, resolveProjectId(id, checkouts));
+      resolution = narrowByBinding(id, resolveProjectId(id, checkouts), hasBinding);
       resolutions.set(id, resolution);
     }
     return resolution;

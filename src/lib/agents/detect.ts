@@ -216,11 +216,11 @@ async function probeModelCatalog(
   return null;
 }
 
-/** Probes every catalog entry concurrently — they share no state, and the
+/** Probes the selected catalog entries concurrently — they share no state, and the
  *  wall time of a cold detect is now the slowest single CLI, not their sum. */
-export function detect(): Promise<AgentStatus[]> {
+export function detect(transport?: AgentCatalogEntry["transport"]): Promise<AgentStatus[]> {
   return Promise.all(
-    AGENTS.map(async (agent: AgentCatalogEntry): Promise<AgentStatus> => {
+    AGENTS.filter((agent) => !transport || agent.transport === transport).map(async (agent): Promise<AgentStatus> => {
     if (agent.transport === "api") {
       const api = agent.api!;
       // Detection is request-facing and must not synchronously read the
