@@ -121,6 +121,80 @@ describe("the structural repair", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  const range = "src/auth.ts#L1-1";
+  const replaceRange = { kind: "replace", reference: range, with: "src/auth.ts#signIn" } as const;
+
+  async function addRange() {
+    const { applied } = await repairThrough(planning.featureId, { kind: "add", reference: range });
+    expect(applied).toMatchObject({ ok: true, captured: 1 });
+    expect((await verdicts())[planning.featureId]!.state).toBe("fresh");
+  }
+
+  it("reviews a shifted line range and replaces just that capture at HEAD", async () => {
+    await addRange();
+    await writeFile(join(root, "src", "auth.ts"), "// moved\n" + AUTH.replace("login", "signIn"));
+    expect((await verdicts())[planning.featureId]!.state).toBe("stale");
+    const before = await mapFile();
+    const request = scope(planning.featureId, replaceRange);
+    const review = await previewStructuralRepair(request);
+    if (!review.ok) throw new Error(review.message);
+    expect(await mapFile()).toBe(before);
+    expect(review.changes).toMatchObject([{
+      evidence: { added: [replaceRange.with], removed: [range] }, reverified: false,
+    }]);
+    expect(review.capture).toMatchObject({ commit: git.head.slice(0, 12), clean: true });
+    expect(await applyStructuralRepair({ ...request, seenRevision: review.revision })).toMatchObject({ ok: true, captured: 1 });
+    const repaired = findFeature(await currentMap(), planning.featureId)!;
+    expect(repaired.evidence[0]).toEqual(planning.evidence[0]);
+    expect(repaired.evidence[1]).toMatchObject({
+      reference: { kind: "symbol", path: "src/auth.ts", symbol: "signIn" },
+      capture: { state: "captured", snapshot: review.capture },
+    });
+    expect((await verdicts())[planning.featureId]!.state).toBe("fresh");
+  });
+
+  it("replaces a Fresh range with a range without refreshing a Stale neighbor", async () => {
+    await addRange();
+    await writeFile(join(root, "src", "plan.ts"), PLAN.replace("3", "30"));
+    const { applied } = await repairThrough(planning.featureId, { ...replaceRange, with: "src/auth.ts#L2-2" });
+    expect(applied).toMatchObject({ ok: true, captured: 1 });
+    const judged = (await verdicts())[planning.featureId]!;
+    expect(judged.evidence.map(item => item.status)).toEqual(["stale", "fresh"]);
+    expect(judged.state).toBe("stale");
+  });
+
+  it("refuses a range replacement if the map changed after review", async () => {
+    await addRange();
+    const request = scope(planning.featureId, replaceRange);
+    const review = await previewStructuralRepair(request);
+    if (!review.ok) throw new Error(review.message);
+    await repairThrough(exporting.featureId, { kind: "retire", successors: [] });
+    const before = await mapFile();
+    expect(await applyStructuralRepair({ ...request, seenRevision: review.revision }))
+      .toMatchObject({ ok: false, code: "revision-conflict" });
+    expect(await mapFile()).toBe(before);
+  });
+
+  it("does not remove a resolving range or replace a resolving file or symbol even when another Reference is Broken", async () => {
+    for (const reference of [range, "src/plan.ts"]) {
+      await repairThrough(signIn.featureId, { kind: "add", reference });
+    }
+    const before = await mapFile();
+    for (const stale of [false, true]) {
+      if (stale) {
+        await writeFile(join(root, "src", "plan.ts"), PLAN.replace("3", "30"));
+        await writeFile(join(root, "src", "auth.ts"), AUTH.replace("login", "signIn").replace("2", "20"));
+      }
+      for (const reference of ["src/plan.ts", "src/auth.ts#logout"]) {
+        expect(await previewStructuralRepair(scope(signIn.featureId, { ...replaceRange, reference })))
+          .toMatchObject({ ok: false, code: "invalid" });
+      }
+      expect(await previewStructuralRepair(scope(signIn.featureId, { kind: "remove", reference: range })))
+        .toMatchObject({ ok: false, code: "invalid" });
+    }
+    expect(await mapFile()).toBe(before);
+  });
+
   it("replaces a Broken Reference with one the reader names, captures only it, and leaves every other capture alone", async () => {
     expect((await verdicts())[signIn.featureId]!.state).toBe("broken");
     const others = (await currentMap()).features.filter((f) => f.featureId !== signIn.featureId);
