@@ -71,9 +71,9 @@ const nextConfig: NextConfig = {
       "./vitest.config.ts",
       "./pnpm-lock.yaml",
       "./pnpm-workspace.yaml",
-      // The app and both tool bundles resolve Mermaid from npm's installed
-      // dependency tree. Traced package fragments can shadow that tree and
-      // omit files from a conditional export (e.g. jsdom's CJS dependencies).
+      // prepare-standalone forwards Turbopack's aliases to npm's installed
+      // dependencies. Traced package fragments can shadow that tree and
+      // omit files from conditional exports.
       ...MERMAID_RENDER_PACKAGES.map((pkg) => `./node_modules/${pkg}/**`),
     ],
   },

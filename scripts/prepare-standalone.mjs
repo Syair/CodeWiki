@@ -10,9 +10,10 @@
  * Run via: pnpm build:dist
  */
 
-import { cp, rm, mkdir, access, writeFile } from "node:fs/promises";
+import { cp, rm, mkdir, access, readdir, writeFile } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { JSDOM_RUNTIME_PACKAGE, mermaidAliasTarget } from "./mermaid-runtime-packages.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const standalone = join(root, ".next", "standalone");
@@ -37,12 +38,38 @@ if (!(await exists(join(standalone, "server.js")))) {
   process.exit(1);
 }
 
+const tracedAliasesDir = join(standalone, ".next", "node_modules");
+const tracedNames = (await exists(tracedAliasesDir)) ? await readdir(tracedAliasesDir) : [];
+const mermaidAliases = tracedNames.flatMap((name) => {
+  const target = mermaidAliasTarget(name);
+  return target ? [{ name, target }] : [];
+});
+const mermaidLinks = new Set(mermaidAliases.map(({ name }) => join(tracedAliasesDir, name)));
+
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 
-// dereference:true materializes pnpm's symlinked store into real files —
-// junction-style links would dangle once they're copied out of .next/.
-await cp(standalone, dist, { recursive: true, dereference: true });
+// Preserve Turbopack's external names as modules. Their trace links can point
+// into the build machine's dependencies or to an excluded standalone path.
+// Real modules can ship in npm tarballs and resolve the single installed copy.
+await cp(standalone, dist, {
+  recursive: true,
+  dereference: true,
+  filter: (source) => !mermaidLinks.has(source),
+});
+for (const { name, target } of mermaidAliases) {
+  const directory = join(dist, ".next", "node_modules", name);
+  // Turbopack uses require for jsdom and native import for the ESM packages.
+  const specifier = JSON.stringify(target);
+  const commonJs = target === JSDOM_RUNTIME_PACKAGE;
+  const main = commonJs ? "index.cjs" : "index.mjs";
+  const source = commonJs
+    ? `module.exports = require(${specifier});\n`
+    : `export * from ${specifier};\nexport { default } from ${specifier};\n`;
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, "package.json"), `${JSON.stringify({ main, private: true })}\n`, "utf8");
+  await writeFile(join(directory, main), source, "utf8");
+}
 await cp(join(root, ".next", "static"), join(dist, ".next", "static"), {
   recursive: true,
   dereference: true,

@@ -32,10 +32,8 @@ jobs:
 
       # 22, not the declared engines floor of 20.9: pnpm 11.13.1 itself requires
       # Node >=22.13 (it loads `node:sqlite`, a 22-only builtin) and dies during
-      # `pnpm store path` on 20. CI therefore cannot run on the floor it ships.
-      # The >=20.9 claim is covered instead by scripts/packaging.test.ts, which
-      # asserts the engines value and the bin scripts' own version guard — the
-      # thing a user on Node 20 actually hits.
+      # `pnpm store path` on 20. The dist job runs the installed bundles on
+      # 20.9 via a separate executable and keeps the build and harness on 22.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -120,6 +118,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.9.0
+      - name: Record the packaged Node floor
+        id: node_floor
+        run: echo "path=$(command -v node)" >> "$GITHUB_OUTPUT"
       # 22 for the same reason as the check job — pnpm requires it.
       - uses: actions/setup-node@v4
         with:
@@ -130,5 +134,6 @@ jobs:
       - run: pnpm test scripts/impact-standalone.test.ts scripts/model-endpoint-standalone.test.ts scripts/packaging.test.ts
         env:
           CODEWIKI_REQUIRE_STANDALONE: "1"
+          CODEWIKI_PACKAGED_NODE: ${{ steps.node_floor.outputs.path }}
       # --ignore-scripts: dist/ was just built; prepack would rebuild it.
       - run: npm pack --ignore-scripts --dry-run

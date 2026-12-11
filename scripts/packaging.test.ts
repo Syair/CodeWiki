@@ -29,12 +29,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
+import { revalidateBundledPage } from "@/test/bundled-cli";
 import { expectMermaidSave } from "@/test/mcp-mermaid-save";
 import { scratchDir } from "@/test/scratch-dir";
 import config from "../next.config";
 import { DIST_DIR, distBundle, locateBundle } from "../bin/dist-layout.mjs";
 import { grammarSearchPaths } from "../src/lib/code/treesitter";
-import { MERMAID_RENDER_PACKAGES } from "./mermaid-runtime-packages.mjs";
+import { JSDOM_RUNTIME_PACKAGE, MERMAID_RENDER_PACKAGES, mermaidAliasTarget } from "./mermaid-runtime-packages.mjs";
 import vitestConfig from "../vitest.config";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -230,7 +231,7 @@ describe("dist/ assembly", () => {
 
   it("keeps Mermaid external so server validation initializes DOMPurify after JSDOM", () => {
     expect(nextConfig.serverExternalPackages).toEqual(
-      expect.arrayContaining(["web-tree-sitter", "mermaid", "dompurify", "jsdom"]),
+      expect.arrayContaining(["web-tree-sitter", ...MERMAID_RENDER_PACKAGES]),
     );
     for (const name of MERMAID_RENDER_PACKAGES) {
       expect(pkg.dependencies).toHaveProperty(name);
@@ -241,12 +242,9 @@ describe("dist/ assembly", () => {
 // The dist CI job supplies the built files and a registry connection. Unit
 // runs can exercise bundle validation without rebuilding Next or installing a tarball.
 it.skipIf(process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")(
-  "saves a Page with Mermaid from a clean npm install of the tarball",
+  "forwards Mermaid aliases and saves and Revalidates a Page from a clean npm install of the tarball",
   async () => {
     expect(existsSync(distBundle(root, "mcp")), "Run pnpm build:dist before packing").toBe(true);
-    for (const name of MERMAID_RENDER_PACKAGES) {
-      expect(existsSync(join(root, DIST_DIR, "node_modules", name))).toBe(false);
-    }
     const install = await scratchDir("codewiki-npm-install-");
     // Invoke npm's JS entry on Windows so a timeout terminates npm itself and
     // releases its handles on the scratch directory.
@@ -267,7 +265,43 @@ it.skipIf(process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")(
       const installed = join(install, "node_modules", ...pkg.name.split("/"));
       expect(existsSync(join(installed, DIST_DIR, ".next", "static"))).toBe(true);
       expect(existsSync(join(installed, DIST_DIR, "node_modules", "web-tree-sitter", "web-tree-sitter.wasm"))).toBe(true);
-      await expectMermaidSave(join(installed, pkg.bin["codewiki-mcp"]), join(install, "target"));
+
+      const nextRoot = join(installed, DIST_DIR, ".next");
+      const aliasRoot = join(nextRoot, "node_modules");
+      const runtimeCopies = [...MERMAID_RENDER_PACKAGES, "jsdom"];
+      const topLevelPackages = readdirSync(join(installed, DIST_DIR, "node_modules"));
+      expect(topLevelPackages.filter((name) => runtimeCopies.includes(name) || mermaidAliasTarget(name)))
+        .toEqual([]);
+      const aliasNames = readdirSync(aliasRoot);
+      expect(aliasNames.filter((name) => runtimeCopies.includes(name))).toEqual([]);
+      const aliases = aliasNames.flatMap((name) => {
+        const target = mermaidAliasTarget(name);
+        return target ? [{ name, target }] : [];
+      });
+      expect(aliases.map(({ target }) => target).sort()).toEqual([...MERMAID_RENDER_PACKAGES].sort());
+      for (const { name, target } of aliases) {
+        expect(readdirSync(join(aliasRoot, name)).sort()).toEqual([
+          target === JSDOM_RUNTIME_PACKAGE ? "index.cjs" : "index.mjs", "package.json",
+        ]);
+      }
+
+      const nodes = new Set([process.execPath, process.env.CODEWIKI_PACKAGED_NODE ?? process.execPath]);
+      for (const [index, node] of [...nodes].entries()) {
+        execFileSync(node, ["--input-type=module", "--eval", `
+          import assert from "node:assert/strict";
+          import { createRequire } from "node:module";
+          const require = createRequire(import.meta.url);
+          for (const { name, target } of ${JSON.stringify(aliases)}) {
+            if (target === ${JSON.stringify(JSDOM_RUNTIME_PACKAGE)}) assert.equal(require(name), require(target));
+            else assert.equal((await import(name)).default, (await import(target)).default);
+          }
+        `], { cwd: nextRoot, stdio: "pipe" });
+
+        const target = join(install, `target-${index}`);
+        await expectMermaidSave(join(installed, pkg.bin["codewiki-mcp"]), target, node);
+        expect(revalidateBundledPage(distBundle(installed, "cli"), target, "request-routing", node))
+          .toContain("Revalidated request-routing at");
+      }
     } finally {
       await rm(install, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }

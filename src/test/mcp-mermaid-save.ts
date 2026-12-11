@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect } from "vitest";
 
-export async function expectMermaidSave(bin: string, target: string) {
+export async function expectMermaidSave(bin: string, target: string, node = process.execPath) {
   const wiki = join(target, ".codewiki");
   await mkdir(wiki, { recursive: true });
   const env = {
@@ -20,7 +20,7 @@ export async function expectMermaidSave(bin: string, target: string) {
 
   const client = new Client({ name: "mermaid-bundle-smoke", version: "0.0.0" });
   const transport = new StdioClientTransport({
-    command: process.execPath,
+    command: node,
     args: [bin],
     cwd: target,
     env: {

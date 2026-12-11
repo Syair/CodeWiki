@@ -15,7 +15,7 @@ import { existsSync } from "node:fs";
 import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as impactSummary } from "@/app/api/workspaces/impact/route";
 import { POST as impactDetail } from "@/app/api/workspaces/impact/detail/route";
@@ -23,6 +23,7 @@ import { StatusReportSchema } from "@/cli/status-schema";
 import { SweepReportSchema } from "@/cli/sweep-schema";
 import { WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema, type ImpactInput } from "@/lib/wiki/workspace-impact/schema";
 import { createImpactTransportFixture, transportRoute, transportSecret } from "@/test/workspace-impact-transport";
+import { revalidateBundledPage } from "@/test/bundled-cli";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -164,14 +165,7 @@ describe("the packaged codewiki CLI", () => {
       "", "# Request routing", "", "Requests move from A to B.", "", chart, "",
     ].join("\n"));
 
-    const bundle = pathToFileURL(join(pkg, "dist", "cli", "cli.mjs")).href;
-    const output = execFileSync(process.execPath, ["--input-type=module", "--eval", `
-      const { run } = await import(${JSON.stringify(bundle)});
-      process.exitCode = await run(["revalidate", "routing", "--source", process.cwd()], {
-        cwd: process.cwd(), env: {}, interactive: true,
-        stdout: (text) => process.stdout.write(text), stderr: (text) => process.stderr.write(text),
-      });
-    `], { cwd: repo, encoding: "utf8", stdio: "pipe" });
+    const output = revalidateBundledPage(join(pkg, "dist", "cli", "cli.mjs"), repo, "routing");
     expect(output).toContain("Revalidated routing at");
     expect(await readFile(join(wiki, "routing.mdx"), "utf8")).toContain(chart);
   }, 30_000);
