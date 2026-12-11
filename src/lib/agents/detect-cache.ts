@@ -9,6 +9,7 @@
  */
 
 import { detect, type AgentStatus } from "./detect";
+import { testEndpointsEnabled } from "./test-endpoint";
 
 let cache: Promise<AgentStatus[]> | null = null;
 
@@ -20,10 +21,21 @@ function remember(pending: Promise<AgentStatus[]>): Promise<AgentStatus[]> {
   return pending;
 }
 
+/**
+ * Under the e2e profile a spec starts and stops its model stub after the memo
+ * is taken, so API Agents are detected again on each read. The CLI probes
+ * stay memoized.
+ */
+async function withCurrentApiAgents(pending: Promise<AgentStatus[]>): Promise<AgentStatus[]> {
+  const agents = await pending;
+  if (!testEndpointsEnabled()) return agents;
+  const api = new Map((await detect("api")).map((agent) => [agent.id, agent]));
+  return agents.map((agent) => api.get(agent.id) ?? agent);
+}
+
 /** Detected agents, probing at most once per process. */
 export function detectAgents(): Promise<AgentStatus[]> {
-  if (cache !== null) return cache;
-  return remember(detect());
+  return withCurrentApiAgents(cache ?? remember(detect()));
 }
 
 /** Probe again now and replace the memo with the new round. */

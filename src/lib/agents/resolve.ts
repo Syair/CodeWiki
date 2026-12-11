@@ -9,6 +9,7 @@ import { effectiveModel, effortArgsFor, missingCredentialMessage, modelArgsFor, 
 import { getProviderCredential } from "@/lib/credentials/store";
 import { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
 import { detectAgents } from "./detect-cache";
+import { testModelEndpoint } from "./test-endpoint";
 import type { AgentStatus } from "./detect";
 import { capacityLimitedAgent, configuredAgentCapacity } from "./capacity";
 import { meteredAgent, type AgentCall } from "./metered";
@@ -155,7 +156,10 @@ async function bind(
     if (!status.api) {
       return { ok: false, reason: "unavailable", message: "API agent is not configured" };
     }
-    const credential = await getProviderCredential(status.api.provider);
+    // The e2e profile's stub replaces both the key and the endpoint, so a
+    // browser test never reads the credential store or the environment.
+    const stub = await testModelEndpoint(status.api.provider);
+    const credential = stub ?? await getProviderCredential(status.api.provider);
     if (!credential) {
       return {
         ok: false,
@@ -167,9 +171,10 @@ async function bind(
       ok: true,
       agent: API_AGENTS[status.api.provider]({
         apiKey: credential.apiKey,
-        api: status.api,
+        api: stub ? { ...status.api, baseUrl: stub.baseUrl } : status.api,
         model: selectedModel,
         effort,
+        ...(stub && { refuseRedirects: true }),
       }),
     };
   }

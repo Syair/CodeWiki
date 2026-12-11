@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { securityHeaders } from "./src/lib/http/security-headers";
 import { TREE_SITTER_RUNTIME_PACKAGE, TREE_SITTER_WASM_GLOBS } from "./src/lib/code/grammars.mjs";
 
@@ -100,4 +101,12 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Only the development server can honour the e2e profile's model endpoint
+// (src/lib/agents/test-endpoint.ts). Every build compiles the seam away.
+export default function config(phase: string): NextConfig {
+  return {
+    ...nextConfig,
+    // A boolean, not code: Next JSON-encodes each value, so "false" would be a truthy string.
+    compiler: { defineServer: { __CODEWIKI_TEST_ENDPOINTS__: phase === PHASE_DEVELOPMENT_SERVER } },
+  };
+}

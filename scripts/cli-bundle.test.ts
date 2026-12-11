@@ -133,6 +133,12 @@ describe("the packaged codewiki CLI", () => {
     expect(existsSync(join(pkg, "dist", "node_modules", "web-tree-sitter"))).toBe(true);
   });
 
+  it("compiles the e2e profile's model endpoint away, though it bundles Agent resolution (COD-312)", async () => {
+    const bundle = await readFile(join(pkg, "dist", "cli", "cli.mjs"), "utf8");
+    expect(bundle).toContain("async function testModelEndpoint(");
+    expect(bundle).not.toContain("test-model-endpoints.json");
+  });
+
   it("runs status --json through the bundle, resolving a symbol with the vendored grammar", () => {
     const { status, stdout, stderr } = codewiki(["status", "--json", "--source", "repo"], dir);
     expect(stderr).toBe("");
