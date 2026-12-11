@@ -75,7 +75,7 @@ export function AppFlowDiagram({ laid }: { laid: LaidOut<AppFlow> }) {
                   data-domain-key={domain.key}
                   data-has-state-chart={domain.withStateChart > 0 ? "" : undefined}
                   style={{ viewTransitionName: transitionName("domain", domain.key) }}
-                  className={`flex h-full flex-col justify-center rounded-lg border px-3 text-center shadow-sm transition-colors hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${BOX_EMPHASIS[boxEmphasis(domain.key)]}`}
+                  className={`flex h-full flex-col justify-center rounded-lg border px-3 text-center shadow-sm transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${BOX_EMPHASIS[boxEmphasis(domain.key)]}`}
                 >
                   <span className="text-sm font-medium leading-5">{domain.name}</span>
                   <span className="mt-0.5 text-xs tabular-nums text-muted-foreground">

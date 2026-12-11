@@ -80,7 +80,8 @@ export function MapFilterBar({ foldedRequests }: { foldedRequests: number }) {
             aria-pressed={!hidden.has(kind)}
             onClick={() => toggle(kind)}
             data-map-filter={kind}
-            className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${FOCUS} ${
+            // No transition: on and off change text colour at once (COD-314).
+            className={`rounded-md border px-2 py-0.5 text-xs font-medium ${FOCUS} ${
               hidden.has(kind)
                 ? "border-dashed border-border text-muted-foreground line-through hover:border-foreground/50"
                 : "border-foreground/60 bg-card text-foreground hover:border-foreground"

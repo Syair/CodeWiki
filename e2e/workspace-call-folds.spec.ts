@@ -178,6 +178,8 @@ test("a request the approved Connection cites is drawn as it, the rest stay arro
 
   // Raw: the call is drawn whole beside the Connection, which reads its verb alone.
   await showRaw(page);
+  // The switch swaps its colours at once: there is no frame between them for a reader, or axe, to see (COD-314).
+  expect(await toggle.evaluate((el) => getComputedStyle(el).transitionDuration.split(",").every((d) => parseFloat(d) === 0))).toBe(true);
   await expect(connectionLabel(page)).toHaveText("calls");
   await expect(callArrows(page)).toHaveCount(1);
   await expect(page.locator("[data-call-folds]")).toHaveAttribute("data-call-folds", "raw");
