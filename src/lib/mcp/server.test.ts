@@ -209,10 +209,26 @@ describe("createCodewikiMcpServer", () => {
       const { resources } = await client.listResources();
       const guide = await client.readResource({ uri: "codewiki://authoring-guide" });
       const guideTool = await client.callTool({ name: "get_authoring_guide", arguments: {} });
-      return JSON.stringify({ tools, resources, guide, guideTool });
+      const instructions = client.getInstructions();
+      return JSON.stringify({ instructions, tools, resources, guide, guideTool });
     }
     /** Advice an Unattended endpoint would refuse: an update by id. */
     const UPDATE_ADVICE = /save_page`? (with|and) its `?id/;
+
+    it("sends its standing rules on initialize, worded by authority", async () => {
+      // The rules the shipped skills used to carry alone, so a client without
+      // them still learns them (instructions.ts).
+      const direct = (await connect({ authority: "direct" })).client.getInstructions() ?? "";
+      expect(direct).toContain("never by hand");
+      expect(direct).toContain("Consolidation");
+      expect(direct).toContain("check_drift once");
+      const unattended = (await connect({ authority: "unattended" })).client.getInstructions() ?? "";
+      expect(unattended).toContain("runs Unattended");
+      expect(unattended).not.toContain("check_drift once");
+      const readOnly = (await connect({ readOnly: true })).client.getInstructions() ?? "";
+      expect(readOnly).toContain("read-only");
+      expect(readOnly).not.toMatch(/save_page|revalidate_page/);
+    });
 
     it("sends a direct Agent to the update and Revalidation tools it lists", async () => {
       // Pins both patterns to real text, so their absence under unattended

@@ -59,8 +59,9 @@ export type McpToolName =
 
 /**
  * Write tools only a direct-authority server registers. An Unattended run
- * never Revalidates, so the unattended Live endpoint drops
- * `revalidate_page`; `save_page` stays, refusing updates and taking creates.
+ * never Revalidates and never edits the Feature map, so the unattended Live
+ * endpoint drops `revalidate_page` and `edit_feature_map`; `save_page` stays,
+ * refusing updates and taking creates.
  */
 const MCP_DIRECT_ONLY_TOOL_NAMES = [
   "edit_feature_map",

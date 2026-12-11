@@ -99,7 +99,7 @@ test("desktop: a Feature with a pending chart, its enhancement reviewed as a dif
               target: { ...target, chartId: "one-page-generation-run" },
               step: "review",
               expectation: { projectId: null, mapRevision: "sha256:shown" },
-              proposal: { slug: "page-generation", title: "Page generation", before, after, pageRevision: "shown" },
+              proposal: { slug: "stub-page-generation", title: "Page generation", before, after, pageRevision: "shown" },
             },
           },
         })
