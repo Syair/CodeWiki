@@ -170,7 +170,8 @@ async function discover(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "E2E real discovery: Feature map" })).toBeVisible();
   const section = page.getByRole("region", { name: "Relationship discovery" });
   await section.getByRole("button", { name: "Change profile" }).click();
-  await section.getByRole("button", { name: /DeepSeek/ }).click();
+  // The Agent, not its model: once selected, the picker also lists DeepSeek's models.
+  await section.getByRole("button", { name: /^DeepSeek API\b/ }).click();
   await section.getByRole("button", { name: "Done" }).click();
   const start = section.getByRole("button", { name: "Discover relationships" });
   await expect(start).toBeEnabled({ timeout: 30_000 });
