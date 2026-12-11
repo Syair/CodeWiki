@@ -98,10 +98,12 @@ export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
 export const MEMBER_READ_TIMEOUT = 45_000;
 
 /**
- * Wait until no button is part-way through fading in. The shared Button fades
- * from its disabled opacity when it is enabled, and a scan taken mid-fade
- * reads a contrast no reader sees once it settles (COD-314). Disabled buttons
- * are exempt from the contrast rule, so they need not settle.
+ * Wait until no button is part-way through fading in, and no CSS transition
+ * or animation is running. A scan taken mid-way reads a contrast no reader
+ * sees once it settles (COD-314). Controls now change opacity and colour at
+ * once, but a control that still eases any property is waited for, so the
+ * scan always sees a settled frame. Disabled buttons are exempt from the
+ * contrast rule, so they need not settle.
  */
 export async function buttonsSettled(page: Page): Promise<void> {
   // A button is enabled once what it depends on has loaded (the Agent list for
@@ -110,6 +112,12 @@ export async function buttonsSettled(page: Page): Promise<void> {
   await page.waitForFunction(() =>
     [...document.querySelectorAll("button")].every(
       (button) => button.disabled || getComputedStyle(button).opacity === "1",
+    ) &&
+    // And no CSS transition or animation is part-way (COD-314): a frame between
+    // two colours or opacities is no state a reader settles on. An endless one
+    // (a spinner) or a paused one never finishes, and is not waited for.
+    document.getAnimations().every(
+      (animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity,
     ),
   );
 }

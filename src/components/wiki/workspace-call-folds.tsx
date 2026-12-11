@@ -54,7 +54,9 @@ export function CallFoldSwitch({
         aria-pressed={raw}
         aria-describedby="workspace-map-folds"
         onClick={() => setRaw(!raw)}
-        className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${FOCUS} ${
+        // No colour transition: pressing swaps foreground and background, and a
+        // frame between the two falls below contrast (COD-314).
+        className={`rounded-md border px-2 py-0.5 text-xs font-medium ${FOCUS} ${
           raw ? "border-foreground/60 bg-foreground text-background" : "border-border bg-card hover:border-foreground/50"
         }`}
       >

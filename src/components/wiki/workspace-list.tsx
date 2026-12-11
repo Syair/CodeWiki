@@ -104,7 +104,7 @@ export function WorkspaceList({
               <li key={workspace.id}>
                 <Link
                   href={workspaceUrl(workspace.id)}
-                  className="flex items-center gap-3 rounded-lg border border-border p-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex items-center gap-3 rounded-lg border border-border p-4 transition-colors motion-reduce:transition-none hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{workspace.name}</span>

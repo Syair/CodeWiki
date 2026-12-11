@@ -41,8 +41,9 @@ export async function relatedPagesForReader(
   pageId: string,
   opts: RelevanceOpts = {},
   pages?: LoadedPage[],
+  loadMap = ensureRoutingMap,
 ): Promise<RelatedPageView[]> {
-  const map = await ensureRoutingMap(wikiDir);
+  const map = await loadMap(wikiDir);
 
   const edges = await crossLinkEdges(wikiDir, map, pages);
   // Keep already-linked pairs — a cross-linked neighbour that also shares code

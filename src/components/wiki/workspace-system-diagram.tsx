@@ -222,7 +222,7 @@ export function WorkspaceSystemDiagram({
                     <a
                       href={member.mapUrl}
                       data-member-map
-                      className={`${shape} transition-colors hover:border-foreground/50 ${FOCUS}`}
+                      className={`${shape} transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 ${FOCUS}`}
                     >
                       {words}
                     </a>

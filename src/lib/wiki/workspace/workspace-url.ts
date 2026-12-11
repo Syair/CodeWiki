@@ -34,9 +34,10 @@ const WORKSPACE_SEGMENT = "w";
 
 /**
  * The screens of one Workspace, in the order its navigation lists them. The
- * Overview is the Workspace's own URL. `ask` is Workspace Ask's full page (COD-305).
+ * Overview is the Workspace's own URL. `ask` is Workspace Ask's full page (COD-305),
+ * `impact` the Workspace impact view (COD-309).
  */
-export const WORKSPACE_SECTIONS = ["overview", "map", "search", "ask", "projects", "settings"] as const;
+export const WORKSPACE_SECTIONS = ["overview", "map", "search", "ask", "impact", "projects", "settings"] as const;
 export type WorkspaceSection = (typeof WORKSPACE_SECTIONS)[number];
 
 /** The path segment under `/w/<id>` of each section; the Overview has none. */
@@ -45,6 +46,7 @@ export const SECTION_SEGMENTS: Record<WorkspaceSection, string | null> = {
   map: "map",
   search: "search",
   ask: "ask",
+  impact: "impact",
   projects: "projects",
   settings: "settings",
 };
@@ -83,8 +85,13 @@ const CITATION_PARAMS = { memberId: "m", projectId: "p", url: "to", checkout: "c
  * member that supplied the Page. Two checkouts can hold one id, and its
  * binding can move after the answer, so the address alone could open the other.
  */
-export function workspaceAskCitationUrl(workspace: string, citation: WorkspaceAskCitation): string {
-  return withSearchParams(`${workspaceUrl(workspace, "ask")}/open`, {
+export function workspaceAskCitationUrl(
+  workspace: string,
+  citation: WorkspaceAskCitation,
+  /** The screen the link was drawn on, where a refusal is explained: Ask's citations, or the impact view's targets. */
+  section: Extract<WorkspaceSection, "ask" | "impact"> = "ask",
+): string {
+  return withSearchParams(`${workspaceUrl(workspace, section)}/open`, {
     [CITATION_PARAMS.memberId]: citation.memberId,
     [CITATION_PARAMS.projectId]: citation.projectId,
     [CITATION_PARAMS.url]: citation.url,
@@ -151,8 +158,11 @@ export type WorkspacePath = { kind: "list" } | { kind: "workspace"; workspaceId:
 export function parseWorkspacePath(pathname: string): WorkspacePath | null {
   if (pathname === WORKSPACES_URL || pathname === `${WORKSPACES_URL}/`) return { kind: "list" };
   // A followed Ask citation that is not opened is explained on Ask's own screen.
-  const citation = new RegExp(`^/${WORKSPACE_SEGMENT}/([^/]+)/${SECTION_SEGMENTS.ask}/open/?$`).exec(pathname);
-  if (citation) return { kind: "workspace", workspaceId: workspaceIdFromSegment(citation[1]!), section: "ask" };
+  const citation = new RegExp(`^/${WORKSPACE_SEGMENT}/([^/]+)/(${SECTION_SEGMENTS.ask}|${SECTION_SEGMENTS.impact})/open/?$`).exec(pathname);
+  if (citation) {
+    const section = citation[2] === SECTION_SEGMENTS.ask ? "ask" : "impact";
+    return { kind: "workspace", workspaceId: workspaceIdFromSegment(citation[1]!), section };
+  }
   const match = new RegExp(`^/${WORKSPACE_SEGMENT}/([^/]+)(?:/([^/]*))?/?$`).exec(pathname);
   if (!match) return null;
   const workspaceId = workspaceIdFromSegment(match[1]!);

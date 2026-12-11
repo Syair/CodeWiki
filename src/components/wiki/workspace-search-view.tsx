@@ -59,7 +59,7 @@ export function WorkspaceSearchForm({
 }
 
 const HIT =
-  "block w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "block w-full rounded-md px-3 py-2 text-left transition-colors motion-reduce:transition-none hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * One result: a link to the member's own address for it, which loads in full

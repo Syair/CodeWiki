@@ -166,9 +166,12 @@ export function _clearPageParseCache(): void {
  * Reads fan out (the sweep is pure IO wait, and serializing it forfeited all
  * overlap); the returned order still follows `listSlugs`.
  */
-export async function loadWikiPages(wikiDir: string): Promise<LoadedPage[]> {
+export async function loadWikiPages(wikiDir: string, read?: typeof readPage): Promise<LoadedPage[]> {
   const slugs = await listSlugs(wikiDir);
-  const pages = await mapBounded(slugs, READ_CONCURRENCY, (slug) => loadWikiPage(slug, wikiDir));
+  const pages = await mapBounded(
+    slugs, READ_CONCURRENCY, (slug) => loadWikiPage(slug, wikiDir, read),
+    read && { settle: "all" },
+  );
   return pages.filter((page): page is LoadedPage => page !== null);
 }
 
@@ -177,8 +180,8 @@ export async function loadWikiPages(wikiDir: string): Promise<LoadedPage[]> {
  * single-Page form of {@link loadWikiPages}, sharing its parse memo and its
  * "unparseable frontmatter reads as null" rule.
  */
-export async function loadWikiPage(slug: string, wikiDir: string): Promise<LoadedPage | null> {
-  const raw = await readPage(slug, wikiDir);
+export async function loadWikiPage(slug: string, wikiDir: string, read = readPage): Promise<LoadedPage | null> {
+  const raw = await read(slug, wikiDir);
   if (!raw) return null;
   const split = parseRead(raw.source);
   return {

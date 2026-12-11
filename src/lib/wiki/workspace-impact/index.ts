@@ -41,6 +41,8 @@ async function analyze(
   workspaceId: string, member: string, limits: ImpactLimits, signal: AbortSignal,
   prepare: (scope: Awaited<ReturnType<typeof loadImpactScope>>) => Promise<ImpactReplay>,
   location?: ImpactSaveLocation,
+  /** Carry each member's checkout token in the result; never in the snapshot digest. */
+  checkoutTokens = false,
 ) {
   const coverage: ImpactCoverage[] = [];
   const budget = scanBudget(limits);
@@ -77,6 +79,7 @@ async function analyze(
   if (input.kind !== "seeds" && scope.selected.info.revision.dirty) coverage.push({
     stage: "scope", status: "unavailable", code: "current-evidence-includes-dirty-content", memberId: scope.selected.info.id,
   });
+  // The V1 projection, as every existing context was digested: no checkout token.
   const members = scope.members.map(({ info }) => info);
   const snapshot = digest([
     scope.definitionFingerprint, scope.workspaceMapFingerprint, members,
@@ -89,7 +92,11 @@ async function analyze(
   const artifact = { context, input, limits, snapshot };
   const result: WorkspaceImpactSummary = {
     ...emptySummary(workspaceId, limits), analysisId, context,
-    input: inputSummary(input), members, coverage, omittedItems: graph.omittedNodes,
+    input: inputSummary(input),
+    members: checkoutTokens
+      ? scope.members.map(({ info, checkoutToken }) => (checkoutToken ? { ...info, checkoutToken } : info))
+      : members,
+    coverage, omittedItems: graph.omittedNodes,
   };
   return { result, graph, artifact };
 }
@@ -127,7 +134,7 @@ async function summarize(
     }
     knownId = workspaceId;
     const analyzed = await analyze(workspaceId, request.member, limits, signal,
-      (scope) => freezeInput(request.input, scope, limits), location);
+      (scope) => freezeInput(request.input, scope, limits), location, request.include?.includes("checkoutTokens") ?? false);
     let summary = fitSummary(analyzed.result, analyzed.graph.items, analyzed.graph.evidence);
     signal.throwIfAborted();
     if (!summary.context) return summary;

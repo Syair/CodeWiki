@@ -17,6 +17,7 @@ import { workspaceDefinitionFingerprint } from "@/lib/wiki/workspace/workspace-b
 import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 import { ImpactGit } from "./git";
 import type { ImpactCoverage, ImpactMember, ImpactTarget } from "./schema";
+import { checkoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { assertImpactDirectory, compareText, digest, ImpactSnapshot, MAX_MAP_BYTES,
   readDirectImpactDirectory, readExact, readImpactDirectory, safePath, type ImpactDirectory, type ScanBudget } from "./snapshot";
 
@@ -33,6 +34,13 @@ export type ImpactScopeMember = {
   wiki: ImpactSnapshot | null;
   metadata: ImpactSnapshot | null;
   map: FeatureMap | null;
+  /**
+   * The opaque token of the source and wiki directories this analysis pinned
+   * (`checkoutToken`), null without a Project id or wiki. Kept beside `info`,
+   * never in it: it is no part of the V1 snapshot digest, and a summary carries
+   * it only when its request asks (`include: ["checkoutTokens"]`).
+   */
+  checkoutToken: string | null;
 };
 
 export type ImpactScope = {
@@ -140,7 +148,9 @@ export async function loadImpactScope(
       checkout: "unavailable", mapRevision: null,
       revision: { commit: null, dirty: null, dirtyStatusHash: null, scannedContentHash: null },
     };
-    const member: ImpactScopeMember = { identity, info, git: null, source: null, wiki: null, metadata: null, map: null };
+    const member: ImpactScopeMember = {
+      identity, info, git: null, source: null, wiki: null, metadata: null, map: null, checkoutToken: null,
+    };
     members.push(member);
     if (!project) {
       if (project === null) info.checkout = "ambiguous";
@@ -187,6 +197,8 @@ export async function loadImpactScope(
       }
     }
     if (!info.projectId) coverage.push({ stage: "scope", status: "unavailable", code: "project-id-unavailable", memberId: id });
+    // Names the very checkout this analysis read, for a reader to open no other.
+    else member.checkoutToken = checkoutToken(info.projectId, root, wikiDir);
     const mapFile = await member.metadata.read(featureMapPath(""), MAX_MAP_BYTES);
     if (mapFile.kind === "ok") {
       info.mapRevision = mapFile.hash;

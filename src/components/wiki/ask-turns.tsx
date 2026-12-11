@@ -234,7 +234,7 @@ export function AskAnswerBody({
           </button>
 
           {quotesOpen && (
-            <div className="mt-1.5 space-y-2 animate-in fade-in-0 slide-in-from-top-1 duration-150 ease-out">
+            <div className="mt-1.5 space-y-2 animate-in slide-in-from-top-1 duration-150 ease-out motion-reduce:animate-none">
               {quotes.map((quote, i) => (
                 <blockquote
                   key={i}
