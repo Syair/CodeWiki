@@ -85,7 +85,8 @@ describe.skipIf(!fresh && process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")("the 
     expect(agents.find(({ id }) => id === "deepseek")).toMatchObject({ available: false, api: { credentialSource: null } });
   });
 
-  it("ships no server code that names the endpoint file", async () => {
+  // Reads every chunk of the packaged server.
+  it("ships no server code that names the endpoint file", { timeout: 30_000 }, async () => {
     const naming: string[] = [];
     for await (const file of files(join(dist, ".next", "server"))) {
       if ((await readFile(file, "utf8")).includes("test-model-endpoints.json")) naming.push(file);

@@ -62,6 +62,9 @@ async function write(path: string, text: string | Uint8Array) {
   await writeFile(path, text);
 }
 
+// Every test that calls checkout() creates Git repositories and runs an analysis over them (COD-324).
+const GIT_FIXTURE_TIMEOUT = 15_000;
+
 async function checkout(name: string, serial: number, files: Record<string, string>, features: Feature[] | null = [], register = true) {
   const path = join(root, name);
   const wiki = join(path, WIKI_DIR);
@@ -105,7 +108,7 @@ function detail(summary: WorkspaceImpactSummary, ids = summary.items.map(({ id }
   return { version: 1, workspaceId: summary.workspaceId, context: summary.context!, ids };
 }
 
-it("replaces absolute and file-URL registry display names with opaque member ids", async () => {
+it("replaces absolute and file-URL registry display names with opaque member ids", { timeout: GIT_FIXTURE_TIMEOUT }, async () => {
   const { request, api, web, third } = await fixture(true);
   await addProject({ path: api.path, name: api.path });
   await addProject({ path: web.path, name: ' "file:///C:/Users/fixture/private-checkout" ' });
@@ -118,7 +121,7 @@ it("replaces absolute and file-URL registry display names with opaque member ids
   expect(summary.members.find(({ projectId }) => projectId === third?.projectId)?.name).toBe("isolated");
 });
 
-describe("Workspace impact operation", () => {
+describe("Workspace impact operation", { timeout: GIT_FIXTURE_TIMEOUT }, () => {
   // Builds three Git checkouts and analyzes package, HTTP, and cycle evidence across them.
   it("finds direct Features, reverse package and HTTP consumers, distinct observations, cycles and an isolated member", async () => {
     const { request, workspace, api, web, third, clientFeature, providerFeature } = await fixture(true);
@@ -414,7 +417,7 @@ describe("Workspace impact operation", () => {
 });
 
 
-describe("PR 209 review regressions", () => {
+describe("PR 209 review regressions", { timeout: GIT_FIXTURE_TIMEOUT }, () => {
   it("refuses a junction retargeted to an NTFS checkout whose path folds to the registered key", async ({ skip }) => {
     if (process.platform !== "win32") return skip("Requires Windows path folding and NTFS junctions.");
     const first = await checkout("ClientK", 1, { "src/shared.ts": "export const value = 1;\n" }, [], false);
@@ -641,7 +644,7 @@ describe("PR 209 review regressions", () => {
 });
 
 
-describe("PR 209 verification regressions", () => {
+describe("PR 209 verification regressions", { timeout: GIT_FIXTURE_TIMEOUT }, () => {
   const registryPath = () => join(root, "home", ".codewiki", "config.json");
 
   async function useLegacyPath(original: string, spelling: string): Promise<Buffer> {
