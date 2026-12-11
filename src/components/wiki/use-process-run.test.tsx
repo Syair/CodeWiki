@@ -176,6 +176,25 @@ describe("useProcessRun", () => {
       expect(terminal).toEqual([snap("complete")]);
       expect(losses).toEqual([]);
     });
+
+    it("lets a start's snapshot land after a later reread found no run", async () => {
+      let answerStart: (value: unknown) => void = () => {};
+      client.start.mockReturnValueOnce(new Promise((resolve) => (answerStart = resolve)));
+      const { result } = mount();
+      await flush();
+
+      let started: Promise<unknown> = Promise.resolve();
+      await act(async () => {
+        started = result.current.start({ go: true });
+        // Issued after the start, answered before it: an empty read applies nothing.
+        await result.current.reread();
+      });
+      await act(async () => {
+        answerStart(ok(snap("running")));
+        await started;
+      });
+      expect(result.current.snapshot).toEqual(snap("running"));
+    });
   });
 
   describe("polling failure tolerance", () => {

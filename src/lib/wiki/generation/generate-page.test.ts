@@ -643,7 +643,7 @@ describe("generatePage (fake agent)", () => {
     expect(await refusal("ORPHANED")).toContain('ancestor "GHOST" is missing from the routing map');
   });
 
-  it("rejects regeneration parent changes, including descendant, missing, and null targets", { timeout: PUBLICATION_TIMEOUT }, async () => {
+  it("rejects regeneration parent changes, including descendant, missing, and null targets", async () => {
     await writeFile(
       join(wikiDir, "root-page.mdx"),
       storedPage({ id: "ROOT", title: "Root page" }),
@@ -705,7 +705,7 @@ describe("generatePage (fake agent)", () => {
     await expect(readFile(join(wikiDir, `${expectedSlug}.mdx`), "utf8")).resolves.toContain(
       `title: ${title}`,
     );
-  });
+  }, PUBLICATION_TIMEOUT);
 
   it("defers disk publication for an outer batch commit", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const agent = createFakeAgent({ respond: validPage("Deferred page") });

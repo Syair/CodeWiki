@@ -182,12 +182,13 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   const inFlight = snapshot ? isRunInFlight(snapshot.phase) : false;
 
   const adoptRead = useCallback(
-    (result: ActionResult<RunRead<TSnapshot>>) => {
+    (result: ActionResult<RunRead<TSnapshot>>, ticket: number) => {
       if (!result.ok || !result.data.run) return;
       const adopt = attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
-      if (adopt(result.data.run)) observe(result.data.run, "attach");
+      // Claimed only for a snapshot it adopts: an empty or refused read applies nothing.
+      if (adopt(result.data.run) && fresh(ticket)) observe(result.data.run, "attach");
     },
-    [observe],
+    [observe, fresh],
   );
 
   // Reattach on mount: the run may have been started before this component
@@ -196,12 +197,12 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
     let active = true;
     const ticket = issue();
     void client.read().then((result) => {
-      if (active && result.ok && fresh(ticket)) adoptRead(result);
+      if (active) adoptRead(result, ticket);
     });
     return () => {
       active = false;
     };
-  }, [client, adoptRead, issue, fresh]);
+  }, [client, adoptRead, issue]);
 
   useEffect(() => {
     if (!inFlight) return;
@@ -281,9 +282,9 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   const reread = useCallback(async () => {
     const ticket = issue();
     const result = await client.read();
-    if (result.ok && fresh(ticket)) adoptRead(result);
+    adoptRead(result, ticket);
     return result;
-  }, [client, adoptRead, issue, fresh]);
+  }, [client, adoptRead, issue]);
 
   const detach = useCallback(() => {
     setSnapshot(null);
