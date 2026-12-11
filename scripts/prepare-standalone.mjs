@@ -64,6 +64,22 @@ for (const pkg of ["sharp", "@img"]) {
   await rm(join(dist, "node_modules", pkg), { recursive: true, force: true });
 }
 
+// Next tracing can copy the repo's .gitignore, whose /.next and /node_modules
+// rules strip the assembled runtime from npm pack. Allowlist the built files
+// here so traced checkout files such as .env still stay out of the tarball.
+await writeFile(join(dist, ".npmignore"), [
+  "/*",
+  "!/.codewiki-build.json",
+  "!/.next/",
+  "!/cli/",
+  "!/mcp/",
+  "!/node_modules/",
+  "!/package.json",
+  "!/public/",
+  "!/server.js",
+  "",
+].join("\n"), "utf8");
+
 // A stamp, so a test can tell a dist/ built from the current excludes from one
 // left by an older layout. Without it a stale tree fails the exclusion test for
 // a reason that has nothing to do with the working copy.

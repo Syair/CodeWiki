@@ -14,6 +14,12 @@ importers:
       dompurify:
         specifier: ^3.4.5
         version: 3.4.5
+      jsdom:
+        specifier: ^29.1.1
+        version: 29.1.1(@noble/hashes@1.8.0)
+      mermaid:
+        specifier: 11.15.0
+        version: 11.15.0
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.12.1
@@ -78,15 +84,9 @@ importers:
       graphology-communities-louvain:
         specifier: ^2.0.2
         version: 2.0.2(graphology-types@0.24.8)
-      jsdom:
-        specifier: ^29.1.1
-        version: 29.1.1(@noble/hashes@1.8.0)
       lucide-react:
         specifier: ^1.16.0
         version: 1.16.0(react@19.2.4)
-      mermaid:
-        specifier: ^11.15.0
-        version: 11.15.0
       next:
         specifier: 16.2.6
         version: 16.2.6(@babel/core@7.29.0)(@playwright/test@1.61.1)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)

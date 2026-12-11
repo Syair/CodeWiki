@@ -10,8 +10,8 @@
  * one directory below dist/ exactly as dist/mcp/server.mjs does, so the
  * grammar probe in lib/code/treesitter finds the same copy.
  *
- * `--dist <dir>` builds a self-contained package instead, bundle and vendored
- * runtime both under <dir>, for scripts/cli-bundle.test.ts: a test that
+ * `--dist <dir>` puts the bundle and vendored tree-sitter under <dir>
+ * for scripts/cli-bundle.test.ts: a test that
  * rebuilt the repository's own dist/ would race scripts/mcp-bundle.test.ts,
  * which rebuilds and serves from it in a parallel worker.
  *

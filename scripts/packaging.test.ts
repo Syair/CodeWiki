@@ -22,21 +22,26 @@ import {
   readdirSync,
   writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
+import { expectMermaidSave } from "@/test/mcp-mermaid-save";
+import { scratchDir } from "@/test/scratch-dir";
 import config from "../next.config";
 import { DIST_DIR, distBundle, locateBundle } from "../bin/dist-layout.mjs";
 import { grammarSearchPaths } from "../src/lib/code/treesitter";
+import { MERMAID_RENDER_PACKAGES } from "./mermaid-runtime-packages.mjs";
 import vitestConfig from "../vitest.config";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const nextConfig = config(PHASE_PRODUCTION_BUILD);
 
 type PackageManifest = {
+  name: string;
   engines: { node: string };
   dependencies?: Record<string, string>;
   scripts: Record<string, string | undefined>;
@@ -227,19 +232,48 @@ describe("dist/ assembly", () => {
     expect(nextConfig.serverExternalPackages).toEqual(
       expect.arrayContaining(["web-tree-sitter", "mermaid", "dompurify", "jsdom"]),
     );
-    // renderability.ts imports it directly, so it ships as a dependency of its
-    // own rather than whichever copy Mermaid happens to resolve.
-    expect(pkg.dependencies).toHaveProperty("dompurify");
-
-    // The adapter and Mermaid must be traced as one external runtime in the
-    // standalone artifact; otherwise a production build can load a second
-    // DOMPurify copy even though module-level tests pass.
-    const includes = nextConfig.outputFileTracingIncludes as Record<string, string[]>;
-    expect(Object.values(includes).some((files) => files.includes("node_modules/dompurify/**"))).toBe(true);
-    expect(Object.values(includes).some((files) => files.includes("node_modules/jsdom/**"))).toBe(true);
-    expect(Object.values(includes).some((files) => files.includes("node_modules/mermaid/**"))).toBe(true);
+    for (const name of MERMAID_RENDER_PACKAGES) {
+      expect(pkg.dependencies).toHaveProperty(name);
+    }
   });
 });
+
+// The dist CI job supplies the built files and a registry connection. Unit
+// runs can exercise bundle validation without rebuilding Next or installing a tarball.
+it.skipIf(process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")(
+  "saves a Page with Mermaid from a clean npm install of the tarball",
+  async () => {
+    expect(existsSync(distBundle(root, "mcp")), "Run pnpm build:dist before packing").toBe(true);
+    for (const name of MERMAID_RENDER_PACKAGES) {
+      expect(existsSync(join(root, DIST_DIR, "node_modules", name))).toBe(false);
+    }
+    const install = await scratchDir("codewiki-npm-install-");
+    // Invoke npm's JS entry on Windows so a timeout terminates npm itself and
+    // releases its handles on the scratch directory.
+    const [npm, ...npmArgs] = process.platform === "win32"
+      ? [process.execPath, join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")]
+      : ["npm"];
+    try {
+      const [{ filename }] = JSON.parse(execFileSync(npm, [...npmArgs,
+        "pack", "--ignore-scripts", "--json", "--pack-destination", install,
+      ], {
+        cwd: root, encoding: "utf8", timeout: 60_000,
+      })) as [{ filename: string }];
+      writeFileSync(join(install, "package.json"), '{"private":true}\n');
+      execFileSync(npm, [...npmArgs, "install", "--no-audit", "--no-fund", join(install, filename)], {
+        cwd: install, stdio: "pipe", timeout: 240_000,
+      });
+
+      const installed = join(install, "node_modules", ...pkg.name.split("/"));
+      expect(existsSync(join(installed, DIST_DIR, ".next", "static"))).toBe(true);
+      expect(existsSync(join(installed, DIST_DIR, "node_modules", "web-tree-sitter", "web-tree-sitter.wasm"))).toBe(true);
+      await expectMermaidSave(join(installed, pkg.bin["codewiki-mcp"]), join(install, "target"));
+    } finally {
+      await rm(install, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  },
+  330_000,
+);
 
 describe("test artifacts excluded from the tarball", () => {
   // `npm pack --ignore-scripts --dry-run` once showed dist/e2e/*.spec.ts,

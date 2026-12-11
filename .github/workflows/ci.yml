@@ -127,7 +127,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:dist
-      - run: pnpm test scripts/impact-standalone.test.ts scripts/model-endpoint-standalone.test.ts
+      - run: pnpm test scripts/impact-standalone.test.ts scripts/model-endpoint-standalone.test.ts scripts/packaging.test.ts
         env:
           CODEWIKI_REQUIRE_STANDALONE: "1"
       # --ignore-scripts: dist/ was just built; prepack would rebuild it.

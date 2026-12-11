@@ -9,9 +9,10 @@
  * tree-sitter (web-tree-sitter + grammar .wasm) stays external: it is loaded
  * via fs at runtime (drift capture; best-effort, degrades gracefully when
  * absent), so its packages are copied next to the bundle as local runtime
- * assets rather than inlined. The MDX validation chain is bundled:
- * externalizing only its top-level package omits transitive peers in clean
- * npm installs.
+ * assets. The MDX compiler is bundled because externalizing only its top-level
+ * package omits transitive peers in clean npm installs. The Mermaid runtime
+ * is external because jsdom needs its package-relative assets and Mermaid
+ * needs the DOMPurify instance the validator initialized.
  *
  * Run via: pnpm build:dist — this script runs last and asserts the assembled
  * dist/ is complete, so running it alone (without prepare-standalone) fails.
@@ -21,7 +22,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { DIST_DIR, distBundle } from "../bin/dist-layout.mjs";
-import { bundleForNode, EXTERNAL_PACKAGES, root, vendorRuntime } from "./node-bundle.mjs";
+import { bundleForNode, root, TREE_SITTER_PACKAGES, vendorRuntime } from "./node-bundle.mjs";
 
 const outfile = distBundle(root, "mcp");
 const outdir = dirname(outfile);
@@ -64,7 +65,7 @@ const required = mcpOnly
 for (const artifact of required) {
   if (!existsSync(artifact)) missing.push(artifact);
 }
-for (const pkg of EXTERNAL_PACKAGES) {
+for (const pkg of TREE_SITTER_PACKAGES) {
   const dir = join(vendorDir, pkg);
   const hasWasm =
     existsSync(dir) && (await readdir(dir)).some((entry) => entry.endsWith(".wasm"));
