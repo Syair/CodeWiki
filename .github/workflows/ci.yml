@@ -47,11 +47,9 @@ jobs:
       # resolve. The two disagree often enough that only checking one of them
       # leaves the other's breaks to be found by hand.
       - run: pnpm typecheck:compat
-      # The bin shims must keep LF endings or the published CLI breaks on a
-      # POSIX shell. `check:bin-eol` was wired only to `prepack`, and the dist
-      # job runs `npm pack --ignore-scripts`, so nothing in CI ever ran it —
+      # The bin shims must keep LF endings or the CLI breaks on a POSIX shell,
       # and this repo is developed on Windows, where CRLF is what an editor
-      # hands you. Run it explicitly, on both halves of the matrix.
+      # hands you. Run the gate on both halves of the matrix.
       - run: pnpm check:bin-eol
       - run: pnpm test
 
@@ -110,9 +108,9 @@ jobs:
           retention-days: 7
 
   dist:
-    # The published artifact is a prebuilt dist/, and `prepack` is
-    # the only thing that assembles it — so a broken build:dist is otherwise
-    # first discovered mid-publish. build-mcp asserts the artifact is complete.
+    # The CLI, the MCP server and the web app all run from a prebuilt dist/,
+    # so a broken build:dist breaks every bin at once. build-mcp asserts the
+    # artifact is complete, and the packaging tests install and run it.
     name: build:dist
     runs-on: ubuntu-latest
     steps:
@@ -135,5 +133,3 @@ jobs:
         env:
           CODEWIKI_REQUIRE_STANDALONE: "1"
           CODEWIKI_PACKAGED_NODE: ${{ steps.node_floor.outputs.path }}
-      # --ignore-scripts: dist/ was just built; prepack would rebuild it.
-      - run: npm pack --ignore-scripts --dry-run

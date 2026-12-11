@@ -1,6 +1,7 @@
 {
   "name": "@syair/codewiki",
   "version": "0.2.0",
+  "private": true,
   "packageManager": "pnpm@11.13.1",
   "description": "Generates and maintains a Notion-style wiki for a local codebase, with citations back to code that stay accurate as the code drifts.",
   "license": "Apache-2.0",
@@ -42,9 +43,6 @@
   "engines": {
     "node": ">=20.9.0"
   },
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "next build",
@@ -60,7 +58,6 @@
     "bench:impact": "node scripts/build-bench.mjs && node .bench/bench-impact.mjs",
     "bench:reader": "node scripts/build-bench.mjs && node .bench/bench-reader.mjs",
     "validate:wiki": "vitest run src/lib/wiki/store/format-health.test.ts src/lib/wiki/feature-map/committed-map.test.ts -t \"repo's own committed corpus\"",
-    "prepack": "node scripts/check-bin-eol.mjs && pnpm build:dist",
     "check:bin-eol": "node scripts/check-bin-eol.mjs",
     "start": "next start",
     "lint": "eslint",
