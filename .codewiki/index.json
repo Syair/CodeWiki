@@ -830,7 +830,8 @@
         "src/components/project-switcher.tsx",
         "src/lib/projects/projects-client.ts",
         "src/app/api/projects/route.ts",
-        "src/app/page.tsx"
+        "src/app/page.tsx",
+        "src/lib/wiki/workspace/reader-scope.ts"
       ],
       "symbols": [
         "src/app/(app)/layout.tsx#AppLayout",
@@ -845,7 +846,8 @@
         "src/lib/projects/registry.ts#loadRegistry",
         "src/lib/wiki/workspace/project-checkouts.ts#bindProjectCheckout",
         "src/lib/wiki/workspace/project-checkouts.ts#projectIdOpenings",
-        "src/lib/wiki/workspace/project-checkouts.ts#readProjectCheckouts"
+        "src/lib/wiki/workspace/project-checkouts.ts#readProjectCheckouts",
+        "src/lib/wiki/workspace/reader-scope.ts#resolveReaderScope"
       ],
       "files": [],
       "lines": [],
@@ -1180,10 +1182,10 @@
         "src/lib/wiki/ask/workspace-contract.ts",
         "src/lib/wiki/ask/ask-client.ts",
         "src/lib/wiki/ask/project-transcript.ts",
+        "src/components/wiki/workspace-ask.tsx",
         "src/app/(app)/wiki/layout.tsx",
         "src/components/wiki/ask-overlay.tsx",
         "src/components/wiki/ask-page.tsx",
-        "src/components/wiki/workspace-ask.tsx",
         "src/components/wiki/workspace-shell.tsx",
         "src/components/wiki/workspace-ask-page.tsx",
         "src/components/wiki/workspace-ask-turns.tsx",
@@ -17124,6 +17126,9 @@
     "src/lib/wiki/workspace/project-checkouts.ts": [
       "01KVX7VWB4F86C0BWZD2EKVRKK"
     ],
+    "src/lib/wiki/workspace/reader-scope.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
     "src/lib/wiki/workspace/workspace-url.ts": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S",
       "01KXKNZBMNNMFZ63STM3RQ189V"
@@ -21385,6 +21390,9 @@
       "01KVX7VWB4F86C0BWZD2EKVRKK"
     ],
     "src/lib/wiki/workspace/project-checkouts.ts#readProjectCheckouts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/wiki/workspace/reader-scope.ts#resolveReaderScope": [
       "01KVX7VWB4F86C0BWZD2EKVRKK"
     ],
     "src/lib/wiki/workspace/workspace-url.ts#legacyWorkspaceRedirect": [

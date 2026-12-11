@@ -39,7 +39,7 @@ capabilities:
     body_hash: 1107338fac19697a
     signature_hash: 729abce9e4985ec6
 generated_at_sha: 1fd5fcb4e3e7
-generated_at: 2026-12-11T04:11:47.424Z
+generated_at: 2026-12-11T04:17:30.018Z
 generated_by:
   agent_id: direct
   version: null
@@ -90,6 +90,11 @@ references:
     body_hash: 1305074a9048252e
     signature_hash: 77648c285a1dd1ee
   - kind: symbol
+    path: src/components/wiki/workspace-ask.tsx
+    symbol: WorkspaceAskProvider
+    body_hash: 80f378f743785f30
+    signature_hash: 3918a53194943432
+  - kind: symbol
     path: src/components/wiki/ask-store.ts
     symbol: cancelAskTurn
     body_hash: 481ed939eecc6c4b
@@ -124,11 +129,6 @@ references:
     symbol: AskPage
     body_hash: 326f1276ffcf10a4
     signature_hash: 16010ced70ec80ae
-  - kind: symbol
-    path: src/components/wiki/workspace-ask.tsx
-    symbol: WorkspaceAskProvider
-    body_hash: 80f378f743785f30
-    signature_hash: 3918a53194943432
   - kind: symbol
     path: src/components/wiki/workspace-shell.tsx
     symbol: WorkspaceShell
@@ -181,7 +181,13 @@ A project turn carries the question, the optional Agent, model and effort select
 
 The scope is fixed when the question is sent. Whatever the surface selects next, the answer lands only in the conversation it was asked in, and only while it is still that conversation's live turn. Cancelling, clearing or superseding a turn ends that, so a late answer is dropped instead of being applied where it was not asked. A cancelled turn is removed, and the submit outcome hands its question back for the caller to restore to its input; so does one the client saw fail, which records its error. <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />
 
-A Workspace answer is also checked against the scope it was asked in. When the server reports the scope changed (`scope-changed`), the exchange keeps that outcome as its answer. When the client detects a mismatch itself — the answer was read under other members than the scope's, a cited Page came from a member whose Project id the scope did not map to it, or its authority differs from the one sent — the answer is set aside with `MEMBERSHIP_CHANGED_MESSAGE`. Either way that turn and the turns before it stay on screen and are no longer sent, and the outcome tells the surface to read the members again. <Citation path="src/components/wiki/ask-store.ts" symbol="MEMBERSHIP_CHANGED_MESSAGE" />
+## When the Workspace changes under a turn
+
+A Workspace answer is also checked against the scope it was asked in. When the server reports the scope changed (`scope-changed`), the exchange keeps that outcome as its answer. When the client detects a mismatch itself — the answer was read under other members than the scope's, a cited Page came from a member whose Project id the scope did not map to it, or its authority differs from the one sent — the answer is set aside with `MEMBERSHIP_CHANGED_MESSAGE`. Either way that turn and the turns before it are no longer sent, and the outcome tells the surface to read the members again. <Citation path="src/components/wiki/ask-store.ts" symbol="MEMBERSHIP_CHANGED_MESSAGE" />
+
+Those turns stay on screen only while the scope's key is unchanged. When the reread finds another member list or authority, `WorkspaceAskProvider` moves to a different key, which shows its own conversation: the earlier turns and that outcome stay in the old one and no longer show in the active one. <Citation path="src/components/wiki/workspace-ask.tsx" symbol="WorkspaceAskProvider" />
+
+## Cancelling and clearing
 
 `cancelAskTurn(scope)` aborts that scope's in-flight turn and no other's. `cancelAskTurnsWhere` aborts every in-flight turn whose scope a predicate picks, which is how a Workspace stops the turns of scopes the reader moved away from. `clearAskConversation(scope)` stops the scope's live turn and empties only its conversation. The route cancels the Agent when the request goes away, so aborting the request is what stops it. <Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurn" /> <Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurnsWhere" /> <Citation path="src/components/wiki/ask-store.ts" symbol="clearAskConversation" />
 

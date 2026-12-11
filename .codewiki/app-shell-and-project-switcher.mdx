@@ -2,7 +2,7 @@
 title: App shell and project switcher
 type: overview
 generated_at_sha: 1fd5fcb4e3e7
-generated_at: 2026-12-11T04:11:47.722Z
+generated_at: 2026-12-11T04:17:18.450Z
 generated_by:
   agent_id: direct
   version: null
@@ -72,6 +72,11 @@ references:
     symbol: Home
     body_hash: beb9d6e327293934
     signature_hash: 8637d2f6227e2b56
+  - kind: symbol
+    path: src/lib/wiki/workspace/reader-scope.ts
+    symbol: resolveReaderScope
+    body_hash: 09d0f6cf9e46eb62
+    signature_hash: 4e0a5e8c8cd8a45e
 id: 01KVX7VWB4F86C0BWZD2EKVRKK
 provenance: agent-expand
 parent: 01M074SDHBDNHSDGCM9BGBZB33
@@ -116,7 +121,9 @@ From the panel the reader can:
 - **Repoint output** — the per-row folder editor drives the two output-location operations (`edit` vs `migrate`) through `setProjectOutput`, which sends `PATCH /api/projects`. <Citation path="src/lib/projects/projects-client.ts" symbol="setProjectOutput" /> <Citation path="src/app/api/projects/route.ts" symbol="PATCH" />
 
 <Note type="warning" title="Switching always lands on /, never the current URL">
-A canonical URL names its project, so staying on it would keep showing the old one. `switchTo` loads `/` with a full page load after the swap, as `remove` does when it removed the project this tab shows: the tab's client state (the Planning feed, the Ask transcript, every module-level cache) belongs to the project it was loaded for, and a full load resets all of it. <Citation path="src/components/project-switcher.tsx" symbol="openDefaultProject" /> <Citation path="src/app/page.tsx" symbol="Home" /> then redirects to the default project's Feature map, at `/p/<projectId>/wiki/features` when its wiki has a Project id, and at `/wiki/features` in the legacy tree when it has none.
+A canonical URL names its project, so staying on it would keep showing the old one. `switchTo` loads `/` with a full page load after the swap, as `remove` does when it removed the project this tab shows: the tab's client state (the Planning feed, the Ask transcript, every module-level cache) belongs to the project it was loaded for, and a full load resets all of it. <Citation path="src/components/project-switcher.tsx" symbol="openDefaultProject" /> <Citation path="src/app/page.tsx" symbol="Home" /> then redirects to the Feature map URL that the default project's Project id names, `/p/<projectId>/wiki/features`, or to `/wiki/features` in the legacy tree when its wiki has none.
+
+The redirect only names the id. Which checkout that canonical URL serves is the reader's own resolution of the id: when several registered checkouts hold it, the reader serves the one bound to it, which can be another checkout than the default project, or asks which checkout should serve it. <Citation path="src/lib/wiki/workspace/reader-scope.ts" symbol="resolveReaderScope" />
 </Note>
 
 <Mermaid chart={`sequenceDiagram
