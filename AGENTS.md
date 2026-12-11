@@ -1,10 +1,10 @@
 # CodeWiki
 
-Next.js web app + CLI + MCP server that generates and maintains a citation-backed MDX wiki for a local codebase, with per-symbol drift detection. Published to npm as `@syair/codewiki`. This file is the one set of instructions for every coding agent (CLAUDE.md imports it). Keep it to what the code cannot say: anything a lint, test or type can enforce belongs there instead, and `scripts/doc-contract.test.ts` checks every command, path, tool and env var named here.
+Next.js web app + CLI + MCP server that generates and maintains a citation-backed MDX wiki for a local codebase, with per-symbol drift detection. It runs from a clone after `pnpm build:dist` and is not published to npm (`package.json` is `private`). This file is the one set of instructions for every coding agent (CLAUDE.md imports it). Keep it to what the code cannot say: anything a lint, test or type can enforce belongs there instead, and `scripts/doc-contract.test.ts` checks every command, path, tool and env var named here.
 
 ## Commands
 
-pnpm only (`packageManager` in package.json); development needs Node >=22, the published CLI runs on >=20.9.
+pnpm only (`packageManager` in package.json); development needs Node >=22, the built CLI runs on >=20.9.
 
 - `pnpm install` after pulling: no command installs dependencies implicitly.
 - `pnpm verify` before opening a PR (lint, typecheck, the committed wiki's format check, unit tests). `pnpm test <file>` runs one test file.
@@ -33,7 +33,7 @@ Run `pnpm lint` and read the message; each says how to fix it. They replace pros
 - `src/lib/wiki/<concern>/`: Page format, store, publication, freshness, generation, planning, search, the Feature map and the rest, one folder per concern.
 - `src/lib/agents/`: the Agent abstraction (claude/codex CLIs and the DeepSeek API runtime).
 - `src/lib/mcp/`: the Live endpoint (stdio MCP server); its tools are listed in `src/lib/mcp/tool-names.ts`.
-- `src/cli/` and `bin/`: the headless CLI (`bin/command-names.mjs`) and the three published binaries.
+- `src/cli/` and `bin/`: the headless CLI (`bin/command-names.mjs`) and the three binaries.
 - `skills/`: SKILL.md files shipped to consuming agents.
 - `.codewiki/`: this repo's own wiki and the e2e fixture; regenerated, never hand-edited.
 

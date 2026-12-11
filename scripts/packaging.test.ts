@@ -2,8 +2,8 @@
  * The packaging seam: what leaves this tree as a tarball.
  *
  * Everything asserted here is invisible to module-level tests — which entry
- * points exist, what they do on a Node below the declared floor, which npm
- * lifecycle hook assembles dist/, and which files the runner even collects.
+ * points exist, what they do on a Node below the declared floor, that the
+ * package stays off the npm registry, and which files the runner even collects.
  * Its failure mode is always the same: green suite, broken install.
  *
  * This file also demonstrates its own subject — under the previous vitest
@@ -49,6 +49,8 @@ type PackageManifest = {
   scripts: Record<string, string | undefined>;
   bin: Record<string, string>;
   files: string[];
+  private?: boolean;
+  publishConfig?: unknown;
 };
 
 const pkg = JSON.parse(
@@ -137,9 +139,15 @@ describe("declared Node floor", () => {
 });
 
 describe("dist/ assembly", () => {
-  it("builds on prepack, which `npm pack` runs and `prepublishOnly` does not", () => {
-    expect(pkg.scripts.prepack).toContain("build:dist");
-    expect(pkg.scripts.prepublishOnly).toBeUndefined();
+  it("is private, so `npm publish` refuses it and no pack hook rebuilds dist/", () => {
+    // CodeWiki is no longer published to npm: it runs from a clone after
+    // `pnpm build:dist`. `files` stays because the clean-install test below
+    // still cuts a tarball locally to prove dist/ runs outside this tree.
+    expect(pkg.private).toBe(true);
+    expect(pkg.publishConfig).toBeUndefined();
+    for (const hook of ["prepack", "prepublishOnly", "prepublish", "publish", "postpublish"]) {
+      expect(pkg.scripts[hook], hook).toBeUndefined();
+    }
   });
 
   it("tells the operator the MCP bundle is missing rather than throwing a module error", () => {
@@ -533,7 +541,7 @@ describe("CI workflow", () => {
     expect(checkout?.with?.["fetch-depth"]).toBe(0);
   });
 
-  it("builds the publishable artifact so a broken dist can't reach publish", () => {
+  it("builds dist/ so a broken bundle can't reach main", () => {
     const commands = workflow.jobs.dist.steps.map((step) => step.run).filter(Boolean);
 
     expect(commands).toContain("pnpm build:dist");
@@ -573,10 +581,16 @@ describe("bin line endings", () => {
     expect(attrs).toMatch(/^\*\s+text=auto\s+eol=lf$/m);
   });
 
-  it("prepack refuses to publish a CRLF checkout", () => {
-    // The gate has to run before the tarball is cut, on the same bytes npm
-    // will archive — a lint rule or a CI check on Linux would both miss it.
-    expect(pkg.scripts.prepack).toContain("check-bin-eol");
+  it("CI runs the gate on Windows as well as Linux, and this checkout passes it", () => {
+    // A CRLF checkout only happens on Windows, so a gate run on Linux alone
+    // would never see one.
+    const workflow = parseYaml(
+      readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8"),
+    ) as Workflow;
+    const check = workflow.jobs.check;
+    expect(check.steps.map((step) => step.run)).toContain("pnpm check:bin-eol");
+    expect(check.strategy?.matrix.os).toEqual(expect.arrayContaining(["ubuntu-latest", "windows-latest"]));
+    expect(pkg.scripts["check:bin-eol"]).toContain("check-bin-eol");
     expect(() => execFileSync(process.execPath, [script], { cwd: root, stdio: "pipe" })).not.toThrow();
   });
 

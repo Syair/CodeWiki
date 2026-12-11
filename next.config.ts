@@ -18,13 +18,13 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // Ship as `npx codewiki` — the published artifact is the
-  // standalone server bundle assembled into dist/ by scripts/prepare-standalone.mjs.
+  // `bin/codewiki.mjs` runs the standalone server bundle that
+  // scripts/prepare-standalone.mjs assembles into dist/.
   output: "standalone",
   // The reader ships one image — public/logo.svg, which Next serves as-is —
   // so the optimizer only ever contributes `sharp`, whose platform-native
-  // prebuild is chosen by whichever machine runs the build (the package
-  // publishes a prebuilt dist/). Turning it off keeps the tarball platform-independent.
+  // prebuild is chosen by whichever machine runs the build. Turning it off
+  // keeps dist/ platform-independent.
   images: { unoptimized: true },
   // web-tree-sitter is an emscripten module that locates its WASM at runtime
   // via fs — it must stay external to the server bundle (see lib/code). The

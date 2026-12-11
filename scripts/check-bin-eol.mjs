@@ -1,19 +1,18 @@
 /**
- * Refuse to publish bin scripts whose shebang line ends CRLF.
+ * Refuse bin scripts whose shebang line ends CRLF.
  *
- * `npm pack` archives the *working tree*, not the git index. On a machine with
- * `core.autocrlf=true` the checkout can hold `#!/usr/bin/env node\r`, and every
- * macOS and Linux host then fails to exec it:
+ * On a machine with `core.autocrlf=true` the checkout can hold
+ * `#!/usr/bin/env node\r`, and every macOS and Linux host then fails to exec
+ * it:
  *
  *     env: 'node\r': No such file or directory
  *
  * `.gitattributes` pins `* text=auto eol=lf`, which makes a fresh clone correct
  * everywhere — but an existing checkout predating that rule keeps its CRLF, and
- * the failure is invisible on the machine doing the publishing. So this is a
- * gate rather than a convention: it runs in `prepack`, on the same bytes npm is
- * about to archive.
+ * the failure is invisible on the Windows machine that made it. So this is a
+ * gate rather than a convention, and CI runs it on both halves of the matrix.
  *
- * Exits non-zero with the offending files listed. Run via `pnpm prepack`.
+ * Exits non-zero with the offending files listed. Run via `pnpm check:bin-eol`.
  */
 
 import { readFileSync, readdirSync } from "node:fs";

@@ -4,7 +4,6 @@
   <p><strong>Keep the mental model of your codebase as AI agents keep changing it.</strong></p>
   <p>A local-first, citation-backed wiki for understanding how a codebase actually works.</p>
   <p>
-    <a href="https://www.npmjs.com/package/@syair/codewiki"><img src="https://img.shields.io/npm/v/%40syair%2Fcodewiki?logo=npm&label=npm" alt="npm version" /></a>
     <a href="https://github.com/Syair/CodeWiki/actions/workflows/ci.yml"><img src="https://github.com/Syair/CodeWiki/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" /></a>
     <a href="https://github.com/Syair/CodeWiki/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Syair/CodeWiki" alt="Apache-2.0 license" /></a>
   </p>
@@ -29,7 +28,7 @@ Every Page is stored as user-owned MDX and points back to the code it describes 
 
 The goal is simple: **let AI agents write more of the code without the human losing the mental model of the system.**
 
-> **Project status:** CodeWiki is pre-1.0 and actively evolving. It is published on npm as [`@syair/codewiki`](https://www.npmjs.com/package/@syair/codewiki), so expect rough edges and occasional breaking changes.
+> **Project status:** CodeWiki is pre-1.0 and actively evolving, so expect rough edges and occasional breaking changes. It is not published to npm: run it from a clone, as [Getting started](#getting-started) shows. The old `@syair/codewiki` 0.1.2 package on npm is out of date and no longer maintained.
 
 ## Features
 
@@ -63,7 +62,7 @@ flowchart LR
 
 ### Requirements
 
-- Node.js 20.9 or newer for the packaged CLI.
+- Node.js 20.9 or newer to run the built CLI and app.
 - Node.js 22 or newer is recommended for source development with the repository's pnpm toolchain.
 - A target codebase that is a Git repository.
 - One of the following for generation:
@@ -78,19 +77,23 @@ Model Setup includes independent, disabled-by-default TypeSafe/Jev switches for 
 
 Drift, Survey, proposal authorship and page writing continue to use their existing paths. Decision provider/model selection is independent of Agent profiles.
 
-### Run the packaged app
+### Run the app
 
-No global install is required:
+Build it once from a clone, then point it at a repository:
 
 ```bash
-npx @syair/codewiki /absolute/path/to/repo
+git clone https://github.com/Syair/CodeWiki.git
+cd CodeWiki
+pnpm install
+pnpm build:dist
+node bin/codewiki.mjs /absolute/path/to/repo
 ```
 
-CodeWiki starts a local server, selects the target project, and opens the app in your browser. Useful options:
+CodeWiki starts a local server, selects the target project, and opens the app in your browser. Run `pnpm build:dist` again after pulling changes. The examples below write `codewiki` for `node /absolute/path/to/CodeWiki/bin/codewiki.mjs`; a shell alias such as `alias codewiki="node $PWD/bin/codewiki.mjs"`, set from the clone, gives you the same. Useful options:
 
 ```bash
-npx @syair/codewiki /absolute/path/to/repo --port 3010
-npx @syair/codewiki /absolute/path/to/repo --no-open
+codewiki /absolute/path/to/repo --port 3010
+codewiki /absolute/path/to/repo --no-open
 ```
 
 `--port` names the first port to try; the shim walks forward until it finds a free one. `--no-open` prints the URL instead of launching a browser, as does setting `CODEWIKI_NO_OPEN=1`. Every on/off `CODEWIKI_*` variable reads the same spellings, trimmed and in any case: `1`, `true`, `yes` or `on` for on, `0`, `false`, `no` or `off` for off; any other value keeps the default and warns. Browser opening is also suppressed automatically on Linux when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, so a headless or WSL session prints the URL rather than hanging on `xdg-open`.
@@ -104,21 +107,21 @@ Once the server answers, the CLI writes a discovery record to `~/.codewiki/serve
 The same `codewiki` binary runs a few commands without the web app, for scripts and CI. A first argument that names a command runs it and exits; anything else starts the app as above, and `codewiki serve [path]` is the explicit spelling of that.
 
 ```bash
-npx @syair/codewiki status                 # the wiki's freshness, as /wiki/drift shows it
-npx @syair/codewiki status --json          # the full report: summary, Trunk basis, clone facts, one row per Page
-npx @syair/codewiki index --check          # exit 1 when index.json is not the map its Pages build
-npx @syair/codewiki index rebuild          # rebuild it, writing only when it changes
-npx @syair/codewiki sweep                  # which Pages a refresh run would take, most drifted first
-npx @syair/codewiki sweep --refresh --max-agent-calls 20   # refresh them with the first available Agent
-npx @syair/codewiki sweep --refresh --json > sweep.json && npx @syair/codewiki pr --from sweep.json
-npx @syair/codewiki pr                     # commit the wiki's changes on a codewiki/* branch, push, open a PR
-npx @syair/codewiki revalidate <slug|id>   # attest a Page is still accurate (a person, at a terminal)
-npx @syair/codewiki project-id             # print the wiki's Project id; exit 1 when it has none
-npx @syair/codewiki project-id --init      # mint it when absent (a person, at a terminal)
-npx @syair/codewiki workspace-map --workspace /abs/path/to/saved-workspace   # a Workspace's Externals and Connections
-npx @syair/codewiki workspace-map external add n8n:order-sync --kind workflow --name "Order sync"
-npx @syair/codewiki workspace-map connection add connection.json             # ends, verb, note, evidence as JSON
-npx @syair/codewiki workspace-impact summary --workspace ./saved --member "$PROJECT_ID" commits HEAD~1 HEAD
+codewiki status                 # the wiki's freshness, as /wiki/drift shows it
+codewiki status --json          # the full report: summary, Trunk basis, clone facts, one row per Page
+codewiki index --check          # exit 1 when index.json is not the map its Pages build
+codewiki index rebuild          # rebuild it, writing only when it changes
+codewiki sweep                  # which Pages a refresh run would take, most drifted first
+codewiki sweep --refresh --max-agent-calls 20   # refresh them with the first available Agent
+codewiki sweep --refresh --json > sweep.json && codewiki pr --from sweep.json
+codewiki pr                     # commit the wiki's changes on a codewiki/* branch, push, open a PR
+codewiki revalidate <slug|id>   # attest a Page is still accurate (a person, at a terminal)
+codewiki project-id             # print the wiki's Project id; exit 1 when it has none
+codewiki project-id --init      # mint it when absent (a person, at a terminal)
+codewiki workspace-map --workspace /abs/path/to/saved-workspace   # a Workspace's Externals and Connections
+codewiki workspace-map external add n8n:order-sync --kind workflow --name "Order sync"
+codewiki workspace-map connection add connection.json             # ends, verb, note, evidence as JSON
+codewiki workspace-impact summary --workspace ./saved --member "$PROJECT_ID" commits HEAD~1 HEAD
 ```
 
 Project-scoped commands take `--source <dir>` and `--wiki <dir>`. These override `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR`; the defaults are the current directory and its `.codewiki/`. The agent adapter supplies this target independently of the app's registry. `status` reads only: it never fetches and never writes, so its Lag is counted on the Tracking ref as the last fetch left it. Resolve an `index.json` merge conflict by resolving the Pages and running `codewiki index rebuild`; never hand-merge the map.
@@ -230,7 +233,8 @@ CodeWiki ships a stdio MCP server so coding Agents can use the wiki while workin
 {
   "mcpServers": {
     "codewiki": {
-      "command": "codewiki-mcp",
+      "command": "node",
+      "args": ["/absolute/path/to/CodeWiki/bin/codewiki-mcp.mjs"],
       "env": {
         "CODEWIKI_TARGET": "/absolute/path/to/repo",
         "CODEWIKI_WIKI_DIR": "/absolute/path/to/wiki",
@@ -317,7 +321,7 @@ Set `CODEWIKI_MCP_AUTHORITY=unattended` explicitly in the server entry's `env` f
 
 ## Agent skills
 
-The package includes two portable `SKILL.md` files for Agents that support skills:
+The repository includes two portable `SKILL.md` files for Agents that support skills:
 
 ```text
 skills/codewiki-wiki/SKILL.md          # Read the wiki and author genuine gaps
@@ -328,7 +332,7 @@ Install them into your coding Agent's skills directory. The drift-repair skill i
 
 ### `codewiki-drift-nudge`
 
-The package also ships a dependency-free reminder hook. `codewiki-drift-nudge [repo-root]` reads the wiki's `index.json` and `git diff --name-only HEAD`, then prints the Pages that cite files you have changed (up to eight, plus a count of the rest) and points at the drift-repair skill. It needs only git and the routing map — no tree-sitter, no bundle — so it is cheap enough to wire into a git `pre-commit` hook or a Claude Code `Stop` hook.
+The repository also ships a dependency-free reminder hook (`bin/codewiki-drift-nudge.mjs`). `codewiki-drift-nudge [repo-root]` reads the wiki's `index.json` and `git diff --name-only HEAD`, then prints the Pages that cite files you have changed (up to eight, plus a count of the rest) and points at the drift-repair skill. It needs only git and the routing map — no tree-sitter, no bundle — so it is cheap enough to wire into a git `pre-commit` hook or a Claude Code `Stop` hook.
 
 It **always exits 0**, including on configuration errors: a hard freshness gate on commits would get uninstalled within a week, so this nudges and never blocks. Treat it as a compatibility reminder rather than the recommended trigger — it predates the trunk-only anchor rule and cannot tell you whether a freshness anchor can actually be captured, which only holds on the trunk.
 
@@ -368,11 +372,11 @@ pnpm test:e2e:install    # Install Chromium and its system dependencies once
 pnpm build               # Build the Next.js app
 pnpm build:mcp           # Build the MCP server bundle
 pnpm build:cli           # Build the headless CLI bundle
-pnpm build:dist          # Build the publishable app, CLI and MCP bundles
+pnpm build:dist          # Build the app, CLI and MCP bundles that bin/ runs
 pnpm verify               # Lint + typecheck + committed-wiki format check + unit tests
 ```
 
-CI runs the unit checks on Ubuntu and Windows, browser checks on Linux, and a publishable distribution build. These commands do not install dependencies automatically; run `pnpm install` after pulling changes.
+CI runs the unit checks on Ubuntu and Windows, browser checks on Linux, and a distribution build that installs and runs the bundles. These commands do not install dependencies automatically; run `pnpm install` after pulling changes.
 
 ## Tech stack
 
