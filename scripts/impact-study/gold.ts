@@ -64,8 +64,8 @@ export const gold: Record<CaseId, Truth> = {
     checks: [
       { file: "mailer/index.js", reach: "direct", severity: "medium", run: "mod.subject(paid(7))",
         expected: "Paid 7", failure: "Paid undefined", validate: "Assert paid mail includes the nested id 7." },
-      { file: "archive/store.js", reach: "indirect", severity: "high", run: "mod.key(paid(7))",
-        expected: "mail/Paid 7", failure: "mail/Paid undefined", validate: "Assert distinct archive keys for two orders." },
+      { file: "archive/store.js", reach: "indirect", severity: "high", run: '[mod.key(paid(7)), mod.key(paid(8))].join("|")',
+        expected: "mail/Paid 7|mail/Paid 8", failure: "mail/Paid undefined|mail/Paid undefined", validate: "Assert distinct archive keys for two orders." },
       { file: "ops/cancel.js", reach: "negative", severity: "none", run: "mod.handler(cancel(7))",
         expected: 7, validate: "Different topic with the old shape." },
       { file: "ops/count.js", reach: "negative", severity: "none", run: "mod.track(paid(7))",

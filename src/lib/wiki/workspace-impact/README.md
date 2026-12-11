@@ -328,7 +328,16 @@ once with distinct evidence paths.
 
 ## Limits and context lifecycle
 
-These are unmeasured defaults. Request overrides are bounded by the schemas.
+Request overrides are bounded by the schemas. The [Workspace impact study](../../../../bench/workspace-impact/README.md)
+tested the defaults against smaller budgets. Keep the defaults for evidence
+review and expand selected ids as needed. Check freshness, coverage and
+omissions before deciding which files to read. A manifest can identify an
+unaffected client and an unsupported event can hide a real consumer.
+
+In twelve tasks on three small changes, independent reading found the same
+broken files as asking for a summary first, with fewer tokens and less time.
+For a short inventory, try the producer diff and contract search first.
+The pilot does not establish the cost of reviewing larger Workspaces.
 
 | V1 limit fields | Default | Maximum |
 | --- | --- | --- |
