@@ -13,9 +13,10 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/workspace", useRou
 vi.mock("@/components/wiki/agent-model-control", () => ({
   AgentModelBadge: ({ prefix }: { prefix: string }) => <span>{prefix} model</span>,
 }));
+let selected = "codex";
 vi.mock("@/components/wiki/use-agents", async () => {
   const { stubAgentChoice } = await import("@/test/agent-choice");
-  return { useAgents: () => stubAgentChoice({ selection: { agentId: "codex", model: "gpt-5.6-sol", effort: "medium" } }) };
+  return { useAgents: () => stubAgentChoice({ selection: { agentId: selected } }) };
 });
 
 const NOW = "2026-11-28T00:00:00.000Z";
@@ -81,10 +82,31 @@ function stub(held: WorkspaceMapRunSnapshot | null) {
 }
 
 afterEach(() => {
+  selected = "codex";
   vi.unstubAllGlobals();
 });
 
 describe("WorkspaceMapGeneration", () => {
+  it.each([["codex", "Codex"], ["claude", "Claude Code"]])("explains %s reads before a member is generated", async (id, name) => {
+    selected = id;
+    const fetchMock = stub(null);
+    render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web")]} />);
+    const generate = screen.getByRole("button", { name: "Generate Feature maps" });
+    expect(generate).toHaveAccessibleDescription(new RegExp(name + ".*other checkouts.*outside"));
+    expect(screen.getByText(/other checkouts/)).toBeVisible();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls.every(([, init]) => init?.method !== "POST")).toBe(true);
+  });
+
+  it("keeps a previous run's notice separate from the next API run", async () => {
+    selected = "deepseek";
+    const notice = "Codex tools may read other checkouts.";
+    stub({ ...run([]), checkoutNotice: notice });
+    render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web")]} />);
+    expect(await screen.findByText(notice)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Generate Feature maps" })).not.toHaveAccessibleDescription();
+  });
+
   it("picks every readable member, and starts one run over the picked ones", async () => {
     const fetchMock = stub(null);
     const user = userEvent.setup();

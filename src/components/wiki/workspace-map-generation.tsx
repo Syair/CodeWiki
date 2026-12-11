@@ -9,6 +9,7 @@ import { useAgents } from "@/components/wiki/use-agents";
 import { useProcessRun } from "@/components/wiki/use-process-run";
 import { isRunInFlight } from "@/lib/runs/run-model";
 import type { MapRunStep } from "@/lib/wiki/map-generation/map-run";
+import { workspaceCheckoutNotice } from "@/lib/wiki/map-generation/workspace-checkout-notice";
 import type { WorkspaceMapRunSnapshot, WorkspaceMemberRun } from "@/lib/wiki/map-generation/workspace-run";
 import {
   workspaceMapRunClient,
@@ -62,6 +63,7 @@ export function WorkspaceMapGeneration({
   );
   const snapshot = process.snapshot;
   const running = process.running;
+  const notice = !running && canRun ? workspaceCheckoutNotice(selection.agentId) : undefined;
 
   const start = () =>
     void process.start({
@@ -103,8 +105,17 @@ export function WorkspaceMapGeneration({
         </ul>
       </fieldset>
 
+      {notice && (
+        <p id={`${ids}-checkout`} className="mt-3 max-w-2xl text-sm text-amber-800 dark:text-amber-300">
+          {notice}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button onClick={() => start()} disabled={!canRun || running || picked.size === 0}>
+        <Button
+          onClick={() => start()}
+          disabled={!canRun || running || picked.size === 0}
+          aria-describedby={notice ? `${ids}-checkout` : undefined}
+        >
           {running ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
           {running ? "Generating…" : "Generate Feature maps"}
         </Button>
@@ -142,6 +153,9 @@ export function WorkspaceMapGeneration({
                 ? "Generating, one member at a time."
                 : `Done. ${snapshot.usage.calls} Agent call${snapshot.usage.calls === 1 ? "" : "s"} in all.`}
           </p>
+          {snapshot.checkoutNotice && snapshot.checkoutNotice !== notice && (
+            <p className="mt-2 max-w-2xl text-sm text-amber-800 dark:text-amber-300">{snapshot.checkoutNotice}</p>
+          )}
           <ul aria-label="Feature map generation by member" className="mt-2 space-y-2">
             {snapshot.members.map((member) => (
               <MemberRunRow key={member.identity} member={member} />

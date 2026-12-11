@@ -52,6 +52,9 @@ export function WorkspaceGenerationSummary({ workspaceId }: { workspaceId: strin
             ? "The last Feature map generation was cancelled."
             : "The last Feature map generation has finished."}
       </p>
+      {snapshot.checkoutNotice && (
+        <p className="mt-2 max-w-2xl text-sm text-amber-800 dark:text-amber-300">{snapshot.checkoutNotice}</p>
+      )}
       {counts.length > 0 && (
         <ul className="mt-1 text-sm text-muted-foreground">
           {counts.map((entry) => (

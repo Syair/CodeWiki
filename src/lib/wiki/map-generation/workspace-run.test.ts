@@ -146,6 +146,16 @@ describe("Feature map generation for a Workspace", () => {
     await rm(base, { recursive: true, force: true });
   });
 
+  it.each(["codex", "claude", "deepseek"])("records the checkout boundary for %s in the run itself", async (id) => {
+    const agent = createFakeAgent({ id, respond: "" });
+    const started = startWorkspaceMapRun({ ...input([], async () => agent), agent });
+    const held = await settled();
+    for (const snapshot of [started.snapshot, held]) {
+      if (id === "deepseek") expect(snapshot.checkoutNotice).toBeUndefined();
+      else expect(snapshot.checkoutNotice).toMatch(/other checkouts.*outside/);
+    }
+  });
+
   it("gives each member its own proposal, one member after another, and writes no map", async () => {
     const web = await member("web", id("A"));
     const api = await member("api", id("B"));
