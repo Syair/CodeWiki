@@ -41,6 +41,7 @@ await build({
     join(root, "scripts", "bench-trace.ts"),
     join(root, "scripts", "bench-retrieval.ts"),
     join(root, "scripts", "bench-impact.ts"),
+    join(root, "scripts", "bench-workspace-impact.ts"),
     join(root, "scripts", "bench-reader.ts"),
     join(root, "scripts", "categorize-wiki.ts"),
   ],
