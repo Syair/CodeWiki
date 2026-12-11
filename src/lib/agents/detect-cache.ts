@@ -9,6 +9,7 @@
  */
 
 import { detect, type AgentStatus } from "./detect";
+import { testModelEndpoint } from "./test-endpoint";
 
 let cache: Promise<AgentStatus[]> | null = null;
 
@@ -20,15 +21,25 @@ function remember(pending: Promise<AgentStatus[]>): Promise<AgentStatus[]> {
   return pending;
 }
 
+/**
+ * An API Agent the e2e profile points at its stub is available, read on each
+ * call since a spec starts and stops the stub after the memo is taken.
+ */
+async function withTestEndpoints(pending: Promise<AgentStatus[]>): Promise<AgentStatus[]> {
+  const agents = await pending;
+  return Promise.all(agents.map(async (agent) => agent.api && await testModelEndpoint(agent.api.provider)
+    ? { ...agent, available: true, api: { ...agent.api, credentialSource: "stored" as const } }
+    : agent));
+}
+
 /** Detected agents, probing at most once per process. */
 export function detectAgents(): Promise<AgentStatus[]> {
-  if (cache !== null) return cache;
-  return remember(detect());
+  return withTestEndpoints(cache ?? remember(detect()));
 }
 
 /** Probe again now and replace the memo with the new round. */
 export function rescan(): Promise<AgentStatus[]> {
-  return remember(detect());
+  return withTestEndpoints(remember(detect()));
 }
 
 /** Invalidate detection without synchronously probing every CLI. */
