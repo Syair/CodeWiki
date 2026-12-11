@@ -106,6 +106,7 @@ const nextConfig: NextConfig = {
 export default function config(phase: string): NextConfig {
   return {
     ...nextConfig,
-    compiler: { defineServer: { __CODEWIKI_TEST_ENDPOINTS__: phase === PHASE_DEVELOPMENT_SERVER ? "true" : "false" } },
+    // A boolean, not code: Next JSON-encodes each value, so "false" would be a truthy string.
+    compiler: { defineServer: { __CODEWIKI_TEST_ENDPOINTS__: phase === PHASE_DEVELOPMENT_SERVER } },
   };
 }

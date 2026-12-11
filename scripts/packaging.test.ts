@@ -219,8 +219,8 @@ describe("dist/ assembly", () => {
   });
 
   it("compiles the e2e profile's model endpoint into the development server only (COD-312)", () => {
-    expect(nextConfig.compiler?.defineServer).toEqual({ __CODEWIKI_TEST_ENDPOINTS__: "false" });
-    expect(config(PHASE_DEVELOPMENT_SERVER).compiler?.defineServer).toEqual({ __CODEWIKI_TEST_ENDPOINTS__: "true" });
+    expect(nextConfig.compiler?.defineServer).toEqual({ __CODEWIKI_TEST_ENDPOINTS__: false });
+    expect(config(PHASE_DEVELOPMENT_SERVER).compiler?.defineServer).toEqual({ __CODEWIKI_TEST_ENDPOINTS__: true });
   });
 
   it("keeps Mermaid external so server validation initializes DOMPurify after JSDOM", () => {

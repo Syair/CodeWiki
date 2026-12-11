@@ -19,6 +19,8 @@ vi.mock("./detect", async (importOriginal) => {
 });
 
 const { testModelEndpoint } = await import("./test-endpoint");
+// What Workspace Ask calls directly, unmocked.
+const { detect: detectDirectly } = await vi.importActual<typeof import("./detect")>("./detect");
 const { detectAgents, invalidateAgentCache, rescan } = await import("./detect-cache");
 const { resolveAgent } = await import("./resolve");
 
@@ -121,6 +123,25 @@ describe("the e2e profile's model endpoint (COD-312)", () => {
     } finally {
       server.close();
     }
+  });
+
+  it("shows a configured credential again once the stub is gone, without a rescan", async () => {
+    credential.get.mockResolvedValue({ apiKey: "configured", source: "environment" });
+    await endpoints({ deepseek: STUB });
+    expect(await deepseek()).toMatchObject({ available: true, api: { credentialSource: "stored" } });
+    expect(credential.get).not.toHaveBeenCalled();
+    await rm(join(stateDir, "test-model-endpoints.json"));
+    expect(await deepseek()).toMatchObject({ available: true, api: { credentialSource: "environment" } });
+  });
+
+  it("gives Workspace Ask's direct detection the status the cached detection gives", async () => {
+    await endpoints({ deepseek: STUB });
+    const direct = (await detectDirectly("api")).find(({ id }) => id === "deepseek");
+    expect(direct).toMatchObject({ available: true, api: { credentialSource: "stored" } });
+    expect(direct).toEqual(await deepseek());
+    await rm(join(stateDir, "test-model-endpoints.json"));
+    expect((await detectDirectly("api")).find(({ id }) => id === "deepseek")).toEqual(await deepseek());
+    expect(credential.get).toHaveBeenCalled();
   });
 
   it("leaves detection and resolution as they were once the stub is gone", async () => {

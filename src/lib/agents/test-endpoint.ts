@@ -23,14 +23,21 @@ type Provider = NonNullable<AgentCatalogEntry["api"]>["provider"];
 
 export type TestModelEndpoint = { baseUrl: string; apiKey: string };
 
-/** The stub's endpoint for `provider`, or null outside an e2e development server. */
-export async function testModelEndpoint(provider: Provider): Promise<TestModelEndpoint | null> {
+/** Whether this process is an e2e development server, which may have a stub. */
+export function testEndpointsEnabled(): boolean {
   // `typeof` first: a runner without the define, such as tsx, has no such global.
   if (typeof __CODEWIKI_TEST_ENDPOINTS__ !== "undefined" && __CODEWIKI_TEST_ENDPOINTS__) {
-    if (process.env.CODEWIKI_E2E === "1" && process.env[TEST_STATE_DIR_ENV] && process.env.NODE_ENV !== "production") {
-      // userStateDir() is the test directory here, and refuses one that is not fully qualified.
-      return readTestModelEndpoint(userStateDir(), provider);
-    }
+    return process.env.CODEWIKI_E2E === "1" && !!process.env[TEST_STATE_DIR_ENV] && process.env.NODE_ENV !== "production";
+  }
+  return false;
+}
+
+/** The stub's endpoint for `provider`, or null outside an e2e development server. */
+export async function testModelEndpoint(provider: Provider): Promise<TestModelEndpoint | null> {
+  // The flag is checked here as well, so a build drops the reader itself and not only the call.
+  if (typeof __CODEWIKI_TEST_ENDPOINTS__ !== "undefined" && __CODEWIKI_TEST_ENDPOINTS__ && testEndpointsEnabled()) {
+    // userStateDir() is the test directory here, and refuses one that is not fully qualified.
+    return readTestModelEndpoint(userStateDir(), provider);
   }
   return null;
 }

@@ -226,8 +226,10 @@ export function detect(transport?: AgentCatalogEntry["transport"]): Promise<Agen
       const api = agent.api!;
       // Detection is request-facing and must not synchronously read the
       // machine-local secret file. While the e2e profile's stub stands in for
-      // the credential, none is read; detect-cache marks the Agent available.
-      const credential = await testModelEndpoint(api.provider) ? null : await getProviderCredential(api.provider);
+      // the credential, none is read and the Agent is available.
+      const credential = await testModelEndpoint(api.provider)
+        ? { source: "stored" as const }
+        : await getProviderCredential(api.provider);
       return {
         id: agent.id,
         name: agent.name,
