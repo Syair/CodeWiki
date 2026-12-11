@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { planningRunHistoryPath } from "@/lib/wiki/store/layout";
 import {
@@ -98,11 +98,17 @@ describe("Planning throughput history", () => {
   });
 
   it("bounds retained history to the newest runs", async () => {
-    for (let index = 0; index < PLANNING_RUN_HISTORY_LIMIT + 3; index++) {
+    // Start at capacity so just the three evictions need a real lock and write.
+    const path = planningRunHistoryPath(wikiDir);
+    const runs = Array.from({ length: PLANNING_RUN_HISTORY_LIMIT }, (_, index) => summary(index)).reverse();
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify({ version: 1, runs }));
+    for (let index = PLANNING_RUN_HISTORY_LIMIT; index < PLANNING_RUN_HISTORY_LIMIT + 3; index++) {
       await upsertPlanningRunHistory(wikiDir, summary(index));
     }
 
     const history = await readPlanningRunHistory(wikiDir);
+    expect(JSON.parse(await readFile(path, "utf8")).runs).toEqual(history);
     expect(history).toHaveLength(PLANNING_RUN_HISTORY_LIMIT);
     expect(history[0].runId).toBe(`run-${PLANNING_RUN_HISTORY_LIMIT + 2}`);
     expect(history.at(-1)?.runId).toBe("run-3");
@@ -118,7 +124,6 @@ describe("Planning throughput history", () => {
     // The on-disk format only ever grows optional fields, so a file written by
     // an older CodeWiki must still parse — and a record with no `agent` is what
     // the recent-runs list renders as "unknown", not a reason to drop the run.
-    const { mkdir } = await import("node:fs/promises");
     await mkdir(dirname(planningRunHistoryPath(wikiDir)), { recursive: true });
     await writeFile(
       planningRunHistoryPath(wikiDir),
