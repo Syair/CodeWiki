@@ -249,7 +249,12 @@ async function pauseFinalMapRead(map: string) {
   return { captured: captured.promise, resume: resume.resolve };
 }
 
-describe("Relationship Discovery approval", () => {
+// Every approval test builds two Git checkouts (approvalShop), runs discovery over
+// them and reads their snapshots again to approve: 2-4 s here, past 5 s on a
+// loaded Windows runner (COD-327).
+const APPROVAL_TIMEOUT = 15_000;
+
+describe("Relationship Discovery approval", { timeout: APPROVAL_TIMEOUT }, () => {
   it("writes a moved Workspace once, keeps existing Connections, and commits inferred rows in proposal order", async () => {
     const fixture = await approvalShop({ two: true });
     const { workspace, web, api, map, tracked } = fixture;

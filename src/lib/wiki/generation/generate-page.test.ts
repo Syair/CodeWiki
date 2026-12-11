@@ -78,7 +78,10 @@ const storedPage = (input: {
     "",
   ].join("\n");
 
-describe("generatePage (fake agent)", () => {
+// Each test publishes a Page through the wiki write lock and rebuilds the
+// Routing map on disk: about 0.1 s alone, up to 2.5 s under local load, and
+// past 5 s once on a loaded Windows runner (COD-327).
+describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
   let cwd: string;
   let wikiDir: string;
   beforeEach(async () => {
