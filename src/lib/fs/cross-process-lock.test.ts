@@ -447,21 +447,71 @@ describe("cross-process lock", () => {
     expect(order).toEqual(["nested", "outer done", "concurrent"]);
   });
 
-  // COD-327: a contender polling through a release on Windows met a lock
-  // directory still pending deletion, and its mkdir threw EPERM.
-  it.each(["EPERM", "EBUSY"])("waits through %s from a lock directory Windows still holds after a release", async (code) => {
-    const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
-    let refused = 0;
-    vi.mocked(mkdir).mockImplementation(async (path, options) => {
-      if (String(path) === lockDir && refused < 2) {
-        refused += 1;
-        throw Object.assign(new Error(`${code}: operation not permitted, mkdir '${lockDir}'`), { code });
-      }
-      return actual.mkdir(path, options);
+  // COD-327: Windows answers EPERM or EBUSY to mkdir while a released lock
+  // directory is still pending deletion. Only that is contention.
+  describe("a lock directory Windows refuses to create", () => {
+    let restorePlatform: () => void = () => {};
+    const onPlatform = (platform: NodeJS.Platform) => {
+      const original = Object.getOwnPropertyDescriptor(process, "platform")!;
+      Object.defineProperty(process, "platform", { ...original, value: platform });
+      restorePlatform = () => Object.defineProperty(process, "platform", original);
+    };
+    afterEach(() => restorePlatform());
+
+    /** mkdir of the lock directory fails with `code` the first `times` calls (Infinity: always). */
+    async function refuse(code: string, times: number, then?: () => Promise<void>) {
+      const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+      const refusals = { count: 0 };
+      vi.mocked(mkdir).mockImplementation(async (path, options) => {
+        if (String(path) === lockDir && refusals.count < times) {
+          refusals.count += 1;
+          throw Object.assign(new Error(`${code}: operation not permitted, mkdir '${lockDir}'`), { code });
+        }
+        if (String(path) === lockDir) await then?.();
+        return actual.mkdir(path, options);
+      });
+      return refusals;
+    }
+
+    it.each(["EPERM", "EBUSY"])("waits through %s while the released directory is still there", async (code) => {
+      onPlatform("win32");
+      // The directory a release left pending deletion; it goes once Windows lets it.
+      await mkdir(lockDir, { recursive: true });
+      const refusals = await refuse(code, 2, () => rm(lockDir, { recursive: true, force: true }));
+      await expect(acquireCrossProcessLock(lockDir)).resolves.toBeNull();
+      await expect(withCrossProcessLock(lockDir, async () => "held")).resolves.toBe("held");
+      expect(refusals.count).toBe(2);
     });
-    await expect(acquireCrossProcessLock(lockDir)).resolves.toBeNull();
-    await expect(withCrossProcessLock(lockDir, async () => "held")).resolves.toBe("held");
-    expect(refused).toBe(2);
+
+    it("surfaces EPERM with no directory to contend with, and never runs the work unlocked", async () => {
+      onPlatform("win32");
+      // An ACL that allows the parent and denies the lock directory itself.
+      await refuse("EPERM", Infinity);
+      const work = vi.fn(async () => "unlocked");
+      const proceed = vi.fn();
+      await expect(withCrossProcessLock(lockDir, work, { waitMs: 50, onBusy: { proceed } })).rejects.toMatchObject({ code: "EPERM" });
+      await expect(withCrossProcessLock(lockDir, work, { waitMs: 50, onBusy: "busy" })).rejects.toMatchObject({ code: "EPERM" });
+      expect(work).not.toHaveBeenCalled();
+      expect(proceed).not.toHaveBeenCalled();
+    });
+
+    it("surfaces the error when the directory is still pending deletion at the deadline", async () => {
+      onPlatform("win32");
+      await mkdir(lockDir, { recursive: true });
+      await refuse("EPERM", Infinity);
+      const work = vi.fn(async () => "unlocked");
+      const proceed = vi.fn();
+      await expect(withCrossProcessLock(lockDir, work, { waitMs: 50, onBusy: { proceed } })).rejects.toMatchObject({ code: "EPERM" });
+      expect(work).not.toHaveBeenCalled();
+      expect(proceed).not.toHaveBeenCalled();
+    });
+
+    it("surfaces EPERM at once outside Windows", async () => {
+      onPlatform("linux");
+      await mkdir(lockDir, { recursive: true });
+      await refuse("EPERM", Infinity);
+      await expect(acquireCrossProcessLock(lockDir)).rejects.toMatchObject({ code: "EPERM" });
+    });
   });
 
   it("answers contention by its busy policy", async () => {

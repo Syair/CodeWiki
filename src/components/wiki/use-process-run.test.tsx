@@ -153,6 +153,29 @@ describe("useProcessRun", () => {
       });
       expect(client.cancel).toHaveBeenCalledWith(expect.objectContaining({ id: "run-b" }));
     });
+
+    it("lets an older completion of the same run land after a newer poll failed", async () => {
+      let answerFirst: (value: unknown) => void = () => {};
+      let answerSecond: (value: unknown) => void = () => {};
+      client.read
+        .mockResolvedValueOnce(ok({ run: snap("running") }))
+        .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+        .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
+      const { result } = mount();
+      await flush();
+      await tick(2);
+
+      // A failure applies no snapshot, so it must not hide the completion still on its way.
+      await act(async () => {
+        answerSecond(transportError());
+        answerFirst(ok({ run: snap("complete") }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(result.current.snapshot?.phase).toBe("complete");
+      expect(terminal).toEqual([snap("complete")]);
+      expect(losses).toEqual([]);
+    });
   });
 
   describe("polling failure tolerance", () => {

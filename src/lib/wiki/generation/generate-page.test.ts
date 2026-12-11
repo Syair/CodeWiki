@@ -78,10 +78,13 @@ const storedPage = (input: {
     "",
   ].join("\n");
 
-// Each test publishes a Page through the wiki write lock and rebuilds the
-// Routing map on disk: about 0.1 s alone, up to 2.5 s under local load, and
-// past 5 s once on a loaded Windows runner (COD-327).
-describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
+// A test whose generation succeeds publishes a Page through the wiki write lock
+// and rebuilds the Routing map on disk: about 0.1 s alone, up to 2.5 s under
+// local load, and past 5 s once on a loaded Windows runner. Refusals that stop
+// before publication keep the default (COD-327).
+const PUBLICATION_TIMEOUT = 15_000;
+
+describe("generatePage (fake agent)", () => {
   let cwd: string;
   let wikiDir: string;
   beforeEach(async () => {
@@ -96,7 +99,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
-  it("reuses current Planning evidence and rejects a changed excerpt before deferred publication", async () => {
+  it("reuses current Planning evidence and rejects a changed excerpt before deferred publication", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await writeFile(join(cwd, "entry.ts"), "export const value = 1;\n");
     const agent = createFakeAgent({ respond: validPage("Evidence page") });
     const events: GenEvent[] = [];
@@ -122,7 +125,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(result).toMatchObject({ ok: false, phase: "evidence" });
   });
 
-  it("can disable evidence reuse without removing generation", async () => {
+  it("can disable evidence reuse without removing generation", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await writeFile(join(cwd, "entry.ts"), "export const privateMarker = 1;\n");
     const agent = createFakeAgent({ respond: validPage("No evidence") });
     const result = await generatePage({ authority: "human", cwd, wikiDir, agent, git: fakeGit, topic: "No evidence", type: "module",
@@ -131,7 +134,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(agent.calls[0].prompt).not.toContain("privateMarker");
   });
 
-  it("generates a page, streams stdout, and writes it to disk", async () => {
+  it("generates a page, streams stdout, and writes it to disk", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const agent = createFakeAgent({
       respond: fence(
         [
@@ -245,7 +248,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     await expect(readFile(join(wikiDir, "broken-citation.mdx"), "utf8")).rejects.toThrow();
   });
 
-  it("stamps a fresh overview as content when the agent injects an Area role", async () => {
+  it("stamps a fresh overview as content when the agent injects an Area role", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), "export const auth = true;\n", "utf8");
     const agent = createFakeAgent({
@@ -292,7 +295,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(coverage.totals).toMatchObject({ documented: 1, mapped: 0 });
   });
 
-  it("stamps a content role when the agent emits an overview the caller never asked for", async () => {
+  it("stamps a content role when the agent emits an overview the caller never asked for", { timeout: PUBLICATION_TIMEOUT }, async () => {
     // Expansion passes no `type` at all, so the requested type and the emitted
     // one routinely differ. An unstamped `overview` infers Area, so
     // deciding the role from what the *caller* asked would let an Agent mint
@@ -333,7 +336,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(roleOf(written.frontmatter)).toBe("content");
   });
 
-  it("stamps the full bootstrap Area community while preserving Agent evidence", async () => {
+  it("stamps the full bootstrap Area community while preserving Agent evidence", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const files = Array.from({ length: 60 }, (_, index) => `src/community/${index}.ts`);
     await Promise.all(
       files.map(async (path) => {
@@ -385,7 +388,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(coverage.totals).toEqual({ files: 60, documented: 0, mapped: 60, unmapped: 0 });
   });
 
-  it("canonicalizes generated Citation and Reference paths before capture", async () => {
+  it("canonicalizes generated Citation and Reference paths before capture", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src", "Auth.ts"),
@@ -432,7 +435,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(drift.ok && drift.pages.map((page) => page.slug)).toEqual(["authentication"]);
   });
 
-  it("derives References from canonicalized Citations and ignores an Agent-written list", async () => {
+  it("derives References from canonicalized Citations and ignores an Agent-written list", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src", "Auth.ts"),
@@ -478,7 +481,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(map?.byFile["src/invented.ts"]).toBeUndefined();
   });
 
-  it("rejects a backticked Citation of a real file and repairs it on the one retry", async () => {
+  it("rejects a backticked Citation of a real file and repairs it on the one retry", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src", "Auth.ts"),
@@ -511,7 +514,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     ]);
   });
 
-  it("keeps ambiguous generated symbol evidence hashless instead of guessing", async () => {
+  it("keeps ambiguous generated symbol evidence hashless instead of guessing", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");
     const agent = createFakeAgent({
@@ -555,7 +558,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     if (drift.ok) expect(drift.pages[0].state).toBe("unknown");
   });
 
-  it("requires an explicit create parent to exist and be structurally valid", async () => {
+  it("requires an explicit create parent to exist and be structurally valid", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const missingAgent = createFakeAgent({ respond: validPage("Child page") });
     const missing = await generatePage({
       authority: "human",
@@ -640,7 +643,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(await refusal("ORPHANED")).toContain('ancestor "GHOST" is missing from the routing map');
   });
 
-  it("rejects regeneration parent changes, including descendant, missing, and null targets", async () => {
+  it("rejects regeneration parent changes, including descendant, missing, and null targets", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await writeFile(
       join(wikiDir, "root-page.mdx"),
       storedPage({ id: "ROOT", title: "Root page" }),
@@ -704,7 +707,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     );
   });
 
-  it("defers disk publication for an outer batch commit", async () => {
+  it("defers disk publication for an outer batch commit", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const agent = createFakeAgent({ respond: validPage("Deferred page") });
     const prepared = await generatePage({
       authority: "human",
@@ -731,7 +734,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     ).resolves.toContain("title: Deferred page");
   });
 
-  it("writes content after an inner fenced code example without a retry", async () => {
+  it("writes content after an inner fenced code example without a retry", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const body = [
       "---",
       "title: Validation script",
@@ -766,7 +769,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(written).toContain("The command runs the suite.");
   });
 
-  it("retries an unresolved cross-link instead of writing a dangling edge", async () => {
+  it("retries an unresolved cross-link instead of writing a dangling edge", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const agent = createFakeAgent({
       respond: [
         validPage("Retry logic", '<CrossLink page="Imaginary helper" />'),
@@ -792,7 +795,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     );
   });
 
-  it("validates cross-links against the Pages on disk, not a stale committed map", async () => {
+  it("validates cross-links against the Pages on disk, not a stale committed map", { timeout: PUBLICATION_TIMEOUT }, async () => {
     // A committed map that predates a Page — a `git pull` brought the Page, or
     // it was written by hand — is not the map of the Pages on disk.
     await writeFile(
@@ -827,7 +830,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     );
   });
 
-  it("authors capabilities end-to-end: prompted, validated, stamped, findable", async () => {
+  it("authors capabilities end-to-end: prompted, validated, stamped, findable", { timeout: PUBLICATION_TIMEOUT }, async () => {
     // A real source file so capture can resolve + hash the capability's symbol.
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
@@ -885,7 +888,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(hits[0].stale).toBe(false);
   });
 
-  it("authors capabilities on a non-Module page — the gate is citations, not type", async () => {
+  it("authors capabilities on a non-Module page — the gate is citations, not type", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src", "cart.ts"),
@@ -937,7 +940,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(hits.map((h) => h.symbol)).toEqual(["computeCartValue"]);
   });
 
-  it("repairs a trailing-colon validation failure from the rejected MDX", async () => {
+  it("repairs a trailing-colon validation failure from the rejected MDX", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const agent = createFakeAgent({
       respond: [
         validPage("Retry logic", "The route does more work:"),
@@ -968,7 +971,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(events.some((e) => e.kind === "validation-error")).toBe(true);
   });
 
-  it("feeds a Mermaid parser error into the existing repair retry", async () => {
+  it("feeds a Mermaid parser error into the existing repair retry", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const brokenDiagram = [
       '<Mermaid title="Credential removal" chart={`sequenceDiagram',
       "  participant Store",
@@ -1009,7 +1012,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(written).not.toContain("delete provider; remove file if empty");
   });
 
-  it("validates and writes a prefetched grouped document without another Agent call", async () => {
+  it("validates and writes a prefetched grouped document without another Agent call", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const agent = createFakeAgent({ respond: "should not run" });
     const extracted = extractMdx(validPage("Grouped auth"));
     const result = await generatePage({
@@ -1027,7 +1030,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(await readFile(join(wikiDir, "grouped-auth.mdx"), "utf8")).toContain("title: Grouped auth");
   });
 
-  it("retries a missing grouped document through the existing single-Page path", async () => {
+  it("retries a missing grouped document through the existing single-Page path", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const agent = createFakeAgent({ respond: validPage("Recovered auth") });
     const result = await generatePage({
       authority: "human",
@@ -1045,7 +1048,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(agent.calls[0].prompt).toContain("previous attempt failed validation");
   });
 
-  it("stamps the approved purpose and includes the local Planning Brief", async () => {
+  it("stamps the approved purpose and includes the local Planning Brief", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const agent = createFakeAgent({ respond: validPage("Retry logic") });
     const result = await generatePage({
       authority: "human",
@@ -1066,7 +1069,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(agent.calls[0].prompt).toContain('{"focus":"retry"}');
   });
 
-  it("retries a complete-looking page when the transport marker is missing", async () => {
+  it("retries a complete-looking page when the transport marker is missing", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const body = "---\ntitle: Retry logic\ntype: module\ngenerated_at_sha: abc123\n---\n\nBody prose.\n";
     const agent = createFakeAgent({
       respond: [fenceWithoutMarker(body), fence(body)],
@@ -1180,7 +1183,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     if (!result.ok) expect(result.phase).toBe("agent");
   });
 
-  it("retries a provider capacity refusal once, then succeeds", async () => {
+  it("retries a provider capacity refusal once, then succeeds", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const refusal = { stdout: "", stderr: "OpenAI Codex v0.156.0\nERROR: Selected model is at capacity. Please try a different model.", code: 1 };
     const agent = createFakeAgent({ respond: [refusal, validPage("Thing")] });
     const result = await generatePage({ authority: "human", agent, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
@@ -1204,7 +1207,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(crashed.calls).toHaveLength(1);
   });
 
-  it("regen preserves the page's role stamp instead of demoting a Category", async () => {
+  it("regen preserves the page's role stamp instead of demoting a Category", { timeout: PUBLICATION_TIMEOUT }, async () => {
     // A Category shelf: role is stamped in code at write time and never authored
     // by the agent, so a regen that doesn't read it back drops the key — and
     // roleOf() then infers "area" from type: overview, silently demoting the
@@ -1251,7 +1254,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(written.frontmatter.provenance).toBe("structural");
   });
 
-  it("reformat: repairs a corrupt page in place, feeding the broken source back and keeping its id", async () => {
+  it("reformat: repairs a corrupt page in place, feeding the broken source back and keeping its id", { timeout: PUBLICATION_TIMEOUT }, async () => {
     // A page corrupted by an external editor: YAML the strict parser rejects
     // plus a component outside the locked vocabulary.
     const broken =
@@ -1284,7 +1287,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
     expect(written).not.toContain("Bogus");
   });
 
-  it("reformat: skips the topic-noun title gate so a legacy title survives repair", async () => {
+  it("reformat: skips the topic-noun title gate so a legacy title survives repair", { timeout: PUBLICATION_TIMEOUT }, async () => {
     const title = "How retries work"; // fails validateTitle (leading "How")
     await writeFile(
       join(wikiDir, "how-retries-work.mdx"),
@@ -1453,7 +1456,7 @@ describe("generatePage (fake agent)", { timeout: 15_000 }, () => {
       expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).toBe(stored);
     });
 
-    it("leaves a create unjudged: it has no Page on disk to move backward", async () => {
+    it("leaves a create unjudged: it has no Page on disk to move backward", { timeout: PUBLICATION_TIMEOUT }, async () => {
       // The same Checkout-behind clone, and an Unattended caller: a fresh Page
       // holds no evidence, and creating is what an Unattended run may do.
       const agent = createFakeAgent({ respond: validPage("Retry logic") });
