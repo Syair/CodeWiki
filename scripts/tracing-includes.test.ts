@@ -132,6 +132,11 @@ const symbolResolvingRoutes = routeEntryPoints(appDir)
   });
 
 describe("outputFileTracingIncludes", () => {
+  it("keeps the standalone server at the same depth inside a parent workspace", () => {
+    expect(nextConfig.outputFileTracingRoot).toBe(repoRoot);
+    expect(nextConfig.turbopack?.root).toBe(repoRoot);
+  });
+
   it("finds route entry points that reach the tree-sitter loader", () => {
     // Guards the walker itself: if a refactor breaks specifier resolution the
     // coverage assertions below would pass vacuously.
