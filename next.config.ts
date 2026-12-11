@@ -33,44 +33,21 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [TREE_SITTER_RUNTIME_PACKAGE, ...MERMAID_RENDER_PACKAGES],
   // The generation pipeline does fs work against dynamic paths, which makes
   // file tracing sweep the whole project root into the standalone output.
-  // None of these are needed by the running server — and .codewiki/docs/src
-  // must not leak into the published package.
+  // scripts/prepare-standalone.mjs keeps only the runtime's top-level entries
+  // in dist/, so .codewiki/, docs/, src/ and the rest never reach the package.
+  //
+  // Name nothing here that a dependency could also contain. Turbopack matches
+  // each pattern anywhere in a traced path, not from the project root, so
+  // "./dist/**" also dropped node_modules/next/dist (the route runtime every
+  // /api route loads) and "./src/**" dropped estree-walker/src, which MDX
+  // compilation imports (COD-328). The dot-directories below are large, and no
+  // package ships one; scripts/packaging.test.ts holds the list to that rule.
   outputFileTracingExcludes: {
     "*": [
       "./.agents/**",
       "./.claude/**",
       "./.codewiki/**",
       "./.playwright-cli/**",
-      "./bin/**",
-      "./dist/**",
-      "./docs/**",
-      // e2e specs, their generated review screenshots, and Playwright's own
-      // run artefacts (traces, HTML report) — none of it ships;
-      // see scripts/packaging.test.ts for the tarball-contents assertion.
-      "./e2e/**",
-      "./screenshots/**",
-      "./test-results/**",
-      "./playwright-report/**",
-      "./playwright.config.ts",
-      "./scripts/**",
-      "./skills/**",
-      "./src/**",
-      "./AGENTS.md",
-      "./CLAUDE.md",
-      "./CONTEXT.md",
-      "./README.md",
-      "./VISION.md",
-      "./LICENSE",
-      "./bash.exe.stackdump",
-      "./components.json",
-      "./eslint.config.mjs",
-      "./postcss.config.mjs",
-      "./next.config.ts",
-      "./tsconfig.json",
-      "./tsconfig.tsbuildinfo",
-      "./vitest.config.ts",
-      "./pnpm-lock.yaml",
-      "./pnpm-workspace.yaml",
       // prepare-standalone forwards Turbopack's aliases to npm's installed
       // dependencies. Traced package fragments can shadow that tree and
       // omit files from conditional exports.

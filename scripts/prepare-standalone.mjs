@@ -49,14 +49,21 @@ const mermaidLinks = new Set(mermaidAliases.map(({ name }) => join(tracedAliases
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 
+// Tracing sweeps the project root into .next/standalone (next.config.ts says
+// why the excludes can't stop it), so copy only what the server runs from.
+// Everything else there is the checkout: src/, docs/, .env, an older dist/.
+const STANDALONE_RUNTIME = [".next", "node_modules", "package.json", "server.js"];
+
 // Preserve Turbopack's external names as modules. Their trace links can point
 // into the build machine's dependencies or to an excluded standalone path.
 // Real modules can ship in npm tarballs and resolve the single installed copy.
-await cp(standalone, dist, {
-  recursive: true,
-  dereference: true,
-  filter: (source) => !mermaidLinks.has(source),
-});
+for (const entry of STANDALONE_RUNTIME) {
+  await cp(join(standalone, entry), join(dist, entry), {
+    recursive: true,
+    dereference: true,
+    filter: (source) => !mermaidLinks.has(source),
+  });
+}
 for (const { name, target } of mermaidAliases) {
   const directory = join(dist, ".next", "node_modules", name);
   // Turbopack uses require for jsdom and native import for the ESM packages.

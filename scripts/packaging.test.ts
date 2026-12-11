@@ -31,6 +31,7 @@ import { parse as parseYaml } from "yaml";
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
 import { revalidateBundledPage } from "@/test/bundled-cli";
 import { expectMermaidSave } from "@/test/mcp-mermaid-save";
+import { startPackagedServer } from "@/test/packaged-server";
 import { scratchDir } from "@/test/scratch-dir";
 import config from "../next.config";
 import { DIST_DIR, distBundle, locateBundle } from "../bin/dist-layout.mjs";
@@ -241,8 +242,47 @@ describe("dist/ assembly", () => {
 
 // The dist CI job supplies the built files and a registry connection. Unit
 // runs can exercise bundle validation without rebuilding Next or installing a tarball.
+/**
+ * The installed web app answers the /api routes the UI calls: Next's route
+ * runtime, MDX compilation and Shiki all load from the tarball (COD-328).
+ * Runs after expectMermaidSave, which leaves `request-routing` in `target`.
+ */
+async function expectPackagedWebApp(installed: string, target: string, node: string) {
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(target, "empty.gitconfig") };
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: target, env, stdio: "pipe" });
+  writeFileSync(join(target, "routing.ts"), "export const route = (path: string) => path;\n");
+  git("add", "routing.ts");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "routing");
+
+  const server = await startPackagedServer(installed, target, join(target, "state"), node);
+  try {
+    const agents = await server.get("/api/agents");
+    expect(agents.status, server.log()).toBe(200);
+    expect(await agents.json()).toHaveProperty("agents");
+
+    const source = await server.get("/api/source?path=routing.ts&lines=1-1");
+    expect(source.status, server.log()).toBe(200);
+    expect((await source.json()).linesHtml[0]).toContain("--shiki-light");
+
+    const valid = await server.post("/api/revalidate/page", { slug: "request-routing" });
+    expect(valid.status, server.log()).toBe(200);
+    expect(await valid.json()).toMatchObject({ status: "revalidated", slug: "request-routing" });
+
+    const page = join(target, ".codewiki", "request-routing.mdx");
+    writeFileSync(page, readFileSync(page, "utf8").replace("A --> B", "A -- broken"));
+    const broken = await server.post("/api/revalidate/page", { slug: "request-routing" });
+    expect(broken.status, server.log()).toBe(409);
+    expect(await broken.json()).toMatchObject({
+      status: "invalid",
+      errors: [expect.stringMatching(/Mermaid "Request path": Parse error on line/i)],
+    });
+  } finally {
+    await server.stop();
+  }
+}
+
 it.skipIf(process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")(
-  "forwards Mermaid aliases and saves and Revalidates a Page from a clean npm install of the tarball",
+  "forwards Mermaid aliases, and saves and Revalidates a Page through the MCP server, CLI and web app of a clean npm install of the tarball",
   async () => {
     expect(existsSync(distBundle(root, "mcp")), "Run pnpm build:dist before packing").toBe(true);
     const install = await scratchDir("codewiki-npm-install-");
@@ -301,6 +341,7 @@ it.skipIf(process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")(
         await expectMermaidSave(join(installed, pkg.bin["codewiki-mcp"]), target, node);
         expect(revalidateBundledPage(distBundle(installed, "cli"), target, "request-routing", node))
           .toContain("Revalidated request-routing at");
+        await expectPackagedWebApp(installed, target, node);
       }
     } finally {
       await rm(install, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -354,25 +395,29 @@ describe("test artifacts excluded from the tarball", () => {
       expect(existsSync(join(distDir, "screenshots"))).toBe(false);
       expect(existsSync(join(distDir, "playwright.config.ts"))).toBe(false);
       expect(existsSync(join(distDir, "pnpm-workspace.yaml"))).toBe(false);
+      for (const checkout of ["src", "docs", "scripts", "e2e", ".gitignore"]) {
+        expect(existsSync(join(distDir, checkout)), checkout).toBe(false);
+      }
       expect(findSpecFiles(distDir)).toEqual([]);
     },
   );
 
-  it("declares the e2e/test-artifact excludes so a future edit can't drop them", () => {
-    // Read as text rather than importing nextConfig: outputFileTracingExcludes
-    // is an object whose key order and glob strings are the actual contract
-    // with Next's tracer, and a text search pins the literal globs directly.
-    const source = readFileSync(join(root, "next.config.ts"), "utf8");
+  it("copies only the server's runtime out of the standalone tree", () => {
+    // Tracing sweeps the project root into .next/standalone, and the excludes
+    // can no longer name its directories (next.config.ts), so this copy is
+    // what keeps e2e/, screenshots/, src/ and docs/ out of dist/.
+    const source = readFileSync(join(root, "scripts", "prepare-standalone.mjs"), "utf8");
+    expect(source).toContain('const STANDALONE_RUNTIME = [".next", "node_modules", "package.json", "server.js"];');
+    expect(source).not.toMatch(/cp\(standalone, dist/);
+  });
 
-    for (const pattern of [
-      '"./e2e/**"',
-      '"./screenshots/**"',
-      '"./test-results/**"',
-      '"./playwright-report/**"',
-      '"./playwright.config.ts"',
-      '"./pnpm-workspace.yaml"',
-    ]) {
-      expect(source).toContain(pattern);
+  it("names no tracing exclude a dependency could also contain (COD-328)", () => {
+    // Turbopack matches an exclude anywhere in a traced path: "./dist/**"
+    // removed node_modules/next/dist, and with it every /api route's runtime.
+    const excludes = nextConfig.outputFileTracingExcludes?.["*"] ?? [];
+    const runtime = new Set(MERMAID_RENDER_PACKAGES.map((name) => `./node_modules/${name}/**`));
+    for (const pattern of excludes) {
+      expect(runtime.has(pattern) || /^\.\/\.[^/*]+\/\*\*$/.test(pattern), pattern).toBe(true);
     }
   });
 });
