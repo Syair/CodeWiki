@@ -27,7 +27,8 @@
  * - Released: rename the exact owner to `released-<token>.json`. If the owner
  *   file is held open, publish a token-specific sibling marker. When that
  *   write fails, remember the release in the owning process across bundles
- *   and retry the marker with bounded, unref'd backoff.
+ *   and retry on an unref'd timer until the marker is visible or the token
+ *   disappears. The delay caps at four seconds even during a long outage.
  * - Cleanup: a later contender can move the announced owner to the released
  *   state and remove its records. Token-specific paths fence old cleanup.
  *   Removing an empty directory leaves a populated successor alone.
@@ -53,7 +54,7 @@ const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_POLL_MS = 25;
 const LOCAL_CLEANUP_DELAYS_MS = [25, 50, 100, 200] as const;
 const LOCAL_CLEANUP_RETRY_CODES = new Set(["EBUSY", "EPERM", "ENOTEMPTY"]);
-const LOCAL_RELEASE_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 4000, 4000] as const;
+const MAX_RELEASE_RETRY_MS = 4000;
 const LOCAL_RECORD = /^(owner|released)-([0-9a-f-]{36})\.json$/u;
 const localReleases = processGlobal("fs.cross-process-lock.local-releases", () => new Set<string>());
 
@@ -113,7 +114,7 @@ async function publishLocalRelease(marker: string): Promise<boolean> {
 
 async function retryLocalReleaseAnnouncement(lockDir: string, token: string, marker: string): Promise<void> {
   const owner = localRecord(lockDir, "owner", token);
-  for (const ms of LOCAL_RELEASE_RETRY_DELAYS_MS) {
+  for (let ms = 250; ; ms = Math.min(ms * 2, MAX_RELEASE_RETRY_MS)) {
     // The owner may be idle or exiting. Leave cleanup to the next contender
     // once the marker is visible, and never keep an idle process alive.
     await delay(ms, undefined, { ref: false });
