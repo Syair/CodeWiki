@@ -1,8 +1,8 @@
 ---
 title: API request hardening
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:24.655Z
+generated_at_sha: 880e8474f4dc
+generated_at: 2026-12-11T03:42:04.097Z
 generated_by:
   agent_id: direct
   version: null
@@ -10,21 +10,36 @@ references:
   - kind: symbol
     path: src/lib/http/request-origin.ts
     symbol: rejectUnsafeCrossOriginRequest
-    body_hash: b7b16d75bec852a2
-    signature_hash: 84fe8374ba34ebfa
+    body_hash: 7fe90838558b77f7
+    signature_hash: 0bfd4ea05bd9d168
+  - kind: symbol
+    path: src/lib/wiki/workspace/workspace-url.ts
+    symbol: legacyWorkspaceRedirect
+    body_hash: bf3f7f8d5b4284ac
+    signature_hash: c058b85f1faa5ec4
+  - kind: symbol
+    path: src/app/api/workspaces/impact/route.ts
+    symbol: POST
+    body_hash: 2b50196c38749007
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/workspaces/impact/detail/route.ts
+    symbol: POST
+    body_hash: d25f629b434ea0a9
+    signature_hash: 33b4e7726a580bb2
 capabilities:
   - path: src/lib/http/request-origin.ts
     symbol: rejectUnsafeCrossOriginRequest
     purpose: reject unsafe API requests unless they prove a loopback origin or the packaged process token
     status: exported
-    body_hash: b7b16d75bec852a2
-    signature_hash: 84fe8374ba34ebfa
+    body_hash: 7fe90838558b77f7
+    signature_hash: 0bfd4ea05bd9d168
 id: 01KXKQ50QJ0R6FTZTTWCW83P6S
 provenance: outline
 parent: 01KVVYE87WH82JZ5H6F9FZ3025
 ---
 
-Every request under `/api/*` passes through `src/proxy.ts` before it reaches a route handler. This is Next.js 16's `proxy.ts` convention — the renamed successor to `middleware.ts` — and CodeWiki uses it as a single choke point that delegates the rejection decision to `rejectUnsafeCrossOriginRequest`.
+Every request under `/api/*` but the two Workspace impact uploads passes through `src/proxy.ts` before it reaches a route handler. This is Next.js 16's `proxy.ts` convention — the renamed successor to `middleware.ts` — and CodeWiki uses it as a single choke point that delegates the rejection decision to `rejectUnsafeCrossOriginRequest`. The two impact routes call the same guard themselves.
 
 <AtAGlance
   purpose="Reject any /api/* request that isn't a same-origin call from the local machine, before it reaches a route handler."
@@ -65,9 +80,13 @@ Because the CodeWiki UI itself is "just a browser tab talking to a local server,
 
 ## Loopback-only Host check (DNS-rebinding protection)
 
-`proxy` delegates the request policy to <Citation path="src/lib/http/request-origin.ts" symbol="rejectUnsafeCrossOriginRequest" />. Its own body is intentionally a thin adapter:
+`proxy` delegates the request policy to <Citation path="src/lib/http/request-origin.ts" symbol="rejectUnsafeCrossOriginRequest" />. Its own body is intentionally a thin adapter. Before the guard, it answers an old `/wiki/workspace` URL with a permanent redirect to that Workspace's own URL, so no project layout answers for it first:
 
-<CodeEmbed path="src/proxy.ts" symbol="proxy">{`return rejectUnsafeCrossOriginRequest(request) ?? NextResponse.next();`}</CodeEmbed>
+<CodeEmbed path="src/proxy.ts" symbol="proxy">{`const moved = legacyWorkspaceRedirect(request.nextUrl);
+if (moved !== null) return NextResponse.redirect(new URL(moved, request.nextUrl), 308);
+return rejectUnsafeCrossOriginRequest(request) ?? NextResponse.next();`}</CodeEmbed>
+
+<Citation path="src/lib/wiki/workspace/workspace-url.ts" symbol="legacyWorkspaceRedirect" />
 
 `rejectUnsafeCrossOriginRequest` accepts only loopback Host values (`localhost`, `127.0.0.1`, or `[::1]`). A DNS name that merely resolves to `127.0.0.1` is not accepted, and every rejected request receives the guard's uniform 403 JSON response.
 
@@ -101,4 +120,6 @@ CodeWiki's packaged CLI is not a browser, so it does not send `Origin`. The guar
 
 ## Where this sits in the request path
 
-The `config.matcher` at the bottom of `src/proxy.ts` scopes `proxy` to `/api/:path*`, so it does not run for page navigations — only for the route handlers under `src/app/api/**` (agents, drift, outline, catchup, consolidate, generate, source, and the rest of the surface documented in <CrossLink id="01KXHNWGXCKM89XA43QBFDN85W" page="Integration APIs" />). Because `proxy` runs ahead of routing, a route handler never has to re-check Host or Origin itself — a rejected request never reaches its `route.ts` file.
+The `config.matcher` at the bottom of `src/proxy.ts` scopes `proxy` to `/api/:path*`, except the two Workspace impact routes, and to the legacy `/wiki/workspace` paths it redirects, with or without a `/p/<projectId>` prefix. It runs for no other page navigation — only for the route handlers under `src/app/api/**` (agents, drift, outline, catchup, consolidate, generate, source, and the rest of the surface documented in <CrossLink id="01KXHNWGXCKM89XA43QBFDN85W" page="Integration APIs" />). Because `proxy` runs ahead of routing, a route handler never has to re-check Host or Origin itself — a rejected request never reaches its `route.ts` file.
+
+The exception is the pair of Workspace impact routes: `proxy` buffers request bodies, and these two bound and time their own uploads, so each calls `rejectUnsafeCrossOriginRequest` first. <Citation path="src/app/api/workspaces/impact/route.ts" symbol="POST" /> <Citation path="src/app/api/workspaces/impact/detail/route.ts" symbol="POST" />

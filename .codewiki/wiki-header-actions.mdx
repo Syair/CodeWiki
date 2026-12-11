@@ -1,56 +1,65 @@
 ---
 title: Wiki header actions
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T02:37:07.013Z
+generated_at_sha: 880e8474f4dc
+generated_at: 2026-12-11T03:42:31.760Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/components/wiki/header-actions.tsx
     symbol: HeaderActions
-    body_hash: 1fe43b8da360ae62
+    body_hash: 9b9513c50920e1ca
     signature_hash: 2c769f084e36bd7c
   - kind: symbol
-    path: src/app/(app)/layout.tsx
-    symbol: AppLayout
-    body_hash: 8b32b2df2401d6fd
-    signature_hash: dd4fa24aaf17378d
-  - kind: lines
+    path: src/components/wiki/project-link.tsx
+    symbol: useWikiPathname
+    body_hash: ebb00bf46dde7df2
+    signature_hash: 51ffc9a202a4cc38
+  - kind: symbol
+    path: src/lib/wiki/workspace/workspace-url.ts
+    symbol: parseWorkspacePath
+    body_hash: af91d0724fe8f5af
+    signature_hash: 959541da1e9b01f7
+  - kind: symbol
     path: src/components/wiki/command-palette.tsx
-    lines:
-      - 9
-      - 10
-    body_hash: e04510800c68cae8
+    symbol: OPEN_SEARCH_EVENT
+    body_hash: ecd3f345032af789
+    signature_hash: f213f947a5400bb3
   - kind: symbol
     path: src/components/wiki/generate-modal.tsx
     symbol: GenerateModal
-    body_hash: 60da7c59bf3c23bd
+    body_hash: cc5b47a7ed0cdae5
     signature_hash: 98f9622f70942c53
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: fdaac76f4adbaa21
+    signature_hash: dd4fa24aaf17378d
   - kind: symbol
     path: src/components/theme-toggle.tsx
     symbol: ThemeToggle
-    body_hash: a2a30dcafdb449b0
+    body_hash: a43b2f1a2a1dbb4b
     signature_hash: 39d340756a7e66db
 capabilities:
   - path: src/components/wiki/header-actions.tsx
     symbol: HeaderActions
     purpose: render the wiki top-bar search box and "New page" generate button
     status: exported
-    body_hash: 1fe43b8da360ae62
+    body_hash: 9b9513c50920e1ca
     signature_hash: 2c769f084e36bd7c
 id: 01KXKNZBMNNMFZ63STM3RQ189V
 provenance: outline
 parent: 01KVX7VWB4F86C0BWZD2EKVRKK
 ---
 
-**`HeaderActions`** is the client component that fills the middle of the app top bar with the wiki's two global actions: a **Search** box and a **New page** button. It is a self-contained piece of chrome — it takes **no props and reads no context**, holding only one bit of local state, and it lives beside (not inside) the global agent control, project switcher, and theme toggle.
+**`HeaderActions`** is the client component that fills the middle of the app top bar with the wiki's two global actions: a **Search** box and a **New page** button. It is a self-contained piece of chrome — it takes **no props**, reads only the tab's pathname, and holds one bit of local state, and it lives beside (not inside) the global agent control, project switcher, and theme toggle.
 
 <AtAGlance
   purpose="Promote the wiki's two global actions — search and generate — into the top app header."
-  inputs="None (no props, no context)."
-  outputs="A search button that dispatches the command-palette open event, and a New page button that opens the generate modal."
+  inputs="No props; the tab's project-relative pathname."
+  outputs="A search button that dispatches the command-palette open event, and a New page button that opens the generate modal; on a Workspace route, an empty spacer."
   guarantees="Search never renders the palette itself — it only fires an event the palette listens for."
   boundary="Header chrome only; global agent control, theme, and project selection are sibling components in the layout, not part of this one."
 />
@@ -64,13 +73,17 @@ parent: 01KVX7VWB4F86C0BWZD2EKVRKK
 
 The comment in the source explains the intent: these are "the wiki's two global actions … promoted into the top app header," moved out of the nav-only sidebar so the sidebar can hold just the views and page tree.
 
+## Absent on Workspace routes
+
+Both actions act on one project's wiki, and a Workspace route (`/workspaces` or `/w/<id>`) is inside no project: offering them there would search or write the app's current project. `HeaderActions` reads the pathname through `useWikiPathname`, and when `parseWorkspacePath` recognizes a Workspace route it renders only an empty `flex-1` spacer, which keeps the trailing controls in place. <Citation path="src/components/wiki/project-link.tsx" symbol="useWikiPathname" /> <Citation path="src/lib/wiki/workspace/workspace-url.ts" symbol="parseWorkspacePath" />
+
 ## How each action is wired
 
 Search is deliberately decoupled from its target. `HeaderActions` imports only the **`OPEN_SEARCH_EVENT`** constant from the command palette and fires it; the palette — mounted elsewhere in the reader shell — subscribes to that same event and opens itself. This keeps the header button ignorant of the palette's rendering.
 
 <Citation path="src/components/wiki/command-palette.tsx" symbol="OPEN_SEARCH_EVENT" />
 
-New page, by contrast, owns its target directly. `HeaderActions` renders **`GenerateModal`** as a child and controls it with the `generateOpen` boolean: the button opens it, and the modal's `onClose` sets the flag back to `false`. Per the source comment, "New page owns the generate modal here so the sidebar no longer has to."
+New page, by contrast, owns its target directly. `HeaderActions` renders **`GenerateModal`** as a child and controls it with the `generateOpen` boolean: the button opens it, and the modal's `onClose` sets the flag back to `false`. Per the source comment, "New page owns the generate modal here." <Citation path="src/components/wiki/generate-modal.tsx" symbol="GenerateModal" />
 
 <Note type="info" title="Event out, modal in">
 The asymmetry is intentional. Search reaches a component it does not render by broadcasting an event, while New page manages a modal it renders and closes itself. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> only for backend generation; the modal's own lifecycle is documented under the generate flow.
@@ -98,7 +111,7 @@ The wrapper `div` uses `flex flex-1`, so `HeaderActions` **absorbs the free hori
 
 All four are **siblings** in the header, not nested. `AppLayout` renders `<HeaderActions />` followed by `<GlobalAgentControl />`, `<ThemeToggle />`, and then `<ProjectSwitcher initial={registry} />`. They share the top bar but nothing else:
 
-- **`ThemeToggle`** is an independent light/dark/system switcher backed by `localStorage` and its own custom event — `HeaderActions` neither knows about nor coordinates with it. See <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" />.
+- **`ThemeToggle`** is an independent light/dark/system switcher backed by `localStorage` and its own custom event — `HeaderActions` neither knows about nor coordinates with it. <Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" /> See <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" />.
 - **`ProjectSwitcher`** receives the server-loaded registry and lets the reader change the active project; it is the only header element that takes data. See <CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project switcher component" />.
 
-Because `HeaderActions` carries no props and no shared context, it can be reasoned about — and reused — in isolation from the global agent, theme, and project machinery beside it. For how the whole bar is assembled, see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell layout composition" />.
+Because `HeaderActions` carries no props and reads nothing shared but the pathname, it can be reasoned about — and reused — in isolation from the global agent, theme, and project machinery beside it. For how the whole bar is assembled, see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell layout composition" />.

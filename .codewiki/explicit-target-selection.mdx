@@ -1,77 +1,77 @@
 ---
 title: Explicit target selection
 type: flow
-generated_at_sha: 8c2f17f
-generated_at: 2026-08-21T15:37:35.685Z
+generated_at_sha: 880e8474f4dc
+generated_at: 2026-12-11T03:43:44.801Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
-  - kind: symbol
-    path: bin/select-target.mjs
-    symbol: selectExplicitTarget
-    body_hash: 38cfdba5444458b0
-    signature_hash: 5e712656ef9157db
-  - kind: symbol
-    path: bin/select-target.mjs
-    symbol: checkedPost
-    body_hash: 02494cad423f39f0
-    signature_hash: bf16aebbeeeb1185
-  - kind: symbol
-    path: bin/select-target.mjs
-    symbol: responseDetail
-    body_hash: d7cff8ea0f9b108c
-    signature_hash: 418d8ea8619f54f2
-  - kind: symbol
-    path: bin/select-target.mjs
-    symbol: TargetSelectionError
-    body_hash: c49852d6e6381f58
-    signature_hash: bb97fbbd5d7423a7
   - kind: symbol
     path: bin/codewiki.mjs
     symbol: selectTarget
     body_hash: 8b5fc831cda0e104
     signature_hash: 800e90d8fbecb1b4
   - kind: symbol
-    path: bin/codewiki.mjs
-    symbol: waitForReady
-    body_hash: b8d6bc9a1a55ff72
-    signature_hash: 6d3c48311438535c
+    path: bin/select-target.mjs
+    symbol: selectExplicitTarget
+    body_hash: 38cfdba5444458b0
+    signature_hash: 5e712656ef9157db
   - kind: lines
     path: bin/codewiki.mjs
     lines:
       - 73
       - 74
-    body_hash: 2af96983a6bc0fec
+    body_hash: db651e47bfe64d77
   - kind: lines
     path: bin/codewiki.mjs
     lines:
       - 118
       - 132
-    body_hash: 068ff2350518e681
-  - kind: file
-    path: src/proxy.ts
-    body_hash: 398f11b6f40a509b
+    body_hash: 2ca9ba7a0a330a06
   - kind: symbol
-    path: src/lib/http/request-origin.ts
-    symbol: rejectUnsafeCrossOriginRequest
-    body_hash: b7b16d75bec852a2
-    signature_hash: 84fe8374ba34ebfa
-  - kind: symbol
-    path: src/app/api/projects/route.ts
-    symbol: POST
-    body_hash: fdf6b1484483eea1
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/app/api/projects/current/route.ts
-    symbol: POST
-    body_hash: 8b60ec165032e92a
-    signature_hash: 33b4e7726a580bb2
+    path: bin/codewiki.mjs
+    symbol: waitForReady
+    body_hash: b8d6bc9a1a55ff72
+    signature_hash: 6d3c48311438535c
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: loadRegistry
     body_hash: 4f55a8c2085d2ca8
     signature_hash: fd2db3a46b6e9a14
+  - kind: symbol
+    path: bin/select-target.mjs
+    symbol: checkedPost
+    body_hash: d6f9a5b495256cd7
+    signature_hash: bf16aebbeeeb1185
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: POST
+    body_hash: 746b0a0a10874292
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+    body_hash: d7386b9a09de14b3
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/proxy.ts
+    body_hash: 1a09c89079dffd94
+  - kind: symbol
+    path: src/lib/http/request-origin.ts
+    symbol: rejectUnsafeCrossOriginRequest
+    body_hash: 7fe90838558b77f7
+    signature_hash: 0bfd4ea05bd9d168
+  - kind: symbol
+    path: bin/select-target.mjs
+    symbol: TargetSelectionError
+    body_hash: ded688c2cdb5deca
+    signature_hash: bb97fbbd5d7423a7
+  - kind: symbol
+    path: bin/select-target.mjs
+    symbol: responseDetail
+    body_hash: d7cff8ea0f9b108c
+    signature_hash: 418d8ea8619f54f2
 capabilities:
   - path: bin/select-target.mjs
     symbol: selectExplicitTarget
@@ -83,7 +83,7 @@ capabilities:
     symbol: TargetSelectionError
     purpose: report an HTTP failure while selecting an explicit CLI project target
     status: exported
-    body_hash: c49852d6e6381f58
+    body_hash: ded688c2cdb5deca
     signature_hash: bb97fbbd5d7423a7
   - path: bin/select-target.mjs
     symbol: responseDetail
@@ -95,8 +95,8 @@ capabilities:
     symbol: rejectUnsafeCrossOriginRequest
     purpose: allow loopback API requests from the same origin or with the per-process local token
     status: exported
-    body_hash: b7b16d75bec852a2
-    signature_hash: 84fe8374ba34ebfa
+    body_hash: 7fe90838558b77f7
+    signature_hash: 0bfd4ea05bd9d168
   - path: src/lib/projects/registry.ts
     symbol: loadRegistry
     purpose: load the project registry and bootstrap a target from CODEWIKI_TARGET or the current directory when needed
@@ -177,7 +177,7 @@ The first request goes to `POST /api/projects`, whose handler validates `path` a
 
 ## Proxy admission boundary
 
-Every `/api/*` request is matched by `src/proxy.ts` before route handling. The adapter delegates the decision to `rejectUnsafeCrossOriginRequest`. <Citation path="src/proxy.ts" /> <Citation path="src/lib/http/request-origin.ts" symbol="rejectUnsafeCrossOriginRequest" />
+Every `/api/*` request but the two Workspace impact uploads, which call the same guard themselves, is matched by `src/proxy.ts` before route handling. The adapter delegates the decision to `rejectUnsafeCrossOriginRequest`. <Citation path="src/proxy.ts" /> <Citation path="src/lib/http/request-origin.ts" symbol="rejectUnsafeCrossOriginRequest" />
 
 The guard first requires a loopback `Host`: `localhost`, `127.0.0.1`, or `[::1]`. For an unsafe method such as `POST`, a request with an `Origin` must use HTTP or HTTPS and match that host exactly; an originless caller must instead provide `x-codewiki-local-token` matching the server's `CODEWIKI_LOCAL_TOKEN`. The CLI follows this originless token path. A rejected request receives HTTP 403 with a JSON error body before either project route runs.
 
