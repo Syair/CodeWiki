@@ -1,5 +1,8 @@
 import { execFileSync } from "node:child_process";
+import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
+import { parseImpactJson, readImpactInput } from "@/cli/impact-input";
+import { MAX_IMPACT_REQUEST_BYTES } from "@/lib/wiki/operations/workspace-impact-ops";
 import {
   DEFAULT_IMPACT_FORM,
   WORKSPACE_DIR_PLACEHOLDER,
@@ -154,7 +157,11 @@ describe("Workspace impact form (COD-309)", () => {
     expect(impactCliCommand(request, "posix")[1]).toContain(path);
   });
 
-  it("pipes the PowerShell seed JSON to a native command unchanged", ({ skip }) => {
+  it.for<[string, string]>([
+    ["as PowerShell encodes it", ""],
+    // A profile's `$OutputEncoding = [Text.Encoding]::UTF8` makes Windows PowerShell write a byte-order mark first (COD-324).
+    ["after the byte-order mark a UTF-8 $OutputEncoding writes", "$OutputEncoding = New-Object System.Text.UTF8Encoding $true; "],
+  ])("pipes the PowerShell seed JSON to the CLI's standard input unchanged, %s", { timeout: 30_000 }, async ([, encoding], { skip }) => {
     const shell = ["pwsh", "powershell"].find((name) => {
       try {
         execFileSync(name, ["-NoProfile", "-Command", "exit 0"]);
@@ -170,9 +177,15 @@ describe("Workspace impact form (COD-309)", () => {
       "powershell",
     )[1]!;
     const json = line.slice(0, line.indexOf(" | "));
-    // A native reader of stdin, printing what it parsed as ASCII so PowerShell's output encoding cannot alter it.
-    const reader = `process.stdin.setEncoding('utf8');let d='';process.stdin.on('data',(c)=>d+=c).on('end',()=>process.stdout.write(encodeURIComponent(JSON.parse(d)[0].path)))`;
-    const out = execFileSync(shell, ["-NoProfile", "-Command", `${json} | node -e "${reader}"`], { encoding: "utf8" });
-    expect(decodeURIComponent(out.trim())).toBe(path);
-  }, 30_000);
+    // A native reader of stdin, printing the exact bytes it received as hex so PowerShell's output encoding cannot alter them.
+    const reader = `let c=[];process.stdin.on('data',(d)=>c.push(d)).on('end',()=>process.stdout.write(Buffer.concat(c).toString('hex')))`;
+    const hex = execFileSync(shell, ["-NoProfile", "-Command", `${encoding}${json} | node -e "${reader}"`], { encoding: "utf8" });
+    // Only the hex digits: PowerShell may mark its own output with a byte-order mark too.
+    const bytes = Buffer.from(hex.replace(/[^0-9a-f]/g, ""), "hex");
+    if (encoding && shell === "powershell") expect(bytes.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
+    // Those bytes, read as `codewiki workspace-impact summary ... seeds -` reads its standard input.
+    const io = { stdout: () => {}, stderr: () => {}, cwd: process.cwd(), env: {}, interactive: false, stdin: Readable.from([bytes]) };
+    const seeds = parseImpactJson(await readImpactInput("-", MAX_IMPACT_REQUEST_BYTES, io)) as { path: string }[];
+    expect(seeds[0]!.path).toBe(path);
+  });
 });

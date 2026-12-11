@@ -41,7 +41,8 @@ async function checkout(name: string, features: string[]) {
 }
 
 describe("readImpactMembers (COD-309 review)", () => {
-  it("lists a member's own Features even when its shared Project id opens another checkout, and links only the one it opens", async () => {
+  // Workspace Ask's strict read of both checkouts queues behind Git-heavy suites on hosted Windows (5.06 s there, 0.1-0.2 s locally).
+  it("lists a member's own Features even when its shared Project id opens another checkout, and links only the one it opens", { timeout: 15_000 }, async () => {
     const web = await checkout("Web", ["Check out", "Pay"]);
     const copy = await checkout("Copy", ["Copy's own Feature"]);
     const workspace = await createWorkspace({ name: "Shop", location: join(root, "workspace"), members: [web, copy] });
