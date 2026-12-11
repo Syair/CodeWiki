@@ -21,6 +21,10 @@ const nextConfig: NextConfig = {
   // `bin/codewiki.mjs` runs the standalone server bundle that
   // scripts/prepare-standalone.mjs assembles into dist/.
   output: "standalone",
+  // A lockfile above a nested worktree would otherwise move server.js
+  // below a second copy of the checkout path in .next/standalone.
+  outputFileTracingRoot: process.cwd(),
+  turbopack: { root: process.cwd() },
   // The reader ships one image — public/logo.svg, which Next serves as-is —
   // so the optimizer only ever contributes `sharp`, whose platform-native
   // prebuild is chosen by whichever machine runs the build. Turning it off

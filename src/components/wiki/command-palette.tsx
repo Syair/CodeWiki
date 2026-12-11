@@ -171,8 +171,31 @@ function resultLabel({ candidate, best }: RankedResult): string {
  * the section the best hit is in.
  */
 export function CommandPalette() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((v) => !v);
+      }
+    };
+    const onOpen = () => setOpen(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
+    };
+  }, []);
+
+  // Each open starts fresh before the field receives focus. A reset after
+  // focus can erase a reader's first keystrokes.
+  return open ? <PaletteDialog close={close} /> : null;
+}
+
+function PaletteDialog({ close }: { close: () => void }) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
@@ -193,41 +216,14 @@ export function CommandPalette() {
   } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const close = useCallback(() => setOpen(false), []);
   const { panelRef, dialogProps } = useDialogPanel({
-    open,
     onClose: close,
     initialFocus: inputRef,
   });
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setOpen((v) => !v);
-      }
-    };
-    const onOpen = () => setOpen(true);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
-    };
-  }, []);
-
   // Fresh corpus per open — pages may have been generated since last time.
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEntries(null);
-    setTruncated(false);
-    setQuery("");
-    setSelected(0);
-    setBodyResult(null);
-    setMapIndex(EMPTY_MAP_SEARCH_INDEX);
-    setKindFilter("all");
     void readSearchIndex().then((result) => {
       if (cancelled) return;
       setEntries(result.ok ? unpackSearchIndex(result.data.index) : []);
@@ -246,7 +242,7 @@ export function CommandPalette() {
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, []);
 
   // Prose search. Every state write happens inside the timer so a keystroke
   // never re-renders synchronously from the effect body; the abort keeps a
@@ -254,7 +250,6 @@ export function CommandPalette() {
   // is stamped with the query that produced it — a failure stamps an empty
   // result rather than leaving the previous query's rows standing.
   useEffect(() => {
-    if (!open) return;
     const q = query.trim();
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -271,7 +266,7 @@ export function CommandPalette() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [open, query]);
+  }, [query]);
 
   const tokens = useMemo(() => queryTerms(query), [query]);
   /** The Feature map's candidates: rebuilt when the index arrives, not per keystroke. */
@@ -319,7 +314,7 @@ export function CommandPalette() {
   const active = Math.min(selected, Math.max(0, results.length - 1));
 
   const navigate = (row: PaletteRow) => {
-    setOpen(false);
+    close();
     if (row.kind === "command") {
       router.push(row.command.href);
       return;
@@ -360,8 +355,6 @@ export function CommandPalette() {
       ?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  if (!open) return null;
-
   // Unresolved covers both the debounce gap and the request itself, so the
   // "no matches" line can never flash in the window before the spinner.
   const searchingProse =
@@ -382,7 +375,7 @@ export function CommandPalette() {
     <>
       <div
         className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
-        onClick={() => setOpen(false)}
+        onClick={close}
       />
       <div className="fixed inset-x-0 top-[15vh] z-50 mx-auto w-full max-w-xl px-4">
         <div

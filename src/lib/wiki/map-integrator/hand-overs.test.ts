@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it, type TestContext } from "vitest";
 import { newFeatureId, type FeatureId } from "@/lib/wiki/feature-map/id";
 import { loadFeatureMap, readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { NO_FEATURE_MAP } from "@/lib/wiki/feature-map/revision";
@@ -59,10 +59,16 @@ function draft(features: DraftFeature[]): FeatureMapDraft {
   };
 }
 
-describe("hand-overs through the Map integrator", () => {
-  let root: string;
-  let wikiDir: string;
-  let git: ReturnType<typeof stampingGit>;
+// A timed-out write can finish after the next test starts. Bind every helper
+// to its own checkout, including writes made after an await.
+async function setup({ onTestFinished }: TestContext) {
+  const root = await scratchDir("codewiki-hand-overs-");
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const wikiDir = join(root, ".codewiki");
+  await mkdir(join(root, "src"), { recursive: true });
+  await mkdir(wikiDir, { recursive: true });
+  for (const [path, text] of Object.entries(SOURCE)) await writeFile(join(root, path), text, "utf8");
+  const git = stampingGit({ cwd: root, files: Object.keys(SOURCE), dirtyFiles: [] });
 
   const write = (body: unknown, baseRevision: string, extra: Partial<MapWriteInput> = {}) =>
     integrateFeatureMap({
@@ -93,20 +99,31 @@ describe("hand-overs through the Map integrator", () => {
     return { map: result.map, revision: result.revision, signIn: signIn!.featureId, search: search!.featureId };
   }
 
-  beforeEach(async () => {
-    root = await scratchDir("codewiki-hand-overs-");
-    wikiDir = join(root, ".codewiki");
-    await mkdir(join(root, "src"), { recursive: true });
-    await mkdir(wikiDir, { recursive: true });
-    for (const [path, text] of Object.entries(SOURCE)) await writeFile(join(root, path), text, "utf8");
-    git = stampingGit({ cwd: root, files: Object.keys(SOURCE), dirtyFiles: [] });
-  });
+  /** The seeded map with `sign-in` also holding a hand-over to API's Feature, as a map written before COD-291 holds it. */
+  async function legacy(target: FeatureId, unverified: boolean): Promise<{ map: FeatureMap; revision: string; signIn: FeatureId }> {
+    const { map, signIn } = await seeded();
+    const held: FeatureMap = {
+      ...map,
+      features: map.features.map((feature) =>
+        feature.featureId === signIn
+          ? {
+              ...feature,
+              handsOverTo: [...feature.handsOverTo, { projectId: API, featureId: target, ...(unverified ? { unverified: true as const } : {}) }],
+            }
+          : feature,
+      ),
+    };
+    await writeFile(featureMapPath(wikiDir), serializeFeatureMap(held), "utf8");
+    const read = await readFeatureMap(wikiDir);
+    return { map: held, revision: read.revision!, signIn };
+  }
 
-  afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
-  });
+  return { wikiDir, write, seeded, legacy };
+}
 
-  it("stores a hand-over to a new Feature by the id it mints, and the loader reads it back", async () => {
+describe("hand-overs through the Map integrator", () => {
+  it("stores a hand-over to a new Feature by the id it mints, and the loader reads it back", async (ctx) => {
+    const { seeded, wikiDir } = await setup(ctx);
     const { map, signIn, search } = await seeded();
 
     expect(map.features.find((f) => f.featureId === signIn)?.handsOverTo).toEqual([{ featureId: search }]);
@@ -115,13 +132,15 @@ describe("hand-overs through the Map integrator", () => {
     if (loaded.status === "ok") expect(loaded.map).toEqual(map);
   });
 
-  it("leaves `handsOverTo` out of the file for a Feature that hands over to nothing", async () => {
+  it("leaves `handsOverTo` out of the file for a Feature that hands over to nothing", async (ctx) => {
+    const { seeded, wikiDir } = await setup(ctx);
     await seeded();
     const text = await readFile(featureMapPath(wikiDir), "utf8");
     expect(text.match(/"handsOverTo"/g)).toHaveLength(1);
   });
 
-  it("keeps every hand-over through a rename of either Feature", async () => {
+  it("keeps every hand-over through a rename of either Feature", async (ctx) => {
+    const { seeded, write } = await setup(ctx);
     const { map, revision, signIn, search } = await seeded();
     const next = draftOfMap(map);
     for (const entry of next.features) entry.name = `${entry.name} (renamed)`;
@@ -133,7 +152,8 @@ describe("hand-overs through the Map integrator", () => {
     expect(result.map.features.find((f) => f.featureId === signIn)?.handsOverTo).toEqual([{ featureId: search }]);
   });
 
-  it("refuses a hand-over to a Feature id the map does not hold, and writes nothing", async () => {
+  it("refuses a hand-over to a Feature id the map does not hold, and writes nothing", async (ctx) => {
+    const { seeded, write, wikiDir } = await setup(ctx);
     const { map, revision } = await seeded();
     const before = await readFile(featureMapPath(wikiDir), "utf8");
     const next = draftOfMap(map);
@@ -146,7 +166,8 @@ describe("hand-overs through the Map integrator", () => {
     expect(await readFile(featureMapPath(wikiDir), "utf8")).toBe(before);
   });
 
-  it("takes the hand-overs to a Feature the draft removes along with it", async () => {
+  it("takes the hand-overs to a Feature the draft removes along with it", async (ctx) => {
+    const { seeded, write } = await setup(ctx);
     const { map, revision, signIn, search } = await seeded();
     const next = draftOfMap(map);
     next.features = next.features.filter((entry) => entry.ref.kind === "existing" && entry.ref.featureId !== search);
@@ -174,26 +195,8 @@ describe("hand-overs through the Map integrator", () => {
       return { store, written };
     }
 
-    /** The seeded map with `sign-in` also holding a hand-over to API's Feature, as a map written before COD-291 holds it. */
-    async function legacy(unverified: boolean): Promise<{ map: FeatureMap; revision: string; signIn: FeatureId }> {
-      const { map, signIn } = await seeded();
-      const held: FeatureMap = {
-        ...map,
-        features: map.features.map((feature) =>
-          feature.featureId === signIn
-            ? {
-                ...feature,
-                handsOverTo: [...feature.handsOverTo, { projectId: API, featureId: target, ...(unverified ? { unverified: true as const } : {}) }],
-              }
-            : feature,
-        ),
-      };
-      await writeFile(featureMapPath(wikiDir), serializeFeatureMap(held), "utf8");
-      const read = await readFeatureMap(wikiDir);
-      return { map: held, revision: read.revision!, signIn };
-    }
-
-    it("is checked when the writer can read that project, and refused when its map holds no such Feature", async () => {
+    it("is checked when the writer can read that project, and refused when its map holds no such Feature", async (ctx) => {
+      const { seeded, write } = await setup(ctx);
       const { map, revision } = await seeded();
       const next = draftOfMap(map);
       next.features[1]!.handsOverTo = handingOver();
@@ -205,7 +208,8 @@ describe("hand-overs through the Map integrator", () => {
       if (!result.ok) expect(result.message).toMatch(/holds no Feature/);
     });
 
-    it("is refused when that project retired the Feature", async () => {
+    it("is refused when that project retired the Feature", async (ctx) => {
+      const { seeded, write } = await setup(ctx);
       const { map, revision } = await seeded();
       const next = draftOfMap(map);
       next.features[1]!.handsOverTo = handingOver();
@@ -215,7 +219,8 @@ describe("hand-overs through the Map integrator", () => {
       expect(result).toMatchObject({ ok: false, code: "invalid" });
     });
 
-    it("is handed to the Workspace's store after the map is written, and never put in the map", async () => {
+    it("is handed to the Workspace's store after the map is written, and never put in the map", async (ctx) => {
+      const { seeded, write, wikiDir } = await setup(ctx);
       const { map, revision, signIn } = await seeded();
       const next = draftOfMap(map);
       next.features[1]!.handsOverTo = handingOver();
@@ -232,7 +237,8 @@ describe("hand-overs through the Map integrator", () => {
       expect(await readFile(featureMapPath(wikiDir), "utf8")).not.toContain(API);
     });
 
-    it("is marked checked when the app finds its target held, and unverified when it cannot look", async () => {
+    it("is marked checked when the app finds its target held, and unverified when it cannot look", async (ctx) => {
+      const { seeded, write } = await setup(ctx);
       const { map, revision } = await seeded();
       const next = draftOfMap(map);
       next.features[1]!.handsOverTo = handingOver();
@@ -246,7 +252,8 @@ describe("hand-overs through the Map integrator", () => {
       expect(unchecked.crossMember[0]).toMatchObject({ unverified: true });
     });
 
-    it("refuses the write, and writes nothing, when no Workspace can store it", async () => {
+    it("refuses the write, and writes nothing, when no Workspace can store it", async (ctx) => {
+      const { seeded, write, wikiDir } = await setup(ctx);
       const { map, revision } = await seeded();
       const before = await readFile(featureMapPath(wikiDir), "utf8");
       const next = draftOfMap(map);
@@ -264,7 +271,8 @@ describe("hand-overs through the Map integrator", () => {
       expect(await readFile(featureMapPath(wikiDir), "utf8")).toBe(before);
     });
 
-    it("keeps the map written and says so when the Workspace fails to store it afterwards", async () => {
+    it("keeps the map written and says so when the Workspace fails to store it afterwards", async (ctx) => {
+      const { seeded, write } = await setup(ctx);
       const { map, revision } = await seeded();
       const next = draftOfMap(map);
       next.features[1]!.name = "Sign in again";
@@ -283,8 +291,9 @@ describe("hand-overs through the Map integrator", () => {
       expect(result.crossMemberProblem).toContain("The save location is gone.");
     });
 
-    it("carries one a map written before the Workspace held them, and clears its mark once the app finds the target", async () => {
-      const { map, revision, signIn } = await legacy(true);
+    it("carries one a map written before the Workspace held them, and clears its mark once the app finds the target", async (ctx) => {
+      const { legacy, write } = await setup(ctx);
+      const { map, revision, signIn } = await legacy(target, true);
 
       // Still missing: kept, unverified, and the write is not refused for it, nor handed to a store.
       const missing = await write(draftOfMap(map), revision, { foreignFeatures: async () => "missing" });
@@ -300,8 +309,9 @@ describe("hand-overs through the Map integrator", () => {
       ]);
     });
 
-    it("does not check a carried one again once the map holds it verified", async () => {
-      const { map, revision } = await legacy(false);
+    it("does not check a carried one again once the map holds it verified", async (ctx) => {
+      const { legacy, write } = await setup(ctx);
+      const { map, revision } = await legacy(target, false);
       let asked = 0;
       const again = draftOfMap(map);
       again.features[0]!.name = "Search everything";
@@ -316,8 +326,9 @@ describe("hand-overs through the Map integrator", () => {
       expect(asked).toBe(0);
     });
 
-    it("is taken out of the map by a move's second half, which skips one the map no longer holds", async () => {
-      const { revision, signIn } = await legacy(true);
+    it("is taken out of the map by a move's second half, which skips one the map no longer holds", async (ctx) => {
+      const { legacy, wikiDir } = await setup(ctx);
+      const { revision, signIn } = await legacy(target, true);
       const entry = { from: signIn, to: { projectId: API, featureId: target } };
 
       const stale = await withdrawCrossProjectHandOvers({ wikiDir, authority: "human", baseRevision: NO_FEATURE_MAP, entries: [entry] });

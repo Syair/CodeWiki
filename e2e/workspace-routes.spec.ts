@@ -68,6 +68,21 @@ test.afterAll(async () => {
 
 const url = (id: string, section = "") => `/w/${encodeURIComponent(id)}${section}`;
 
+// Use the real checkout in these existing journeys. Measure visible content
+// separately from a response header or the shell of a streamed screen.
+async function openWorkspace(page: Page, screen: "overview" | "map", reload = false) {
+  const start = Date.now();
+  const options = { timeout: MEMBER_READ_TIMEOUT, waitUntil: "commit" as const };
+  if (reload) await page.reload(options);
+  else await page.goto(url(ids.a, screen === "map" ? "/map" : ""), options);
+  const heading = screen === "map" ? `${NAMES.a}: Feature map` : NAMES.a;
+  await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
+  const headingMs = Date.now() - start;
+  const content = screen === "map" ? "[data-map-canvas-area]" : "[data-system-diagram]";
+  await expect(page.locator(content)).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
+  console.log(`Workspace ${screen} ${reload ? "reload" : "open"} heading=${headingMs}ms diagram=${Date.now() - start}ms`);
+}
+
 /** Nothing of a project is drawn around a Workspace screen: no wiki tree and no project's actions. */
 async function expectNoProjectShell(page: Page) {
   await expect(page.locator("#wiki-navigation")).toHaveCount(0);
@@ -82,17 +97,15 @@ test("two tabs on two Workspaces each keep the Workspace their URL names, whatev
   test.slow();
   const tabA = await context.newPage();
   const tabB = await context.newPage();
-  await tabA.goto(url(ids.a), { timeout: MEMBER_READ_TIMEOUT });
+  await openWorkspace(tabA, "overview");
   await tabB.goto(url(ids.b), { timeout: MEMBER_READ_TIMEOUT });
-  await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   await expectNoProjectShell(tabA);
 
   // Another project becomes current; neither tab follows it.
   expect((await write("post", "/api/projects/current", { path: other })).ok()).toBe(true);
-  await tabA.reload({ timeout: MEMBER_READ_TIMEOUT });
+  await openWorkspace(tabA, "overview", true);
   await tabB.reload({ timeout: MEMBER_READ_TIMEOUT });
-  await expect(tabA.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
   await expect(tabB.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
 
   // The shell's navigation stays in the tab's Workspace.
@@ -111,8 +124,7 @@ test("a legacy Workspace map link keeps its Feature or External through the redi
 }) => {
   // Four Map renders, each reading every member (MEMBER_READ_TIMEOUT), outlast the default budget on a hosted runner.
   test.slow();
-  await page.goto(url(ids.a, "/map"), { timeout: MEMBER_READ_TIMEOUT });
-  await expect(page.getByRole("heading", { level: 1, name: `${NAMES.a}: Feature map` })).toBeVisible();
+  await openWorkspace(page, "map");
   const select = page.locator("a[href*='m='][href*='f=']").first();
   test.skip((await select.count()) === 0, "the wiki under test has no Feature on its map to select");
   const picked = new URL((await select.getAttribute("href"))!, origin).searchParams;
@@ -124,7 +136,7 @@ test("a legacy Workspace map link keeps its Feature or External through the redi
   const canonical = `${url(ids.a, "/map")}?m=${m}&f=${f}`;
   await expect(page).toHaveURL(new RegExp(`${canonical.replace(/[?]/g, "\\?")}$`), { timeout: MEMBER_READ_TIMEOUT });
   await expect(page.locator("[data-selected-feature]")).toBeVisible();
-  await page.reload({ timeout: MEMBER_READ_TIMEOUT });
+  await openWorkspace(page, "map", true);
   await expect(page.locator("[data-selected-feature]")).toBeVisible();
   // The legacy URL left no entry of its own: Back is where the reader came from.
   await page.goBack({ timeout: MEMBER_READ_TIMEOUT });

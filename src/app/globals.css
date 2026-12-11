@@ -99,8 +99,9 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.62 0.17 277);
-  --primary-foreground: oklch(0.985 0 0);
+  /* A light indigo also has to carry small type on filled controls. */
+  --primary: oklch(0.71 0.145 277);
+  --primary-foreground: var(--background);
   --secondary: oklch(0.269 0.01 277);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0.01 277);

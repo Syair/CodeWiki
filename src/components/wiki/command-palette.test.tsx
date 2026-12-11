@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   packSearchIndex,
@@ -54,6 +54,31 @@ async function openPalette(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("CommandPalette commands", () => {
+  it("keeps input received as soon as the dialog focuses and starts the next open clean", async () => {
+    const user = userEvent.setup();
+    // Focus is the earliest instant a keystroke can reach the field. A user
+    // event awaited after open would hide a reset in the next effect.
+    const typeOnFocus = (event: FocusEvent) => {
+      if (event.target instanceof HTMLInputElement) {
+        fireEvent.input(event.target, { target: { value: "auth" } });
+      }
+    };
+    document.addEventListener("focusin", typeOnFocus);
+    try {
+      await openPalette(user);
+    } finally {
+      document.removeEventListener("focusin", typeOnFocus);
+    }
+    expect(screen.getByLabelText("Search or run a command")).toHaveValue("auth");
+    expect(await screen.findByRole("button", { name: /Auth flow/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "State charts" }));
+    await user.keyboard("{Escape}");
+    await user.keyboard("{Control>}k{/Control}");
+    expect(screen.getByLabelText("Search or run a command")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: /Auth flow/ })).toBeInTheDocument();
+  });
+
   it("offers Ask with no query typed, and documents its chord", async () => {
     const user = userEvent.setup();
     await openPalette(user);

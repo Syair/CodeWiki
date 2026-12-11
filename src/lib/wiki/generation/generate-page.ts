@@ -25,7 +25,7 @@ import { checkPageFormat } from "@/lib/wiki/store/format-health";
 import { extractMdx } from "@/lib/wiki/page/extract";
 import { CODEWIKI_PAGE_COMPLETE } from "@/lib/wiki/page/page-completeness";
 import { validatePageStructure } from "@/lib/wiki/page/page-structure";
-import { joinPage, splitPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
+import { bodyAfterFrontmatter, joinPage, splitPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { newPageId } from "@/lib/wiki/page/id";
 import {
   checkAcceptance,
@@ -66,7 +66,7 @@ import {
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
 import { mergeFileReferences } from "@/lib/wiki/page/file-references";
-import { canonicalizePageReferences } from "@/lib/wiki/page/citation-references";
+import { canonicalizePageReferences, citedFileErrors } from "@/lib/wiki/page/citation-references";
 import { applyCodeOwnedFrontmatter } from "@/lib/wiki/page/generated-frontmatter";
 import {
   buildGenerationEvidence,
@@ -1004,6 +1004,10 @@ async function runGenerationEngine(
       attempts: attempt,
       publication: async () => {
         await evidenceStillCurrent();
+        // A batch can wait for other Pages long after acceptance. The Agent
+        // may also have cited files outside the initial Planning evidence.
+        const errors = await citedFileErrors(bodyAfterFrontmatter(prepared.page.source), cwd);
+        if (errors.length) throw new Error(errors.join("\n"));
         return { page: prepared.page, landed };
       },
     };

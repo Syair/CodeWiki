@@ -69,7 +69,7 @@ test.afterAll(async () => {
 
 const url = (id: string, section = "") => `/w/${encodeURIComponent(id)}${section}`;
 
-/** Type into the search field until the form has hydrated and the screen has changed. */
+/** One reader action. A GET form can submit even before hydration. */
 async function search(page: Page, query: string) {
   const field = page.getByRole("search").getByRole("searchbox");
   await field.fill(query);
@@ -80,20 +80,46 @@ test("the Overview opens search on its own screen, with the query in the URL, Ba
   await page.goto(url(ids.b));
   await expect(page.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible();
   await expect(page.getByRole("list", { name: "Projects at a glance" }).getByRole("listitem")).toHaveCount(1);
-  await expect(async () => {
-    await search(page, WORD);
-    await expect(page).toHaveURL(new RegExp(`${url(ids.b, "/search")}\\?q=${WORD}$`), { timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
+  // Wait for the router to register the initial entry. Retrying Enter while
+  // the first request is pending would test several searches and a single Back.
+  await page.waitForFunction(() => history.state !== null);
+  const before = await page.evaluate(() => history.length);
+  await search(page, WORD);
+  await expect(page).toHaveURL(new RegExp(`${url(ids.b, "/search")}\\?q=${WORD}$`), { timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Search" })).toBeVisible();
   const results = page.getByRole("region", { name: `Results in ${other.name}` });
   await expect(results.getByRole("link", { name: /Screens fixture page/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("status")).toContainText(`for “${WORD}” in 1 of 1 member`);
   expect(await blockingViolations(page)).toEqual([]);
 
+  expect(await page.evaluate(() => history.length), "one search adds one entry").toBe(before + 1);
   await page.reload();
   await expect(results.getByRole("link", { name: /Screens fixture page/ })).toBeVisible({ timeout: 30_000 });
+  expect(await page.evaluate(() => history.length), "reload keeps that entry").toBe(before + 1);
+  const back = Date.now();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${url(ids.b)}$`));
+  await expect(page.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
+  console.log(`Workspace search Back to Overview in ${Date.now() - back}ms`);
+});
+
+test("Back restores the Overview even before the reloaded Search screen hydrates", async ({ page }) => {
+  await page.goto(url(ids.b));
+  // Start with the app router active, as it is for a reader already using the Workspace.
+  await page.waitForFunction(() => history.state !== null);
+  await search(page, WORD);
+  const results = page.getByRole("region", { name: `Results in ${other.name}` });
+  await expect(results).toBeVisible({ timeout: 30_000 });
+
+  // Return from the server-rendered results while the router has no popstate listener.
+  const scripts = /\/_next\/static\/.*\.js(?:\?|$)/;
+  await page.route(scripts, (route) => route.abort());
+  await page.reload();
+  await expect(results).toBeVisible();
+  await page.unroute(scripts);
+  await page.goBack();
+  await expect(page).toHaveURL(url(ids.b));
+  await expect(page.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible();
 });
 
 test("a search started in one Workspace never shows its answer in another's screen", async ({ page }) => {

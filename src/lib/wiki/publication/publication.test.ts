@@ -128,8 +128,8 @@ describe("Publication", () => {
         stampsLocation: boolean,
       ]
     > = {
-      generate: [true, "lenient", "clear", true, "TCSXW first", "authored", "best-effort", false],
-      "regen-in-place": [true, "lenient", "clear", true, "TCSXW first", "authored", "best-effort", false],
+      generate: [true, "lenient", "clear", true, "TCSXWF first", "authored", "best-effort", false],
+      "regen-in-place": [true, "lenient", "clear", true, "TCSXWF first", "authored", "best-effort", false],
       reformat: [true, "lenient", "clear", true, "CSXW first", "authored", "best-effort", false],
       "direct-create": [true, "lenient", "clear", true, "TCSXW accumulate", "authored", "best-effort", false],
       "direct-update": [true, "lenient", "clear", true, "TCSXW accumulate", "authored", "best-effort", false],
@@ -149,7 +149,8 @@ describe("Publication", () => {
         (rules.completeness ? "C" : "") +
         (rules.structure ? "S" : "") +
         (rules.crossLinks ? "X" : "") +
-        (rules.codeWrappedCitations ? "W" : "");
+        (rules.codeWrappedCitations ? "W" : "") +
+        (rules.citedFiles ? "F" : "");
       return letters ? `${letters} ${rules.errors}` : "";
     };
 
@@ -1405,7 +1406,7 @@ describe("Publication", () => {
       expect(ref.signature_hash).toEqual(expect.any(String));
     });
 
-    it("tolerates an unresolvable citation under a lenient intent", async () => {
+    it("tolerates a missing frontmatter-only Reference under a lenient intent", async () => {
       const source = [
         "---",
         "title: Login handling",
@@ -1567,6 +1568,11 @@ describe("Publication", () => {
   });
 
   describe("State charts", () => {
+    beforeEach(async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src/auth.ts"), "export function login() {}\nexport function logout() {}\n");
+    });
+
     const map = { version: 5, pages: [], byFile: {}, bySymbol: {} } as unknown as RoutingMap;
     const CITED =
       '## Signing in\n\nSigning in starts at <Citation path="src/auth.ts" symbol="login" /> and a session ends at <Citation path="src/auth.ts" symbol="logout" />.\n';

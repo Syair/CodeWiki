@@ -56,7 +56,7 @@ import type {
   CheckoutRemedyRefusal,
   MissingEvidenceConfirmation,
 } from "@/lib/wiki/placement/checkout-refusal";
-import { codeWrappedCitationErrors } from "@/lib/wiki/page/citation-references";
+import { citedFileErrors, codeWrappedCitationErrors } from "@/lib/wiki/page/citation-references";
 import { bindCrossLinkIds, validateCrossLinkTargets } from "@/lib/wiki/store/crosslinks";
 import type { DeploymentShape } from "@/lib/wiki/placement/deployment-shape";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
@@ -150,6 +150,8 @@ export type AcceptanceRules = {
   crossLinks: boolean;
   /** No Citation of a real file hidden in inline code, citing nothing. */
   codeWrappedCitations: boolean;
+  /** Newly generated prose must cite existing files in this checkout. */
+  citedFiles: boolean;
   /**
    * What a write may do to the Page's State charts. Whatever the value, the
    * State chart gate judges every chart in the bytes before they are written:
@@ -210,12 +212,14 @@ const GENERATED: AcceptanceRules = {
   structure: true,
   crossLinks: true,
   codeWrappedCitations: true,
+  citedFiles: true,
   stateCharts: "authored",
   errors: "first",
 };
 /** A reformat repairs a Page that may predate the title rule; a retitle would dangle its title-form links. */
-const REFORMATTED: AcceptanceRules = { ...GENERATED, title: false };
-const DIRECT: AcceptanceRules = { ...GENERATED, errors: "accumulate" };
+const REFORMATTED: AcceptanceRules = { ...GENERATED, title: false, citedFiles: false };
+// Direct authoring already resolves the whole anchor strictly in save-page.
+const DIRECT: AcceptanceRules = { ...GENERATED, citedFiles: false, errors: "accumulate" };
 /**
  * Localized edits change no title, and are held to the rules a Page already
  * met when it was written, never to the structure rule it may predate.
@@ -226,6 +230,7 @@ const LOCALIZED: AcceptanceRules = {
   structure: false,
   crossLinks: true,
   codeWrappedCitations: false,
+  citedFiles: false,
   stateCharts: "authored",
   errors: "accumulate",
 };
@@ -246,6 +251,7 @@ const NO_RULES: AcceptanceRules = {
   structure: false,
   crossLinks: false,
   codeWrappedCitations: false,
+  citedFiles: false,
   stateCharts: "carried",
   errors: "accumulate",
 };
@@ -1366,7 +1372,8 @@ export async function checkDraftAcceptance(
 /**
  * The one chain both entry points run. A backticked Citation comes first: it
  * explains why a Page cites less than its prose says, which nothing after it
- * can. Then the gate, and the State chart rule, decided from what a compile
+ * can. Check generated Citation paths before compiling. Then the gate and
+ * the State chart rule, decided from what a compile
  * read off the MDX tree. Then the title, completeness, structure, and
  * CrossLink targets last, since a link is the cheapest thing to fix once the
  * Page is otherwise sound.
@@ -1392,6 +1399,9 @@ async function runRules(
     steps.push(() =>
       codeWrappedCitationErrors(bodyAfterFrontmatter(text), context.cwd, getResolver),
     );
+  }
+  if (rules.citedFiles) {
+    steps.push(() => citedFileErrors(bodyAfterFrontmatter(text), context.cwd));
   }
   steps.push(context.gate);
   steps.push(context.stateCharts);

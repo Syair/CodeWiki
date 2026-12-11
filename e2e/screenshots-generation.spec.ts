@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import type { ChartEnhancementSnapshot } from "../src/lib/wiki/map-generation/chart-enhancement";
 import { ADDED, ADDED_DOMAIN, CHANGED, NOW, proposalWaiting, REMOVED, RUN } from "./generation-fixtures";
 import { openFeatureWithChart, projectUrl, selectedFeature, wikiDirUnderTest } from "./helpers";
 
@@ -73,6 +74,7 @@ test("desktop: a Feature with a pending chart, its enhancement reviewed as a dif
     "The run starts when the topic is submitted.",
     "",
   ].join("\n");
+  const chartId = "one-page-generation-run";
   const after = [
     before,
     "The chart below shows the run as the maintainer sees it.",
@@ -80,7 +82,7 @@ test("desktop: a Feature with a pending chart, its enhancement reviewed as a dif
     "<StateChart",
     "  model={{",
     "    version: 1,",
-    '    id: "one-page-generation-run",',
+    `    id: "${chartId}",`,
     '    actor: "Maintainer in the web app",',
     '    task: "Generate one Page",',
     '    initial: "form",',
@@ -96,11 +98,20 @@ test("desktop: a Feature with a pending chart, its enhancement reviewed as a dif
             run: {
               ...RUN,
               id: "state-chart-enhancement-1",
-              target: { ...target, chartId: "one-page-generation-run" },
+              phase: "complete",
+              target: { ...target, kind: "add", chartId },
               step: "review",
               expectation: { projectId: null, mapRevision: "sha256:shown" },
-              proposal: { slug: "stub-page-generation", title: "Page generation", before, after, pageRevision: "shown" },
-            },
+              proposal: {
+                slug: "stub-page-generation", title: "Page generation", before, after, pageRevision: "shown",
+                chart: {
+                  chartId,
+                  fields: [],
+                  states: [{ id: "form", change: "added" }, { id: "writing", change: "added" }],
+                  transitions: [{ id: "submit", change: "added" }],
+                },
+              },
+            } satisfies ChartEnhancementSnapshot,
           },
         })
       : route.continue(),

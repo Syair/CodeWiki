@@ -589,25 +589,25 @@ test("no serious accessibility violations on any level of the map, the list or a
 });
 
 test("the levels of the map and the State chart pass the scan in the dark theme too", async ({ page }) => {
-  // Scoped to the two views: the rest of the app is scanned in the light
-  // theme only (axe.spec.ts), and what it does in the dark is not theirs.
-  const map = "[role=region][aria-label='Feature map']";
+  // Scan the full screen, including the common header, on every level.
+  test.slow();
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(await projectUrl(page, "/wiki/features"));
   await expect(domainCards(page).first()).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  expect(await blockingViolations(page, map)).toEqual([]);
+  await expect(page.getByRole("button", { name: "Create a new page" })).toBeVisible();
+  expect(await blockingViolations(page)).toEqual([]);
 
   const feature = await openFeatureWithChart(page);
-  expect(await blockingViolations(page, map)).toEqual([]);
+  expect(await blockingViolations(page)).toEqual([]);
 
   const chart = await openItsChart(page);
   await expect(chart.locator("figure svg").first()).toBeVisible();
-  expect(await blockingViolations(page, "[role=region][aria-label='State chart']")).toEqual([]);
+  expect(await blockingViolations(page)).toEqual([]);
 
   await page.goto(feature.domainHref);
   await expect(panelTitle(page)).toBeVisible();
-  expect(await blockingViolations(page, map)).toEqual([]);
+  expect(await blockingViolations(page)).toEqual([]);
 });
 
 test("a narrow screen opens the list form, and every level of it fits a phone screen", async ({ page }) => {

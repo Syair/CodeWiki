@@ -1,7 +1,7 @@
 name: CI
 
 # Work lands through pull requests, so the PR is the gate. The matrix is the
-# point: CodeWiki is developed on Windows and published to npm, and the whole
+# point: CodeWiki is developed on Windows and used on both platforms. The whole
 # class of path/line-ending/case-sensitivity bugs is invisible on the machine
 # that wrote them — ubuntu-latest is what makes them visible.
 on:
@@ -104,7 +104,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: playwright-report/
+          # The list and GitHub reporters leave failure traces in test-results.
+          path: test-results/**/trace.zip
           retention-days: 7
 
   dist:

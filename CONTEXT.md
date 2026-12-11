@@ -66,6 +66,7 @@ _Avoid_: Page hierarchy (ambiguous with the link graph)
 
 **Reference**:
 A citation from a Page to a specific piece of code. Symbol-anchored when possible (e.g., a named function or class in a specific file); line-range fallback only when no enclosing symbol exists (config blocks, top-level constants, prose comments). Resolved against the current source at view time via tree-sitter.
+Generation and in-place regeneration require every visible Citation to name a file in the checkout. A missing file gets a validation retry before any Page is replaced. Ambiguous symbols in existing files can still lack a captured hash. Format repair keeps prior evidence.
 _Avoid_: Link, pointer, citation
 
 **Forward index**:

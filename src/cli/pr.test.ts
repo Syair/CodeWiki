@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { systemGit } from "@/lib/git";
 import {
   bareServer,
@@ -43,7 +43,9 @@ function page(slug: string, sha: string, body = ""): string {
  */
 describe("codewiki pr", { timeout: 60_000 }, () => {
   let scratch: HermeticScratch;
-  let n = 0;
+  // Reserve one id before the first await. A timed-out clone can still be
+  // finishing while the next test builds a different bare server.
+  let nextId = 0;
 
   function gh(result: GhRun = { kind: "ok", stdout: "https://example.test/pr/1\n" }) {
     const calls: Array<{ cwd: string; args: string[]; body: string | null }> = [];
@@ -78,14 +80,14 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
 
   /** A code repository with a committed in-repo wiki, cloned from a bare server so it has origin/main. */
   async function inRepo(): Promise<{ repo: string; server: string; head: string }> {
-    n += 1;
-    const seed = join(scratch.dir, `seed-${n}`);
+    const id = ++nextId;
+    const seed = join(scratch.dir, `seed-${id}`);
     await scratchGit(scratch.dir, "init", "--quiet", seed);
     const first = await commit(seed, { "src/a.ts": "export const a = 1;\n" }, "code", 1_700_000_000);
     await commit(seed, { ".codewiki/alpha.mdx": page("alpha", first.slice(0, 12)) }, "wiki", 1_700_000_100);
-    const server = await bareServer(join(scratch.dir, `server-${n}.git`));
+    const server = await bareServer(join(scratch.dir, `server-${id}.git`));
     await scratchGit(seed, "push", "--quiet", server.url, "HEAD:refs/heads/main");
-    const repo = join(scratch.dir, `repo-${n}`);
+    const repo = join(scratch.dir, `repo-${id}`);
     await cloneVia(server.url, repo);
     const head = (await scratchGit(repo, "rev-parse", "HEAD")).trim();
     return { repo, server: server.path, head };
@@ -98,18 +100,15 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
 
   beforeAll(async () => {
     scratch = await hermeticScratch();
+    scratch.stubForCodeUnderTest();
   }, 30_000);
 
   afterAll(async () => {
-    await scratch?.cleanup();
-  });
-
-  afterEach(() => {
     vi.unstubAllEnvs();
-  });
+    await scratch?.cleanup();
+  }, 30_000);
 
   it("in-repo: commits only CodeWiki's files on a new branch, pushes it and opens the PR", async () => {
-    scratch.stubForCodeUnderTest();
     const { repo, server, head } = await inRepo();
     await writeFile(join(repo, ".codewiki", "alpha.mdx"), page("alpha", head.slice(0, 12), "More."), "utf8");
     await writeFile(join(repo, ".codewiki", "beta.mdx"), page("beta", head.slice(0, 12)), "utf8");
@@ -147,7 +146,6 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
   });
 
   it("in-repo: commits the Feature map the Map integrator wrote", async () => {
-    scratch.stubForCodeUnderTest();
     const { repo } = await inRepo();
     const written = await integrateFeatureMap({
       cwd: repo,
@@ -193,7 +191,6 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
   });
 
   it("in-repo: refuses changes outside the wiki dir and writes nothing", async () => {
-    scratch.stubForCodeUnderTest();
     const { repo, head } = await inRepo();
     await writeFile(join(repo, ".codewiki", "alpha.mdx"), page("alpha", head.slice(0, 12), "More."), "utf8");
     await writeFile(join(repo, "src", "a.ts"), "export const a = 2;\n", "utf8");
@@ -209,7 +206,6 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
   });
 
   it("in-repo: refuses a HEAD that is not the trunk's tip", async () => {
-    scratch.stubForCodeUnderTest();
     const { repo } = await inRepo();
     await scratchGit(repo, "switch", "--quiet", "-c", "feature");
     await commit(repo, { "src/b.ts": "export const b = 1;\n" }, "feature work", 1_700_000_300);
@@ -222,7 +218,6 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
   });
 
   it("refuses a file staged by hand that CodeWiki would not commit", async () => {
-    scratch.stubForCodeUnderTest();
     const { repo, head } = await inRepo();
     await writeFile(join(repo, ".codewiki", "alpha.mdx"), page("alpha", head.slice(0, 12), "More."), "utf8");
     await writeFile(join(repo, ".codewiki", "notes.txt"), "scratch\n", "utf8");
@@ -235,7 +230,6 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
   });
 
   it("--dry-run lists what it would commit and changes nothing", async () => {
-    scratch.stubForCodeUnderTest();
     const { repo, head } = await inRepo();
     await writeFile(join(repo, ".codewiki", "alpha.mdx"), page("alpha", head.slice(0, 12), "More."), "utf8");
     const { deps, calls } = gh();
@@ -255,18 +249,17 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
 
   /** A code repository and, beside it, a wiki repository of its own holding one Page. */
   async function wikiRepository(): Promise<{ code: string; wiki: string; codeHead: string }> {
-    n += 1;
-    const code = join(scratch.dir, `code-${n}`);
+    const id = ++nextId;
+    const code = join(scratch.dir, `code-${id}`);
     await scratchGit(scratch.dir, "init", "--quiet", code);
     const codeHead = await commit(code, { "src/a.ts": "export const a = 1;\n" }, "code", 1_700_000_000);
-    const wiki = join(scratch.dir, `wiki-${n}`);
+    const wiki = join(scratch.dir, `wiki-${id}`);
     await scratchGit(scratch.dir, "init", "--quiet", wiki);
     await commit(wiki, { "alpha.mdx": page("alpha", codeHead.slice(0, 12)) }, "wiki", 1_700_000_100);
     return { code, wiki, codeHead };
   }
 
   it("says so, and commits nothing, when the wiki dir is unchanged", async () => {
-    scratch.stubForCodeUnderTest();
     const { code, wiki } = await wikiRepository();
     // The first run commits the hygiene files and the Routing map; merge it.
     expect((await pr(code, ["--wiki", wiki, "--no-push"], gh().deps)).code).toBe(EXIT.ok);
@@ -283,7 +276,6 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
   });
 
   it("wiki repository: commits in the wiki's own repository, anchored to the code clone, and prints the rest with --no-push", async () => {
-    scratch.stubForCodeUnderTest();
     const { code, wiki, codeHead } = await wikiRepository();
     await writeFile(join(wiki, "alpha.mdx"), page("alpha", codeHead.slice(0, 12), "More."), "utf8");
     await writeFile(join(wiki, "README.md"), "not a Page\n", "utf8");
@@ -306,7 +298,6 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
   });
 
   it("wiki repository: refuses to stack on a codewiki/* branch", async () => {
-    scratch.stubForCodeUnderTest();
     const { code, wiki, codeHead } = await wikiRepository();
     await scratchGit(wiki, "switch", "--quiet", "-c", "codewiki/earlier-abc");
     await writeFile(join(wiki, "alpha.mdx"), page("alpha", codeHead.slice(0, 12), "More."), "utf8");
@@ -318,10 +309,9 @@ describe("codewiki pr", { timeout: 60_000 }, () => {
   });
 
   it("--from a sweep record: anchors to its Run anchor and describes its outcomes", async () => {
-    scratch.stubForCodeUnderTest();
     const { repo, head } = await inRepo();
     await writeFile(join(repo, ".codewiki", "alpha.mdx"), page("alpha", head.slice(0, 12), "More."), "utf8");
-    const record = join(scratch.dir, `sweep-${n}.json`);
+    const record = join(scratch.dir, "sweep.json");
     await writeFile(record, JSON.stringify(sweepRecord(head)), "utf8");
     const { deps, calls } = gh();
 
