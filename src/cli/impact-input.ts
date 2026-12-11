@@ -34,9 +34,11 @@ export async function readImpactInput(file: string, bytes: number, io: CliIo, ca
   }
 }
 
+// Windows PowerShell can mark what it pipes with a byte-order mark, and a
+// PowerShell started by another program was seen to write two (COD-324).
 export function parseImpactJson(text: string): unknown {
   try {
-    return JSON.parse(text.replace(/^\uFEFF/, "")) as unknown;
+    return JSON.parse(text.replace(/^\uFEFF+/, "")) as unknown;
   } catch {
     throw new CliError("Expected valid JSON input.", EXIT.usage);
   }
