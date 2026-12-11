@@ -507,7 +507,6 @@ export function WorkspaceImpactView({
           </ul>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {/* Outlined: the filled primary fails contrast in dark mode (COD-232). */}
           <Button type="submit" variant="outline" disabled={run.status === "running" || members.length === 0}>
             <Radar className="size-3.5" aria-hidden="true" />
             Analyse impact

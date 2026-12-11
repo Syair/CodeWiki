@@ -49,7 +49,6 @@ export function WorkspaceSearchForm({
         placeholder="Search page text and capabilities in every member…"
         className={FIELD}
       />
-      {/* Outlined: the filled primary fails contrast in dark mode (COD-232), and this one is on every Search screen. */}
       <Button type="submit" variant="outline">
         <Search className="size-3.5" aria-hidden="true" />
         Search
