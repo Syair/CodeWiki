@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { DiscoveryRow, EvidenceReview } from "@/lib/wiki/relationship-discovery/proposal";
 import type { DiscoverySnapshot } from "@/lib/wiki/relationship-discovery/run";
@@ -443,8 +443,16 @@ describe("WorkspaceRelationshipDiscovery", () => {
     );
     render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
     expect(await screen.findByText(/Waiting for the Agent's decisions/, undefined, { timeout: 4_000 })).toBeInTheDocument();
-    lateA(Response.json({ run: a }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Wait for the late answer to be read rather than for a fixed time, which
+    // a loaded runner can outlast (COD-327).
+    const late = Response.json({ run: a });
+    const read = vi.spyOn(late, "text");
+    lateA(late);
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => {
+      await read.mock.results[0]!.value;
+    });
+    expect(screen.getByText(/Waiting for the Agent's decisions/)).toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(deletes).toEqual(["/api/workspaces/relationship-discovery?id=ws&runId=run-b"]));

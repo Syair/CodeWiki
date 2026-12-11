@@ -320,6 +320,63 @@ async function claim(lockDir: string, now: number): Promise<string | null> {
 }
 
 /**
+ * Windows answers EPERM or EBUSY to creating a lock directory while a released
+ * one is still pending deletion, so a contender polling through a release
+ * meets it. That is contention only while the directory is still there: with
+ * none to contend with, the error is a real fault, such as an ACL that allows
+ * the parent and denies the lock directory, and it must surface rather than
+ * read as busy, which a `proceed` policy would answer by running unlocked
+ * (COD-327).
+ */
+const DELETE_PENDING_CODES = new Set(["EPERM", "EBUSY"]);
+
+/** A lock directory Windows still holds as pending deletion, with the error creating it gave. */
+type DeletePending = { pending: NodeJS.ErrnoException };
+
+async function stillPresent(lockDir: string): Promise<boolean> {
+  try {
+    await lstat(lockDir);
+    return true;
+  } catch (error) {
+    // A delete-pending entry refuses to be opened; only ENOENT says it is gone.
+    return (error as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+}
+
+async function attemptCrossProcessLock(
+  rawLockDir: string,
+  opts: { ttlMs?: number; now?: number; machineLocal?: boolean },
+): Promise<string | null | DeletePending> {
+  const lockDir = resolve(rawLockDir);
+  const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
+  const now = opts.now ?? Date.now();
+  await mkdir(dirname(lockDir), { recursive: true });
+  if (opts.machineLocal) return acquireLocalLock(lockDir, now);
+  const create = async (): Promise<boolean | DeletePending> => {
+    for (let retried = false; ; retried = true) {
+      try {
+        await mkdir(lockDir);
+        return true;
+      } catch (error) {
+        const failure = error as NodeJS.ErrnoException;
+        if (failure.code === "EEXIST") return false;
+        if (process.platform !== "win32" || !DELETE_PENDING_CODES.has(failure.code ?? "")) throw error;
+        if (await stillPresent(lockDir)) return { pending: failure };
+        // Gone since: a deletion that just finished, or nothing to contend with.
+        if (retried) throw error;
+      }
+    }
+  };
+  let created = await create();
+  if (created === true) return claim(lockDir, now);
+  if (created !== false) return created;
+  await breakIfStale(lockDir, ttlMs, now);
+  created = await create();
+  if (created === true) return claim(lockDir, now);
+  return created === false ? null : created;
+}
+
+/**
  * One non-blocking attempt, with one chance to recover a prior holder. The
  * leases below pair acquisition with release for both policies. Tests use
  * this primitive to stand in for a holder and inspect its ownership token.
@@ -328,24 +385,8 @@ export async function acquireCrossProcessLock(
   rawLockDir: string,
   opts: { ttlMs?: number; now?: number; machineLocal?: boolean } = {},
 ): Promise<string | null> {
-  const lockDir = resolve(rawLockDir);
-  const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
-  const now = opts.now ?? Date.now();
-  await mkdir(dirname(lockDir), { recursive: true });
-  if (opts.machineLocal) return acquireLocalLock(lockDir, now);
-  const create = async (): Promise<boolean> => {
-    try {
-      await mkdir(lockDir);
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
-      throw error;
-    }
-  };
-  if (await create()) return claim(lockDir, now);
-  await breakIfStale(lockDir, ttlMs, now);
-  if (await create()) return claim(lockDir, now);
-  return null;
+  const attempt = await attemptCrossProcessLock(rawLockDir, opts);
+  return typeof attempt === "string" ? attempt : null;
 }
 
 /**
@@ -392,12 +433,15 @@ async function acquireWithin(
   const pollMs = opts.pollMs ?? DEFAULT_POLL_MS;
   const deadline = Date.now() + (opts.waitMs ?? DEFAULT_WAIT_MS);
   const acquisition = { ...opts, ttlMs };
-  let token = await acquireCrossProcessLock(lockDir, acquisition);
-  while (token === null && Date.now() < deadline) {
+  let attempt = await attemptCrossProcessLock(lockDir, acquisition);
+  while (typeof attempt !== "string" && Date.now() < deadline) {
     await new Promise<void>((resolveSleep) => setTimeout(resolveSleep, pollMs));
-    token = await acquireCrossProcessLock(lockDir, acquisition);
+    attempt = await attemptCrossProcessLock(lockDir, acquisition);
   }
-  return token;
+  // Still pending deletion at the deadline: no holder was ever seen, so the
+  // error surfaces before any busy policy can run the work unlocked.
+  if (attempt !== null && typeof attempt === "object") throw attempt.pending;
+  return attempt;
 }
 
 async function lease<T>(

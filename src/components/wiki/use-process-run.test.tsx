@@ -124,6 +124,79 @@ describe("useProcessRun", () => {
     });
   });
 
+  // COD-327: a poll fires whether or not the last one answered, so two can be in the air.
+  describe("overlapping reads", () => {
+    it("applies answers in the order their reads were issued, so a late poll cannot rewind the run shown", async () => {
+      let answerFirst: (value: unknown) => void = () => {};
+      let answerSecond: (value: unknown) => void = () => {};
+      client.read
+        .mockResolvedValueOnce(ok({ run: snap("running", "run-a") }))
+        .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+        .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
+      const { result } = mount();
+      await flush();
+      await tick(2);
+      expect(client.read).toHaveBeenCalledTimes(3);
+
+      // The later poll answers first, and the earlier one before React commits
+      // the newer run, so no effect cleanup stands between them.
+      await act(async () => {
+        answerSecond(ok({ run: snap("running", "run-b") }));
+        answerFirst(ok({ run: snap("running", "run-a") }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(result.current.snapshot?.id).toBe("run-b");
+
+      await act(async () => {
+        await result.current.cancel();
+      });
+      expect(client.cancel).toHaveBeenCalledWith(expect.objectContaining({ id: "run-b" }));
+    });
+
+    it("lets an older completion of the same run land after a newer poll failed", async () => {
+      let answerFirst: (value: unknown) => void = () => {};
+      let answerSecond: (value: unknown) => void = () => {};
+      client.read
+        .mockResolvedValueOnce(ok({ run: snap("running") }))
+        .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+        .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
+      const { result } = mount();
+      await flush();
+      await tick(2);
+
+      // A failure applies no snapshot, so it must not hide the completion still on its way.
+      await act(async () => {
+        answerSecond(transportError());
+        answerFirst(ok({ run: snap("complete") }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(result.current.snapshot?.phase).toBe("complete");
+      expect(terminal).toEqual([snap("complete")]);
+      expect(losses).toEqual([]);
+    });
+
+    it("lets a start's snapshot land after a later reread found no run", async () => {
+      let answerStart: (value: unknown) => void = () => {};
+      client.start.mockReturnValueOnce(new Promise((resolve) => (answerStart = resolve)));
+      const { result } = mount();
+      await flush();
+
+      let started: Promise<unknown> = Promise.resolve();
+      await act(async () => {
+        started = result.current.start({ go: true });
+        // Issued after the start, answered before it: an empty read applies nothing.
+        await result.current.reread();
+      });
+      await act(async () => {
+        answerStart(ok(snap("running")));
+        await started;
+      });
+      expect(result.current.snapshot).toEqual(snap("running"));
+    });
+  });
+
   describe("polling failure tolerance", () => {
     it("rides out one short of the documented limit and recovers on success", async () => {
       client.read.mockResolvedValue(ok({ run: snap("running") }));

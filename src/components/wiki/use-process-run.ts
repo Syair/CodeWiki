@@ -31,6 +31,13 @@ import { isRunInFlight, type RunPhase, type RunRead } from "@/lib/runs/run-model
  *   - **a run adopted on mount is already terminal history.** It is rendered,
  *     but its terminal effect is not re-fired: it belongs to whoever was
  *     watching when it finished.
+ *   - **reads apply in the order they were issued.** A poll fires every
+ *     {@link RUN_POLL_MS} whether or not the last one answered, and start,
+ *     cancel and reread read too, so answers can arrive out of order. A
+ *     snapshot read before the one last applied is dropped: a late poll for an
+ *     earlier run must not replace the run on screen, which a Cancel would then
+ *     name. A failed read applies nothing, so it never hides an older snapshot
+ *     still on its way (COD-327).
  *
  * Each feature Adapter maps `snapshot` into its own view state and outcome, and
  * owns nothing else.
@@ -119,6 +126,18 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   });
 
   const failuresRef = useRef(0);
+  /** The number of the latest read issued, and of the latest one whose answer was applied. */
+  const issuedRef = useRef(0);
+  const appliedRef = useRef(0);
+  const issue = useCallback(() => ++issuedRef.current, []);
+  /** Whether read `ticket` was issued before the last snapshot applied. */
+  const stale = useCallback((ticket: number) => ticket < appliedRef.current, []);
+  /** Whether the snapshot read `ticket` returned is still news; claims it when it is. */
+  const fresh = useCallback((ticket: number) => {
+    if (stale(ticket)) return false;
+    appliedRef.current = ticket;
+    return true;
+  }, [stale]);
   /** Run identities whose terminal snapshot this client has already acted on. */
   const observedTerminalRef = useRef<string | null>(null);
 
@@ -145,56 +164,63 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   }, []);
 
   const consume = useCallback(
-    (result: ActionResult<RunRead<TSnapshot>>, origin: "attach" | "live") => {
+    (result: ActionResult<RunRead<TSnapshot>>, origin: "attach" | "live", ticket: number) => {
       if (!result.ok) {
         setError(result.error);
         return;
       }
+      if (!fresh(ticket)) return;
       if (!result.data.run) {
         lose(`The ${label} is no longer available.`, "evicted");
         return;
       }
       observe(result.data.run, origin);
     },
-    [label, lose, observe],
+    [fresh, label, lose, observe],
   );
 
   const inFlight = snapshot ? isRunInFlight(snapshot.phase) : false;
 
   const adoptRead = useCallback(
-    (result: ActionResult<RunRead<TSnapshot>>) => {
+    (result: ActionResult<RunRead<TSnapshot>>, ticket: number) => {
       if (!result.ok || !result.data.run) return;
       const adopt = attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
-      if (adopt(result.data.run)) observe(result.data.run, "attach");
+      // Claimed only for a snapshot it adopts: an empty or refused read applies nothing.
+      if (adopt(result.data.run) && fresh(ticket)) observe(result.data.run, "attach");
     },
-    [observe],
+    [observe, fresh],
   );
 
   // Reattach on mount: the run may have been started before this component
   // last unmounted, which is the whole point of the store.
   useEffect(() => {
     let active = true;
+    const ticket = issue();
     void client.read().then((result) => {
-      if (active) adoptRead(result);
+      if (active) adoptRead(result, ticket);
     });
     return () => {
       active = false;
     };
-  }, [client, adoptRead]);
+  }, [client, adoptRead, issue]);
 
   useEffect(() => {
     if (!inFlight) return;
     failuresRef.current = 0;
     let active = true;
     const interval = setInterval(() => {
+      const ticket = issue();
       void client.read().then((result) => {
         if (!active) return;
         if (!result.ok) {
+          // Counted apart from the snapshots: a failure after a newer success says nothing.
+          if (stale(ticket)) return;
           failuresRef.current += 1;
           if (failuresRef.current < MAX_RUN_POLL_FAILURES) return;
           lose(result.error, "transport");
           return;
         }
+        if (!fresh(ticket)) return;
         failuresRef.current = 0;
         if (!result.data.run) {
           lose(`The ${label} is no longer available.`, "evicted");
@@ -207,12 +233,13 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
       active = false;
       clearInterval(interval);
     };
-  }, [client, inFlight, snapshot?.id, label, lose, observe]);
+  }, [client, inFlight, snapshot?.id, label, lose, observe, issue, stale, fresh]);
 
   const start = useCallback(
     async (body: TStart): Promise<ActionResult<TSnapshot>> => {
       setStarting(true);
       setError(null);
+      const ticket = issue();
       try {
         const started = await client.start(body);
         if (!started.ok) {
@@ -222,11 +249,12 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
           // conflict with no retained run) is still the original start error;
           // absence is not evidence of eviction.
           if (started.status === 409) {
+            const reread = issue();
             const current = await client.read();
             if (current.ok && current.data.run) {
               const adopt =
                 attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
-              if (adopt(current.data.run)) {
+              if (adopt(current.data.run) && fresh(reread)) {
                 observe(current.data.run, "live");
                 return { ok: true, data: current.data.run };
               }
@@ -235,7 +263,7 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
           setError(started.error);
           return started satisfies ActionFailure;
         }
-        observe(started.data, "live");
+        if (fresh(ticket)) observe(started.data, "live");
         return started;
       } finally {
         // A 409 reattachment is part of the start transaction. Keeping this
@@ -243,18 +271,20 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
         setStarting(false);
       }
     },
-    [client, observe],
+    [client, observe, issue, fresh],
   );
 
   const cancel = useCallback(async () => {
-    consume(await client.cancel(snapshot), "live");
-  }, [client, consume, snapshot]);
+    const ticket = issue();
+    consume(await client.cancel(snapshot), "live", ticket);
+  }, [client, consume, snapshot, issue]);
 
   const reread = useCallback(async () => {
+    const ticket = issue();
     const result = await client.read();
-    adoptRead(result);
+    adoptRead(result, ticket);
     return result;
-  }, [client, adoptRead]);
+  }, [client, adoptRead, issue]);
 
   const detach = useCallback(() => {
     setSnapshot(null);
