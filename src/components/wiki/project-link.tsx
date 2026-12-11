@@ -22,6 +22,8 @@ import { useMemo, type ComponentProps } from "react";
 import { scopedWikiUrl, splitProjectPath } from "@/lib/wiki/placement/reader-url";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 
+export { useLinkStatus } from "next/link";
+
 /** A project-relative reader URL: `/wiki` itself or anything under it. */
 const WIKI_URL = /^\/wiki(?=$|[/?#])/;
 

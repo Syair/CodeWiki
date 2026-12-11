@@ -13,6 +13,7 @@ import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { readWorkspaceMap } from "./workspace-map-read";
+import * as apiCalls from "./api-calls";
 import { aloneNodeId, externalNodeId, featureNodeId, frameNodeId, noteNodeId } from "./workspace-map";
 
 /**
@@ -106,6 +107,32 @@ describe("readWorkspaceMap", () => {
     const [from, to] = [boxes[across!.from]!, boxes[across!.to]!];
     expect(points[0]!.x).toBe(from.x + from.width);
     expect(points.at(-1)!.x).toBe(to.x);
+  });
+
+  it("skips a cross-member source scan when only one checkout is registered", async () => {
+    const { web, logIn } = await shop();
+    const read = vi.spyOn(apiCalls, "readApiCalls");
+    try {
+      const view = await readWorkspaceMap([web.member], { member: web.projectId, feature: logIn.featureId }, null);
+      expect(read).not.toHaveBeenCalled();
+      expect(view.selection).not.toBeNull();
+      expect(view.laid.flow.arrows.some(arrow => arrow.kind === "call")).toBe(false);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("redraws calls from the current checkout after a same-length uncommitted edit", async () => {
+    const { web, members } = await shop();
+    const read = async () => (await readWorkspaceMap(members, { member: null, feature: null }, null))
+      .laid.flow.arrows.filter(arrow => arrow.kind === "call");
+    const client = join(web.member.project!.path, "src/login.ts");
+    const original = await readFile(client, "utf8");
+    expect(await read()).toHaveLength(1);
+    await writeFile(client, original.replace("/api/session", "/api/missing"));
+    expect(await read()).toHaveLength(0);
+    await writeFile(client, original);
+    expect(await read()).toHaveLength(1);
   });
 
   it("draws the request one member's Feature makes of another's route as a call between the two Features", async () => {

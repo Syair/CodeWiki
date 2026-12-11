@@ -93,7 +93,7 @@ async function expectNoProjectShell(page: Page) {
 test("two tabs on two Workspaces each keep the Workspace their URL names, whatever project is current", async ({
   context,
 }) => {
-  // Four Overview renders, each reading every member (MEMBER_READ_TIMEOUT), outlast the default budget on a hosted runner.
+  // Four Overview renders and a cold dev compilation share this journey's budget.
   test.slow();
   const tabA = await context.newPage();
   const tabB = await context.newPage();

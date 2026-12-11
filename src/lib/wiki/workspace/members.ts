@@ -19,6 +19,11 @@ import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/store/routing-map";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 
+/** Only a registered checkout can be either end of a derived cross-member arrow. */
+export function hasRegisteredPair(members: readonly ResolvedMember[]): boolean {
+  return members.filter(member => member.project !== null).length >= 2;
+}
+
 /** Why a member's wiki cannot be read. */
 export type MemberGap = {
   kind: "not-registered" | "source-missing" | "wiki-missing";
