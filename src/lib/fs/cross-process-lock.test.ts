@@ -20,10 +20,14 @@ const roots: string[] = [];
 
 vi.mock("node:fs/promises", async (actual) => {
   const fs = await actual<typeof import("node:fs/promises")>();
-  return { ...fs, rename: vi.fn(fs.rename), rmdir: vi.fn(fs.rmdir), unlink: vi.fn(fs.unlink), writeFile: vi.fn(fs.writeFile) };
+  return {
+    ...fs, mkdir: vi.fn(fs.mkdir), rename: vi.fn(fs.rename), rmdir: vi.fn(fs.rmdir), unlink: vi.fn(fs.unlink),
+    writeFile: vi.fn(fs.writeFile),
+  };
 });
 
 afterEach(async () => {
+  vi.mocked(mkdir).mockReset();
   vi.mocked(rename).mockReset();
   vi.mocked(rmdir).mockReset();
   vi.mocked(unlink).mockReset();
@@ -441,6 +445,23 @@ describe("cross-process lock", () => {
     await withCrossProcessLock(lockDir, async () => order.push("concurrent"));
     await outer;
     expect(order).toEqual(["nested", "outer done", "concurrent"]);
+  });
+
+  // COD-327: a contender polling through a release on Windows met a lock
+  // directory still pending deletion, and its mkdir threw EPERM.
+  it.each(["EPERM", "EBUSY"])("waits through %s from a lock directory Windows still holds after a release", async (code) => {
+    const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    let refused = 0;
+    vi.mocked(mkdir).mockImplementation(async (path, options) => {
+      if (String(path) === lockDir && refused < 2) {
+        refused += 1;
+        throw Object.assign(new Error(`${code}: operation not permitted, mkdir '${lockDir}'`), { code });
+      }
+      return actual.mkdir(path, options);
+    });
+    await expect(acquireCrossProcessLock(lockDir)).resolves.toBeNull();
+    await expect(withCrossProcessLock(lockDir, async () => "held")).resolves.toBe("held");
+    expect(refused).toBe(2);
   });
 
   it("answers contention by its busy policy", async () => {

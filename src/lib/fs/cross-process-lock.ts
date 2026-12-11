@@ -338,7 +338,12 @@ export async function acquireCrossProcessLock(
       await mkdir(lockDir);
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+      const code = (error as NodeJS.ErrnoException).code;
+      // Windows answers EPERM (or EBUSY) while a released lock directory is
+      // still pending deletion, so a contender polling through a release sees
+      // contention, as the machine-local path's rename does. The parent was
+      // just created above, so a real permission fault surfaced there (COD-327).
+      if (code === "EEXIST" || code === "EPERM" || code === "EBUSY") return false;
       throw error;
     }
   };
