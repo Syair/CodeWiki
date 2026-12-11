@@ -51,6 +51,7 @@ import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
 import { registerWorkspaceMapReadTool, registerWorkspaceMapWriteTools } from "@/lib/mcp/tools/workspace-map-tools";
 import { registerWorkspaceImpactTools } from "@/lib/mcp/tools/workspace-impact-tools";
 import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
+import { serverInstructions } from "@/lib/mcp/instructions";
 // A named import, so the bundlers inline this one field of package.json, not
 // the whole manifest: the handshake reports the version that was published.
 import { version as packageVersion } from "../../../package.json";
@@ -125,7 +126,10 @@ export function createCodewikiMcpServer(
         ? "direct"
         : "unattended";
 
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+  const server = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    { instructions: serverInstructions(authority, readOnly) },
+  );
 
   // ---- Resources (primary read surface) -------------------------------
 

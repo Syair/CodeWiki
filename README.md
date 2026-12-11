@@ -311,7 +311,7 @@ A wiki repository's `policy.json` records the code repository it documents as `c
 
 ### Unattended runs and CI
 
-The MCP endpoint acts for the Agent that launched it (direct authority). It runs **unattended** when `CODEWIKI_MCP_AUTHORITY=unattended`, when `CI` is set and `CODEWIKI_MCP_AUTHORITY` is not, or when the variable holds a value it cannot read, since authority fails closed. Unattended, `save_page` still creates Pages but refuses every update (`status: "forbidden"`), `revalidate_page` is not offered, `repair_crosslink` still fixes links (carrying the Page's evidence unchanged), and nothing it does records a detected trunk or `code.root`. `CODEWIKI_MCP_AUTHORITY=direct` keeps a developer's endpoint direct under `CI`.
+The MCP endpoint acts for the Agent that launched it (direct authority). It runs **unattended** when `CODEWIKI_MCP_AUTHORITY=unattended`, when `CI` is set and `CODEWIKI_MCP_AUTHORITY` is not, or when the variable holds a value it cannot read, since authority fails closed. Unattended, `save_page` still creates Pages but refuses every update (`status: "forbidden"`), `revalidate_page` and `edit_feature_map` are not offered, `repair_crosslink` still fixes links (carrying the Page's evidence unchanged), and nothing it does records a detected trunk or `code.root`. `CODEWIKI_MCP_AUTHORITY=direct` keeps a developer's endpoint direct under `CI`.
 
 Set `CODEWIKI_MCP_AUTHORITY=unattended` explicitly in the server entry's `env` for any pipeline. Do not rely on `CI`: an MCP host need not pass it to the server, and the MCP SDK's stdio client does not.
 
@@ -369,7 +369,7 @@ pnpm build               # Build the Next.js app
 pnpm build:mcp           # Build the MCP server bundle
 pnpm build:cli           # Build the headless CLI bundle
 pnpm build:dist          # Build the publishable app, CLI and MCP bundles
-pnpm verify               # Lint + typecheck + unit tests
+pnpm verify               # Lint + typecheck + committed-wiki format check + unit tests
 ```
 
 CI runs the unit checks on Ubuntu and Windows, browser checks on Linux, and a publishable distribution build. These commands do not install dependencies automatically; run `pnpm install` after pulling changes.

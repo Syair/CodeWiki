@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
@@ -8,8 +9,8 @@ import nextTs from "eslint-config-next/typescript";
 // lower one; `reads` names the few higher files a row may still import, each
 // one an import-free declaration it reads by design. Tests are exempt:
 // integration tests reach upward to stage a scenario. A file placed directly
-// in src/lib/wiki/ sits in no zone, so new modules go into the folder that
-// owns them.
+// in src/lib/wiki/, or in a folder no row names, sits in no zone, which
+// `codewiki/unplaced-module` reports.
 const LAYERS = [
   {
     peers: true,
@@ -117,6 +118,74 @@ const layerZones = LAYERS.flatMap(({ dirs, peers, reads = [], excludes = [] }, i
   }),
 );
 
+// A src/lib file no row or entry point names has no zone, so it could import
+// anything and be imported from anywhere. Placing it is the decision.
+const placedGlobs = [...LAYERS.flatMap(({ dirs }) => dirs), ...ENTRY]
+  .filter((path) => path.startsWith("src/lib"))
+  .map((path) => (/\.[cm]?[jt]sx?$/.test(path) ? path : `${path}/**`));
+
+/**
+ * Where each runner collects tests: the vitest projects' include globs
+ * (vitest.config.ts) and Playwright's testDir. `scripts/agent-rules.test.ts`
+ * holds this list to those configs.
+ */
+export const COLLECTED_TESTS = {
+  vitest: ["src/**/*.test.ts", "scripts/**/*.test.ts", "bin/**/*.test.ts", "src/**/*.test.tsx"],
+  playwright: ["e2e/**"],
+};
+
+/** Every slug and id of the checked-in wiki, which e2e uses as its fixture. */
+function wikiPageKeys() {
+  try {
+    const index = JSON.parse(readFileSync(new URL("./.codewiki/index.json", import.meta.url), "utf8"));
+    return new Set(index.pages.flatMap((page) => [page.slug, page.id.toUpperCase()]));
+  } catch {
+    return new Set();
+  }
+}
+
+/** Reports the file itself: what is wrong is where it sits or what it is named. */
+const reportFile = (message) => ({
+  meta: { type: "problem", schema: [] },
+  create: (context) => ({ Program: (node) => context.report({ node, message }) }),
+});
+
+const codewikiPlugin = {
+  rules: {
+    "unplaced-module": reportFile(
+      "This src/lib module is in no LAYERS row or ENTRY (eslint.config.mjs), so no layering applies to it. Move it into the folder that owns it, or add its folder to LAYERS. No file sits directly in src/lib/wiki/.",
+    ),
+    "uncollected-test": reportFile(
+      "No test runner collects this file (COLLECTED_TESTS in eslint.config.mjs). Name it *.test.ts (node) or *.test.tsx (jsdom) under src/, scripts/ or bin/, or put a Playwright spec in e2e/.",
+    ),
+    "no-wiki-page-literal": {
+      meta: { type: "problem", schema: [] },
+      create(context) {
+        const keys = wikiPageKeys();
+        // A Page id is a ULID, which the reader resolves in any case; a slug is exact.
+        const key = (text) => (/^[0-9a-z]{26}$/i.test(text) ? text.toUpperCase() : text);
+        const check = (node, value) => {
+          if (typeof value !== "string") return;
+          const named = keys.has(key(value)) ? value : value.match(/\/wiki\/([^/?#"'`\s]+)/)?.[1];
+          if (named === undefined || !keys.has(key(named.replace(/^.*--/, "")))) return;
+          context.report({
+            node,
+            message: `"${named}" names a Page of the checked-in wiki. e2e runs against .codewiki/ as its fixture, which is regenerated: address Pages by role and position, never by slug, id or title.`,
+          });
+        };
+        return {
+          Literal: (node) => check(node, node.value),
+          TemplateElement: (node) => check(node, node.value.cooked),
+        };
+      },
+    },
+  },
+};
+
+/** Every script extension ESLint parses here, so no module slips past a rule by its suffix. */
+const SOURCE_EXTENSIONS = "{js,jsx,mjs,cjs,ts,tsx,mts,cts}";
+const LIB_SOURCES = `src/lib/**/*.${SOURCE_EXTENSIONS}`;
+
 const REMOTE_FONT = {
   name: "next/font/google",
   message:
@@ -184,9 +253,24 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/lib/**/*.{ts,tsx,mjs}"],
+    files: [LIB_SOURCES],
     ignores: ["**/*.test.ts", "**/*.test.tsx"],
     rules: { "import/no-restricted-paths": ["error", { zones: layerZones }] },
+  },
+  { plugins: { codewiki: codewikiPlugin } },
+  {
+    files: [LIB_SOURCES],
+    ignores: ["**/*.test.ts", "**/*.test.tsx", ...placedGlobs],
+    rules: { "codewiki/unplaced-module": "error" },
+  },
+  {
+    files: ["**/*.{test,spec}.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+    ignores: [...COLLECTED_TESTS.vitest, ...COLLECTED_TESTS.playwright],
+    rules: { "codewiki/uncollected-test": "error" },
+  },
+  {
+    files: [`e2e/**/*.${SOURCE_EXTENSIONS}`],
+    rules: { "codewiki/no-wiki-page-literal": "error" },
   },
 ]);
 
