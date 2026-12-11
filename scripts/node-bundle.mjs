@@ -1,8 +1,8 @@
 /**
  * The esbuild settings both node-side bundles share: the `codewiki-mcp`
  * server (build-mcp.mjs) and the headless CLI (build-cli.mjs). Each inlines
- * lib/wiki without the Next runtime and keeps the tree-sitter packages
- * external, resolved from the dist/node_modules that build-mcp.mjs vendors.
+ * lib/wiki without the Next runtime. Tree-sitter resolves from the vendored
+ * dist/node_modules and the Mermaid runtime from installed dependencies.
  */
 
 import { build } from "esbuild";
@@ -11,11 +11,12 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GRAMMAR_PACKAGES, TREE_SITTER_PACKAGES } from "../src/lib/code/grammars.mjs";
 import { NODE_FLOOR } from "../bin/node-floor.mjs";
+import { MERMAID_RENDER_PACKAGES } from "./mermaid-runtime-packages.mjs";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-// Packages kept external (resolved at runtime) and vendored next to the bundles.
-export const EXTERNAL_PACKAGES = TREE_SITTER_PACKAGES;
+// WASM packages are vendored next to the bundles and checked by build-mcp.
+export { TREE_SITTER_PACKAGES };
 
 /** Bundle one entry point into one ESM file for node. */
 export async function bundleForNode({ entry, outfile }) {
@@ -32,9 +33,9 @@ export async function bundleForNode({ entry, outfile }) {
     // A published bundle never honours the e2e profile's model endpoint
     // (agents/test-endpoint.ts): the seam compiles away.
     define: { __CODEWIKI_TEST_ENDPOINTS__: "false" },
-    // The generation validator drags CSS through the component tree; it's
-    // external anyway, but guard the loader so a stray import can't fail the build.
-    external: [...EXTERNAL_PACKAGES, "*.css"],
+    // JSDOM reads assets relative to its CommonJS files. Keep the adapter
+    // and Mermaid external so Node resolves the same DOMPurify instance.
+    external: [...TREE_SITTER_PACKAGES, ...MERMAID_RENDER_PACKAGES, "*.css"],
     // ESM output needs a CommonJS shim for any transitive `require(...)`.
     banner: {
       js: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);",
@@ -72,14 +73,14 @@ async function vendorWasmOnly(pkg, vendorDir) {
 }
 
 /**
- * Vendor the external packages into `vendorDir`, the dist/node_modules both
+ * Vendor tree-sitter into `vendorDir`, the dist/node_modules both
  * bundles resolve through. Grammar packages vendor wasm-only (see above);
  * web-tree-sitter drops its debug build and sourcemap. A package that fails
  * to copy only warns: build-mcp.mjs's gate is what fails a dist without it.
  */
 export async function vendorRuntime(vendorDir, label) {
   await mkdir(vendorDir, { recursive: true });
-  for (const pkg of EXTERNAL_PACKAGES) {
+  for (const pkg of TREE_SITTER_PACKAGES) {
     const from = join(root, "node_modules", pkg);
     const to = join(vendorDir, pkg);
     try {

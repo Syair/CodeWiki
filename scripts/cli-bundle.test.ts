@@ -12,7 +12,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,7 @@ import { StatusReportSchema } from "@/cli/status-schema";
 import { SweepReportSchema } from "@/cli/sweep-schema";
 import { WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema, type ImpactInput } from "@/lib/wiki/workspace-impact/schema";
 import { createImpactTransportFixture, transportRoute, transportSecret } from "@/test/workspace-impact-transport";
+import { revalidateBundledPage } from "@/test/bundled-cli";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -75,6 +76,9 @@ describe("the packaged codewiki CLI", () => {
     }
     // The bins read the Node floor from the manifest npm ships beside them.
     await copyFile(join(root, "package.json"), join(pkg, "package.json"));
+    // Model npm's installed dependencies here. The tarball smoke test checks
+    // real npm resolution without access to the development dependencies.
+    await symlink(join(root, "node_modules"), join(pkg, "node_modules"), "junction");
     execFileSync(
       process.execPath,
       [join(root, "scripts", "build-cli.mjs"), "--dist", join(pkg, "dist")],
@@ -147,6 +151,24 @@ describe("the packaged codewiki CLI", () => {
     expect(report.pages).toEqual([expect.objectContaining({ slug: "alpha", drift: "broken" })]);
     expect(report.basis.shape).toBe("in-repo");
   });
+
+  it("revalidates a Page with a Mermaid chart through the bundled CLI", async () => {
+    const repo = join(dir, "mermaid-repo");
+    const wiki = join(repo, ".codewiki");
+    git(dir, "init", "--quiet", "--initial-branch=main", repo);
+    git(repo, "commit", "--quiet", "--allow-empty", "--no-verify", "-m", "init");
+    const head = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+    const chart = '<Mermaid title="Request path" chart={`flowchart LR\n  A --> B`} />';
+    await mkdir(wiki);
+    await writeFile(join(wiki, "routing.mdx"), [
+      "---", "id: ROUTING", "title: Request routing", "type: flow", `generated_at_sha: ${head}`, "---",
+      "", "# Request routing", "", "Requests move from A to B.", "", chart, "",
+    ].join("\n"));
+
+    const output = revalidateBundledPage(join(pkg, "dist", "cli", "cli.mjs"), repo, "routing");
+    expect(output).toContain("Revalidated routing at");
+    expect(await readFile(join(wiki, "routing.mdx"), "utf8")).toContain(chart);
+  }, 30_000);
 
   it("runs a sweep dry run through the bundle, which selects nothing for a Broken Page", () => {
     const { status, stdout, stderr } = codewiki(["sweep", "--json", "--source", "repo"], dir);

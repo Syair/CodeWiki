@@ -119,7 +119,7 @@ export function _resetMermaidParserForTests(): void {
 function loadMermaidAdapter(): Promise<MermaidDomAdapter> {
   if (mermaidAdapter) return mermaidAdapter;
   const initialization = (async () => {
-    const { JSDOM } = await import("jsdom");
+    const { JSDOM } = await import("jsdom-runtime");
     const { default: DOMPurify } = await import("dompurify");
     const dom = new JSDOM("<!doctype html><html><body></body></html>");
     const privatePurify = DOMPurify(dom.window);

@@ -28,6 +28,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_UNATTENDED_TOOL_NAMES } from "@/lib/mcp/tool-names";
 import { MAX_IMPACT_DIFF_BYTES, WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema } from "@/lib/wiki/workspace-impact/schema";
 import { createImpactTransportFixture, transportSecret } from "@/test/workspace-impact-transport";
+import { expectMermaidSave } from "@/test/mcp-mermaid-save";
 import { DIST_DIR, locateBundle } from "../bin/dist-layout.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -189,6 +190,10 @@ describe("the packaged codewiki-mcp", () => {
     } finally {
       await client.close().catch(() => {});
     }
+  }, 60_000);
+
+  it("saves a Page with a Mermaid chart and rejects invalid chart syntax over stdio", async () => {
+    await expectMermaidSave(bin, join(cwd, "mermaid"));
   }, 60_000);
 
   it("reads and writes a Workspace map at CODEWIKI_WORKSPACE_DIR, marking what it writes unverified", async () => {

@@ -2,13 +2,7 @@ import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { securityHeaders } from "./src/lib/http/security-headers";
 import { TREE_SITTER_RUNTIME_PACKAGE, TREE_SITTER_WASM_GLOBS } from "./src/lib/code/grammars.mjs";
-
-// Mermaid and its DOM adapter must resolve from the same node_modules
-// singletons on the server. renderability.ts binds the external DOMPurify
-// export to a private JSDOM Window before dynamically importing Mermaid;
-// bundling either package separately recreates the `addHook is not a
-// function` failure in a standalone build. Kept external, so shipped whole.
-const MERMAID_RENDER_PACKAGES = ["mermaid", "dompurify", "jsdom"];
+import { MERMAID_RENDER_PACKAGES } from "./scripts/mermaid-runtime-packages.mjs";
 
 const nextConfig: NextConfig = {
   // `X-Powered-By: Next.js` tells a caller the framework and nothing the app
@@ -77,6 +71,10 @@ const nextConfig: NextConfig = {
       "./vitest.config.ts",
       "./pnpm-lock.yaml",
       "./pnpm-workspace.yaml",
+      // prepare-standalone forwards Turbopack's aliases to npm's installed
+      // dependencies. Traced package fragments can shadow that tree and
+      // omit files from conditional exports.
+      ...MERMAID_RENDER_PACKAGES.map((pkg) => `./node_modules/${pkg}/**`),
     ],
   },
   // The grammar WASM binaries are read with fs at runtime (never imported),
@@ -94,10 +92,7 @@ const nextConfig: NextConfig = {
   // scripts/tracing-includes.test.ts re-walks the imports and fails if any
   // treesitter-reaching entry point stops being covered by these keys.
   outputFileTracingIncludes: {
-    "*": [
-      ...TREE_SITTER_WASM_GLOBS,
-      ...MERMAID_RENDER_PACKAGES.map((pkg) => `node_modules/${pkg}/**`),
-    ],
+    "*": [...TREE_SITTER_WASM_GLOBS],
   },
 };
 
