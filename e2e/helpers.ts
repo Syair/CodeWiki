@@ -85,6 +85,19 @@ export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
 }
 
 /**
+ * How long a Workspace screen that reads every member's source may take to
+ * answer: the Overview and the Map draw the system diagram, which scans each
+ * member's checkout on every request, several seconds per screen on a dev
+ * server and over the default 15s on a hosted runner. A client navigation
+ * stays on the previous screen until that answer arrives, so a wait for the
+ * new URL is a wait for the server (COD-319). Every navigation to such a
+ * screen, `goto` and `reload` included, takes it as its own timeout: a
+ * journey marked slow has a larger budget for its several screens, which a
+ * navigation would otherwise inherit, so one that hangs would run on unseen.
+ */
+export const MEMBER_READ_TIMEOUT = 45_000;
+
+/**
  * Wait until no button is part-way through fading in, and no CSS transition
  * or animation is running. A scan taken mid-way reads a contrast no reader
  * sees once it settles (COD-314). Controls now change opacity and colour at
