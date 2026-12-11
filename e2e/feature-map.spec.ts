@@ -561,6 +561,9 @@ test("a Feature id the map does not hold says the Feature moved or was removed",
 });
 
 test("no serious accessibility violations on any level of the map, the list or a State chart", async ({ page }) => {
+  // Six unscoped axe scans, the overview's among them: ~45s on a quiet machine,
+  // past the 60s budget on a loaded CI runner.
+  test.slow();
   await page.goto(await projectUrl(page, "/wiki/features"));
   await expect(domainCards(page).first()).toBeVisible();
   expect(await blockingViolations(page)).toEqual([]);
