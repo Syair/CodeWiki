@@ -1,8 +1,8 @@
 ---
 title: Wiki header actions
 type: module
-generated_at_sha: 880e8474f4dc
-generated_at: 2026-12-11T03:42:31.760Z
+generated_at_sha: 1fd5fcb4e3e7
+generated_at: 2026-12-11T04:11:48.226Z
 generated_by:
   agent_id: direct
   version: null
@@ -68,8 +68,8 @@ parent: 01KVX7VWB4F86C0BWZD2EKVRKK
 
 <Citation path="src/components/wiki/header-actions.tsx" symbol="HeaderActions" />
 
-- **Search wiki…** — a full-width faux-input `button` with a search icon and a `⌘K` `kbd` hint. Clicking it dispatches a `CustomEvent(OPEN_SEARCH_EVENT)` on `window`. It renders no dropdown or results of its own.
-- **New page** — a `Button` with a `Sparkles` icon that flips the local `generateOpen` state to `true`, mounting the `GenerateModal`.
+- **Search wiki…** — a faux-input `button` with a search icon. On small screens it is icon-only; from the `sm` breakpoint it widens to show its label, and its `⌘K` `kbd` hint appears only from the `lg` breakpoint. Clicking it dispatches a `CustomEvent(OPEN_SEARCH_EVENT)` on `window`. It renders no dropdown or results of its own.
+- **New page** — a `Button` with a `Sparkles` icon that flips the local `generateOpen` state to `true`. `GenerateModal` is always rendered, and that state is its `open` prop, so the button opens it.
 
 The comment in the source explains the intent: these are "the wiki's two global actions … promoted into the top app header," moved out of the nav-only sidebar so the sidebar can hold just the views and page tree.
 
@@ -109,7 +109,7 @@ The wrapper `div` uses `flex flex-1`, so `HeaderActions` **absorbs the free hori
 
 ## Relationship to the theme toggle and project switcher
 
-All four are **siblings** in the header, not nested. `AppLayout` renders `<HeaderActions />` followed by `<GlobalAgentControl />`, `<ThemeToggle />`, and then `<ProjectSwitcher initial={registry} />`. They share the top bar but nothing else:
+All four are **siblings** in the header, not nested. `AppLayout` renders `<HeaderActions />` followed by `<GlobalAgentControl />`, `<ThemeToggle />`, and then `<ProjectSwitcher initial={{ ...registry, projects }} />`, where `projects` is the registry's list enriched with each project's Project id and where that id opens. They share the top bar but nothing else:
 
 - **`ThemeToggle`** is an independent light/dark/system switcher backed by `localStorage` and its own custom event — `HeaderActions` neither knows about nor coordinates with it. <Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" /> See <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" />.
 - **`ProjectSwitcher`** receives the server-loaded registry and lets the reader change the active project; it is the only header element that takes data. See <CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project switcher component" />.

@@ -1,8 +1,8 @@
 ---
 title: App shell and project switcher
 type: overview
-generated_at_sha: 880e8474f4dc
-generated_at: 2026-12-11T03:43:25.808Z
+generated_at_sha: 1fd5fcb4e3e7
+generated_at: 2026-12-11T04:11:47.722Z
 generated_by:
   agent_id: direct
   version: null
@@ -17,6 +17,11 @@ references:
     symbol: projectIdOpenings
     body_hash: 967d14a15890d95d
     signature_hash: 848c84cbe4830ee0
+  - kind: symbol
+    path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: bindProjectCheckout
+    body_hash: caf1d700f9143540
+    signature_hash: 62bbcc0e4f1abfa3
   - kind: symbol
     path: src/components/wiki/header-actions.tsx
     symbol: HeaderActions
@@ -38,10 +43,25 @@ references:
     body_hash: 4f55a8c2085d2ca8
     signature_hash: fd2db3a46b6e9a14
   - kind: symbol
+    path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: readProjectCheckouts
+    body_hash: 4389b142f525be3d
+    signature_hash: 7e573e26cbce55fa
+  - kind: symbol
     path: src/components/project-switcher.tsx
     symbol: ProjectSwitcher
     body_hash: 0d98e0968326e32a
     signature_hash: 69659ac5f3bd6d0e
+  - kind: symbol
+    path: src/lib/projects/projects-client.ts
+    symbol: setProjectOutput
+    body_hash: 5a3bbf124c7198ba
+    signature_hash: 7b763ab9171cb240
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: PATCH
+    body_hash: 7a0d5a9d6c1ae3af
+    signature_hash: 7f1e444abceadba4
   - kind: symbol
     path: src/components/project-switcher.tsx
     symbol: openDefaultProject
@@ -64,7 +84,7 @@ The **app shell** is the fixed top-bar chrome that wraps every route — logo, g
 
 Next.js route groups stack two layouts before any page renders. The root `RootLayout` sets fonts and runs a no-flash theme boot script; the `(app)` group's **`AppLayout`** draws the header and the `<main>` region.
 
-<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> is an async server component: it loads the registry and reads every project's checkout up front, giving each project its Project id and where a link to that id opens, so the switcher names the project a canonical URL shows on first paint, with no client round-trip. <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="projectIdOpenings" /> Inside `<main>`, the wiki layer adds the sidebar and command palette — that structure is owned by <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />, so this page stops at the shell.
+<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> is an async server component: it loads the registry and reads every project's checkout up front, giving each project its Project id and where a link to that id opens, so the switcher can name the project a canonical URL shows on first paint, with no client round-trip. <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="projectIdOpenings" /> It names one only when exactly one registered project holds the URL's Project id. The reader can still open one of several holders, the checkout bound to that id, but the switcher then names none; the opening metadata is what its row links use. <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="bindProjectCheckout" /> Inside `<main>`, the wiki layer adds the sidebar and command palette — that structure is owned by <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />, so this page stops at the shell.
 
 <Mermaid chart={`graph TD
   Root["RootLayout<br/>fonts + theme boot"] --> App["AppLayout (app)<br/>header + main"]
@@ -81,7 +101,7 @@ The header is a thin `flex` row assembled from four client components, each self
 - **`ProjectSwitcher`** — the cross-project dropdown, covered below.
 
 <Note type="info" title="Why the header is a server component but its children aren't">
-`AppLayout` runs on the server only to read the registry and the projects' checkouts once (<Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" />). Everything interactive — dropdowns, modals, theme state — is a `"use client"` island mounted inside it. The registry passed down carries each project's Project id and where that id opens; the switcher fills in the rest of each project's wiki state on first open.
+`AppLayout` runs on the server only to read the registry and the projects' checkouts (<Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" />, then `readProjectCheckouts`, which reads the registry again). <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="readProjectCheckouts" /> Everything interactive — dropdowns, modals, theme state — is a `"use client"` island mounted inside it. The registry passed down carries each project's Project id and where that id opens; the switcher fills in the rest of each project's wiki state on first open.
 </Note>
 
 ## The project switcher
@@ -93,10 +113,10 @@ From the panel the reader can:
 - **Switch** — `POST /api/projects/current` sets the new current path, then the tab makes a full page load of `/` rather than staying put.
 - **Add** — a path (and optional wiki output override) creates a project and immediately switches to it.
 - **Remove** — drops a project from the registry; removing the project this tab shows opens the default project, and removing any other leaves the tab where it is.
-- **Repoint output** — the per-row folder editor drives the two output-location operations (`edit` vs `migrate`) owned by <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" />.
+- **Repoint output** — the per-row folder editor drives the two output-location operations (`edit` vs `migrate`) through `setProjectOutput`, which sends `PATCH /api/projects`. <Citation path="src/lib/projects/projects-client.ts" symbol="setProjectOutput" /> <Citation path="src/app/api/projects/route.ts" symbol="PATCH" />
 
 <Note type="warning" title="Switching always lands on /, never the current URL">
-A canonical URL names its project, so staying on it would keep showing the old one. `switchTo` loads `/` with a full page load after the swap, as `remove` does when it removed the project this tab shows: the tab's client state (the Planning feed, the Ask transcript, every module-level cache) belongs to the project it was loaded for, and a full load resets all of it. <Citation path="src/components/project-switcher.tsx" symbol="openDefaultProject" /> <Citation path="src/app/page.tsx" symbol="Home" /> then redirects to the default project's Feature map, at its canonical `/p/<projectId>` URL when its wiki has a Project id.
+A canonical URL names its project, so staying on it would keep showing the old one. `switchTo` loads `/` with a full page load after the swap, as `remove` does when it removed the project this tab shows: the tab's client state (the Planning feed, the Ask transcript, every module-level cache) belongs to the project it was loaded for, and a full load resets all of it. <Citation path="src/components/project-switcher.tsx" symbol="openDefaultProject" /> <Citation path="src/app/page.tsx" symbol="Home" /> then redirects to the default project's Feature map, at `/p/<projectId>/wiki/features` when its wiki has a Project id, and at `/wiki/features` in the legacy tree when it has none.
 </Note>
 
 <Mermaid chart={`sequenceDiagram
@@ -124,6 +144,6 @@ The registry is the same store that holds each project's catch-up baseline and c
 ## In this section
 
 - <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" /> — the registry's per-user state: catch-up baselines, review queue, consolidation markers.
-- <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> — where each project's wiki is written, and the edit/migrate operations behind the switcher's folder editor.
+- <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> — how the app is packaged as a standalone server.
 - <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> — the sidebar and page tree that fill the shell's `<main>` region.
 - <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> — the reader surface rendered inside the shell.

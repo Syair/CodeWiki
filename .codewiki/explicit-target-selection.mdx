@@ -1,8 +1,8 @@
 ---
 title: Explicit target selection
 type: flow
-generated_at_sha: 880e8474f4dc
-generated_at: 2026-12-11T03:43:44.801Z
+generated_at_sha: 1fd5fcb4e3e7
+generated_at: 2026-12-11T04:11:47.053Z
 generated_by:
   agent_id: direct
   version: null
@@ -20,15 +20,15 @@ references:
   - kind: lines
     path: bin/codewiki.mjs
     lines:
-      - 73
-      - 74
-    body_hash: db651e47bfe64d77
+      - 114
+      - 115
+    body_hash: 2af96983a6bc0fec
   - kind: lines
     path: bin/codewiki.mjs
     lines:
-      - 118
-      - 132
-    body_hash: 2ca9ba7a0a330a06
+      - 155
+      - 169
+    body_hash: 5067ca4b24d7f22c
   - kind: symbol
     path: bin/codewiki.mjs
     symbol: waitForReady
@@ -150,9 +150,9 @@ An explicit CLI path turns startup into a short CLI-to-server handshake. After t
 
 ## Readiness and mode selection
 
-`codewiki.mjs` sets `explicitTarget` from the presence of a positional argument, then resolves that argument—or `process.cwd()` when absent—into the absolute `target`. <Citation path="bin/codewiki.mjs" lines={[73, 74]} /> It starts the child server with `CODEWIKI_TARGET` and a generated `CODEWIKI_LOCAL_TOKEN`; the same token is later sent in the request header. <Citation path="bin/codewiki.mjs" lines={[118, 132]} />
+`codewiki.mjs` sets `explicitTarget` from the presence of a positional argument, then resolves that argument—or `process.cwd()` when absent—into the absolute `target`. <Citation path="bin/codewiki.mjs" lines={[114, 115]} /> It starts the child server with `CODEWIKI_TARGET` and a generated `CODEWIKI_LOCAL_TOKEN`; the same token is later sent in the request header. <Citation path="bin/codewiki.mjs" lines={[155, 169]} />
 
-`waitForReady` polls the local root URL until it receives a status below 500 or the 30-second deadline expires. <Citation path="bin/codewiki.mjs" symbol="waitForReady" /> After readiness and server-info publication, `selectTarget` runs before the final startup messages and optional browser launch. The broader process boot contract is covered by <CrossLink id="01KYHBG4J7XYM70V9GFY6YDTBK" page="CLI boot sequence" />.
+`waitForReady` polls the local root URL every 250 ms until it receives a status below 500. Its 30 seconds are a polling budget checked between fetches, not a timeout on a fetch in flight; it fails at once if the child server exits. <Citation path="bin/codewiki.mjs" symbol="waitForReady" /> After readiness and server-info publication, `selectTarget` runs before the final startup messages and optional browser launch. The broader process boot contract is covered by <CrossLink id="01KYHBG4J7XYM70V9GFY6YDTBK" page="CLI boot sequence" />.
 
 ## Explicit branch versus default bootstrap
 

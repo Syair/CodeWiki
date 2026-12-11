@@ -38,8 +38,8 @@ capabilities:
     status: exported
     body_hash: 1107338fac19697a
     signature_hash: 729abce9e4985ec6
-generated_at_sha: 880e8474f4dc
-generated_at: 2026-12-11T03:40:30.009Z
+generated_at_sha: 1fd5fcb4e3e7
+generated_at: 2026-12-11T04:11:47.424Z
 generated_by:
   agent_id: direct
   version: null
@@ -64,6 +64,11 @@ references:
     symbol: AskExchange
     body_hash: b82795d1ed1a5920
     signature_hash: a638fa5f6a5166ea
+  - kind: symbol
+    path: src/lib/wiki/ask/workspace-contract.ts
+    symbol: WorkspaceAskResponse
+    body_hash: d3f5579e58a10db9
+    signature_hash: ee4957d591ecbf2b
   - kind: symbol
     path: src/components/wiki/ask-store.ts
     symbol: submitAskQuestion
@@ -160,11 +165,13 @@ purpose: Explain the temporary conversation shared by the Ask overlay and full p
 parent: 01M35YPN556V424BD71RKY0MC8
 ---
 
-The Ask overlays and full pages read client-side conversations held in `ask-store.ts`, one per **scope**. A scope is a project, the one the tab's URL names (null on the legacy tree), or a Workspace with its member list and the explicit member selection (null for every member). `askScopeKey` turns a scope into the key its conversation is held under, ignoring member order. A changed member list, a Project id that now opens another member's checkout, or another selection is another scope. The store is a module singleton that uses no storage, so a hard reload starts every conversation fresh. <Citation path="src/components/wiki/ask-store.ts" symbol="AskScope" /> <Citation path="src/components/wiki/ask-store.ts" symbol="askScopeKey" />
+The Ask overlays and full pages read client-side conversations held in `ask-store.ts`, one per **scope**. A scope is a project, the one the tab's URL names (null on the legacy tree), or a Workspace with its member list and the explicit member selection (null for every member). `askScopeKey` turns a scope into the key its conversation is held under, ignoring member order; a Workspace key also holds the authority digest the members were read under. A changed member list, a Project id that now opens another member's checkout, another selection, or another authority is another scope. The store is a module singleton that uses no storage, so a hard reload starts every conversation fresh. <Citation path="src/components/wiki/ask-store.ts" symbol="AskScope" /> <Citation path="src/components/wiki/ask-store.ts" symbol="askScopeKey" />
 
 ## One conversation per scope
 
-`useAskConversation(scope)` subscribes through `useSyncExternalStore` and returns that scope's conversation, or a stable empty one for a scope nothing was asked in yet. Its server snapshot is no conversation, so the collapsed overlay and the empty full page hydrate consistently. Each exchange has a key, a question and a `kind` (`project` or `workspace`); an answer means success, an error means failure, and both fields being `null` means the turn is in flight. The conversation also exposes `pending`. <Citation path="src/components/wiki/ask-store.ts" symbol="useAskConversation" /> <Citation path="src/components/wiki/ask-store.ts" symbol="AskExchange" />
+`useAskConversation(scope)` subscribes through `useSyncExternalStore` and returns that scope's conversation, or a stable empty one for a scope nothing was asked in yet. Its server snapshot is no conversation, so the collapsed overlay and the empty full page hydrate consistently. Each exchange has a key, a question and a `kind` (`project` or `workspace`), and both `answer` and `error` being `null` means the turn is in flight. <Citation path="src/components/wiki/ask-store.ts" symbol="useAskConversation" /> <Citation path="src/components/wiki/ask-store.ts" symbol="AskExchange" />
+
+A project exchange's answer is a success. A Workspace exchange's answer is the server's typed outcome: an answer, an abstention for insufficient evidence, or a typed failure. `error` records a failure the client saw, or an answer it set aside. The conversation also exposes `pending`. <Citation path="src/lib/wiki/ask/workspace-contract.ts" symbol="WorkspaceAskResponse" />
 
 `submitAskQuestion` trims the input and returns without sending when it is empty or the scope already has a pending turn; other scopes are unaffected. It adds an in-flight exchange to the scope's conversation, then makes one blocking JSON `POST /api/ask` through `askQuestion`. <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" /> <Citation path="src/lib/wiki/ask/ask-client.ts" symbol="askQuestion" />
 
@@ -172,9 +179,9 @@ A project turn carries the question, the optional Agent, model and effort select
 
 ## Each turn freezes its scope
 
-The scope is fixed when the question is sent. Whatever the surface selects next, the answer lands only in the conversation it was asked in, and only while it is still that conversation's live turn. Cancelling, clearing or superseding a turn ends that, so a late answer is dropped instead of being applied where it was not asked. A cancelled turn is removed, and the submit outcome hands its question back for the caller to restore to its input; so does a failed one, which records its error. <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />
+The scope is fixed when the question is sent. Whatever the surface selects next, the answer lands only in the conversation it was asked in, and only while it is still that conversation's live turn. Cancelling, clearing or superseding a turn ends that, so a late answer is dropped instead of being applied where it was not asked. A cancelled turn is removed, and the submit outcome hands its question back for the caller to restore to its input; so does one the client saw fail, which records its error. <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />
 
-A Workspace answer is also checked against the scope it was asked in. It is set aside with `MEMBERSHIP_CHANGED_MESSAGE` when the server reports the scope changed, when it was read under other members than the scope's, when a cited Page came from a member whose Project id the scope did not map to it, or when its authority differs from the one sent. The turns before it stay on screen and are no longer sent, and the outcome tells the surface to read the members again. <Citation path="src/components/wiki/ask-store.ts" symbol="MEMBERSHIP_CHANGED_MESSAGE" />
+A Workspace answer is also checked against the scope it was asked in. When the server reports the scope changed (`scope-changed`), the exchange keeps that outcome as its answer. When the client detects a mismatch itself — the answer was read under other members than the scope's, a cited Page came from a member whose Project id the scope did not map to it, or its authority differs from the one sent — the answer is set aside with `MEMBERSHIP_CHANGED_MESSAGE`. Either way that turn and the turns before it stay on screen and are no longer sent, and the outcome tells the surface to read the members again. <Citation path="src/components/wiki/ask-store.ts" symbol="MEMBERSHIP_CHANGED_MESSAGE" />
 
 `cancelAskTurn(scope)` aborts that scope's in-flight turn and no other's. `cancelAskTurnsWhere` aborts every in-flight turn whose scope a predicate picks, which is how a Workspace stops the turns of scopes the reader moved away from. `clearAskConversation(scope)` stops the scope's live turn and empties only its conversation. The route cancels the Agent when the request goes away, so aborting the request is what stops it. <Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurn" /> <Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurnsWhere" /> <Citation path="src/components/wiki/ask-store.ts" symbol="clearAskConversation" />
 

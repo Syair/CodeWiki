@@ -757,7 +757,7 @@
       "url": "/wiki/api-request-hardening--01KXKQ50QJ0R6FTZTTWCW83P6S",
       "title": "API request hardening",
       "type": "flow",
-      "purpose": "Reject any /api/* request that isn",
+      "purpose": "Reject an /api/* request whose Host is not loopback, and an unsafe one that neither matches that origin nor carries the local token, before it reaches a route handler.",
       "role": "content",
       "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
@@ -828,18 +828,24 @@
         "src/components/theme-toggle.tsx",
         "src/lib/projects/registry.ts",
         "src/components/project-switcher.tsx",
+        "src/lib/projects/projects-client.ts",
+        "src/app/api/projects/route.ts",
         "src/app/page.tsx"
       ],
       "symbols": [
         "src/app/(app)/layout.tsx#AppLayout",
+        "src/app/api/projects/route.ts#PATCH",
         "src/app/page.tsx#Home",
         "src/components/project-switcher.tsx#ProjectSwitcher",
         "src/components/project-switcher.tsx#openDefaultProject",
         "src/components/theme-toggle.tsx#ThemeToggle",
         "src/components/wiki/agent-model-control.tsx#GlobalAgentControl",
         "src/components/wiki/header-actions.tsx#HeaderActions",
+        "src/lib/projects/projects-client.ts#setProjectOutput",
         "src/lib/projects/registry.ts#loadRegistry",
-        "src/lib/wiki/workspace/project-checkouts.ts#projectIdOpenings"
+        "src/lib/wiki/workspace/project-checkouts.ts#bindProjectCheckout",
+        "src/lib/wiki/workspace/project-checkouts.ts#projectIdOpenings",
+        "src/lib/wiki/workspace/project-checkouts.ts#readProjectCheckouts"
       ],
       "files": [],
       "lines": [],
@@ -1171,6 +1177,7 @@
       "provenance": "outline",
       "references": [
         "src/components/wiki/ask-store.ts",
+        "src/lib/wiki/ask/workspace-contract.ts",
         "src/lib/wiki/ask/ask-client.ts",
         "src/lib/wiki/ask/project-transcript.ts",
         "src/app/(app)/wiki/layout.tsx",
@@ -1206,6 +1213,7 @@
         "src/lib/wiki/ask/ask-client.ts#askQuestion",
         "src/lib/wiki/ask/project-transcript.ts#parseAskTranscript",
         "src/lib/wiki/ask/workspace-ask-members.ts#resolveWorkspaceAskCitation",
+        "src/lib/wiki/ask/workspace-contract.ts#WorkspaceAskResponse",
         "src/lib/wiki/workspace/checkout-token.ts#checkoutToken"
       ],
       "files": [],
@@ -4834,8 +4842,8 @@
         "src/proxy.ts"
       ],
       "lines": [
-        "bin/codewiki.mjs#L118-132",
-        "bin/codewiki.mjs#L73-74"
+        "bin/codewiki.mjs#L114-115",
+        "bin/codewiki.mjs#L155-169"
       ],
       "capabilities": [
         {
@@ -15120,6 +15128,7 @@
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
     "src/app/api/projects/route.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
@@ -16083,6 +16092,9 @@
       "01M0K71N5H1K8J8XTGBPF077M8",
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
+    "src/lib/projects/projects-client.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
     "src/lib/projects/registry.ts": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KYHDHB20VQXZ38C3VKD1NYG5",
@@ -16170,6 +16182,9 @@
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/lib/wiki/ask/workspace-ask-members.ts": [
+      "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+    ],
+    "src/lib/wiki/ask/workspace-contract.ts": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/lib/wiki/categories/categories-rebalance.ts": [
@@ -17431,6 +17446,7 @@
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
     "src/app/api/projects/route.ts#PATCH": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
     "src/app/api/projects/route.ts#POST": [
@@ -18915,6 +18931,9 @@
       "01M0K71N5H1K8J8XTGBPF077M8",
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
+    "src/lib/projects/projects-client.ts#setProjectOutput": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
     "src/lib/projects/registry.ts#Registry": [
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
@@ -19021,6 +19040,9 @@
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/lib/wiki/ask/workspace-ask-members.ts#resolveWorkspaceAskCitation": [
+      "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+    ],
+    "src/lib/wiki/ask/workspace-contract.ts#WorkspaceAskResponse": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/lib/wiki/categories/categories-rebalance.ts#matchCategories": [
@@ -21356,7 +21378,13 @@
     "src/lib/wiki/workspace/checkout-token.ts#checkoutToken": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
+    "src/lib/wiki/workspace/project-checkouts.ts#bindProjectCheckout": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
     "src/lib/wiki/workspace/project-checkouts.ts#projectIdOpenings": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/wiki/workspace/project-checkouts.ts#readProjectCheckouts": [
       "01KVX7VWB4F86C0BWZD2EKVRKK"
     ],
     "src/lib/wiki/workspace/workspace-url.ts#legacyWorkspaceRedirect": [
