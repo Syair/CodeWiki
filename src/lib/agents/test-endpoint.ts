@@ -4,16 +4,20 @@
  * routes and runtime while no request leaves the machine and no real
  * credential is read.
  *
- * Honoured only by a development server whose user state is a disposable test
- * directory, and read from a file inside that directory. A production build
- * inlines `NODE_ENV`, so the whole branch and the file name compile away
- * (`scripts/model-endpoint-standalone.test.ts`, `scripts/cli-bundle.test.ts`).
+ * Honoured only by the development server Playwright launches: the build
+ * defines `__CODEWIKI_TEST_ENDPOINTS__` true for `next dev` alone and false for
+ * `next build` and the CLI and MCP bundles, so the seam compiles away in every
+ * package (`scripts/model-endpoint-standalone.test.ts`,
+ * `scripts/cli-bundle.test.ts`). At run time it also needs the launcher's
+ * `CODEWIKI_E2E=1` and a valid test state directory, which holds the file.
  */
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { TEST_STATE_DIR_ENV } from "@/lib/util/user-state";
+import { TEST_STATE_DIR_ENV, userStateDir } from "@/lib/util/user-state";
 import type { AgentCatalogEntry } from "./catalog";
+
+declare const __CODEWIKI_TEST_ENDPOINTS__: boolean | undefined;
 
 type Provider = NonNullable<AgentCatalogEntry["api"]>["provider"];
 
@@ -21,9 +25,12 @@ export type TestModelEndpoint = { baseUrl: string; apiKey: string };
 
 /** The stub's endpoint for `provider`, or null outside an e2e development server. */
 export async function testModelEndpoint(provider: Provider): Promise<TestModelEndpoint | null> {
-  if (process.env.NODE_ENV !== "production") {
-    const stateDir = process.env[TEST_STATE_DIR_ENV];
-    if (stateDir) return readTestModelEndpoint(stateDir, provider);
+  // `typeof` first: a runner without the define, such as tsx, has no such global.
+  if (typeof __CODEWIKI_TEST_ENDPOINTS__ !== "undefined" && __CODEWIKI_TEST_ENDPOINTS__) {
+    if (process.env.CODEWIKI_E2E === "1" && process.env[TEST_STATE_DIR_ENV] && process.env.NODE_ENV !== "production") {
+      // userStateDir() is the test directory here, and refuses one that is not fully qualified.
+      return readTestModelEndpoint(userStateDir(), provider);
+    }
   }
   return null;
 }

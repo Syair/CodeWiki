@@ -27,12 +27,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 
-import nextConfig from "../next.config";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
+import config from "../next.config";
 import { DIST_DIR, distBundle, locateBundle } from "../bin/dist-layout.mjs";
 import { grammarSearchPaths } from "../src/lib/code/treesitter";
 import vitestConfig from "../vitest.config";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const nextConfig = config(PHASE_PRODUCTION_BUILD);
 
 type PackageManifest = {
   engines: { node: string };
@@ -214,6 +216,11 @@ describe("dist/ assembly", () => {
     const source = readFileSync(join(root, "scripts", "prepare-standalone.mjs"), "utf8");
     expect(source).toContain('for (const pkg of ["sharp", "@img"])');
     expect(source).toContain('rm(join(dist, "node_modules", pkg)');
+  });
+
+  it("compiles the e2e profile's model endpoint into the development server only (COD-312)", () => {
+    expect(nextConfig.compiler?.defineServer).toEqual({ __CODEWIKI_TEST_ENDPOINTS__: "false" });
+    expect(config(PHASE_DEVELOPMENT_SERVER).compiler?.defineServer).toEqual({ __CODEWIKI_TEST_ENDPOINTS__: "true" });
   });
 
   it("keeps Mermaid external so server validation initializes DOMPurify after JSDOM", () => {

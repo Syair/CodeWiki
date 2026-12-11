@@ -2,8 +2,11 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import nextConfig from "../next.config";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import config from "../next.config";
 import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM, TREE_SITTER_WASM_GLOBS } from "../src/lib/code/grammars.mjs";
+
+const nextConfig = config(PHASE_PRODUCTION_BUILD);
 
 /**
  * The tree-sitter grammar WASM binaries are read with `fs` at runtime, so

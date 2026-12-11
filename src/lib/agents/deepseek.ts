@@ -65,6 +65,11 @@ export type DeepSeekAgentSpec = {
   model: string;
   effort?: string;
   fetchImpl?: typeof fetch;
+  /**
+   * Refuse a redirect on every request, not only a budgeted one: the e2e
+   * profile's stub is loopback, and a redirect must not carry a prompt off it.
+   */
+  refuseRedirects?: boolean;
   /** Replaces the tool set's executor (a test seam); its definitions stay declared. */
   createTools?: (cwd: string, scope?: readonly string[]) => RepositoryToolExecutor;
   sleep?: (milliseconds: number) => Promise<void>;
@@ -252,6 +257,7 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
     serializeRequest,
     async turn(request, serializedRequest): Promise<ModelTurnOutcome> {
       const budgeted = serializedRequest !== undefined;
+      const manual = budgeted || spec.refuseRedirects === true;
       let payload: DeepSeekChatResponse | null;
       try {
         const response = await fetchImpl(endpoint, {
@@ -262,11 +268,12 @@ function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
           },
           body: serializedRequest ?? serializeRequest(request),
           signal: request.signal,
-          ...(budgeted && { redirect: "manual" }),
+          ...(manual && { redirect: "manual" }),
         });
-        if (budgeted && response.status >= 300 && response.status < 400) {
+        if (manual && response.status >= 300 && response.status < 400) {
           void response.body?.cancel().catch(() => {});
-          return { kind: "failure", reason: "provider-error", message: "DeepSeek redirected a budgeted request." };
+          const message = budgeted ? "DeepSeek redirected a budgeted request." : "DeepSeek's test endpoint redirected a request.";
+          return { kind: "failure", reason: "provider-error", message };
         }
         if (!response.ok) {
           const message = providerError(response.status, spec.api.credentialEnv, await errorDetail(response, request.maxResponseBytes));

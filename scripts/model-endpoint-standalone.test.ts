@@ -31,8 +31,9 @@ async function* files(dir: string): AsyncGenerator<string> {
  * The e2e profile points the DeepSeek API Agent at a local stub with a fake
  * key (COD-312). The packaged server must ignore that even when every input
  * the development server honours is present: a test state directory holding
- * the endpoint file, and no real key. Run against a built artifact, as
- * `impact-standalone.test.ts` is.
+ * the endpoint file, the launcher's `CODEWIKI_E2E=1`, and no real key. Only
+ * `next dev` defines `__CODEWIKI_TEST_ENDPOINTS__` true. Run against a built
+ * artifact, as `impact-standalone.test.ts` is.
  */
 describe.skipIf(!fresh && process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")("the packaged server and the e2e model endpoint", () => {
   let server: ChildProcess | undefined;
@@ -54,7 +55,7 @@ describe.skipIf(!fresh && process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")("the 
     await new Promise<void>((done) => listener.close(() => done()));
     url = `http://127.0.0.1:${port}`;
     const env: NodeJS.ProcessEnv = {
-      ...process.env, HOME: home, USERPROFILE: home, CODEWIKI_TARGET: home, CODEWIKI_TEST_STATE_DIR: state,
+      ...process.env, HOME: home, USERPROFILE: home, CODEWIKI_TARGET: home, CODEWIKI_TEST_STATE_DIR: state, CODEWIKI_E2E: "1",
       PORT: String(port), HOSTNAME: "127.0.0.1",
     };
     delete env.DEEPSEEK_API_KEY;

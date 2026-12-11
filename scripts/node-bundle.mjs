@@ -29,9 +29,9 @@ export async function bundleForNode({ entry, outfile }) {
     target: `node${NODE_FLOOR.major}.${NODE_FLOOR.minor}`,
     // Mirror tsconfig's "@/*" → "src/*" path alias.
     alias: { "@": join(root, "src") },
-    // A published bundle is a production build, as the Next server is: the
-    // e2e profile's model endpoint (agents/test-endpoint.ts) compiles away.
-    define: { "process.env.NODE_ENV": '"production"' },
+    // A published bundle never honours the e2e profile's model endpoint
+    // (agents/test-endpoint.ts): the seam compiles away.
+    define: { __CODEWIKI_TEST_ENDPOINTS__: "false" },
     // The generation validator drags CSS through the component tree; it's
     // external anyway, but guard the loader so a stray import can't fail the build.
     external: [...EXTERNAL_PACKAGES, "*.css"],

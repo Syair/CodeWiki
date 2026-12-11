@@ -22,6 +22,7 @@ import {
   type ModelCompatibilitySource,
 } from "./model-compat";
 import { getProviderCredential } from "@/lib/credentials/store";
+import { testModelEndpoint } from "./test-endpoint";
 
 /**
  * A catalog entry as detection found it on this machine. The catalog-carried
@@ -224,8 +225,9 @@ export function detect(transport?: AgentCatalogEntry["transport"]): Promise<Agen
     if (agent.transport === "api") {
       const api = agent.api!;
       // Detection is request-facing and must not synchronously read the
-      // machine-local secret file.
-      const credential = await getProviderCredential(api.provider);
+      // machine-local secret file. While the e2e profile's stub stands in for
+      // the credential, none is read; detect-cache marks the Agent available.
+      const credential = await testModelEndpoint(api.provider) ? null : await getProviderCredential(api.provider);
       return {
         id: agent.id,
         name: agent.name,

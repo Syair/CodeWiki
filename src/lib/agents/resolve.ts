@@ -174,6 +174,7 @@ async function bind(
         api: stub ? { ...status.api, baseUrl: stub.baseUrl } : status.api,
         model: selectedModel,
         effort,
+        ...(stub && { refuseRedirects: true }),
       }),
     };
   }

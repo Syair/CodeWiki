@@ -64,5 +64,7 @@ export function isolateE2eState() {
   mkdirSync(join(profile, ".users"));
   process.env[TEST_STATE_DIR_ENV] = profile;
   process.env[TEST_STATE_TRACK_USERS_ENV] = "1";
+  // The opt-in for the e2e profile's model endpoint (src/lib/agents/test-endpoint.ts).
+  process.env.CODEWIKI_E2E = "1";
   return profile;
 }
