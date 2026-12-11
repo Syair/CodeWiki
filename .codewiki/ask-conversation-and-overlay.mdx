@@ -4,60 +4,205 @@ type: module
 capabilities:
   - path: src/components/wiki/ask-store.ts
     symbol: isAskShortcut
-    status: exported
     purpose: recognize the Ask keyboard shortcut on Mac and Windows
+    status: exported
     body_hash: 1873e4839cd04d89
     signature_hash: 6710663654c69c33
   - path: src/components/wiki/ask-store.ts
     symbol: submitAskQuestion
+    purpose: send a question with recent Ask conversation context of its own scope
     status: exported
-    purpose: send a question with recent Ask conversation context
-    body_hash: 085450d7e9e65e51
-    signature_hash: 488c3ac1887f441f
+    body_hash: a6a8796ee16767f0
+    signature_hash: 1b0ca6ebc581b5c6
   - path: src/components/wiki/ask-store.ts
     symbol: cancelAskTurn
+    purpose: cancel a scope's in-flight Ask question
     status: exported
-    purpose: cancel an in-flight Ask question
-    body_hash: 47723ccc6fb410b5
-    signature_hash: cf9d8fc10e319c84
+    body_hash: 481ed939eecc6c4b
+    signature_hash: 731eee9c6ba4cf34
+  - path: src/components/wiki/ask-store.ts
+    symbol: cancelAskTurnsWhere
+    purpose: cancel the in-flight Ask questions of the scopes a reader left
+    status: exported
+    body_hash: 396fc9f35cb6b880
+    signature_hash: 524d005ff6cd41e2
   - path: src/components/wiki/ask-store.ts
     symbol: clearAskConversation
+    purpose: clear one scope's temporary Ask conversation
     status: exported
-    purpose: clear the temporary Ask conversation
-    body_hash: a659667a7832e35a
-    signature_hash: 6fd6d76feee935d0
+    body_hash: 2b210444ad8833f4
+    signature_hash: ed6509a0920608db
   - path: src/components/wiki/ask-store.ts
     symbol: useAskConversation
+    purpose: subscribe a React component to one scope's Ask conversation
     status: exported
-    purpose: subscribe a React component to the shared Ask conversation
-    body_hash: 0aab7d9f4b663eb0
-    signature_hash: 40f37bce427b2c8b
-generated_at_sha: 16ed6a2
-generated_at: 2026-09-23T01:37:09.602Z
+    body_hash: 1107338fac19697a
+    signature_hash: 729abce9e4985ec6
+generated_at_sha: 1fd5fcb4e3e7
+generated_at: 2026-12-11T04:17:30.018Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.156.0
-references: []
+  agent_id: direct
+  version: null
+references:
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: AskScope
+    body_hash: b03dbf2c9ba978d1
+    signature_hash: 627670313d86e995
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: askScopeKey
+    body_hash: a720f6aa88705d80
+    signature_hash: eb2c106397d23fdc
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: useAskConversation
+    body_hash: 1107338fac19697a
+    signature_hash: 729abce9e4985ec6
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: AskExchange
+    body_hash: b82795d1ed1a5920
+    signature_hash: a638fa5f6a5166ea
+  - kind: symbol
+    path: src/lib/wiki/ask/workspace-contract.ts
+    symbol: WorkspaceAskResponse
+    body_hash: d3f5579e58a10db9
+    signature_hash: ee4957d591ecbf2b
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: submitAskQuestion
+    body_hash: a6a8796ee16767f0
+    signature_hash: 1b0ca6ebc581b5c6
+  - kind: symbol
+    path: src/lib/wiki/ask/ask-client.ts
+    symbol: askQuestion
+    body_hash: 90c680bafcdccb83
+    signature_hash: 26a3e14affdb0ec4
+  - kind: symbol
+    path: src/lib/wiki/ask/project-transcript.ts
+    symbol: parseAskTranscript
+    body_hash: 85465d088d1f3799
+    signature_hash: b77f328e81969e1d
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: MEMBERSHIP_CHANGED_MESSAGE
+    body_hash: 1305074a9048252e
+    signature_hash: 77648c285a1dd1ee
+  - kind: symbol
+    path: src/components/wiki/workspace-ask.tsx
+    symbol: WorkspaceAskProvider
+    body_hash: 80f378f743785f30
+    signature_hash: 3918a53194943432
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: cancelAskTurn
+    body_hash: 481ed939eecc6c4b
+    signature_hash: 731eee9c6ba4cf34
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: cancelAskTurnsWhere
+    body_hash: 396fc9f35cb6b880
+    signature_hash: 524d005ff6cd41e2
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: clearAskConversation
+    body_hash: 2b210444ad8833f4
+    signature_hash: ed6509a0920608db
+  - kind: symbol
+    path: src/app/(app)/wiki/layout.tsx
+    symbol: WikiLayout
+    body_hash: 80fad15d3b01ee02
+    signature_hash: 420b5e3d8e5bdcf5
+  - kind: symbol
+    path: src/components/wiki/ask-overlay.tsx
+    symbol: AskOverlay
+    body_hash: 8697d0f9db43ed88
+    signature_hash: 6c9b4c00b9cee753
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: isAskShortcut
+    body_hash: 1873e4839cd04d89
+    signature_hash: 6710663654c69c33
+  - kind: symbol
+    path: src/components/wiki/ask-page.tsx
+    symbol: AskPage
+    body_hash: 326f1276ffcf10a4
+    signature_hash: 16010ced70ec80ae
+  - kind: symbol
+    path: src/components/wiki/workspace-shell.tsx
+    symbol: WorkspaceShell
+    body_hash: 6369f8cd12d0f36d
+    signature_hash: b04511a61216a236
+  - kind: symbol
+    path: src/components/wiki/workspace-ask-page.tsx
+    symbol: WorkspaceAskPage
+    body_hash: abf6af5654968032
+    signature_hash: 47cca7bfdf393bc3
+  - kind: symbol
+    path: src/components/wiki/workspace-ask-turns.tsx
+    symbol: citationHref
+    body_hash: 1a14d952206eb2e5
+    signature_hash: 9f71b5fd0ef2b477
+  - kind: symbol
+    path: src/lib/wiki/ask/workspace-ask-members.ts
+    symbol: resolveWorkspaceAskCitation
+    body_hash: 245f1b49d0c61c6a
+    signature_hash: 213c0a4220003e6f
+  - kind: symbol
+    path: src/lib/wiki/workspace/checkout-token.ts
+    symbol: checkoutToken
+    body_hash: 9a72779afcfcda84
+    signature_hash: 908f4ccd2dcd430e
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: resolveRequestedPage
+    body_hash: 5831e4ccb3f8d3dd
+    signature_hash: 6ba680cf451b3a88
 id: 01M35YMBWSNQ6DTRJZ24F7Q1MV
 provenance: outline
 purpose: Explain the temporary conversation shared by the Ask overlay and full page, and how readers interact with the overlay.
 parent: 01M35YPN556V424BD71RKY0MC8
 ---
 
-The Ask overlay and `/wiki/ask` page read one temporary, client-side conversation. The module singleton in `ask-store.ts` holds the exchanges; it uses no storage, so a hard reload starts a new conversation. `<Citation path="src/components/wiki/ask-store.ts" symbol="useAskConversation" />`
+The Ask overlays and full pages read client-side conversations held in `ask-store.ts`, one per **scope**. A scope is a project, the one the tab's URL names (null on the legacy tree), or a Workspace with its member list and the explicit member selection (null for every member). `askScopeKey` turns a scope into the key its conversation is held under, ignoring member order; a Workspace key also holds the authority digest the members were read under. A changed member list, a Project id that now opens another member's checkout, another selection, or another authority is another scope. The store is a module singleton that uses no storage, so a hard reload starts every conversation fresh. <Citation path="src/components/wiki/ask-store.ts" symbol="AskScope" /> <Citation path="src/components/wiki/ask-store.ts" symbol="askScopeKey" />
 
-## Shared state
+## One conversation per scope
 
-`useAskConversation` subscribes through `useSyncExternalStore`. Store updates replace the conversation snapshot and notify subscribers. Its server snapshot is a stable, empty conversation, allowing the collapsed overlay and empty full page to hydrate consistently. Each exchange has a key and question; an answer means success, an error means failure, and both fields being `null` means the turn is in flight. The conversation also exposes `pending`. `<Citation path="src/components/wiki/ask-store.ts" symbol="useAskConversation" />` `<Citation path="src/components/wiki/ask-store.ts" lines={[61, 112]} />`
+`useAskConversation(scope)` subscribes through `useSyncExternalStore` and returns that scope's conversation, or a stable empty one for a scope nothing was asked in yet. Its server snapshot is no conversation, so the collapsed overlay and the empty full page hydrate consistently. Each exchange has a key, a question and a `kind` (`project` or `workspace`), and both `answer` and `error` being `null` means the turn is in flight. <Citation path="src/components/wiki/ask-store.ts" symbol="useAskConversation" /> <Citation path="src/components/wiki/ask-store.ts" symbol="AskExchange" />
 
-`submitAskQuestion` trims the input and returns without sending when it is empty or another turn is pending. It adds an in-flight exchange before making a blocking JSON `POST /api/ask`. The request carries the question, optional agent, model, and effort selection, and the last six *answered* exchanges as `{ question, answer, pageSlugs }`; failed and pending exchanges do not enter that window. The server parses and bounds the client-held transcript again. `<Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />` `<Citation path="src/app/api/ask/route.ts" symbol="parseTranscript" />`
+A project exchange's answer is a success. A Workspace exchange's answer is the server's typed outcome: an answer, an abstention for insufficient evidence, or a typed failure. `error` records a failure the client saw, or an answer it set aside. The conversation also exposes `pending`. <Citation path="src/lib/wiki/ask/workspace-contract.ts" symbol="WorkspaceAskResponse" />
 
-On success, the response fills the exchange’s answer. On a response error or fetch failure, the exchange records an error and the submit outcome returns the question for the caller to restore to its input. Cancellation aborts the request and removes that unfinished exchange. `clearAskConversation` cancels any active request and empties the shared state; the full page exposes this action in its cited Pages rail. `<Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />` `<Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurn" />` `<Citation path="src/components/wiki/ask-store.ts" symbol="clearAskConversation" />` `<Citation path="src/components/wiki/ask-page.tsx" symbol="AskPage" />`
+`submitAskQuestion` trims the input and returns without sending when it is empty or the scope already has a pending turn; other scopes are unaffected. It adds an in-flight exchange to the scope's conversation, then makes one blocking JSON `POST /api/ask` through `askQuestion`. <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" /> <Citation path="src/lib/wiki/ask/ask-client.ts" symbol="askQuestion" />
 
-## Overlay interaction
+A project turn carries the question, the optional Agent, model and effort selection, and the scope's last six *answered* exchanges as `{ question, answer, pageSlugs }`. A Workspace turn carries the Workspace id, the selected Project ids, the authority its members were last read under, the scope's answered Workspace turns with their namespaced Page references, and optional navigation context. Failed and pending exchanges never enter a transcript, and no turn of one scope is ever sent in another's. The server reads a project transcript again with `parseAskTranscript`, which drops a malformed turn rather than refusing the request. <Citation path="src/lib/wiki/ask/project-transcript.ts" symbol="parseAskTranscript" />
 
-`WikiLayout` mounts one `AskOverlay` across wiki routes. The overlay is a floating panel rather than a focus-trapping modal, so readers can follow Page links while it stays open. On `/wiki/ask`, it renders nothing because the full page displays the same store. `<Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" />` `<Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />`
+## Each turn freezes its scope
 
-The floating button, the Ask open event, and Cmd/Ctrl+Shift+A open the panel; the shortcut and event are inactive on `/wiki/ask`. Opening focuses the question input and enables lazy Ask-profile Agent selection. New exchanges scroll into view. Escape or the close button closes the panel and cancels its active turn. Expand hides the panel and navigates to `/wiki/ask` while retaining the shared transcript. `<Citation path="src/components/wiki/ask-store.ts" symbol="isAskShortcut" />` `<Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />`
+The scope is fixed when the question is sent. Whatever the surface selects next, the answer lands only in the conversation it was asked in, and only while it is still that conversation's live turn. Cancelling, clearing or superseding a turn ends that, so a late answer is dropped instead of being applied where it was not asked. A cancelled turn is removed, and the submit outcome hands its question back for the caller to restore to its input; so does one the client saw fail, which records its error. <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />
 
-The overlay’s input text is local component state, separate from shared exchanges. Submitting clears that input and places the question in the store; a failed outcome restores the text in the submitting surface. The full page has its own local input, but renders the same turns and offers more room for quotes and cited Pages. `<Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />` `<Citation path="src/components/wiki/ask-page.tsx" symbol="AskPage" />`
+## When the Workspace changes under a turn
+
+A Workspace answer is also checked against the scope it was asked in. When the server reports the scope changed (`scope-changed`), the exchange keeps that outcome as its answer. When the client detects a mismatch itself — the answer was read under other members than the scope's, a cited Page came from a member whose Project id the scope did not map to it, or its authority differs from the one sent — the answer is set aside with `MEMBERSHIP_CHANGED_MESSAGE`. Either way that turn and the turns before it are no longer sent, and the outcome tells the surface to read the members again. <Citation path="src/components/wiki/ask-store.ts" symbol="MEMBERSHIP_CHANGED_MESSAGE" />
+
+Those turns stay on screen only while the scope's key is unchanged. When the reread finds another member list or authority, `WorkspaceAskProvider` moves to a different key, which shows its own conversation: the earlier turns and that outcome stay in the old one and no longer show in the active one. <Citation path="src/components/wiki/workspace-ask.tsx" symbol="WorkspaceAskProvider" />
+
+## Cancelling and clearing
+
+`cancelAskTurn(scope)` aborts that scope's in-flight turn and no other's. `cancelAskTurnsWhere` aborts every in-flight turn whose scope a predicate picks, which is how a Workspace stops the turns of scopes the reader moved away from. `clearAskConversation(scope)` stops the scope's live turn and empties only its conversation. The route cancels the Agent when the request goes away, so aborting the request is what stops it. <Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurn" /> <Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurnsWhere" /> <Citation path="src/components/wiki/ask-store.ts" symbol="clearAskConversation" />
+
+## Project Ask overlay
+
+`WikiLayout` mounts one `AskOverlay` across the reader routes, and the `/p/<projectId>/wiki` tree reuses that layout. The overlay asks the project the tab's URL names, so each project's tab has its own conversation. It is a floating panel rather than a focus-trapping modal, so readers can follow Page links while it stays open. On the project's `/wiki/ask` route it renders nothing, because `AskPage` shows the same scope's conversation there. <Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" /> <Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />
+
+The floating button, the Ask open event, and Cmd/Ctrl+Shift+A open the panel; the shortcut and event are inactive on `/wiki/ask`. Opening focuses the question input and enables lazy Ask-profile Agent selection. New exchanges scroll into view. Escape or the close button closes the panel and cancels its scope's active turn. Expand hides the panel and navigates to `/wiki/ask`, which shows the same transcript because the store holds it. <Citation path="src/components/wiki/ask-store.ts" symbol="isAskShortcut" /> <Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />
+
+The overlay's input text is local component state, separate from the exchanges. Submitting clears that input and places the question in the store; a failed outcome restores the text in the submitting surface. The full page has its own local input, renders the same turns with more room for quotes and cited Pages, and offers the clear action in its cited Pages rail. <Citation path="src/components/wiki/ask-page.tsx" symbol="AskPage" />
+
+## Workspace Ask overlay and page
+
+In a Workspace, `WorkspaceAskProvider` holds the scope for the Workspace shell: every member by default, or the members the reader checks. A Feature or Connection picked on the map is context: it travels with a question but never narrows the members searched. Changing the scope opens that scope's own conversation, and the provider stops the turns of the scope left behind, and every turn of the Workspace when the reader leaves it. <Citation path="src/components/wiki/workspace-ask.tsx" symbol="WorkspaceAskProvider" /> <Citation path="src/components/wiki/workspace-shell.tsx" symbol="WorkspaceShell" />
+
+`WorkspaceAskOverlay` is the panel over every Workspace screen except `/w/<id>/ask`, where `WorkspaceAskPage` shows the same conversation at reading width, beside the Pages it cited grouped by the member that supplied them. Promoting the panel to the page keeps its turns, its scope, its context and a turn still pending. <Citation path="src/components/wiki/workspace-shell.tsx" symbol="WorkspaceShell" /> <Citation path="src/components/wiki/workspace-ask-page.tsx" symbol="WorkspaceAskPage" />
+
+A Workspace citation links through `/w/<id>/ask/open`, which opens the Page only while its Project id still opens the checkout of the member that supplied it, and otherwise says why. The redirect carries that checkout's token in the `checkout` parameter, and the Page reader serves the Page only when the checkout it is about to read has the same token. <Citation path="src/components/wiki/workspace-ask-turns.tsx" symbol="citationHref" /> <Citation path="src/lib/wiki/ask/workspace-ask-members.ts" symbol="resolveWorkspaceAskCitation" /> <Citation path="src/lib/wiki/workspace/checkout-token.ts" symbol="checkoutToken" /> <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="resolveRequestedPage" />
