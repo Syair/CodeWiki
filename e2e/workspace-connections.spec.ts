@@ -133,6 +133,9 @@ const PUBLISHES = "Check out in shop-web publishes to Order sync workflow.";
 const TRIGGERS = "Order sync workflow triggers Fulfil an order in shop-api.";
 
 test("Check out in repo A publishes to a workflow that triggers Fulfilment in repo B, read as one path", async ({ page }) => {
+  // A dozen map reads, each re-judging the evidence against both checkouts: ~40s on a
+  // quiet machine, past the 60s budget on a loaded CI runner.
+  test.slow();
   const mapUrl = `/w/${encodeURIComponent(workspaceId)}/map`;
   await page.goto(mapUrl);
   await expect(page.getByRole("heading", { level: 1, name: "E2E connections: Feature map" })).toBeVisible();
