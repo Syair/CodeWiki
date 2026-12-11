@@ -8,6 +8,7 @@
  * other cannot skip.
  */
 
+import { stat } from "node:fs/promises";
 import { resolveContainedPath, type RepositoryPathResolver } from "@/lib/repository-path";
 import { joinPage, splitPage } from "./frontmatter";
 import { inlineCode, proseView } from "./body-view";
@@ -88,6 +89,25 @@ export function deriveReferences(body: string): {
   }
 
   return { references, errors };
+}
+
+/**
+ * Generation can leave a symbol ambiguous for Drift to report, but a
+ * Citation must name an actual file. Check only the canonical body paths:
+ * an Area's file ledger can also contain uncited, code-owned References.
+ */
+export async function citedFileErrors(body: string, cwd: string): Promise<string[]> {
+  if (!body.includes("<Citation")) return [];
+  const { references, errors } = deriveReferences(body);
+  for (const path of new Set(references.map((ref) => ref.path))) {
+    const file = await resolveContainedPath(cwd, path, { lexical: "repository" });
+    if (!file.ok && file.reason !== "io-error") {
+      errors.push(`"${path}": path escapes the project root.`);
+    } else if (!file.ok || !(await stat(file.real).catch(() => null))?.isFile()) {
+      errors.push(`"${path}": cited file does not exist or is not an accessible file.`);
+    }
+  }
+  return errors;
 }
 
 /**

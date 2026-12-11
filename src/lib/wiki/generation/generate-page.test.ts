@@ -248,6 +248,39 @@ describe("generatePage (fake agent)", () => {
     await expect(readFile(join(wikiDir, "broken-citation.mdx"), "utf8")).rejects.toThrow();
   });
 
+  it("preserves the original Page when both attempts cite a missing file", { timeout: PUBLICATION_TIMEOUT }, async () => {
+    const prior = storedPage({ id: "AUTH", title: "Authentication" });
+    const path = join(wikiDir, "authentication.mdx");
+    await writeFile(path, prior);
+    const agent = createFakeAgent({
+      respond: validPage("Authentication", 'See <Citation path="missing.ts" lines={[1, 1]} />.'),
+    });
+    const result = await regeneratePage({
+      authority: "human", agent, topic: "Authentication", slug: "authentication", cwd, wikiDir, git: fakeGit,
+    });
+    expect(result).toMatchObject({ ok: false, phase: "validation", attempts: 2 });
+    expect(agent.calls[1].prompt).toContain('"missing.ts": cited file does not exist');
+    expect(await readFile(path, "utf8")).toBe(prior);
+  });
+
+  it("retries a missing Citation on creation and rechecks the file at batch handoff", { timeout: PUBLICATION_TIMEOUT }, async () => {
+    await writeFile(join(cwd, "auth.ts"), "export function login() {}\n");
+    const agent = createFakeAgent({
+      respond: [
+        validPage("Authentication", 'See <Citation path="absent.ts" />.'),
+        validPage("Authentication", 'See <Citation path="auth.ts" symbol="login" />.'),
+      ],
+    });
+    const result = await generatePage({
+      authority: "human", agent, topic: "Authentication", cwd, wikiDir, git: fakeGit, deferPublish: true,
+    });
+    expect(result).toMatchObject({ ok: true, attempts: 2 });
+    if (!result.ok || !("publication" in result)) throw new Error("Expected a deferred Page");
+    await rm(join(cwd, "auth.ts"));
+    await expect(result.publication()).rejects.toThrow(/auth.ts.*cited file/);
+    await expect(readFile(join(wikiDir, "authentication.mdx"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("stamps a fresh overview as content when the agent injects an Area role", { timeout: PUBLICATION_TIMEOUT }, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), "export const auth = true;\n", "utf8");

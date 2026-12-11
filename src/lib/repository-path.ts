@@ -13,8 +13,8 @@
  * always resolved the working tree, not only committed files. If a file is
  * ignored (or Git is unavailable), the working tree's directory entries supply
  * its canonical spelling; case collisions are rejected. Missing relative paths
- * are normalized and passed through for generated Pages, whose existing
- * best-effort capture reports the later Broken state.
+ * are normalized and passed through. Authoring checks cited files on disk
+ * after canonicalization, independently of best-effort hash capture.
  */
 
 import { readdir, realpath } from "node:fs/promises";
