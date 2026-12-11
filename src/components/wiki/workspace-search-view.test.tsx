@@ -1,12 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { MemberSearchResult } from "@/lib/wiki/workspace/workspace-search";
-
-vi.mock("next/form", () => ({
-  default: ({ children, ...props }: React.ComponentProps<"form">) => <form {...props}>{children}</form>,
-}));
-
 import { SearchResults, WorkspaceSearchForm } from "./workspace-search-view";
 
 const FRONTEND = "01M7PK86KVDGX0ZMQ0XSJ84VEA" as ProjectId;
@@ -102,6 +97,7 @@ describe("WorkspaceSearchForm", () => {
   it("is a GET form onto the Workspace's Search screen, with the query it answers filled in", () => {
     render(<WorkspaceSearchForm workspace={{ id: "..", name: "Dots" }} query="cart" idPrefix="s" />);
     const form = screen.getByRole("search");
+    expect(form).toHaveAttribute("method", "get");
     // The dot-segment id keeps its own path segment.
     expect(form).toHaveAttribute("action", "/w/~../search");
     const field = within(form).getByRole("searchbox", { name: "Search every member’s wiki" });

@@ -103,6 +103,25 @@ test("the Overview opens search on its own screen, with the query in the URL, Ba
   console.log(`Workspace search Back to Overview in ${Date.now() - back}ms`);
 });
 
+test("Back restores the Overview even before the reloaded Search screen hydrates", async ({ page }) => {
+  await page.goto(url(ids.b));
+  // Start with the app router active, as it is for a reader already using the Workspace.
+  await page.waitForFunction(() => history.state !== null);
+  await search(page, WORD);
+  const results = page.getByRole("region", { name: `Results in ${other.name}` });
+  await expect(results).toBeVisible({ timeout: 30_000 });
+
+  // Return from the server-rendered results while the router has no popstate listener.
+  const scripts = /\/_next\/static\/.*\.js(?:\?|$)/;
+  await page.route(scripts, (route) => route.abort());
+  await page.reload();
+  await expect(results).toBeVisible();
+  await page.unroute(scripts);
+  await page.goBack();
+  await expect(page).toHaveURL(url(ids.b));
+  await expect(page.getByRole("heading", { level: 1, name: NAMES.b })).toBeVisible();
+});
+
 test("a search started in one Workspace never shows its answer in another's screen", async ({ page }) => {
   await page.goto(url(ids.b, "/search"));
   await expect(page.getByRole("heading", { level: 1, name: "Search" })).toBeVisible();

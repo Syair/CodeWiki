@@ -1,4 +1,3 @@
-import Form from "next/form";
 import { Search, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { pageUrl, slugPageUrl, withSearchParams } from "@/lib/wiki/page/page-url";
@@ -33,8 +32,9 @@ export function WorkspaceSearchForm({
   idPrefix: string;
 }) {
   return (
-    // A GET form: submitting it navigates to the Search screen with `?q=`, inside the app.
-    <Form action={workspaceUrl(workspace.id, "search")} role="search" className="mt-2 flex gap-2">
+    // Give the results their own document. After a reload, Back can then
+    // restore the Overview before the app router handles popstate.
+    <form method="get" action={workspaceUrl(workspace.id, "search")} role="search" className="mt-2 flex gap-2">
       <label htmlFor={`${idPrefix}-query`} className="sr-only">
         Search every member&rsquo;s wiki
       </label>
@@ -53,7 +53,7 @@ export function WorkspaceSearchForm({
         <Search className="size-3.5" aria-hidden="true" />
         Search
       </Button>
-    </Form>
+    </form>
   );
 }
 
