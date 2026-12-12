@@ -377,14 +377,15 @@ export function ProjectSwitcher({ initial }: Props) {
                         Set as default
                       </button>
                     )}
-                    {ownWiki && ownWiki !== linkId && (
+                    {!onWorkspace && ownWiki && ownWiki !== linkId && (
                       <ProjectBinding projectId={ownWiki} projects={registry.projects} />
                     )}
                     {opensElsewhere?.kind === "elsewhere" && (
                       <p className="px-2 pb-1.5 pl-8 text-[10px] text-muted-foreground" data-id-opens-elsewhere>
                         Links to its Project id open{" "}
                         <span className="break-all font-mono">{opensElsewhere.path}</span>, the checkout chosen to serve
-                        that id on this machine. Change the checkout for links to open this copy.
+                        that id on this machine. {onWorkspace && "Open that project to manage its links. "}
+                        Change the checkout for links to open this copy.
                       </p>
                     )}
                     {opensElsewhere?.kind === "ambiguous" && (
