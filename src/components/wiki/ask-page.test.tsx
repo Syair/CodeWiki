@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AskAnswer } from "@/lib/wiki/ask/ask";
 import { _resetAskConversation } from "./ask-store";
@@ -58,6 +58,35 @@ async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 describe("AskPage", () => {
+  it("shows evidence loss with a search action, apart from request failures", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      status: "insufficient-evidence", reason: "citations-lost", answer: "No cited Page could be verified.",
+      pages: [], quotes: [], degraded: false, agent: { id: "codex" },
+    })));
+    render(<AskPage />);
+    await ask(user, "What changed?");
+    expect(await screen.findByText("Insufficient evidence")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Search the wiki" })).toBeEnabled();
+    expect(screen.queryByText("Retry")).toBeNull();
+  });
+
+  it("leaves composing Enter and Shift+Enter alone and sends one ordinary Enter", async () => {
+    const user = userEvent.setup();
+    const calls = stubAsk([[PAGE_A]]);
+    render(<AskPage />);
+    const input = screen.getByLabelText("Question");
+    await user.type(input, "pinyin");
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    await user.keyboard("{Shift>}{Enter}{/Shift}next");
+    expect(calls).not.toHaveBeenCalled();
+    expect(input).toHaveValue("pinyin\nnext");
+    await user.keyboard("{Enter}");
+    await screen.findByText("Answer 0");
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
   it("sends on Enter and renders quotes open by default", async () => {
     const user = userEvent.setup();
     stubAsk([[PAGE_A]]);

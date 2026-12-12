@@ -108,13 +108,22 @@ describe("the Ask prompt", () => {
     const transcript: AskTurn[] = Array.from({ length: 10 }, (_, i) => ({
       question: `earlier question ${i}`,
       answer: `earlier answer ${i}`,
-      pageSlugs: [],
+      pageSlugs: ["drift-detection"],
     }));
     const { prompt } = await handedTo("api", { transcript });
     for (let i = 0; i < 10; i++) {
       if (i < 4) expect(prompt).not.toContain(`earlier question ${i}`);
       else expect(prompt).toContain(`earlier question ${i}`);
     }
+  });
+
+  it("drops unsupported or no-longer-resolvable assertions from prior clients", async () => {
+    const { prompt } = await handedTo("api", { transcript: [
+      { question: "old", answer: "Confident guess", pageSlugs: [] },
+      { question: "old", answer: "Source removed", pageSlugs: ["deleted"] },
+    ] });
+    expect(prompt).not.toContain("Confident guess");
+    expect(prompt).not.toContain("Source removed");
   });
 
   it("includes catalog, transcript, contract, and the question", async () => {
@@ -251,6 +260,13 @@ describe("the Ask toolset", () => {
     expect(parsed.freshness.changed).toEqual([
       expect.objectContaining({ path: "src/auth.ts", symbol: "login", status: "stale" }),
     ]);
+    const reply = await grounded({
+      answer: "Login checks the user.", pages: [{ slug: "login" }],
+      quotes: [{ slug: "login", quote: "Login accepts any non-empty user." }],
+    });
+    expect(reply.pages[0]).toMatchObject({ freshness: "stale" });
+    expect(reply.quotes[0].verified).toBe(true);
+    expect(reply.gaps).toMatchObject({ outdated: 1 });
   });
 
   it("describes each tool as the Live endpoint's Unattended server does", async () => {
@@ -369,6 +385,27 @@ async function writePoolPage(): Promise<void> {
 }
 
 describe("runAskTurn", () => {
+  it.each([
+    [{ pages: [{ slug: "missing" }], quotes: [{ slug: "missing", quote: "Yes." }] }, "citations-lost"],
+    [{ pages: [] }, "no-citations"],
+    [{ status: "insufficient-evidence", pages: [{ slug: "drift-detection" }] }, "abstained"],
+  ] as const)("distinguishes missing evidence from an explicit abstention and a failed request (%s)", async (response, reason) => {
+    const agent = createFakeAgent({ respond: JSON.stringify({ answer: "Invented conclusion.", ...response }), toolChannel: "api" });
+    const result = await runAskTurn({ agent, cwd, wikiDir, question: "q" });
+    expect(result).toMatchObject({ status: "insufficient-evidence", reason });
+    expect(JSON.stringify(result)).not.toContain("Invented conclusion.");
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("keeps surviving citations and counts the gaps separately", async () => {
+    const reply = await grounded({
+      answer: "Check both.", pages: [{ slug: "missing" }, { slug: "drift-detection" }],
+      quotes: [{ slug: "drift-detection", quote: "Incorrect wording." }, { slug: "missing", quote: "Missing." }],
+    });
+    expect(reply.pages.map(p => p.slug)).toEqual(["drift-detection"]);
+    expect(reply.gaps).toMatchObject({ missing: 1, unverified: 1 });
+  });
+
   const answered = JSON.stringify({
     answer: "Refresh unless most citations drifted.",
     pages: [{ slug: "drift-detection" }, { slug: "made-up" }],

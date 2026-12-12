@@ -162,6 +162,21 @@ describe("Agent preferences", () => {
     });
   });
 
+  it("keeps Workspace Ask on an API Agent independently of Project Ask", () => {
+    const choices = [
+      { id: "cli", available: true, transport: "cli" },
+      { id: "api1", available: true, transport: "api" },
+      { id: "api2", available: true, transport: "api" },
+    ];
+    const original = withPreferredAgent(parseAgentPreferences(null), "cli", "ask");
+    const changed = withPreferredAgent(original, "api2", "workspaceAsk");
+    const restored = parseAgentPreferences(JSON.stringify(changed));
+    expect(resolveAgentSelection(choices, original, "workspaceAsk").agentId).toBe("api1");
+    expect(resolveAgentSelection(choices, restored, "workspaceAsk").agentId).toBe("api2");
+    expect(resolveAgentSelection(choices, restored, "ask").agentId).toBe("cli");
+    expect(resolveAgentSelection(choices.slice(0, 1), restored, "workspaceAsk").agentId).toBe("");
+  });
+
   it("ignores malformed storage", () => {
     expect(parseAgentPreferences("not json")).toEqual({
       version: 3,
@@ -170,6 +185,7 @@ describe("Agent preferences", () => {
         generation: { agentId: "", models: {}, efforts: {} },
         maintenance: { agentId: "", models: {}, efforts: {} },
         ask: { agentId: "", models: {}, efforts: {} },
+        workspaceAsk: { agentId: "", models: {}, efforts: {} },
       },
     });
   });

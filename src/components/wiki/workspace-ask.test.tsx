@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import type { WorkspaceAskMemberOption, WorkspaceAskResponse } from "@/lib/wiki/ask/workspace-contract";
@@ -249,7 +249,11 @@ describe("Workspace Ask", () => {
     await user.click(screen.getByRole("button", { name: /All projects/ }));
     await user.click(screen.getByRole("radio", { name: "Only the projects checked below" }));
     expect(thread.textContent).not.toContain("Everyone?");
-    await ask(user, "Only these?");
+    const field = screen.getByRole("textbox", { name: "Question" });
+    await user.type(field, "Only these?");
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(calls).toHaveLength(1);
+    await user.keyboard("{Enter}");
     expect(calls[1]!.body).toMatchObject({ transcript: [] });
 
     await user.click(screen.getByRole("radio", { name: /All projects/ }));
@@ -257,7 +261,9 @@ describe("Workspace Ask", () => {
     await act(async () => calls[1]!.release(answered([P1])));
     expect(thread.textContent).toContain("Everyone?");
     expect(thread.textContent).not.toContain("Only these?");
-    // The stopped question is handed back to the field rather than lost.
+    // A cancelled subset's question must never populate the all-members field.
+    expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("");
+    await user.click(screen.getByRole("radio", { name: "Only the projects checked below" }));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("Only these?"));
   });
 
@@ -479,12 +485,13 @@ describe("Workspace Ask", () => {
       </Shell>,
     );
     const note = document.querySelector("[data-ask-agent-blocked]")!;
-    expect(note.textContent).toContain("Workspace Ask needs an API Agent. The Ask profile uses Claude Code, a CLI Agent");
-    expect(within(note as HTMLElement).getByRole("link", { name: "Open Model setup" })).toHaveAttribute("href", "/wiki/models");
-    expect(screen.getByRole("textbox", { name: "Question" })).toBeDisabled();
-    // An API Agent is set up: the Ask profile's own control is offered in place.
-    expect(document.querySelector("[data-agent-field]")!.textContent).toBe("Ask profile");
-    await user.type(screen.getByRole("textbox", { name: "Question" }), "x");
+    expect(note.textContent).toContain("Workspace Ask needs an API Agent. Claude Code is a CLI Agent");
+    expect(within(note as HTMLElement).getByRole("link", { name: "Open Model setup" })).toHaveAttribute("href", "/models");
+    expect(screen.getByRole("textbox", { name: "Question" })).toBeEnabled();
+    // An API Agent is set up, so the Workspace Ask control is offered in place.
+    expect(document.querySelector("[data-agent-field]")!.textContent).toBe("Workspace Ask");
+    await user.type(screen.getByRole("textbox", { name: "Question" }), "x{Enter}");
+    expect(screen.getByRole("button", { name: "Send question" })).toBeDisabled();
     expect(calls).toHaveLength(0);
   });
 

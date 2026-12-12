@@ -44,6 +44,13 @@ export const AGENT_FEATURE_PROFILES = [
     recommendation:
       "A fast middle-tier model at Low or Medium effort keeps chat turns responsive.",
   },
+  {
+    id: "workspaceAsk",
+    label: "Workspace Ask",
+    shortLabel: "Workspace Ask",
+    description: "Answers across selected Workspace projects using their wiki evidence.",
+    recommendation: "Choose an API Agent. This choice is independent of Project Ask.",
+  },
 ] as const;
 
 export type AgentFeatureProfile = (typeof AGENT_FEATURE_PROFILES)[number]["id"];
@@ -64,6 +71,7 @@ type AgentPreferences = {
 type SelectableAgent = {
   id: string;
   available: boolean;
+  transport?: string;
   model?: AgentModelConfig;
 };
 
@@ -121,6 +129,7 @@ function emptyPreferences(): AgentPreferences {
       generation: emptyProfile(),
       maintenance: emptyProfile(),
       ask: emptyProfile(),
+      workspaceAsk: emptyProfile(),
     },
   };
 }
@@ -187,6 +196,7 @@ export function parseAgentPreferences(raw: string | null): AgentPreferences {
           // parseProfile(undefined) yields the empty profile, which resolves
           // to "first available agent" — so no version bump.
           ask: parseProfile(profiles.ask),
+          workspaceAsk: parseProfile(profiles.workspaceAsk),
         },
       };
     }
@@ -200,6 +210,7 @@ export function parseAgentPreferences(raw: string | null): AgentPreferences {
           generation: structuredCloneProfile(migrated),
           maintenance: structuredCloneProfile(migrated),
           ask: structuredCloneProfile(migrated),
+          workspaceAsk: emptyProfile(),
         },
       };
     }
@@ -284,10 +295,11 @@ export function withPreferredEffort(
  * agents. Stale values degrade to the profile default Agent, then the first
  * available Agent, and to CLI defaults for model and effort. */
 export function resolveAgentSelection(
-  agents: readonly SelectableAgent[],
+  choices: readonly SelectableAgent[],
   preferences: AgentPreferences,
   profile: AgentFeatureProfile = "generation",
 ): AgentSelection {
+  const agents = profile === "workspaceAsk" ? choices.filter(agent => agent.transport === "api") : choices;
   const saved = preferences.profiles[profile];
   const available = (id: string | undefined) =>
     agents.find((agent) => agent.available && agent.id === id);

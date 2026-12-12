@@ -25,14 +25,14 @@ async function responseDetail(response) {
   return body.replace(/\s+/g, " ").slice(0, 500);
 }
 
-async function checkedPost(fetchImpl, request, endpoint, target, localToken) {
+async function checkedPost(fetchImpl, request, endpoint, body, localToken) {
   const response = await fetchImpl(endpoint, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       [LOCAL_TOKEN_HEADER]: localToken,
     },
-    body: JSON.stringify({ path: target }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     throw new TargetSelectionError(
@@ -54,14 +54,14 @@ export async function selectExplicitTarget({
     fetchImpl,
     "project registration",
     `${url}/api/projects`,
-    target,
+    { path: target },
     localToken,
   );
   await checkedPost(
     fetchImpl,
     "current-project selection",
     `${url}/api/projects/current`,
-    target,
+    { path: target, requireOwnCheckout: true },
     localToken,
   );
 }

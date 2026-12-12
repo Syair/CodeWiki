@@ -499,12 +499,13 @@ test("changing the scope opens that scope's own conversation and stops the turn 
   // Back to every member: the subset's turn is stopped, and its late answer lands nowhere.
   await page.getByRole("radio", { name: /All projects/ }).check();
   await expect(thread).toContainText("Answer to: Everyone?");
-  await expect(question(page)).toHaveValue("Only these?");
+  await expect(question(page)).toHaveValue("");
   ask.release();
   await page.waitForTimeout(500);
   await expect(thread).not.toContainText("Only these?");
   await page.getByRole("radio", { name: "Only the projects checked below" }).check();
   await expect(thread).not.toContainText("Answer to: Only these?");
+  await expect(question(page)).toHaveValue("Only these?");
 });
 
 test("a follow-up after another tab changes the members is refused by the server before any Agent, and asks again without the old turns (COD-305 review)", async ({ page }) => {
@@ -533,6 +534,8 @@ test("a follow-up after another tab changes the members is refused by the server
 
     // The members are read again: a new conversation, the question back in the field, nothing old sent.
     await expect(page.locator("[data-ask-scope-changed]")).toBeVisible();
+    await expect(question(page)).toHaveValue("");
+    await page.getByRole("button", { name: "Restore previous question" }).click();
     await expect(question(page)).toHaveValue("Billing follow-up?");
     await expect(page.locator("[data-ask-scope]")).not.toContainText("cannot be searched");
     await shot(page, "desktop-19-workspace-ask-scope-changed-light");
@@ -630,6 +633,8 @@ test("a stale tab's first question after a shared Project id is rebound is refus
     expect(ask.asked[0]!.scope).toMatchObject({ projectIds: [checkouts.web.projectId], authority: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(ask.asked[0]!.transcript).toEqual([]);
     await expect(page.locator("[data-ask-scope-changed]")).toBeVisible();
+    await expect(question(page)).toHaveValue("");
+    await page.getByRole("button", { name: "Restore previous question" }).click();
     await expect(question(page)).toHaveValue("Billing?");
     await expect(page.getByRole("region", { name: "Conversation" })).not.toContainText("ask-twin");
   } finally {
@@ -665,8 +670,20 @@ test("a CLI Agent is refused before anything is sent, with where to choose an AP
   const note = page.locator("[data-ask-agent-blocked]");
   await expect(note).toContainText("Workspace Ask needs an API Agent");
   await expect(note.getByRole("link", { name: "Open Model setup" })).toBeVisible();
-  await expect(question(page)).toBeDisabled();
+  await question(page).fill("Draft before setup");
+  await question(page).press("Enter");
+  await expect(page.getByRole("button", { name: "Send question" })).toBeDisabled();
   await bothThemes(page, "desktop-19-workspace-ask-unsupported-agent");
+  await page.getByRole("button", { name: /change the projects searched/ }).click();
+  await page.getByRole("radio", { name: "Only the projects checked below" }).check();
+  await page.getByRole("checkbox", { name: "ask-web" }).uncheck();
+  await expect(question(page)).toHaveValue("");
+  await question(page).fill("Draft for the API team");
+  await note.getByRole("link", { name: "Open Model setup" }).click();
+  await expect(page).toHaveURL(/\/models\?returnTo=/);
+  await page.getByRole("link", { name: "Return to task" }).click();
+  await expect(page.getByRole("button", { name: /change the projects searched/ })).toHaveText(/ask-api/);
+  await expect(question(page)).toHaveValue("Draft for the API team");
   expect(ask.asked).toEqual([]);
 });
 

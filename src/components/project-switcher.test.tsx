@@ -197,6 +197,36 @@ describe("changing the checkout for a shared Project id", () => {
     return { assign, mutations: () => requests.mock.calls.filter(([, init]) => init?.method === "POST") };
   }
 
+  it("explains a conflicting checkout before any mutation, and opening a canonical project leaves the default alone", async () => {
+    const user = userEvent.setup();
+    const { assign, mutations } = show();
+    await user.click(screen.getByRole("button", { name: /Current project: Alpha/ }));
+    const other = screen.getByText("Beta").closest("li")!;
+    expect(within(other).getByText("/repo/alpha")).toBeVisible();
+    await user.click(screen.getByText("Beta"));
+    expect(assign).not.toHaveBeenCalled();
+    expect(mutations()).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Set Beta as default" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Alpha.*Open/ }));
+    expect(assign).toHaveBeenCalledWith(`/p/${id}/wiki/features`);
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it("sets a default without navigating or rebinding a link", async () => {
+    const user = userEvent.setup();
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    pathname = `/p/${id}/wiki/features`;
+    const requests = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => Response.json(bound));
+    vi.stubGlobal("fetch", requests);
+    render(<ProjectSwitcher initial={bound} />);
+    await user.click(screen.getByRole("button", { name: /switch project/i }));
+    await user.click(screen.getByRole("button", { name: "Set Alpha as default" }));
+    expect(requests.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => url))
+      .toEqual(["/api/projects/current"]);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it("names the bound checkout and confirms a new one without changing the default", async () => {
     const user = userEvent.setup();
     const { assign, mutations } = show();

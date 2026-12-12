@@ -19,7 +19,7 @@ export function readProjects(): Promise<ActionResult<EnrichedRegistry>> {
 }
 
 export function switchProject(path: string): Promise<ActionResult<unknown>> {
-  return postJson(`${PROJECTS}/current`, { path });
+  return postJson(`${PROJECTS}/current`, { path, requireOwnCheckout: true });
 }
 
 /**

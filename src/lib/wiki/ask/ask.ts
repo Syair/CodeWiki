@@ -26,7 +26,9 @@ import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents/age
 import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
 import { classifyError, zodIssueLines } from "@/lib/outcome";
-import { loadPageBodyCorpus, pageBodyHits, proseSections } from "@/lib/wiki/search/body-search";
+import { mapBounded } from "@/lib/util/async";
+import { getPageOp } from "@/lib/wiki/operations/operations";
+import { pageBodyHits, proseBlocks, proseSections } from "@/lib/wiki/search/body-search";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import {
   loadOrBuildRoutingMapReadOnly,
@@ -49,6 +51,8 @@ export type AskPageRef = {
   title: string;
   /** Canonical id-bearing reader permalink from the Routing map. */
   url: string;
+  /** Drift in the Page's cited code, independent of verbatim quotation. */
+  freshness?: "stale" | "broken" | "unknown";
 };
 
 type AskQuote = {
@@ -65,20 +69,26 @@ export type AskAnswer = {
   answer: string;
   pages: AskPageRef[];
   quotes: AskQuote[];
+  /** The surviving sources are useful but the synthesis must not enter a follow-up. */
+  gaps?: { missing: number; unverified: number; outdated: number };
   /** True when the Agent had no tool channel and answered single-round over
    * pre-retrieved passages (the degraded form; surfaced in the UI). */
   degraded: boolean;
 };
 
 type AskFailure = { status: "failed"; message: string };
-export type AskResult = AskAnswer | AskFailure;
+type InsufficientEvidence = Omit<AskAnswer, "status" | "gaps"> & {
+  status: "insufficient-evidence";
+  reason: "citations-lost" | "no-citations" | "abstained";
+};
+export type AskResult = AskAnswer | InsufficientEvidence | AskFailure;
 
 /**
  * What `POST /api/ask` answers for an answered turn, which the route builds
  * and the overlay reads: the answer, and the Agent with the model and effort
  * it answered on.
  */
-export type AskResponse = AskAnswer & {
+export type AskResponse = (AskAnswer | InsufficientEvidence) & {
   /** Omitted for legacy callers that did not send an explicit scope. */
   scope?: ProjectAskScope;
   agent: { id: string; model: string | null; effort: string | null };
@@ -265,6 +275,7 @@ async function writeAskMcpConfig(target: {
 /* ------------------------------------------------------------------ */
 
 const askResponseSchema = z.object({
+  status: z.enum(["answered", "insufficient-evidence"]).optional(),
   answer: z.string().min(1),
   pages: z
     .array(z.object({ slug: z.string().min(1) }))
@@ -279,8 +290,10 @@ const askResponseSchema = z.object({
 
 type AgentAnswer = z.infer<typeof askResponseSchema>;
 
-function askWindow(turns: readonly AskTurn[]): AskTurn[] {
-  return turns.slice(-ASK_TRANSCRIPT_WINDOW);
+function askWindow(turns: readonly AskTurn[], map: RoutingMap | null): AskTurn[] {
+  const slugs = new Set(map?.pages.map(page => page.slug));
+  return turns.slice(-ASK_TRANSCRIPT_WINDOW)
+    .filter(turn => turn.pageSlugs.length > 0 && turn.pageSlugs.every(slug => slugs.has(slug)));
 }
 
 function transcriptSection(turns: readonly AskTurn[]): string {
@@ -307,6 +320,7 @@ const RESPONSE_CONTRACT = [
   "",
   "```json",
   "{",
+  '  "status": "answered",',
   '  "answer": "the answer, plain markdown, citing pages by title",',
   '  "pages": [{ "slug": "<slug of every page the answer draws on>" }],',
   '  "quotes": [{ "slug": "<slug>", "quote": "<verbatim sentence(s) copied exactly from that page\'s prose>" }]',
@@ -317,7 +331,7 @@ const RESPONSE_CONTRACT = [
   "- Every slug must be one you saw in a tool result or the catalog — never invent one.",
   "- Quotes must be copied character-for-character from page prose; they are checked verbatim and a changed word marks them unverified.",
   `- Give at most ${MAX_ANSWER_QUOTES} quotes, the most telling first; any after the ${MAX_ANSWER_QUOTES}th are dropped.`,
-  "- If the wiki does not answer the question, say so in `answer`, return the closest pages, and do not guess.",
+  '- If the wiki does not answer the question, set "status" to "insufficient-evidence", return the closest pages, and do not guess.',
 ].join("\n");
 
 function buildAskPrompt(input: {
@@ -393,67 +407,55 @@ async function validateAskResponse(
   response: AgentAnswer,
   target: { cwd: string; wikiDir: string },
   map: RoutingMap | null,
-): Promise<{ pages: AskPageRef[]; quotes: AskQuote[] }> {
-  const bySlug = new Map(
-    (map?.pages ?? []).map((p) => [
-      p.slug,
-      { id: p.id, slug: p.slug, title: p.title, url: p.url } satisfies AskPageRef,
-    ]),
-  );
+) {
+  const catalog = new Map(map?.pages.map(page => [page.slug, page]));
+  const claims = response.quotes?.slice(0, MAX_ANSWER_QUOTES) ?? [];
+  const named = new Set(response.pages.map(page => page.slug));
+  const slugs = [...new Set([...named, ...claims.map(q => q.slug)])];
 
-  const seen = new Set<string>();
-  const pages: AskPageRef[] = [];
-  for (const { slug } of response.pages) {
-    const ref = bySlug.get(slug);
-    if (ref && !seen.has(slug)) {
-      seen.add(slug);
-      pages.push(ref);
-    }
-  }
+  // Read only the bounded set of cited Pages. A deleted Page or a replacement
+  // reusing a slug must not validate against the catalog from before the turn.
+  const checked = new Map<string, { ref: AskPageRef; body: string; prose: string }>();
+  await mapBounded(slugs, 3, async slug => {
+    const entry = catalog.get(slug);
+    if (!entry) return;
+    const page = await getPageOp(target, slug, { freshness: true }).catch(() => null);
+    if (!page || page.id !== entry.id || page.slug !== slug) return;
+    const ref: AskPageRef = { id: entry.id, slug, title: page.title, url: entry.url };
+    const reading = page.freshness;
+    if (reading && reading.state !== "fresh" && reading.references > 0) ref.freshness = reading.state;
+    // The EvidencePack joins paragraphs in a section. A quote may not
+    // bridge headings. get_page also exposes the original Markdown.
+    const prose = claims.some(q => q.slug === slug)
+      ? proseSections(proseBlocks(page.body))
+          .map(section => foldWhitespace(section.blocks.map(block => block.text).join(" ")))
+          .join("\n")
+      : "";
+    checked.set(slug, { ref, body: page.body, prose });
+  });
 
+  const pages = [...named].flatMap(slug => {
+    const page = checked.get(slug);
+    return page ? [page.ref] : [];
+  });
   const quotes: AskQuote[] = [];
-  if (response.quotes?.length) {
-    const corpus = await loadPageBodyCorpus(target.wikiDir);
-    // One line per Page section, its paragraphs run together: the EvidencePack
-    // shows a section's paragraphs as one passage, so a quote may
-    // span a paragraph break, which whitespace folding turns into a space. A
-    // quote may never span sections, since a heading separates them.
-    //
-    // The prose omits fenced code, charts and component markup and leaves no
-    // trace of them, and the pack shows them the same way. So a quote may also
-    // span one of them, which is the looser "verbatim" Ask accepts.
-    // Tightening that needs an omission marker in the pack text and
-    // a matching break here. Both change together, under a new pack version.
-    const proseBySlug = new Map(
-      corpus.map((doc) => [
-        doc.slug,
-        proseSections(doc.blocks)
-          .map((section) => foldWhitespace(section.blocks.map((b) => b.text).join(" ")))
-          .join("\n"),
-      ]),
-    );
-    const { loadWikiPage } = await import("@/lib/wiki/store/wiki-pages");
-    // The first MAX_ANSWER_QUOTES in the Agent's order, not the first that
-    // verify: choosing the verbatim ones would hide an answer's paraphrases.
-    for (const q of response.quotes.slice(0, MAX_ANSWER_QUOTES)) {
-      const ref = bySlug.get(q.slug);
-      if (!ref) continue; // A quote on an invalid page is dropped with it.
-      const folded = foldWhitespace(q.quote);
-      // Two legitimate quote sources, two haystacks: `search_wiki` and the
-      // EvidencePack serve the markup-stripped corpus text, `get_page` serves
-      // the raw MDX body — a quote copied faithfully from either counts as
-      // verbatim.
-      let verified =
-        folded.length > 0 && (proseBySlug.get(q.slug) ?? "").includes(folded);
-      if (!verified && folded.length > 0) {
-        const body = (await loadWikiPage(q.slug, target.wikiDir))?.body;
-        verified = Boolean(body && foldWhitespace(body).includes(folded));
-      }
-      quotes.push({ quote: folded, page: ref, verified });
+  for (const { slug, quote } of claims) {
+    const page = checked.get(slug);
+    if (!page) continue;
+    const folded = foldWhitespace(quote);
+    const verified = folded.length > 0 && (page.prose.includes(folded) || foldWhitespace(page.body).includes(folded));
+    if (!named.has(slug) && verified && pages.length < MAX_ANSWER_PAGES) {
+      pages.push(page.ref);
+      named.add(slug);
     }
+    quotes.push({ quote: folded, page: page.ref, verified });
   }
-
-  return { pages, quotes };
+  const gaps = {
+    missing: slugs.length - checked.size,
+    unverified: quotes.filter(q => !q.verified).length,
+    outdated: pages.filter(page => page.freshness).length,
+  };
+  return { pages, quotes, gaps };
 }
 
 /* ------------------------------------------------------------------ */
@@ -486,8 +488,8 @@ export type RunAskTurnInput = {
 export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
   const { agent, cwd, wikiDir, question } = input;
   const target = { cwd, wikiDir };
-  const window = askWindow(input.transcript ?? []);
   const map = await loadOrBuildRoutingMapReadOnly(wikiDir).catch(() => null);
+  const window = askWindow(input.transcript ?? [], map);
 
   let cleanup: (() => Promise<void>) | undefined;
   try {
@@ -542,12 +544,25 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
 
     if (!outcome.ok) return { status: "failed", message: outcome.error };
 
-    const { pages, quotes } = await validateAskResponse(outcome.value, target, map);
+    const { pages, quotes, gaps } = await validateAskResponse(outcome.value, target, map);
+    const abstained = outcome.value.status === "insufficient-evidence";
+    if (abstained || pages.length === 0) {
+      // Only a server-authored explanation travels when the claim has no
+      // support. The nearest valid Pages are still useful to an abstaining reader.
+      const reason = abstained ? "abstained" : gaps.missing ? "citations-lost" : "no-citations";
+      const message = {
+        abstained: "The Agent could not answer this question from the available Pages.",
+        "citations-lost": "None of the cited Pages could be verified in this wiki.",
+        "no-citations": "The Agent supplied no usable Page citations.",
+      };
+      return { status: "insufficient-evidence", reason, answer: message[reason], pages, quotes: [], degraded };
+    }
     return {
       status: "answered",
       answer: outcome.value.answer,
       pages,
       quotes,
+      ...(gaps.missing || gaps.unverified || gaps.outdated ? { gaps } : {}),
       degraded,
     };
   } finally {

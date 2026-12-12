@@ -14,6 +14,7 @@ import {
   type AgentFeatureProfile,
 } from "@/lib/agents/preferences";
 import { AgentPicker } from "./agent-picker";
+import { Link } from "./project-link";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgentSettings } from "./use-agents";
 import { DecisionSetup } from "./decision-setup";
@@ -24,9 +25,10 @@ const PROFILE_ICONS: Record<AgentFeatureProfile, LucideIcon> = {
   generation: FileText,
   maintenance: Wrench,
   ask: MessageCircleQuestion,
+  workspaceAsk: MessageCircleQuestion,
 };
 
-export function ModelSetup() {
+export function ModelSetup({ returnTo }: { returnTo?: string | null }) {
   const {
     agents,
     selections,
@@ -54,6 +56,11 @@ export function ModelSetup() {
     >
       <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 sm:py-10">
         <div className="max-w-3xl">
+          {returnTo && (
+            <Link href={returnTo} className="mb-5 inline-flex text-sm text-primary hover:underline">
+              ← Return to task
+            </Link>
+          )}
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">
             Cost and quality
           </p>
@@ -102,6 +109,7 @@ export function ModelSetup() {
           {AGENT_FEATURE_PROFILES.map((profile) => {
             const Icon = PROFILE_ICONS[profile.id];
             const selection = selections[profile.id];
+            const candidates = profile.id === "workspaceAsk" ? agents?.filter(agent => agent.transport === "api") : agents;
             return (
               <section
                 key={profile.id}
@@ -124,7 +132,7 @@ export function ModelSetup() {
                         {profile.description}
                       </p>
                     </div>
-                    <AgentModelBadge agents={agents} selection={selection} prefix="Current" />
+                    <AgentModelBadge agents={candidates ?? null} selection={selection} prefix="Current" />
                   </div>
                 </div>
 
@@ -136,7 +144,7 @@ export function ModelSetup() {
                     </div>
                   ) : (
                     <AgentPicker
-                      agents={agents}
+                      agents={candidates ?? []}
                       agentId={selection.agentId}
                       onSelect={(id) => setAgentId(profile.id, id)}
                       model={selection.model}

@@ -44,7 +44,7 @@ function phaseLabel(phase: GenUiPhase): string {
 
 type Mode =
   | { kind: "toolbar" }
-  | { kind: "related"; loading: boolean; results: Related[] }
+  | { kind: "related"; loading: boolean; results: Related[]; failed?: boolean }
   | { kind: "expanding"; error?: string; runAgent?: AgentSelection }
   | { kind: "expanded"; url: string; runAgent: AgentSelection };
 
@@ -61,12 +61,14 @@ export function SelectionToolbar({
   const [sel, setSel] = useState<Selection | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: "toolbar" });
   const panelRef = useRef<HTMLDivElement>(null);
+  const relatedRequest = useRef(0);
   // Never adopts a run on mount: the run belongs to the selection that
   // started it, and a toolbar on another Page has no selection to show it on.
   const generation = useGeneration({ attach: () => false });
   const { run: runGeneration } = generation;
 
   const dismiss = useCallback(() => {
+    relatedRequest.current++;
     setSel(null);
     setMode({ kind: "toolbar" });
   }, []);
@@ -104,6 +106,7 @@ export function SelectionToolbar({
         return;
       }
       const rect = selection.getRangeAt(0).getBoundingClientRect();
+      relatedRequest.current++;
       setSel({ text, top: rect.top, left: rect.left });
       setMode({ kind: "toolbar" });
     };
@@ -151,11 +154,14 @@ export function SelectionToolbar({
 
   const findRelated = useCallback(async () => {
     if (!sel) return;
+    const request = ++relatedRequest.current;
     setMode({ kind: "related", loading: true, results: [] });
     const result = await findRelatedPages(sel.text);
+    if (request !== relatedRequest.current) return;
     setMode({
       kind: "related",
       loading: false,
+      failed: !result.ok,
       results: result.ok ? (result.data.related ?? []) : [],
     });
   }, [sel]);
@@ -222,6 +228,11 @@ export function SelectionToolbar({
             <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" /> Searching…
             </div>
+          ) : mode.failed ? (
+            <p role="status" className="px-2 py-3 text-xs">
+              Related pages could not be searched.{" "}
+              <button type="button" className="underline" onClick={findRelated}>Retry</button>
+            </p>
           ) : mode.results.length === 0 ? (
             <p className="px-2 py-3 text-xs text-muted-foreground">
               No related pages. Try <strong>Expand</strong> to generate one.

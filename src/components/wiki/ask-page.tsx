@@ -8,23 +8,22 @@
  * agent/model label so a slow turn is explainable.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   ArrowLeft,
   FolderGit2,
   MessageCircleQuestion,
-  SendHorizontal,
   Trash2,
 } from "lucide-react";
 import type { AskPageRef } from "@/lib/wiki/ask/ask";
 import {
   clearAskConversation,
-  submitAskQuestion,
   useAskConversation,
   type AskExchange,
   type AskScope,
 } from "./ask-store";
 import { AskExchangeView } from "./ask-turns";
+import { ProjectAskComposer } from "./project-ask-composer";
 import { useAgents } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
 import { Link, useProjectScope } from "@/components/wiki/project-link";
@@ -37,7 +36,7 @@ function citedPages(
 ): { page: AskPageRef; count: number }[] {
   const byId = new Map<string, { page: AskPageRef; count: number }>();
   for (const exchange of exchanges) {
-    if (exchange.kind !== "project" || !exchange.answer) continue;
+    if (exchange.kind !== "project" || exchange.answer?.status !== "answered") continue;
     for (const page of exchange.answer.pages) {
       const entry = byId.get(page.id);
       if (entry) entry.count += 1;
@@ -81,11 +80,11 @@ function WorkspaceChoice({ workspaces }: { workspaces: readonly { id: string; na
 export function AskPage({ workspaces = [] }: { workspaces?: readonly { id: string; name: string }[] }) {
   const { projectId } = useProjectScope();
   const scope = useMemo<AskScope>(() => ({ kind: "project", projectId }), [projectId]);
-  const { exchanges, pending } = useAskConversation(scope);
-  const [question, setQuestion] = useState("");
+  const { exchanges } = useAskConversation(scope);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
-  const { agents, selection, canRun } = useAgents({ profile: "ask" });
+  const choice = useAgents({ profile: "ask" });
+  const { agents, selection, canRun } = choice;
   const rail = useMemo(() => citedPages(exchanges), [exchanges]);
 
   useEffect(() => {
@@ -99,22 +98,6 @@ export function AskPage({ workspaces = [] }: { workspaces?: readonly { id: strin
 
   // Leaving the page is abandonment only if the overlay isn't about to pick
   // the turn up — it is, via the same store, so no cancel here on unmount.
-
-  const submit = async () => {
-    const asked = question.trim();
-    if (!asked || pending) return;
-    setQuestion("");
-    const outcome = await submitAskQuestion({ question: asked, agent: selection, scope });
-    if (!outcome.ok) setQuestion(outcome.question);
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    // Enter sends; Shift+Enter makes room for a longer question.
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void submit();
-    }
-  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -168,33 +151,7 @@ export function AskPage({ workspaces = [] }: { workspaces?: readonly { id: strin
           </div>
 
           <div className="shrink-0 px-4 pb-4 md:px-10">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submit();
-              }}
-              className="mx-auto flex max-w-2xl items-end gap-2 rounded-xl border border-border bg-background px-3 py-2 shadow-sm"
-            >
-              <textarea
-                ref={inputRef}
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                onKeyDown={onKeyDown}
-                disabled={pending}
-                rows={Math.min(4, Math.max(1, question.split("\n").length))}
-                aria-label="Question"
-                placeholder="Ask a follow-up…"
-                className="max-h-32 w-full min-w-0 resize-none bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-60"
-              />
-              <button
-                type="submit"
-                disabled={pending || !question.trim()}
-                aria-label="Send question"
-                className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <SendHorizontal className="size-4" />
-              </button>
-            </form>
+            <ProjectAskComposer scope={scope} choice={choice} inputRef={inputRef} />
           </div>
         </div>
 

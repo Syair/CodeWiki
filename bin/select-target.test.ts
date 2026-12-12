@@ -43,8 +43,9 @@ describe("CLI target selection", () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
 
     await expect(selectExplicitTarget({ ...input, fetchImpl })).resolves.toBeUndefined();
-    for (const [, init] of fetchImpl.mock.calls) {
-      expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ path: "/repo/new" }) });
+    for (const [url, init] of fetchImpl.mock.calls) {
+      const own = String(url).endsWith("/current") ? { requireOwnCheckout: true } : {};
+      expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ path: "/repo/new", ...own }) });
       expect((init?.headers as Record<string, string>)["x-codewiki-local-token"]).toBe("token");
     }
     expect(fetchImpl).toHaveBeenCalledTimes(2);

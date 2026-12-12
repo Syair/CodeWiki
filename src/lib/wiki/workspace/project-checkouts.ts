@@ -16,9 +16,10 @@ import {
   readProjectState,
   readProjectStateSnapshot,
   updateProjectStateGroup,
+  withProjectStateSnapshot,
   type ProjectStateSlot,
 } from "@/lib/projects/project-state";
-import { effectiveWikiDir, loadRegistry, type Project, type ProjectIdOpening } from "@/lib/projects/registry";
+import { effectiveWikiDir, loadRegistry, setCurrentProject, type Project, type ProjectIdOpening } from "@/lib/projects/registry";
 import {
   parseProjectId,
   readWikiProjectId,
@@ -41,6 +42,10 @@ export type ProjectCheckout = {
  */
 export async function readProjectCheckouts(): Promise<ProjectCheckout[]> {
   const { projects } = await loadRegistry();
+  return checkoutsOf(projects);
+}
+
+function checkoutsOf(projects: readonly Project[]): Promise<ProjectCheckout[]> {
   return Promise.all(
     projects.map(async (project) => {
       const wikiDir = effectiveWikiDir(project);
@@ -112,6 +117,27 @@ async function isBoundTo(id: ProjectId, checkout: ProjectCheckout): Promise<bool
  */
 export async function resolveRegisteredProjectId(id: ProjectId): Promise<ProjectIdResolution> {
   return narrowByBinding(id, resolveProjectId(id, await readProjectCheckouts()));
+}
+
+/** A user-facing default selection must lead to the displayed checkout.
+ * Lock in the same order as binding changes, then read the live registry
+ * inside its own write lease. Neither action changes the other choice. */
+export async function selectOpenableDefault(path: string): Promise<Project> {
+  return withProjectStateSnapshot(BINDING, read =>
+    setCurrentProject(path, async (target, projects) => {
+      const checkouts = await checkoutsOf(projects);
+      const reading = checkouts.find(c => c.project === target)?.reading;
+      if (reading?.kind === "absent") return;
+      if (reading?.kind !== "valid") {
+        throw new OperationError("conflict", "Could not check this checkout's Project id. The default was left unchanged.");
+      }
+      const opening = await narrowByBinding(reading.id, resolveProjectId(reading.id, checkouts),
+        async (id, checkout) => read(checkout.project)?.projectId === id);
+      if (opening.kind !== "resolved" || opening.checkout.project !== target) {
+        const reason = opening.kind === "resolved" ? `Links open ${opening.checkout.project.path}.` : "Several checkouts share this Project id.";
+        throw new OperationError("conflict", `${reason} Choose the checkout for links first. The default was left unchanged.`);
+      }
+    }));
 }
 
 async function narrowByBinding(

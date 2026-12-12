@@ -2,7 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { join, resolve } from "node:path";
 
-import { insideGitWorkTree, shouldOpenBrowser } from "./launch-environment.mjs";
+import { insideGitWorkTree, launchTarget, shouldOpenBrowser } from "./launch-environment.mjs";
+
+describe("launcher target", () => {
+  const cwd = resolve("start");
+  it.each([
+    ["argument", "environment", "argument", "path"],
+    [null, "environment", "environment", "CODEWIKI_TARGET"],
+    [null, undefined, ".", "cwd"],
+    [null, "   ", ".", "cwd"],
+  ] as const)("resolves %s and %s from the launch directory", (argument, env, expected, source) => {
+    expect(launchTarget(argument, env, cwd)).toEqual({ target: resolve(cwd, expected), source });
+  });
+});
 
 describe("insideGitWorkTree", () => {
   const root = resolve("/repo");

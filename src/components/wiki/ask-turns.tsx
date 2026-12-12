@@ -19,6 +19,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { AskMarkdown, renderAskInline } from "./ask-markdown";
+import { OPEN_SEARCH_EVENT } from "./command-palette";
 import type { ProjectAskExchange } from "./ask-store";
 import { Link } from "@/components/wiki/project-link";
 
@@ -94,14 +95,34 @@ export function AskExchangeView({
   const { question, answer, error } = exchange;
   return (
     <AskExchangeFrame question={question} error={error} pending={answer === null}>
-      {answer && (
+      {answer?.status === "insufficient-evidence" && (
+        <div role="status" className="space-y-1 rounded-lg border border-border px-3 py-2 text-sm">
+          <p className="font-medium">{answer.reason === "abstained" ? "Question unanswered" : "Insufficient evidence"}</p>
+          <p>{answer.answer}</p>
+          {answer.pages.map(page => (
+            <Link key={page.id} href={page.url} className="mr-2 underline">{page.title}</Link>
+          ))}
+          <button type="button" className="text-xs underline" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT))}>
+            Search the wiki
+          </button>
+        </div>
+      )}
+      {answer?.status === "answered" && answer.gaps && (
+        <p role="status" className="rounded-md border border-amber-500/50 px-2 py-1 text-xs">
+          Partial evidence. {answer.gaps.missing > 0 && `Missing Pages (${answer.gaps.missing}). `}
+          {answer.gaps.unverified > 0 && `Unverified quotes (${answer.gaps.unverified}). `}
+          {answer.gaps.outdated > 0 && `Pages with stale or unchecked code (${answer.gaps.outdated}). `}
+          This answer stays out of follow-up requests.
+        </p>
+      )}
+      {answer?.status === "answered" && (
         <AskAnswerBody
           text={answer.answer}
           // Navigating leaves the conversation mounted — the store is a
           // module singleton, so even the full page survives the trip.
           pages={answer.pages.map((page) => ({
             key: page.id,
-            title: page.title,
+            title: page.freshness ? `${page.title} · ${page.freshness}` : page.title,
             href: page.url,
             navigation: "client",
           }))}

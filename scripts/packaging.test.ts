@@ -36,6 +36,7 @@ import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { reviewOf } from "@/lib/wiki/refresh/refresh-evidence";
 import { readerCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { PROJECT_CHECKOUT_HEADER } from "@/lib/http/project-header";
+import { newPageId } from "@/lib/wiki/page/id";
 import { scratchDir } from "@/test/scratch-dir";
 import config from "../next.config";
 import { DIST_DIR, distBundle, locateBundle } from "../bin/dist-layout.mjs";
@@ -296,6 +297,29 @@ async function expectPackagedWebApp(installed: string, target: string, node: str
       status: "invalid",
       errors: [expect.stringMatching(/Mermaid "Request path": Parse error on line/i)],
     });
+
+    // This checkout did not exist at build time. The same installed server
+    // must resolve the current project on each request, even after it gains
+    // a Project id and while another project stays registered.
+    const runtime = join(target, "runtime");
+    const runtimeWiki = join(runtime, ".codewiki");
+    mkdirSync(runtimeWiki, { recursive: true });
+    for (const route of ["/api/projects", "/api/projects/current"]) {
+      expect((await server.post(route, { path: runtime })).ok, server.log()).toBe(true);
+    }
+    const policy = join(runtimeWiki, "policy.json");
+    for (const id of [null, newPageId()]) {
+      if (id) writeFileSync(policy, JSON.stringify({ project: { id } }));
+      const setup = await server.get("/wiki/models?returnTo=%2Fwiki%2Fplan");
+      expect(setup.status, server.log()).toBe(200);
+      expect(new URL(setup.url).pathname).toBe(id ? `/p/${id}/wiki/models` : "/wiki/models");
+      const html = await setup.text();
+      expect(html).toContain("Return to task");
+      expect(html).toContain(await readerCheckoutToken({ cwd: runtime, wikiDir: runtimeWiki }));
+    }
+    const workspace = await server.get("/models?returnTo=%2Fw%2Fshop%2Fask");
+    expect(new URL(workspace.url).pathname).toBe("/models");
+    expect(await workspace.text()).toContain("Workspace Ask");
   } finally {
     await server.stop();
   }

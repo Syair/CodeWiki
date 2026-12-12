@@ -29,6 +29,14 @@ test("changing a shared Project id requires confirmation and leaves the default 
     await page.getByRole("listitem").filter({ hasText: first }).getByRole("button", { name: "Use this checkout" }).click();
     await expect(page.getByRole("heading", { name: "Several checkouts hold this project" })).toHaveCount(0);
     await page.getByRole("button", { name: /Current project: App Alpha/ }).click();
+    const conflict = page.getByRole("listitem").filter({ hasText: "App Beta" }).filter({ has: page.locator("[data-id-opens-elsewhere]") });
+    await expect(conflict.locator("[data-id-opens-elsewhere]")).toContainText(first);
+    await expect(conflict.getByRole("button", { name: /^App Beta/ })).toBeDisabled();
+    const staleChoice = await request.post("/api/projects/current", {
+      headers, data: { path: second, requireOwnCheckout: true },
+    });
+    expect(staleChoice.status()).toBe(409);
+    expect((await registry()).currentPath).toBe(previous);
     const change = page.getByRole("button", { name: "Change checkout for links" });
     await change.click();
     const dialog = page.getByRole("dialog", { name: "Change checkout for project links" });

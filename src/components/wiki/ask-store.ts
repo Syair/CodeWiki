@@ -19,7 +19,8 @@
  * rejected), so nothing here touches storage and a hard reload starts fresh.
  */
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore, type SetStateAction } from "react";
+import { tabCheckout } from "@/lib/http/project-header";
 import { ASK_TRANSCRIPT_WINDOW, type AskTurn } from "@/lib/wiki/ask/project-transcript";
 import type { AgentSelection } from "@/lib/agents/preferences";
 import { askQuestion } from "@/lib/wiki/ask/ask-client";
@@ -165,6 +166,24 @@ function emptyConversation(scope: AskScope): AskConversation {
   return { scope, exchanges: [], pending: false };
 }
 
+// Like the transcript, an unsent question lives only in this tab's memory.
+// Switching surfaces (including Model setup) should leave it in its scope.
+const drafts = new Map<string, string>();
+
+export function useAskDraft(scope: AskScope, context?: WorkspaceAskContext | null) {
+  const key = JSON.stringify([
+    askScopeKey(scope), scope.kind === "project" ? tabCheckout() : null, context ?? null,
+  ]);
+  const text = useSyncExternalStore(subscribe, () => drafts.get(key) ?? "", () => "");
+  const set = useCallback((next: SetStateAction<string>) => {
+    const value = typeof next === "function" ? next(drafts.get(key) ?? "") : next;
+    if (value) drafts.set(key, value);
+    else drafts.delete(key);
+    notify();
+  }, [key]);
+  return [text, set] as const;
+}
+
 function update(key: string, change: (entry: Held) => Held): void {
   const entry = held.get(key);
   if (!entry) return;
@@ -205,7 +224,11 @@ function restart(scopeKey: string, key: number): void {
 /** The bounded Project window, built from settled turns only. */
 function projectTranscript(exchanges: readonly AskExchange[]): AskTurn[] {
   return exchanges
-    .flatMap((e) => (e.kind === "project" && e.answer ? [{ question: e.question, answer: e.answer }] : []))
+    .flatMap((e) =>
+      e.kind === "project" && e.answer?.status === "answered" && !e.answer.gaps && e.answer.pages.length
+        ? [{ question: e.question, answer: e.answer }]
+        : [],
+    )
     .slice(-ASK_TRANSCRIPT_WINDOW)
     .map(({ question, answer }) => ({
       question,
@@ -449,6 +472,7 @@ function emptyFor(key: string, scope: AskScope): AskConversation {
 export function _resetAskConversation(): void {
   for (const entry of held.values()) entry.live?.controller.abort();
   held.clear();
+  drafts.clear();
   empties.clear();
   nextKey = 0;
   notify();

@@ -31,6 +31,7 @@ vi.mock("../use-agents", async (importOriginal) => {
       generation: selection,
       maintenance: selection,
       ask: selection,
+      workspaceAsk: selection,
     },
     setAgentId: () => {},
     setModel: () => {},

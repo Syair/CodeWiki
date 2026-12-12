@@ -202,7 +202,8 @@ describe("AskOverlay", () => {
 
     expect(await screen.findByText("No current project")).toBeInTheDocument();
     // The question stays on screen as the turn that failed…
-    expect(screen.getByText("Why?")).toBeInTheDocument();
+    expect(screen.getByText("Why?", { selector: ":not(textarea)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send question" })).toHaveTextContent("Retry");
     // …and returns to the input, ready to re-send.
     await waitFor(() => {
       const input = screen.getByLabelText("Question");

@@ -94,6 +94,15 @@ export async function readProjectStateSnapshot<T>(
     : undefined;
 }
 
+/** Hold the same lease as a binding change until the dependent operation commits. */
+export async function withProjectStateSnapshot<T, Result>(
+  slot: ProjectStateSlot<T> & { legacy?: never },
+  work: (read: (project: Project) => T | undefined) => Promise<Result>,
+): Promise<Result> {
+  return withCrossProcessLock(stateLockDir(), async () =>
+    work(await readProjectStateSnapshot(slot, path => readFile(path, "utf8"))));
+}
+
 async function registered(path: string): Promise<Project & { canonicalPath: string }> {
   const project = await getProjectByPath(path);
   if (!project?.canonicalPath) throw new OperationError("not-found", `Project not registered: ${path}`);
