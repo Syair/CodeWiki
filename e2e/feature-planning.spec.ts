@@ -39,7 +39,7 @@ test("a pending Feature survives bootstrap setup, review, discard and confirmed 
     const url = `/p/${projectId}${featureWikiUrl(feature)}`;
     await page.goto(url);
     const detail = page.getByRole("region", { name: "What explains it" });
-    await detail.getByRole("link", { name: "Link an existing Page or plan one" }).click();
+    await detail.getByRole("link", { name: "Plan Pages or link an existing Page" }).click();
     const setup = page.getByRole("region", { name: "Planning setup" });
     await expect(setup.getByRole("button", { name: "Build initial wiki" })).toBeDisabled();
     const planning = page.url();
@@ -55,11 +55,18 @@ test("a pending Feature survives bootstrap setup, review, discard and confirmed 
     const source = stateChartPage("Checkout details.").replace("Sign-in", "Payment flow")
       .replace("---\n", `---\nid: ${id}\n`);
     await writePage("payment", source, { wikiDir });
+    await writePage("category", [
+      "---", `id: ${newPageId()}`, `title: ${feature.name}`, "type: overview", "role: category",
+      "generated_at_sha: abc1234", "references: []", "---", "", "Choose a topic.", "",
+    ].join("\n"), { wikiDir });
     await page.reload();
     const plan = page.getByRole("region", { name: "Plan this Feature" });
     await expect(plan).toContainText(feature.userGoal);
     await plan.getByText(/Map evidence/).click();
     await expect(plan.getByText("purchase.ts", { exact: true })).toBeVisible();
+    await expect(plan.getByRole("status")).toContainText("A Category already has this title");
+    await expect(plan.getByRole("button", { name: "Review proposed Page" })).toBeDisabled();
+    await plan.getByRole("textbox", { name: "New Page title" }).fill("Submit from the cart");
     await plan.getByRole("button", { name: "Review proposed Page" }).click();
     await expect(page.getByRole("button", { name: "Approve 1 page" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Re-propose" })).toHaveCount(0);

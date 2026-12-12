@@ -24,6 +24,19 @@ const read = (url: string) => readWorkspaceMapPlace(new URL(url, "http://x").sea
 const redirect = (url: string) => legacyWorkspaceRedirect(new URL(url, "http://x"));
 
 describe("Workspace URLs", () => {
+  it("round trips a Feature, External or Connection through Overview and Projects", () => {
+    const places = [
+      { member, feature: newFeatureId() }, { external: "a & b" }, { connection: newFeatureId() as string as ConnectionId },
+    ];
+    for (const place of places) {
+      const selected = workspaceMapUrl("w1", place);
+      const overview = workspaceUrl("w1", "overview", read(selected));
+      const projects = workspaceUrl("w1", "projects", read(overview));
+      expect(workspaceMapUrl("w1", read(projects))).toBe(selected);
+      expect(workspaceUrl("w1", "ask", place)).toBe("/w/w1/ask");
+    }
+  });
+
   it("gives each section its own path under the Workspace, the Overview being the Workspace's own", () => {
     expect(workspaceUrl("w1")).toBe("/w/w1");
     expect(workspaceUrl("w1", "map")).toBe("/w/w1/map");

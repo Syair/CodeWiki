@@ -271,6 +271,20 @@ export function FeatureMapView({
                   empty="The map does not say what was examined."
                 />
                 <ScopeList title="Unknowns" items={map.unknowns} empty="The map records no open question." />
+                {map.unknownReviews && map.unknownReviews.length > 0 && (
+                  <details className="text-xs [overflow-wrap:anywhere]">
+                    <summary className="cursor-pointer font-medium">Question history ({map.unknownReviews.length})</summary>
+                    <ul className="mt-2 space-y-3">
+                      {map.unknownReviews.map((entry) => (
+                        <li key={entry.question}>
+                          <strong>{entry.question}</strong>
+                          <p>{entry.action === "merge" ? `Merged into “${entry.into}”` : "Resolved"}</p>
+                          <p className="text-muted-foreground">{entry.reason}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </div>
               {generate && <div className="mt-10 max-w-3xl">{generate}</div>}
             </>

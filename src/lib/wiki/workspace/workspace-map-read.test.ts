@@ -122,6 +122,24 @@ describe("readWorkspaceMap", () => {
     }
   });
 
+  it("reports an incomplete HTTP scan even when it found no matching request", async () => {
+    const { web, members } = await shop();
+    const { SCAN_LIMITS } = await import("./http-routes");
+    await writeFile(join(web.member.project!.path, "src/login.ts"), "x".repeat(SCAN_LIMITS.bytes + 1));
+    const view = await readWorkspaceMap(members, { member: null, feature: null }, null);
+    expect(view.truncatedMembers).toContain(web.member.project!.name);
+    expect(view.callTotals.requests).toBe(0);
+  });
+
+  it("includes requests outside Feature evidence in the observed total without drawing them", async () => {
+    const { web, members } = await shop();
+    const root = web.member.project!.path;
+    await copyFile(join(root, "src/login.ts"), join(root, "src/unmapped.ts"));
+    const view = await readWorkspaceMap(members, { member: null, feature: null }, null);
+    expect(view.callTotals).toMatchObject({ requests: 2, projectedRequests: 1, remainingRequests: 1 });
+    expect(view.callGaps).toMatchObject([{ evidence: { call: { file: "src/unmapped.ts" } } }]);
+  });
+
   it("redraws calls from the current checkout after a same-length uncommitted edit", async () => {
     const { web, members } = await shop();
     const read = async () => (await readWorkspaceMap(members, { member: null, feature: null }, null))
@@ -403,9 +421,17 @@ describe("readWorkspaceMap", () => {
       await writeFile(join(dirname(web.wikiDir), "src", "login.ts"), LOGIN.replace('"/api/session", { method: "POST" }', '"/api/session", { method: "POST", body: "x" }'));
 
       const first = await readWorkspaceMap([copy.member, web.member, api.member], { member: null, feature: null }, location);
-      expect(first.connections[0]!.verdict?.state).toBe("fresh");
+      // Without a binding, the unchanged copy cannot make the citation Fresh.
+      expect(first.connections[0]!.verdict?.state).toBe("unknown");
+      expect(first.connections[0]!.verdict?.evidence[0]?.status).toBe("gap");
+      // Each checkout makes its own POST and DELETE, even with the same Project id.
+      expect(first.callTotals).toMatchObject({ requests: 4, projectedRequests: 0 });
+      expect(first.callGaps.map(gap => gap.evidence.call.method).sort()).toEqual(["DELETE", "DELETE", "POST", "POST"]);
+      expect(first.callGaps.every(gap => gap.reason.includes("Several members share"))).toBe(true);
       expect(first.folds).toEqual([]);
       const second = await readWorkspaceMap([web.member, copy.member, api.member], { member: null, feature: null }, location);
+      expect(second.callTotals).toEqual(first.callTotals);
+      expect(second.connections[0]!.verdict).toEqual(first.connections[0]!.verdict);
       expect(second.folds).toEqual([]);
     });
   });

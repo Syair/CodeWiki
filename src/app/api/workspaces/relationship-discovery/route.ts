@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
 import { AgentSelectionFields } from "@/app/api/preamble";
+import { readSelectedRun, requireRunId } from "@/app/api/run-route";
 import type { RunRead } from "@/lib/runs/run-model";
 import { cancelDiscoveryRun, readDiscoveryRun, type DiscoverySnapshot } from "@/lib/wiki/relationship-discovery/run";
 import { startWorkspaceDiscovery } from "./start";
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   return handle(
-    async () => NextResponse.json({ run: readDiscoveryRun(workspaceId(req)) } satisfies RunRead<DiscoverySnapshot>),
+    async () => NextResponse.json(readSelectedRun(req, readDiscoveryRun(workspaceId(req)))),
     CONTEXT,
   );
 }
@@ -39,8 +40,7 @@ export async function GET(req: Request) {
 export async function DELETE(req: Request) {
   return handle(async () => {
     const id = workspaceId(req);
-    const runId = new URL(req.url).searchParams.get("runId");
-    if (!runId) throw new HttpError(400, "Name the specific run with &runId=<run id>.");
+    const runId = requireRunId(req);
     return NextResponse.json({ run: cancelDiscoveryRun(id, runId) } satisfies RunRead<DiscoverySnapshot>);
   }, CONTEXT);
 }

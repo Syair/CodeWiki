@@ -19,6 +19,11 @@ const map = buildRoutingMap([
 ]);
 
 describe("findDuplicate", () => {
+  it("recognizes normalized titles even when they have no searchable ASCII words", () => {
+    const held = buildRoutingMap([page("ID_SAME", "checkout", "支付 确认")]);
+    expect(findDuplicate(held, " 支付　 确认 ")).toMatchObject({ entry: { id: "ID_SAME" }, score: 1 });
+  });
+
   it("matches a concept that an existing page already covers", () => {
     const hit = findDuplicate(map, "drift detection");
     expect(hit?.entry.id).toBe("ID_DRIFT");

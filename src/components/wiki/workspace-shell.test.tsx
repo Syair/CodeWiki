@@ -5,12 +5,14 @@ import type { Project, ProjectIdOpening, Registry } from "@/lib/projects/registr
 import type { WorkspaceMapRunSnapshot } from "@/lib/wiki/map-generation/workspace-run";
 
 let segment: string | null = null;
+let search = "";
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
   // A Workspace URL names no project, so the link layer leaves every href as it is.
   usePathname: () => "/w/w1/settings",
   useRouter: () => ({ refresh, push: vi.fn() }),
   useSelectedLayoutSegment: () => segment,
+  useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock("@/components/wiki/agent-model-control", () => ({
   AgentModelBadge: ({ prefix }: { prefix: string }) => <span>{prefix} model</span>,
@@ -25,6 +27,8 @@ import { WorkspaceMapGeneration } from "./workspace-map-generation";
 import { WorkspaceMissing, WorkspaceShell } from "./workspace-shell";
 
 afterEach(() => {
+  search = "";
+  segment = null;
   vi.unstubAllGlobals();
   refresh.mockClear();
 });
@@ -39,6 +43,27 @@ function renderShell() {
 }
 
 describe("WorkspaceShell", () => {
+  it.each([null, "map", "projects"])("keeps the selection from %j only between the three map-related screens", (from) => {
+    segment = from;
+    const place = "?m=01M7PK86KVDGX0ZMQ0XSJ84VEA&f=01M7PK86KVDGX0ZMQ0XSJ84VEB";
+    search = place + "&q=test&checkout=secret";
+    const nav = within(renderShell());
+    const link = (name: string) => nav.getByRole("link", { name }).getAttribute("href");
+    expect(link("Overview")).toBe("/w/w1" + place);
+    expect(link("Feature Map")).toBe("/w/w1/map" + place);
+    expect(link("Projects")).toBe("/w/w1/projects" + place);
+    expect(link("Search")).toBe("/w/w1/search");
+    expect(link("Ask")).toBe("/w/w1/ask");
+    expect(link("Impact")).toBe("/w/w1/impact");
+    expect(link("Settings")).toBe("/w/w1/settings");
+  });
+
+  it("never interprets citation fields as a map selection", () => {
+    segment = "ask";
+    search = "?c=01M7PK86KVDGX0ZMQ0XSJ84VEA&x=echo";
+    expect(within(renderShell()).getByRole("link", { name: "Feature Map" })).toHaveAttribute("href", "/w/w1/map");
+  });
+
   it("navigates the Workspace's own screens, Ask among them", () => {
     const nav = renderShell();
     const links = within(nav).getAllByRole("link");

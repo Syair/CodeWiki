@@ -29,6 +29,7 @@ import type { Agent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { meteredAgent } from "@/lib/agents/metered";
 import { emptyBucket, recordCall, type TokenBucket } from "@/lib/agents/token-usage";
+import { contentHash, sourceFingerprint } from "@/lib/code/hash";
 import { readProjectFile, sliceLines } from "@/lib/code/read-source";
 import { defaultSymbolResolver } from "@/lib/code/symbol-index";
 import { langForPath } from "@/lib/code/treesitter";
@@ -46,7 +47,8 @@ import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { diffFeatureMap, type FeatureChange } from "@/lib/wiki/map-integrator/diff";
 import { draftOfMap, type FeatureMapDraft } from "@/lib/wiki/map-integrator/draft";
 import { integrateFeatureMap, type MapWriteResult } from "@/lib/wiki/map-integrator/integrate";
-import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
+import { matchesReaderCheckout, readerCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
+import { referenceUnitKey, sameReference, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import {
   FEATURE_MAP_FORBIDDEN,
@@ -78,7 +80,13 @@ export type FeatureUpdateProposal = {
   change: Extract<FeatureChange, { kind: "changed" }> | null;
 };
 
+type ReviewedSource = {
+  checkout: string;
+  references: { reference: ReferenceAnchor; fingerprint: string }[];
+};
+
 type FeatureUpdateDetail = {
+  reviewedSource: ReviewedSource | null;
   featureId: string;
   /** The Feature's name when the run started. */
   name: string;
@@ -180,7 +188,10 @@ async function currentText(cwd: string, reference: ReferenceAnchor): Promise<str
     const resolved = lang ? await defaultSymbolResolver(file.text, lang, reference.symbol).catch(() => null) : null;
     text = resolved && !resolved.ambiguous ? resolved.text : null;
   }
-  if (text === null) return null;
+  return text;
+}
+
+function excerpt(text: string): string {
   return text.length > EVIDENCE_TEXT_BUDGET
     ? `${text.slice(0, EVIDENCE_TEXT_BUDGET)}\n… (cut at ${EVIDENCE_TEXT_BUDGET} characters; read the file for the rest)`
     : text;
@@ -219,15 +230,44 @@ export function featureUpdateErrors(answer: FeatureUpdateAnswer): string[] {
 }
 
 /** Each piece of the Feature's evidence as the prompt shows it; a Stale one with its code as it is now. */
-function evidenceSections(cwd: string, evidence: readonly MapEvidenceVerdict[]): Promise<string[]> {
-  return Promise.all(
-    evidence.map(async (entry) => {
-      const unit = referenceUnitKey(entry.reference);
-      if (entry.status !== "stale") return `### ${unit}\n\n${entry.status}: ${entry.reason}`;
-      const now = await currentText(cwd, entry.reference);
-      return `### ${unit}\n\nStale: ${entry.reason}\n\n\`\`\`\`\n${now ?? "(could not be read; read the file)"}\n\`\`\`\``;
-    }),
-  );
+/** The prompt excerpt and full fingerprint must come from the same read. */
+async function evidenceSections(cwd: string, resolved: Resolved) {
+  const references: ReviewedSource["references"] = [];
+  const sections: string[] = [];
+  for (const entry of resolved.evidence) {
+    const unit = referenceUnitKey(entry.reference);
+    const now = await currentText(cwd, entry.reference);
+    const held = resolved.feature.evidence.find(e => sameReference(e.reference, entry.reference))?.capture;
+    if (now === null || (entry.status === "fresh" && held?.state === "captured" && held.contentHash !== contentHash(now))) {
+      throw new Error(`Could not confirm ${unit} while preparing the update. Check the code again.`);
+    }
+    references.push({ reference: entry.reference, fingerprint: sourceFingerprint(now) });
+    sections.push(entry.status === "stale"
+      ? `### ${unit}\n\nStale: ${entry.reason}\n\n\`\`\`\`\n${excerpt(now)}\n\`\`\`\``
+      : `### ${unit}\n\n${entry.status}: ${entry.reason}`);
+  }
+  return { sections, references };
+}
+
+async function reviewConflict(
+  target: { cwd: string; wikiDir: string },
+  review: ReviewedSource,
+  featureId: string,
+  planned?: FeatureMap,
+): Promise<string | null> {
+  if (!await matchesReaderCheckout(target, review.checkout).catch(() => false)) {
+    return "The checkout or wiki changed since review. Reopen this Feature and check it again.";
+  }
+  const captures = planned?.features.find(f => f.featureId === featureId)?.evidence;
+  for (const { reference, fingerprint } of review.references) {
+    const current = await currentText(target.cwd, reference).catch(() => null);
+    const capture = captures?.find(e => sameReference(e.reference, reference))?.capture;
+    if (current === null || sourceFingerprint(current) !== fingerprint ||
+        (planned && (capture?.state !== "captured" || capture.contentHash !== contentHash(current)))) {
+      return `${referenceUnitKey(reference)} changed since the update was proposed. Check the code again before approving.`;
+    }
+  }
+  return null;
 }
 
 /** Why a related Feature relates, in words: what it shares with the Feature checked. */
@@ -337,6 +377,7 @@ export function draftOfAnswer(map: FeatureMap, featureId: FeatureId, answer: Fea
 }
 
 async function executeFeatureUpdate(input: FeatureUpdateInput, ctx: RunContext<FeatureUpdateDetail>): Promise<void> {
+  const checkout = await readerCheckoutToken(input);
   const resolved = await resolveFeatureUpdate(input);
   if (!resolved.ok) throw new Error(resolved.message);
   ctx.update((snapshot) => {
@@ -349,7 +390,8 @@ async function executeFeatureUpdate(input: FeatureUpdateInput, ctx: RunContext<F
   if (ctx.signal.aborted) return;
 
   // Read once: every attempt's prompt shows the same evidence.
-  const sections = await evidenceSections(input.cwd, resolved.evidence);
+  const { sections, references } = await evidenceSections(input.cwd, resolved);
+  if (!await matchesReaderCheckout(input, checkout)) throw new Error("The checkout changed. Check the code again.");
   const agent = meteredAgent(input.agent, (call) => ctx.update((snapshot) => recordCall(snapshot.usage, call)));
   const outcome = await generateValidatedJson<FeatureUpdateAnswer, FeatureUpdateAnswer>({
     agent,
@@ -383,6 +425,7 @@ async function executeFeatureUpdate(input: FeatureUpdateInput, ctx: RunContext<F
   }
   ctx.update((snapshot) => {
     snapshot.step = "review";
+    snapshot.reviewedSource = { checkout, references };
     snapshot.proposal = proposal;
   });
 }
@@ -396,6 +439,7 @@ const store = createRunStore<FeatureUpdateDetail, FeatureUpdateInput>({
     usage: emptyBucket(),
     stale: [],
     baseRevision: null,
+    reviewedSource: null,
     proposal: null,
   }),
   execute: executeFeatureUpdate,
@@ -417,8 +461,8 @@ export function getFeatureUpdate(projectPath: string): FeatureUpdateSnapshot | n
   return store.get(projectPath);
 }
 
-export function cancelFeatureUpdate(projectPath: string): FeatureUpdateSnapshot | null {
-  return store.cancel(projectPath);
+export function cancelFeatureUpdate(projectPath: string, runId?: string): FeatureUpdateSnapshot | null {
+  return store.cancel(projectPath, runId);
 }
 
 /** Test-only cleanup for the process-global store. */
@@ -448,7 +492,7 @@ export async function approveFeatureUpdate(input: {
   now?: () => Date;
 }): Promise<MapWriteResult | FeatureUpdateApprovalRefusal> {
   const run = store.get(input.cwd);
-  if (!run || run.id !== input.runId || run.phase !== "complete" || !run.proposal || !run.baseRevision) {
+  if (!run || run.id !== input.runId || run.phase !== "complete" || !run.proposal || !run.baseRevision || !run.reviewedSource) {
     return {
       ok: false,
       code: "no-proposal",
@@ -472,23 +516,22 @@ export async function approveFeatureUpdate(input: {
     };
     return refused;
   }
-  const result = await integrateFeatureMap({
-    cwd: input.cwd,
-    wikiDir: input.wikiDir,
-    authority: input.authority,
-    baseRevision: run.baseRevision,
-    draft: run.proposal.draft,
-    ...(input.git ? { git: input.git } : {}),
-    ...(input.now ? { now: input.now } : {}),
+  const { baseRevision, proposal, reviewedSource } = run;
+  return store.decide<MapWriteResult>(input.cwd, input.runId, async () => {
+    return integrateFeatureMap({
+      cwd: input.cwd,
+      wikiDir: input.wikiDir,
+      authority: input.authority,
+      baseRevision,
+      draft: proposal.draft,
+      reviewConflict: (planned) => reviewConflict(input, reviewedSource, run.featureId, planned),
+      ...(input.git ? { git: input.git } : {}),
+      ...(input.now ? { now: input.now } : {}),
+    });
   });
-  if (result.ok) store.release(input.cwd);
-  return result;
 }
 
 /** Drop the proposal a run rests on. The map is as it was: nothing had written it. */
 export function discardFeatureUpdate(projectPath: string, runId: string): boolean {
-  const run = store.get(projectPath);
-  if (!run || run.id !== runId) return false;
-  store.release(projectPath);
-  return true;
+  return store.release(projectPath, runId);
 }

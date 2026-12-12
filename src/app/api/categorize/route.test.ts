@@ -158,10 +158,10 @@ describe("POST /api/categorize", () => {
   it("cancels an in-flight run through DELETE", async () => {
     primeHappyPath();
     mocks.rebalanceCategories.mockReturnValue(new Promise(() => {}));
-    await post();
+    const { id } = await (await post()).json();
 
     const cancelled = await (
-      await DELETE(new Request("http://localhost/"))
+      await DELETE(new Request("http://localhost/?runId=" + id))
     ).json();
     expect(cancelled.run.phase).toBe("cancelling");
   });

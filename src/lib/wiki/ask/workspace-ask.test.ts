@@ -361,7 +361,11 @@ describe("Workspace Ask grounding", () => {
     const opened = await resolveWorkspaceAskCitation(scope.workspaceId, { memberId, projectId: web.projectId, url: feature, checkout: token });
     expect(opened).toMatchObject({ kind: "open" });
     if (opened.kind === "open") expect(new URL(opened.url, "http://localhost").pathname).toBe(feature);
-    for (const other of [`/p/${web.projectId}/wiki/features`, `/p/${web.projectId}/wiki/coverage`]) {
+    for (const other of [
+      `/p/${web.projectId}/wiki/features`, `/p/${web.projectId}/wiki/coverage`,
+      `/p/${web.projectId}/wiki/legacy-page`, `/p/${web.projectId}/wiki/page--${PAGE_ID}/chart/start`,
+      feature + "?checkout=other", feature + "?h=other", feature + "#fragment",
+    ]) {
       expect(await resolveWorkspaceAskCitation(scope.workspaceId, { memberId, projectId: web.projectId, url: other, checkout: token }))
         .toMatchObject({ kind: "refused" });
     }

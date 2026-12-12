@@ -223,7 +223,7 @@ describe("where a Workspace search hit opens", () => {
     for (const url of [
       "https://elsewhere.invalid" + base, "//elsewhere.invalid" + base,
       base.replace(ID_A, ID_B), base + "?checkout=other", base + "?q=other", base + "#bad",
-      `/p/${ID_A}/wiki/../models`,
+      `/p/${ID_A}/wiki/../models`, base + "/../checkout", base + "/%2e%2e/checkout",
     ]) expect(open(url)).toBeNull();
   });
 

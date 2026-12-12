@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { MAX_PROPOSED_TITLE_CHARS } from "@/lib/wiki/planning/planning-contract";
+import { normalizedTitle } from "@/lib/wiki/search/title-match";
 import type { FeaturePlan, FeaturePlanRequest } from "@/lib/wiki/planning/feature-plan";
 import { AgentModelField } from "../agent-model-control";
 import { Link, useRouter } from "../project-link";
@@ -12,6 +14,7 @@ export function FeaturePlanView({ plan, writing, submit }: {
   submit: (request: FeaturePlanRequest) => Promise<boolean>;
 }) {
   const router = useRouter();
+  const [title, setTitle] = useState(plan?.title ?? "");
   const [pageId, setPageId] = useState("");
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -25,6 +28,7 @@ export function FeaturePlanView({ plan, writing, submit }: {
     );
   }
   const { featureId, token, candidates, href } = plan;
+  const rename = plan.canRename;
   const selected = candidates.find(p => p.id === pageId);
   const run = async (mode: "reuse" | "review") => {
     if (submitting.current) return;
@@ -32,7 +36,7 @@ export function FeaturePlanView({ plan, writing, submit }: {
     setBusy(true);
     try {
       const accepted = await submit(mode === "reuse"
-        ? { featureId, token, mode, pageId } : { featureId, token, mode });
+        ? { featureId, token, mode, pageId } : { featureId, token, mode, ...(rename && { title: title.trim() }) });
       if (accepted && mode === "reuse") {
         router.replace(href);
         router.refresh();
@@ -62,7 +66,7 @@ export function FeaturePlanView({ plan, writing, submit }: {
           <section className="space-y-3 border-y py-4">
             <h2 className="font-semibold">Reuse an existing Page</h2>
             <p className="text-xs text-muted-foreground">
-              Exact titles and shared evidence come first. Linking updates the map without calling an Agent.
+              Exact titles, similar titles and shared evidence come first. Linking updates the map without calling an Agent.
             </p>
             <select aria-label="Existing Page" value={pageId} disabled={busy}
               onChange={e => setPageId(e.target.value)}
@@ -70,7 +74,7 @@ export function FeaturePlanView({ plan, writing, submit }: {
               <option value="">Choose a Page…</option>
               {candidates.map(p => (
                 <option key={p.id} value={p.id}>
-                  {p.title} · {p.id.slice(-6)}{p.exact ? " · same title" : ""}
+                  {p.title} · {p.id.slice(-6)}{p.exact ? " · same title" : p.near ? " · similar title" : ""}
                   {p.sharedFiles ? ` · ${p.sharedFiles} shared files` : ""}
                 </option>
               ))}
@@ -86,13 +90,21 @@ export function FeaturePlanView({ plan, writing, submit }: {
             )}
           </section>
         )}
-        {plan.blocked ? <p role="status">{plan.blocked}</p> : (
+        {plan.blocked && <p role="status">{plan.blocked}</p>}
+        {(!plan.blocked || rename) && (
           <section className="space-y-3">
             <h2 className="font-semibold">Propose a new Page</h2>
             <p>Review a draft based on the Feature and its evidence. Writing starts only after approval.</p>
+            {rename && (
+              <label className="block space-y-1">
+                <span>New Page title</span>
+                <input value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)}
+                  maxLength={MAX_PROPOSED_TITLE_CHARS} className="block w-full rounded-md border bg-background px-2 py-2" />
+              </label>
+            )}
             <AgentModelField choice={writing} availableOnly label="Page writing profile" />
             <Link className="block text-xs font-medium underline" href="/wiki/models">Open Model setup</Link>
-            <button type="button" disabled={busy} onClick={() => void run("review")}
+            <button type="button" disabled={busy || (rename && (!title.trim() || normalizedTitle(title) === normalizedTitle(plan.title)))} onClick={() => void run("review")}
               className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50">
               Review proposed Page
             </button>

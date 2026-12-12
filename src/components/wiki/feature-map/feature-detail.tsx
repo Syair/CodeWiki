@@ -299,7 +299,7 @@ export function FeatureFacts({
           <h5 className={SUBHEADING}>State charts to write</h5>
           <ul className="space-y-3 text-sm">
             {waiting.map((link, index) => (
-              <li key={index}>
+              <li key={`${index}:${link.description}`}>
                 <p>{link.description}</p>
                 <ChartEnhancementPanel
                   featureId={feature.featureId}

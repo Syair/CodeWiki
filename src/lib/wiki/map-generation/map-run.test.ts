@@ -159,6 +159,74 @@ describe("the Feature map generation run", () => {
   });
 
   describe("bootstrap, on a wiki with no Pages", () => {
+    it("flags near matches for review and keeps homonyms in distinct domains and their Hand-overs", async () => {
+      const search = proposed("search", { name: "Search" });
+      const snapshot = await run(createFakeAgent({ respond: answer(proposal({
+        domains: [...proposal().domains, { key: "admin", name: "Admin", parent: null }],
+        features: [
+          { ...search, handsOverTo: [{ feature: "admin-search" }] },
+          { ...search, key: "admin-search", domain: "admin" },
+          { ...search, key: "lookup", name: "Look up records" },
+        ],
+      })) }));
+      expect(snapshot.phase).toBe("complete");
+      expect(snapshot.proposal?.similar?.map((pair) => pair.item)).toEqual(expect.arrayContaining(["new:admin-search", "new:lookup"]));
+      expect(await approve(snapshot)).toMatchObject({ ok: false, code: "invalid", message: expect.stringMatching(/similar/i) });
+      expect(await mapFileOrNull()).toBeNull();
+      expect(getMapRun(root)?.id).toBe(snapshot.id);
+      expect(await approveMapProposal({
+        cwd: root, wikiDir, authority: "human", runId: snapshot.id, seenRevision: snapshot.baseRevision!,
+        reviewedSimilar: true, git: git.git,
+      })).toMatchObject({ ok: true });
+      const map = await loaded();
+      expect(map.features[0]!.handsOverTo).toEqual([{ featureId: map.features[1]!.featureId }]);
+      expect(map.features[0]!.domainId).not.toBe(map.features[1]!.domainId);
+    });
+
+    it("can drop one side of a near match without acknowledging a pair that no longer exists", async () => {
+      const search = proposed("search", { name: "Search" });
+      const snapshot = await run(createFakeAgent({ respond: answer(proposal({
+        features: [search, { ...search, key: "lookup", name: "Find records" }],
+      })) }));
+      expect(snapshot.proposal?.similar).toHaveLength(1);
+      expect(await approve(snapshot, ["new:search"])).toMatchObject({ ok: true });
+      expect((await loaded()).features.map((f) => f.name)).toEqual(["Find records"]);
+    });
+
+    it("returns both keys in validation feedback for equivalent names and goals", async () => {
+      const item = proposed("search", { name: "Search Wiki" });
+      const agent = createFakeAgent({ respond: answer(proposal({
+        features: [item, { ...item, key: "lookup", name: " Ｓearch   WIKI " }],
+      })) });
+      const snapshot = await run(agent);
+      expect(snapshot).toMatchObject({ phase: "error", failedStep: "proposing" });
+      expect(agent.calls[1]?.prompt).toMatch(/lookup.*search/);
+      expect(await mapFileOrNull()).toBeNull();
+    });
+
+    it("audit: different proposal keys cannot publish two identical Features in one batch", async () => {
+      const item = proposed("search", { name: "Search" });
+      const both = proposal({ features: [item, { ...item, key: "lookup" }] });
+      const snapshot = await run(createFakeAgent({ respond: answer(both) }));
+      if (snapshot.phase === "error") {
+        expect(snapshot.failedStep).toBe("proposing");
+        expect(await mapFileOrNull()).toBeNull();
+        return;
+      }
+      expect(snapshot.phase).toBe("complete");
+      const result = await approveMapProposal({
+        cwd: root, wikiDir, authority: "human", runId: snapshot.id,
+        seenRevision: snapshot.baseRevision!, excluded: [], git: git.git,
+      });
+      if (!result.ok) {
+        expect(await mapFileOrNull()).toBeNull();
+        return;
+      }
+      const map = await loaded();
+      const matching = map.features.filter(feature => feature.name === "Search");
+      expect(matching.map(feature => feature.featureId)).toHaveLength(1);
+    });
+
     it("proposes a map, writes it on approval, and creates no Page", async () => {
       const agent = createFakeAgent({ respond: answer(proposal()) });
       const snapshot = await run(agent);
@@ -191,6 +259,44 @@ describe("the Feature map generation run", () => {
         reason: "The visitor waits while credentials are checked.",
         links: [{ state: "pending", description: "Signing in, from the form to a session." }],
       });
+    });
+
+    it("reviews only active Unknowns, retains reasons and keeps closed questions out of later prompts", async () => {
+      const unknowns = ["Is mobile supported?", "Which phones are supported?", "Do invoices expire?"];
+      const snapshot = await run(createFakeAgent({ respond: answer(proposal({ unknowns })) }));
+      const decide = (reviews: import("../feature-map/unknowns").UnknownReview[]) => approveMapProposal({
+        cwd: root, wikiDir, authority: "human", runId: snapshot.id, seenRevision: snapshot.baseRevision!,
+        git: git.git, unknownReviews: reviews,
+      });
+      const merge = { question: unknowns[0]!, action: "merge" as const, into: unknowns[1]!, reason: "One mobile policy." };
+      const resolve = { question: unknowns[2]!, action: "resolve" as const, reason: "Invoices expire after 30 days." };
+      for (const invalid of [
+        [{ ...resolve, reason: " " }], [{ ...resolve, question: "Not reviewed" }], [resolve, resolve],
+        [{ ...merge, into: "Not reviewed" }], [merge, { ...resolve, question: merge.into }],
+      ]) {
+        expect(await decide(invalid)).toMatchObject({ ok: false, code: "invalid" });
+        expect(await mapFileOrNull()).toBeNull();
+        expect(getMapRun(root)?.id).toBe(snapshot.id);
+      }
+      expect(await decide([merge, resolve])).toMatchObject({ ok: true });
+      const held = await loaded();
+      expect(held.unknowns).toContain(merge.into);
+      expect(held.unknowns).not.toContain(merge.question);
+      expect(held.unknowns).not.toContain(resolve.question);
+      expect(held.unknownReviews).toEqual([merge, resolve]);
+      const again = createFakeAgent({ respond: answer(proposal({
+        features: [], domains: [], unknowns: [merge.question.toUpperCase(), resolve.question, "Is delivery included?"],
+      })) });
+      const next = await run(again);
+      expect(again.calls[0].prompt).toContain(merge.into);
+      expect(again.calls[0].prompt).not.toContain(merge.question);
+      expect(again.calls[0].prompt).not.toContain(resolve.question);
+      expect(again.calls[0].prompt).not.toContain(resolve.reason);
+      expect(await approve(next)).toMatchObject({ ok: true });
+      const after = await loaded();
+      expect(after.unknowns).toEqual([...held.unknowns, "Is delivery included?"]);
+      expect(after.unknownReviews).toEqual(held.unknownReviews);
+      expect(after.features).toEqual(held.features);
     });
 
     it("records what CodeWiki examined as the checked scope, and its limits as unknowns", async () => {
@@ -609,6 +715,20 @@ describe("the Feature map generation run", () => {
       expect(after.featureDomains).toEqual(before.featureDomains);
       expect(after.features.slice(0, before.features.length)).toEqual(before.features);
       expect(after.features.at(-1)).toMatchObject({ name: "Feature planning" });
+    });
+
+    it("rejects an addition that duplicates an existing Feature after correcting its goal in the same batch", async () => {
+      await withPage();
+      await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));
+      const held = (await loaded()).features[0]!;
+      const userGoal = "Find a command.";
+      const agent = createFakeAgent({ respond: answer(proposal({
+        domains: [], features: [proposed("find", { name: held.name, userGoal, domain: held.domainId })],
+        corrections: [{ featureId: held.featureId, reason: "Clarify the scope.", userGoal }],
+      })) });
+      expect(await run(agent, { trigger: "discovery" })).toMatchObject({ phase: "error", failedStep: "proposing" });
+      expect(agent.calls[1]?.prompt).toContain(held.featureId);
+      expect((await loaded()).features[0]).toEqual(held);
     });
 
     it("refuses to propose a Feature the map already holds", async () => {

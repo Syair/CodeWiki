@@ -14,6 +14,7 @@ import {
   workspaceLabel,
   type WorkspaceListing,
 } from "@/lib/projects/workspaces";
+import { readMapMembers } from "@/lib/wiki/workspace/map-members";
 import { readMemberCards } from "@/lib/wiki/workspace/member-cards";
 import { handOversStoredElsewhere } from "@/lib/wiki/workspace/hand-overs";
 import { readSystemDiagram } from "@/lib/wiki/workspace/system-diagram";
@@ -54,12 +55,13 @@ export async function readSelection(
   if (!entry.workspace) return { id: entry.id, name: workspaceLabel(entry), gap: entry.gap };
   const workspace = entry.workspace;
   const resolved = await resolveWorkspaceMembers(workspace);
+  const readings = readMapMembers(resolved);
   const [members, elsewhere] = await Promise.all([
-    readMemberCards(resolved),
+    readMemberCards(resolved, readings),
     diagram ? handOversStoredElsewhere(workspace.id) : null,
   ]);
   // Stream the diagram from the same roster. Search and the member links
   // are usable while the server is still reading cross-member evidence.
-  const system = elsewhere ? readSystemDiagram(resolved, workspace.location, elsewhere) : null;
+  const system = elsewhere ? readSystemDiagram(resolved, workspace.location, elsewhere, readings) : null;
   return { id: workspace.id, name: workspace.name, location: workspace.location, members, system, gap: null };
 }

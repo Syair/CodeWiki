@@ -71,6 +71,8 @@ export type RunContext<TDetail> = {
 /** What ownership holds for one project: the snapshot plus deferred failure. */
 type RunEntry<TDetail> = {
   snapshot: RunSnapshot<TDetail>;
+  /** Shared across route bundles, and kept off the wire. */
+  deciding?: boolean;
   /** A decision made through any module instance that shares this owned run. */
   discardOnSettle?: boolean;
   /** Set by `markError`; decides the terminal phase on a clean return. */
@@ -94,7 +96,7 @@ type RunStore<TDetail, TInput> = {
     },
   ): StartRunResult<TDetail>;
   get(projectPath: string): RunSnapshot<TDetail> | null;
-  cancel(projectPath: string): RunSnapshot<TDetail> | null;
+  cancel(projectPath: string, expectedId?: string): RunSnapshot<TDetail> | null;
   /** Discard only the named run, aborting it first when it is still in flight. */
   discard(projectPath: string, expectedId: string): boolean;
   /**
@@ -102,7 +104,13 @@ type RunStore<TDetail, TInput> = {
    * finds none. For a run whose result waits on a decision, such as a
    * proposal to approve. An in-flight run is left alone: `cancel` stops one.
    */
-  release(projectPath: string): void;
+  release(projectPath: string, expectedId: string): boolean;
+  /** Serialize publication with replacement, eviction and discard of this run. */
+  decide<R extends { ok: boolean }>(
+    projectPath: string,
+    expectedId: string,
+    write: () => Promise<R>,
+  ): Promise<R | { ok: false; code: "busy"; message: string }>;
   /** Override retention policy/clock for deterministic tests or a host. */
   configureRetention(options?: RunRetentionOptions): void;
   /** Restore defaults after a test that configured the process-global store. */
@@ -144,7 +152,7 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Run
   // hot-reloaded terminal snapshot, and how to release its payload.
   const owner = createRunOwnership<RunEntry<TDetail>>({
     kind: config.kind,
-    isTerminal: (entry) => isRunTerminal(entry.snapshot.phase),
+    isTerminal: (entry) => !entry.deciding && isRunTerminal(entry.snapshot.phase),
     // A run left by a previous module version has no terminal metadata. Infer
     // a conservative age from the public timestamp rather than evicting it on
     // a dev hot reload.
@@ -238,7 +246,7 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Run
       }
       owner.prune();
       const existing = owner.peek(input.cwd);
-      if (existing && isRunInFlight(existing.entry.snapshot.phase)) {
+      if (existing && (existing.entry.deciding || isRunInFlight(existing.entry.snapshot.phase))) {
         return { ok: false, snapshot: snapshotOf(existing.entry)! };
       }
 
@@ -287,16 +295,16 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Run
       return snapshotOf(owner.get(projectPath)?.entry);
     },
 
-    cancel(projectPath) {
+    cancel(projectPath, expectedId) {
       const run = owner.get(projectPath);
-      if (!run) return null;
+      if (!run || (expectedId !== undefined && run.entry.snapshot.id !== expectedId)) return null;
       cancel(run.entry, run.controller);
       return snapshotOf(run.entry);
     },
 
     discard(projectPath, expectedId) {
       const run = owner.get(projectPath);
-      if (!run || run.entry.snapshot.id !== expectedId) return false;
+      if (!run || run.entry.deciding || run.entry.snapshot.id !== expectedId) return false;
       if (isRunInFlight(run.entry.snapshot.phase)) {
         run.entry.discardOnSettle = true;
         cancel(run.entry, run.controller);
@@ -306,10 +314,32 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Run
       return true;
     },
 
-    release(projectPath) {
+    release(projectPath, expectedId) {
       const run = owner.peek(projectPath);
-      if (!run || isRunInFlight(run.entry.snapshot.phase)) return;
+      if (!run || run.entry.deciding || run.entry.snapshot.id !== expectedId || isRunInFlight(run.entry.snapshot.phase)) return false;
       owner.clear(projectPath);
+      return true;
+    },
+
+    async decide(projectPath, expectedId, write) {
+      const run = owner.get(projectPath);
+      if (!run || run.entry.deciding || run.entry.snapshot.id !== expectedId || run.entry.snapshot.phase !== "complete") {
+        return { ok: false, code: "busy", message: "Another decision or run took this proposal. Reload to review it." };
+      }
+      run.entry.deciding = true;
+      owner.refreshTerminal(projectPath);
+      let published = false;
+      try {
+        const result = await write();
+        published = result.ok;
+        return result;
+      } finally {
+        run.entry.deciding = false;
+        if (owner.isCurrent(projectPath, run.runId)) {
+          if (published) owner.clear(projectPath);
+          else owner.refreshTerminal(projectPath);
+        }
+      }
     },
 
     configureRetention(options = {}) {

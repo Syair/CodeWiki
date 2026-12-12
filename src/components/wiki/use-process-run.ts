@@ -75,6 +75,10 @@ type UseProcessRunOptions<TSnapshot extends ProcessRunSnapshot, TStart> = {
    * run's target, so it does not adopt a run started elsewhere.
    */
   attach?: (snapshot: TSnapshot) => boolean;
+  /** Unlike attach, this target check also applies to live and terminal snapshots. */
+  matches?: (snapshot: TSnapshot) => boolean;
+  /** Read-only summaries can follow a successor. Actions stay with the run shown. */
+  followLatest?: boolean;
   /** Fired at most once per run identity, and never for a mount-adopted run. */
   onTerminal?: (snapshot: TSnapshot) => void;
   /** Fired when the run can no longer be followed. */
@@ -109,7 +113,7 @@ type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
 export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   options: UseProcessRunOptions<TSnapshot, TStart>,
 ): ProcessRunHandle<TSnapshot, TStart> {
-  const { client, label } = options;
+  const { client, label, followLatest = false } = options;
   const [snapshot, setSnapshot] = useState<TSnapshot | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,10 +122,12 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   // Latest-callback refs, synced on every commit so the mount effect below
   // sees the current predicate without re-running and re-reading.
   const attachRef = useRef(options.attach);
+  const matchesRef = useRef(options.matches);
   const onTerminalRef = useRef(options.onTerminal);
   const onLostRef = useRef(options.onLost);
   useEffect(() => {
     attachRef.current = options.attach;
+    matchesRef.current = options.matches;
     onTerminalRef.current = options.onTerminal;
     onLostRef.current = options.onLost;
   });
@@ -165,17 +171,13 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   }, []);
 
   const consume = useCallback(
-    (result: ActionResult<RunRead<TSnapshot>>, origin: "attach" | "live", ticket: number) => {
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
+    (next: TSnapshot | null, expectedId: string | undefined, ticket: number) => {
       if (!fresh(ticket)) return;
-      if (!result.data.run) {
+      if (!next || (expectedId !== undefined && next.id !== expectedId) || matchesRef.current?.(next) === false) {
         lose(`The ${label} is no longer available.`, "evicted");
         return;
       }
-      observe(result.data.run, origin);
+      observe(next, "live");
     },
     [fresh, label, lose, observe],
   );
@@ -184,7 +186,7 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
 
   const adoptRead = useCallback(
     (result: ActionResult<RunRead<TSnapshot>>, ticket: number) => {
-      if (!result.ok || !result.data.run) return;
+      if (!result.ok || !result.data.run || matchesRef.current?.(result.data.run) === false) return;
       const adopt = attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
       // Claimed only for a snapshot it adopts: an empty or refused read applies nothing.
       if (adopt(result.data.run) && fresh(ticket)) observe(result.data.run, "attach");
@@ -205,13 +207,14 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
     };
   }, [client, adoptRead, issue]);
 
+  const expectedId = followLatest ? undefined : snapshot?.id;
   useEffect(() => {
     if (!inFlight) return;
     failuresRef.current = 0;
     let active = true;
     const interval = setInterval(() => {
       const ticket = issue();
-      void client.read().then((result) => {
+      void client.read(expectedId).then((result) => {
         if (!active) return;
         if (!result.ok) {
           // Counted apart from the snapshots: a failure after a newer success says nothing.
@@ -221,20 +224,16 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
           lose(result.error, "transport");
           return;
         }
-        if (!fresh(ticket)) return;
+        if (stale(ticket)) return;
         failuresRef.current = 0;
-        if (!result.data.run) {
-          lose(`The ${label} is no longer available.`, "evicted");
-          return;
-        }
-        observe(result.data.run, "live");
+        consume(result.data.run, expectedId, ticket);
       });
     }, RUN_POLL_MS);
     return () => {
       active = false;
       clearInterval(interval);
     };
-  }, [client, inFlight, snapshot?.id, label, lose, observe, issue, stale, fresh]);
+  }, [client, inFlight, expectedId, lose, consume, issue, stale]);
 
   const start = useCallback(
     async (body: TStart, replacingId?: string): Promise<ActionResult<TSnapshot>> => {
@@ -255,7 +254,7 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
             if (current.ok && current.data.run && current.data.run.id !== replacingId) {
               const adopt =
                 attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
-              if (adopt(current.data.run) && fresh(reread)) {
+              if (matchesRef.current?.(current.data.run) !== false && adopt(current.data.run) && fresh(reread)) {
                 observe(current.data.run, "live");
                 return { ok: true, data: current.data.run };
               }
@@ -263,6 +262,11 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
           }
           setError(started.error);
           return started satisfies ActionFailure;
+        }
+        if (!started.data || matchesRef.current?.(started.data) === false) {
+          const error = `The ${label} was started for a different target.`;
+          if (fresh(ticket)) lose(error, "evicted");
+          return { ok: false, error };
         }
         if (fresh(ticket)) observe(started.data, "live");
         return started;
@@ -272,26 +276,36 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
         setStarting(false);
       }
     },
-    [client, observe, issue, fresh],
+    [client, observe, issue, fresh, label, lose],
   );
 
   const cancel = useCallback(async () => {
+    if (!snapshot) return;
     const ticket = issue();
-    consume(await client.cancel(snapshot), "live", ticket);
-  }, [client, consume, snapshot, issue]);
+    const result = await client.cancel(snapshot);
+    if (result.ok) consume(result.data.run, snapshot.id, ticket);
+    else if (!stale(ticket)) setError(result.error);
+  }, [client, consume, snapshot, issue, stale]);
 
   const reread = useCallback(async () => {
     const ticket = issue();
-    const result = await client.read();
+    const result = await client.read(expectedId);
+    if (result.ok && result.data.run) {
+      const { run } = result.data;
+      if ((expectedId !== undefined && run.id !== expectedId) || matchesRef.current?.(run) === false) {
+        return { ok: true as const, data: { run: null } };
+      }
+    }
     adoptRead(result, ticket);
     return result;
-  }, [client, adoptRead, issue]);
+  }, [client, adoptRead, issue, expectedId]);
 
   const detach = useCallback(() => {
+    appliedRef.current = issue();
     setSnapshot(null);
     setError(null);
     setObservedAt(null);
-  }, []);
+  }, [issue]);
 
   return {
     snapshot,

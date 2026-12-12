@@ -169,6 +169,47 @@ describe("MapGenerationPanel", () => {
     expect(await screen.findByRole("heading", { name: "Review the proposal" })).toBeInTheDocument();
   });
 
+  it("requires a reason to close an Unknown and submits it with this approval", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubEndpoints({ existing: review, decision: {
+      status: 200, body: { revision: "sha256:abc", changed: true, features: 2, added: 2, captured: 2 },
+    } });
+    render(<MapGenerationPanel trigger="bootstrap" hasMap={false} />);
+    await user.click(await screen.findByText("Review open questions (1)"));
+    await user.selectOptions(screen.getByRole("combobox", { name: /Whether there is a CLI/ }), "resolve");
+    const approve = screen.getByRole("button", { name: "Approve and write the Feature map" });
+    expect(approve).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: /Reason/ }), "Confirmed in the CLI manual.");
+    await user.click(approve);
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    const decision = fetchMock.mock.calls.find(([input]) => String(input).endsWith("/decision"))!;
+    expect(bodyOf(decision)).toMatchObject({ unknownReviews: [{
+      question: reviewDraft.unknowns[0], action: "resolve", reason: "Confirmed in the CLI manual.",
+    }] });
+  });
+
+  it("asks for explicit review of near matches unless one proposal is excluded", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubEndpoints({ existing: { ...review, proposal: { ...review.proposal!, similar: [
+      { item: "new:sign-in", other: "new:search", message: "Shared goal and evidence. Check these two Features." },
+    ] } } });
+    render(<MapGenerationPanel trigger="bootstrap" hasMap={false} />);
+    expect(await screen.findByText(/Shared goal and evidence/)).toBeVisible();
+    const approve = screen.getByRole("button", { name: "Approve and write the Feature map" });
+    expect(approve).toBeDisabled();
+    await user.click(screen.getByLabelText(/reviewed the similar Features/i));
+    expect(approve).toBeEnabled();
+    await user.click(screen.getByLabelText("Feature search"));
+    expect(screen.queryByText(/Shared goal and evidence/)).toBeNull();
+    expect(approve).toBeEnabled();
+    await user.click(screen.getByLabelText("Feature search"));
+    expect(approve).toBeDisabled();
+    await user.click(screen.getByLabelText(/reviewed the similar Features/i));
+    await user.click(approve);
+    const decision = fetchMock.mock.calls.find(([input]) => String(input).endsWith("/decision"))!;
+    expect(bodyOf(decision)).toMatchObject({ reviewedSimilar: true, excluded: [] });
+  });
+
   it("approves without the Features the reviewer unticked, and refreshes the page", async () => {
     const user = userEvent.setup();
     const fetchMock = stubEndpoints({

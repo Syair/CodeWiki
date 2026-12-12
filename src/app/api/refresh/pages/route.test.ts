@@ -166,12 +166,12 @@ describe("POST /api/refresh/pages", () => {
   it("cancels through the server run instead of aborting a fetch", async () => {
     runs.cancelRefreshRun.mockReturnValue({ id: "refresh-1", phase: "cancelling" });
 
-    const res = await DELETE(new Request("http://localhost/"));
+    const res = await DELETE(new Request("http://localhost/?runId=refresh-1"));
 
     expect(await res.json()).toEqual({
       run: { id: "refresh-1", phase: "cancelling" },
     });
-    expect(runs.cancelRefreshRun).toHaveBeenCalledWith(REGISTERED.path);
+    expect(runs.cancelRefreshRun).toHaveBeenCalledWith(REGISTERED.path, "refresh-1");
   });
 
   it("400s a malformed body instead of throwing a raw parse error", async () => {

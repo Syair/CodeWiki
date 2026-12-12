@@ -5,7 +5,6 @@ import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
 import { withSearchParams } from "@/lib/wiki/page/page-url";
 import { DEFAULT_IMPACT_FORM, impactFormParams } from "@/lib/wiki/workspace-impact/request-form";
 import { workspaceImpactMemberId } from "@/lib/wiki/workspace-impact/scope";
-import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapUrl, workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
 import { isDrifted } from "@/lib/wiki/workspace/connection-drift-model";
@@ -215,9 +214,19 @@ function CallWords({ workspace, call }: { workspace: string; call: WorkspaceCall
 }
 
 /** The way back to the Workspace, then the map, then the selected Feature; where the reader stands is no link. */
-function Crumbs({ workspace, selected }: { workspace: Workspace; selected: string | null }) {
+function Crumbs({ workspace, view }: { workspace: Workspace; view: WorkspaceMapView }) {
+  const { selection, externalSelection, connectionSelection } = view;
+  const connection = connectionSelection?.connection.connection;
+  const selected = selection?.feature.name ?? externalSelection?.external.name ??
+    (connection ? `Connection: ${CONNECTION_VERB_WORDS[connection.verb]}` : null);
+  const place = {
+    member: selection?.projectId,
+    feature: selection?.feature.featureId,
+    external: externalSelection?.external.key,
+    connection: connection?.connectionId,
+  };
   const trail: { name: string; href: string | null }[] = [
-    { name: workspace.name, href: workspaceUrl(workspace.id) },
+    { name: workspace.name, href: workspaceUrl(workspace.id, "overview", place) },
     { name: "Feature map", href: selected !== null ? workspaceMapUrl(workspace.id) : null },
     ...(selected !== null ? [{ name: selected, href: null }] : []),
   ];
@@ -534,8 +543,7 @@ function OverviewDiagram({
   const connections = flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [arrow] : []));
   const connectionGaps = view.connections.filter((connection) => !isDrawn(connection));
   const lonely = flow.frames.filter((frame) => frame.alone.length > 0);
-  const foldedInto = new Set(view.folds.map((fold) => fold.connectionId));
-  const foldedRequests = view.folds.reduce((sum, fold) => sum + fold.covered.evidence.length, 0);
+  const { foldedByCall } = view.callTotals;
   const canvas = (laid: WorkspaceMapView["laid"]) => (
     <MapCanvas workspace={workspace} laid={laid} selectedId={selectedId} selectedConnection={connectionSelection} />
   );
@@ -544,8 +552,8 @@ function OverviewDiagram({
       {/* The canvas and the panel share a row on a wide screen and stack on a narrow one. */}
       <div className={detail ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:items-start lg:gap-5" : ""}>
         <div className="min-w-0" data-map-canvas-area>
-          {view.rawLaid && <CallFoldSwitch requests={foldedRequests} connections={foldedInto.size} />}
-          <MapFilterBar foldedRequests={foldedRequests} />
+          {view.rawLaid && <CallFoldSwitch totals={view.callTotals} />}
+          <MapFilterBar totals={view.callTotals} />
           <FilteredCanvas>
             {view.rawLaid ? <CallFoldCanvas folded={canvas(view.laid)} raw={canvas(view.rawLaid)} /> : canvas(view.laid)}
           </FilteredCanvas>
@@ -560,7 +568,7 @@ function OverviewDiagram({
       <section aria-labelledby="workspace-map-across" className="mt-5">
         <h2 id="workspace-map-across" className="flex items-center gap-1.5 text-sm font-semibold">
           <ArrowRightLeft className="size-3.5" aria-hidden />
-          Hand-overs between members
+          User Hand-overs between members
         </h2>
         {across.length > 0 ? (
           <ul className="mt-2 space-y-1 text-sm" data-across-hand-overs>
@@ -578,14 +586,17 @@ function OverviewDiagram({
       <section aria-labelledby="workspace-map-calls" className="mt-5">
         <h2 id="workspace-map-calls" className="flex items-center gap-1.5 text-sm font-semibold">
           <Unplug className="size-3.5" aria-hidden />
-          Calls between members
+          Observed HTTP calls between members
         </h2>
+        {view.truncatedMembers.length > 0 && (
+          <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+            The HTTP scan was incomplete for {view.truncatedMembers.join(", ")}. Some requests or routes may be missing.
+          </p>
+        )}
         {calls.length > 0 ? (
           <ul className="mt-2 space-y-2 text-sm" data-calls>
             {calls.map((arrow) => {
-              const folded = view.folds
-                .filter((fold) => `call:${fold.call}` === arrow.id)
-                .reduce((sum, fold) => sum + fold.covered.evidence.length, 0);
+              const folded = foldedByCall[arrow.id] ?? 0;
               return folded > 0 ? (
                 <FoldedCallItem key={arrow.id} sentence={callSentence(arrow.call)} folded={folded} of={arrow.call.evidence.length}>
                   <CallWords workspace={workspace} call={arrow.call} />
@@ -599,7 +610,9 @@ function OverviewDiagram({
           </ul>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">
-            No member&rsquo;s code requests a route another member serves, from a file a Feature cites.
+            {view.callGaps.length > 0
+              ? "The observed requests could not be matched to Feature pairs. See the gaps below."
+              : "No matching requests were found in the scanned files cited by Features."}
           </p>
         )}
       </section>
@@ -607,7 +620,7 @@ function OverviewDiagram({
       <section aria-labelledby="workspace-map-connections" className="mt-5">
         <h2 id="workspace-map-connections" className="flex items-center gap-1.5 text-sm font-semibold">
           <Cable className="size-3.5" aria-hidden />
-          Connections on the map
+          Recorded Connections on the map
         </h2>
         {connections.length > 0 ? (
           <ul className="mt-2 space-y-1.5 text-sm" data-connections-drawn>
@@ -862,7 +875,7 @@ function SelectionDetail({
   reading,
   selection,
   up,
-  opensHere,
+  selectionUrl,
   actions,
 }: {
   workspace: string;
@@ -871,7 +884,7 @@ function SelectionDetail({
   /** The URL that closes it: the map with nothing selected. */
   up: string;
   /** Whether a link by its member's Project id opens that member's own checkout here. */
-  opensHere: boolean;
+  selectionUrl: string | null;
   actions?: ReactNode;
 }) {
   const { feature, projectId, memberName, goesTo, reachedFrom, calls, calledBy, connectionsOut, connectionsIn } = selection;
@@ -1005,9 +1018,9 @@ function SelectionDetail({
       )}
 
       {/* The map is read here and changed nowhere: a change is made in the member's own Feature map. */}
-      {opensHere ? (
+      {selectionUrl ? (
         // The words shrink and wrap beside the icon: a member's name may be one long unbroken token.
-        <a href={featureUrl(projectId, feature)} data-open-in-project className={`mt-5 flex max-w-full items-start gap-1.5 text-sm ${LINK}`}>
+        <a href={selectionUrl} data-open-in-project className={`mt-5 flex max-w-full items-start gap-1.5 text-sm ${LINK}`}>
           <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 [overflow-wrap:anywhere]">Open in {memberName}&rsquo;s Feature map</span>
         </a>
@@ -1148,20 +1161,12 @@ export function WorkspaceFeatureMap({
   workspace,
   view,
   move,
-  openable,
   subjectActions,
 }: {
   workspace: Workspace;
   view: WorkspaceMapView;
   /** What a move of the members' own cross-member Hand-overs into this Workspace would change; absent where it was not read. */
   move?: HandOverMovePlan;
-  /**
-   * The members, by registry identity, whose own checkout a link by their
-   * Project id opens here (`openableMemberIdentities`): a selected Feature
-   * links to its member's map only when the member it was read from is one.
-   * Absent, every member is taken to be openable.
-   */
-  openable?: readonly string[];
   /**
    * What to offer about the selected Feature, Connection or External, in its
    * panel's head beside Close. The extension point for an action such as
@@ -1206,14 +1211,7 @@ export function WorkspaceFeatureMap({
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div className="mx-auto w-full max-w-7xl px-5 pb-24 pt-10 sm:px-8">
-        <Crumbs
-          workspace={workspace}
-          selected={
-            selection?.feature.name ??
-            externalSelection?.external.name ??
-            (connectionSelection ? `Connection: ${CONNECTION_VERB_WORDS[connectionSelection.connection.connection.verb]}` : null)
-          }
-        />
+        <Crumbs workspace={workspace} view={view} />
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <MapIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           {/* A Workspace name may be one unbroken word of 80 characters: it breaks rather than widen the page. */}
@@ -1253,7 +1251,7 @@ export function WorkspaceFeatureMap({
                     reading={reading}
                     selection={selection}
                     up={up}
-                    opensHere={!openable || openable.includes(selection.memberIdentity)}
+                    selectionUrl={view.selectionUrl}
                     actions={subjectActions?.({
                       kind: "feature",
                       projectId: selection.projectId,

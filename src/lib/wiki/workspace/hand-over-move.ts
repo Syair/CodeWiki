@@ -34,7 +34,7 @@ import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { handOversInMemberMap, nameEnd, type NamedHandOverEnd } from "./cross-member-hand-overs";
 import { readWorkspaceMemberships, workspacesHolding, type WorkspaceMembership } from "./hand-over-routing";
 import { lookUpForeignFeature } from "./hand-overs";
-import { readMapMember } from "./map-members";
+import { readLocalMapMember } from "./map-members";
 import type { MapMember } from "./workspace-map";
 import { NO_WORKSPACE_MAP, type CrossMemberHandOver, type WorkspaceMapRevision } from "./workspace-map-file";
 import {
@@ -81,7 +81,7 @@ export type MoveDeps = {
   lock?: LocationLock;
 };
 
-const readMembers = async (workspace: Workspace) => Promise.all((await resolveWorkspaceMembers(workspace)).map(readMapMember));
+const readMembers = async (workspace: Workspace) => Promise.all((await resolveWorkspaceMembers(workspace)).map(readLocalMapMember));
 
 const end = (members: readonly MapMember[], projectId: ProjectId, featureId: FeatureId): MoveEnd =>
   nameEnd(members, { projectId, featureId });

@@ -84,6 +84,48 @@ describe("readMemberCards", () => {
     return paths.map((path) => ({ identity: path, project: projects.find((project) => project.path === path) ?? null }));
   }
 
+  it.each([1, 4, 8, 12])("scans the registry once per Search validation pass for %d members", async (n) => {
+    const paths: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const { path } = await checkout("project" + i, { id: true });
+      await addProject({ path });
+      paths.push(path);
+    }
+    const list = await members(...paths);
+    const { searchWorkspace } = await import("./workspace-search");
+    const registry = vi.spyOn(await import("@/lib/projects/registry"), "loadRegistry");
+    const policy = vi.spyOn(await import("@/lib/wiki/placement/policy"), "readWikiProjectId");
+    try {
+      const result = await searchWorkspace(list, "find", {
+        searches: { pages: async () => [], capabilities: async () => [], map: async () => ({ features: [], charts: [] }) },
+      });
+      expect(result.members.filter((member) => member.projectId)).toHaveLength(n);
+      expect(registry).toHaveBeenCalledTimes(2);
+      expect(policy.mock.calls.length).toBeLessThanOrEqual(4 * n);
+    } finally {
+      registry.mockRestore();
+      policy.mockRestore();
+    }
+  });
+
+  it("checks the binding again after Search, even when the directory and Project id did not change", async () => {
+    const a = await checkout("alpha", { id: true });
+    const b = join(work, "beta");
+    await cp(a.path, b, { recursive: true });
+    for (const path of [a.path, b]) await addProject({ path });
+    await bindProjectCheckout(a.id!, a.path);
+    const { searchWorkspace } = await import("./workspace-search");
+    const result = await searchWorkspace(await members(a.path), "find", {
+      searches: {
+        pages: async () => {
+          await bindProjectCheckout(a.id!, b);
+          return [];
+        },
+      },
+    });
+    expect(result.members[0]).toMatchObject({ projectId: null, checkout: null, unopenable: expect.stringMatching(/changed/) });
+  });
+
   it("links a member to its own wiki only where its Project id opens that checkout, and counts its Features", async () => {
     const own = await checkout("own", { id: true, map: featureMap() });
     const bare = await checkout("bare", { map: "{ not json" });
@@ -96,7 +138,7 @@ describe("readMemberCards", () => {
     const cards = await readMemberCards(await members(own.path, bare.path, empty.path, copy, join(work, "gone")));
     const [ownCard, bareCard, emptyCard, copyCard, goneCard] = cards;
 
-    expect(ownCard).toMatchObject({ wikiUrl: `/p/${own.id}/wiki/features`, wikiNote: null, map: "ok", features: 1 });
+    expect(ownCard).toMatchObject({ wikiUrl: expect.stringContaining(`/p/${own.id}/wiki/features?checkout=`), wikiNote: null, map: "ok", features: 1 });
     // No Project id: no address, and the words say where one is set, never a write from here.
     expect(bareCard).toMatchObject({ wikiUrl: null, map: "unreadable", features: null });
     expect(bareCard!.wikiNote).toMatch(/no Project id.*project switcher/);
@@ -105,7 +147,7 @@ describe("readMemberCards", () => {
     expect(emptyCard!.mapProblem).toBeNull();
     expect(ownCard!.mapProblem).toBeNull();
     // A wiki with no Feature map yet is still a member the reader can open.
-    expect(emptyCard).toMatchObject({ wikiUrl: `/p/${empty.id}/wiki/features`, map: "none", features: null });
+    expect(emptyCard).toMatchObject({ wikiUrl: expect.stringContaining(`/p/${empty.id}/wiki/features?checkout=`), map: "none", features: null });
     // The copy holds the same id, bound to the original: a link by that id would open the original.
     expect(copyCard).toMatchObject({ wikiUrl: null, map: "ok", features: 1 });
     expect(copyCard!.wikiNote).toContain(own.path);
@@ -148,7 +190,7 @@ describe("readMemberCards", () => {
     // A string is quoted only up to a bounded preview.
     expect(longCard!.wikiNote).toContain(`("${"x".repeat(40)}…")`);
     expect(longCard!.wikiNote!.length).toBeLessThan(400);
-    expect(healthyCard).toMatchObject({ wikiUrl: `/p/${healthy.id}/wiki/features`, map: "ok", features: 1 });
+    expect(healthyCard).toMatchObject({ wikiUrl: expect.stringContaining(`/p/${healthy.id}/wiki/features?checkout=`), map: "ok", features: 1 });
   });
 
   it("names no checkout for an id several checkouts hold and none was chosen to serve", async () => {

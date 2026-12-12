@@ -208,6 +208,7 @@ export function OverviewFlowView({
 
         {selected && (
           <FeatureFlowDetail
+            key={selected.feature.featureId}
             view={selected}
             failedBindings={failedBindings}
             up={featureMapWikiUrl({ overview: true })}

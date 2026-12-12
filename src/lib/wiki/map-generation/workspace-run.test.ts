@@ -690,6 +690,18 @@ describe("Feature map generation for a Workspace", () => {
     expect(brief).not.toContain("Incoming GET /orders");
   });
 
+  it("stops the queue on a failure before the first proposal and retains the cause", async () => {
+    const web = await member("web", id("A"));
+    const evidence = await import("@/lib/wiki/workspace/relationship-evidence");
+    vi.spyOn(evidence, "collectWorkspaceRelationshipEvidence").mockRejectedValueOnce(new Error("Could not collect evidence."));
+    const agentFor = vi.fn(async () => createFakeAgent({ respond: answer(proposal("browse")) }));
+    startWorkspaceMapRun(input([web.member], agentFor));
+    const snapshot = await settled();
+    expect(snapshot).toMatchObject({ phase: "error", error: expect.stringContaining("Could not collect evidence.") });
+    expect(snapshot.members.map(({ status }) => status)).toEqual(["unstarted"]);
+    expect(agentFor).not.toHaveBeenCalled();
+  });
+
   it("cancels during the shared scan without starting another scan or resolving an Agent", async () => {
     const web = await member("web", id("A"));
     const api = await member("api", id("B"));

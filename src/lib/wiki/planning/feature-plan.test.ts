@@ -67,6 +67,42 @@ describe("from a pending Feature to a Page", () => {
     expect((await review()).ok).toBe(false);
   });
 
+  it("audit: a Category that cannot be reused does not suggest an impossible link", async () => {
+    await writeMap();
+    await writePage("category", ["---", "id: " + pageId, "title: " + feature.name, "type: overview",
+      "role: category", "generated_at_sha: abc1234", "references: []", "---", "", "Choose a topic.", ""]
+      .join("\n"), { wikiDir });
+    const plan = await open();
+    expect(plan.pageCount).toBe(1);
+    expect(plan.candidates).toHaveLength(0);
+    expect(plan.blocked ?? "").not.toMatch(/review it before linking/i);
+    expect(plan.blocked).toMatch(/category.*different title/i);
+    expect(plan.canRename).toBe(true);
+    const rename = (title: string) => planFeature({ cwd, wikiDir, featureId, mode: "review", token: plan.token, title });
+    expect((await rename(" Ｓubmit   purchase ")).ok).toBe(false);
+    expect(await rename("Submit a purchase from the cart")).toMatchObject({
+      ok: true, snapshot: { phase: "review", draftPages: [{ title: "Submit a purchase from the cart", features: [featureId] }] },
+    });
+    const draft = publicSnapshot(cwd);
+    const agent = createFakeAgent({ respond: [] });
+    const runBatch = vi.fn(async () => {});
+    const approval = await approveOutlineWithBacklog({
+      cwd, wikiDir, agentId: agent.id, pageIds: [draft.draftPages[0].id],
+      authority: "human", reviewRevision: draft.reviewRevision!,
+    }, { runBatch, resolveAgent: async () => ({ ok: true, agent }) } as unknown as PlanningLifecycleDeps);
+    expect(approval.ok).toBe(true);
+    expect(runBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces a similar title for review without blocking the new Page", async () => {
+    await writeMap();
+    await writePage("nearby", source("Submit purchase from the cart"), { wikiDir });
+    const plan = await open();
+    expect(plan.candidates[0]).toMatchObject({ exact: false, near: true });
+    expect(plan.blocked).toBeNull();
+    expect((await review()).ok).toBe(true);
+  });
+
   it("offers reuse, rejects stale Page bytes and binds only after explicit confirmation", async () => {
     await writePage("checkout", source(feature.name), { wikiDir });
     expect(await describeFeaturePlan(wikiDir, featureId)).toBeNull();

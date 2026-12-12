@@ -133,7 +133,7 @@ describe("useProcessRun", () => {
         .mockResolvedValueOnce(ok({ run: snap("running", "run-a") }))
         .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
         .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
-      const { result } = mount();
+      const { result } = mount({ followLatest: true });
       await flush();
       await tick(2);
       expect(client.read).toHaveBeenCalledTimes(3);
@@ -340,6 +340,19 @@ describe("useProcessRun", () => {
     expect(terminal.map((s) => s.phase)).toEqual(["cancelled"]);
   });
 
+  it("detaches instead of accepting a successor from a late cancel", async () => {
+    client.read.mockResolvedValue(ok({ run: snap("running", "shown") }));
+    const { result } = mount();
+    await flush();
+    await tick();
+    expect(client.read).toHaveBeenLastCalledWith("shown");
+    client.cancel.mockResolvedValue(ok({ run: snap("complete", "other") }));
+    await act(async () => { await result.current.cancel(); });
+    expect(result.current.snapshot).toBeNull();
+    expect(losses.at(-1)?.reason).toBe("evicted");
+    expect(terminal).toEqual([]);
+  });
+
   it("names the run it shows when it cancels", async () => {
     client.read.mockResolvedValue(ok({ run: snap("running", "shown") }));
     const { result } = mount();
@@ -349,6 +362,18 @@ describe("useProcessRun", () => {
       await result.current.cancel();
     });
     expect(client.cancel).toHaveBeenCalledWith(snap("running", "shown"));
+  });
+
+  it("pins an explicit reread to the attached run even if the server returns a replacement", async () => {
+    client.read.mockResolvedValueOnce(ok({ run: snap("running", "own") }));
+    const { result } = mount();
+    await flush();
+    client.read.mockResolvedValueOnce(ok({ run: snap("running", "other") }));
+    await act(async () => {
+      expect(await result.current.reread()).toEqual(ok({ run: null }));
+    });
+    expect(client.read).toHaveBeenLastCalledWith("own");
+    expect(result.current.snapshot).toEqual(snap("running", "own"));
   });
 
   it("rereads after a detach and adopts what the surface would adopt on mount", async () => {

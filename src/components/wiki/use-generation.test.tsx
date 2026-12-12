@@ -115,8 +115,8 @@ describe("useGeneration action identity", () => {
     const afterMount = deletes;
     for (let i = 0; i < 5; i += 1) act(() => rerender());
 
-    // Closing once means cancelling once, however often the modal re-renders.
+    // Without a selected run, closing a modal must never cancel another tab's run.
     expect(deletes).toBe(afterMount);
-    expect(afterMount).toBe(1);
+    expect(afterMount).toBe(0);
   });
 });

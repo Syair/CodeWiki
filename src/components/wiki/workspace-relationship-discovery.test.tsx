@@ -133,7 +133,7 @@ describe("WorkspaceRelationshipDiscovery", () => {
     const user = userEvent.setup();
     render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
 
-    await user.click(screen.getByRole("button", { name: "Discover relationships" }));
+    await user.click(screen.getByRole("button", { name: "Discover cross-project calls" }));
     expect(await screen.findByText(/Scanning the members' code/)).toBeInTheDocument();
     const started = calls.find((call) => call.method === "POST")!;
     expect(started.url).toBe("/api/workspaces/relationship-discovery?id=ws");
@@ -144,7 +144,7 @@ describe("WorkspaceRelationshipDiscovery", () => {
     expect(calls.find((call) => call.method === "DELETE")!.url).toBe(
       "/api/workspaces/relationship-discovery?id=ws&runId=relationship-discovery-1",
     );
-    expect(screen.getByRole("button", { name: "Discover relationships" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Discover cross-project calls" })).toBeEnabled();
   });
 
   it("only requests an evaluation after a click, and names the current proposal on each retry", async () => {
@@ -174,7 +174,7 @@ describe("WorkspaceRelationshipDiscovery", () => {
     pending(snapshot());
     render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
     expect(await screen.findByRole("list", { name: "Discovered candidates" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Discover relationships" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Discover cross-project calls" })).not.toBeInTheDocument();
   });
 
   it("names an unusable Workspace map as a gap, and a refused start in the same way", async () => {
@@ -188,10 +188,10 @@ describe("WorkspaceRelationshipDiscovery", () => {
     );
     expect(screen.getByText("Discovery cannot run on this Workspace")).toBeInTheDocument();
     expect(screen.getByText("workspace-map.json is corrupt.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Discover relationships" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Discover cross-project calls" })).toBeDisabled();
 
     rerender(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Discover relationships" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Discover cross-project calls" }));
     const gap = await screen.findByRole("alert");
     expect(gap).toHaveTextContent("Discovery could not continue");
     expect(gap).toHaveTextContent("A Relationship Discovery Run is active or a proposal awaits review.");
@@ -342,7 +342,7 @@ describe("WorkspaceRelationshipDiscovery", () => {
     await waitFor(() => expect(reads).toBe(2));
     // The approval landed, so no proposal is offered for a second decision.
     expect(screen.queryByRole("list", { name: "Discovered candidates" })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Discover relationships" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Discover cross-project calls" })).toBeEnabled());
   });
 
   // Verification of PR #207: the read that should settle a lost answer can fail as well.
@@ -377,7 +377,7 @@ describe("WorkspaceRelationshipDiscovery", () => {
     expect(refresh).not.toHaveBeenCalled();
     // The old proposal is not offered for a decision, and no new run can start, until the outcome is known.
     expect(screen.queryByRole("list", { name: "Discovered candidates" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Discover relationships" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Discover cross-project calls" })).toBeDisabled();
 
     offline = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
@@ -387,7 +387,7 @@ describe("WorkspaceRelationshipDiscovery", () => {
     expect(reads).toEqual(["ok", "failed", "ok"]);
     // The approval landed, so there is nothing left to decide.
     expect(screen.queryByRole("list", { name: "Discovered candidates" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Discover relationships" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Discover cross-project calls" })).toBeEnabled();
   });
 
   it("brings a proposal back for review when its approval's answer was lost before it landed", async () => {

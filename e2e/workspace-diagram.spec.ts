@@ -127,7 +127,7 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
   await expect(members.getByRole("link", { name: /shop-web.*1 Feature/ })).toBeVisible();
   await expect(members.getByRole("link", { name: /shop-api.*1 Feature/ })).toHaveAttribute(
     "href",
-    /^\/p\/[0-9A-Z]{26}\/wiki\/features$/,
+    /^\/p\/[0-9A-Z]{26}\/wiki\/features\?checkout=[a-f0-9]{64}$/,
   );
 
   // The diagram is the Overview's main content: under the search entry, above the members at a glance (COD-302).
@@ -154,9 +154,9 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
   await expect(handOvers.locator("[data-arrow-evidence='hand-over'] li")).toHaveText(
     "Done with Log in in shop-web, the user goes on to Issue a session in shop-api.",
   );
-  await expect(handOvers.getByRole("link", { name: "Issue a session" })).toHaveAttribute(
+  await expect(handOvers.getByRole("link", { name: "Issue a session", exact: true })).toHaveAttribute(
     "href",
-    new RegExp(`/wiki/features/issue-a-session--${API_FEATURE}$`),
+    new RegExp(`/wiki/features/issue-a-session--${API_FEATURE}\\?checkout=[a-f0-9]{64}$`),
   );
 
   // The keyboard reaches the other label and opens it too.
@@ -226,7 +226,7 @@ test("a Workspace's Feature map joins the Features of its members, and leaves ea
   await expect(detail.locator("[data-called-by]")).toContainText("Log in in shop-web, on GET /api/orders");
   await expect(detail.getByRole("link", { name: /Open in shop-api.s Feature map/ })).toHaveAttribute(
     "href",
-    new RegExp(`^/p/[0-9A-Z]{26}/wiki/features/issue-a-session--${API_FEATURE}$`),
+    new RegExp(`^/p/[0-9A-Z]{26}/wiki/features/issue-a-session--${API_FEATURE}\\?checkout=[a-f0-9]{64}$`),
   );
   expect(await blockingViolations(page)).toEqual([]);
 
@@ -241,4 +241,48 @@ test("a Workspace's Feature map joins the Features of its members, and leaves ea
     await expect(detail).toHaveCount(0);
     await page.screenshot({ path: "screenshots/desktop-11d-workspace-feature-map.png", fullPage: true });
   }
+});
+
+test("a Hand-over destination stays selected across Overview, Projects and the Feature map", async ({ page }) => {
+  const base = `/w/${encodeURIComponent(workspaceId)}`;
+  await page.goto(base);
+  const diagram = page.locator("[data-system-diagram]");
+  await diagram.getByRole("button", { name: /Done with Log in/ }).click();
+  await diagram.getByRole("link", { name: "Show Issue a session on the Workspace map" }).click();
+  const selected = page.locator("[data-selected-feature]").getByRole("heading", { name: "Issue a session" });
+  await expect(selected).toBeVisible();
+  const fields = new URL(page.url()).search;
+  expect(new URLSearchParams(fields).get("f")).toBe(API_FEATURE);
+  const sections = page.getByRole("navigation", { name: "Workspace sections" });
+  const overview = page.getByRole("navigation", { name: "Levels of the Workspace map" })
+    .getByRole("link", { name: "E2E workspace diagram" });
+  await expect(overview).toHaveAttribute("href", base + fields);
+  await overview.click();
+  await expect(diagram.getByRole("button", { name: /Done with Log in/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(diagram.locator("[data-workspace-map-link]")).toHaveAttribute("href", base + "/map" + fields);
+  await sections.getByRole("link", { name: "Projects" }).click();
+  await expect(page).toHaveURL(base + "/projects" + fields);
+  await page.reload();
+  await expect(sections.getByRole("link", { name: "Feature Map" })).toHaveAttribute("href", base + "/map" + fields);
+  await sections.getByRole("link", { name: "Feature Map" }).click();
+  await expect(selected).toBeVisible();
+});
+
+test("an old Workspace link refuses a newly bound checkout even if it shares the Project id", async ({ page }) => {
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}`);
+  const member = page.locator("[data-system-diagram]").getByRole("link", { name: /shop-api.*1 Feature/ });
+  const href = await member.getAttribute("href");
+  const projectId = href!.split("/")[2];
+  const path = join(scratch, "api-copy");
+  await mkdir(join(path, ".codewiki"), { recursive: true });
+  await writeFile(join(path, ".codewiki", "policy.json"), JSON.stringify({ project: { id: projectId } }));
+  const headers = { Origin: origin };
+  expect((await api.post("/api/projects", { data: { path }, headers })).ok()).toBe(true);
+  paths.push(path);
+  expect((await api.post("/api/projects/binding", { data: { projectId, path }, headers })).ok()).toBe(true);
+  await page.goto(href!);
+  await expect(page.getByRole("heading", { name: "This linked Feature map is not opened" })).toBeVisible();
+  await page.goto(`/w/${encodeURIComponent(workspaceId)}`);
+  await expect(page.locator("[data-system-diagram]")).toBeVisible();
+  await expect(member).toHaveCount(0);
 });

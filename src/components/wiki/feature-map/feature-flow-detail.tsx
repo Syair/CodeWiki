@@ -305,7 +305,7 @@ export function FeatureFlowDetail({
         )}
         {(pages.length === 0 || pages.some(link => link.state === "pending")) && !failedBindings?.some(f => f.linkPage) && (
           <Link className={`${LINK} mt-2 inline-block text-sm`} href={featurePlanUrl(feature.featureId)}>
-            Link an existing Page or plan one
+            Plan Pages or link an existing Page
           </Link>
         )}
         <h4 className={`${HEADING} mb-1.5 mt-5`}>

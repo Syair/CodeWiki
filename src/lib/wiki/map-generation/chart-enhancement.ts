@@ -455,8 +455,8 @@ export function getChartEnhancement(projectPath: string): ChartEnhancementSnapsh
   return store.get(projectPath);
 }
 
-export function cancelChartEnhancement(projectPath: string): ChartEnhancementSnapshot | null {
-  return store.cancel(projectPath);
+export function cancelChartEnhancement(projectPath: string, runId?: string): ChartEnhancementSnapshot | null {
+  return store.cancel(projectPath, runId);
 }
 
 /** Test-only cleanup for the process-global store. */
@@ -520,62 +520,64 @@ export async function approveChartEnhancement(input: {
       message: "That State chart proposal is no longer there. Nothing was written. Start the enhancement again.",
     };
   }
-  const page = (await loadWikiPages(input.wikiDir)).find((candidate) => candidate.id === run.target.pageId);
-  const split = page ? splitPage(page.source) : null;
-  if (
-    !page ||
-    !split ||
-    pageRevision(page.source) !== run.proposal.pageRevision ||
-    (input.seenRevision !== undefined && input.seenRevision !== run.proposal.pageRevision)
-  ) {
-    return {
-      ok: false,
-      code: "conflict",
-      message:
-        "The Page changed since this State chart was proposed. Nothing was written: start the enhancement again from the Page as it is now.",
-    };
-  }
-  const outcome = await savePage(
-    {
-      id: run.target.pageId,
-      title: split.frontmatter.title,
-      type: split.frontmatter.type,
-      body: run.proposal.after,
-      capabilities: split.frontmatter.capabilities.map((capability) => ({
-        path: capability.path,
-        symbol: capability.symbol,
-        purpose: capability.purpose,
-        status: capability.status,
-      })),
-      expectedSource: page.source,
-    },
-    {
+  const { proposal } = run;
+  return store.decide<ChartEnhancementApproval>(input.cwd, input.runId, async () => {
+    const page = (await loadWikiPages(input.wikiDir)).find((candidate) => candidate.id === run.target.pageId);
+    const split = page ? splitPage(page.source) : null;
+    if (
+      !page ||
+      !split ||
+      pageRevision(page.source) !== proposal.pageRevision ||
+      (input.seenRevision !== undefined && input.seenRevision !== proposal.pageRevision)
+    ) {
+      return {
+        ok: false,
+        code: "conflict",
+        message:
+          "The Page changed since this State chart was proposed. Nothing was written: start the enhancement again from the Page as it is now.",
+      };
+    }
+    const outcome = await savePage(
+      {
+        id: run.target.pageId,
+        title: split.frontmatter.title,
+        type: split.frontmatter.type,
+        body: proposal.after,
+        capabilities: split.frontmatter.capabilities.map((capability) => ({
+          path: capability.path,
+          symbol: capability.symbol,
+          purpose: capability.purpose,
+          status: capability.status,
+        })),
+        expectedSource: page.source,
+      },
+      {
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        authority: input.authority,
+        ...(input.git ? { git: input.git } : {}),
+        ...(input.now ? { now: input.now } : {}),
+      },
+    );
+    if (outcome.status !== "updated") return refusalOf(outcome);
+    const { target, expectation } = run;
+    const featureIds = target.kind === "add" ? [target.featureId] : await featuresOfChart(input.wikiDir, target);
+    const bound = await bindPublished({
       cwd: input.cwd,
       wikiDir: input.wikiDir,
       authority: input.authority,
+      expectation: expectation ?? (await readBindingExpectation(input.wikiDir)),
+      targets: featureIds.map((featureId) => ({
+        featureId,
+        slug: outcome.page.slug,
+        pageId: outcome.page.id,
+        linkPage: false,
+      })),
       ...(input.git ? { git: input.git } : {}),
       ...(input.now ? { now: input.now } : {}),
-    },
-  );
-  if (outcome.status !== "updated") return refusalOf(outcome);
-  const { target, expectation } = run;
-  store.release(input.cwd);
-  const featureIds = target.kind === "add" ? [target.featureId] : await featuresOfChart(input.wikiDir, target);
-  const bound = await bindPublished({
-    cwd: input.cwd,
-    wikiDir: input.wikiDir,
-    authority: input.authority,
-    expectation: expectation ?? (await readBindingExpectation(input.wikiDir)),
-    targets: featureIds.map((featureId) => ({
-      featureId,
-      slug: outcome.page.slug,
-      pageId: outcome.page.id,
-      linkPage: false,
-    })),
-    ...(input.git ? { git: input.git } : {}),
-    ...(input.now ? { now: input.now } : {}),
+    });
+    return { ok: true, page: outcome.page, target, bindings: bound.outcomes };
   });
-  return { ok: true, page: outcome.page, target, bindings: bound.outcomes };
 }
 
 /**
@@ -600,8 +602,5 @@ async function featuresOfChart(wikiDir: string, target: { pageId: string; chartI
 
 /** Drop the proposal a run rests on. The Page is as it was: nothing had written it. */
 export function discardChartEnhancement(projectPath: string, runId: string): boolean {
-  const run = store.get(projectPath);
-  if (!run || run.id !== runId) return false;
-  store.release(projectPath);
-  return true;
+  return store.release(projectPath, runId);
 }

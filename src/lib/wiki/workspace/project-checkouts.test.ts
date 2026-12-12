@@ -11,7 +11,7 @@ vi.mock("@/lib/projects/project-state", async (importOriginal) => {
     await beforeGroup();
     return actual.updateProjectStateGroup(...args);
   };
-  return { ...actual, readProjectState: vi.fn(actual.readProjectState), updateProjectStateGroup };
+  return { ...actual, readProjectStateSnapshot: vi.fn(actual.readProjectStateSnapshot), updateProjectStateGroup };
 });
 import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
 import {
@@ -255,7 +255,7 @@ describe("Project id across registered checkouts", () => {
     expect(await openableMemberIdentities(members)).toEqual(["member-1", "member-2"]);
   });
 
-  it("reads each holder's binding once for an id several checkouts hold, not once per holder", async () => {
+  it("reads one binding snapshot across all checkouts that share an id", async () => {
     const { id, first, second } = await twins();
     for (const name of ["third", "fourth"]) {
       await cp(first, join(work, name), { recursive: true });
@@ -263,7 +263,7 @@ describe("Project id across registered checkouts", () => {
     }
     await bindProjectCheckout(id, second);
     const checkouts = await readProjectCheckouts();
-    const reads = vi.mocked(projectState.readProjectState);
+    const reads = vi.mocked(projectState.readProjectStateSnapshot);
     reads.mockClear();
 
     const openings = await projectIdOpenings(checkouts);
@@ -272,8 +272,7 @@ describe("Project id across registered checkouts", () => {
     expect([first, join(work, "third"), join(work, "fourth")].map((path) => openings.get(path))).toEqual(
       Array(3).fill({ kind: "elsewhere", path: second }),
     );
-    // Four holders, one resolution: four binding reads, where one per holder per holder was sixteen.
-    expect(reads).toHaveBeenCalledTimes(4);
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 
   it("refuses to bind a project whose wiki does not hold the id, and binds nothing", async () => {

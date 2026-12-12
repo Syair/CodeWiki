@@ -59,7 +59,10 @@ export function matchPath(call: readonly PathSegment[], route: readonly PathSegm
   let certainty: ApiCallCertainty = "certain";
   for (let i = 0; i < route.length; i++) {
     const want = route[i]!;
-    if (want.kind === "rest") return certainty;
+    if (want.kind === "rest") {
+      if (want.required && !call[i]) return null;
+      return call[i]?.kind === "rest" ? "guess" : certainty;
+    }
     const have = call[i];
     if (!have) return null;
     if (have.kind === "rest") return "guess";
@@ -122,8 +125,17 @@ export async function readApiCalls(
       if (caller.surface.routes.some((route) => serves(route, call) !== null)) continue;
       const reached = readings.flatMap((callee) => {
         if (callee === caller || !callee.surface) return [];
-        const route = callee.surface.routes.find((candidate) => serves(candidate, call) !== null);
-        return route ? [{ callee: callee.info.identity, route, certainty: serves(route, call)! }] : [];
+        let match: { callee: string; route: HttpRoute; certainty: ApiCallCertainty } | null = null;
+        for (const route of callee.surface.routes) {
+          const certainty = serves(route, call);
+          if (!certainty) continue;
+          if (match) {
+            match.certainty = "guess";
+            break;
+          }
+          match = { callee: callee.info.identity, route, certainty };
+        }
+        return match ? [match] : [];
       });
       for (const { callee, route, certainty } of reached) {
         const evidence = byCallee.get(callee) ?? [];

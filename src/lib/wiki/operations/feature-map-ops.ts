@@ -22,6 +22,7 @@
  * one a person approved is refused by name, since a person removes it.
  */
 
+import { normalizedTitle } from "@/lib/wiki/search/title-match";
 import { z } from "zod";
 import type { GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
@@ -131,9 +132,11 @@ const domainLabel = (map: FeatureMap, feature: Feature) => {
 };
 
 /** A Feature by its id, or by its name as written, case aside. */
-function lookUp(map: FeatureMap, ref: string): Feature | null {
-  const name = ref.trim().toLowerCase();
-  return map.features.find((feature) => feature.featureId === ref || feature.name.toLowerCase() === name) ?? null;
+function lookUp(map: FeatureMap, ref: string): Feature[] {
+  const byId = map.features.find((feature) => feature.featureId === ref.trim());
+  if (byId) return [byId];
+  const name = normalizedTitle(ref);
+  return map.features.filter((feature) => normalizedTitle(feature.name) === name);
 }
 
 function detailOf(map: FeatureMap, feature: Feature, own: FeatureMap): FeatureDetail {
@@ -231,7 +234,13 @@ export async function featureMapOp(
   const map = stored.length > 0 ? withStoredHandOvers(own, await ownProjectId(target), stored) : own;
   const revision = read.revision!;
   if (opts.feature !== undefined) {
-    const feature = lookUp(map, opts.feature);
+    const [feature, other] = lookUp(map, opts.feature);
+    if (other) {
+      return {
+        status: "no-such-feature",
+        message: `More than one Feature is named "${opts.feature}". Specify its Feature id. Read the map to see the ids and domains.`,
+      };
+    }
     if (!feature) {
       return {
         status: "no-such-feature",

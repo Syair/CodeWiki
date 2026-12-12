@@ -25,14 +25,14 @@
 
 import { layoutFlow, type FlowLayout } from "@/lib/util/flow-layout";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
-import type { FeatureId } from "@/lib/wiki/feature-map/id";
-import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { findFeature } from "@/lib/wiki/feature-map/outline";
-import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
-import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
-import { featureMapUrl, featureUrl } from "@/lib/wiki/placement/reader-url";
+import type { Feature } from "@/lib/wiki/feature-map/schema";
+import type { WorkspaceMapPlace } from "./workspace-url";
+import type { MapMember } from "./workspace-map";
+import { memberFeatureUrl, readMapMembers, type MemberReading } from "./map-members";
+import { AMBIGUOUS_MEMBER, projectOwner } from "./member-ownership";
 import { arrowLabel, FLOW_TYPE, wrappedLines } from "@/lib/wiki/reader/feature-map-flow";
-import { accessMember, hasRegisteredPair, memberName } from "./members";
+import { hasRegisteredPair } from "./members";
 import { readApiCalls, type ApiCallCertainty, type ApiCallEvidence } from "./api-calls";
 import type { DeclaredDependency } from "./npm-manifests";
 import { readPackageDependencies } from "./package-dependencies";
@@ -56,7 +56,7 @@ export type SystemMember = {
 };
 
 /** A Feature at one end of a hand-over between members, with the URL of its own reader when there is one. */
-export type SystemFeature = { name: string; url: string | null };
+export type SystemFeature = { name: string; url: string | null; place?: WorkspaceMapPlace };
 
 export type SystemHandOver = { from: SystemFeature; to: SystemFeature; unverified: boolean };
 
@@ -78,73 +78,42 @@ export type SystemDiagram = {
   labels: Record<string, string>;
 };
 
-type Reading = {
-  member: SystemMember;
-  projectId: ProjectId | null;
-  map: FeatureMap | null;
-};
-
-async function readMember(resolved: ResolvedMember): Promise<Reading> {
-  const name = memberName(resolved);
-  const access = await accessMember(resolved);
-  if (!access.ok) {
-    const unreadable = access.gap.kind !== "wiki-missing";
-    return {
-      member: { identity: resolved.identity, name, features: null, mapUrl: null, note: access.gap.message, gap: unreadable },
-      projectId: null,
-      map: null,
-    };
-  }
-  const [id, loaded] = await Promise.all([readWikiProjectId(access.target.wikiDir), readFeatureMap(access.target.wikiDir)]);
-  const projectId = id.kind === "valid" ? id.id : null;
-  const map = loaded.load.status === "ok" ? loaded.load.map : null;
-  const note =
-    projectId === null
-      ? "Its wiki has no Project id, so its Feature map cannot be opened from here."
-      : map === null
-        ? "Its Feature map cannot be read."
-        : null;
+function systemMember(read: MemberReading, members: readonly MemberReading[]): SystemMember {
+  const { identity, name, map, wikiUrl, note, gap, projectId } = read;
+  const ambiguous = projectId && !projectOwner(members, projectId);
   return {
-    member: {
-      identity: resolved.identity,
-      name,
-      features: map ? map.features.length : null,
-      mapUrl: projectId ? featureMapUrl(projectId) : null,
-      note,
-      gap: false,
-    },
-    projectId,
-    map,
+    identity, name, features: map?.features.length ?? null, mapUrl: wikiUrl, gap,
+    note: ambiguous ? AMBIGUOUS_MEMBER : read.wikiNote ?? note,
   };
 }
 
-function feature(projectId: ProjectId | null, map: FeatureMap | null, featureId: FeatureId, fallback: string): SystemFeature {
-  const found = map ? findFeature(map, featureId) : null;
-  if (!found) return { name: fallback, url: null };
-  return { name: found.name, url: projectId ? featureUrl(projectId, found) : null };
+function systemFeature(member: MapMember, feature: Feature): SystemFeature {
+  return {
+    name: feature.name,
+    url: memberFeatureUrl(member, feature),
+    ...(member.projectId && { place: { member: member.projectId, feature: feature.featureId } }),
+  };
 }
 
-/** The hand-overs from one member's Features to another member's, bundled per pair of members. */
-function handOverArrows(readings: readonly Reading[]): SystemArrow[] {
-  const byProject = new Map<string, Reading>();
-  for (const reading of readings) if (reading.projectId) byProject.set(reading.projectId, reading);
+function handOverArrows(readings: readonly MemberReading[]): SystemArrow[] {
   const arrows = new Map<string, Extract<SystemArrow, { kind: "hand-over" }>>();
   for (const from of readings) {
-    if (!from.map) continue;
+    if (!from.map || (from.projectId && projectOwner(readings, from.projectId) !== from)) continue;
     for (const source of from.map.features) {
       for (const entry of source.handsOverTo) {
         if (!("projectId" in entry)) continue;
-        const to = byProject.get(entry.projectId);
+        const to = projectOwner(readings, entry.projectId);
         if (!to || to === from) continue;
-        const id = `hand-over:${from.member.identity}>${to.member.identity}`;
+        const target = to.map ? findFeature(to.map, entry.featureId) : null;
+        const id = `hand-over:${from.identity}>${to.identity}`;
         const handOver: SystemHandOver = {
-          from: { name: source.name, url: from.projectId ? featureUrl(from.projectId, source) : null },
-          to: feature(to.projectId, to.map, entry.featureId, `Feature ${entry.featureId}`),
+          from: systemFeature(from, source),
+          to: target ? systemFeature(to, target) : { name: `Feature ${entry.featureId}`, url: null },
           unverified: entry.unverified === true,
         };
         const arrow = arrows.get(id);
         if (arrow) arrow.handOvers.push(handOver);
-        else arrows.set(id, { kind: "hand-over", id, from: from.member.identity, to: to.member.identity, handOvers: [handOver] });
+        else arrows.set(id, { kind: "hand-over", id, from: from.identity, to: to.identity, handOvers: [handOver] });
       }
     }
   }
@@ -176,12 +145,13 @@ export async function readSystemDiagram(
   location: string | null,
   /** The cross-member Hand-overs other Workspaces store, which this one reads between its own members too. */
   elsewhere: readonly CrossMemberHandOver[] = [],
+  maps: Promise<MemberReading[]> = readMapMembers(members),
 ): Promise<SystemDiagram> {
   // Only the arrows are used here. The cards, gaps and stored assertions
   // still need the same reads even with a single registered checkout.
   const pair = hasRegisteredPair(members);
   const [own, packages, api, held] = await Promise.all([
-    Promise.all(members.map(readMember)),
+    maps,
     pair ? readPackageDependencies(members) : { dependencies: [] },
     pair ? readApiCalls(members) : { calls: [] },
     readWorkspaceMapState(location),
@@ -196,7 +166,8 @@ export async function readSystemDiagram(
       : held.status === "no-location"
         ? { count: 0, problem: null }
         : { count: null, problem: held.message };
-  const unreadable = new Set(readings.filter((reading) => reading.member.gap).map((reading) => reading.member.identity));
+  const boxes = readings.map((reading) => systemMember(reading, readings));
+  const unreadable = new Set(boxes.filter((member) => member.gap).map((member) => member.identity));
   const arrows: SystemArrow[] = [
     ...handOverArrows(readings),
     ...packages.dependencies
@@ -226,7 +197,7 @@ export async function readSystemDiagram(
   const labels = Object.fromEntries(arrows.map((arrow) => [arrow.id, systemLabel(arrow)]));
   const { label } = FLOW_TYPE;
   const layout = await layoutFlow({
-    boxes: readings.map(({ member }) => ({
+    boxes: boxes.map((member) => ({
       id: member.identity,
       width: MEMBER_BOX.width,
       height: MEMBER_BOX.padding * 2 + wrappedLines(member.name, MEMBER_BOX.nameChars) * MEMBER_BOX.nameLine + MEMBER_BOX.countLine,
@@ -245,5 +216,5 @@ export async function readSystemDiagram(
       },
     })),
   });
-  return { members: readings.map(({ member }) => member), externals, arrows, layout, labels };
+  return { members: boxes, externals, arrows, layout, labels };
 }

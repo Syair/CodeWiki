@@ -114,7 +114,7 @@ describe("WorkspaceView Overview", () => {
     expect(within(search).getByRole("searchbox")).toHaveAttribute("name", "q");
     // No results are drawn here, and no write is offered.
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^(Delete|Edit projects|Rename|Move|Generate Feature maps)$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Delete|Edit projects|Rename|Move|Generate project Feature maps)$/ })).not.toBeInTheDocument();
   });
 
   it("shows every member at a glance, a gap beside the readable ones, and is useful with no Feature map", () => {

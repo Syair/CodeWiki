@@ -93,13 +93,14 @@ describe("workspaceMapModel", () => {
     ]);
   });
 
-  it("puts the first of two checkouts of one project on the map, and says so of the second", () => {
+  it("draws the bound checkout and explains why the other copy is absent", () => {
     const { members } = shop();
     const twin: MapMember = { ...members[1]!, identity: "/work/api-copy", name: "api copy" };
+    members[1]!.checkout = "api-checkout";
     const model = workspaceMapModel([...members, twin]);
 
     expect(model.drawn.map((member) => member.name)).toEqual(["web", "api"]);
-    expect(model.members.at(-1)!.note).toBe("api has the same Project id, and is on the map in its place.");
+    expect(model.members.at(-1)!.note).toBe("api serves the same Project id. Its checkout is used on this map.");
     // A selected Feature names the very checkout it was read from, not just the id the twins share (COD-303).
     const feature = members[1]!.map!.features[0]!;
     expect(workspaceSelection(model, members[1]!.projectId!, feature.featureId)!.memberIdentity).toBe(members[1]!.identity);

@@ -105,6 +105,19 @@ describe("the Feature map for an Agent", () => {
   });
 
   describe("read", () => {
+    it("requires an id to disambiguate a name and prefers an actual id to a matching name", async () => {
+      const path = featureMapPath(target.wikiDir);
+      const map = JSON.parse(await readFile(path, "utf8"));
+      map.features[1].name = " Search   the WIKI ";
+      await writeFile(path, JSON.stringify(map));
+      const read = await featureMapOp(target, { feature: "search the wiki" });
+      expect(read).toMatchObject({ status: "no-such-feature", message: expect.stringMatching(/more than one.*id/i) });
+      expect(await featureMapOp(target, { feature: ids.search })).toMatchObject({ status: "ok", feature: { featureId: ids.search } });
+      map.features[0].name = ids.signIn;
+      await writeFile(path, JSON.stringify(map));
+      expect(await featureMapOp(target, { feature: ids.signIn })).toMatchObject({ status: "ok", feature: { featureId: ids.signIn } });
+    });
+
     it("lists every Feature at a glance with the revision an edit names", async () => {
       expect(await featureMapOp(target)).toEqual({
         status: "ok",

@@ -7,7 +7,7 @@ import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapUrl } from "@/lib/wiki/workspace/workspace-url";
 import { connectionLabel, foldedConnectionLabel, type WorkspaceMapView } from "@/lib/wiki/workspace/workspace-map-read";
-import { foldCalls, type CallFold } from "@/lib/wiki/workspace/call-folds";
+import { callTotals, foldCalls, type CallFold } from "@/lib/wiki/workspace/call-folds";
 import type { ApiCallEvidence } from "@/lib/wiki/workspace/api-calls";
 import type { WorkspaceMapState } from "@/lib/wiki/workspace/workspace-map-store";
 import type { Connection, ConnectionId, External } from "@/lib/wiki/workspace/workspace-map-file";
@@ -108,7 +108,10 @@ function viewOf(
     laid: laidOf(workspaceOverview(built, externals, folds)),
     rawLaid: folds.length > 0 ? laidOf(workspaceOverview(built, externals)) : null,
     folds,
+    callTotals: callTotals(built.calls, folds),
+    truncatedMembers: [],
     selection,
+    selectionUrl: selection ? featureUrl(selection.projectId, selection.feature) : null,
     externalSelection: externalSelection ?? null,
     connectionSelection: connectionSelection ?? null,
     missing,
@@ -155,6 +158,13 @@ function discoveryRun(workspaceId: string) {
 describe("WorkspaceFeatureMap", () => {
 
   // Review finding 2 of PR #207: one Workspace's discovery proposal never shows on another's map.
+  it("names an incomplete scan without claiming that no code makes cross-member requests", () => {
+    const { model } = shop();
+    render(<WorkspaceFeatureMap workspace={WORKSPACE} view={{ ...viewOf(model), truncatedMembers: ["api"] }} />);
+    expect(screen.getByText(/incomplete.*api/i)).toBeVisible();
+    expect(screen.queryByText(/No member.s code requests/)).toBeNull();
+  });
+
   it("starts Relationship discovery afresh for another Workspace, and keeps it through a refresh of the same one", async () => {
     const { model } = shop();
     const pending = discoveryRun("ws1");
@@ -233,7 +243,7 @@ describe("WorkspaceFeatureMap", () => {
     expect(detail.getByRole("link", { name: /Open in api.s Feature map/ }).getAttribute("href")).toBe(featureUrl(A, session));
 
     const crumbs = within(screen.getByRole("navigation", { name: "Levels of the Workspace map" }));
-    expect(crumbs.getByRole("link", { name: "Shop" }).getAttribute("href")).toBe("/w/ws1");
+    expect(crumbs.getByRole("link", { name: "Shop" }).getAttribute("href")).toBe(`/w/ws1?m=${A}&f=${session.featureId}`);
     expect(crumbs.getByRole("link", { name: "Feature map" }).getAttribute("href")).toBe(workspaceMapUrl("ws1"));
     expect(crumbs.getByText("Issue a session").getAttribute("aria-current")).toBe("location");
   });
@@ -467,7 +477,7 @@ describe("WorkspaceFeatureMap", () => {
       it("reads a selected Feature's owner, relations and Map evidence, and links its member's map only where its id opens it", () => {
         const { model, state, logIn } = connected();
         const place = { member: W, feature: logIn.featureId };
-        const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={["/web"]} />);
+        const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} />);
         const panel = screen.getByRole("complementary", { name: "Log in" });
         expect(panel.textContent).toContain("Feature of web");
         expect(panel.querySelector("[data-goes-to]")).toBeTruthy();
@@ -477,7 +487,7 @@ describe("WorkspaceFeatureMap", () => {
         unmount();
 
         // Another checkout serves web's Project id here: the link would open the wrong one.
-        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={["/api"]} />);
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={{ ...viewOf(model, place, state), selectionUrl: null }} />);
         expect(document.querySelector("[data-open-in-project]")).toBeNull();
         expect(document.querySelector("[data-open-in-project-gap]")!.textContent).toContain("does not open its checkout on this machine");
       });
@@ -610,8 +620,9 @@ describe("WorkspaceFeatureMap", () => {
      * order" serves; an approved, Fresh `calls` Connection between the two
      * cites the POST, and "Check out" also hands over to "Create an order".
      */
-    function folded() {
+    function folded(sharedRequest = false) {
       const checkout = testFeature("Check out", { files: ["src/cart.ts"] });
+      const web = sharedRequest ? [checkout, testFeature("Buy again", { files: ["src/cart.ts"] })] : [checkout];
       const orders = testFeature("Create an order", { files: ["src/app/api/orders/route.ts"] });
       checkout.handsOverTo = [{ projectId: A, featureId: orders.featureId }];
       const [post, remove] = [request("POST", 7), request("DELETE", 9)];
@@ -634,7 +645,7 @@ describe("WorkspaceFeatureMap", () => {
       ];
       const built = workspaceMapModel(
         [
-          { identity: "/web", name: "web", projectId: W, note: null, map: testMap([checkout]) },
+          { identity: "/web", name: "web", projectId: W, note: null, map: testMap(web) },
           { identity: "/api", name: "api", projectId: A, note: null, map: testMap([orders]) },
         ],
         [{ from: "/web", to: "/api", evidence: [post, remove] }],
@@ -646,6 +657,36 @@ describe("WorkspaceFeatureMap", () => {
     }
 
     const callArrows = () => document.querySelectorAll("g[data-flow-arrow][data-arrow-kind='call']");
+
+    it("keeps unmatched requests in the denominator in both folded and raw views", async () => {
+      const { built, state, folds, post, remove } = folded();
+      const extra = { ...post, call: { ...post.call, file: "src/other.ts" } };
+      const view = viewOf(built, undefined, state, folds);
+      view.callTotals = callTotals(built.calls, folds, [{ from: "/web", to: "/api", evidence: [post, remove, extra] }]);
+      view.callGaps = [{ fromMember: "web", toMember: "api", evidence: extra, reason: "No Feature cites this file." }];
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={view} />);
+      const status = document.querySelector("[data-map-filter-status]");
+      expect(status).toHaveTextContent("2 of 3 observed HTTP requests visible");
+      expect(status).toHaveTextContent("1 request has no Feature pair");
+      expect(document.querySelector("[data-call-gaps]")).toHaveTextContent("src/other.ts");
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+      expect(status).toHaveTextContent("1 of 3");
+      await user.click(screen.getByRole("button", { name: "Show raw API-call arrows" }));
+      expect(status).toHaveTextContent("2 of 3");
+    });
+
+    it("does not tell the reader that a request still visible on another Feature pair is hidden", async () => {
+      const user = userEvent.setup();
+      const { built, state, folds } = folded(true);
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+      expect(document.querySelector("[data-visible-requests]")).toHaveTextContent("2 of 2");
+      expect(document.querySelector("[data-call-folds-summary]")).toHaveTextContent("1 request remains visible on other Feature pairs");
+      await user.click(screen.getByRole("button", { name: "API calls", pressed: true }));
+      expect(document.querySelector("[data-visible-requests]")).toHaveTextContent("0 of 2");
+      expect(document.querySelector("[data-call-folds-summary]")).not.toHaveTextContent("remains visible");
+    });
 
     it("draws a covered request as the Connection, counts it on the label, and keeps the rest a dotted arrow", () => {
       const { built, state, folds } = folded();
@@ -801,9 +842,13 @@ describe("WorkspaceFeatureMap", () => {
       render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
       const caption = () => document.querySelector("[data-call-folds-summary]")!.textContent!;
       const note = () => document.querySelector("[data-call-folded]")!.getAttribute("aria-label")!;
+      const count = () => document.querySelector("[data-visible-requests]")!.textContent;
+      expect(count()).toContain("2 of 2");
 
       await user.click(screen.getByRole("button", { name: "API calls", pressed: true }));
+      expect(count()).toContain("1 of 2");
       await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+      expect(count()).toContain("0 of 2");
       expect(caption()).toBe(
         "1 API call request is drawn as the approved Connection that cites it, and it is not drawn now: turn on “Connections”, or turn on “API calls” and show the raw arrows, to see it.",
       );

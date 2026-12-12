@@ -128,7 +128,7 @@ describe("hand-overs through the Map integrator", () => {
 
     expect(map.features.find((f) => f.featureId === signIn)?.handsOverTo).toEqual([{ featureId: search }]);
     const loaded = await loadFeatureMap(wikiDir);
-    expect(loaded).toMatchObject({ status: "ok", storedVersion: 3 });
+    expect(loaded).toMatchObject({ status: "ok", storedVersion: 4 });
     if (loaded.status === "ok") expect(loaded.map).toEqual(map);
   });
 

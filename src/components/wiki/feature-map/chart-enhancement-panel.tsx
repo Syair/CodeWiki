@@ -61,11 +61,11 @@ export function ChartEnhancementPanel({
     client: chartEnhancementClient,
     label: "State chart enhancement run",
     // One run per project: adopt it only when it is this link's, in flight or waiting for its review.
-    attach: (snapshot) =>
+    matches: (snapshot) =>
       snapshot.target.kind === "add" &&
       snapshot.target.featureId === featureId &&
-      snapshot.target.description === description &&
-      (isRunInFlight(snapshot.phase) || snapshot.proposal !== null),
+      snapshot.target.description === description,
+    attach: (snapshot) => isRunInFlight(snapshot.phase) || snapshot.proposal !== null,
   });
   const snapshot = process.snapshot;
   const running = process.running;

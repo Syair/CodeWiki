@@ -30,6 +30,7 @@
  * read, is a named gap. Free of Node imports and asks no **Agent**.
  */
 
+import { AMBIGUOUS_MEMBER, namedMember, projectOwner } from "./member-ownership";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { appLayer, NO_DOMAIN, type DomainKey } from "@/lib/wiki/feature-map/layers";
 import { domainPath, findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
@@ -46,6 +47,8 @@ import type { Connection, ConnectionEnd, External, ExternalKind } from "./worksp
 /** A member as the map reads it: its map, or why it has none to draw. */
 export type MapMember = {
   identity: string;
+  /** Set only if this member's Project id resolves to this physical checkout. */
+  checkout?: string | null;
   name: string;
   projectId: ProjectId | null;
   map: FeatureMap | null;
@@ -275,9 +278,11 @@ export function workspaceMapModel(
   const drawn: Drawn[] = [];
   const byProject = new Map<string, Drawn>();
   const noted = members.map((member): MapMember => {
-    if (member.note !== null || member.projectId === null || member.map === null) return member;
-    const twin = byProject.get(member.projectId);
-    if (twin) return { ...member, note: `${twin.name} has the same Project id, and is on the map in its place.` };
+    if (member.projectId === null) return member;
+    const owner = projectOwner(members, member.projectId);
+    if (!owner) return { ...member, note: AMBIGUOUS_MEMBER };
+    if (owner !== member) return { ...member, note: `${owner.name} serves the same Project id. Its checkout is used on this map.` };
+    if (member.note !== null || member.map === null) return member;
     const domains = appLayer(member.map).domains.map(({ key, name, featureIds }) => ({ key, name, featureIds }));
     const topOf = new Map(domains.flatMap((domain) => domain.featureIds.map((id) => [id as string, domain.key] as const)));
     const entry: Drawn = { identity: member.identity, name: member.name, projectId: member.projectId, map: member.map, domains, topOf };
@@ -297,7 +302,7 @@ export function workspaceMapModel(
         const to = byProject.get(projectId);
         const target = to ? findFeature(to.map, entry.featureId) : null;
         if (!to || !target) {
-          const named = noted.find((other) => other.projectId === projectId);
+          const named = namedMember(noted, projectId);
           const reason = to
             ? `${to.name}'s Feature map does not hold it now.`
             : named
@@ -311,7 +316,7 @@ export function workspaceMapModel(
       }
     }
   }
-  const { calls, callGaps } = placeCalls(drawn, memberCalls);
+  const { calls, callGaps } = placeCalls(noted, drawn, memberCalls);
   const externals = [...(crossing.externals ?? [])];
   const connections = (crossing.connections ?? []).map(
     (connection): WorkspaceConnection => {
@@ -347,7 +352,7 @@ function endView(
   const label = `Feature ${end.featureId}`;
   const member = byProject.get(end.projectId);
   if (!member) {
-    const named = members.find((other) => other.projectId === end.projectId);
+    const named = namedMember(members, end.projectId);
     const reason = named
       ? `${named.name} is not on this map: ${named.note ?? "its Feature map cannot be read."}`
       : "No member of this Workspace has its Project id on this machine: its member may not be registered here.";
@@ -419,13 +424,24 @@ function citedBy(member: Drawn): Map<string, Feature[]> {
  * a gap, never guessed onto a Feature; a member that is not on the map draws
  * none of its calls, as it draws none of its Features.
  */
-function placeCalls(drawn: readonly Drawn[], memberCalls: readonly MemberCalls[]) {
+function placeCalls(members: readonly MapMember[], drawn: readonly Drawn[], memberCalls: readonly MemberCalls[]) {
+  const byMember = new Map(members.map((member) => [member.identity, member]));
   const byIdentity = new Map(drawn.map((member) => [member.identity, { member, cited: citedBy(member) }]));
   const pairs = new Map<string, WorkspaceCall>();
   const callGaps: CallGap[] = [];
   for (const between of memberCalls) {
     const [from, to] = [byIdentity.get(between.from), byIdentity.get(between.to)];
-    if (!from || !to) continue;
+    if (!from || !to) {
+      const source = byMember.get(between.from);
+      const target = byMember.get(between.to);
+      if (!source || !target) continue;
+      const missing = !from ? source : target;
+      const reason = missing.note ?? `No Feature map is available for ${missing.name}.`;
+      for (const evidence of between.evidence) {
+        callGaps.push({ fromMember: source.name, toMember: target.name, evidence, reason });
+      }
+      continue;
+    }
     for (const evidence of between.evidence) {
       const callers = from.cited.get(posix(evidence.call.file)) ?? [];
       const callees = to.cited.get(posix(evidence.route.file)) ?? [];
@@ -639,7 +655,7 @@ export function workspaceMapStop(model: WorkspaceMapModel, place: WorkspaceMapPl
   if (projectId === null || featureId === null) return { selection: null, missing: null };
   const member = find(model, projectId);
   if (!member) {
-    const named = model.members.find((entry) => entry.projectId === projectId);
+    const named = namedMember(model.members, projectId);
     return {
       selection: null,
       missing: named

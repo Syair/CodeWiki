@@ -49,6 +49,7 @@ describe("readCallSites", () => {
 
   type Setup = {
     login: string;
+    boundWeb?: boolean;
     cited?: { web: string; api: string };
     /** Members beside `web` and `api`, such as a second checkout with `web`'s Project id. */
     others?: (roots: { web: string; api: string }) => MapMember[];
@@ -64,12 +65,13 @@ describe("readCallSites", () => {
    * (citing `app/main.py`), and an approved, Fresh `calls` Connection joins
    * them citing `cited` in each. The sites of each request, in the map's order.
    */
-  async function sitesFor({ login, cited = { web: "src/login.ts", api: "app/main.py" }, others, beforeJudging, afterJudging, judge }: Setup) {
+  async function sitesFor({ login, boundWeb, cited = { web: "src/login.ts", api: "app/main.py" }, others, beforeJudging, afterJudging, judge }: Setup) {
     const roots = { web: await checkout("web", { "src/login.ts": login }), api: await checkout("api", { "app/main.py": ROUTE }) };
     const logIn = testFeature("Log in", { files: ["src/login.ts"] });
     const session = testFeature("Issue a session", { files: ["app/main.py"] });
     const members: MapMember[] = [
-      { identity: "/web", name: "web", projectId: W, note: null, map: testMap([logIn]), cwd: roots.web },
+      { identity: "/web", name: "web", projectId: W, note: null, map: testMap([logIn]), cwd: roots.web,
+        checkout: boundWeb ? "web-checkout" : null },
       { identity: "/api", name: "api", projectId: A, note: null, map: testMap([session]), cwd: roots.api },
       ...(others?.(roots) ?? []),
     ];
@@ -167,11 +169,12 @@ describe("readCallSites", () => {
   });
 
   // Review of PR #208, finding 1: two checkouts of one project.
-  it("sites nothing in a Project id two members hold, whichever is drawn", async () => {
+  it("projects no unbound twin and still refuses to fold a shared Project id when one copy is drawn", async () => {
     const twin = (roots: { web: string }): MapMember[] => [
       { identity: "/web-copy", name: "web copy", projectId: W, note: null, map: null, cwd: roots.web },
     ];
-    expect(await sitesFor({ login: LOG_IN, others: twin })).toEqual([null]);
+    expect(await sitesFor({ login: LOG_IN, others: twin })).toEqual([]);
+    expect(await sitesFor({ login: LOG_IN, others: twin, boundWeb: true })).toEqual([null]);
   });
 
   it("sites nothing in a checkout whose cited files were not judged there", async () => {

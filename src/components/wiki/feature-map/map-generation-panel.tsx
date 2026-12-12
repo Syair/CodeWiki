@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { reviewUnknowns, type UnknownReview } from "@/lib/wiki/feature-map/unknowns";
+import { SavedUnknowns, UnknownEditor } from "./unknown-review";
 import { AlertCircle, CheckCircle2, LayoutGrid, Loader2 } from "lucide-react";
 import type { AgentSelection } from "@/lib/agents/preferences";
 import { isRunInFlight } from "@/lib/runs/run-model";
@@ -22,6 +24,7 @@ import {
 } from "@/lib/wiki/map-generation/map-run-client";
 import type { MapRunTrigger } from "@/lib/wiki/map-generation/prompt";
 import type { MapProposalReview } from "@/lib/wiki/map-generation/proposal";
+import { retainedMatches, type MapReviewChoices } from "@/lib/wiki/map-generation/review-choices";
 import { Button } from "@/components/ui/button";
 import { AgentModelBadge } from "@/components/wiki/agent-model-control";
 import { Link, useRouter } from "@/components/wiki/project-link";
@@ -66,9 +69,11 @@ function Explanation({ trigger, hasMap }: { trigger: MapRunTrigger; hasMap: bool
 export function MapGenerationPanel({
   trigger,
   hasMap,
+  questions,
 }: {
   trigger: MapRunTrigger;
   hasMap: boolean;
+  questions?: { revision: string; active: string[] };
 }) {
   const router = useRouter();
   const { agents, selection, canRun, unavailableReason } = useAgents({ profile: "planning" });
@@ -92,13 +97,12 @@ export function MapGenerationPanel({
     await process.start({ selection: startSelection, trigger });
   };
 
-  const approve = async (excluded: readonly string[]) => {
-    if (!snapshot) return;
+  const approve = async (choices: MapReviewChoices) => {
+    if (!snapshot?.baseRevision) return;
     setDeciding(true);
     setDecisionError(null);
-    if (!snapshot.baseRevision) return;
     // The approval names the map revision this review was shown against.
-    const result = await approveMapProposal(snapshot.id, snapshot.baseRevision, excluded);
+    const result = await approveMapProposal(snapshot.id, snapshot.baseRevision, choices);
     setDeciding(false);
     if (!result.ok) {
       setDecisionError(result.error);
@@ -226,6 +230,9 @@ export function MapGenerationPanel({
         </p>
       )}
 
+      {!proposal && !running && questions && questions.active.length > 0 && (
+        <SavedUnknowns key={questions.revision} {...questions} />
+      )}
       {proposal && snapshot && (
         <ProposalReview
           key={snapshot.id}
@@ -417,23 +424,28 @@ function ProposalReview({
   proposal: MapProposalReview;
   deciding: boolean;
   error: string | null;
-  onApprove: (excluded: readonly string[]) => Promise<void>;
+  onApprove: (choices: MapReviewChoices) => Promise<void>;
   onDiscard: () => Promise<void>;
 }) {
   const { diff } = proposal;
   const [declined, setDeclined] = useState<ReadonlySet<string>>(new Set());
+  const [reviewedSimilar, setReviewedSimilar] = useState(false);
+  const [reviews, setReviews] = useState<UnknownReview[]>([]);
+  const similar = retainedMatches(proposal.similar, declined);
   const keptFeatures = diff.features.filter((change) => !declined.has(change.item)).length;
   // The scope lines and the Feature domains are written with whatever is left.
-  const nothing =
+  const nothing = reviews.length === 0 &&
     keptFeatures === 0 &&
     (isEmptyDiff({ ...diff, features: [], featureDomains: [] }) || diff.features.length > 0);
-  const toggle = (item: string) =>
+  const toggle = (item: string) => {
+    setReviewedSimilar(false);
     setDeclined((current) => {
       const next = new Set(current);
       if (next.has(item)) next.delete(item);
       else next.add(item);
       return next;
     });
+  };
 
   return (
     <div className="mt-4 border-t border-border pt-4" data-map-proposal>
@@ -447,6 +459,20 @@ function ProposalReview({
         {snapshot.usage.measuredCalls ? "" : ", estimated"}).
       </p>
 
+      {similar.length > 0 && (
+        <section className="mt-4 space-y-2 rounded-md border border-amber-400 p-3 text-xs">
+          <h4 className="font-semibold">Review similar Features</h4>
+          <ul className="list-disc space-y-1 pl-4">
+            {similar.map(({ message }) => <li key={message}>{message}</li>)}
+          </ul>
+          <p>Exclude duplicates below. Keep separate Features when they cover different work.</p>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" disabled={deciding} checked={reviewedSimilar}
+              onChange={(event) => setReviewedSimilar(event.target.checked)} />
+            I reviewed the similar Features and want to keep them separate.
+          </label>
+        </section>
+      )}
       {diff.features.length === 0 && (
         <p className="mt-4 text-xs text-muted-foreground">The proposal adds, changes and removes no Feature.</p>
       )}
@@ -516,6 +542,7 @@ function ProposalReview({
         </>
       )}
 
+      <UnknownEditor questions={proposal.draft.unknowns} value={reviews} onChange={setReviews} disabled={deciding} />
       <details className="mt-4 text-xs">
         <summary className="cursor-pointer font-medium">Checked scope and unknowns</summary>
         {diff.appScope && <Fields fields={[diff.appScope]} />}
@@ -536,7 +563,8 @@ function ProposalReview({
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => void onApprove([...declined])} disabled={deciding || nothing}>
+        <Button size="sm" onClick={() => void onApprove({ excluded: [...declined], unknownReviews: reviews, reviewedSimilar })}
+          disabled={deciding || nothing || (similar.length > 0 && !reviewedSimilar) || !reviewUnknowns(proposal.draft.unknowns, [], reviews).ok}>
           {deciding ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
           {nothing ? "Nothing to write" : "Approve and write the Feature map"}
         </Button>

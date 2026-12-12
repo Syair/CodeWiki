@@ -23,10 +23,10 @@ import type { WorkspaceMapPlace } from "./workspace-url";
 import { readApiCalls } from "./api-calls";
 import { JudgedFiles, readCallSites } from "./call-coverage";
 import { readHttpSurface } from "./http-routes";
-import { foldCalls, type CallFold } from "./call-folds";
+import { callTotals, foldCalls, type CallFold, type CallTotals } from "./call-folds";
 import { judgeConnections } from "./connection-drift";
 import { distinctHandOvers, nameEnd, withStoredHandOvers, type NamedHandOverEnd } from "./cross-member-hand-overs";
-import { readMapMember } from "./map-members";
+import { memberFeatureUrl, readMapMembers } from "./map-members";
 import { hasRegisteredPair } from "./members";
 import { CONNECTION_VERB_WORDS, type CrossMemberHandOver } from "./workspace-map-file";
 import { readWorkspaceMapState, type WorkspaceMapState } from "./workspace-map-store";
@@ -53,7 +53,11 @@ export type WorkspaceMapView = {
   rawLaid: LaidOut<WorkspaceOverview> | null;
   /** The requests drawn as a Connection rather than an arrow of their own, by call and Connection. */
   folds: CallFold[];
+  callTotals: CallTotals;
+  truncatedMembers: string[];
   selection: WorkspaceSelection | null;
+  /** Null when the highlighted Feature has no verifiable reader link. */
+  selectionUrl: string | null;
   /** The External selected, when the place names one instead of a Feature. */
   externalSelection: WorkspaceExternalSelection | null;
   /** The Connection selected, when the place names one (COD-303). */
@@ -62,7 +66,7 @@ export type WorkspaceMapView = {
   missing: string | null;
   /** Hand-overs the map holds no target for, so it does not draw them. */
   gaps: HandOverGap[];
-  /** Requests between two members that no Feature at one end cites, so the map does not draw them. */
+  /** Requests that lack a drawable Feature at one or both ends. */
   callGaps: CallGap[];
   /** Every Connection, the ones with an end the map does not hold included, in the file's order. */
   connections: WorkspaceConnection[];
@@ -189,8 +193,8 @@ export async function readWorkspaceMap(
     return readHttpSurface(root, { onScannedFile: (file, fingerprint) => fingerprints.set(file, fingerprint) });
   };
   const [own, api, state] = await Promise.all([
-    Promise.all(members.map(readMapMember)),
-    hasRegisteredPair(members) ? readApiCalls(members, scan) : { calls: [] },
+    readMapMembers(members),
+    hasRegisteredPair(members) ? readApiCalls(members, scan) : { calls: [], members: [] },
     readWorkspaceMapState(location),
   ]);
   const held = state.status === "ok" ? state.handOvers : [];
@@ -203,6 +207,7 @@ export async function readWorkspaceMap(
   const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read, { files }) : {};
   const model = workspaceMapModel(read, api.calls, state.status === "ok" ? { ...state, verdicts } : {});
   const { selection, externalSelection, connectionSelection, missing } = workspaceMapStop(model, place);
+  const selectedMember = own.find((member) => member.identity === selection?.memberIdentity);
   const sites = await readCallSites(
     model,
     (cwd) => judged.get(cwd),
@@ -213,7 +218,10 @@ export async function readWorkspaceMap(
     laid: await layOutOverview(workspaceOverview(model, model.externals, folds)),
     rawLaid: folds.length > 0 ? await layOutOverview(workspaceOverview(model)) : null,
     folds,
+    callTotals: callTotals(model.calls, folds, api.calls),
+    truncatedMembers: api.members.filter((member) => member.truncated).map((member) => member.name),
     selection,
+    selectionUrl: selection && selectedMember ? memberFeatureUrl(selectedMember, selection.feature) : null,
     externalSelection: externalSelection ?? null,
     connectionSelection: connectionSelection ?? null,
     missing,

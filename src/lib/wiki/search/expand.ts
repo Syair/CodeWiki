@@ -16,8 +16,7 @@
  */
 
 import type { RoutingMap } from "@/lib/wiki/store/routing-map";
-import { overlapCoefficient } from "@/lib/util/text-match";
-import { tokenize, type TitleScore } from "./title-match";
+import { SIMILAR_TITLE_SCORE, titleMatcher, type TitleScore } from "./title-match";
 
 /**
  * Best existing page duplicating `concept`, or null if nothing clears
@@ -27,7 +26,7 @@ import { tokenize, type TitleScore } from "./title-match";
 export function findDuplicate(
   map: RoutingMap,
   concept: string,
-  threshold = 0.6,
+  threshold = SIMILAR_TITLE_SCORE,
 ): TitleScore | null {
   return findDuplicates(map, concept, { threshold, limit: 1 })[0] ?? null;
 }
@@ -42,12 +41,12 @@ export function findDuplicates(
   concept: string,
   opts: { threshold?: number; limit?: number } = {},
 ): TitleScore[] {
-  const threshold = opts.threshold ?? 0.6;
+  const threshold = opts.threshold ?? SIMILAR_TITLE_SCORE;
   const limit = Math.max(1, opts.limit ?? map.pages.length);
-  const conceptTokens = tokenize(concept);
+  const match = titleMatcher(concept);
   const ranked: TitleScore[] = [];
   for (const entry of map.pages) {
-    const score = overlapCoefficient(conceptTokens, tokenize(entry.title));
+    const { score } = match(entry.title);
     if (score >= threshold) ranked.push({ entry, score });
   }
   ranked.sort(

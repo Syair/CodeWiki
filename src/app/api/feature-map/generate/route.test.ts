@@ -194,16 +194,26 @@ describe("/api/feature-map/generate", () => {
       request("/api/feature-map/generate/decision", "POST", { decision: "discard", runId: run.id }, a),
     );
     expect(await discarded.json()).toEqual({ discarded: true });
+    const repeated = await decide(
+      request("/api/feature-map/generate/decision", "POST", { decision: "discard", runId: run.id }, a),
+    );
+    expect(repeated.status).toBe(409);
     expect(await mapOf(a)).toBeNull();
     const read = await GET(request("/api/feature-map/generate", "GET", undefined, a));
     expect(await read.json()).toEqual({ run: null });
   });
 
-  it("cancels a run on the project the request names", async () => {
+  it("only reads and cancels the run the reviewer is following", async () => {
     const a = await project("a");
-    await start("bootstrap", a);
-    const cancelled = await DELETE(request("/api/feature-map/generate", "DELETE", undefined, a));
+    const { id } = await (await start("bootstrap", a)).json();
+    const url = "/api/feature-map/generate";
+    const old = url + "?runId=earlier";
+    expect(await (await GET(request(old, "GET", undefined, a))).json()).toEqual({ run: null });
+    expect((await DELETE(request(url, "DELETE", undefined, a))).status).toBe(400);
+    expect(await (await DELETE(request(old, "DELETE", undefined, a))).json()).toEqual({ run: null });
+    const cancelled = await DELETE(request(url + "?runId=" + id, "DELETE", undefined, a));
     expect(cancelled.status).toBe(200);
+    expect((await cancelled.json()).run.id).toBe(id);
     await settled(a);
     expect(await mapOf(a)).toBeNull();
   });

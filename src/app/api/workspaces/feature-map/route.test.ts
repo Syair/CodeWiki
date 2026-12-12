@@ -79,8 +79,10 @@ describe("/api/workspaces/feature-map", () => {
     expect(run?.members.map((member) => member.skip?.kind)).toEqual(["no-project-id", "no-project-id"]);
   });
 
-  it("cancels through DELETE", async () => {
-    const response = await DELETE(new Request(url(workspace.id), { method: "DELETE" }));
+  it("requires the selected run for cancellation", async () => {
+    expect((await DELETE(new Request(url(workspace.id), { method: "DELETE" }))).status).toBe(400);
+    const response = await DELETE(new Request(url(workspace.id) + "&runId=old", { method: "DELETE" }));
     expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ run: null });
   });
 });

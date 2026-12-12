@@ -91,11 +91,18 @@ describe("WorkspaceMapGeneration", () => {
     selected = id;
     const fetchMock = stub(null);
     render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web")]} />);
-    const generate = screen.getByRole("button", { name: "Generate Feature maps" });
+    const generate = screen.getByRole("button", { name: "Generate project Feature maps" });
     expect(generate).toHaveAccessibleDescription(new RegExp(name + ".*other checkouts.*outside"));
     expect(screen.getByText(/other checkouts/)).toBeVisible();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(fetchMock.mock.calls.every(([, init]) => init?.method !== "POST")).toBe(true);
+  });
+
+  it("audit: Projects reports a batch failure when no member was started", async () => {
+    stub({ ...run([memberRun("web", { status: "queued" })]), phase: "error", error: "Evidence collection failed." });
+    const { container } = render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web")]} />);
+    await waitFor(() => expect(container).toHaveTextContent(/failed|failure|error|could not/i));
+    expect(container).not.toHaveTextContent(/Done\.|Waiting its turn/i);
   });
 
   it("keeps a previous run's notice separate from the next API run", async () => {
@@ -104,7 +111,7 @@ describe("WorkspaceMapGeneration", () => {
     stub({ ...run([]), checkoutNotice: notice });
     render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web")]} />);
     expect(await screen.findByText(notice)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Generate Feature maps" })).not.toHaveAccessibleDescription();
+    expect(screen.getByRole("button", { name: "Generate project Feature maps" })).not.toHaveAccessibleDescription();
   });
 
   it("picks every readable member, and starts one run over the picked ones", async () => {
@@ -116,7 +123,7 @@ describe("WorkspaceMapGeneration", () => {
     expect(screen.getByRole("checkbox", { name: "web" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "gone" })).not.toBeChecked();
     await user.click(screen.getByRole("checkbox", { name: "api" }));
-    await user.click(screen.getByRole("button", { name: "Generate Feature maps" }));
+    await user.click(screen.getByRole("button", { name: "Generate project Feature maps" }));
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
     const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
@@ -124,20 +131,32 @@ describe("WorkspaceMapGeneration", () => {
     expect(JSON.parse(String(init!.body))).toMatchObject({ agentId: "codex", members: ["/repo/web"] });
   });
 
+  it("keeps a completed proposal visible without a link when another checkout serves the id", async () => {
+    stub({ ...run([
+      memberRun("web", { status: "review", projectId: WEB_ID, checkout: "previous", addedFeatures: 2 }),
+      memberRun("api", { status: "failed", error: "No evidence." }),
+    ]) });
+    render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web"), status("api")]} />);
+    expect(await screen.findByText(/2 Features proposed/)).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Review the proposal/ })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(/finished with failures/i);
+  });
+
   it("sends the reviewer to each member's own Feature map, and a member with no Project id to its own wiki", async () => {
     stub(
       run([
-        memberRun("web", { status: "review", projectId: WEB_ID, addedFeatures: 2, usage: { calls: 1, promptTokens: 1, outputTokens: 1 } }),
+        memberRun("web", { status: "review", projectId: WEB_ID, checkout: "own", addedFeatures: 2, usage: { calls: 1, promptTokens: 1, outputTokens: 1 } }),
         memberRun("api", {
           status: "skipped",
           skip: { kind: "no-project-id", message: "This wiki has no Project id." },
         }),
       ]),
     );
-    render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web"), status("api")]} />);
+    const wikiUrl = `/p/${WEB_ID}/wiki/features?checkout=own`;
+    render(<WorkspaceMapGeneration workspaceId="ws" members={[{ ...status("web"), wikiUrl }, status("api")]} />);
 
     const review = await screen.findByRole("link", { name: "Review the proposal in web" });
-    expect(review).toHaveAttribute("href", `/p/${WEB_ID}/wiki/features`);
+    expect(review).toHaveAttribute("href", wikiUrl);
     expect(screen.getByText(/2 Features proposed/)).toBeInTheDocument();
     expect(screen.getByText("This wiki has no Project id.")).toBeInTheDocument();
     // A Workspace writes nothing into a member's wiki (COD-301): the id is given there.

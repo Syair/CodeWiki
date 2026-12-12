@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { plural } from "@/components/wiki/feature-map/plural";
+import { hiddenFoldedRequests, type CallTotals } from "@/lib/wiki/workspace/call-folds";
 import { turnOn, useRelationVisibility, type HiddenRelations } from "@/components/wiki/workspace-map-visibility";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -33,21 +34,13 @@ export function CallFoldView({ foldable, children }: { foldable: boolean; childr
 }
 
 /** The switch, and what the map it draws shows. */
-export function CallFoldSwitch({
-  requests,
-  connections,
-}: {
-  /** How many requests the folded map draws as a Connection. */
-  requests: number;
-  /** How many Connections they are drawn as. */
-  connections: number;
-}) {
+export function CallFoldSwitch({ totals }: { totals: CallTotals }) {
   const { raw, setRaw } = useContext(RawView);
   const { hidden } = useRelationVisibility();
   return (
     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <p id="workspace-map-folds" className="text-sm text-muted-foreground" data-call-folds-summary>
-        {foldCaption(raw, requests, connections, hidden)}
+        {foldCaption(raw, totals, hidden)}
       </p>
       <button
         type="button"
@@ -76,7 +69,8 @@ export function useCallFoldRaw(): boolean {
  * drawn, and, when the relationship kind that draws it is left off the
  * canvas, that it is not drawn now and which switch brings it back.
  */
-export function foldCaption(raw: boolean, requests: number, connections: number, hidden: HiddenRelations): string {
+export function foldCaption(raw: boolean, totals: CallTotals, hidden: HiddenRelations): string {
+  const { foldedRequests: requests, foldedConnections: connections } = totals;
   if (raw) {
     if (hidden.has("call")) {
       return `The original API-call arrows are chosen, one for each pair of Features, but API calls are not drawn now: ${turnOn("call")} to see them.`;
@@ -88,6 +82,10 @@ export function foldCaption(raw: boolean, requests: number, connections: number,
   const one = requests === 1;
   const drawnAs = `${plural(requests, "API call request")} ${one ? "is" : "are"} drawn as ${connections === 1 ? "the approved Connection that cites" : `the ${connections} approved Connections that cite`} ${one ? "it" : "them"}`;
   if (!hidden.has("connection")) return `${drawnAs}.`;
+  const visible = requests - hiddenFoldedRequests(totals, hidden);
+  if (visible > 0) {
+    return `${plural(requests, "request")} covered by hidden Connections. ${plural(visible, "request")} ${visible === 1 ? "remains" : "remain"} visible on other Feature pairs. Turn on “Connections” to see the recorded links.`;
+  }
   const instead = hidden.has("call") ? `${turnOn("call")} and show the raw arrows` : "show the raw arrows";
   return `${drawnAs}, and ${connections === 1 ? "it is" : "they are"} not drawn now: ${turnOn("connection")}, or ${instead}, to see ${one ? "it" : "them"}.`;
 }

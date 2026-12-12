@@ -84,6 +84,13 @@ describe("readCalls", () => {
 });
 
 describe("matchPath", () => {
+  it("requires a non-empty rest for a required catch-all only", () => {
+    expect(matchPath(parsePath("/docs"), parsePath("/docs/[...slug]"))).toBeNull();
+    expect(matchPath(parsePath("/docs"), parsePath("/docs/[[...slug]]"))).toBe("certain");
+    expect(matchPath(parsePath("/docs/42"), parsePath("/docs/[...slug]"))).toBe("certain");
+    expect(matchPath(parsePath("/docs/42"), parsePath("/docs/[[...slug]]"))).toBe("certain");
+  });
+
   it("is certain when every segment the call spells out is served, and a guess when the call leaves one to run time", () => {
     expect(matchPath(parsePath("/api/users/42"), parsePath("/api/users/[id]"))).toBe("certain");
     expect(matchPath(parsePath("/api/users/${id}"), parsePath("/api/users/me"))).toBe("guess");

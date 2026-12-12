@@ -18,6 +18,7 @@
  */
 
 import { z } from "zod";
+import { invalidReviewIndex, UnknownReviewSchema } from "./unknowns";
 import {
   hasMintedIdFormat,
   hasStateChartIdFormat,
@@ -32,10 +33,11 @@ import type { FeatureDomainId, FeatureId, FeatureMapId } from "./id";
  * Map evidence was captured, lets an entry that is not captured say why, and
  * keeps the id of a Feature that was split, merged or removed. Version 3 lets
  * a Feature name the Features its boundary hands over to (COD-248).
+ * Version 4 keeps the reviewer’s reasons for closing and merging Unknowns.
  * An older file is still read (`migrate.ts`), and is rewritten only by an
  * explicit write.
  */
-export const FEATURE_MAP_SCHEMA_VERSION = 3;
+export const FEATURE_MAP_SCHEMA_VERSION = 4;
 
 function mintedId<Id extends MintedId<string>>(name: string) {
   // The brand changes only the TypeScript type, so the wire schema is a string in both directions.
@@ -210,6 +212,7 @@ const FeatureMapFileSchema = z.strictObject({
   checkedScope: z.array(text),
   /** What the map knowingly leaves unanswered. */
   unknowns: z.array(text),
+  unknownReviews: z.array(UnknownReviewSchema).optional(),
   featureDomains: z.array(FeatureDomainSchema),
   features: z.array(FeatureSchema),
   retiredFeatures: z.array(RetiredFeatureSchema),
@@ -221,6 +224,10 @@ type Issue = { path: (string | number)[]; message: string };
 function integrityIssues(map: z.infer<typeof FeatureMapFileSchema>): Issue[] {
   const issues: Issue[] = [];
   const report = (path: Issue["path"], message: string) => void issues.push({ path, message });
+  if (map.unknownReviews) {
+    const index = invalidReviewIndex(map.unknowns, map.unknownReviews);
+    if (index !== null) report(["unknownReviews", index], "A closed question must occur once and its merge target must have been open.");
+  }
 
   // Everything minted here shares one namespace, so an id names one thing.
   const owners = new Map<string, string>([[map.mapId, "the Feature map"]]);

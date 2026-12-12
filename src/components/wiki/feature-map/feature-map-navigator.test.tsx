@@ -225,6 +225,42 @@ describe("FeatureMapNavigator", () => {
       [build.featureId]: { state: "fresh", evidence: [] },
     };
 
+    it("audit: changing Features in the same flow detaches the previous approval", async () => {
+      const update = {
+        id: "plan-update", featureId: plan.featureId, name: plan.name,
+        projectPath: "C:/repo", agent: { id: "codex", model: null, effort: null },
+        phase: "complete", step: "review", baseRevision: "sha256:map-seen",
+        usage: { calls: 1, promptTokens: 100, outputTokens: 20 },
+        stale: [{ reference: "src/plan.ts#runBatch", reason: "Plan changed." }],
+        proposal: { outcome: "still-true", reason: "Only Plan was checked.", draft: {}, change: null },
+      };
+      const decisions: string[] = [];
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/update/decision")) {
+          decisions.push(JSON.parse(String(init?.body)).runId);
+          return Response.json({ revision: "sha256:after" });
+        }
+        if (String(input).endsWith("/feature-map/update")) return Response.json({ run: update });
+        return Response.json({});
+      });
+      try {
+        window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
+        const both = { ...verdicts, [build.featureId]: { ...verdicts[plan.featureId]!, state: "stale" as const } };
+        render(<Navigator verdicts={both} initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />);
+        await userEvent.click(featureCard(plan.featureId));
+        const selectApprove = { name: "Approve and capture again" };
+        expect(await screen.findByRole("button", selectApprove)).toBeVisible();
+        await userEvent.click(featureCard(build.featureId));
+        expect(detailTitle()).toHaveTextContent(build.name);
+        const approve = screen.queryByRole("button", selectApprove);
+        if (approve) await userEvent.click(approve);
+        expect(decisions).not.toContain(update.id);
+        expect(screen.queryByText(/Only Plan was checked/)).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it("says what a Feature's own evidence reads on its level, and marks no box with it", async () => {
       window.history.replaceState(null, "", featureMapWikiUrl({ domain: domains.planning }));
       render(

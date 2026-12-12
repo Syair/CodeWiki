@@ -11,11 +11,10 @@
  */
 
 import type { ResolvedMember } from "@/lib/projects/workspaces";
-import { readFeatureMap, type FeatureMapLoad } from "@/lib/wiki/feature-map/load";
+import type { FeatureMapLoad } from "@/lib/wiki/feature-map/load";
 import type { WikiProjectIdReading } from "@/lib/wiki/placement/policy";
-import { parseProjectSegment, inProject } from "@/lib/wiki/placement/reader-url";
-import { accessMember, readMemberStatuses, type WorkspaceMemberStatus } from "./members";
-import { projectIdOpenings, readProjectCheckouts } from "./project-checkouts";
+import { readMapMembers, type MemberReading } from "./map-members";
+import { readMemberStatuses, type WorkspaceMemberStatus } from "./members";
 
 /** Whether a member's Feature map can be read: `none` before one is generated. */
 export type MemberMapState = "ok" | "none" | "unreadable";
@@ -89,37 +88,21 @@ function mapProblemOf(load: FeatureMapLoad): string | null {
 }
 
 /** Every member as the Projects screen shows it, in the workspace's order. */
-export async function readMemberCards(members: readonly ResolvedMember[]): Promise<MemberCard[]> {
-  const [statuses, checkouts] = await Promise.all([readMemberStatuses(members), readProjectCheckouts()]);
-  const openings = await projectIdOpenings(checkouts);
-  return Promise.all(
-    members.map(async (member, index): Promise<MemberCard> => {
-      const status = statuses[index]!;
-      const access = await accessMember(member);
-      if (!access.ok) return { ...status, wikiUrl: null, wikiNote: null, map: null, features: null, mapProblem: null };
-
-      const loaded = await readFeatureMap(access.target.wikiDir);
-      const map: MemberMapState =
-        loaded.load.status === "ok" ? "ok" : loaded.load.status === "missing" ? "none" : "unreadable";
-      const features = loaded.load.status === "ok" ? loaded.load.map.features.length : null;
-      const mapProblem = mapProblemOf(loaded.load);
-
-      const checkout = checkouts.find(({ project }) => project.path === access.project.path);
-      const reading = checkout?.reading;
-      const opening = openings.get(access.project.path) ?? null;
-      const projectId = reading?.kind === "valid" ? parseProjectSegment(reading.id) : null;
-      if (projectId && opening?.kind === "self") {
-        return { ...status, wikiUrl: inProject(projectId, "/wiki/features"), wikiNote: null, map, features, mapProblem };
-      }
-      const wikiNote =
-        opening?.kind === "elsewhere"
-          ? `Links to its Project id open ${opening.path}, the checkout chosen to serve that id on this machine.`
-          : opening?.kind === "ambiguous"
-            ? "Several checkouts here hold its Project id. Opening a link to that id asks which one serves it."
-            : reading?.kind === "valid"
-              ? "Its Project id does not lead to this checkout."
-              : noIdNote(reading);
-      return { ...status, wikiUrl: null, wikiNote, map, features, mapProblem };
-    }),
-  );
+export async function readMemberCards(
+  members: readonly ResolvedMember[],
+  readings: Promise<MemberReading[]> = readMapMembers(members),
+): Promise<MemberCard[]> {
+  const [statuses, maps] = await Promise.all([readMemberStatuses(members), readings]);
+  return statuses.map((status, index) => {
+    const { wikiUrl, wikiNote, reading, load } = maps[index]!;
+    if (!load) return { ...status, wikiUrl: null, wikiNote: null, map: null, features: null, mapProblem: null };
+    return {
+      ...status,
+      wikiUrl,
+      wikiNote: wikiUrl ? null : wikiNote ?? noIdNote(reading),
+      map: load.status === "ok" ? "ok" : load.status === "missing" ? "none" : "unreadable",
+      features: load.status === "ok" ? load.map.features.length : null,
+      mapProblem: mapProblemOf(load),
+    };
+  });
 }

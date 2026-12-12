@@ -146,7 +146,7 @@ Project-scoped commands take `--source <dir>` and `--wiki <dir>`. These override
 
 `workspace-impact summary` returns potential Workspace impact and coverage for two local commits, a declared diff, or file, symbol and Feature seeds. `workspace-impact detail` expands selected item or evidence ids in a later process. The operation uses the explicitly selected save location and verifies its registered membership. See the [Workspace impact API and CLI guide](src/lib/wiki/workspace-impact/README.md#http-and-cli) for request shapes, limits and the Agent recipe.
 
-The Workspace Feature map offers **Discover relationships** without installing an Agent or providing a key. Review the local HTTP evidence first. API evaluation is optional and may incur charges. Only a person can approve eligible Connections. See [Review in the app](src/lib/wiki/relationship-discovery/README.md#review-in-the-app).
+The Workspace Feature map offers **Discover cross-project calls** without installing an Agent or providing a key. Review the local HTTP evidence first. API evaluation is optional and may incur charges. Only a person can approve eligible Connections. See [Review in the app](src/lib/wiki/relationship-discovery/README.md#review-in-the-app).
 
 `workspace-discovery start` asks the running local app to gather evidence for human review. `workspace-discovery read` retrieves that run by id. Choose `--agent claude` or `--agent codex` for evidence only. Selecting `--agent deepseek` can incur model charges. See [Workspace Relationship Discovery](src/lib/wiki/relationship-discovery/README.md).
 
@@ -188,6 +188,12 @@ pnpm dev
 
 The app opens the Feature map. An empty project can start with a map or open Planning to propose its first Pages. Select a proposal and approve it before generation. Model setup configures the Agent for each task and offers a way back to the task that opened it.
 
+Search a project with **Ctrl+K** or **⌘K**. The command palette ranks Pages, Features and State charts together. Choose a type to narrow the list without losing the query. Page results also match text and cited code.
+
+In a Workspace, **Overview** shows how projects relate. **Feature Map** shows the Features and lets you **Discover cross-project calls**. **Projects** manages membership and lets you **Generate project Feature maps** for review in each project. These three screens keep the map selection as you move between them.
+
+Choose **Plan Pages** on a Feature to reuse a Page or propose one. During map review, you can merge equivalent questions or mark them resolved with a reason. Only open questions inform later proposals.
+
 | Surface | Purpose |
 | --- | --- |
 | `/wiki/features` | Explore or generate the project's Feature map. |
@@ -198,6 +204,7 @@ The app opens the Feature map. An empty project can start with a map or open Pla
 | `/wiki/drift` | Find Pages whose References are Stale or Broken and choose a repair path. |
 | `/wiki/consolidate` | Review proposed merges, re-parenting, Category rebalancing, and Refresh Areas before anything is written. |
 | `/wiki/ask` | Ask a question the wiki answers across several Pages, with quotes and links back to them. It asks this project only; when the project belongs to Workspaces, each is offered as a separate choice. |
+| `/w/<id>/search` | Find matching Pages, capabilities, Features and State charts across the member wikis. |
 | `/w/<id>/ask` | Ask across a Workspace's member wikis. See [Workspace Ask](#workspace-ask). |
 | `/w/<id>/impact` | See which projects and Features a change may affect, and why. See [Workspace impact](#workspace-impact). |
 | `/wiki/models` | Inspect local Agents and configure the optional DeepSeek credential. |

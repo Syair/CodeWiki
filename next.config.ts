@@ -82,6 +82,11 @@ const nextConfig: NextConfig = {
 export default function config(phase: string): NextConfig {
   return {
     ...nextConfig,
+    // Reusing Next 16.2's development cache on Windows can drop nested routes
+    // after a restart, including the State chart opened from a Project's Feature map.
+    ...(phase === PHASE_DEVELOPMENT_SERVER && process.platform === "win32"
+      ? { experimental: { turbopackFileSystemCacheForDev: false } }
+      : {}),
     // A boolean, not code: Next JSON-encodes each value, so "false" would be a truthy string.
     compiler: { defineServer: { __CODEWIKI_TEST_ENDPOINTS__: phase === PHASE_DEVELOPMENT_SERVER } },
   };

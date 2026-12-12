@@ -17,6 +17,7 @@ import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
 import { WorkspaceMapGeneration } from "@/components/wiki/workspace-map-generation";
 import { WorkspaceSearchForm } from "@/components/wiki/workspace-search-view";
 import { WorkspaceSystemDiagram } from "@/components/wiki/workspace-system-diagram";
+import { useWorkspacePlace } from "./workspace-place";
 
 /** A Workspace read from its save location, or from its old entry while `location` is null. */
 export type ReadableSelection = {
@@ -71,6 +72,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * wiki.
  */
 export function WorkspaceView({ section, selected, projects }: Props) {
+  const place = useWorkspacePlace();
   const readable = selected.gap === null ? selected : null;
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -177,6 +179,11 @@ export function WorkspaceView({ section, selected, projects }: Props) {
               <h2 id={`${ids}-search-title`} className={`text-base font-semibold ${WRAP}`}>
                 Search {readable.name}
               </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Search finds matches across projects. <Link href={workspaceUrl(readable.id, "ask")} className={LINK}>Ask</Link>{" "}
+                answers questions with citations. <Link href={workspaceUrl(readable.id, "impact")} className={LINK}>Impact</Link>{" "}
+                traces what a change could affect.
+              </p>
               <WorkspaceSearchForm workspace={readable} idPrefix={`${ids}-search`} />
             </section>
             {readable.system && (
@@ -186,9 +193,10 @@ export function WorkspaceView({ section, selected, projects }: Props) {
                 </p>
               }>
                 <WorkspaceSystemDiagram
+                  key={workspaceMapUrl(readable.id, place)}
                   diagram={readable.system}
                   titleId={`${ids}-system-title`}
-                  mapUrl={workspaceMapUrl(readable.id)}
+                  workspaceId={readable.id}
                 />
               </Suspense>
             )}
@@ -200,6 +208,11 @@ export function WorkspaceView({ section, selected, projects }: Props) {
 
         {section === "projects" && readable && (
           <>
+            {(place.feature || place.external || place.connection) && (
+              <Link href={workspaceMapUrl(readable.id, place)} className={`mt-3 inline-block text-sm ${LINK}`}>
+                Return to the selection on the Feature map
+              </Link>
+            )}
             {/* One with no save location yet is read-only until it is moved over. */}
             {readable.location && editing !== "members" && (
               <div className="mt-4">
@@ -413,7 +426,7 @@ function MemberGlance({ workspace, titleId }: { workspace: ReadableSelection; ti
   const { members } = workspace;
   const unreadable = members.filter((member) => member.gap).length;
   const withoutMap = members.filter((member) => member.map === "none" || member.map === "unreadable").length;
-  const projectsUrl = workspaceUrl(workspace.id, "projects");
+  const projectsUrl = workspaceUrl(workspace.id, "projects", useWorkspacePlace());
   return (
     <section aria-labelledby={titleId} className="mt-10" data-member-glance>
       <h2 id={titleId} className="text-base font-semibold">

@@ -191,8 +191,8 @@ export function getGenRun(projectPath: string): GenRunSnapshot | null {
   return store.get(projectPath);
 }
 
-export function cancelGenRun(projectPath: string): GenRunSnapshot | null {
-  return store.cancel(projectPath);
+export function cancelGenRun(projectPath: string, runId?: string): GenRunSnapshot | null {
+  return store.cancel(projectPath, runId);
 }
 
 /** Test-only cleanup for the process-global store. */
