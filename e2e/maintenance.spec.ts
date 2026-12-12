@@ -10,7 +10,7 @@ import { clickUntil, projectUrl } from "./helpers";
  * whether or not a coding Agent is on PATH.
  */
 
-/** A GitHub Actions run, whose e2e job checks out full history (ci.yml). */
+/** The pre-push runner creates a full clone with a Tracking ref for main. */
 const CI_CHECKOUT = Boolean(process.env.CI);
 
 /** Collect console/page errors the way graph.spec does, for the run of `body`. */
@@ -53,9 +53,8 @@ test.describe("Drift", () => {
     ]);
 
     // Lag is counted on the Trunk basis and named by its label, `<ref>@<sha>`
-    // CI's checkout (fetch-depth 0) has no local main on a pull
-    // request, and one equal to origin/main on a push, so there the basis is
-    // the Tracking ref: this is what proves the e2e job reads one. A local
+    // A temporary verification clone has no local main or one equal to
+    // origin/main, so its basis must be the Tracking ref. A developer's
     // clone's main may be ahead of origin/main, which makes main the basis, so
     // elsewhere either ref is accepted. Only the label's shape is asserted,
     // never the commit it names.

@@ -29,8 +29,8 @@ nodeLinker: hoisted
 # few hundred packages first, or — with no TTY to prompt on — abort before
 # running the check at all. Verification that sometimes doesn't verify is worse
 # than no verification, so the check is off: scripts run against whatever is
-# installed, and installing is always something you asked for. CI still pins the
-# real invariant with `pnpm install --frozen-lockfile`.
+# installed. Only the temporary verification clones get their own
+# `pnpm install --frozen-lockfile` before testing a branch push.
 verifyDepsBeforeRun: false
 
 # @modelcontextprotocol/sdk currently permits vulnerable Hono releases.

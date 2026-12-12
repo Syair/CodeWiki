@@ -4,7 +4,6 @@
   <p><strong>Keep the mental model of your codebase as AI agents keep changing it.</strong></p>
   <p>A local-first, citation-backed wiki for understanding how a codebase actually works.</p>
   <p>
-    <a href="https://github.com/Syair/CodeWiki/actions/workflows/ci.yml"><img src="https://github.com/Syair/CodeWiki/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" /></a>
     <a href="https://github.com/Syair/CodeWiki/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Syair/CodeWiki" alt="Apache-2.0 license" /></a>
   </p>
 </div>
@@ -398,10 +397,19 @@ pnpm build               # Build the Next.js app
 pnpm build:mcp           # Build the MCP server bundle
 pnpm build:cli           # Build the headless CLI bundle
 pnpm build:dist          # Build the app, CLI and MCP bundles that bin/ runs
-pnpm verify               # Lint + typecheck + committed-wiki format check + unit tests
+pnpm verify              # Check working edits with lint, types, wiki validation and unit tests
+pnpm verify:push         # Check committed HEAD in temporary local clones
 ```
 
-CI runs the unit checks on Ubuntu and Windows, browser checks on Linux, and a distribution build that installs and runs the bundles. These commands do not install dependencies automatically; run `pnpm install` after pulling changes.
+### Local checks before pushing
+
+GitHub does not run the test suite. Run `pnpm install` after pulling and `pnpm test:e2e:install` once to set up Chromium. Use a full clone with a local `main` branch so the history checks can read the wiki's evidence.
+
+Run `pnpm verify:push` after committing and before connecting to the remote. It installs from the frozen lockfile in temporary clones, runs `pnpm verify`, checks TypeScript 6 and bin line endings, builds and tests the distribution, and runs Chromium in parallel. It leaves your edits, installed dependencies and `dist/` alone. Installing the packaged app requires registry access. Browser failure traces go to `test-results/`.
+
+To run the checks automatically for branch pushes, first check for existing hooks with `git config --get core.hooksPath` and inspect your hooks directory. If you have no hooks to preserve, enable the tracked hook in this clone with `git config --local core.hooksPath .githooks`. If you already use a pre-push hook, integrate `.githooks/pre-push` there and forward Git's ref updates on stdin. A prepared result covers one push of the same commit. Otherwise the hook runs the checks and blocks the push on failure.
+
+Checks run on your local OS. To exercise the Node 20.9 floor as well as your development runtime, set `git config --local codewiki.packagedNode /absolute/path/to/node` to a Node 20.9 executable. On a machine with spare memory and disk space, `git config --local codewiki.e2eShards 3` splits the browser suite across three independent clones and servers. The default is one browser server. Use one to four servers beginning at port 3210 or the port in `CODEWIKI_E2E_PORT`.
 
 ## Tech stack
 
@@ -436,7 +444,7 @@ Contributions are welcome. Before opening a pull request:
 
 1. Read [`AGENTS.md`](AGENTS.md), [`CONTEXT.md`](CONTEXT.md), and the wiki Pages in [`.codewiki/`](.codewiki/) covering the area you are changing.
 2. Keep changes focused and include tests or documentation for user-visible behavior.
-3. Run `pnpm verify`; run `pnpm test:e2e` for UI or route changes.
+3. Commit your changes and run `pnpm verify:push` locally.
 4. Explain the behavior change and validation performed in the pull request description.
 
 Project conventions and issue-tracker details are documented in [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md).

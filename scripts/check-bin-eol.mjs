@@ -9,8 +9,8 @@
  *
  * `.gitattributes` pins `* text=auto eol=lf`, which makes a fresh clone correct
  * everywhere — but an existing checkout predating that rule keeps its CRLF, and
- * the failure is invisible on the Windows machine that made it. So this is a
- * gate rather than a convention, and CI runs it on both halves of the matrix.
+ * the failure is invisible on the Windows machine that made it. The local
+ * pre-push check runs this on every platform.
  *
  * Exits non-zero with the offending files listed. Run via `pnpm check:bin-eol`.
  */
