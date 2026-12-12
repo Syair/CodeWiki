@@ -4,6 +4,7 @@ import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { inspectPlanningQueue } from "@/lib/wiki/planning/planning-ops";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
 import { parsePlanScope } from "@/lib/wiki/page/page-url";
+import { PLANNING_BATCH_PRESETS } from "@/lib/wiki/planning/planning-contract";
 import { pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ type PlanPageProps = {
   searchParams: Promise<{
     scope?: string | string[];
     slug?: string | string[];
+    budget?: string;
   }>;
 };
 
@@ -25,6 +27,7 @@ async function PlanPage({ params, searchParams }: PlanPageProps) {
   const scope = await servedScope(params, { wikiUrl: "/wiki/plan", searchParams: query });
   if (!scope) return null;
   const initialScopedLaunch = parsePlanScope(query);
+  const initialBudget = PLANNING_BATCH_PRESETS.find(value => String(value) === query.budget);
 
   const { cwd, wikiDir } = scope.target;
   // The page count and the queue inspection both need only the resolved target,
@@ -48,6 +51,8 @@ async function PlanPage({ params, searchParams }: PlanPageProps) {
   const queueSummary: PlanningQueueSummary | null = pageCount > 0 ? queue : null;
   return (
     <PlanShell
+      key={JSON.stringify([initialScopedLaunch, initialBudget])}
+      initialBudget={initialBudget}
       initialScopedLaunch={initialScopedLaunch}
       // A map that is there and cannot be read is not "no map": the panel
       // must not offer to generate over it, and the run would refuse anyway.

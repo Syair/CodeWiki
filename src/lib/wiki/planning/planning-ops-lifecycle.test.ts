@@ -140,11 +140,52 @@ describe("Planning lifecycle ops", () => {
   });
 
   describe("approveOutlineWithBacklog", () => {
+    it.each(["rename", "delete", "replace", "late"] as const)("queues nothing when the reviewed drafts change (%s)", async change => {
+      const original = [draft("a"), draft("b")];
+      patchState(cwd, { phase: "review", draftPages: original });
+      const reviewRevision = publicSnapshot(cwd).reviewRevision!;
+      const mutate = () => {
+        if (change === "replace") newAbortController(cwd);
+        else patchState(cwd, { draftPages: change === "delete" ? [draft("a")] : [draft("a", { title: "Unseen" }), draft("b")] });
+      };
+      if (change !== "late") mutate();
+      const { deps, calls } = makeDeps({
+        resolveAgent: async () => {
+          if (change === "late") mutate();
+          return { ok: true, agent: createFakeAgent({ respond: [] }) };
+        },
+      });
+      const result = await approveOutlineWithBacklog({
+        authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a", "b"], reviewRevision,
+      }, deps);
+      expect(errCode(result)).toBe("conflict");
+      expect(calls.runBatch).toHaveLength(0);
+      expect(getState(cwd).batch).toEqual([]);
+      expect(getState(cwd).phase).toBe("review");
+    });
+
+    it("rejects stale edits, duplicates and unknown ids even alongside valid ones", async () => {
+      patchState(cwd, { phase: "review", draftPages: [draft("a")] });
+      const old = publicSnapshot(cwd).reviewRevision!;
+      const rename = (title: string) => editOutline({ cwd, reviewRevision: old, action: { op: "rename", id: "a", title } });
+      expect(rename("First").ok).toBe(true);
+      expect(errCode(rename("Second"))).toBe("conflict");
+      expect(getState(cwd).draftPages[0].title).toBe("First");
+      const { deps, calls } = makeDeps();
+      for (const pageIds of [["a", "a"], ["a", "unknown"]]) {
+        const result = await approveOutlineWithBacklog({
+          authority: "human", cwd, wikiDir, agentId: "c", pageIds, reviewRevision: publicSnapshot(cwd).reviewRevision!,
+        }, deps);
+        expect(errCode(result)).toBe("bad-request");
+      }
+      expect(calls.runBatch).toHaveLength(0);
+    });
+
     it("seeds the selected pages, moves to batching, fires the runner", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a"), draft("b")] });
       const { deps, calls } = makeDeps();
 
-      const r = await approveOutlineWithBacklog({ authority: "direct", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
+      const r = await approveOutlineWithBacklog({ reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "direct", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
 
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("batching");
@@ -198,7 +239,7 @@ describe("Planning lifecycle ops", () => {
         },
       });
 
-      const result = await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
+      const result = await approveOutlineWithBacklog({ reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
 
       expect(result.ok).toBe(true);
       expect(order).toEqual(["generation", "scout-ahead"]);
@@ -229,20 +270,20 @@ describe("Planning lifecycle ops", () => {
           },
         },
       });
-      await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a", "b"] }, makeDeps().deps);
+      await approveOutlineWithBacklog({ reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a", "b"] }, makeDeps().deps);
       expect(getState(cwd).batch.every((p) => p.parent === "area-1")).toBe(true);
     });
 
     it("leaves parent unset for an ordinary (non-Area) plan", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
-      await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps);
+      await approveOutlineWithBacklog({ reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps);
       expect(getState(cwd).batch[0].parent).toBeUndefined();
     });
 
     it("400s when no selected id matches a draft page", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
       const { deps, calls } = makeDeps();
-      const r = await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["zzz"] }, deps);
+      const r = await approveOutlineWithBacklog({ reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["zzz"] }, deps);
 
       expect(errCode(r)).toBe("bad-request");
       expect(calls.runBatch).toHaveLength(0);
@@ -251,7 +292,7 @@ describe("Planning lifecycle ops", () => {
     it("409s outside review", async () => {
       patchState(cwd, { phase: "idle", draftPages: [draft("a")] });
       expect(
-        errCode(await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps)),
+        errCode(await approveOutlineWithBacklog({ reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps)),
       ).toBe("conflict");
     });
 
@@ -295,7 +336,7 @@ describe("Planning lifecycle ops", () => {
       });
 
       const result = await approveOutlineWithBacklog(
-        { authority: "human", cwd, wikiDir, agentId: "c", pageIds: [proposal.id] },
+        { reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: [proposal.id] },
         deps,
       );
 
@@ -401,7 +442,7 @@ describe("Planning lifecycle ops", () => {
           map: emptyMap,
         },
       });
-      await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["p"] }, deps);
+      await approveOutlineWithBacklog({ reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["p"] }, deps);
       expect(lane).toBeDefined();
 
       // A spent project token with the lane still speculating: the state a
@@ -572,29 +613,29 @@ describe("Planning lifecycle ops", () => {
     });
 
     it("renames, updates, adds, and deletes draft pages", async () => {
-      expect(editOutline({ cwd, action: { op: "rename", id: "a", title: "New" } }).ok).toBe(true);
+      expect(editOutline({ reviewRevision: publicSnapshot(cwd).reviewRevision!, cwd, action: { op: "rename", id: "a", title: "New" } }).ok).toBe(true);
       expect(getState(cwd).draftPages[0].title).toBe("New");
 
-      editOutline({ cwd, action: { op: "update", id: "a", purpose: "why", type: "flow" } });
+      editOutline({ reviewRevision: publicSnapshot(cwd).reviewRevision!, cwd, action: { op: "update", id: "a", purpose: "why", type: "flow" } });
       expect(getState(cwd).draftPages[0]).toMatchObject({ purpose: "why", type: "flow" });
 
-      editOutline({
+      editOutline({ reviewRevision: publicSnapshot(cwd).reviewRevision!,
         cwd,
         action: { op: "add", title: "Added", type: "module", topic: "t", purpose: "" },
       });
       expect(getState(cwd).draftPages.map((p) => p.title)).toContain("Added");
 
-      editOutline({ cwd, action: { op: "delete", id: "a" } });
+      editOutline({ reviewRevision: publicSnapshot(cwd).reviewRevision!, cwd, action: { op: "delete", id: "a" } });
       expect(getState(cwd).draftPages.find((p) => p.id === "a")).toBeUndefined();
     });
 
     it("404s editing a missing page and 409s outside review", async () => {
       expect(
-        errCode(editOutline({ cwd, action: { op: "rename", id: "ghost", title: "X" } })),
+        errCode(editOutline({ reviewRevision: publicSnapshot(cwd).reviewRevision!, cwd, action: { op: "rename", id: "ghost", title: "X" } })),
       ).toBe("not-found");
 
       patchState(cwd, { phase: "idle" });
-      expect(errCode(editOutline({ cwd, action: { op: "delete", id: "a" } }))).toBe("conflict");
+      expect(errCode(editOutline({ reviewRevision: publicSnapshot(cwd).reviewRevision!, cwd, action: { op: "delete", id: "a" } }))).toBe("conflict");
     });
   });
 
@@ -686,13 +727,13 @@ describe("Planning lifecycle ops", () => {
       };
       patchState(cwd, { phase: "review", draftPages: [draft("a")], preparedRun });
 
-      const edited = editOutline({ cwd, action: { op: "rename", id: "a", title: "New" } });
+      const edited = editOutline({ reviewRevision: publicSnapshot(cwd).reviewRevision!, cwd, action: { op: "rename", id: "a", title: "New" } });
       expect(edited.ok).toBe(true);
       if (!edited.ok) return;
       expect(Object.keys(edited.snapshot)).not.toContain("preparedRun");
 
       const approved = await approveOutlineWithBacklog(
-        { authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] },
+        { reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] },
         makeDeps().deps,
       );
       expect(approved.ok).toBe(true);
@@ -711,13 +752,13 @@ describe("Planning lifecycle ops", () => {
       // would typecheck while leaking this. It did, until it was single-homed.
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
 
-      const edited = editOutline({ cwd, action: { op: "rename", id: "a", title: "New" } });
+      const edited = editOutline({ reviewRevision: publicSnapshot(cwd).reviewRevision!, cwd, action: { op: "rename", id: "a", title: "New" } });
       expect(edited.ok).toBe(true);
       if (!edited.ok) return;
       expect(Object.keys(edited.snapshot)).not.toContain("runId");
 
       const approved = await approveOutlineWithBacklog(
-        { authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] },
+        { reviewRevision: publicSnapshot(cwd).reviewRevision!, authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] },
         makeDeps().deps,
       );
       expect(approved.ok).toBe(true);

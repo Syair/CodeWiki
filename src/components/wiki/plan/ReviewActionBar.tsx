@@ -22,6 +22,7 @@ type Props = {
   /** The Planning Agent that re-proposes. */
   choice: AgentChoice;
   busy: boolean;
+  approvalBlocked: boolean;
   keepCount: number;
   newConcept: string;
   impact: PlanImpactEstimate | null;
@@ -42,6 +43,7 @@ type Props = {
 export function ReviewActionBar({
   choice,
   busy,
+  approvalBlocked,
   keepCount,
   newConcept,
   impact,
@@ -159,7 +161,7 @@ export function ReviewActionBar({
 
       <button
         onClick={onApprove}
-        disabled={busy || keepCount === 0 || !choice.canRun}
+        disabled={busy || approvalBlocked || keepCount === 0 || !choice.canRun}
         className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? (

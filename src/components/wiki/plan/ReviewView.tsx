@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useReducer } from "react";
+import { useEffect, useMemo, useReducer, useRef } from "react";
+import { tabCheckout } from "@/lib/http/project-header";
 import type { PageType } from "@/lib/wiki/page/schema";
 import { isScoutPlan, type PlanningDecisionReason } from "@/lib/wiki/planning/planning-contract";
 import {
@@ -12,7 +13,7 @@ import type {
   PlanningDecisionAction,
   PlanningEditAction,
 } from "@/lib/wiki/planning/planning-client";
-import { INITIAL_REVIEW_STATE, reviewReducer } from "./review-state";
+import { draftChanges, restoreReview, reviewReducer } from "./review-state";
 import { ReviewTree } from "./ReviewTree";
 import { ReviewActionBar } from "./ReviewActionBar";
 import { ReviewPageEditor } from "./ReviewPageEditor";
@@ -21,6 +22,8 @@ import { PAGE_TYPE_ORDER } from "../vocab";
 
 type Props = {
   state: OutlineStateSnapshot;
+  updatedReview: OutlineStateSnapshot | null;
+  acceptReview: () => void;
   /** The Planning Agent. */
   choice: AgentChoice;
   onEdit: (action: PlanningEditAction) => Promise<boolean>;
@@ -32,6 +35,8 @@ type Props = {
 
 export function ReviewView({
   state,
+  updatedReview,
+  acceptReview,
   choice,
   onEdit,
   onDecide,
@@ -42,8 +47,14 @@ export function ReviewView({
   // Track the user's explicit row pick. Derive the actually-shown selection
   // from this + the current draftPages so add/delete/re-propose don't need
   // to re-sync via effect (default lands on the first available row).
-  const [review, dispatch] = useReducer(reviewReducer, INITIAL_REVIEW_STATE);
-  const setSelectedId = (id: string) => dispatch({ type: "select", id });
+  const storageKey = `codewiki.review.${tabCheckout() ?? state.projectPath}`;
+  const revision = state.reviewRevision;
+  const [review, dispatch] = useReducer(reviewReducer, { key: storageKey, revision }, restoreReview);
+  const saving = useRef(false);
+  const blocked = Boolean(updatedReview) || !revision;
+  const setSelectedId = (id: string) => {
+    if (!review.editing && !saving.current) dispatch({ type: "select", id });
+  };
   // Pages the user has opted *out* of generating. Pages absent from this set
   // default to selected, so new add/re-propose entries are kept by default
   // without us re-syncing on every draftPages mutation.
@@ -57,6 +68,13 @@ export function ReviewView({
     matchedPageId,
     busy,
   } = review;
+
+  useEffect(() => {
+    if (!revision) return;
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify({ revision, excluded: [...deselected] }));
+    } catch { /* Keep reviewing in memory if storage is disabled. */ }
+  }, [storageKey, revision, deselected]);
 
   const selectedId =
     pickedId && state.draftPages.some((p) => p.id === pickedId)
@@ -148,8 +166,21 @@ export function ReviewView({
 
   // Every edit and decision goes through the session, which applies the
   // snapshot the route answers with and shows a refusal in the shell's banner.
-  const editApi = onEdit;
-  const decisionApi = onDecide;
+  // A blur and the following click can run before React paints a disabled
+  // button. The ref serializes the two synchronously, including type changes.
+  const save = async (send: () => Promise<boolean>) => {
+    if (saving.current || busy || blocked) return false;
+    saving.current = true;
+    dispatch({ type: "set-busy", value: true });
+    try {
+      return await send();
+    } finally {
+      saving.current = false;
+      dispatch({ type: "set-busy", value: false });
+    }
+  };
+  const editApi = (action: PlanningEditAction) => save(() => onEdit(action));
+  const decisionApi = (action: PlanningDecisionAction) => save(() => onDecide(action));
 
   const rememberDecision = async (
     page: DraftPage,
@@ -165,25 +196,14 @@ export function ReviewView({
     if (saved) dispatch({ type: "change-match", value: "" });
   };
 
-  const commitTitleEdit = async () => {
-    if (!selected) return;
-    dispatch({ type: "finish-edit" });
-    if (!editDraft.trim() || editDraft.trim() === selected.title) return;
-    await editApi({ op: "rename", id: selected.id, title: editDraft.trim() });
-  };
-
-  const commitPurposeEdit = async () => {
-    if (!selected) return;
-    dispatch({ type: "finish-edit" });
-    if (editDraft === selected.purpose) return;
-    await editApi({ op: "update", id: selected.id, purpose: editDraft });
-  };
-
-  const commitTopicEdit = async () => {
-    if (!selected) return;
-    dispatch({ type: "finish-edit" });
-    if (editDraft === selected.topic) return;
-    await editApi({ op: "update", id: selected.id, topic: editDraft });
+  const commitEdit = async () => {
+    if (!selected || !editing || saving.current || blocked) return;
+    const value = editing === "title" ? editDraft.trim() : editDraft;
+    if (editing === "title" && !value) return;
+    const action: PlanningEditAction = editing === "title"
+      ? { op: "rename", id: selected.id, title: value }
+      : { op: "update", id: selected.id, [editing]: value };
+    if (value === selected[editing] || await editApi(action)) dispatch({ type: "finish-edit" });
   };
 
   const deletePage = async (id: string) => {
@@ -203,7 +223,7 @@ export function ReviewView({
   };
 
   const handleApprove = async () => {
-    if (busy) return;
+    if (busy || blocked || saving.current || editing || newConcept.trim()) return;
     const ids = state.draftPages.filter((p) => !deselected.has(p.id)).map((p) => p.id);
     if (ids.length === 0) return;
     dispatch({ type: "set-busy", value: true });
@@ -247,7 +267,24 @@ export function ReviewView({
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      {updatedReview && (
+        <div role="alert" className="max-h-48 overflow-y-auto border-b border-amber-500/40 bg-amber-500/5 px-6 py-3 text-sm">
+          <p>Drafts changed while you were reviewing. No Pages were queued by this action.</p>
+          <ul className="my-2 list-inside list-disc">
+            {draftChanges(state.draftPages, updatedReview.draftPages).map((line, i) => <li key={i}>{line}</li>)}
+          </ul>
+          {editing && <p className="mb-2 select-text">Unsaved {editing} to copy before switching — {editDraft}</p>}
+          <button type="button" onClick={acceptReview} disabled={busy} className="font-medium underline">Review updated drafts</button>
+        </div>
+      )}
+      {editing && !updatedReview && (
+        <p role="status" className="border-b border-border px-6 py-2 text-xs">
+          {busy ? "Saving changes…" : editing === "title" && !editDraft.trim()
+            ? "Enter a title or press Escape to discard this edit."
+            : "Finish the edit before approving. Leave the field to save or press Escape to discard."}
+        </p>
+      )}
+      <div className="flex min-h-0 flex-1" inert={busy || blocked}>
         <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-muted/20">
           <ReviewTree
             grouped={grouped}
@@ -263,6 +300,7 @@ export function ReviewView({
           <ReviewActionBar
             choice={choice}
             busy={busy}
+            approvalBlocked={blocked || Boolean(editing || newConcept.trim())}
             keepCount={counts.keep}
             newConcept={newConcept}
             impact={impact}
@@ -293,9 +331,9 @@ export function ReviewView({
             editApi,
             deletePage,
             rememberDecision,
-            commitTitleEdit,
-            commitPurposeEdit,
-            commitTopicEdit,
+            commitTitleEdit: commitEdit,
+            commitPurposeEdit: commitEdit,
+            commitTopicEdit: commitEdit,
           }}
         />
 

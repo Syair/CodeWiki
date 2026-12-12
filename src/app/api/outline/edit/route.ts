@@ -44,8 +44,9 @@ true satisfies Same<z.infer<typeof EditAction>, EditActionType>;
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const action = await parseBody(req, EditAction);
+    const { reviewRevision, ...action } = await parseBody(req,
+      EditAction.and(z.object({ reviewRevision: z.string().regex(/^[0-9a-f]{64}$/) })));
     const { cwd } = await requireProjectTarget(req);
-    return opResponse(editOutline({ cwd, action }));
+    return opResponse(editOutline({ cwd, action, reviewRevision }));
   });
 }

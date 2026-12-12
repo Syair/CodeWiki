@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 const Body = z.object({
   ...AgentSelectionFields,
   pageIds: z.array(z.string().min(1)).min(1),
+  reviewRevision: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
 /**
@@ -21,7 +22,7 @@ const Body = z.object({
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const { agentId, model, effort, pageIds } = await parseBody(req, Body);
+    const { agentId, model, effort, pageIds, reviewRevision } = await parseBody(req, Body);
     const { cwd, wikiDir } = await requireProjectTarget(req);
     return opResponse(
       await approveOutlineWithBacklog({
@@ -31,6 +32,7 @@ export async function POST(req: Request) {
         model,
         effort,
         pageIds,
+        reviewRevision,
         // The person who approved these Pages in the web app.
         authority: "human",
       }),

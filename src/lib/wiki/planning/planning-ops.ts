@@ -36,6 +36,7 @@ import { processGlobal } from "@/lib/util/process-global";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { roleOf } from "@/lib/wiki/page/schema";
 import { readPage } from "@/lib/wiki/store/read";
+import { verifyCheckout } from "@/lib/wiki/store/checkout-guard";
 import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { areaFilesFromReferences } from "./area-files";
 import { buildCoverageGraph, type CoverageGraph } from "@/lib/wiki/coverage/coverage";
@@ -70,6 +71,7 @@ import {
   coverageFromScope,
   getAbortController,
   getState,
+  reviewRevision,
   newAbortController,
   patchBatchPage,
   patchDraftPage,
@@ -901,21 +903,42 @@ export type EditAction =
 /* Operations                                                                */
 /* ------------------------------------------------------------------------ */
 
+type Approval = {
+  cwd: string;
+  wikiDir: string;
+  agentId: string;
+  model?: string;
+  effort?: string;
+  pageIds: string[];
+  reviewRevision: string;
+  authority: CallerAuthority;
+};
+
+function reviewConflict(cwd: string, expected: string): PlanningResult | null {
+  if (getState(cwd).phase !== "review" || !expected || expected !== reviewRevision(cwd)) {
+    return fail("conflict", "These drafts changed. Review the updated proposals before continuing. No Pages were queued.");
+  }
+  return null;
+}
+
+function checkApproval(input: Approval): PlanningResult | null {
+  const conflict = reviewConflict(input.cwd, input.reviewRevision);
+  if (conflict) return conflict;
+  const drafts = getState(input.cwd).draftPages;
+  const ids = new Set(drafts.map(page => page.id));
+  if (!input.pageIds.length || ids.size !== drafts.length || new Set(input.pageIds).size !== input.pageIds.length ||
+      input.pageIds.some(id => !ids.has(id))) {
+    return fail("bad-request", "Select each Page once from the reviewed draft. No Pages were queued.");
+  }
+  return null;
+}
+
 /**
  * Accept the chosen subset of draft pages, seed the batch queue, move to
  * `batching`, and kick off the bounded-concurrency runner. Valid from `review`.
  */
 async function approveOutline(
-  input: {
-    cwd: string;
-    wikiDir: string;
-    agentId: string;
-    model?: string;
-    effort?: string;
-    pageIds: string[];
-    /** Who the batch's writes act for, named by the transport. */
-    authority: CallerAuthority;
-  },
+  input: Approval,
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
 ): Promise<PlanningResult> {
   const { cwd, wikiDir, agentId, pageIds } = input;
@@ -930,10 +953,11 @@ async function approveOutline(
   });
   if (!resolved.ok) return agentError(resolved);
 
+  // No await between this comparison and the synchronous queue transition.
+  await verifyCheckout();
+  const conflict = checkApproval(input);
+  if (conflict) return conflict;
   const state = getState(cwd);
-  if (state.phase !== "review") {
-    return fail("conflict", `Cannot approve in phase "${state.phase}".`);
-  }
 
   const wanted = new Set(pageIds);
   // COD-71: for an Area plan, seed each page with the Area overview's id as its
@@ -1233,12 +1257,10 @@ function cancelOutline(input: { cwd: string }): PlanningResult {
  * `review` only. The wire body is Zod-validated at the route; `action` is the
  * narrowed result.
  */
-export function editOutline(input: { cwd: string; action: EditAction }): PlanningResult {
+export function editOutline(input: { cwd: string; action: EditAction; reviewRevision: string }): PlanningResult {
   const { cwd, action } = input;
-  const state = getState(cwd);
-  if (state.phase !== "review") {
-    return fail("conflict", `Cannot edit outline in phase "${state.phase}"`);
-  }
+  const conflict = reviewConflict(cwd, input.reviewRevision);
+  if (conflict) return conflict;
 
   switch (action.op) {
     case "rename": {
@@ -1281,17 +1303,12 @@ export function editOutline(input: { cwd: string; action: EditAction }): Plannin
 
 
 export async function approveOutlineWithBacklog(
-  input: {
-    cwd: string;
-    wikiDir: string;
-    agentId: string;
-    model?: string;
-    effort?: string;
-    pageIds: string[];
-    authority: CallerAuthority;
-  },
+  request: Approval,
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
 ): Promise<PlanningResult> {
+  const input = { ...request, pageIds: [...request.pageIds] };
+  const conflict = checkApproval(input);
+  if (conflict) return conflict;
   const state = getState(input.cwd);
   if (
     state.phase === "review" &&
@@ -1326,6 +1343,8 @@ export async function approveOutlineWithBacklog(
       return fail("internal", "Could not refresh Planning evidence before generation.");
     }
   }
+  const changed = checkApproval(input);
+  if (changed) return changed;
   const result = await approveOutline(input, deps);
   if (result.ok) {
     try {

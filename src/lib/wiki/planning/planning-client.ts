@@ -52,10 +52,12 @@ export function startPlanning(input: {
 export function approvePlan(input: {
   agent: AgentSelection;
   pageIds: string[];
+  reviewRevision: string;
 }): PlanningAnswer {
   return postJson("/api/outline/approve", {
     ...agentSelectionBody(input.agent),
     pageIds: input.pageIds,
+    reviewRevision: input.reviewRevision,
   });
 }
 
@@ -85,8 +87,8 @@ export function retryPlanningCategorization(agent: AgentSelection): PlanningAnsw
 /** A reviewer's edit to the draft outline (valid in `review`). */
 export type PlanningEditAction = EditAction;
 
-export function editPlan(action: PlanningEditAction): PlanningAnswer {
-  return postJson("/api/outline/edit", action);
+export function editPlan(action: PlanningEditAction, reviewRevision: string): PlanningAnswer {
+  return postJson("/api/outline/edit", { ...action, reviewRevision });
 }
 
 /** A remembered Planning decision: hide a proposal, restore one, or clear them all. */
@@ -184,6 +186,7 @@ function schedule(): void {
 
 async function readOnce(): Promise<void> {
   const full = needsFull();
+  const before = feed.latest.full;
   feed.inFlightFull = full;
   const result = full
     ? await getJsonIfChanged<OutlineStateSnapshot>(STATE, feed.latest.full?.etag ?? null)
@@ -191,6 +194,8 @@ async function readOnce(): Promise<void> {
         `${STATE}?fields=phase`,
         feed.latest.phase?.etag ?? null,
       );
+  // An edit can finish while the Sidebar's older read is still in flight.
+  if (before !== feed.latest.full) return;
   if (!result.ok) {
     for (const s of [...feed.subscribers]) s.onError?.(result);
     return;
@@ -214,9 +219,9 @@ async function readOnce(): Promise<void> {
  * answer — unless the open read is phase-only and a subscriber now needs the
  * full snapshot, in which case one full read follows it.
  */
-export function refreshOutlineState(): Promise<void> {
+export function refreshOutlineState(afterRefusal = false): Promise<void> {
   if (feed.inFlight) {
-    if (needsFull() && !feed.inFlightFull) feed.again = true;
+    if (afterRefusal || (needsFull() && !feed.inFlightFull)) feed.again = true;
     return feed.inFlight;
   }
   const run = (async () => {

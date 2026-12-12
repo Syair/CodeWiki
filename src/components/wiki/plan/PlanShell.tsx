@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 // Pure rule, no runtime state — safe to pull into the client bundle.
 import { isPrePublicationPhase } from "@/lib/wiki/planning/outline-phase";
@@ -22,7 +22,7 @@ import {
   CoverageScopeBanner,
   ErrorView,
   IdleView,
-  ScopedPlanSkeleton,
+  planningScopeLabel,
 } from "./plan-shell-views";
 import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
@@ -32,9 +32,11 @@ import type { FeatureMapLoad } from "@/lib/wiki/feature-map/load";
 
 export function PlanShell({
   initialScopedLaunch = null,
+  initialBudget = DEFAULT_PAGE_BUDGET,
   initialWikiDescriptor,
 }: {
   initialScopedLaunch?: ScopedPlanIntent | null;
+  initialBudget?: PlanningBatchPreset;
   initialWikiDescriptor: {
     pageCount: number;
     queueSummary: PlanningQueueSummary | null;
@@ -53,8 +55,6 @@ export function PlanShell({
     loadError,
     refresh,
   } = session;
-  const [pendingScopedLaunch, setPendingScopedLaunch] =
-    useState<ScopedPlanIntent | null>(initialScopedLaunch);
   // Planning needs *two* profiles — the planning Agent it surveys and
   // outlines with, and the generation Agent every published Page is written
   // by. Both come from one `useAgentSettings` (one detection read, one
@@ -62,7 +62,7 @@ export function PlanShell({
   const settings = useAgentSettings();
   const planning = useProfileAgent(settings, "planning");
   const writing = useProfileAgent(settings, "generation");
-  const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(DEFAULT_PAGE_BUDGET);
+  const [pageBudget, setPageBudget] = useState(initialBudget);
 
   /** The planning Agent as the session's mutations take it. */
   const planningSelection: AgentSelection | null = planning.canRun
@@ -75,69 +75,37 @@ export function PlanShell({
 
   const NO_WRITING_AGENT = "No Page writing Agent is available. Check Model setup.";
 
-  const startPlanning = useCallback(
-    async (intent: PlanningIntent) => {
-      if (!planningSelection) return;
+  // A URL describes a form. Only an explicit button press authorizes a run.
+  const startingRef = useRef(false);
+  const [starting, setStarting] = useState(false);
+  const startPlanning = async (intent: PlanningIntent) => {
+    if (!planningSelection || startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    try {
       await session.start({
         intent,
         agent: planningSelection,
-        // Discovery sizes its own batch from what it finds.
         ...(intent.kind === "discovery" ? {} : { pageBudget }),
       });
-    },
-    // `session` is rebuilt each render; its members are stable callbacks.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [planningSelection?.agentId, planningSelection?.model, planningSelection?.effort, pageBudget],
-  );
-
-  /** A scoped start shows the workspace skeleton until the run is installed. */
-  const startScoped = useCallback(
-    async (intent: ScopedPlanIntent) => {
-      setPendingScopedLaunch(intent);
-      try {
-        await startPlanning(intent);
-      } finally {
-        setPendingScopedLaunch(null);
-      }
-    },
-    [startPlanning],
-  );
-
-  const handleStart = () => startPlanning({ kind: "default" });
-  const handleStartCoverage = useCallback(
-    () => startScoped({ kind: "coverage" }),
-    [startScoped],
-  );
-  const handleStartArea = useCallback(
-    (slug: string) => startScoped({ kind: "area", slug }),
-    [startScoped],
-  );
-  const handleStartDiscovery = useCallback(
-    () => startScoped({ kind: "discovery" }),
-    [startScoped],
-  );
-
-  // Scoped entry (COD-69/COD-71): the Coverage view and Area overview link here
-  // with ?scope=coverage or ?scope=area&slug=<overview>. When we land idle with
-  // an agent ready, auto-start the scoped run once, then strip the query so a
-  // refresh doesn't relaunch. If a run is already in flight, don't clobber it.
-  const scopedAutoStartRef = useRef(false);
-  useEffect(() => {
-    if (!initialScopedLaunch) return;
-    if (scopedAutoStartRef.current) return;
-    if (!state || planning.agents === null) return;
-    if (typeof window === "undefined") return;
-    scopedAutoStartRef.current = true;
-    window.history.replaceState(null, "", window.location.pathname);
-    if (!planning.canRun || state.phase !== "idle") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPendingScopedLaunch(null);
-      return;
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
     }
-    // Canonical "run an action once on mount from a navigation param" — the
-    // action's state update is the whole point, same as the initial read.
-    void startScoped(initialScopedLaunch);
-  }, [initialScopedLaunch, state, planning.agents, planning.canRun, startScoped]);
+  };
+
+  const handleStart = () => startPlanning(
+    initialWikiDescriptor.pageCount > 0 && initialScopedLaunch ? initialScopedLaunch : { kind: "default" },
+  );
+  const handleStartCoverage = () => startPlanning({ kind: "coverage" });
+  const handleStartArea = (slug: string) => startPlanning({ kind: "area", slug });
+  const handleStartDiscovery = () => startPlanning({ kind: "discovery" });
+  const changeBudget = (next: PlanningBatchPreset) => {
+    setPageBudget(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("budget", String(next));
+    window.history.replaceState(window.history.state, "", url);
+  };
 
   const handleApprove = async (pageIds: string[]) => {
     if (!writingRunSelection) return setActionError(NO_WRITING_AGENT);
@@ -162,10 +130,6 @@ export function PlanShell({
     if (!writingRunSelection) return setActionError(NO_WRITING_AGENT);
     await session.retryCategorize(writingRunSelection);
   };
-
-  if (pendingScopedLaunch && !loadError) {
-    return <ScopedPlanSkeleton launch={pendingScopedLaunch} />;
-  }
 
   if (!state) {
     // This is the *server-rendered* Plan page: the phase comes from a fetch, so
@@ -207,6 +171,11 @@ export function PlanShell({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {initialScopedLaunch && state.phase !== "idle" && !starting && (
+        <p role="status" className="shrink-0 border-b px-4 py-2 text-xs [overflow-wrap:anywhere]">
+          {planningScopeLabel(initialScopedLaunch)} is available after this run. No extra run is queued.
+        </p>
+      )}
       {actionError && (
         <ActionErrorBanner
           message={actionError}
@@ -243,13 +212,15 @@ export function PlanShell({
       ) : null}
 
       {state.phase === "idle" && (
-          <IdleView
-            choice={planning}
+        <IdleView
+          intent={initialScopedLaunch}
+          starting={starting}
+          choice={planning}
           existingPagesCount={initialWikiDescriptor.pageCount}
           queueSummary={initialWikiDescriptor.queueSummary}
           featureMap={initialWikiDescriptor.featureMap}
           pageBudget={pageBudget}
-          setPageBudget={setPageBudget}
+          setPageBudget={changeBudget}
           onStart={handleStart}
           onDiscovery={handleStartDiscovery}
         />
@@ -272,6 +243,9 @@ export function PlanShell({
 
       {state.phase === "review" && (
           <ReviewView
+            key={session.reviewEpoch}
+            updatedReview={session.updatedReview}
+            acceptReview={session.acceptReview}
             state={state}
             choice={planning}
           onEdit={session.edit}
