@@ -1,4 +1,5 @@
 import type { PageType } from "@/lib/wiki/page/schema";
+import type { DraftPage } from "@/lib/wiki/planning/outline-state";
 
 export type ReviewEditField = "title" | "purpose" | "topic";
 
@@ -23,6 +24,40 @@ export const INITIAL_REVIEW_STATE: ReviewState = {
   matchedPageId: "",
   busy: false,
 };
+
+export function restoreReview({ key, revision }: { key: string; revision?: string }): ReviewState {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (revision && saved?.revision === revision && Array.isArray(saved.excluded) &&
+        saved.excluded.every((id: unknown) => typeof id === "string")) {
+      return { ...INITIAL_REVIEW_STATE, deselected: new Set<string>(saved.excluded) };
+    }
+  } catch { /* A private tab may block storage. */ }
+  return INITIAL_REVIEW_STATE;
+}
+
+export function draftChanges(before: DraftPage[], after: DraftPage[]): string[] {
+  const old = new Map(before.map(p => [p.id, p]));
+  const changes: string[] = [];
+  for (const page of after) {
+    const previous = old.get(page.id);
+    old.delete(page.id);
+    if (!previous) {
+      changes.push(`Added “${page.title}”`);
+      continue;
+    }
+    if (previous.title !== page.title) changes.push(`${previous.title} → ${page.title}`);
+    for (const field of ["type", "purpose", "topic"] as const) {
+      if (page[field] !== previous[field]) {
+        changes.push(`${page.title} (${field}) — ${previous[field] || "empty"} → ${page[field] || "empty"}`);
+      }
+    }
+    const details = (p: DraftPage) => JSON.stringify([p.evidence, p.candidate_references, p.area_files, p.features, p.origin]);
+    if (details(previous) !== details(page)) changes.push(`Evidence or Feature links changed for “${page.title}”`);
+  }
+  for (const removed of old.values()) changes.push(`Removed “${removed.title}”`);
+  return changes.length ? changes : ["The run, order or scope changed."];
+}
 
 export type ReviewAction =
   | { type: "select"; id: string }

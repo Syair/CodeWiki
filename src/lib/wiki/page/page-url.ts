@@ -159,11 +159,11 @@ export type PlanningIntent =
   | { kind: "area"; slug: string }
   | { kind: "discovery" };
 
-/** A Planning run a link can start: every intent but the default bootstrap. */
+/** A scope a link can prefill for review before starting. */
 export type ScopedPlanIntent = Exclude<PlanningIntent, { kind: "default" }>;
 
 /**
- * The `/wiki/plan` link that starts a scoped Planning run (COD-69/COD-71):
+ * The `/wiki/plan` link that prefills a Planning scope (COD-69/COD-71):
  * `?scope=coverage`, `?scope=area&slug=<overview>` or `?scope=discovery`.
  * {@link parsePlanScope} reads it back, so the contract is written once.
  */

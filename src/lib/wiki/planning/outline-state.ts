@@ -15,6 +15,8 @@
  * docstring for why `Omit` alone cannot.
  */
 
+import { createHash, randomUUID } from "node:crypto";
+import { processGlobal } from "@/lib/util/process-global";
 import type { PendingChart } from "@/lib/wiki/feature-map/brief";
 import { appendBoundedStdout } from "@/lib/runs/bounded-stdout";
 import type { PageSummary } from "@/lib/wiki/store/read";
@@ -421,7 +423,21 @@ export type OutlineState = {
  * minus the two server-only fields. Producing one is {@link publicSnapshot}'s
  * job — this type states the contract, it cannot enforce it (see there).
  */
-export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
+export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId"> & {
+  /** Opaque identity of the reviewed run and its complete ordered draft. */
+  reviewRevision?: string;
+};
+
+// A process restart can reuse a numeric run id. All Next route bundles in
+// this process share the same namespace, as they do the run store.
+const reviewNamespace = processGlobal("planning.review-namespace", () => randomUUID());
+
+export function reviewRevision(projectPath: string): string {
+  const state = getState(projectPath);
+  return createHash("sha256").update(JSON.stringify([
+    reviewNamespace, projectPath, state.runId, state.scope, state.featureBinding, state.draftPages,
+  ])).digest("hex");
+}
 
 /**
  * Terminal outline snapshots remain pollable for a grace period. Once the
@@ -537,7 +553,7 @@ export function publicSnapshot(projectPath: string): OutlineStateSnapshot {
   const { preparedRun: _preparedRun, runId: _runId, ...snapshot } = getState(projectPath);
   void _preparedRun;
   void _runId;
-  return snapshot;
+  return snapshot.phase === "review" ? { ...snapshot, reviewRevision: reviewRevision(projectPath) } : snapshot;
 }
 
 /** Identity of the project's current run — see {@link OutlineState.runId}. */

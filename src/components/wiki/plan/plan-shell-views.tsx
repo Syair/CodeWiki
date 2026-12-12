@@ -26,58 +26,11 @@ import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 import type { ScopedPlanIntent } from "@/lib/wiki/page/page-url";
 import type { FeatureMapLoad } from "@/lib/wiki/feature-map/load";
 import { MapGenerationPanel } from "@/components/wiki/feature-map/map-generation-panel";
+import { Link } from "../project-link";
 
-export function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanIntent }) {
-  const isCoverage = launch.kind === "coverage";
-  return (
-    <div
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <div className="flex items-center gap-3 border-b border-border bg-muted/20 px-6 py-2 text-xs">
-        <Loader2
-          className="size-3.5 animate-spin text-indigo-600 motion-reduce:animate-none"
-          aria-hidden="true"
-        />
-        <span className="font-medium">
-          {isCoverage ? "Computing live Coverage…" : "Computing Area coverage…"}
-        </span>
-      </div>
-
-      <div className="mx-auto w-full max-w-3xl px-8 pb-24 pt-10">
-        <div className="mb-3 flex items-center gap-2">
-          <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
-            {isCoverage ? "Coverage plan" : "Area plan"}
-          </span>
-          <span className="text-xs text-muted-foreground">Preparing scope…</span>
-        </div>
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {isCoverage ? "Preparing Coverage plan" : "Preparing Area plan"}
-        </h1>
-        <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
-          {isCoverage
-            ? "Computing live Coverage and selecting the highest-ranked gaps for planning."
-            : "Computing live Coverage and selecting this Area’s undocumented files for planning."}{" "}
-          The planning workspace will appear automatically when the scope is ready.
-        </p>
-
-        <div
-          className="mt-8 animate-pulse space-y-3 rounded-lg border border-border bg-muted/20 p-5 motion-reduce:animate-none"
-          aria-hidden="true"
-        >
-          <div className="h-3 w-28 rounded bg-muted" />
-          <div className="h-4 w-3/4 rounded bg-muted" />
-          <div className="h-4 w-2/3 rounded bg-muted" />
-          <div className="h-4 w-5/6 rounded bg-muted" />
-          <div className="pt-3">
-            <div className="h-2 w-full rounded-full bg-muted" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+export function planningScopeLabel(intent: ScopedPlanIntent): string {
+  if (intent.kind === "area") return `Area planning · ${intent.slug}`;
+  return intent.kind === "discovery" ? "Discovery" : "Coverage planning";
 }
 
 export function ActionErrorBanner({
@@ -145,7 +98,7 @@ export function CancelStrip({
   onCancel: () => Promise<void>;
 }) {
   return (
-    <div className="flex items-center gap-3 border-b border-border bg-muted/20 px-6 py-2 text-xs">
+    <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-muted/20 px-4 py-2 text-xs">
       <Loader2 className="size-3.5 animate-spin text-indigo-600" />
       <span className="font-medium">{label}</span>
       <div className="ml-auto flex items-center gap-4">
@@ -162,6 +115,8 @@ export function CancelStrip({
 }
 
 export function IdleView({
+  intent,
+  starting,
   choice,
   existingPagesCount,
   queueSummary,
@@ -171,6 +126,8 @@ export function IdleView({
   onStart,
   onDiscovery,
 }: {
+  intent: ScopedPlanIntent | null;
+  starting: boolean;
   /** The Planning & survey profile. */
   choice: AgentChoice;
   existingPagesCount: number;
@@ -183,131 +140,157 @@ export function IdleView({
   onDiscovery: () => Promise<void>;
 }) {
   const isRegen = existingPagesCount > 0;
+  const scoped = isRegen ? intent : null;
+  const showBudget = isRegen && scoped?.kind !== "discovery";
+  const scopeLabel = scoped && planningScopeLabel(scoped);
   return (
-    <div className="mx-auto flex max-w-2xl flex-1 flex-col items-center justify-center gap-6 px-8 py-16">
-      <div className="rounded-full bg-primary/10 p-4">
-        <Sparkles className="size-8 text-primary" />
-      </div>
-      <div className="text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {isRegen ? "Plan the next batch" : "Build your initial wiki"}
-        </h1>
-        <p className="mt-3 text-sm text-muted-foreground">
-          {isRegen
-            ? `CodeWiki will compute live Coverage and propose a coherent workflow slice that extends your ${existingPagesCount} existing page${existingPagesCount === 1 ? "" : "s"}. You'll review the evidence before generation.`
-            : "CodeWiki will survey the codebase and propose the initial Area and Category structure. You'll review before generation."}
-        </p>
-      </div>
-
-      <div className="w-full">
-        <AgentModelField
-          choice={choice}
-          availableOnly
-          label="Planning & survey profile"
-        />
-      </div>
-
-      {isRegen && queueSummary && (
-        <div className="w-full rounded-lg border border-border bg-muted/20 p-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm font-medium">Ready proposal queue</span>
-            <span className="text-xs text-muted-foreground">
-              {queueSummary.remainingLiveGaps} live gaps remain
-            </span>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-            <QueueMetric label="ready" value={queueSummary.readyProposals} />
-            <QueueMetric
-              label="stale / updating"
-              value={queueSummary.staleSlices + queueSummary.updatingSlices}
-            />
-            <QueueMetric label="Areas" value={queueSummary.areasRepresented} />
-            <QueueMetric label="target gaps" value={queueSummary.targetGapsRepresented} />
-          </div>
-          <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3">
-            <span className="text-xs text-muted-foreground">Review batch</span>
-            <div
-              className="flex rounded-md border border-border bg-background p-0.5"
-              aria-label="Review batch size"
-            >
-              {PLANNING_BATCH_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-pressed={pageBudget === preset}
-                  onClick={() => setPageBudget(preset)}
-                  className={`rounded px-3 py-1 text-xs font-medium ${
-                    pageBudget === preset
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-          </div>
+    <div role="region" aria-label="Planning setup" tabIndex={0}
+      className="min-h-0 w-full flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center gap-5 px-4 pt-6 pb-24 sm:px-8 sm:pt-10">
+        <div className="rounded-full bg-primary/10 p-4">
+          <Sparkles className="size-8 text-primary" />
         </div>
-      )}
+        <div className="max-w-full text-center [overflow-wrap:anywhere]">
+          <h1 className="text-3xl font-semibold tracking-tight">
+            {scopeLabel ?? (isRegen ? "Plan the next batch" : "Build your initial wiki")}
+          </h1>
+          {!isRegen && intent && (
+            <p className="mt-2 text-xs">Build the initial wiki before starting {planningScopeLabel(intent)}.</p>
+          )}
+          <p className="mt-3 text-sm text-muted-foreground">
+            {scoped?.kind === "area"
+              ? "Propose Pages for gaps in this Area. Review the proposals before generating any Pages."
+              : scoped?.kind === "discovery"
+              ? "Discover emerging concepts beyond Coverage gaps and review them before generation."
+              : isRegen
+              ? `CodeWiki will compute live Coverage and propose a coherent workflow slice that extends your ${existingPagesCount} existing page${existingPagesCount === 1 ? "" : "s"}. You'll review the evidence before generation.`
+              : "CodeWiki will survey the codebase and propose the initial Area and Category structure. You'll review before generation."}
+          </p>
+        </div>
 
-      <Button
-        size="lg"
-        onClick={() => onStart()}
-        disabled={!choice.canRun}
-        className="px-6 shadow-sm"
-      >
-        <Sparkles className="size-4" />
-        {isRegen
-          ? queueSummary && queueSummary.readyProposals > 0
-            ? `Review up to ${pageBudget} proposals`
-            : "Scout next batch"
-          : "Build initial wiki"}
-        <ArrowRight className="size-4" />
-      </Button>
-
-      {isRegen && (
-        <TooltipProvider delay={300}>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  onClick={() => onDiscovery()}
-                  disabled={!choice.canRun}
-                  className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
-                >
-                  Discover emerging concepts
-                </button>
-              }
-            />
-            <TooltipContent
-              side="bottom"
-              className="max-w-72 text-center leading-relaxed"
-            >
-              Looks beyond Coverage gaps for important concepts emerging from
-              the code, filters out topics already documented, and sends novel
-              page proposals to review.
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
-
-      <p className="text-[11px] text-muted-foreground">
-        You&apos;ll review every proposal before any pages are generated.
-      </p>
-
-      {/* The Feature map has its own step, apart from the Pages: bootstrap on a
-          wiki with no Pages, Discovery's Feature map target on one that has
-          them. A map that cannot be read is left to the Feature map page,
-          which says what is wrong with the file. */}
-      {(featureMap === "missing" || featureMap === "ok") && (
         <div className="w-full">
-          <MapGenerationPanel
-            trigger={isRegen ? "discovery" : "bootstrap"}
-            hasMap={featureMap === "ok"}
+          <AgentModelField
+            choice={choice}
+            availableOnly
+            label="Planning & survey profile"
           />
+          <Link className="mt-2 inline-block text-xs font-medium text-primary underline" href="/wiki/models">
+            Open Model setup
+          </Link>
         </div>
-      )}
+
+        {showBudget && (
+          <div className="w-full rounded-lg border border-border bg-muted/20 p-4">
+            {queueSummary && scoped?.kind !== "area" && (
+              <>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-medium">Ready proposal queue</span>
+                  <span className="text-xs text-muted-foreground">
+                    {queueSummary.remainingLiveGaps} live gaps remain
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                  <QueueMetric label="ready" value={queueSummary.readyProposals} />
+                  <QueueMetric
+                    label="stale / updating"
+                    value={queueSummary.staleSlices + queueSummary.updatingSlices}
+                  />
+                  <QueueMetric label="Areas" value={queueSummary.areasRepresented} />
+                  <QueueMetric label="target gaps" value={queueSummary.targetGapsRepresented} />
+                </div>
+              </>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+              <span className="text-xs text-muted-foreground">Review batch</span>
+              <div
+                role="group"
+                className="flex rounded-md border border-border bg-background p-0.5"
+                aria-label="Review batch size"
+              >
+                {PLANNING_BATCH_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={pageBudget === preset}
+                    onClick={() => setPageBudget(preset)}
+                    className={`rounded px-3 py-1 text-xs font-medium ${
+                      pageBudget === preset
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Up to {pageBudget} proposed Pages. Planning can use paid Agent calls. The Page limit does not cap cost.
+            </p>
+          </div>
+        )}
+
+        <Button
+          size="lg"
+          onClick={() => onStart()}
+          disabled={!choice.canRun || starting}
+          className="h-auto max-w-full px-4 py-3 text-center whitespace-normal shadow-sm [overflow-wrap:anywhere]"
+        >
+          <Sparkles className="size-4" />
+          {starting ? "Preparing planning…" : scopeLabel
+            ? `Start ${scopeLabel}${showBudget ? ` · up to ${pageBudget} Pages` : ""}`
+            : isRegen
+            ? queueSummary && queueSummary.readyProposals > 0
+              ? `Review up to ${pageBudget} proposals`
+              : "Scout next batch"
+            : "Build initial wiki"}
+          <ArrowRight className="size-4" />
+        </Button>
+
+        {isRegen && !scoped && (
+          <TooltipProvider delay={300}>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    onClick={() => onDiscovery()}
+                    disabled={!choice.canRun || starting}
+                    className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
+                  >
+                    Discover emerging concepts
+                  </button>
+                }
+              />
+              <TooltipContent
+                side="bottom"
+                className="max-w-72 text-center leading-relaxed"
+              >
+                Looks beyond Coverage gaps for important concepts emerging from
+                the code, filters out topics already documented, and sends novel
+                page proposals to review.
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+
+        <p className="text-[11px] text-muted-foreground">
+          You&apos;ll review every proposal before any pages are generated.
+        </p>
+
+        {/* The Feature map has its own step, apart from the Pages: bootstrap on a
+            wiki with no Pages, Discovery's Feature map target on one that has
+            them. A map that cannot be read is left to the Feature map page,
+            which says what is wrong with the file. */}
+        {(featureMap === "missing" || featureMap === "ok") && (
+          <div className="w-full">
+            <MapGenerationPanel
+              trigger={isRegen ? "discovery" : "bootstrap"}
+              hasMap={featureMap === "ok"}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

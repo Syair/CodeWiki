@@ -60,6 +60,10 @@ const POLL_INTERVAL_MS = 1000;
 type PlanningSession = {
   /** The authoritative server snapshot, or null before the first read. */
   state: OutlineStateSnapshot | null;
+  /** Keep an incoming review separate until the person has seen the differences. */
+  updatedReview: OutlineStateSnapshot | null;
+  acceptReview: () => void;
+  reviewEpoch: number;
   /** The last action failure, for the shell's banner. */
   error: string | null;
   setError: (message: string | null) => void;
@@ -115,10 +119,20 @@ function isSnapshot(value: unknown): value is OutlineStateSnapshot {
 
 export function usePlanningSession(): PlanningSession {
   const [state, setState] = useState<OutlineStateSnapshot | null>(null);
+  const [updatedReview, setUpdatedReview] = useState<OutlineStateSnapshot | null>(null);
+  const [reviewEpoch, setReviewEpoch] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const mountedRef = useRef(false);
   const stateRef = useRef<OutlineStateSnapshot | null>(null);
+  const acceptReview = () => {
+    if (!updatedReview) return;
+    stateRef.current = updatedReview;
+    setState(updatedReview);
+    setReviewEpoch(epoch => epoch + 1);
+    setUpdatedReview(null);
+    setError(null);
+  };
 
   // First paint: the phase comes from the server, so nothing can render until
   // the feed's first answer lands.
@@ -130,6 +144,12 @@ export function usePlanningSession(): PlanningSession {
         phase !== null && isWorkingPhase(phase) ? POLL_INTERVAL_MS : null,
       onUpdate: (update) => {
         if (update.representation !== "full") return;
+        if (stateRef.current?.phase === "review" && update.snapshot.phase === "review" &&
+            stateRef.current.reviewRevision !== update.snapshot.reviewRevision) {
+          setUpdatedReview(update.snapshot);
+          return;
+        }
+        setUpdatedReview(null);
         stateRef.current = update.snapshot;
         setState(update.snapshot);
         setLoadError(null);
@@ -167,29 +187,35 @@ export function usePlanningSession(): PlanningSession {
         // Refusals are usually about server state this view is behind on —
         // a 409 names an in-flight run it never saw. Re-read so the UI
         // reattaches to the authoritative run (where Cancel lives).
-        await refreshOutlineState();
+        await refreshOutlineState(true);
         return false;
       }
       // The response already *is* the current snapshot; a follow-up GET
       // would be a slower way to learn the same thing.
-      if (isSnapshot(result.data)) publishOutlineState(result.data);
+      if (isSnapshot(result.data)) {
+        // The reviewer initiated this change, so it can update the current
+        // view and carry the local selection forward.
+        stateRef.current = result.data;
+        publishOutlineState(result.data);
+      }
       else await refreshOutlineState();
       return true;
     },
     [],
   );
 
-  // Each action is memoized on `mutate` alone. Consumers gate effects on these
-  // — PlanShell's scoped auto-start among them — and an inline closure per
-  // render turns such an effect into a per-render request.
+  // Capture the rendered revision, never a newer one from a pending read.
+  const revision = state?.reviewRevision;
   const start = useCallback<PlanningSession["start"]>(
     (input) => mutate(() => startPlanning(input), startRequestName(input.intent)),
     [mutate],
   );
 
   const approve = useCallback<PlanningSession["approve"]>(
-    (input) => mutate(() => approvePlan(input), "Approving the plan"),
-    [mutate],
+    (input) => revision && !updatedReview
+      ? mutate(() => approvePlan({ ...input, reviewRevision: revision }), "Approving the plan")
+      : Promise.resolve(false),
+    [mutate, revision, updatedReview],
   );
 
   const repropose = useCallback<PlanningSession["repropose"]>(
@@ -214,8 +240,10 @@ export function usePlanningSession(): PlanningSession {
   );
 
   const edit = useCallback<PlanningSession["edit"]>(
-    (action) => mutate(() => editPlan(action), "Saving the edit"),
-    [mutate],
+    (action) => revision && !updatedReview
+      ? mutate(() => editPlan(action, revision), "Saving the edit")
+      : Promise.resolve(false),
+    [mutate, revision, updatedReview],
   );
 
   const decide = useCallback<PlanningSession["decide"]>(
@@ -225,6 +253,9 @@ export function usePlanningSession(): PlanningSession {
 
   return {
     state,
+    updatedReview,
+    acceptReview,
+    reviewEpoch,
     error,
     setError,
     loadError,

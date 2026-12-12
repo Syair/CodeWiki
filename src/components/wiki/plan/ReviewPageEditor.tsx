@@ -17,6 +17,7 @@ import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_LABEL, PAGE_TYPE_STYLE } from "../vocab";
 import { SurveyView } from "./SurveyView";
 import { EditTrigger } from "./edit-trigger";
+import { composing } from "../composition";
 import type {
   ReviewAction,
   ReviewEditField,
@@ -104,12 +105,14 @@ export function ReviewPageEditor({
                 {editing === "title" ? (
                   <input
                     autoFocus
+                    aria-label="Page title"
                     value={editDraft}
                     onChange={(e) =>
                       dispatch({ type: "change-edit", value: e.target.value })
                     }
                     onBlur={commitTitleEdit}
                     onKeyDown={(e) => {
+                      if (composing(e.nativeEvent)) return;
                       if (e.key === "Enter") commitTitleEdit();
                       if (e.key === "Escape") dispatch({ type: "finish-edit" });
                     }}

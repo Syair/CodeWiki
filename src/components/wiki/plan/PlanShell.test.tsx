@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { emptyUsage } from "@/lib/agents/token-usage";
 import { PlanShell } from "./PlanShell";
@@ -72,7 +72,7 @@ type Call = { url: string; method: string; body: Record<string, unknown> | null 
 let calls: Call[];
 let stateBody: OutlineStateSnapshot;
 /** Queued mutation responses, by route path. */
-let mutationResponses: Map<string, () => Response>;
+let mutationResponses: Map<string, () => Response | Promise<Response>>;
 
 const json = (body: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(body), {
@@ -84,6 +84,7 @@ const json = (body: unknown, init: ResponseInit = {}) =>
 beforeEach(() => {
   // The state feed is a module singleton: start each case with no answer.
   resetOutlineStateFeed();
+  sessionStorage.clear();
   calls = [];
   stateBody = snapshot();
   mutationResponses = new Map();
@@ -114,6 +115,89 @@ const shell = (over: Partial<Parameters<typeof PlanShell>[0]> = {}) =>
 const stateReads = () => calls.filter((c) => c.url.endsWith("/api/outline/state"));
 const startCalls = () => calls.filter((c) => c.url.endsWith("/api/outline/start"));
 const startIntents = () => startCalls().map((c) => c.body?.intent);
+
+describe("Review and approve the displayed draft", () => {
+  const review = (title = "First", reviewRevision = "a".repeat(64)) => snapshot({
+    phase: "review", reviewRevision,
+    draftPages: [title, "Second"].map((name, i) => ({
+      id: String(i), origin: "agent", title: name, type: "flow", topic: name,
+      purpose: "Purpose", candidate_references: [],
+    })),
+  });
+  const approvals = () => calls.filter(c => c.url.endsWith("/approve"));
+
+  it("cannot approve a blurred rename until the new title is on screen", async () => {
+    const user = userEvent.setup();
+    stateBody = review();
+    let resolve!: (response: Response) => void;
+    mutationResponses.set("/api/outline/edit", () => new Promise(done => { resolve = done; }));
+    shell();
+    await user.click(await screen.findByTitle("Rename this page"));
+    const input = screen.getByDisplayValue("First");
+    await user.clear(input);
+    await user.type(input, "Saved name");
+    fireEvent.blur(input);
+    const approve = screen.getByRole("button", { name: "Approve 2 pages" });
+    expect(approve).toBeDisabled();
+    await user.click(approve);
+    expect(approvals()).toHaveLength(0);
+    expect(calls.find(c => c.url.endsWith("/edit"))?.body).toMatchObject({ reviewRevision: "a".repeat(64) });
+    stateBody = review("Saved name", "b".repeat(64));
+    await act(async () => resolve(json(stateBody)));
+    expect(await screen.findByTitle("Rename this page")).toHaveTextContent("Saved name");
+    await user.click(approve);
+    expect(approvals().map(c => c.body)).toMatchObject([{ pageIds: ["0", "1"], reviewRevision: "b".repeat(64) }]);
+  });
+
+  it("preserves a failed edit until the reviewer retries or discards it", async () => {
+    const user = userEvent.setup();
+    stateBody = review();
+    mutationResponses.set("/api/outline/edit", () => json({ error: "Save failed" }, { status: 503 }));
+    shell();
+    await user.click(await screen.findByTitle("Rename this page"));
+    await user.keyboard(" new{Enter}");
+    await screen.findByText(/Save failed/);
+    expect(screen.getByDisplayValue("First new")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Approve 2 pages" })).toBeDisabled();
+    expect(approvals()).toHaveLength(0);
+  });
+
+  it("shows changed and removed Pages after a conflict before a new approval", async () => {
+    const user = userEvent.setup();
+    stateBody = review();
+    mutationResponses.set("/api/outline/approve", () => {
+      stateBody = review("Renamed in B", "b".repeat(64));
+      stateBody.draftPages.pop();
+      return json({ error: "Drafts changed" }, { status: 409 });
+    });
+    shell();
+    await user.click(await screen.findByRole("button", { name: "Approve 2 pages" }));
+    const accept = await screen.findByRole("button", { name: "Review updated drafts" });
+    expect(screen.getByText("First → Renamed in B")).toBeVisible();
+    expect(screen.getByText(/\(topic\).*First → Renamed in B/)).toBeVisible();
+    expect(screen.getByText(/Removed.*Second/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Approve 2 pages" })).toBeDisabled();
+    await user.click(accept);
+    expect(await screen.findByRole("button", { name: "Approve 1 page" })).toBeEnabled();
+    expect(approvals()).toHaveLength(1);
+  });
+
+  it("restores exclusions on reload only for the exact draft revision", async () => {
+    const user = userEvent.setup();
+    stateBody = review();
+    const first = shell();
+    await user.click((await screen.findAllByRole("button", { name: "Deselect page" }))[0]);
+    first.unmount();
+    resetOutlineStateFeed();
+    const second = shell();
+    expect(await screen.findByRole("button", { name: "Approve 1 page" })).toBeEnabled();
+    second.unmount();
+    resetOutlineStateFeed();
+    stateBody = review("Third", "c".repeat(64));
+    shell();
+    expect(await screen.findByRole("button", { name: "Approve 2 pages" })).toBeEnabled();
+  });
+});
 
 describe("Planning session transport", () => {
   it("reads state on mount and renders the phase the server reports", async () => {
@@ -176,16 +260,29 @@ describe("Planning session transport", () => {
     }
   });
 
-  it("sends a scoped Coverage launch down the same path", async () => {
-    shell({ initialScopedLaunch: { kind: "coverage" } });
-    await waitFor(() => expect(startCalls()).toHaveLength(1));
-    expect(startIntents()).toEqual([{ kind: "coverage" }]);
+  it.each([
+    [{ kind: "coverage" }, /Start Coverage planning.*8/],
+    [{ kind: "area", slug: "drift" }, /Start Area planning.*drift.*8/],
+    [{ kind: "discovery" }, /Start Discovery/],
+  ] as const)("prefills %s, waiting for an explicit start", async (intent, label) => {
+    const user = userEvent.setup();
+    shell({ initialScopedLaunch: intent });
+    const start = await screen.findByRole("button", { name: label });
+    expect(startCalls()).toHaveLength(0);
+    await user.click(start);
+    expect(startIntents()).toEqual([intent]);
+    expect(startCalls()[0].body?.pageBudget).toBe(intent.kind === "discovery" ? undefined : 8);
   });
 
-  it("sends a scoped Area launch down the same path, carrying its slug", async () => {
-    shell({ initialScopedLaunch: { kind: "area", slug: "drift" } });
-    await waitFor(() => expect(startCalls()).toHaveLength(1));
-    expect(startIntents()).toEqual([{ kind: "area", slug: "drift" }]);
+  it("retains the requested scope while a different run is busy and after it is cancelled", async () => {
+    const user = userEvent.setup();
+    stateBody = snapshot({ phase: "surveying" });
+    shell({ initialScopedLaunch: { kind: "area", slug: "billing" } });
+    expect(await screen.findByText(/billing.*after this run/i)).toBeVisible();
+    stateBody = snapshot();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("button", { name: /Start Area planning.*billing/ })).toBeVisible();
+    expect(startCalls()).toHaveLength(0);
   });
 
   it("applies a mutation's snapshot without a redundant state read", async () => {
