@@ -71,7 +71,9 @@ async function searchablePages(page: Page): Promise<string[]> {
 
 test.beforeAll(async ({ playwright, baseURL }) => {
   origin = baseURL!;
-  api = await playwright.request.newContext({ baseURL });
+  // Browser navigation can outlive a dev server's idle connection. Keep the
+  // fixture's next write off a stale socket without retrying any mutation.
+  api = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Connection: "close" } });
   original = await registry();
   second = await projectFixture(SECOND_PAGE, SECOND_ID);
   bare = await projectFixture(BARE_PAGE, null);

@@ -12,8 +12,8 @@ test("changing a shared Project id requires confirmation and leaves the default 
   const first = join(root, "alpha");
   const second = join(root, "beta");
   const policy = JSON.stringify({ project: { id: projectId } });
-  const headers = { Origin: baseURL! };
-  const registry = async () => (await request.get("/api/projects")).json();
+  const headers = { Origin: baseURL!, Connection: "close" };
+  const registry = async () => (await request.get("/api/projects", { headers })).json();
   const registered: string[] = [];
   try {
     for (const [path, name] of [[first, "App Alpha"], [second, "App Beta"]]) {
