@@ -162,6 +162,11 @@ export type PlanningIntent =
 /** A scope a link can prefill for review before starting. */
 export type ScopedPlanIntent = Exclude<PlanningIntent, { kind: "default" }>;
 
+/** A Feature handoff is a review or reuse choice, never a Survey intent. */
+export function featurePlanUrl(featureId: string): string {
+  return withSearchParams(`${WIKI_BASE}/plan`, { scope: "feature", featureId });
+}
+
 /**
  * The `/wiki/plan` link that prefills a Planning scope (COD-69/COD-71):
  * `?scope=coverage`, `?scope=area&slug=<overview>` or `?scope=discovery`.

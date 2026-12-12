@@ -44,6 +44,15 @@ const page = (id: string): BatchPageState => ({
 });
 
 describe("outline-state store", () => {
+  it("retains a private rotation cursor for the next plan in this checkout only", () => {
+    patchState(P, { featureCursor: "next" });
+    expect(resetState(P).featureCursor).toBe("next");
+    expect(publicSnapshot(P)).not.toHaveProperty("featureCursor");
+    expect(getState(P + "-other").featureCursor).toBeUndefined();
+    clearOutlineStates(P);
+    expect(getState(P).featureCursor).toBeUndefined();
+  });
+
   beforeEach(() => resetState(P));
   afterEach(() => {
     clearOutlineStates();

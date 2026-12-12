@@ -10,6 +10,8 @@ import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
 import { SummaryView } from "./SummaryView";
 import { RunModelBadge } from "./RunModelBadge";
+import { FeaturePlanView } from "./FeaturePlanView";
+import type { FeaturePlan } from "@/lib/wiki/planning/feature-plan";
 import {
   usePlanningSession,
 } from "./use-planning-session";
@@ -31,10 +33,12 @@ import { Link } from "@/components/wiki/project-link";
 import type { FeatureMapLoad } from "@/lib/wiki/feature-map/load";
 
 export function PlanShell({
+  featurePlan,
   initialScopedLaunch = null,
   initialBudget = DEFAULT_PAGE_BUDGET,
   initialWikiDescriptor,
 }: {
+  featurePlan?: FeaturePlan | null;
   initialScopedLaunch?: ScopedPlanIntent | null;
   initialBudget?: PlanningBatchPreset;
   initialWikiDescriptor: {
@@ -85,6 +89,8 @@ export function PlanShell({
     try {
       await session.start({
         intent,
+        ...(featurePlan?.pageCount === 0
+          ? { initialFeature: { featureId: featurePlan.featureId, token: featurePlan.token } } : {}),
         agent: planningSelection,
         ...(intent.kind === "discovery" ? {} : { pageBudget }),
       });
@@ -118,7 +124,10 @@ export function PlanShell({
   };
 
   const handleCancel = async () => {
-    await session.cancel();
+    const reset = await session.cancel();
+    // Bootstrap may have created the very Page the Feature needs. Refresh
+    // the server-derived reuse choices without starting another run.
+    if (reset && featurePlan && (state?.phase === "summary" || actionError)) window.location.reload();
   };
 
   const handleRetry = async (pageId: string) => {
@@ -168,9 +177,29 @@ export function PlanShell({
   }
 
   const areaReplanSlug = state.scope?.kind === "area" ? state.scope.overviewSlug : null;
+  const featureScope = state.scope?.kind === "feature" ? state.scope : null;
+  const initialFeature = state.scope?.kind === "bootstrap" ? state.scope.feature : undefined;
+  const returnFeature = featurePlan ?? featureScope ?? initialFeature;
+  const bootstrap = featurePlan?.pageCount === 0 && !featurePlan.complete;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {returnFeature && (
+        <div className="max-h-28 shrink-0 overflow-y-auto border-b px-4 py-2 text-xs [overflow-wrap:anywhere]">
+          <Link prefetch={false} href={returnFeature.href} className="font-medium underline">Return to {returnFeature.name}</Link>
+          {bootstrap && state.phase === "idle" && (
+            <p className="mt-1">Build the initial wiki first. Then check for an existing Page or review a proposal for this Feature.</p>
+          )}
+          {featurePlan && state.phase === "summary" && featureScope?.featureId !== featurePlan.featureId && (
+            <button type="button" className="ml-3 font-medium underline" onClick={() => void handleCancel()}>
+              Continue with {featurePlan.name}
+            </button>
+          )}
+          {featurePlan && state.phase !== "summary" && state.phase !== "idle" && featureScope?.featureId !== featurePlan.featureId && (
+            <p className="mt-1">Finish this run to continue with {featurePlan.name}. No extra run is queued.</p>
+          )}
+        </div>
+      )}
       {initialScopedLaunch && state.phase !== "idle" && !starting && (
         <p role="status" className="shrink-0 border-b px-4 py-2 text-xs [overflow-wrap:anywhere]">
           {planningScopeLabel(initialScopedLaunch)} is available after this run. No extra run is queued.
@@ -181,6 +210,15 @@ export function PlanShell({
           message={actionError}
           onDismiss={() => setActionError(null)}
         />
+      )}
+
+      {state.featureOmissions && (state.phase === "review" || state.phase === "summary") && (
+        <p className="shrink-0 border-b px-4 py-2 text-xs text-muted-foreground">
+          To fit the Planning brief, {state.featureOmissions.total} Features were left out
+          {" "}({state.featureOmissions.pending} waiting for a Page or State chart)
+          and {state.featureOmissions.unknowns} map unknowns were skipped.{" "}
+          <Link href="/wiki/features" className="underline">Choose a Feature to plan it directly</Link>.
+        </p>
       )}
 
       {isScoutPlan(state.scope) && state.phase !== "idle" && (
@@ -211,7 +249,10 @@ export function PlanShell({
         </div>
       ) : null}
 
-      {state.phase === "idle" && (
+      {state.phase === "idle" && featurePlan !== undefined && !bootstrap && (
+        <FeaturePlanView key={featurePlan?.token} plan={featurePlan} writing={writing} submit={session.feature} />
+      )}
+      {state.phase === "idle" && (featurePlan === undefined || bootstrap) && (
         <IdleView
           intent={initialScopedLaunch}
           starting={starting}
@@ -248,6 +289,7 @@ export function PlanShell({
             acceptReview={session.acceptReview}
             state={state}
             choice={planning}
+            writing={writing}
           onEdit={session.edit}
           onDecide={session.decide}
           onApprove={handleApprove}
@@ -274,7 +316,7 @@ export function PlanShell({
           onRetryCategorize={handleRetryCategorize}
           onStartOver={handleCancel}
           onReplan={
-            areaReplanSlug
+            featureScope || featurePlan ? undefined : areaReplanSlug
               ? () => handleStartArea(areaReplanSlug)
               : state.scope?.kind === "discovery"
                 ? handleStartDiscovery

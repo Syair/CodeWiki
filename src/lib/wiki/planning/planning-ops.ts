@@ -48,6 +48,9 @@ import {
 } from "./planning-slices";
 import { newBatchRunId, prepareFrontierBatch } from "./handoff-frontier";
 import { briefFeatureMap, buildPlanningBrief } from "./planning-brief";
+import { bindPublished } from "@/lib/wiki/map-integrator/binding";
+import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/store/routing-map";
+import { readFeaturePlan, type FeaturePlanRequest } from "./feature-plan";
 import {
   DEFAULT_PAGE_BUDGET,
   DEFAULT_SCOUT_BUDGET,
@@ -315,6 +318,8 @@ function foregroundSliceBudget(total: number, flowSlices: number): number {
 
 export async function resolvePlanningIntent(
   input: {
+    rotateAfter?: string;
+    initialFeature?: Pick<FeaturePlanRequest, "featureId" | "token">;
     cwd: string;
     wikiDir: string;
     intent?: PlanningIntent;
@@ -366,8 +371,23 @@ export async function resolvePlanningIntent(
     );
   }
   const fresh = existingPages.length === 0;
+  // A second tab may have finished bootstrap since this form was opened.
+  // Its "Build initial wiki" click must never launch a Coverage batch.
+  if (input.initialFeature) {
+    const { featureId, token } = input.initialFeature;
+    const read = fresh && intent.kind === "default" && await readFeaturePlan(input.wikiDir, featureId);
+    if (!read || read.plan.token !== token || read.plan.pageCount || read.plan.complete) {
+      return refuse("conflict", "The wiki or Feature changed. Reload before planning this Page.");
+    }
+    return resolved("pipeline", {
+      existingPages,
+      scope: { kind: "bootstrap", feature: { featureId, name: read.plan.name, href: read.plan.href } },
+      preparedRun: { kind: "bootstrap" },
+    });
+  }
   // Read once for every brief this resolution builds.
   const featureMap = fresh ? null : await briefFeatureMap(input.wikiDir);
+  const rotateAfter = input.rotateAfter;
   if (fresh && intent.kind === "area") {
     return refuse("bad-request", "Area planning requires an established wiki.");
   }
@@ -398,7 +418,7 @@ export async function resolvePlanningIntent(
       scope: { kind: "discovery", existingPageCount: existingPages.length },
       preparedRun: {
         kind: "discovery",
-        brief: buildPlanningBrief({ map: graph.map, featureMap }),
+        brief: buildPlanningBrief({ map: graph.map, featureMap, rotateAfter }),
         map: graph.map,
       },
       planningDecisions: prunePlanningDecisions(
@@ -475,7 +495,7 @@ export async function resolvePlanningIntent(
         kind: overview ? "area" : "batch",
         slices: [],
         pageBudget: checkedBudgets.pageBudget,
-        brief: buildPlanningBrief({ map: graph.map, featureMap }),
+        brief: buildPlanningBrief({ map: graph.map, featureMap, rotateAfter, focusFiles: overview?.files }),
         map: graph.map,
       },
       planningDecisions,
@@ -577,6 +597,7 @@ export async function resolvePlanningIntent(
         brief: buildPlanningBrief({
           map: graph.map,
           focusFiles: coldCoverage.targetFiles,
+          rotateAfter,
           focusAreaIds: selected.flatMap((slice) => slice.areaIds),
           featureMap,
         }),
@@ -621,6 +642,7 @@ export async function resolvePlanningIntent(
       brief: buildPlanningBrief({
         map: graph.map,
         focusFiles: reusableCoverage.targetFiles,
+        rotateAfter,
         focusAreaIds: reusedSlices.flatMap((slice) => slice.areaIds),
         featureMap,
       }),
@@ -650,6 +672,57 @@ export async function resolvePlanningIntent(
  */
 const preparingProjects = processGlobal("planning.preparing", () => new Set<string>());
 
+const changedFeature = () => fail("conflict",
+  "The Feature or its candidate Pages changed. Reload to review the latest map. No Pages were queued.");
+
+/** Neither reuse nor preparing a single reviewed proposal needs an Agent. */
+export async function planFeature(
+  input: FeaturePlanRequest & { cwd: string; wikiDir: string },
+): Promise<PlanningResult> {
+  const { cwd, wikiDir, featureId } = input;
+  if (!isTerminal(getState(cwd).phase) || preparingProjects.has(cwd)) {
+    return fail("conflict", "Finish the current Planning run before starting another.");
+  }
+  preparingProjects.add(cwd);
+  try {
+    const read = await readFeaturePlan(wikiDir, featureId);
+    if (!read || read.plan.token !== input.token || read.plan.complete) return changedFeature();
+    const { expectation, current, plan } = read;
+    if (input.mode === "reuse") {
+      const page = read.candidates.find(p => p.id === input.pageId);
+      if (!page) return changedFeature();
+      await verifyCheckout();
+      const result = await bindPublished({
+        cwd, wikiDir, authority: "human", expectation,
+        targets: [{ featureId, pageId: page.id, slug: page.slug, revision: page.revision, linkPage: true }],
+      });
+      const outcome = result.outcomes[0];
+      return outcome.state === "refused" ? fail("conflict", outcome.message) : ok(cwd);
+    }
+    if (!read.draft || plan.blocked) return fail("conflict", plan.blocked ?? "Review the Feature first.");
+    const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+    const brief = buildPlanningBrief({
+      map, featureMap: read.map, featureId,
+      focusFiles: read.draft.candidate_references.map(ref => ref.path),
+    });
+    if (!brief.features || brief.features.targetOmitted) {
+      return fail("conflict", "The selected Feature does not fit in the Planning brief. Shorten it or reuse a Page.");
+    }
+    await verifyCheckout();
+    if (!isTerminal(getState(cwd).phase)) return fail("conflict", "Another Planning run started.");
+    initialize(cwd, current, {
+      kind: "feature", featureId, name: plan.name, href: plan.href, token: plan.token,
+    }, { kind: "feature", brief, map });
+    patchState(cwd, { featureBinding: expectation });
+    addDraftPage(cwd, { origin: "user", ...read.draft });
+    transitionPhase(cwd, "outlining");
+    transitionPhase(cwd, "review");
+    return ok(cwd);
+  } finally {
+    preparingProjects.delete(cwd);
+  }
+}
+
 /**
  * Start a Planning run: resolve the intent, then act on it. Everything that
  * decides *what* would run lives in {@link resolvePlanningIntent}; what is
@@ -658,6 +731,7 @@ const preparingProjects = processGlobal("planning.preparing", () => new Set<stri
  */
 export async function startPlanning(
   input: {
+    initialFeature?: Pick<FeaturePlanRequest, "featureId" | "token">;
     cwd: string;
     wikiDir: string;
     agentId: string;
@@ -694,10 +768,11 @@ export async function startPlanning(
   preparingProjects.add(input.cwd);
 
   try {
-    const resolution = await resolvePlanningIntent(input, deps);
+    const resolution = await resolvePlanningIntent({ ...input, rotateAfter: current.featureCursor }, deps);
     if (!resolution.ok) return resolution.result;
 
     const { existingPages, scope, preparedRun, planningDecisions } = resolution;
+    await verifyCheckout();
     initialize(
       input.cwd,
       existingPages,
@@ -707,6 +782,9 @@ export async function startPlanning(
       resolution.preparationMs,
     );
 
+    if (resolution.start !== "no-gaps" && "brief" in preparedRun) {
+      patchState(input.cwd, { featureCursor: preparedRun.brief.features?.nextAfter });
+    }
     if (resolution.start === "no-gaps") {
       patchState(input.cwd, { outcome: resolution.outcome });
       transitionPhase(input.cwd, "summary");
@@ -838,6 +916,7 @@ export async function reproposePlanning(
     }
   }
   if (!state.preparedRun) return fail("conflict", "No frozen Planning scope is available.");
+  if (state.preparedRun.kind === "feature") return fail("conflict", "Edit this Feature proposal in review.");
   if (
     (state.preparedRun.kind === "bootstrap" || state.preparedRun.kind === "discovery") &&
     !state.surveyMarkdown
@@ -953,6 +1032,14 @@ async function approveOutline(
   });
   if (!resolved.ok) return agentError(resolved);
 
+  const reviewing = getState(cwd);
+  if (reviewing.scope?.kind === "feature") {
+    const read = await readFeaturePlan(wikiDir, reviewing.scope.featureId);
+    if (!read || read.plan.token !== reviewing.scope.token || read.plan.blocked) return changedFeature();
+    if (reviewing.draftPages.some(p => read.duplicate(p.title))) {
+      return fail("conflict", "A Page with this title exists. Choose another title or reuse that Page.");
+    }
+  }
   // No await between this comparison and the synchronous queue transition.
   await verifyCheckout();
   const conflict = checkApproval(input);
@@ -971,9 +1058,11 @@ async function approveOutline(
           ? state.preparedRun.slices.find((slice) =>
               p.evidence?.sourceSliceIds.includes(slice.id),
             )?.planningBrief ?? state.preparedRun.brief.text
-          : state.preparedRun?.kind === "discovery"
+          : state.preparedRun?.kind === "discovery" || state.preparedRun?.kind === "feature"
             ? state.preparedRun.brief.text
             : undefined;
+      const selectedFeature = state.preparedRun?.kind === "feature"
+        ? state.preparedRun.brief.features?.features[0] : undefined;
       return {
         id: p.id,
         title: p.title,
@@ -984,6 +1073,7 @@ async function approveOutline(
         area_files: p.area_files,
         evidence: p.evidence,
         ...(p.features && p.features.length > 0 ? { features: p.features } : {}),
+        ...(selectedFeature ? { stateCharts: selectedFeature.chartsToWrite } : {}),
         planningBrief,
         status: "queued",
         stdout: "",
@@ -1262,6 +1352,9 @@ export function editOutline(input: { cwd: string; action: EditAction; reviewRevi
   const conflict = reviewConflict(cwd, input.reviewRevision);
   if (conflict) return conflict;
 
+  if (getState(cwd).scope?.kind === "feature" && (action.op === "add" || action.op === "delete")) {
+    return fail("conflict", "This review is for one Feature. Discard it to plan other Pages.");
+  }
   switch (action.op) {
     case "rename": {
       if (!patchDraftPage(cwd, action.id, { title: action.title })) {

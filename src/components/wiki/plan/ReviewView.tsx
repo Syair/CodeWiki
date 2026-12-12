@@ -26,6 +26,7 @@ type Props = {
   acceptReview: () => void;
   /** The Planning Agent. */
   choice: AgentChoice;
+  writing?: AgentChoice;
   onEdit: (action: PlanningEditAction) => Promise<boolean>;
   onDecide: (action: PlanningDecisionAction) => Promise<boolean>;
   onApprove: (pageIds: string[]) => Promise<void>;
@@ -38,6 +39,7 @@ export function ReviewView({
   updatedReview,
   acceptReview,
   choice,
+  writing,
   onEdit,
   onDecide,
   onApprove,
@@ -299,6 +301,8 @@ export function ReviewView({
           />
           <ReviewActionBar
             choice={choice}
+            writing={writing}
+            singleFeature={state.scope?.kind === "feature"}
             busy={busy}
             approvalBlocked={blocked || Boolean(editing || newConcept.trim())}
             keepCount={counts.keep}

@@ -7,7 +7,7 @@
  * then the remaining corpus until the serialized character budget is full.
  */
 
-import { buildFeatureBrief, type FeatureBrief } from "@/lib/wiki/feature-map/brief";
+import { buildFeatureBrief, type FeatureBrief, type FeatureFocus } from "@/lib/wiki/feature-map/brief";
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { roleOf } from "@/lib/wiki/page/schema";
@@ -37,6 +37,7 @@ export type PlanningBrief = {
    * documents and no one proposes a Page or a State chart that exists.
    */
   features?: FeatureBrief;
+  rotateAfter?: string;
   text: string;
 };
 
@@ -92,10 +93,8 @@ function orderedCandidates(input: {
   });
 }
 
-export function buildPlanningBrief(input: {
+export function buildPlanningBrief(input: FeatureFocus & {
   map: RoutingMap;
-  focusFiles?: readonly string[];
-  focusAreaIds?: readonly string[];
   charBudget?: number;
   /** The wiki's Feature map, when it has one ({@link briefFeatureMap}). */
   featureMap?: FeatureMap | null;
@@ -103,7 +102,7 @@ export function buildPlanningBrief(input: {
   const budget = Math.max(256, Math.floor(input.charBudget ?? DEFAULT_PLANNING_BRIEF_BUDGET));
   const features =
     input.featureMap && input.featureMap.features.length > 0
-      ? buildFeatureBrief(input.featureMap, Math.floor(budget * FEATURE_SHARE))
+      ? buildFeatureBrief(input.featureMap, Math.floor(budget * FEATURE_SHARE), input)
       : undefined;
   const featureText = features
     ? { features: features.features, featureMapUnknowns: features.unknowns }
@@ -121,6 +120,7 @@ export function buildPlanningBrief(input: {
     includedPages: pages.length,
     truncated: pages.length < input.map.pages.length,
     ...(features ? { features } : {}),
+    ...(input.rotateAfter ? { rotateAfter: input.rotateAfter } : {}),
     text: serialized(pages),
   };
 }

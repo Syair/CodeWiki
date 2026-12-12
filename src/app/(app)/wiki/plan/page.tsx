@@ -2,6 +2,7 @@ import { PlanShell } from "@/components/wiki/plan/PlanShell";
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { inspectPlanningQueue } from "@/lib/wiki/planning/planning-ops";
+import { describeFeaturePlan } from "@/lib/wiki/planning/feature-plan";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
 import { parsePlanScope } from "@/lib/wiki/page/page-url";
 import { PLANNING_BATCH_PRESETS } from "@/lib/wiki/planning/planning-contract";
@@ -19,6 +20,7 @@ type PlanPageProps = {
     scope?: string | string[];
     slug?: string | string[];
     budget?: string;
+    featureId?: string;
   }>;
 };
 
@@ -37,13 +39,16 @@ async function PlanPage({ params, searchParams }: PlanPageProps) {
   // Starting it unconditionally is safe because `inspectPlanningQueue` makes the
   // same empty-wiki check itself and returns before building anything — so a
   // first run with no pages still does no coverage work.
-  const [pages, featureMap, queue] = await Promise.all([
+  const [pages, featureMap, queue, featurePlan] = await Promise.all([
     listPagesWithFrontmatter(wikiDir),
     loadFeatureMap(wikiDir),
-    inspectPlanningQueue({ cwd, wikiDir }).catch((error: unknown) => {
+    query.scope === "feature" ? null : inspectPlanningQueue({ cwd, wikiDir }).catch((error: unknown) => {
       console.error("[wiki/plan] failed to inspect Planning queue:", error);
       return null;
     }),
+    query.scope === "feature"
+      ? typeof query.featureId === "string" ? describeFeaturePlan(wikiDir, query.featureId) : null
+      : undefined,
   ]);
   const pageCount = pages.length;
   // An empty wiki has no queue to describe, and IdleView only reads this when
@@ -51,7 +56,8 @@ async function PlanPage({ params, searchParams }: PlanPageProps) {
   const queueSummary: PlanningQueueSummary | null = pageCount > 0 ? queue : null;
   return (
     <PlanShell
-      key={JSON.stringify([initialScopedLaunch, initialBudget])}
+      key={JSON.stringify([initialScopedLaunch, initialBudget, query.featureId])}
+      featurePlan={featurePlan}
       initialBudget={initialBudget}
       initialScopedLaunch={initialScopedLaunch}
       // A map that is there and cannot be read is not "no map": the panel

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { PlanImpactEstimate } from "@/lib/wiki/planning/coverage-estimate";
 import type { AgentChoice } from "../use-agents";
+import { Link } from "../project-link";
 import type { PlanningDecisionAction } from "@/lib/wiki/planning/planning-client";
 import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
@@ -21,6 +22,8 @@ type BatchSummary = {
 type Props = {
   /** The Planning Agent that re-proposes. */
   choice: AgentChoice;
+  writing?: AgentChoice;
+  singleFeature?: boolean;
   busy: boolean;
   approvalBlocked: boolean;
   keepCount: number;
@@ -42,6 +45,8 @@ type Props = {
  */
 export function ReviewActionBar({
   choice,
+  writing = choice,
+  singleFeature,
   busy,
   approvalBlocked,
   keepCount,
@@ -58,7 +63,7 @@ export function ReviewActionBar({
 }: Props) {
   return (
     <div className="border-t border-border bg-background/80 p-3 backdrop-blur">
-      <div className="flex items-center gap-2">
+      {!singleFeature && <div className="flex items-center gap-2">
         <Plus className="size-3.5 shrink-0 text-muted-foreground" />
         <input
           placeholder="Add a page concept…"
@@ -67,17 +72,17 @@ export function ReviewActionBar({
           onKeyDown={(event) => event.key === "Enter" && onAddPage()}
           className="h-7 flex-1 rounded-md border border-border bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring/40"
         />
-      </div>
+      </div>}
 
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <button
+        {!singleFeature && <button
           onClick={onRepropose}
           disabled={busy || !choice.canRun}
           className="flex items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw className="size-3" />
           Re-propose
-        </button>
+        </button>}
         <button
           onClick={onCancel}
           disabled={busy}
@@ -161,7 +166,7 @@ export function ReviewActionBar({
 
       <button
         onClick={onApprove}
-        disabled={busy || approvalBlocked || keepCount === 0 || !choice.canRun}
+        disabled={busy || approvalBlocked || keepCount === 0 || !writing.canRun}
         className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? (
@@ -171,10 +176,11 @@ export function ReviewActionBar({
         )}
         Approve {keepCount} page{keepCount === 1 ? "" : "s"}
       </button>
-      {choice.unavailableReason && (
+      {!writing.canRun && (
         <p className="mt-2 flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400">
           <AlertTriangle className="mt-0.5 size-2.5 shrink-0" />
-          {choice.unavailableReason}
+          {writing.unavailableReason}
+          <Link href="/wiki/models" className="shrink-0 underline">Open Model setup</Link>
         </p>
       )}
     </div>

@@ -23,6 +23,8 @@ import { preparedCreate } from "@/test/prepared-page";
 import { scratchDir } from "@/test/scratch-dir";
 import { stampingGit } from "@/test/stamping-git";
 import { retryOnePage, runBatch, type GenerateFn } from "./outline-batch";
+import { describeFeaturePlan } from "./feature-plan";
+import { approveOutlineWithBacklog, planFeature, type PlanningLifecycleDeps } from "./planning-ops";
 import {
   clearOutlineStates,
   getState,
@@ -185,6 +187,51 @@ describe("binding a batch's Pages to their Features", () => {
   afterEach(async () => {
     clearOutlineStates(root);
     await rm(root, { recursive: true, force: true });
+  });
+
+  it.each([false, true])("publishes only the reviewed Feature and retries just its binding (map changed %s)", async moved => {
+    const welcome = await preparedCreate({ cwd: root, wikiDir, title: "Welcome", id: newPageId() });
+    await writePage("welcome", welcome.source, { wikiDir });
+    const { featureId } = signIn;
+    const plan = await describeFeaturePlan(wikiDir, featureId);
+    const reviewed = await planFeature({ cwd: root, wikiDir, featureId, token: plan!.token, mode: "review" });
+    if (!reviewed.ok) throw new Error(reviewed.error.message);
+    const id = reviewed.snapshot.draftPages[0].id;
+    let writing: Promise<void> | undefined;
+    let writes = 0;
+    const approved = await approveOutlineWithBacklog({
+      cwd: root, wikiDir, authority: "human", pageIds: [id], agentId: agent.id,
+      reviewRevision: reviewed.snapshot.reviewRevision!,
+    }, {
+      resolveAgent: async () => ({ ok: true, agent }),
+      runBatch: () => {
+        writing = (async () => {
+          if (moved) await moveMap();
+          await batch(async (opts: GenerateOptions) => {
+            writes++;
+            expect(JSON.parse(opts.planningBrief!).features[0].id).toBe(featureId);
+            expect(opts.candidateReferences).toEqual(signIn.evidence.map(e => e.reference));
+            expect(opts.stateChartRequests).toEqual([{ chartId: "sign-in", task: "Sign in" }]);
+            return deferred("Signing in");
+          });
+        })();
+        return writing;
+      },
+    } as unknown as PlanningLifecycleDeps);
+    expect(approved.ok).toBe(true);
+    await writing;
+    expect(row(id).status).toBe("done");
+    if (moved) {
+      expect(row(id).binding?.state).toBe("failed");
+      const [failed] = await readFailedBindings(wikiDir);
+      const outcome = await retryBinding({ cwd: root, wikiDir, authority: "human", failed, git: git.git });
+      expect(outcome.state).toBe("bound");
+    } else {
+      expect(row(id).binding?.state).toBe("bound");
+    }
+    expect((await featureNow(featureId)).pages).toEqual([{ state: "linked", pageId: row(id).pageId }]);
+    expect(writes).toBe(1);
+    expect(agent.calls).toHaveLength(0);
   });
 
   it("binds the Pages the batch kept, once it is published and reconciled", async () => {

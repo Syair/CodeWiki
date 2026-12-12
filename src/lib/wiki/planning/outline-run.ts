@@ -248,6 +248,7 @@ async function withPlanningRun(
 export function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
   return withPlanningRun(opts, async (run) => {
     const { preparedRun } = opts;
+    if (preparedRun.kind === "feature") return run.fail("A Feature proposal goes straight to review.");
     // A Coverage- or Area-scoped run (COD-69/COD-71/COD-94) has an explicit
     // target set instead of a Survey, so it proceeds directly to scouts.
     if (isScoutPlan(preparedRun)) return runScoutBatch(run, opts, preparedRun);
@@ -429,6 +430,7 @@ async function runScoutBatch(
   const currentMap = await loadCurrentMap(wikiDir);
   const currentBrief = buildPlanningBrief({
     map: currentMap,
+    rotateAfter: preparedRun.brief.rotateAfter,
     focusFiles: preparedRun.slices.flatMap((slice) => slice.seedGaps),
     focusAreaIds: preparedRun.slices.flatMap((slice) => slice.areaIds),
     featureMap: await briefFeatureMap(wikiDir),

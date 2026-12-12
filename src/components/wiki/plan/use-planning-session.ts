@@ -9,6 +9,7 @@ import {
   cancelPlanning,
   decidePlan,
   editPlan,
+  planFeature,
   publishOutlineState,
   refreshOutlineState,
   reproposePlan,
@@ -71,7 +72,9 @@ type PlanningSession = {
   loadError: string | null;
   /** Read state out of band with the poll. */
   refresh: () => Promise<void>;
+  feature: (input: Parameters<typeof planFeature>[0]) => Promise<boolean>;
   start: (input: {
+    initialFeature?: { featureId: string; token: string };
     intent: PlanningIntent;
     agent: AgentSelection;
     pageBudget?: PlanningBatchPreset;
@@ -218,6 +221,11 @@ export function usePlanningSession(): PlanningSession {
     [mutate, revision, updatedReview],
   );
 
+  const feature = useCallback<PlanningSession["feature"]>(
+    input => mutate(() => planFeature(input), "Preparing a Page for this Feature"),
+    [mutate],
+  );
+
   const repropose = useCallback<PlanningSession["repropose"]>(
     (agent) => mutate(() => reproposePlan(agent), "Re-proposing the plan"),
     [mutate],
@@ -260,6 +268,7 @@ export function usePlanningSession(): PlanningSession {
     setError,
     loadError,
     refresh,
+    feature,
     start,
     approve,
     repropose,
