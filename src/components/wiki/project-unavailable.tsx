@@ -5,6 +5,7 @@ import { FolderSearch, GitFork } from "lucide-react";
 import { bindProjectCheckout } from "@/lib/projects/projects-client";
 import { describeFailure } from "@/lib/http/action-result";
 import { actionButtonVariants } from "@/components/ui/button";
+import { useHydrated } from "@/components/ui/use-hydrated";
 
 /** A registered directory whose wiki holds the Project id a link named. */
 export type CheckoutChoice = { name: string; path: string; wikiDir: string };
@@ -77,6 +78,7 @@ function AmbiguousProject({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [binding, setBinding] = useState<string | null>(null);
+  const hydrated = useHydrated();
 
   const bind = async (path: string) => {
     setError(null);
@@ -121,7 +123,7 @@ function AmbiguousProject({
             <button
               type="button"
               className={actionButtonVariants({ variant: "secondary" })}
-              disabled={binding !== null}
+              disabled={!hydrated || binding !== null}
               onClick={() => void bind(checkout.path)}
             >
               {binding === checkout.path ? "Opening…" : "Use this checkout"}

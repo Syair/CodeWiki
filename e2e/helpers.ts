@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 
 /**
  * Routes the sidebar's fixed view switcher points at, as opposed to pages.
@@ -160,6 +160,31 @@ export function sidewaysOverflow(page: Page): Promise<number> {
 export const FIRST_RENDER_TIMEOUT_MS = 45_000;
 
 export const PALETTE = "[role=dialog][aria-label='Search the wiki']";
+
+/** Check the server-rendered buttons while scripts are still in flight.
+ * Callers then click each action once, without retrying a lost click. */
+export async function openWithScriptsHeld(page: Page, url: string, ...buttons: Locator[]): Promise<void> {
+  const scripts = /\/_next\/static\/.*\.js(?:\?|$)/;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const hold = async (route: Route) => {
+    await gate;
+    await route.continue();
+  };
+  await page.route(scripts, hold);
+  try {
+    await page.goto(url, { waitUntil: "commit" });
+    for (const button of buttons) {
+      await expect(button).toBeVisible();
+      expect(await button.isDisabled(), "A click before the handler attaches would be lost").toBe(true);
+    }
+  } finally {
+    release();
+  }
+  await page.waitForLoadState("load");
+  await page.unroute(scripts, hold);
+  for (const button of buttons) await expect(button).toBeEnabled();
+}
 
 /**
  * Click `control` until `opened` shows, retrying a press the app swallowed.

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { newPageId } from "../src/lib/wiki/page/id";
+import { openWithScriptsHeld } from "./helpers";
 
 test("changing a shared Project id requires confirmation and leaves the default project and wiki files alone", async ({
   page, request, baseURL,
@@ -24,13 +25,23 @@ test("changing a shared Project id requires confirmation and leaves the default 
       registered.push(path);
     }
     const previous = (await registry()).currentPath;
-    await page.goto(`/p/${projectId}/wiki/features`);
+    const choose = page.getByRole("listitem").filter({ hasText: first }).getByRole("button", { name: "Use this checkout" });
+    const bindings: string[] = [];
+    page.on("request", req => {
+      if (req.method() === "POST" && new URL(req.url()).pathname === "/api/projects/binding") {
+        bindings.push(req.postDataJSON().path);
+      }
+    });
+    const switcher = page.getByRole("button", { name: /^Switch project\./ });
+    await openWithScriptsHeld(page, `/p/${projectId}/wiki/features`, choose, switcher);
     await expect(page.getByRole("heading", { name: "Several checkouts hold this project" })).toBeVisible();
-    await page.getByRole("listitem").filter({ hasText: first }).getByRole("button", { name: "Use this checkout" }).click();
+    expect(bindings).toEqual([]);
+    await choose.click();
     await expect(page.getByRole("heading", { name: "Several checkouts hold this project" })).toHaveCount(0);
     await page.getByRole("button", { name: /Current project: App Alpha/ }).click();
     const conflict = page.getByRole("listitem").filter({ hasText: "App Beta" }).filter({ has: page.locator("[data-id-opens-elsewhere]") });
     await expect(conflict.locator("[data-id-opens-elsewhere]")).toContainText(first);
+    expect(bindings).toEqual([first]);
     await expect(conflict.getByRole("button", { name: /^App Beta/ })).toBeDisabled();
     const staleChoice = await request.post("/api/projects/current", {
       headers, data: { path: second, requireOwnCheckout: true },
@@ -50,6 +61,7 @@ test("changing a shared Project id requires confirmation and leaves the default 
     await dialog.getByRole("radio", { name: /App Beta/ }).check();
     await use.click();
     await expect(page.getByRole("button", { name: /Current project: App Beta/ })).toBeVisible();
+    expect(bindings).toEqual([first, second]);
     await expect(page).toHaveURL(`/p/${projectId}/wiki/features`);
 
     const stale = await request.post("/api/projects/binding", {

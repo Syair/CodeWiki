@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { describeFailure } from "@/lib/http/action-result";
 import type { FeatureChange } from "@/lib/wiki/map-integrator/diff";
 import type { StructuralRepair, StructuralRepairPreview } from "@/lib/wiki/map-integrator/structural-repair";
 import { applyRepair, previewRepair } from "@/lib/wiki/map-integrator/structural-repair-client";
 import { Button } from "@/components/ui/button";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { useRouter } from "@/components/wiki/project-link";
 import { useMapFeatures } from "./map-features";
 
@@ -14,8 +15,6 @@ import { useMapFeatures } from "./map-features";
 export type RepairEvidence = { unit: string; label: string; broken: boolean; lineRange: boolean };
 
 type Choice = StructuralRepair["kind"];
-
-const neverChanges = () => () => {};
 
 const CHOICE_LABEL: Record<Choice, string> = {
   add: "Add a Reference",
@@ -53,9 +52,7 @@ export function StructuralRepairPanel({
   evidence: readonly RepairEvidence[];
 }) {
   const router = useRouter();
-  // The server can show the control before its click handler is attached.
-  // Keep it disabled through hydration. Client-only navigations are ready.
-  const interactive = useSyncExternalStore(neverChanges, () => true, () => false);
+  const interactive = useHydrated();
   const id = useId();
   const others = useMapFeatures().filter((feature) => feature.featureId !== featureId);
   const broken = evidence.filter((entry) => entry.broken);
