@@ -26,7 +26,7 @@ const summary = "/api/workspaces/impact";
 const detail = summary + "/detail";
 const token = "workspace-impact-standalone-fixture";
 
-// Run against a built artifact. The dist CI job requires it, while source-only
+// Run against a built artifact. The local distribution check requires it, while source-only
 // test runs can omit it and avoid rebuilding or overwriting shared dist files.
 describe.skipIf(!fresh && process.env.CODEWIKI_REQUIRE_STANDALONE !== "1")("packaged Workspace impact upload boundaries", () => {
   let server: ChildProcess | undefined;

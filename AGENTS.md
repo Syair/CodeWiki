@@ -6,14 +6,15 @@ Next.js web app + CLI + MCP server that generates and maintains a citation-backe
 
 pnpm only (`packageManager` in package.json); development needs Node >=22, the built CLI runs on >=20.9.
 
-- `pnpm install` after pulling: no command installs dependencies implicitly.
-- `pnpm verify` before opening a PR (lint, typecheck, the committed wiki's format check, unit tests). `pnpm test <file>` runs one test file.
+- `pnpm install` after pulling. Commands never reinstall dependencies in your checkout.
+- `pnpm verify` checks working edits (lint, typecheck, the committed wiki's format, unit tests). `pnpm test <file>` runs one test file.
+- Run `pnpm verify:push` on the committed HEAD before pushing or opening a PR. It runs `pnpm verify`, compatibility, browser and distribution checks in temporary local clones. The pre-push hook uses that result once. GitHub does not run tests.
 - `pnpm test:e2e [e2e/<spec>.ts]` for any UI or route change; first time, `pnpm test:e2e:install`.
 - `pnpm dev` documents this repo; `CODEWIKI_TARGET=/abs/path pnpm dev` documents another one.
 - `pnpm mcp:dev` builds and runs the MCP server. Never run it with tsx from source: the save_page compile gate breaks (scripts/mcp-dev.mjs says why).
 - `pnpm bench`: agent benchmarks, see bench/README.md before running (they spend model quota).
 
-CI runs on Ubuntu and Windows: use `node:path` helpers, and never assume `/` separators, LF line endings or case-insensitive paths.
+Local checks cover the host OS. Keep Windows and Linux working with `node:path` helpers and avoid assuming `/` separators, LF line endings or case-insensitive paths.
 
 ## Rules the checks enforce
 

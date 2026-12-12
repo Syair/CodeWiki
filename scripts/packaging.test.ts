@@ -62,18 +62,6 @@ const pkg = JSON.parse(
   readFileSync(join(root, "package.json"), "utf8"),
 ) as PackageManifest;
 
-type Workflow = {
-  on: { pull_request: unknown; push: { branches: string[] } };
-  jobs: Record<
-    string,
-    {
-      "runs-on": string;
-      strategy?: { matrix: { os: string[] } };
-      steps: { uses?: string; run?: string; with?: Record<string, unknown> }[];
-    }
-  >;
-};
-
 /** Exit status + stderr of a bin script, without throwing on a nonzero exit. */
 function runNode(args: string[], cwd: string) {
   try {
@@ -260,7 +248,7 @@ describe("dist/ assembly", () => {
   });
 });
 
-// The dist CI job supplies the built files and a registry connection. Unit
+// The local distribution check supplies built files and a registry connection. Unit
 // runs can exercise bundle validation without rebuilding Next or installing a tarball.
 /**
  * The installed web app answers the /api routes the UI calls: Next's route
@@ -493,11 +481,10 @@ describe("local verification", () => {
     expect(workspace.nodeLinker).toBe("hoisted");
   });
 
-  it("offers the whole gate as one command", () => {
-    // So "did I break anything?" has a single answer that matches CI, rather
-    // than three commands a contributor has to remember in order.
+  it("checks working edits and exposes the isolated pre-push check", () => {
     const steps = (pkg.scripts.verify ?? "").split("&&").map((step) => step.trim());
-    expect(steps).toEqual(expect.arrayContaining(["pnpm lint", "pnpm typecheck", "pnpm test"]));
+    expect(steps).toEqual(expect.arrayContaining(["pnpm lint", "pnpm typecheck", "pnpm validate:wiki", "pnpm test"]));
+    expect(pkg.scripts["verify:push"]).toBe("node scripts/verify-push.mjs");
   });
 });
 
@@ -548,60 +535,8 @@ describe("test collection", () => {
   });
 });
 
-describe("CI workflow", () => {
-  const workflow = parseYaml(
-    readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8"),
-  ) as Workflow;
-
-  it("runs on every pull request and on main", () => {
-    expect(workflow.on).toHaveProperty("pull_request");
-    expect(workflow.on.push.branches).toContain("main");
-  });
-
-  it("gates lint, typecheck and test on Linux as well as Windows", () => {
-    const check = workflow.jobs.check;
-    const commands = check.steps.map((step) => step.run).filter(Boolean);
-
-    expect(check.strategy?.matrix.os).toEqual(["ubuntu-latest", "windows-latest"]);
-    expect(commands).toContain("pnpm install --frozen-lockfile");
-    expect(commands).toContain("pnpm lint");
-    expect(commands).toContain("pnpm typecheck");
-    expect(commands).toContain("pnpm test");
-  });
-
-  it.each([
-    // Under CI the golden fails on a shallow checkout instead of skipping, so
-    // actions/checkout's default depth of 1 would turn both halves red.
-    { job: "check", reader: "the dogfood Freshness golden clones" },
-    // The journeys read this repository's own wiki, and every read places the
-    // Pages' evidence commits. A depth-1 checkout holds none of
-    // them, so every Page would read "fetch full history" and Lag would have
-    // no Trunk basis: the e2e suite would drive a clone no reader has.
-    { job: "e2e", reader: "every reader surface places evidence in" },
-  ] as const)("checks out full history in the $job job, which $reader", ({ job }) => {
-    const checkout = workflow.jobs[job].steps.find((step) => step.uses?.startsWith("actions/checkout@"));
-
-    expect(checkout?.with?.["fetch-depth"]).toBe(0);
-  });
-
-  it("builds dist/ so a broken bundle can't reach main", () => {
-    const commands = workflow.jobs.dist.steps.map((step) => step.run).filter(Boolean);
-
-    expect(commands).toContain("pnpm build:dist");
-  });
-
-  it("drives a real browser, which the unit suite cannot", () => {
-    // A suite this large going green while the sidebar was unreachable on a
-    // phone is the reason this job exists (AUD-004). Installing the browser is
-    // half of it: `pnpm test:e2e` on a runner with no Chromium fails in a way
-    // that looks like a broken test.
-    const steps = workflow.jobs.e2e.steps;
-    const install = steps.findIndex((step) => /\bpnpm test:e2e:install\b/.test(step.run ?? ""));
-    const tests = steps.findIndex((step) => step.run === "pnpm test:e2e");
-
-    expect(install).toBeGreaterThanOrEqual(0);
-    expect(tests).toBeGreaterThan(install);
-  });
+it("keeps the test suite off GitHub Actions", () => {
+  expect(existsSync(join(root, ".github", "workflows", "ci.yml"))).toBe(false);
 });
 
 describe("bin line endings", () => {
@@ -624,15 +559,7 @@ describe("bin line endings", () => {
     expect(attrs).toMatch(/^\*\s+text=auto\s+eol=lf$/m);
   });
 
-  it("CI runs the gate on Windows as well as Linux, and this checkout passes it", () => {
-    // A CRLF checkout only happens on Windows, so a gate run on Linux alone
-    // would never see one.
-    const workflow = parseYaml(
-      readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8"),
-    ) as Workflow;
-    const check = workflow.jobs.check;
-    expect(check.steps.map((step) => step.run)).toContain("pnpm check:bin-eol");
-    expect(check.strategy?.matrix.os).toEqual(expect.arrayContaining(["ubuntu-latest", "windows-latest"]));
+  it("accepts the shims in this checkout", () => {
     expect(pkg.scripts["check:bin-eol"]).toContain("check-bin-eol");
     expect(() => execFileSync(process.execPath, [script], { cwd: root, stdio: "pipe" })).not.toThrow();
   });

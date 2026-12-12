@@ -52,12 +52,17 @@ const test = base.extend<{ shop: Shop }>({
       await context.route("**/api/agents*", route => route.fulfill({ json: { agents: [] } }));
       await runTest({ a, b, file, prefix: `/p/${projectId}` });
     } finally {
-      if (registered) {
-        if (original) await request.post("/api/projects/current", { headers, data: { path: original } });
-        await request.delete("/api/projects", { headers, data: { path } });
+      // Stop both tabs polling before removing their checkout. On Windows
+      // a Git child finishing a read can still hold the directory open.
+      try {
+        await Promise.all(context.pages().map(page => page.close()));
+        if (registered) {
+          if (original) await request.post("/api/projects/current", { headers, data: { path: original } });
+          await request.delete("/api/projects", { headers, data: { path } });
+        }
+      } finally {
+        await Promise.all([dispose(), rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })]);
       }
-      await dispose();
-      await rm(path, { recursive: true, force: true, maxRetries: 3 });
     }
   },
 });
