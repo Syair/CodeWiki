@@ -29,6 +29,7 @@ import { resolveRepositorySourcePath } from "@/lib/repository-path";
 import { withoutItems } from "@/lib/wiki/map-integrator/diff";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import type { RunSnapshot } from "@/lib/runs/run-model";
+import type { UnknownReview } from "@/lib/wiki/feature-map/unknowns";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { NO_FEATURE_MAP, type FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
 import {
@@ -375,6 +376,7 @@ export async function approveMapProposal(input: {
   authority: CallerAuthority;
   runId: string;
   excluded?: readonly string[];
+  unknownReviews?: readonly UnknownReview[];
   seenRevision?: string;
   /** Checks a hand-over to another project's Feature; the app has one, see `MapWriteInput`. */
   foreignFeatures?: ForeignFeatureCheck;
@@ -417,6 +419,7 @@ export async function approveMapProposal(input: {
       wikiDir: input.wikiDir,
       authority: input.authority,
       baseRevision,
+      unknownReviews: input.unknownReviews,
       draft: withoutItems(
         proposal.draft,
         read.load.status === "ok" ? read.load.map : null,

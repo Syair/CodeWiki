@@ -1,22 +1,23 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test as base } from "@playwright/test";
 import { contentHash } from "../src/lib/code/hash";
 import { newFeatureDomainId } from "../src/lib/wiki/feature-map/id";
 import type { Feature } from "../src/lib/wiki/feature-map/schema";
+import { serializeFeatureMap } from "../src/lib/wiki/feature-map/serialize";
 import { newPageId } from "../src/lib/wiki/page/id";
 import { featureWikiUrl, overviewFeatureWikiUrl } from "../src/lib/wiki/placement/reader-url";
 import { testFeature, testMap } from "../src/test/feature-map";
 import { createHermeticGit } from "../src/test/hermetic-git";
 
-type Shop = { a: Feature; b: Feature; prefix: string };
+type Shop = { a: Feature; b: Feature; prefix: string; file: string };
 
 const test = base.extend<{ shop: Shop }>({
   shop: async ({ request, baseURL, context }, runTest) => {
     const path = await mkdtemp(join(tmpdir(), "cw-review-"));
     const { gitOk, dispose } = await createHermeticGit();
-    const headers = { Origin: baseURL! };
+    const headers = { Origin: baseURL!, Connection: "close" };
     const original = (await (await request.get("/api/projects")).json()).currentPath;
     let registered = false;
     try {
@@ -42,13 +43,14 @@ const test = base.extend<{ shop: Shop }>({
         await writeFile(join(path, entry.reference.path), source.replace("10", "20"));
       }
       await gitOk(path, "commit", "-qam", "New prices");
-      await writeFile(join(wiki, "feature-map.json"), JSON.stringify(testMap([a, b], [
-        { domainId, name: "Shopping", parentDomainId: null },
-      ])));
+      const file = join(wiki, "feature-map.json");
+      const map = testMap([a, b], [{ domainId, name: "Shopping", parentDomainId: null }]);
+      map.unknowns = ["How long is delivery?", "Estimated delivery time?", "Do we support refunds?"];
+      await writeFile(file, serializeFeatureMap(map));
       registered = (await request.post("/api/projects", { headers, data: { path } })).ok();
       expect(registered).toBe(true);
       await context.route("**/api/agents*", route => route.fulfill({ json: { agents: [] } }));
-      await runTest({ a, b, prefix: `/p/${projectId}` });
+      await runTest({ a, b, file, prefix: `/p/${projectId}` });
     } finally {
       if (registered) {
         if (original) await request.post("/api/projects/current", { headers, data: { path: original } });
@@ -121,4 +123,31 @@ test("a second tab can review its own proposal without giving it to a polling ta
   await expect(page.getByRole("button", approve)).toHaveCount(0);
   await second.getByRole("button", approve).click();
   await expect.poll(() => decisions).toEqual([run(b).id]);
+});
+
+test("a reviewer merges and resolves existing questions without regenerating or recapturing the map", async ({ page, context, shop }) => {
+  const url = shop.prefix + "/wiki/features";
+  const stale = await context.newPage();
+  await Promise.all([page.goto(url), stale.goto(url)]);
+  const before = JSON.parse(await readFile(shop.file, "utf8"));
+  for (const tab of [page, stale]) {
+    await tab.getByText("Review open questions (3)").click();
+    await tab.getByRole("combobox", { name: "Do we support refunds?" }).selectOption("resolve");
+    await tab.getByRole("textbox", { name: "Reason for Do we support refunds?" }).fill("Confirmed by the refund policy.");
+  }
+  await page.getByRole("combobox", { name: "Estimated delivery time?" }).selectOption("merge");
+  const save = page.getByRole("button", { name: "Save question decisions" });
+  await expect(save).toBeDisabled();
+  await page.getByRole("combobox", { name: /Keep open instead/ }).selectOption("How long is delivery?");
+  await page.getByRole("textbox", { name: "Reason for Estimated delivery time?" }).fill("Same delivery window.");
+  await save.click();
+  await page.getByText("Question history (2)").click();
+  await expect(page.getByText("Same delivery window.")).toBeVisible();
+  const saved = JSON.parse(await readFile(shop.file, "utf8"));
+  expect(saved.unknowns).toEqual(["How long is delivery?"]);
+  expect(saved.unknownReviews).toHaveLength(2);
+  expect(saved.features).toEqual(before.features);
+  await stale.getByRole("button", { name: "Save question decisions" }).click();
+  await expect(stale.getByRole("alert").filter({ hasText: /Feature map changed/ })).toBeVisible();
+  expect(JSON.parse(await readFile(shop.file, "utf8"))).toEqual(saved);
 });

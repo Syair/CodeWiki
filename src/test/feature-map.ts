@@ -56,7 +56,7 @@ export function testFeature(name: string, links: TestLinks = {}): Feature {
 /** A valid map of `features`, parsed through the schema. */
 export function testMap(features: Feature[], featureDomains: FeatureMap["featureDomains"] = []): FeatureMap {
   return FeatureMapSchema.parse({
-    schemaVersion: 3,
+    schemaVersion: 4,
     mapId: newFeatureMapId(),
     appScope: "An app.",
     checkedScope: [],
@@ -154,7 +154,7 @@ export function featureMapFixture(): FeatureMapFixture {
   };
 
   const map = FeatureMapSchema.parse({
-    schemaVersion: 3,
+    schemaVersion: 4,
     mapId: newFeatureMapId(),
     appScope: "An app that documents a codebase.",
     checkedScope: ["Every route under src/app."],

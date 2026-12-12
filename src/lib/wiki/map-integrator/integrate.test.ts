@@ -119,7 +119,7 @@ describe("the Map integrator", () => {
       expect(result).toMatchObject({ ok: true, changed: true, captured: 3, unverified: [] });
       if (!result.ok) return;
       const loaded = await loadFeatureMap(wikiDir);
-      expect(loaded).toMatchObject({ status: "ok", storedVersion: 3 });
+      expect(loaded).toMatchObject({ status: "ok", storedVersion: 4 });
       if (loaded.status !== "ok") return;
       expect(loaded.map).toEqual(result.map);
 
@@ -620,7 +620,7 @@ describe("the Map integrator", () => {
 
       expect(result).toMatchObject({ ok: true, changed: true, captured: 0 });
       const after = await loadFeatureMap(wikiDir);
-      expect(after).toMatchObject({ status: "ok", storedVersion: 3 });
+      expect(after).toMatchObject({ status: "ok", storedVersion: 4 });
       if (after.status !== "ok") return;
       expect(after.map.features.map((f) => f.featureId)).toEqual(map.features.map((f) => f.featureId));
       expect(after.map.features.flatMap((f) => f.evidence).every((e) => e.capture.state === "uncaptured")).toBe(true);

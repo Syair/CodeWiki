@@ -28,7 +28,9 @@ import { z } from "zod";
 import { hasStateChartIdFormat } from "@/lib/wiki/page/id-format";
 import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
-import { diffFeatureMap, type MapDiff } from "@/lib/wiki/map-integrator/diff";
+import { activeUnknowns } from "@/lib/wiki/feature-map/unknowns";
+import { normalizedTitle } from "@/lib/wiki/search/title-match";
+import { addedItem, diffFeatureMap, type MapDiff } from "@/lib/wiki/map-integrator/diff";
 import {
   draftOfMap,
   emptyDraft,
@@ -277,6 +279,68 @@ function handOverErrors(
   return errors;
 }
 
+type SimilarFeature = { item: string; other?: string; message: string };
+
+/** Keys are local to the answer. Compare the path of domain names, even
+ * when the Agent has proposed an existing domain under a new key. */
+function compareFeatures(proposal: MapProposal, map: FeatureMap | null) {
+  const domains = new Map<string, { name: string; parent: string | null }>();
+  for (const domain of map?.featureDomains ?? []) {
+    domains.set(domain.domainId, { name: domain.name, parent: domain.parentDomainId });
+  }
+  for (const domain of proposal.domains) domains.set(domain.key, domain);
+  function domainOf(key: string | null) {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    while (key && !seen.has(key)) {
+      seen.add(key);
+      const domain = domains.get(key);
+      if (!domain) break;
+      names.unshift(domain.name);
+      key = domain.parent;
+    }
+    return names.join(" › ");
+  }
+  const references = (anchors: ReferenceAnchor[]) =>
+    [...new Set(anchors.map(referenceUnitKey))].sort().join("\n");
+  const known = (map?.features ?? []).map((feature) => ({
+    id: String(feature.featureId), existing: true, name: feature.name, domain: domainOf(feature.domainId),
+    goal: normalizedTitle(feature.userGoal), evidence: references(feature.evidence.map((entry) => entry.reference)),
+  }));
+  const errors: string[] = [];
+  const similar: SimilarFeature[] = [];
+  proposal.features.forEach((feature, i) => {
+    const domain = domainOf(feature.domain);
+    const goal = normalizedTitle(feature.userGoal);
+    const evidence = references(feature.evidence.flatMap((reference) => {
+      const anchor = toAnchor(reference);
+      return typeof anchor === "string" ? [] : [anchor];
+    }));
+    const name = normalizedTitle(feature.name);
+    for (const other of known) {
+      const sameName = name === normalizedTitle(other.name);
+      const sameGoal = goal === other.goal;
+      const sameDomain = !domain || !other.domain || normalizedTitle(domain) === normalizedTitle(other.domain);
+      if (sameName && sameGoal && sameDomain) {
+        const reason = other.existing
+          ? `the map already holds a Feature named "${feature.name}" (${other.id}). Use that id.`
+          : `"${feature.key}" duplicates "${other.id}". Keep one key and update its Hand-overs.`;
+        errors.push(`features[${i}].name: ${reason}`);
+        continue;
+      }
+      if (!sameName && !(sameGoal && evidence && evidence === other.evidence)) continue;
+      const label = (name: string, domain: string, id: string) => `“${name}” (${domain || "no domain"}, ${id})`;
+      similar.push({
+        item: addedItem(feature.key),
+        ...(!other.existing && { other: addedItem(other.id) }),
+        message: `${label(feature.name, domain, feature.key)} and ${label(other.name, other.domain, other.id)} share ${sameName ? "a name" : "a goal and evidence"}.`,
+      });
+    }
+    known.push({ id: feature.key, existing: false, name: feature.name, domain, goal, evidence });
+  });
+  return { errors, similar };
+}
+
 /**
  * What the shape cannot say: keys are unique, every name resolves to
  * something the answer or the wiki holds, and nothing the map already has is
@@ -288,9 +352,7 @@ export function proposalErrors(proposal: MapProposal, context: ProposalContext):
   const existingFeatures = new Map<string, Feature>(
     context.map?.features.map((feature) => [feature.featureId, feature]) ?? [],
   );
-  const existingNames = new Map(
-    context.map?.features.map((feature) => [feature.name.trim().toLowerCase(), feature.featureId]) ?? [],
-  );
+  errors.push(...compareFeatures(proposal, context.map).errors);
 
   const domainKeys = new Set<string>();
   proposal.domains.forEach((domain, i) => {
@@ -310,10 +372,6 @@ export function proposalErrors(proposal: MapProposal, context: ProposalContext):
     const at = `features[${i}]`;
     if (featureKeys.has(feature.key)) errors.push(`${at}.key: "${feature.key}" is used more than once.`);
     featureKeys.add(feature.key);
-    const held = existingNames.get(feature.name.trim().toLowerCase());
-    if (held) {
-      errors.push(`${at}.name: the map already holds a Feature named "${feature.name}" (${held}). Do not propose it again.`);
-    }
     if (feature.domain !== null && !resolvesDomain(feature.domain)) {
       errors.push(`${at}.domain: "${feature.domain}" is neither a proposed key nor a Feature domain id of the map.`);
     }
@@ -406,6 +464,7 @@ export type MapProposalReview = {
   diff: MapDiff;
   /** The keys of the Features the proposal adds, in draft order. */
   addedFeatures: string[];
+  similar?: SimilarFeature[];
   judgments: ProposedJudgment[];
   corrections: ProposedCorrection[];
   droppedReferences: DroppedReference[];
@@ -635,8 +694,13 @@ export async function reviewProposal(input: {
     if (held) held.verify = true;
   }
 
+  draft.unknowns = activeUnknowns(draft.unknowns, context.map?.unknownReviews);
+  const keptItems = new Set([...keptKeys].map(addedItem));
+  const similar = compareFeatures(proposal, context.map).similar.filter(({ item, other }) =>
+    keptItems.has(item) && (!other || keptItems.has(other)));
   return {
     draft,
+    ...(similar.length > 0 && { similar }),
     diff: diffFeatureMap(context.map, draft, (projectId, featureId) =>
       workspaceFeatureName(context.workspace, projectId, featureId),
     ),

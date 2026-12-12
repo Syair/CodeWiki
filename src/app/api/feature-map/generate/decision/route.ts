@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { UnknownReviewSchema } from "@/lib/wiki/feature-map/unknowns";
 import { Approval, decisionRoute } from "../../decision";
 import { approveMapProposal, discardMapProposal } from "@/lib/wiki/map-generation/map-run";
 import { readWikiProjectId } from "@/lib/wiki/placement/policy";
@@ -11,7 +12,10 @@ export const dynamic = "force-dynamic";
 
 export const POST = decisionRoute({
   operation: "generate",
-  schema: Approval.extend({ excluded: z.array(z.string().min(1)).default([]) }),
+  schema: Approval.extend({
+    excluded: z.array(z.string().min(1)).default([]),
+    unknownReviews: z.array(UnknownReviewSchema).optional(),
+  }),
   discard: discardMapProposal,
   async approve(review, body) {
     const id = await readWikiProjectId(review.wikiDir);
@@ -19,6 +23,7 @@ export const POST = decisionRoute({
     const result = await approveMapProposal({
       ...review,
       excluded: body.excluded,
+      unknownReviews: body.unknownReviews,
       foreignFeatures: foreignFeatureCheck(),
       crossMember: (workspaceId) => appHandOverStore({ projectId, workspaceId }),
     });

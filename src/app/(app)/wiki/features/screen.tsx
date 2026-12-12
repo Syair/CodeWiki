@@ -1,5 +1,5 @@
 import { judgeMap } from "@/lib/drift/map-verdict";
-import { loadFeatureMap, type FeatureMapLoad } from "@/lib/wiki/feature-map/load";
+import type { FeatureMapLoad } from "@/lib/wiki/feature-map/load";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
@@ -81,10 +81,11 @@ export async function FeatureMapScreen({
   query: PageSearchParams;
   featureId: FeatureId | null;
   /** The map the route already read, checked against a Workspace link's checkout; read here when absent. */
-  load?: FeatureMapLoad;
+  load: FeatureMapLoad & { revision?: string | null };
 }) {
   const { wikiDir } = scope.target;
-  const [load, pages] = await Promise.all([given ?? loadFeatureMap(wikiDir), loadWikiPagesCached(wikiDir)]);
+  const load = given;
+  const pages = await loadWikiPagesCached(wikiDir);
   const shadowed = shadowedPageNotice(scope, pages);
 
   if (load.status !== "ok") {
@@ -136,7 +137,8 @@ export async function FeatureMapScreen({
       // A binding that was refused is shown on the Feature it was for.
       failedBindings={failedBindings}
       // The same choice of path as on a wiki with no map: the Pages decide it.
-      generate={<MapGenerationPanel trigger={pages.length === 0 ? "bootstrap" : "discovery"} hasMap />}
+      generate={<MapGenerationPanel trigger={pages.length === 0 ? "bootstrap" : "discovery"} hasMap
+        questions={load.revision ? { revision: load.revision, active: map.unknowns } : undefined} />}
       arrivalNotice={
         featureId && !feature ? <FeatureGoneNotice featureId={featureId} retired={retiredView(map, featureId)} /> : null
       }

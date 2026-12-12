@@ -61,6 +61,7 @@ import {
   type RetiredFeature,
   type StateChartLink,
 } from "@/lib/wiki/feature-map/schema";
+import { reviewUnknowns, type UnknownReview } from "@/lib/wiki/feature-map/unknowns";
 import { serializeFeatureMap } from "@/lib/wiki/feature-map/serialize";
 import { pageIdKey } from "@/lib/wiki/page/page-url";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
@@ -186,6 +187,8 @@ export type MapWriteInput = {
   baseRevision: FeatureMapRevision;
   /** A {@link FeatureMapDraft}. Unknown on purpose: the integrator validates it, whoever built it. */
   draft: unknown;
+  /** A reviewer supplies these separately from the Agent-authored draft. */
+  unknownReviews?: readonly UnknownReview[];
   /** Server-side check against the reviewed source, inside the lock and again before publication. */
   reviewConflict?: (planned?: FeatureMap) => Promise<string | null>;
   /**
@@ -693,6 +696,9 @@ async function planWrite(input: MapWriteInput, current: FeatureMap | null): Prom
     return invalid(zodIssueLines(parsed.error).map((line) => `draft ${line}.`));
   }
   const draft = parsed.data;
+  if (input.unknownReviews?.length && input.authority !== "human") return invalid(["Only a reviewer may close an Unknown."]);
+  const questions = reviewUnknowns(draft.unknowns, current?.unknownReviews ?? [], input.unknownReviews ?? []);
+  if (!questions.ok) return invalid([questions.problem]);
   const now = input.now?.() ?? new Date();
 
   const resolved = resolveIdentity(draft, current, now.getTime());
@@ -723,7 +729,8 @@ async function planWrite(input: MapWriteInput, current: FeatureMap | null): Prom
     mapId: current?.mapId ?? newFeatureMapId(now.getTime()),
     appScope: draft.appScope,
     checkedScope: draft.checkedScope,
-    unknowns: draft.unknowns,
+    unknowns: questions.unknowns,
+    ...(questions.unknownReviews && { unknownReviews: questions.unknownReviews }),
     featureDomains: draft.featureDomains.map((domain) => ({
       domainId: domainIdOf(domain.ref),
       name: domain.name,

@@ -184,7 +184,8 @@ A Feature is one thing a user can do or get from the app, named from the user's 
 
 - Assert a Feature only on evidence you read. Each one needs at least one Reference to the code that shows it exists: prefer a named symbol (\`{ "path": "...", "symbol": "..." }\`), use a line range (\`"lines": [start, end]\`) only where no symbol encloses the code, and a bare path only when the whole file is the evidence. Every path and symbol must be one you opened. CodeWiki resolves each Reference against the source and drops a Feature whose References do not resolve.
 - Do not guess. Something you suspect and could not verify goes in \`unknowns\`, as a question, and is not a Feature.
-- Group the Features into a few Feature domains, by product area as a user would name it. Five to eight at the top is a good size for a large app; a small app needs fewer, and a Feature may have none.
+- Use one key per Feature in the answer. Reuse the existing Feature id when the same work is already mapped. Distinguish similar names by their user goals and domains.
+- Group the Features into a few Feature domains, by product area as a user would name it. Five to eight at the top is a good size for a large app. A small app needs fewer, and a Feature may have none.
 - Write for a reader who has not seen the code: no file names or symbol names in the name, goal, outcome or boundary.
 
 ## State charts

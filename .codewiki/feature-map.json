@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "mapId": "01M7GY2WATX7M1C31N8GYAN4CK",
   "appScope": "CodeWiki documenting its own repository: the web app a person opens on a local codebase, the headless `codewiki` commands, the `codewiki-drift-nudge` hook, and the Live endpoint an external Agent reads and writes through.",
   "checkedScope": [

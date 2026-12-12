@@ -23,8 +23,7 @@ async function FeatureMapPage({
   const scope = await servedScope(params, { wikiUrl: featureMapWikiUrl(), searchParams: query });
   if (!scope) return null;
   const checkout = query[ASK_CHECKOUT_PARAM];
-  const load = checkout === undefined ? undefined
-    : await loadCheckedFeatureMap(scope.target.wikiDir, scope.target.cwd, scope.projectId, checkout);
+  const load = await loadCheckedFeatureMap(scope.target.wikiDir, scope.target.cwd, scope.projectId, checkout);
   if (load === "checkout-changed") {
     return <AskCitationRefused title="This linked Feature map is not opened" reason={CHECKOUT_MOVED_REASON} />;
   }

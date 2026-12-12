@@ -29,7 +29,7 @@ describe("a Feature map beside the Pages", () => {
   let wikiDir: string;
 
   const featureMap: FeatureMap = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     mapId: newFeatureMapId(),
     appScope: "A two-file fixture app.",
     checkedScope: ["src"],

@@ -75,6 +75,7 @@ export function serializeFeatureMap(map: FeatureMap): string {
     appScope: map.appScope,
     checkedScope: map.checkedScope,
     unknowns: map.unknowns,
+    ...(map.unknownReviews && { unknownReviews: map.unknownReviews }),
     featureDomains: map.featureDomains.map((domain) => ({
       domainId: domain.domainId,
       name: domain.name,

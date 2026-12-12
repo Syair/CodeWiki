@@ -17,7 +17,7 @@ function sampleMap(): FeatureMap {
   const searching = newFeatureDomainId();
   const searchPage = newPageId();
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     mapId: newFeatureMapId(),
     appScope: "The CodeWiki reader app and its CLI.",
     checkedScope: ["Reader routes under src/app/(app)/wiki", "CLI commands in src/cli"],
@@ -108,13 +108,27 @@ describe("reading a Feature map file", () => {
 
   const mapFile = () => join(wikiDir, "feature-map.json");
 
+  it("keeps a merge trail through later resolutions and rejects broken question history", () => {
+    const merge = { action: "merge", question: "Is there a CLI?", into: "Which CLI?", reason: "Same scope." };
+    const resolve = { action: "resolve", question: "Which CLI?", reason: "See the CLI guide." };
+    const read = (unknowns: string[], ...unknownReviews: unknown[]) =>
+      parseFeatureMap(JSON.stringify({ ...sampleMap(), unknowns, unknownReviews })).status;
+    expect(read([merge.into], merge)).toBe("ok");
+    expect(read([], merge, resolve)).toBe("ok");
+    expect(read([], merge)).toBe("corrupt");
+    expect(read([], resolve, merge)).toBe("corrupt");
+    expect(read([], merge, { ...merge, question: merge.into, into: merge.question })).toBe("corrupt");
+    expect(read([merge.into.toUpperCase()], resolve)).toBe("corrupt");
+    expect(read([], resolve, resolve)).toBe("corrupt");
+  });
+
   it("returns the Features, Feature domains and links of a valid map", async () => {
     const sample = sampleMap();
     await writeFile(mapFile(), JSON.stringify(sample, null, 2), "utf8");
 
     const loaded = await loadFeatureMap(wikiDir);
 
-    expect(loaded).toEqual({ status: "ok", path: mapFile(), map: sample, storedVersion: 3 });
+    expect(loaded).toEqual({ status: "ok", path: mapFile(), map: sample, storedVersion: 4 });
   });
 
   it("reads a file saved with CRLF line endings and a byte-order mark", async () => {
@@ -154,14 +168,22 @@ describe("reading a Feature map file", () => {
     expect(loaded).toMatchObject({ path: mapFile(), problems: [expect.stringMatching(/\S/)] });
   });
 
+  it("reads a version 3 map without inserting review history or changing the file", async () => {
+    const sample = sampleMap();
+    const bytes = JSON.stringify({ ...sample, schemaVersion: 3 });
+    await writeFile(mapFile(), bytes);
+    expect(await loadFeatureMap(wikiDir)).toMatchObject({ status: "ok", map: sample, storedVersion: 3 });
+    expect(await readFile(mapFile(), "utf8")).toBe(bytes);
+  });
+
   it("reports a map of another version as unsupported without judging its content", async () => {
-    await writeFile(mapFile(), JSON.stringify({ schemaVersion: 4, shapeOfTheFuture: true }), "utf8");
+    await writeFile(mapFile(), JSON.stringify({ schemaVersion: 5, shapeOfTheFuture: true }), "utf8");
 
     expect(await loadFeatureMap(wikiDir)).toEqual({
       status: "unsupported-version",
       path: mapFile(),
-      found: 4,
-      supported: 3,
+      found: 5,
+      supported: 4,
     });
   });
 
@@ -184,13 +206,13 @@ describe("reading a Feature map file", () => {
       const sample = sampleMap();
       expect(loaded).toMatchObject({ status: "ok", storedVersion: 1 });
       if (loaded.status !== "ok") return;
-      expect(loaded.map.schemaVersion).toBe(3);
+      expect(loaded.map.schemaVersion).toBe(4);
       expect(loaded.map.features.map((feature) => feature.name)).toEqual(
         sample.features.map((feature) => feature.name),
       );
     });
 
-    it("reads a version 2 map, which has no hand-overs, as a version 3 map that has none", async () => {
+    it("reads a version 2 map, which has no hand-overs, as a current map that has none", async () => {
       // Version 3 adds only `handsOverTo`, which a Feature may leave out (COD-248).
       const sample = sampleMap();
       const { features, ...rest } = sample;

@@ -65,6 +65,8 @@ function fromVersion2(map: Json): Json {
 const STEPS: Readonly<Record<number, (map: Json) => Json>> = {
   1: fromVersion1,
   2: fromVersion2,
+  // Maps before version 4 have no review history. Reading retains every open question.
+  3: (map) => ({ ...map, schemaVersion: 4 }),
 };
 
 /** Whether this build can read a map stored at `version`. */
