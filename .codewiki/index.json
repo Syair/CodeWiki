@@ -5663,12 +5663,12 @@
       "references": [
         "src/components/mdx/Heading.tsx",
         "src/lib/wiki/page/heading-anchor.ts",
-        "src/lib/wiki/store/read.ts",
         "src/app/(app)/wiki/[slug]/page.tsx",
         "src/app/(app)/wiki/[slug]/compile-cache.ts",
         "src/app/(app)/wiki/[slug]/render.tsx",
         "src/lib/wiki/page/compile-core.tsx",
         "src/components/wiki/reader-shell.tsx",
+        "src/lib/wiki/store/read.ts",
         "src/components/mdx/index.ts",
         "src/lib/wiki/page/component-vocabulary.ts"
       ],
@@ -5681,7 +5681,7 @@
         "src/components/mdx/index.ts#MDX_COMPONENTS",
         "src/components/wiki/reader-shell.tsx#ReaderShell",
         "src/lib/wiki/page/compile-core.tsx#compilePageWithComponents",
-        "src/lib/wiki/page/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES",
+        "src/lib/wiki/page/component-vocabulary.ts#COMPONENT_NAMES",
         "src/lib/wiki/page/heading-anchor.ts#headingSlug",
         "src/lib/wiki/page/heading-anchor.ts#plainHeadingText",
         "src/lib/wiki/store/read.ts#extractH2Headings"
@@ -5710,7 +5710,7 @@
           "symbol": "plainHeadingText",
           "purpose": "remove inline Markdown syntax while keeping heading words",
           "status": "exported",
-          "body_hash": "86a4ea5a926ae2a9",
+          "body_hash": "a4e6631fc6411fb2",
           "signature_hash": "41c3dfe4d99137d6"
         },
         {
@@ -5734,7 +5734,7 @@
           "symbol": "compilePageCached",
           "purpose": "cache server-side MDX compilation by page source",
           "status": "exported",
-          "body_hash": "93531a75a0794059",
+          "body_hash": "71ab0ae498966ff6",
           "signature_hash": "a10cfab93f8b8f6f"
         },
         {
@@ -5750,8 +5750,8 @@
           "symbol": "compilePageWithComponents",
           "purpose": "compile an MDX page with an explicit component vocabulary",
           "status": "exported",
-          "body_hash": "9e5fc5ce108efa7b",
-          "signature_hash": "0c199168f9f65801"
+          "body_hash": "58074749785239f0",
+          "signature_hash": "5a8d27d9fa9f23eb"
         }
       ]
     },
@@ -6348,12 +6348,13 @@
         "src/test/setup-dom.ts",
         "src/components/wiki/sidebar.tsx"
       ],
-      "symbols": [],
+      "symbols": [
+        "src/components/wiki/sidebar.tsx#WikiSidebar"
+      ],
       "files": [],
       "lines": [
-        "src/components/wiki/sidebar.tsx#L418-425",
-        "src/test/setup-dom.ts#L22-34",
-        "vitest.config.ts#L24-31"
+        "src/test/setup-dom.ts#L25-37",
+        "vitest.config.ts#L31-39"
       ],
       "capabilities": []
     },
@@ -7385,9 +7386,13 @@
       "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
-        "src/components/wiki/modal-shell.tsx"
+        "src/components/wiki/modal-shell.tsx",
+        "src/components/wiki/command-palette.tsx",
+        "src/components/wiki/citation-modal.tsx"
       ],
       "symbols": [
+        "src/components/wiki/citation-modal.tsx#CitationModal",
+        "src/components/wiki/command-palette.tsx#PaletteDialog",
         "src/components/wiki/modal-shell.tsx#ModalShell",
         "src/components/wiki/modal-shell.tsx#trapTabTarget",
         "src/components/wiki/modal-shell.tsx#useDialogPanel"
@@ -7402,7 +7407,7 @@
           "symbol": "ModalShell",
           "purpose": "render a labeled modal with a scrim, close control, scrollable body, and footer",
           "status": "exported",
-          "body_hash": "acef8a5e9185abce",
+          "body_hash": "4d1cf2246025290f",
           "signature_hash": "481cfcf513cc1a09"
         },
         {
@@ -12822,27 +12827,44 @@
       "provenance": "outline",
       "references": [
         "src/app/api/search-index/route.ts",
+        "src/app/api/preamble.ts",
         "src/lib/wiki/store/target.ts",
         "src/lib/wiki/search/search-index.ts",
+        "src/lib/wiki/search/search-payload.ts",
         "src/lib/wiki/store/wiki-pages.ts",
         "src/lib/wiki/store/read.ts",
-        "src/lib/wiki/search/search-payload.ts",
-        "src/components/wiki/command-palette.tsx",
+        "src/lib/wiki/search/search-client.ts",
         "src/app/(app)/wiki/layout.tsx",
+        "src/components/wiki/command-palette.tsx",
         "src/components/wiki/header-actions.tsx",
-        "src/lib/wiki/page/page-url.ts"
+        "src/lib/wiki/search/search-candidates.ts",
+        "src/lib/wiki/search/ranked-search.ts",
+        "src/lib/wiki/page/page-url.ts",
+        "src/components/wiki/reader-shell.tsx"
       ],
       "symbols": [
         "src/app/(app)/wiki/layout.tsx#WikiLayout",
+        "src/app/api/preamble.ts#requireProjectTarget",
         "src/app/api/search-index/route.ts#GET",
+        "src/app/api/search-index/route.ts#boundedAnswer",
         "src/components/wiki/command-palette.tsx#CommandPalette",
         "src/components/wiki/command-palette.tsx#OPEN_SEARCH_EVENT",
+        "src/components/wiki/command-palette.tsx#PaletteDialog",
         "src/components/wiki/command-palette.tsx#SCROLL_HEADING_EVENT",
-        "src/components/wiki/command-palette.tsx#matchScore",
+        "src/components/wiki/command-palette.tsx#useSearchSource",
         "src/components/wiki/header-actions.tsx#HeaderActions",
+        "src/components/wiki/reader-shell.tsx#ReaderShell",
         "src/lib/wiki/page/page-url.ts#pageUrl",
+        "src/lib/wiki/search/ranked-search.ts#compareRanked",
+        "src/lib/wiki/search/ranked-search.ts#rankCandidates",
+        "src/lib/wiki/search/search-candidates.ts#mapCandidates",
+        "src/lib/wiki/search/search-candidates.ts#pageCandidates",
+        "src/lib/wiki/search/search-client.ts#readMapSearchIndex",
+        "src/lib/wiki/search/search-client.ts#readSearchIndex",
+        "src/lib/wiki/search/search-client.ts#searchBodies",
         "src/lib/wiki/search/search-index.ts#buildSearchIndex",
         "src/lib/wiki/search/search-payload.ts#SearchEntry",
+        "src/lib/wiki/search/search-payload.ts#unpackSearchIndex",
         "src/lib/wiki/store/read.ts#extractH2Headings",
         "src/lib/wiki/store/target.ts#resolveAppWikiTarget",
         "src/lib/wiki/store/wiki-pages.ts#loadWikiPages"
@@ -12855,7 +12877,7 @@
           "symbol": "buildSearchIndex",
           "purpose": "build the flattened page/heading/reference search corpus for a wiki directory",
           "status": "exported",
-          "body_hash": "7b010c90265ec053",
+          "body_hash": "581914f624d21cc1",
           "signature_hash": "2b7760ffdc914703"
         },
         {
@@ -12871,7 +12893,7 @@
           "symbol": "pageUrl",
           "purpose": "build a page's canonical /wiki URL from its id, title, and legacy slug",
           "status": "exported",
-          "body_hash": "0789323df72f3080",
+          "body_hash": "233064d2ea7a50aa",
           "signature_hash": "c906396745d1e58a"
         }
       ]
@@ -13180,18 +13202,24 @@
       "parent": "01KX7P7BH0MM7NP7BXM9SYFNJA",
       "provenance": "outline",
       "references": [
-        "src/lib/source/wire.ts",
         "src/lib/source/window.ts",
+        "src/lib/source/wire.ts",
         "src/app/api/source/route.ts",
+        "src/lib/wiki/operations/operations.ts",
+        "src/lib/source/editor-uri.ts",
         "src/components/wiki/citation-modal.tsx",
-        "src/lib/source/editor-uri.ts"
+        "src/lib/source/source-client.ts"
       ],
       "symbols": [
         "src/app/api/source/route.ts#GET",
         "src/components/wiki/citation-modal.tsx#CitationModal",
+        "src/components/wiki/citation-modal.tsx#SourceContent",
+        "src/components/wiki/citation-modal.tsx#SourceView",
         "src/lib/source/editor-uri.ts#vscodeFileUri",
+        "src/lib/source/source-client.ts#readSourceWindow",
         "src/lib/source/window.ts#SourceWindow",
-        "src/lib/source/wire.ts#SourceWireResponse"
+        "src/lib/source/wire.ts#SourceWireResponse",
+        "src/lib/wiki/operations/operations.ts#getSourceOp"
       ],
       "files": [],
       "lines": [],
@@ -14492,9 +14520,9 @@
       "provenance": "outline",
       "references": [
         "src/components/wiki/header-actions.tsx",
+        "src/components/wiki/command-palette.tsx",
         "src/components/wiki/project-link.tsx",
         "src/lib/wiki/workspace/workspace-url.ts",
-        "src/components/wiki/command-palette.tsx",
         "src/components/wiki/generate-modal.tsx",
         "src/app/(app)/layout.tsx",
         "src/components/theme-toggle.tsx"
@@ -14502,6 +14530,7 @@
       "symbols": [
         "src/app/(app)/layout.tsx#AppLayout",
         "src/components/theme-toggle.tsx#ThemeToggle",
+        "src/components/wiki/command-palette.tsx#CommandPalette",
         "src/components/wiki/command-palette.tsx#OPEN_SEARCH_EVENT",
         "src/components/wiki/generate-modal.tsx#GenerateModal",
         "src/components/wiki/header-actions.tsx#HeaderActions",
@@ -14516,7 +14545,7 @@
           "symbol": "HeaderActions",
           "purpose": "render the wiki top-bar search box and \"New page\" generate button",
           "status": "exported",
-          "body_hash": "9b9513c50920e1ca",
+          "body_hash": "297aa3d141e6377e",
           "signature_hash": "2c769f084e36bd7c"
         }
       ]
@@ -14772,24 +14801,37 @@
       "parent": "01KY3W0MQ3AHT9690ES01CPEYA",
       "provenance": "outline",
       "references": [
-        "src/components/wiki/sidebar.tsx",
-        "src/components/wiki/sidebar-selection.ts",
-        "src/lib/wiki/page/page-url.ts",
+        "src/app/(app)/wiki/layout.tsx",
         "src/lib/wiki/store/read.ts",
-        "src/app/(app)/wiki/layout.tsx"
+        "src/components/wiki/sidebar.tsx",
+        "src/components/wiki/sidebar-forest.ts",
+        "src/lib/wiki/page/page-url.ts",
+        "src/components/wiki/sidebar-shell.ts",
+        "src/components/wiki/sidebar-residents.ts",
+        "src/components/wiki/corpus-revision.tsx",
+        "src/components/wiki/sidebar-selection.ts"
       ],
       "symbols": [
         "src/app/(app)/wiki/layout.tsx#WikiLayout",
+        "src/components/wiki/corpus-revision.tsx#useCorpusFreshness",
+        "src/components/wiki/sidebar-forest.ts#buildForest",
+        "src/components/wiki/sidebar-forest.ts#byTypeThenTitle",
+        "src/components/wiki/sidebar-forest.ts#filterPages",
+        "src/components/wiki/sidebar-forest.ts#useSidebarForest",
+        "src/components/wiki/sidebar-residents.ts#useResidentConsolidationDue",
+        "src/components/wiki/sidebar-residents.ts#useResidentDriftSummary",
+        "src/components/wiki/sidebar-residents.ts#useResidentPlanningPhase",
         "src/components/wiki/sidebar-selection.ts#activeAncestorSlugs",
+        "src/components/wiki/sidebar-shell.ts#useSidebarWidth",
         "src/components/wiki/sidebar.tsx#ForestNode",
         "src/components/wiki/sidebar.tsx#FreshnessLegend",
         "src/components/wiki/sidebar.tsx#NavLink",
         "src/components/wiki/sidebar.tsx#PageLink",
+        "src/components/wiki/sidebar.tsx#PageTitleHint",
         "src/components/wiki/sidebar.tsx#WikiSidebar",
-        "src/components/wiki/sidebar.tsx#byTypeThenTitle",
-        "src/components/wiki/sidebar.tsx#useSidebarWidth",
         "src/lib/wiki/page/page-url.ts#pageUrl",
         "src/lib/wiki/page/page-url.ts#parseCanonicalPageSegment",
+        "src/lib/wiki/page/page-url.ts#resolvePageSegment",
         "src/lib/wiki/store/read.ts#PageSummary"
       ],
       "files": [],
@@ -14800,7 +14842,7 @@
           "symbol": "activeAncestorSlugs",
           "purpose": "find which ancestor branches of a page tree must stay expanded so a selected node stays visible",
           "status": "exported",
-          "body_hash": "e7856c1a2ac9569e",
+          "body_hash": "10be7679425a9f6b",
           "signature_hash": "f06350aac53a2155"
         },
         {
@@ -14808,7 +14850,7 @@
           "symbol": "pageUrl",
           "purpose": "build a page's canonical or legacy URL from its id, title, and slug",
           "status": "exported",
-          "body_hash": "0789323df72f3080",
+          "body_hash": "233064d2ea7a50aa",
           "signature_hash": "c906396745d1e58a"
         }
       ]
@@ -15279,7 +15321,8 @@
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01KY8RQR2F77RVVKAF153RSPEV",
-      "01M35YMKWN4STDQGS2P9XDZP2G"
+      "01M35YMKWN4STDQGS2P9XDZP2G",
+      "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
     "src/app/api/projects/current/route.ts": [
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
@@ -15549,10 +15592,12 @@
     ],
     "src/components/wiki/citation-modal.tsx": [
       "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01M0JCY43Q985F8HESA7Y3NTGC",
       "01KY8R35BT8375C7H2RGRDBXA4",
       "01M06QZPTZ9G0EZ35KK0S6NR1W"
     ],
     "src/components/wiki/command-palette.tsx": [
+      "01M0JCY43Q985F8HESA7Y3NTGC",
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KXKNZBMNNMFZ63STM3RQ189V",
       "01KY3VZ26G019TWVT4033J14W7",
@@ -15585,6 +15630,9 @@
     ],
     "src/components/wiki/consolidate/standard-workflow.tsx": [
       "01KYYC1MGDTN6GT2BDGEH6TQ47"
+    ],
+    "src/components/wiki/corpus-revision.tsx": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/coverage-dashboard.tsx": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
@@ -15818,6 +15866,7 @@
       "01KXKQRWCCG01NG5XNR3R7Z0QQ",
       "01M07377J65QPQX4GZAB5V55QT",
       "01KXKQA7NBYE51F3R847PF27KR",
+      "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KY53WBJW354DVRKYPXT4HJ1J",
       "01M06QZPTZ9G0EZ35KK0S6NR1W"
     ],
@@ -15844,18 +15893,21 @@
       "01KY2SYWS3HW2X7M9QV876EN4N"
     ],
     "src/components/wiki/sidebar-forest.ts": [
-      "01M06QZPTZ4T9C99QDX94B18FP"
+      "01M06QZPTZ4T9C99QDX94B18FP",
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/sidebar-residents.ts": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
-      "01M7GXN0AY5VKTDC76K7WJZT9R"
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/sidebar-selection.ts": [
       "01M06QZPTZ4T9C99QDX94B18FP",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/sidebar-shell.ts": [
-      "01M06QZPTZ4T9C99QDX94B18FP"
+      "01M06QZPTZ4T9C99QDX94B18FP",
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/sidebar.tsx": [
       "01KYY8D7Q5C8G1TY2QYD8MW8DS",
@@ -16299,6 +16351,9 @@
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KY8R35BT8375C7H2RGRDBXA4"
     ],
+    "src/lib/source/source-client.ts": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
     "src/lib/source/window.ts": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01M0K7ZDFV096FVD6FHJY4QCWK",
@@ -16611,6 +16666,7 @@
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0K6MN6WTYMWQAKQ4YSVMY3H",
       "01KX7P7BH0MM7NP7BXM9SYFNJA",
+      "01KY8R35BT8375C7H2RGRDBXA4",
       "01KX7PFTF5QT3WD73FKF16206N",
       "01KX7P5V6ZNAXH4YGWJHY0R1HE"
     ],
@@ -17177,6 +17233,15 @@
       "01M0K7ZDFV096FVD6FHJY4QCWK",
       "01KWBCZBANEXPN4CHEKSN0NXC0"
     ],
+    "src/lib/wiki/search/ranked-search.ts": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/search/search-candidates.ts": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/search/search-client.ts": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
     "src/lib/wiki/search/search-index.ts": [
       "01M0RW0Y682TDS5V4ZX965STVX",
       "01KY3W0MQ3AHT9690ES01CPEYA"
@@ -17624,7 +17689,8 @@
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01KY8RQR2F77RVVKAF153RSPEV",
-      "01M35YMKWN4STDQGS2P9XDZP2G"
+      "01M35YMKWN4STDQGS2P9XDZP2G",
+      "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
     "src/app/api/projects/current/route.ts#POST": [
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
@@ -17663,6 +17729,9 @@
     ],
     "src/app/api/search-index/route.ts#bound": [
       "01KYHDVCCWH24CX5RNN8QAG2VS"
+    ],
+    "src/app/api/search-index/route.ts#boundedAnswer": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
     "src/app/api/source/route.ts#GET": [
       "01KX7P7BH0MM7NP7BXM9SYFNJA",
@@ -17994,10 +18063,18 @@
       "01KXKQMSZP15KF404PXCB02YEE"
     ],
     "src/components/wiki/citation-modal.tsx#CitationModal": [
+      "01M0JCY43Q985F8HESA7Y3NTGC",
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
+    "src/components/wiki/citation-modal.tsx#SourceContent": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
+    "src/components/wiki/citation-modal.tsx#SourceView": [
       "01KY8R35BT8375C7H2RGRDBXA4"
     ],
     "src/components/wiki/command-palette.tsx#CommandPalette": [
       "01KY3W0MQ3AHT9690ES01CPEYA",
+      "01KXKNZBMNNMFZ63STM3RQ189V",
       "01KY3VZ26G019TWVT4033J14W7",
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ],
@@ -18005,10 +18082,14 @@
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KXKNZBMNNMFZ63STM3RQ189V"
     ],
+    "src/components/wiki/command-palette.tsx#PaletteDialog": [
+      "01M0JCY43Q985F8HESA7Y3NTGC",
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
     "src/components/wiki/command-palette.tsx#SCROLL_HEADING_EVENT": [
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
-    "src/components/wiki/command-palette.tsx#matchScore": [
+    "src/components/wiki/command-palette.tsx#useSearchSource": [
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
     "src/components/wiki/consolidate-view.tsx#ConsolidateView": [
@@ -18037,6 +18118,9 @@
     ],
     "src/components/wiki/consolidate-view.tsx#reparentKey": [
       "01KY3ZVYEA97ZTMSGQ36ZS0S32"
+    ],
+    "src/components/wiki/corpus-revision.tsx#useCorpusFreshness": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/coverage-dashboard.tsx#CoverageDashboard": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
@@ -18343,6 +18427,7 @@
       "01KYY8DGA3R40458NFMCBX41B5",
       "01M07377J65QPQX4GZAB5V55QT",
       "01KXKQA7NBYE51F3R847PF27KR",
+      "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
     "src/components/wiki/regenerate-modal.tsx#RegenerateModal": [
@@ -18362,10 +18447,32 @@
     "src/components/wiki/selection-toolbar.tsx#SelectionToolbar": [
       "01KY2SYWS3HW2X7M9QV876EN4N"
     ],
+    "src/components/wiki/sidebar-forest.ts#buildForest": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/components/wiki/sidebar-forest.ts#byTypeThenTitle": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/components/wiki/sidebar-forest.ts#filterPages": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/components/wiki/sidebar-forest.ts#useSidebarForest": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/components/wiki/sidebar-residents.ts#useResidentConsolidationDue": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/components/wiki/sidebar-residents.ts#useResidentDriftSummary": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
     "src/components/wiki/sidebar-residents.ts#useResidentPlanningPhase": [
-      "01M7GXN0AY5VKTDC76K7WJZT9R"
+      "01M7GXN0AY5VKTDC76K7WJZT9R",
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/sidebar-selection.ts#activeAncestorSlugs": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/components/wiki/sidebar-shell.ts#useSidebarWidth": [
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/sidebar.tsx#ForestNode": [
@@ -18381,18 +18488,16 @@
     "src/components/wiki/sidebar.tsx#PageLink": [
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
+    "src/components/wiki/sidebar.tsx#PageTitleHint": [
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
     "src/components/wiki/sidebar.tsx#WikiSidebar": [
+      "01KYY8D7Q5C8G1TY2QYD8MW8DS",
       "01KY3VZ26G019TWVT4033J14W7",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/sidebar.tsx#buildForest": [
       "01KWBD0M78DAZ7PTKXF46MTHV4"
-    ],
-    "src/components/wiki/sidebar.tsx#byTypeThenTitle": [
-      "01KY3VYSTGXNTGV4BRTSQSSHWD"
-    ],
-    "src/components/wiki/sidebar.tsx#useSidebarWidth": [
-      "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/components/wiki/use-agents.ts#Agent": [
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
@@ -19189,6 +19294,9 @@
     "src/lib/source/editor-uri.ts#vscodeFileUri": [
       "01KY8R35BT8375C7H2RGRDBXA4"
     ],
+    "src/lib/source/source-client.ts#readSourceWindow": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
     "src/lib/source/window.ts#SourceWindow": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KY8R35BT8375C7H2RGRDBXA4"
@@ -19899,6 +20007,7 @@
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01M0K7ZDFV096FVD6FHJY4QCWK",
       "01KX7P7BH0MM7NP7BXM9SYFNJA",
+      "01KY8R35BT8375C7H2RGRDBXA4",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/wiki/operations/operations.ts#revalidatePageOp": [
@@ -19932,10 +20041,12 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/lib/wiki/page/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES": [
-      "01KYY8DGA3R40458NFMCBX41B5",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01M074G3PESJT52G9RM0RY5YD9",
       "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/lib/wiki/page/component-vocabulary.ts#COMPONENT_NAMES": [
+      "01KYY8DGA3R40458NFMCBX41B5"
     ],
     "src/lib/wiki/page/component-vocabulary.ts#validateComponentProps": [
       "01M074G3PESJT52G9RM0RY5YD9"
@@ -20040,7 +20151,8 @@
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/lib/wiki/page/page-url.ts#resolvePageSegment": [
-      "01KY541EPBQXTEFPWR5PKE9QN9"
+      "01KY541EPBQXTEFPWR5PKE9QN9",
+      "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
     "src/lib/wiki/page/renderability.ts#PageRenderabilityCheck": [
       "01M074G3PESJT52G9RM0RY5YD9"
@@ -21344,6 +21456,27 @@
       "01KY2SYWS3HW2X7M9QV876EN4N",
       "01M0K7ZDFV096FVD6FHJY4QCWK"
     ],
+    "src/lib/wiki/search/ranked-search.ts#compareRanked": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/search/ranked-search.ts#rankCandidates": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/search/search-candidates.ts#mapCandidates": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/search/search-candidates.ts#pageCandidates": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/search/search-client.ts#readMapSearchIndex": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/search/search-client.ts#readSearchIndex": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/search/search-client.ts#searchBodies": [
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
     "src/lib/wiki/search/search-index.ts#buildSearchIndex": [
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
@@ -21364,6 +21497,7 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ],
     "src/lib/wiki/search/search-payload.ts#unpackSearchIndex": [
+      "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ],
     "src/lib/wiki/search/title-match.ts#tokenize": [

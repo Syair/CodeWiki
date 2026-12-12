@@ -1,84 +1,129 @@
 ---
 title: WikiSidebar
 type: module
-generated_at_sha: 8c2f17f
-generated_at: 2026-08-22T07:43:26.122Z
+generated_at_sha: 0fa984d3c225
+generated_at: 2026-12-12T17:06:54.513Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
-    path: src/components/wiki/sidebar.tsx
-    symbol: WikiSidebar
-    body_hash: cc0f37e717912fc2
-    signature_hash: 7f53976a5b5fe5a4
+    path: src/app/(app)/wiki/layout.tsx
+    symbol: WikiLayout
+    body_hash: b294719bcf692b05
+    signature_hash: 420b5e3d8e5bdcf5
   - kind: symbol
-    path: src/components/wiki/sidebar.tsx
-    symbol: ForestNode
-    body_hash: e6019dfb1ee8d176
-    signature_hash: 9f99db6fc8ba4854
-  - kind: symbol
-    path: src/components/wiki/sidebar.tsx
-    symbol: PageLink
-    body_hash: 5429cd69037f3fd9
-    signature_hash: 136d673951e250fc
-  - kind: symbol
-    path: src/components/wiki/sidebar.tsx
-    symbol: useSidebarWidth
-    body_hash: b4710118eb4645a8
-    signature_hash: fb8f661cb133011a
-  - kind: symbol
-    path: src/components/wiki/sidebar.tsx
-    symbol: byTypeThenTitle
-    body_hash: fbce13916954dfa1
-    signature_hash: 53ff542f5b334b80
+    path: src/lib/wiki/store/read.ts
+    symbol: PageSummary
+    body_hash: 2fe525d96fb4dfdd
+    signature_hash: 009b89bf36dc0a44
   - kind: symbol
     path: src/components/wiki/sidebar.tsx
     symbol: NavLink
     body_hash: f24f61d975f1b1ba
     signature_hash: 398ebef9617cafbf
   - kind: symbol
-    path: src/components/wiki/sidebar.tsx
-    symbol: FreshnessLegend
-    body_hash: d229147cae531597
-    signature_hash: 78dd53de25c69006
+    path: src/components/wiki/sidebar-forest.ts
+    symbol: useSidebarForest
+    body_hash: db26633eb6f6aa9f
+    signature_hash: f144ed65c775489c
   - kind: symbol
-    path: src/components/wiki/sidebar-selection.ts
-    symbol: activeAncestorSlugs
-    body_hash: e7856c1a2ac9569e
-    signature_hash: f06350aac53a2155
+    path: src/components/wiki/sidebar-forest.ts
+    symbol: filterPages
+    body_hash: a84182c62af0b0b4
+    signature_hash: ecb2e18ecd5b764e
+  - kind: symbol
+    path: src/components/wiki/sidebar-forest.ts
+    symbol: buildForest
+    body_hash: c4521ccf0c217536
+    signature_hash: 5a52505178a93610
+  - kind: symbol
+    path: src/components/wiki/sidebar-forest.ts
+    symbol: byTypeThenTitle
+    body_hash: 590575fd5ca711a5
+    signature_hash: 53ff542f5b334b80
+  - kind: symbol
+    path: src/components/wiki/sidebar.tsx
+    symbol: PageLink
+    body_hash: 1e84dc64667aca68
+    signature_hash: 136d673951e250fc
   - kind: symbol
     path: src/lib/wiki/page/page-url.ts
     symbol: pageUrl
-    body_hash: 0789323df72f3080
+    body_hash: 233064d2ea7a50aa
     signature_hash: c906396745d1e58a
+  - kind: symbol
+    path: src/lib/wiki/page/page-url.ts
+    symbol: resolvePageSegment
+    body_hash: 2394c07ff4649e07
+    signature_hash: ecda49175b9a11f5
   - kind: symbol
     path: src/lib/wiki/page/page-url.ts
     symbol: parseCanonicalPageSegment
     body_hash: f46807072acf3384
     signature_hash: 7d3ebf0c8e4080ec
   - kind: symbol
-    path: src/lib/wiki/store/read.ts
-    symbol: PageSummary
-    body_hash: c56ae7dd5f172ca1
-    signature_hash: 009b89bf36dc0a44
+    path: src/components/wiki/sidebar.tsx
+    symbol: PageTitleHint
+    body_hash: d3721f562330aeb3
+    signature_hash: 1635e44f4506fc00
   - kind: symbol
-    path: src/app/(app)/wiki/layout.tsx
-    symbol: WikiLayout
-    body_hash: 2af829eed27dae9f
-    signature_hash: 42f9fc4fa89aa740
+    path: src/components/wiki/sidebar-shell.ts
+    symbol: useSidebarWidth
+    body_hash: bedd93b2797b509b
+    signature_hash: fb8f661cb133011a
+  - kind: symbol
+    path: src/components/wiki/sidebar-residents.ts
+    symbol: useResidentDriftSummary
+    body_hash: d773a50ffae72d60
+    signature_hash: 4b7e853615b84025
+  - kind: symbol
+    path: src/components/wiki/corpus-revision.tsx
+    symbol: useCorpusFreshness
+    body_hash: 954d2d01919fb85b
+    signature_hash: a0c7e2284b179e10
+  - kind: symbol
+    path: src/components/wiki/sidebar.tsx
+    symbol: FreshnessLegend
+    body_hash: d229147cae531597
+    signature_hash: 78dd53de25c69006
+  - kind: symbol
+    path: src/components/wiki/sidebar-residents.ts
+    symbol: useResidentPlanningPhase
+    body_hash: 0ae21113b5fa0899
+    signature_hash: 01bd19adc30492d6
+  - kind: symbol
+    path: src/components/wiki/sidebar-residents.ts
+    symbol: useResidentConsolidationDue
+    body_hash: 4e5113ebb01589d9
+    signature_hash: 1ea1e51ce36b6a9f
+  - kind: symbol
+    path: src/components/wiki/sidebar.tsx
+    symbol: WikiSidebar
+    body_hash: d718169125971d6d
+    signature_hash: d9761addb4ba5538
+  - kind: symbol
+    path: src/components/wiki/sidebar.tsx
+    symbol: ForestNode
+    body_hash: e6019dfb1ee8d176
+    signature_hash: 9f99db6fc8ba4854
+  - kind: symbol
+    path: src/components/wiki/sidebar-selection.ts
+    symbol: activeAncestorSlugs
+    body_hash: 10be7679425a9f6b
+    signature_hash: f06350aac53a2155
 capabilities:
   - path: src/components/wiki/sidebar-selection.ts
     symbol: activeAncestorSlugs
     purpose: find which ancestor branches of a page tree must stay expanded so a selected node stays visible
     status: exported
-    body_hash: e7856c1a2ac9569e
+    body_hash: 10be7679425a9f6b
     signature_hash: f06350aac53a2155
   - path: src/lib/wiki/page/page-url.ts
     symbol: pageUrl
     purpose: build a page's canonical or legacy URL from its id, title, and slug
     status: exported
-    body_hash: 0789323df72f3080
+    body_hash: 233064d2ea7a50aa
     signature_hash: c906396745d1e58a
 id: 01KY3VYSTGXNTGV4BRTSQSSHWD
 provenance: outline
@@ -86,45 +131,34 @@ purpose: Documents WikiSidebar, the resizable left rail that WikiLayout mounts b
 parent: 01KY3W0MQ3AHT9690ES01CPEYA
 ---
 
-`WikiSidebar` is the resizable left rail mounted by the Wiki view shell (`WikiLayout`) beside every page's content. It renders a fixed row of view links, the navigation forest of wiki pages, and two client-side refresh effects: one refreshes freshness dots when page metadata changes, and the other keeps the Plan-pages label current with adaptive outline-state checks. Separate presentation effects scroll the selected page into view and lock body scrolling while the mobile panel is open.
+`WikiSidebar` is the resizable left rail that the reader mounts beside the open Page. It shows fixed views, the navigation forest, a title filter and freshness indicators. The current Page stays visible as the reader follows a link.
 
 <AtAGlance
-  purpose="Render the wiki's left navigation rail: fixed view links, the page forest, freshness dots, and a resizable width."
-  inputs="pages: PageSummary[], reviewQueueCount?: number — both supplied by WikiLayout"
-  outputs="Rendered <aside> nav plus a drag gutter; WikiLayout supplies page and review-queue data, while this component fetches drift and outline state in its own effects"
-  guarantees="First client paint matches the server-rendered width (no hydration mismatch); freshness/plan-state polling never blocks navigation"
-  boundary="Presentation and client-side polling only — it does not compute drift, coverage, or outline state itself"
+  purpose="Keep the current Page, sibling Pages and project views accessible while reading."
+  inputs="Page summaries from the shared layout, the current pathname and the local filter and collapse state"
+  outputs="A navigation rail, current Page indicator and resize gutter"
+  guarantees="The initial rail width matches the server render. Status updates leave navigation available."
+  boundary="The layout supplies the Page list. The sidebar shows status from the shared feeds."
 />
 
-## Props: pages and reviewQueueCount come from WikiLayout
+## Page data
 
-`WikiSidebar` takes no data-fetching responsibility itself. Its parent, the `WikiLayout` server component (`src/app/(app)/wiki/layout.tsx`), resolves the active `WikiTarget`, loads every page's frontmatter once via `loadWikiPagesCached`/`listPagesWithFrontmatter`, and loads the pending review queue, then passes both down as props:
+<Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" /> resolves the checkout for a served request and reads the corpus once. It passes <Citation path="src/lib/wiki/store/read.ts" symbol="PageSummary" /> records to the rail. The same layout supplies a corpus revision based on the checkout, slugs and Page source, so a revalidation with an unchanged title and generation time can still update a dot.
 
 ```tsx
 const loaded = await loadWikiPagesCached(wikiDir);
-const [pages, reviewQueue] = await Promise.all([
-  listPagesWithFrontmatter(wikiDir, loaded),
-  loadReviewQueue(wikiDir, loaded, target.project),
-]);
-const reviewQueueCount = reviewQueue.length;
-<WikiSidebar pages={pages} reviewQueueCount={reviewQueueCount} />
+const pages = await listPagesWithFrontmatter(wikiDir, loaded);
+// Within the project boundary and shared revision provider
+<WikiSidebar pages={pages} />
 ```
 
-Because this single page read is shared across the sidebar, the page's own related-pages rail, and other layout children (via `cache()`), the sidebar never issues its own `pages` fetch. `reviewQueueCount` only drives the small badge on the Catch up nav link — see <CrossLink id="01KX7PAJWV3DCVMVEA8CCD8NG9" page="The review queue" />. Both props refresh automatically whenever `router.refresh()` re-renders the server layout, e.g. after a queue action or a page regeneration.
+The only data prop is `pages`. A server layout refresh can supply a new list. The old review-count badge described in earlier versions of the reader is no longer a sidebar prop. See <CrossLink id="01M35YRPTVCT9DTGZPTA865TPY" page="Review queue" /> for the earlier review model.
 
-## Fixed views nav row
+## Fixed views
 
-Above the forest, `WikiSidebar` renders seven fixed links: **Plan pages**, **Graph**, **Catch up**, **Drift**, **Coverage**, **Consolidate**, and **Models**. Six of them (all but Plan pages) go through the shared `NavLink` helper, which draws a left accent bar and background tint when `active` is true. Route-active state is computed once per render by comparing Next's `usePathname()` against each route:
+The seven destinations are Feature map, Plan pages, Drift · Freshness, Coverage, Consolidate, Ask and Model setup. <Citation path="src/components/wiki/sidebar.tsx" symbol="NavLink" /> draws the active style for six of them. Feature map also covers a selected Feature, and Coverage includes nested routes.
 
-- `onPlanRoute` — `pathname === "/wiki/plan"`
-- `onGraphRoute` — `pathname === "/wiki/graph"`
-- `onCatchupRoute` — `pathname === "/wiki/catchup"`
-- `onDriftRoute` — `pathname === "/wiki/drift"`
-- `onCoverageRoute` — `pathname?.startsWith("/wiki/coverage")` (matches nested coverage routes)
-- `onConsolidateRoute` — `pathname === "/wiki/consolidate"`
-- `onModelsRoute` — `pathname === "/wiki/models"`
-
-The **Plan pages** link is written inline rather than through `NavLink` because it combines the ordinary `/wiki/plan` route-active state (`onPlanRoute`) with a third visual state, `planActive`. When the outline pipeline is mid-run (see below), the row switches to an indigo "in progress" treatment with a spinning `Loader2` icon and a phase-specific label, independent of whether the user is currently on `/wiki/plan`. The Catch up link also carries the `reviewQueueCount` badge (capped at "99+") supplied by `WikiLayout`.
+Plan pages uses its own link so an active Planning run can show a phase label, spinner and arrow even while a different view is open. Consolidate can display an accessible due indicator.
 
 ## The navigation forest: parent pointers, not type grouping
 
@@ -132,15 +166,21 @@ The **Plan pages** link is written inline rather than through `NavLink` because 
 The navigation forest replaced type-grouped sections ("all Overviews", "all Flows") with a single forest derived from each page's `parent` pointer. Type still controls **ordering** within a level, never grouping. See <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" /> for how this forest relates to the separate, many-to-many link graph.
 </Note>
 
-`WikiSidebar` builds the forest itself, right before render, from the flat `pages` array:
+<Citation path="src/components/wiki/sidebar-forest.ts" symbol="useSidebarForest" /> derives the visible roots, child lists and slugs of toggleable branches.
 
-1. Collect the set of known page `id`s.
-2. Walk `pages` once: a page becomes a **root** if it has no `parent`, or its `parent` doesn't resolve to a known id (this covers pre-migration pages, which all read as roots — the tree degrades to a flat list until the first migration/consolidation run). Otherwise it's pushed into `childrenByParent.get(parent)`.
-3. Sort `roots` and every array in `childrenByParent` with `byTypeThenTitle`, which compares `TYPE_ORDER[a.type] - TYPE_ORDER[b.type]` first (overview=0, flow=1, module=2, glossary=3) and falls back to `title.localeCompare`.
+1. <Citation path="src/components/wiki/sidebar-forest.ts" symbol="filterPages" /> compares the query against titles and keeps the ancestors of a match. Clearing the filter restores the prior collapse choices.
+2. <Citation path="src/components/wiki/sidebar-forest.ts" symbol="buildForest" /> uses the shared parent index. Pages without a resolvable parent appear at the root.
+3. <Citation path="src/components/wiki/sidebar-forest.ts" symbol="byTypeThenTitle" /> sorts roots and siblings by the shared Page type order, breaking ties by title.
 
-`ForestNode` then recursively renders one `<li>` per page: an indent-guide rail per depth, an expand/collapse chevron when `childrenByParent` has entries for that page's id, and a `PageLink`. Collapse state is a `Set<string>` of slugs keyed by `toggle`; a node renders collapsed only if its slug is in that set **and** it isn't required open by the current filter or active-ancestor path. Filtering adds matching ancestors to `filterExpanded`; the bulk toggle operates on `branchSlugs`, the slugs of pages that have children, so it collapses or expands all branches without treating leaf pages as branches. The current page is resolved from a canonical `title--id` URL segment when available (falling back to the legacy segment), and `activeAncestorSlugs` (`sidebar-selection.ts`) walks up from that page's `parent` chain so the branch containing the open page always stays expanded even if the user collapsed it earlier.
+`ForestNode` then recursively renders one `<li>` per page: an indent-guide rail per depth, an expand/collapse chevron when `childrenByParent` has entries for that page's id, and a `PageLink`. Collapse state is a `Set<string>` of slugs keyed by `toggle`; a node renders collapsed only if its slug is in that set **and** it isn't required open by the current filter or active-ancestor path.
 
-`PageLink` itself decides the leading glyph by `roleOf(page)`: a `Boxes` icon for a Category-role page (a section header, not an ordinary page), otherwise a 3px `TYPE_ACCENT` tick colored by page type. It also renders the freshness dot — see below — and links via `pageUrl(page)`, which prefers the canonical `title--id` URL and falls back to the legacy storage slug for pre-id pages.
+Filtering adds matching ancestors to `filterExpanded`; the bulk toggle operates on `branchSlugs`, the slugs of pages that have children, so it collapses or expands all branches without treating leaf pages as branches.
+
+The current page is resolved from a canonical `title--id` URL segment when available (falling back to the legacy segment), and `activeAncestorSlugs` (`sidebar-selection.ts`) walks up from that page's `parent` chain so the branch containing the open page always stays expanded even if the user collapsed it earlier.
+
+<Citation path="src/components/wiki/sidebar.tsx" symbol="PageLink" /> uses the Category icon and a bold title for a grouping row. For other rows a narrow colored tick indicates the Page type. The link gets its address from <Citation path="src/lib/wiki/page/page-url.ts" symbol="pageUrl" />. <Citation path="src/lib/wiki/page/page-url.ts" symbol="resolvePageSegment" /> uses <Citation path="src/lib/wiki/page/page-url.ts" symbol="parseCanonicalPageSegment" /> to resolve a canonical id and keeps the legacy slug fallback.
+
+On desktop, the selected title wraps. Other titles stay on one line and retain their full accessible names. <Citation path="src/components/wiki/sidebar.tsx" symbol="PageTitleHint" /> measures the focused or hovered label. If it is clipped, the full title appears beside the rail, immediately for keyboard focus or after a 250 ms pointer pause. Keyboard scrolling keeps the hint beside the row. Escape dismisses it. Showing the hint does not move adjacent rows.
 
 <Mermaid
   title="Building childrenByParent and roots"
@@ -157,7 +197,7 @@ The navigation forest replaced type-grouped sections ("all Overviews", "all Flow
 
 ## Resizable width: useSidebarWidth
 
-The `<aside>`'s inline `style={{ width }}` and the drag gutter both come from the local `useSidebarWidth` hook. It exists because a fixed 256px rail clipped long or deeply-nested titles with no recourse.
+The rail uses `--wiki-sidebar-width` from <Citation path="src/components/wiki/sidebar-shell.ts" symbol="useSidebarWidth" />. Its resize handler updates the CSS property through React state and persists the final width.
 
 <WorkedExample title="Dragging the gutter from 256px to 340px" takeaway="Width updates live during the drag via pointer-move listeners, and only the final value is persisted, on pointer-up.">
 1. User presses down on the resize `<div role="separator">` at x=800. `startResize` captures `startX = 800` and `startW = 256` (the current `width` state), and sets `document.body.style.userSelect = "none"` so the drag doesn't select page text.
@@ -167,109 +207,35 @@ The `<aside>`'s inline `style={{ width }}` and the drag gutter both come from th
 Result: the rail settles at 340px and reopens at that width on the next visit, clamped between `SIDEBAR_MIN_W` (200) and `SIDEBAR_MAX_W` (480).
 </WorkedExample>
 
-Loading the saved width is deliberately deferred to a post-mount `useEffect` rather than lazy `useState` initialization. The server has no `localStorage`, so if the client read it during render, the client's first paint (the saved width) would disagree with the server's (`SIDEBAR_DEFAULT_W`, 256) and React would flag a hydration mismatch on the inline `width` style. Reading in an effect means both the server and the client's first paint agree on 256, and the saved value applies one tick later without visibly flashing for most users.
+Server rendering and the initial client render both use 256 pixels. The mount effect reads the saved value from local storage and applies it if it is between 200 and 480 pixels.
 
 ## Mobile presentation
 
 When the mobile sidebar is open, `useDialogPanel` receives the open state, close callback, and initial-focus ref. A companion effect locks `document.body` scrolling and restores its previous `overflow` value when the panel closes or unmounts.
 
-## Two client-side refresh effects
+## Status updates
 
-`WikiSidebar` runs two independent client-side refresh effects, plus separate presentation effects for mobile scroll locking and selection scrolling. The freshness effect refreshes the drift rollup when page metadata changes; the outline effect schedules adaptive checks (5 seconds while active, 30 seconds while idle, and none while hidden). The refresh effects clean up their timers, listeners, and cancellation flags on unmount.
+The rail reads Page freshness, Planning progress and the consolidation indicator independently. Only the Planning feed needs a regular timer.
 
-### Freshness dots: /api/drift?all=1
+### Freshness dots
 
-One effect fetches the whole wiki's drift rollup in a single request and paints every page's dot from the result, rather than each `PageLink` fetching its own state:
+<Citation path="src/components/wiki/sidebar-residents.ts" symbol="useResidentDriftSummary" /> reads the shared freshness result through <Citation path="src/components/wiki/corpus-revision.tsx" symbol="useCorpusFreshness" />. A standalone sidebar can fall back to a key built from slugs and generation times. The mounted sidebar and linked Pages share the retry action.
 
-```tsx
-const driftKey = pages.map((p) => `${p.slug}:${p.generatedAt ?? ""}`).join(",");
-useEffect(() => {
-  fetch("/api/drift?all=1", { cache: "no-cache" })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d) => { /* build slug -> RefStatus map, setDriftBySlug */ });
-}, [driftKey]);
-```
+Only stale and broken rows show a dot. <Citation path="src/components/wiki/sidebar.tsx" symbol="FreshnessLegend" /> lists the states present in the result. A failed request has a retry control.
 
-The effect's dependency, `driftKey`, is built from **both** each page's `slug` and its `generatedAt` — not slug alone. This matters because a regeneration overwrites a page in place: the slug set is unchanged, but `generated_at` in frontmatter bumps, and the server layout's `router.refresh()` re-renders `WikiSidebar` with the new `generatedAt` values. Keying only on slug would leave the effect's dependency array unchanged after a regeneration, so the dot would keep showing the pre-regeneration state until some unrelated re-fetch happened. Keying on `slug:generatedAt` pairs forces a re-fetch exactly when a page's content — and therefore its freshness — could have changed.
+### Plan pages
 
-`PageLink` reads its own status from the resulting `driftBySlug` map and only renders a dot for `"stale"` or `"broken"` states ("quiet freshness" — fresh and unknown pages show nothing, so the eye lands on the few pages that need attention). The `FreshnessLegend` section beneath the forest spells out what each dot color means, since color alone isn't self-explanatory to a new user.
+<Citation path="src/components/wiki/sidebar-residents.ts" symbol="useResidentPlanningPhase" /> subscribes to the shared Planning feed. With the tab visible it requests updates every five seconds while a run is active and every 30 seconds when idle. Hidden tabs pause the subscription's polling. Returning to the tab requests a fresh reading. The listener and subscription are removed on unmount.
 
-### Plan-pages label: /api/outline/state with adaptive cadence
+The terminal phases are idle, summary and error. During a run, the link can show surveying, outlining, awaiting review, generation or Category organization. The detailed workflow is covered by <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />.
 
-The second effect checks the outline pipeline's live phase immediately, requests only the `phase` field, and schedules the next check for 5 seconds while a run is active or 30 seconds while idle. It reuses a valid `ETag` with `If-None-Match` and prevents overlapping requests. It pauses while the tab is hidden and checks immediately when the tab becomes visible:
+### Consolidation
 
-```tsx
-useEffect(() => {
-  let cancelled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let active = false;
-
-  const schedule = () => {
-    if (cancelled || document.hidden) return;
-    timer = setTimeout(tick, active ? 5_000 : 30_000);
-  };
-
-  const tick = async () => {
-    if (cancelled || document.hidden) return;
-    if (outlineRequestRef.current) return;
-    outlineRequestRef.current = true;
-    try {
-      const headers = outlineEtagRef.current
-        ? { "If-None-Match": outlineEtagRef.current }
-        : undefined;
-      const res = await fetch("/api/outline/state?fields=phase", {
-        cache: "no-store",
-        ...(headers ? { headers } : {}),
-      });
-      if (res.status !== 200) return;
-      if (cancelled) return;
-      const etag = res.headers.get("ETag");
-      if (etag && /^"[^"]+"$/.test(etag)) outlineEtagRef.current = etag;
-      const data = (await res.json()) as Pick<OutlineStateSnapshot, "phase">;
-      if (cancelled) return;
-      active =
-        data.phase !== "idle" &&
-        data.phase !== "summary" &&
-        data.phase !== "error";
-      setOutlinePhase(data.phase);
-    } catch {
-      // A failed check is not worth reporting in navigational chrome; the next
-      // one will tell us.
-    } finally {
-      outlineRequestRef.current = false;
-      schedule();
-    }
-  };
-
-  // Coming back to the tab is the moment the answer is most likely stale.
-  const onVisible = () => {
-    if (document.hidden) {
-      clearTimeout(timer);
-      return;
-    }
-    clearTimeout(timer);
-    void tick();
-  };
-  document.addEventListener("visibilitychange", onVisible);
-  void tick();
-
-  return () => {
-    cancelled = true;
-    clearTimeout(timer);
-    document.removeEventListener("visibilitychange", onVisible);
-  };
-}, []);
-```
-
-`outlinePhase` (an `OutlinePhase` — `idle | surveying | outlining | review | batching | summary | error`) feeds `planActive`, true whenever the phase is none of `idle`, `summary`, or `error`. When `planActive`, the Plan pages link swaps its `MapIcon` for a spinning `Loader2`, its label for `PHASE_LABEL[outlinePhase]` (e.g. "Surveying…", "Generating pages…"), and adds a trailing arrow — a "Resume planning →" affordance so a user who navigated away from an in-flight outline run can jump back in. The adaptive cadence keeps an active run responsive while avoiding needless requests on an idle wiki; this is navigational chrome advertising that *something* is running, not the detailed in-flight progress view (that's <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />).
-
-<Note type="warning">
-Both client-side refresh effects stay mounted for as long as `WikiSidebar` stays mounted — which, since it lives in the shared `WikiLayout`, is for the whole time the user is anywhere under `/wiki/*`. Debugging a dot that won't update should start with the `driftKey` dependency (is `generatedAt` actually changing?) before suspecting the fetch itself.
-</Note>
+<Citation path="src/components/wiki/sidebar-residents.ts" symbol="useResidentConsolidationDue" /> reads the due state on mount, when the Page count changes and when navigation enters or leaves Consolidate. The indicator includes a screen-reader label.
 
 ## Scroll-to-selection
 
-A third, non-polling effect scrolls the selected `PageLink` into view whenever `currentSlug` changes, using `selectedPageRef` (attached only to the currently-selected link inside `ForestNode`/`PageLink`) with `behavior: "smooth"` and `block: "nearest"` to avoid needless movement if the row is already visible. This matters because `WikiLayout` persists across client-side navigation, so the sidebar's scroll position doesn't reset between page visits on its own.
+When `currentSlug` changes, the sidebar calls `scrollIntoView` on the selected link with `behavior: "instant"` and `block: "nearest"`. The shared layout persists between visits. An already visible row stays in place, and an off-screen selection becomes available without waiting for a glide.
 
 <Citation path="src/components/wiki/sidebar.tsx" symbol="WikiSidebar" />
 <Citation path="src/components/wiki/sidebar.tsx" symbol="ForestNode" />
