@@ -55,6 +55,7 @@ import {
   DEFAULT_PAGE_BUDGET,
   DEFAULT_SCOUT_BUDGET,
   MAX_PAGE_BUDGET,
+  MAX_PROPOSED_TITLE_CHARS,
   MAX_SCOUT_BUDGET,
   isScoutPlan,
   type PlanningDecision,
@@ -699,7 +700,11 @@ export async function planFeature(
       const outcome = result.outcomes[0];
       return outcome.state === "refused" ? fail("conflict", outcome.message) : ok(cwd);
     }
-    if (!read.draft || plan.blocked) return fail("conflict", plan.blocked ?? "Review the Feature first.");
+    if (!read.draft || (plan.blocked && !plan.canRename)) return fail("conflict", plan.blocked ?? "Review the Feature first.");
+    const title = input.title?.trim() ?? read.draft.title;
+    if (!title || title.length > MAX_PROPOSED_TITLE_CHARS) return fail("bad-request", "Choose a valid Page title.");
+    const collision = read.titleConflict(title);
+    if (collision) return fail("conflict", collision);
     const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
     const brief = buildPlanningBrief({
       map, featureMap: read.map, featureId,
@@ -714,7 +719,7 @@ export async function planFeature(
       kind: "feature", featureId, name: plan.name, href: plan.href, token: plan.token,
     }, { kind: "feature", brief, map });
     patchState(cwd, { featureBinding: expectation });
-    addDraftPage(cwd, { origin: "user", ...read.draft });
+    addDraftPage(cwd, { origin: "user", ...read.draft, title });
     transitionPhase(cwd, "outlining");
     transitionPhase(cwd, "review");
     return ok(cwd);
@@ -1035,9 +1040,10 @@ async function approveOutline(
   const reviewing = getState(cwd);
   if (reviewing.scope?.kind === "feature") {
     const read = await readFeaturePlan(wikiDir, reviewing.scope.featureId);
-    if (!read || read.plan.token !== reviewing.scope.token || read.plan.blocked) return changedFeature();
-    if (reviewing.draftPages.some(p => read.duplicate(p.title))) {
-      return fail("conflict", "A Page with this title exists. Choose another title or reuse that Page.");
+    if (!read || read.plan.token !== reviewing.scope.token || (read.plan.blocked && !read.plan.canRename)) return changedFeature();
+    for (const page of reviewing.draftPages) {
+      const collision = read.titleConflict(page.title);
+      if (collision) return fail("conflict", collision);
     }
   }
   // No await between this comparison and the synchronous queue transition.

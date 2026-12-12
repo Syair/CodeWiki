@@ -26,3 +26,8 @@ export function foldCase(text: string): string {
   }
   return out;
 }
+
+/** Equality key for whole labels and questions. Its offsets need not match the source. */
+export function normalizedText(value: string): string {
+  return value.normalize("NFKC").trim().toLowerCase().replace(/\s+/gu, " ");
+}
