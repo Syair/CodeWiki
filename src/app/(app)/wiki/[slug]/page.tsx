@@ -29,6 +29,7 @@ import { assertImpactDirectory, readExact, readImpactDirectory } from "@/lib/wik
 import { OperationError } from "@/lib/outcome";
 import { AskCitationRefused, CHECKOUT_MOVED_REASON } from "@/components/wiki/ask-citation-refused";
 import { readerScope, pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
+import { checkedSearchResult } from "../search-result";
 
 type Params = ReaderParams<{ slug: string }>;
 type SearchParams = Promise<PageSearchParams>;
@@ -225,6 +226,7 @@ async function WikiPage({
 }
 
 export async function generateMetadata({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
+  if ((await searchParams)?.searchWorkspace !== undefined) return { title: "Workspace search result" };
   const { slug, projectId } = await params;
   const scope = await readerScope(projectId);
   if (scope.kind !== "served") return {};
@@ -242,4 +244,4 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   }
 }
 
-export default pinnedReaderPage(WikiPage);
+export default pinnedReaderPage(checkedSearchResult(WikiPage));

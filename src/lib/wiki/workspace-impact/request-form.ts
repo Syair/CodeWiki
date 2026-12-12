@@ -10,6 +10,7 @@
  */
 
 import { WORKSPACE_IMPACT_VERSION, WorkspaceImpactRequestSchema, type WorkspaceImpactRequest } from "./schema";
+import type { WorkspaceMapPlace } from "@/lib/wiki/workspace/workspace-url";
 
 export type ImpactSeedDraft =
   | { kind: "file"; path: string }
@@ -77,9 +78,10 @@ export function impactFormFromParams(params: Params): ImpactForm {
   };
 }
 
-/** The query that names `form`: only the fields its mode uses. */
-export function impactFormParams(form: ImpactForm): Record<string, string> {
+/** Keep the original map selection separate from the editable analysis input. */
+export function impactFormParams(form: ImpactForm, origin?: Pick<WorkspaceMapPlace, "member" | "feature">): Record<string, string> {
   return {
+    ...(origin?.member && origin.feature && { m: origin.member, f: origin.feature }),
     ...(form.member && { [PARAMS.member]: form.member }),
     [PARAMS.mode]: form.mode,
     ...(form.mode === "commits"

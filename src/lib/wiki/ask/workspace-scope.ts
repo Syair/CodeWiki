@@ -11,6 +11,7 @@ import { WIKI_DIR, WIKI_POLICY_FILE } from "@/lib/wiki/store/layout";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { readDirectImpactDirectory, readExact } from "@/lib/wiki/workspace-impact/snapshot";
 import { accessMember, memberName } from "@/lib/wiki/workspace/members";
+import { workspaceMemberId } from "@/lib/wiki/workspace/checkout-token";
 import { projectIdOpenings, type ProjectCheckout } from "@/lib/wiki/workspace/project-checkouts";
 import type { WorkspaceAskGap, WorkspaceAskMember, WorkspaceAskScope } from "./workspace-contract";
 
@@ -37,9 +38,7 @@ export type ScopedMember = {
  * names a member with no Project id, or one sharing its id, and leaks no path.
  * The app computes it too, so a conversation can say which member list it froze.
  */
-export function askMemberId(workspaceId: string, identity: string): string {
-  return createHash("sha256").update(JSON.stringify([workspaceId, identity])).digest("hex");
-}
+export const askMemberId = workspaceMemberId;
 
 /**
  * What a turn must find unchanged before its scope is used: each member of

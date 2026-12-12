@@ -89,13 +89,15 @@ export function workspaceAskCitationUrl(
   workspace: string,
   citation: WorkspaceAskCitation,
   /** The screen the link was drawn on, where a refusal is explained: Ask's citations, or the impact view's targets. */
-  section: Extract<WorkspaceSection, "ask" | "impact"> = "ask",
+  section: Extract<WorkspaceSection, "ask" | "impact" | "search"> = "ask",
+  query?: string,
 ): string {
   return withSearchParams(`${workspaceUrl(workspace, section)}/open`, {
     [CITATION_PARAMS.memberId]: citation.memberId,
     [CITATION_PARAMS.projectId]: citation.projectId,
     [CITATION_PARAMS.url]: citation.url,
     [CITATION_PARAMS.checkout]: citation.checkout,
+    ...(section === "search" ? { [SEARCH_PARAM]: query } : {}),
   });
 }
 

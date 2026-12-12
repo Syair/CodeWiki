@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Project } from "@/lib/projects/registry";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { scratchDir } from "@/test/scratch-dir";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ProjectCheckout, ProjectIdResolution } from "./project-checkouts";
-import { searchWorkspace } from "./workspace-search";
+import { searchDestination, searchWorkspace } from "./workspace-search";
+import { newPageId } from "@/lib/wiki/page/id";
+import { featureMapPath } from "@/lib/wiki/store/layout";
+import { testFeature, testMap } from "@/test/feature-map";
+import { stateChartPage } from "@/test/state-chart-page";
+import { readCheckoutToken } from "./checkout-token";
 
 const WIKI = ".codewiki";
 
@@ -70,6 +75,36 @@ afterEach(async () => {
 });
 
 describe("searchWorkspace", () => {
+  it("finds map-only Features, Page titles and chart transitions without mixing their evidence", async () => {
+    const store = await member("store", null);
+    const mapDir = join(root, "store", WIKI);
+    await mkdir(mapDir);
+    const map = testMap(Array.from({ length: 7 }, (_, i) => testFeature(`Submit purchase ${i}`)));
+    await writeFile(featureMapPath(mapDir), JSON.stringify(map));
+    const auth = await member("auth", { id: newPageId(), title: "Submit purchase", body: "Other text." });
+    const id = newPageId();
+    await writeFile(join(root, "auth", WIKI, "signin.mdx"),
+      stateChartPage().replace("---\n", `---\nid: ${id}\n`));
+    const { members } = await searchWorkspace([store, auth], "Submit purchase");
+    expect(members[0].features).toHaveLength(5);
+    expect(members[0].features[0].url).toContain(map.features[0].featureId);
+    expect(members[0].truncated).toContain("features");
+    expect(members[0].pages).toEqual([]);
+    expect(members[1].pages[0].pageTitle).toBe("Submit purchase");
+    const chart = await searchWorkspace([auth], "error appears");
+    expect(chart.members[0].charts[0]).toMatchObject({
+      ownerPageId: id, focus: { kind: "transition", id: "reject" }, url: expect.stringContaining("transition=reject"),
+    });
+  });
+
+  it("shows a damaged map beside successful Page matches", async () => {
+    const auth = await member("auth", { id: newPageId(), title: "Cart", body: "Checkout." });
+    await writeFile(featureMapPath(join(root, "auth", WIKI)), "{");
+    const [result] = (await searchWorkspace([auth], "checkout")).members;
+    expect(result.pages).toHaveLength(1);
+    expect(result.failures).toContainEqual(expect.objectContaining({ search: "features" }));
+  });
+
   it("answers one query from every member, each hit under its own member", async () => {
     const members = [
       await member("frontend", {
@@ -175,6 +210,23 @@ describe("where a Workspace search hit opens", () => {
   const ID_A = "01M7PK86KVDGX0ZMQ0XSJ84VEA" as ProjectId;
   const ID_B = "01M7PK86KVDGX0ZMQ0XSJ84VEB" as ProjectId;
 
+  it("retains the matching heading and query only on a checked, same-project reader path", () => {
+    const base = `/p/${ID_A}/wiki/checkout`;
+    const open = (url: string) => searchDestination("team", {
+      memberId: "north", projectId: ID_A, checkout: "checked", url,
+    }, "a & b");
+    const target = new URL(open(base + "?h=What%20changed")!, "http://reader.local");
+    expect(target.pathname).toBe(base);
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      h: "What changed", checkout: "checked", searchWorkspace: "team", searchMember: "north", q: "a & b",
+    });
+    for (const url of [
+      "https://elsewhere.invalid" + base, "//elsewhere.invalid" + base,
+      base.replace(ID_A, ID_B), base + "?checkout=other", base + "?q=other", base + "#bad",
+      `/p/${ID_A}/wiki/../models`,
+    ]) expect(open(url)).toBeNull();
+  });
+
   async function withId(name: string, id: ProjectId | null): Promise<ResolvedMember> {
     const resolved = await member(name, { id: `${name.toUpperCase()}-1`, title: `${name} checkout`, body: "A checkout." });
     if (id) await writeFile(join(root, name, WIKI, "policy.json"), JSON.stringify({ project: { id } }), "utf8");
@@ -200,10 +252,27 @@ describe("where a Workspace search hit opens", () => {
     });
 
     const { members: results } = await searchWorkspace([a, b], "checkout", { resolveProjectId });
+    expect(results[0].checkout).toBe(await readCheckoutToken(ID_A, {
+      cwd: a.project!.path, wikiDir: join(a.project!.path, WIKI),
+    }));
     expect(results.map((r) => [r.projectId, r.unopenable])).toEqual([
       [ID_A, null],
       [ID_B, null],
     ]);
+  });
+
+  it("discards mixed results if the wiki is replaced at the same path during search", async () => {
+    const mine = await withId("mine", ID_A);
+    const [result] = (await searchWorkspace([mine], "checkout", {
+      resolveProjectId: async () => ({ kind: "resolved", checkout: checkout(mine) }),
+      searches: { capabilities: async () => [], map: async () => ({ features: [], charts: [] }), pages: async ({ wikiDir }) => {
+        await rename(wikiDir, wikiDir + "-previous");
+        await mkdir(wikiDir);
+        await writeFile(join(wikiDir, "policy.json"), JSON.stringify({ project: { id: ID_A } }));
+        return [{ slug: "other", id: null, pageTitle: "Wrong checkout", passage: "wrong", heading: null, missing: [] }];
+      } },
+    })).members;
+    expect(result).toMatchObject({ checkout: null, projectId: null, pages: [], unopenable: expect.stringMatching(/changed/) });
   });
 
   it("says so, and opens nothing, for a member with no Project id", async () => {

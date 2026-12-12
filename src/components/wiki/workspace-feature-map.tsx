@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import { ArrowRightLeft, Cable, ChevronRight, ExternalLink, Map as MapIcon, Unplug, X } from "lucide-react";
 import type { Rect } from "@/lib/util/flow-layout";
 import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
+import { withSearchParams } from "@/lib/wiki/page/page-url";
+import { DEFAULT_IMPACT_FORM, impactFormParams } from "@/lib/wiki/workspace-impact/request-form";
+import { workspaceImpactMemberId } from "@/lib/wiki/workspace-impact/scope";
 import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapUrl, workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
@@ -874,6 +877,12 @@ function SelectionDetail({
   const { feature, projectId, memberName, goesTo, reachedFrom, calls, calledBy, connectionsOut, connectionsIn } = selection;
   const memberOf = (other: WorkspaceFeature) => other.projectId !== projectId;
   const domain = selection.domains[0]?.name ?? null;
+  const impact = impactFormParams({
+    ...DEFAULT_IMPACT_FORM,
+    member: workspaceImpactMemberId(workspace, selection.memberIdentity),
+    mode: "seeds",
+    seeds: [{ kind: "feature", featureId: feature.featureId }],
+  }, { member: projectId, feature: feature.featureId });
   return (
     <article aria-labelledby={PANEL_TITLE.feature} data-selected-feature className={PANEL}>
       <PanelHeader
@@ -884,6 +893,9 @@ function SelectionDetail({
         actions={actions}
       />
       <p className="mt-3 text-[15px] leading-relaxed">{feature.userGoal}</p>
+      <Link href={withSearchParams(workspaceUrl(workspace, "impact"), impact)} className={`${LINK} mt-2 inline-block text-sm`}>
+        Analyse impact
+      </Link>
 
       <p className="mt-4 text-sm font-semibold">Goes on to</p>
       {goesTo.length > 0 ? (

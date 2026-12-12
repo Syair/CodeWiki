@@ -30,7 +30,7 @@ import {
 import { buildMapSearchIndex, type IndexedChart, type MapSearchIndex } from "./map-search";
 
 /** Bump when the fields or ordering of the index change. */
-const MAP_SEARCH_INDEX_VERSION = 2;
+const MAP_SEARCH_INDEX_VERSION = 3;
 
 /** A long-lived server may serve several projects; retain only a small LRU. */
 const MAP_SEARCH_CACHE_MAX_TARGETS = 32;
@@ -72,17 +72,23 @@ async function indexVersion(wikiDir: string): Promise<string> {
  * Every State chart a Page of the wiki holds, in the Pages' order. A Page
  * with no id has no chart identity; one that does not render has no chart.
  */
-async function chartsOf(pages: readonly LoadedPage[], readCharts: ReadCharts): Promise<IndexedChart[]> {
+async function chartsOf(pages: readonly LoadedPage[], readCharts: ReadCharts) {
+  let skipped = 0;
   const read = await Promise.all(
     pages.map(async (page): Promise<IndexedChart[]> => {
       // A cheap test first: compiling every Page to find the few with a chart would cost the whole wiki.
-      if (!page.id || !page.frontmatter || !page.source.includes("<StateChart")) return [];
+      if (!page.source.includes("<StateChart")) return [];
+      if (!page.id || !page.frontmatter) {
+        skipped++;
+        return [];
+      }
       const owner = { id: page.id as PageId, title: page.frontmatter.title };
       const held = await readCharts(page.source);
+      if (!held.ok) skipped++;
       return held.ok ? held.charts.map((model) => ({ owner, model })) : [];
     }),
   );
-  return read.flat();
+  return { charts: read.flat(), skipped };
 }
 
 export async function loadMapSearchIndex(
@@ -96,7 +102,12 @@ export async function loadMapSearchIndex(
     async (target) => {
       const [load, pages] = await Promise.all([loadFeatureMap(target), loadPages(target)]);
       // A map that cannot be read has no Feature to find; its charts are still the wiki's.
-      return buildMapSearchIndex(load.status === "ok" ? load.map : null, await chartsOf(pages, readCharts));
+      const { charts, skipped } = await chartsOf(pages, readCharts);
+      return {
+        ...buildMapSearchIndex(load.status === "ok" ? load.map : null, charts),
+        ...(load.status !== "ok" && load.status !== "missing" ? { unreadableMap: true } : {}),
+        ...(skipped ? { skippedChartPages: skipped } : {}),
+      };
     },
     { version: await indexVersion(wikiDir) },
   );

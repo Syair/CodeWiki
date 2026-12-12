@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { readPageCharts } from "@/app/(app)/wiki/[slug]/page-charts";
 import { FolderGit2 } from "lucide-react";
 import { resolveWorkspaceMembers, workspaceLabel, type Workspace } from "@/lib/projects/workspaces";
 import type { PageSearchParams } from "@/lib/wiki/page/page-url";
@@ -18,8 +19,10 @@ export function generateMetadata({ params }: { params: WorkspaceParams }) {
 
 /** The answer to one query, read for the Workspace this request names and no other. */
 async function Results({ workspace, query }: { workspace: Workspace; query: string }) {
-  const answer = await searchWorkspace(await resolveWorkspaceMembers(workspace), query);
-  return <SearchResults query={query} members={answer.members} />;
+  const answer = await searchWorkspace(await resolveWorkspaceMembers(workspace), query, {
+    workspaceId: workspace.id, readCharts: readPageCharts,
+  });
+  return <SearchResults workspaceId={workspace.id} query={query} members={answer.members} />;
 }
 
 export default async function WorkspaceSearchPage({
@@ -49,8 +52,8 @@ export default async function WorkspaceSearchPage({
         </div>
         <h1 className="text-2xl font-semibold">Search</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Page text and capabilities, searched in each project&rsquo;s own wiki. Results stay grouped by project, each
-          in its own wiki&rsquo;s order, and open in that project.
+          Search Page titles and text, capabilities, Features and State charts in each project.
+          Up to five hits per type and project. Map results are navigation links and do not supply Page evidence to Ask.
         </p>
         {entry.workspace ? (
           <>
