@@ -211,6 +211,12 @@ export function callTotals(calls: readonly WorkspaceCall[], folds: readonly Call
 
 export type CallTotals = ReturnType<typeof callTotals>;
 
+/** A request folded on one pair may still be drawn on a different pair. */
+export function hiddenFoldedRequests(totals: CallTotals, hidden: ReadonlySet<string>): number {
+  if (!hidden.has("connection")) return 0;
+  return hidden.has("call") ? totals.foldedRequests : totals.requests - totals.remainingRequests;
+}
+
 export function visibleRequests(totals: CallTotals, raw: boolean, hidden: ReadonlySet<string>): number {
   if (raw) return hidden.has("call") ? 0 : totals.requests;
   if (hidden.has("call")) return hidden.has("connection") ? 0 : totals.foldedRequests;

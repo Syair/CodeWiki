@@ -620,8 +620,9 @@ describe("WorkspaceFeatureMap", () => {
      * order" serves; an approved, Fresh `calls` Connection between the two
      * cites the POST, and "Check out" also hands over to "Create an order".
      */
-    function folded() {
+    function folded(sharedRequest = false) {
       const checkout = testFeature("Check out", { files: ["src/cart.ts"] });
+      const web = sharedRequest ? [checkout, testFeature("Buy again", { files: ["src/cart.ts"] })] : [checkout];
       const orders = testFeature("Create an order", { files: ["src/app/api/orders/route.ts"] });
       checkout.handsOverTo = [{ projectId: A, featureId: orders.featureId }];
       const [post, remove] = [request("POST", 7), request("DELETE", 9)];
@@ -644,7 +645,7 @@ describe("WorkspaceFeatureMap", () => {
       ];
       const built = workspaceMapModel(
         [
-          { identity: "/web", name: "web", projectId: W, note: null, map: testMap([checkout]) },
+          { identity: "/web", name: "web", projectId: W, note: null, map: testMap(web) },
           { identity: "/api", name: "api", projectId: A, note: null, map: testMap([orders]) },
         ],
         [{ from: "/web", to: "/api", evidence: [post, remove] }],
@@ -656,6 +657,18 @@ describe("WorkspaceFeatureMap", () => {
     }
 
     const callArrows = () => document.querySelectorAll("g[data-flow-arrow][data-arrow-kind='call']");
+
+    it("does not tell the reader that a request still visible on another Feature pair is hidden", async () => {
+      const user = userEvent.setup();
+      const { built, state, folds } = folded(true);
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(built, undefined, state, folds)} />);
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+      expect(document.querySelector("[data-visible-requests]")).toHaveTextContent("2 of 2");
+      expect(document.querySelector("[data-call-folds-summary]")).toHaveTextContent("1 request remains visible on other Feature pairs");
+      await user.click(screen.getByRole("button", { name: "API calls", pressed: true }));
+      expect(document.querySelector("[data-visible-requests]")).toHaveTextContent("0 of 2");
+      expect(document.querySelector("[data-call-folds-summary]")).not.toHaveTextContent("remains visible");
+    });
 
     it("draws a covered request as the Connection, counts it on the label, and keeps the rest a dotted arrow", () => {
       const { built, state, folds } = folded();

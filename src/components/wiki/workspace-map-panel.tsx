@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { visibleRequests, type CallTotals } from "@/lib/wiki/workspace/call-folds";
+import { hiddenFoldedRequests, visibleRequests, type CallTotals } from "@/lib/wiki/workspace/call-folds";
 import { plural } from "@/components/wiki/feature-map/plural";
 import { useCallFoldRaw } from "@/components/wiki/workspace-call-folds";
 import {
@@ -68,7 +68,7 @@ export function MapFilterBar({ totals }: { totals: CallTotals }) {
   const { hidden, toggle } = useRelationVisibility();
   const raw = useCallFoldRaw();
   const visible = visibleRequests(totals, raw, hidden);
-  const foldedRequests = hidden.has("call") ? totals.foldedRequests : totals.requests - totals.remainingRequests;
+  const foldedRequests = hiddenFoldedRequests(totals, hidden);
   const shown = RELATION_KINDS.filter((kind) => !hidden.has(kind));
   return (
     <div className="mb-2" data-map-filter-bar>

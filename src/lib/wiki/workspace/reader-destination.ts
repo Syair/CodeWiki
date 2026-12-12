@@ -3,7 +3,7 @@ import { isValidSlug } from "@/lib/wiki/store/read";
 import { ASK_CHECKOUT_PARAM } from "./checkout-token";
 import type { WorkspaceAskCitation } from "./workspace-url";
 
-/** Validate the exact project path before adding the checkout the reader will recheck.
+/** Validate the reader path and Project id before pinning the checkout.
  * Only Search can target legacy slugs, headings or a State chart. */
 export function readerDestination(hit: WorkspaceAskCitation, source: "citation" | "search"): URL | null {
   const raw = hit.url;

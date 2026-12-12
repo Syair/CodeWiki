@@ -543,7 +543,7 @@ function OverviewDiagram({
   const connections = flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [arrow] : []));
   const connectionGaps = view.connections.filter((connection) => !isDrawn(connection));
   const lonely = flow.frames.filter((frame) => frame.alone.length > 0);
-  const { foldedRequests, foldedConnections, foldedByCall } = view.callTotals;
+  const { foldedByCall } = view.callTotals;
   const canvas = (laid: WorkspaceMapView["laid"]) => (
     <MapCanvas workspace={workspace} laid={laid} selectedId={selectedId} selectedConnection={connectionSelection} />
   );
@@ -552,7 +552,7 @@ function OverviewDiagram({
       {/* The canvas and the panel share a row on a wide screen and stack on a narrow one. */}
       <div className={detail ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:items-start lg:gap-5" : ""}>
         <div className="min-w-0" data-map-canvas-area>
-          {view.rawLaid && <CallFoldSwitch requests={foldedRequests} connections={foldedConnections} />}
+          {view.rawLaid && <CallFoldSwitch totals={view.callTotals} />}
           <MapFilterBar totals={view.callTotals} />
           <FilteredCanvas>
             {view.rawLaid ? <CallFoldCanvas folded={canvas(view.laid)} raw={canvas(view.rawLaid)} /> : canvas(view.laid)}
