@@ -10,11 +10,10 @@ import { resolveWorkspaceMembers, type Workspace } from "@/lib/projects/workspac
 import { memberName } from "@/lib/wiki/workspace/members";
 import { projectIdOpenings, readProjectCheckouts } from "@/lib/wiki/workspace/project-checkouts";
 import type { WorkspaceAskCitation } from "@/lib/wiki/workspace/workspace-url";
-import { parseReaderUrl } from "@/lib/wiki/placement/reader-url";
+import { readerDestination } from "@/lib/wiki/workspace/reader-destination";
 import type { WorkspaceAskGap, WorkspaceAskMemberOption } from "./workspace-contract";
 import { askMemberId, readAskScope } from "./workspace-scope";
-import { ASK_CHECKOUT_PARAM, checkoutToken } from "@/lib/wiki/workspace/checkout-token";
-import { withSearchParams } from "@/lib/wiki/page/page-url";
+import { checkoutToken } from "@/lib/wiki/workspace/checkout-token";
 
 /** How long the shell and a followed citation may spend reading the members' checkouts. */
 const SCOPE_READ_MS = 15_000;
@@ -83,15 +82,13 @@ export async function resolveWorkspaceAskCitation(
   workspaceId: string,
   citation: WorkspaceAskCitation,
 ): Promise<{ kind: "open"; url: string } | { kind: "refused"; reason: string }> {
-  const target = parseReaderUrl(citation.url);
-  // A Page, or a Feature of the member's map (the impact view's targets, COD-309).
-  if (target.kind !== "canonical" || target.projectId !== citation.projectId ||
-      (target.target.kind !== "page" && target.target.kind !== "feature")) {
+  const destination = readerDestination(citation, "citation");
+  if (!destination) {
     return { kind: "refused", reason: "This is not the address of a Page or Feature under the cited project." };
   }
   const refused = await workspaceCheckoutRefusal(workspaceId, citation);
   if (refused) return refused;
-  return { kind: "open", url: withSearchParams(citation.url, { [ASK_CHECKOUT_PARAM]: citation.checkout }) };
+  return { kind: "open", url: destination.pathname + destination.search };
 }
 
 /** The same live membership and checkout guard for Ask, Impact and Search.

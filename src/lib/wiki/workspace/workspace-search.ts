@@ -27,9 +27,8 @@ import { foldCase } from "@/lib/util/text-fold";
 import { bodyQueryTokens, loadPageBodyCorpus, searchPageBodies, type BodyHit } from "@/lib/wiki/search/body-search";
 import { searchMap, type ChartHit, type FeatureHit, type MapSearchIndex } from "@/lib/wiki/search/map-search";
 import { loadMapSearchIndex, type ReadCharts } from "@/lib/wiki/search/map-search-index";
-import { isValidSlug } from "@/lib/wiki/store/read";
-import { parseReaderUrl, splitProjectPath } from "@/lib/wiki/placement/reader-url";
-import { ASK_CHECKOUT_PARAM, readCheckoutToken, workspaceMemberId } from "./checkout-token";
+import { readerDestination } from "./reader-destination";
+import { readCheckoutToken, workspaceMemberId } from "./checkout-token";
 import type { WorkspaceAskCitation } from "./workspace-url";
 import { capabilitySearchHits, type CapabilityHit } from "@/lib/wiki/search/capability-search";
 import { readWikiProjectId } from "@/lib/wiki/placement/policy";
@@ -75,19 +74,8 @@ export type WorkspaceSearchAnswer = { members: MemberSearchResult[] };
  * have a storage slug. Preserve the matched section or chart focus, and
  * supply all checkout and return fields from the checked outer link. */
 export function searchDestination(workspace: string, hit: WorkspaceAskCitation, query: string): string | null {
-  if (!hit.url.startsWith("/p/") || /[\\\r\n\t#]/.test(hit.url)) return null;
-  const url = new URL(hit.url, "http://reader.local");
-  const { projectId, wikiPath } = splitProjectPath(url.pathname);
-  if (!projectId || projectId !== hit.projectId) return null;
-  const parsed = parseReaderUrl(url.pathname, url.searchParams);
-  const legacy = wikiPath.match(/^\/wiki\/([^/]+)$/)?.[1];
-  if (parsed.kind === "canonical") {
-    if (!["page", "feature", "state-chart"].includes(parsed.target.kind)) return null;
-  } else if (!legacy || !isValidSlug(legacy)) return null;
-  for (const key of url.searchParams.keys()) {
-    if (!["h", "state", "transition"].includes(key)) return null;
-  }
-  url.searchParams.set(ASK_CHECKOUT_PARAM, hit.checkout);
+  const url = readerDestination(hit, "search");
+  if (!url) return null;
   url.searchParams.set("searchWorkspace", workspace);
   url.searchParams.set("searchMember", hit.memberId);
   url.searchParams.set("q", query);
