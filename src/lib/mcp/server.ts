@@ -49,6 +49,7 @@ import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";
 import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
 import { registerWorkspaceMapReadTool, registerWorkspaceMapWriteTools } from "@/lib/mcp/tools/workspace-map-tools";
+import { registerWorkspaceDiscoveryTools } from "@/lib/mcp/tools/workspace-discovery-tools";
 import { registerWorkspaceImpactTools } from "@/lib/mcp/tools/workspace-impact-tools";
 import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
 import { serverInstructions } from "@/lib/mcp/instructions";
@@ -270,6 +271,7 @@ export function createCodewikiMcpServer(
   registerHealthTools(server, policy, { authority });
   registerWorkspaceMapReadTool(server);
   registerWorkspaceImpactTools(server);
+  registerWorkspaceDiscoveryTools(server, !readOnly && authority === "direct");
   if (!readOnly) {
     registerWriteTools(server, { authority });
     // Every Agent write to the Workspace map waits for a person's approval in

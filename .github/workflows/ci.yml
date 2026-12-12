@@ -130,7 +130,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:dist
-      - run: pnpm test scripts/impact-standalone.test.ts scripts/model-endpoint-standalone.test.ts scripts/packaging.test.ts
+      - run: pnpm test scripts/discovery-standalone.test.ts scripts/impact-standalone.test.ts scripts/model-endpoint-standalone.test.ts scripts/packaging.test.ts
         env:
           CODEWIKI_REQUIRE_STANDALONE: "1"
           CODEWIKI_PACKAGED_NODE: ${{ steps.node_floor.outputs.path }}

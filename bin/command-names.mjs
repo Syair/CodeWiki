@@ -20,5 +20,6 @@ export const RESERVED_COMMAND_NAMES = /** @type {const} */ ([
   "feature-map",
   "workspace-map",
   "workspace-impact",
+  "workspace-discovery",
   "serve",
 ]);
