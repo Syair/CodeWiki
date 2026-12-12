@@ -572,6 +572,18 @@ describe("Workspace relationship evidence", () => {
     expect(candidates[0]!.observations[0]!.alternativeRoutes).toHaveLength(3);
   });
 
+  it("audit: a required catch-all is not a certain match for an empty suffix", async () => {
+    const web = await checkout("web", 1, { "client.js": 'fetch("/required");' });
+    const api = await checkout("api", 2, {
+      "app/required/[...slug]/route.ts": "export const GET = () => new Response();",
+    });
+    const members = [web.member, api.member];
+    const evidence = await collect(members);
+    expect(evidence.requests[0]!.matches).toHaveLength(0);
+    const chart = await readApiCalls(members);
+    expect(chart.calls.map(c => c.certainty)).not.toContain("certain");
+  });
+
   it("distinguishes required and optional Next.js catch-alls while reusing their route parser", async () => {
     const web = await checkout("web", 1, { "client.js": 'fetch("/required");\nfetch("/optional");\nfetch("/required/child");' });
     const api = await checkout("api", 2, {

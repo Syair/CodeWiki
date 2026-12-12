@@ -122,6 +122,15 @@ describe("readWorkspaceMap", () => {
     }
   });
 
+  it("reports an incomplete HTTP scan even when it found no matching request", async () => {
+    const { web, members } = await shop();
+    const { SCAN_LIMITS } = await import("./http-routes");
+    await writeFile(join(web.member.project!.path, "src/login.ts"), "x".repeat(SCAN_LIMITS.bytes + 1));
+    const view = await readWorkspaceMap(members, { member: null, feature: null }, null);
+    expect(view.truncatedMembers).toContain(web.member.project!.name);
+    expect(view.callTotals.requests).toBe(0);
+  });
+
   it("redraws calls from the current checkout after a same-length uncommitted edit", async () => {
     const { web, members } = await shop();
     const read = async () => (await readWorkspaceMap(members, { member: null, feature: null }, null))

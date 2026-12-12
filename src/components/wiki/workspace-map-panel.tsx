@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { visibleRequests, type CallTotals } from "@/lib/wiki/workspace/call-folds";
 import { plural } from "@/components/wiki/feature-map/plural";
 import { useCallFoldRaw } from "@/components/wiki/workspace-call-folds";
 import {
@@ -63,9 +64,11 @@ export function FilteredCanvas({ children }: { children: ReactNode }) {
  * Connections hides those requests too: the bar says so and points to the
  * raw arrows, rather than drawing a map the two switches disagree about.
  */
-export function MapFilterBar({ foldedRequests }: { foldedRequests: number }) {
+export function MapFilterBar({ totals }: { totals: CallTotals }) {
   const { hidden, toggle } = useRelationVisibility();
   const raw = useCallFoldRaw();
+  const visible = visibleRequests(totals, raw, hidden);
+  const foldedRequests = hidden.has("call") ? totals.foldedRequests : totals.requests - totals.remainingRequests;
   const shown = RELATION_KINDS.filter((kind) => !hidden.has(kind));
   return (
     <div className="mb-2" data-map-filter-bar>
@@ -98,6 +101,9 @@ export function MapFilterBar({ foldedRequests }: { foldedRequests: number }) {
           : `Not drawn: ${RELATION_KINDS.filter((kind) => hidden.has(kind))
               .map((kind) => RELATION_WORDS[kind])
               .join(", ")}. The lists under the map still name every one.`}
+        {totals.requests > 0 && (
+          <span data-visible-requests> {visible} of {totals.requests} observed HTTP {totals.requests === 1 ? "request" : "requests"} visible.</span>
+        )}
         {hidden.has("connection") && !raw && foldedRequests > 0 && (
           <>
             {" "}

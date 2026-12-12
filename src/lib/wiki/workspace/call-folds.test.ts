@@ -4,7 +4,7 @@ import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import { testFeature, testMap } from "@/test/feature-map";
 import type { ApiCallEvidence } from "./api-calls";
-import { foldCalls, type ObservationSites } from "./call-folds";
+import { callTotals, foldCalls, visibleRequests, type ObservationSites } from "./call-folds";
 import type { ConnectionEvidenceState, ConnectionVerdicts } from "./connection-drift-model";
 import type { Connection, ConnectionId, ConnectionVerb } from "./workspace-map-file";
 import { featureNodeId, workspaceMapModel, workspaceOverview, type MapMember } from "./workspace-map";
@@ -201,6 +201,57 @@ describe("foldCalls", () => {
       verdicts: judged(connections),
     });
     expect(foldCalls(once.calls, once.connections, sitesOf)).toHaveLength(1);
+  });
+
+  it("audit: two different Feature pairs cannot both fold one request", () => {
+    const first = shop();
+    const other = testFeature("Retry login", { files: ["src/login.ts"] });
+    first.members[0]!.map = testMap([first.logIn, other]);
+    const second = { ...first, logIn: other };
+    const connections = [connection(first, coveringPost), connection(second, coveringPost, { id: C2 })];
+    const model = workspaceMapModel(first.members, [{ from: "/web", to: "/api", evidence: [first.post] }], {
+      connections, verdicts: judged(connections),
+    });
+    const folds = foldCalls(model.calls, model.connections, first.sitesOf);
+    const diagram = workspaceOverview(model, model.externals, folds);
+    expect(new Set(model.calls.flatMap(call => call.evidence)).size).toBe(1);
+    expect({ folded: folds.length, visible: diagram.arrows.some(a => a.kind === "call") })
+      .toEqual({ folded: 0, visible: true });
+  });
+
+  it("counts a request once across projections, copied evidence and visibility changes", () => {
+    const first = shop();
+    const other = testFeature("Retry login", { files: ["src/login.ts"] });
+    first.members[0]!.map = testMap([first.logIn, other]);
+    const { model, folds } = fold(first, [connection(first, coveringPost)]);
+    expect(folds).toHaveLength(1);
+    const totals = callTotals(structuredClone(model.calls), structuredClone(folds));
+    expect(totals).toMatchObject({ requests: 2, foldedRequests: 1, foldedConnections: 1 });
+    expect(visibleRequests(totals, false, new Set())).toBe(2);
+    expect(visibleRequests(totals, false, new Set(["connection"]))).toBe(2);
+    expect(visibleRequests(totals, false, new Set(["call"]))).toBe(1);
+    expect(visibleRequests(totals, false, new Set(["call", "connection"]))).toBe(0);
+    expect(visibleRequests(totals, true, new Set(["call"]))).toBe(0);
+    expect(visibleRequests(totals, true, new Set(["connection"]))).toBe(2);
+  });
+
+  it("keeps same-line requests with different offsets distinct and refuses ambiguous routes", () => {
+    const first = shop();
+    const { model } = fold(first, [connection(first, coveringPost)]);
+    const call = model.calls[0]!;
+    const another = structuredClone(first.post);
+    another.call.offset = 35;
+    first.post.call.offset = 10;
+    call.evidence = [first.post, another];
+    const sites = () => ({ request: [logInSite], route: [postSite] });
+    expect(callTotals(model.calls, []).requests).toBe(2);
+    expect(foldCalls(model.calls, model.connections, sites)).toEqual([]);
+    another.call.offset = 10;
+    another.route.offset = 99;
+    expect(callTotals(model.calls, []).requests).toBe(1);
+    expect(foldCalls(model.calls, model.connections, sites)).toEqual([]);
+    call.evidence = [{ ...first.post, certainty: "guess" }];
+    expect(foldCalls(model.calls, model.connections, sites)).toEqual([]);
   });
 
   it("leaves a request two Connections cover as a derived arrow, since which one it belongs to is a guess", () => {

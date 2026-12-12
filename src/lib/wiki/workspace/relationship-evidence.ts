@@ -267,8 +267,6 @@ function compareSpecificity(a: HttpRoute, b: HttpRoute): number {
 }
 
 function servesRequest(call: HttpCall, route: HttpRoute): boolean {
-  const requiredRest = route.segments.findIndex((segment) => segment.kind === "rest" && segment.required);
-  if (requiredRest >= call.segments.length && !call.segments.some((segment) => segment.kind === "rest")) return false;
   return matchPath(call.segments, route.segments) !== null;
 }
 

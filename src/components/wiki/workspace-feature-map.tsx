@@ -533,8 +533,7 @@ function OverviewDiagram({
   const connections = flow.arrows.flatMap((arrow) => (arrow.kind === "connection" ? [arrow] : []));
   const connectionGaps = view.connections.filter((connection) => !isDrawn(connection));
   const lonely = flow.frames.filter((frame) => frame.alone.length > 0);
-  const foldedInto = new Set(view.folds.map((fold) => fold.connectionId));
-  const foldedRequests = view.folds.reduce((sum, fold) => sum + fold.covered.evidence.length, 0);
+  const { foldedRequests, foldedConnections, foldedByCall } = view.callTotals;
   const canvas = (laid: WorkspaceMapView["laid"]) => (
     <MapCanvas workspace={workspace} laid={laid} selectedId={selectedId} selectedConnection={connectionSelection} />
   );
@@ -543,8 +542,8 @@ function OverviewDiagram({
       {/* The canvas and the panel share a row on a wide screen and stack on a narrow one. */}
       <div className={detail ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:items-start lg:gap-5" : ""}>
         <div className="min-w-0" data-map-canvas-area>
-          {view.rawLaid && <CallFoldSwitch requests={foldedRequests} connections={foldedInto.size} />}
-          <MapFilterBar foldedRequests={foldedRequests} />
+          {view.rawLaid && <CallFoldSwitch requests={foldedRequests} connections={foldedConnections} />}
+          <MapFilterBar totals={view.callTotals} />
           <FilteredCanvas>
             {view.rawLaid ? <CallFoldCanvas folded={canvas(view.laid)} raw={canvas(view.rawLaid)} /> : canvas(view.laid)}
           </FilteredCanvas>
@@ -559,7 +558,7 @@ function OverviewDiagram({
       <section aria-labelledby="workspace-map-across" className="mt-5">
         <h2 id="workspace-map-across" className="flex items-center gap-1.5 text-sm font-semibold">
           <ArrowRightLeft className="size-3.5" aria-hidden />
-          Hand-overs between members
+          User Hand-overs between members
         </h2>
         {across.length > 0 ? (
           <ul className="mt-2 space-y-1 text-sm" data-across-hand-overs>
@@ -577,14 +576,17 @@ function OverviewDiagram({
       <section aria-labelledby="workspace-map-calls" className="mt-5">
         <h2 id="workspace-map-calls" className="flex items-center gap-1.5 text-sm font-semibold">
           <Unplug className="size-3.5" aria-hidden />
-          Calls between members
+          Observed HTTP calls between members
         </h2>
+        {view.truncatedMembers.length > 0 && (
+          <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+            The HTTP scan was incomplete for {view.truncatedMembers.join(", ")}. Some requests or routes may be missing.
+          </p>
+        )}
         {calls.length > 0 ? (
           <ul className="mt-2 space-y-2 text-sm" data-calls>
             {calls.map((arrow) => {
-              const folded = view.folds
-                .filter((fold) => `call:${fold.call}` === arrow.id)
-                .reduce((sum, fold) => sum + fold.covered.evidence.length, 0);
+              const folded = foldedByCall[arrow.id] ?? 0;
               return folded > 0 ? (
                 <FoldedCallItem key={arrow.id} sentence={callSentence(arrow.call)} folded={folded} of={arrow.call.evidence.length}>
                   <CallWords workspace={workspace} call={arrow.call} />
@@ -598,7 +600,7 @@ function OverviewDiagram({
           </ul>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">
-            No member&rsquo;s code requests a route another member serves, from a file a Feature cites.
+            No matching requests were found in the scanned files cited by Features.
           </p>
         )}
       </section>
@@ -606,7 +608,7 @@ function OverviewDiagram({
       <section aria-labelledby="workspace-map-connections" className="mt-5">
         <h2 id="workspace-map-connections" className="flex items-center gap-1.5 text-sm font-semibold">
           <Cable className="size-3.5" aria-hidden />
-          Connections on the map
+          Recorded Connections on the map
         </h2>
         {connections.length > 0 ? (
           <ul className="mt-2 space-y-1.5 text-sm" data-connections-drawn>

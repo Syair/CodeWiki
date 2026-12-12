@@ -23,7 +23,7 @@ import type { WorkspaceMapPlace } from "./workspace-url";
 import { readApiCalls } from "./api-calls";
 import { JudgedFiles, readCallSites } from "./call-coverage";
 import { readHttpSurface } from "./http-routes";
-import { foldCalls, type CallFold } from "./call-folds";
+import { callTotals, foldCalls, type CallFold, type CallTotals } from "./call-folds";
 import { judgeConnections } from "./connection-drift";
 import { distinctHandOvers, nameEnd, withStoredHandOvers, type NamedHandOverEnd } from "./cross-member-hand-overs";
 import { memberFeatureUrl, readMapMembers } from "./map-members";
@@ -53,6 +53,8 @@ export type WorkspaceMapView = {
   rawLaid: LaidOut<WorkspaceOverview> | null;
   /** The requests drawn as a Connection rather than an arrow of their own, by call and Connection. */
   folds: CallFold[];
+  callTotals: CallTotals;
+  truncatedMembers: string[];
   selection: WorkspaceSelection | null;
   /** Null when the highlighted Feature has no verifiable reader link. */
   selectionUrl: string | null;
@@ -192,7 +194,7 @@ export async function readWorkspaceMap(
   };
   const [own, api, state] = await Promise.all([
     readMapMembers(members),
-    hasRegisteredPair(members) ? readApiCalls(members, scan) : { calls: [] },
+    hasRegisteredPair(members) ? readApiCalls(members, scan) : { calls: [], members: [] },
     readWorkspaceMapState(location),
   ]);
   const held = state.status === "ok" ? state.handOvers : [];
@@ -216,6 +218,8 @@ export async function readWorkspaceMap(
     laid: await layOutOverview(workspaceOverview(model, model.externals, folds)),
     rawLaid: folds.length > 0 ? await layOutOverview(workspaceOverview(model)) : null,
     folds,
+    callTotals: callTotals(model.calls, folds),
+    truncatedMembers: api.members.filter((member) => member.truncated).map((member) => member.name),
     selection,
     selectionUrl: selection && selectedMember ? memberFeatureUrl(selectedMember, selection.feature) : null,
     externalSelection: externalSelection ?? null,
