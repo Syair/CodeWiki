@@ -801,6 +801,7 @@ async function runBatchEngine(
       wikiDir,
       deferred.map(({ prepared }) => prepared.publication),
       {
+        keepPending: true,
         afterMembers: (context) =>
           reconcileBatchCrossLinks(projectPath, cwd, wikiDir, authority, deferred, context, rewritten),
       },

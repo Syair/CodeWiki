@@ -60,7 +60,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 // The screen reads far more than the map; the route's choice of map is what is under test.
 vi.mock("../screen", () => ({ FeatureMapScreen: () => null }));
 
-const { default: FeaturePage, generateMetadata } = await import("./page");
+const { default: Route, generateMetadata } = await import("./page");
+const FeaturePage = async (props: Parameters<typeof Route>[0]) => (await Route(props))?.props.children;
 const { FeatureMapScreen } = await import("../screen");
 const { AskCitationRefused, CHECKOUT_MOVED_REASON } = await import("@/components/wiki/ask-citation-refused");
 

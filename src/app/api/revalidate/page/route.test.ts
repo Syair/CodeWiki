@@ -17,11 +17,13 @@ const { POST } = await import("./route");
 
 const SHA = "f00dfeed0000";
 
-function post(body: unknown): Promise<Response> {
+const review = { id: null, page: "a".repeat(64), source: "b".repeat(64) };
+function post(body: object, pinned = true): Promise<Response> {
   return POST(
     new Request("http://localhost/api/revalidate/page", {
       method: "POST",
-      body: JSON.stringify(body),
+      headers: pinned ? { "x-codewiki-checkout": "c".repeat(64) } : {},
+      body: JSON.stringify({ review, ...body }),
     }),
   );
 }
@@ -39,12 +41,19 @@ beforeEach(() => {
 });
 
 describe("POST /api/revalidate/page — Missing-evidence confirmation", () => {
+  it("requires the original Page revision and the reader checkout", async () => {
+    expect((await post({ slug: "login-flow", review: undefined })).status).toBe(409);
+    expect((await post({ slug: "login-flow" }, false)).status).toBe(409);
+    expect(mocks.revalidatePageOp).not.toHaveBeenCalled();
+  });
+
   it("forwards none when the body carries none, under human authority", async () => {
     const res = await post({ slug: "login-flow" });
 
     expect(res.status).toBe(200);
     const opts = mocks.revalidatePageOp.mock.calls[0][2] as { authority: string };
     expect(opts.authority).toBe("human");
+    expect(opts).toMatchObject({ review });
     expect(opts).not.toHaveProperty("confirmation");
   });
 

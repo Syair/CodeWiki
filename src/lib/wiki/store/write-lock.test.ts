@@ -6,6 +6,7 @@ import { scratchDir } from "@/test/scratch-dir";
 import { WIKI_DIR, wikiWriteLockDir } from "./layout";
 import {
   withWikiCacheWrite,
+  withPreparedWikiWrite,
   withWikiWrite,
   withWikiWriteOrBusy,
   withWikiWritesOrBusy,
@@ -34,19 +35,47 @@ describe("wiki write lock", () => {
     await expect(stat(wikiWriteLockDir(wikiDir))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("reports a transaction busy against another holder, and a write proceeds unlocked", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("reports busy without invoking a mutation outside its lease", async () => {
+    const write = vi.fn(async () => "written");
     const holder = await acquireCrossProcessLock(wikiWriteLockDir(wikiDir));
     try {
       await expect(
         withWikiWriteOrBusy(wikiDir, async () => "unreachable", { waitMs: 50 }),
       ).resolves.toEqual({ ok: false, reason: "busy" });
-      await expect(withWikiWrite(wikiDir, async () => "written", { waitMs: 50 })).resolves.toBe(
-        "written",
-      );
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("writing unlocked"));
+      await expect(withWikiWrite(wikiDir, write, { waitMs: 50 })).rejects.toMatchObject({ outcome: "busy" });
+      expect(write).not.toHaveBeenCalled();
     } finally {
       await releaseCrossProcessLock(wikiWriteLockDir(wikiDir), holder!);
+    }
+    await expect(withWikiWrite(wikiDir, write)).resolves.toBe("written");
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])("rechecks a prepared candidate once after contention (prior changed: %s)", async (changed) => {
+    const holder = await acquireCrossProcessLock(wikiWriteLockDir(wikiDir));
+    const prepare = vi.fn(() => ({ prior: "first", content: "candidate" }));
+    const prepared = prepare();
+    let current = "first";
+    const publish = vi.fn(async () => {
+      if (current !== prepared.prior) return "conflict";
+      current = prepared.content;
+      return "written";
+    });
+    let release: Promise<void> | undefined;
+    try {
+      const result = await withPreparedWikiWrite(wikiDir, publish, {
+        waitMs: 50,
+        onBusy() {
+          if (changed) current = "concurrent edit";
+          release ??= releaseCrossProcessLock(wikiWriteLockDir(wikiDir), holder!);
+        },
+      });
+      expect(result).toEqual({ ok: true, value: changed ? "conflict" : "written" });
+      expect(current).toBe(changed ? "concurrent edit" : "candidate");
+      expect(prepare).toHaveBeenCalledOnce();
+      expect(publish).toHaveBeenCalledOnce();
+    } finally {
+      await (release ?? releaseCrossProcessLock(wikiWriteLockDir(wikiDir), holder!));
     }
   });
 

@@ -32,6 +32,10 @@ import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants
 import { revalidateBundledPage } from "@/test/bundled-cli";
 import { expectMermaidSave } from "@/test/mcp-mermaid-save";
 import { startPackagedServer } from "@/test/packaged-server";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
+import { reviewOf } from "@/lib/wiki/refresh/refresh-evidence";
+import { readerCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
+import { PROJECT_CHECKOUT_HEADER } from "@/lib/http/project-header";
 import { scratchDir } from "@/test/scratch-dir";
 import config from "../next.config";
 import { DIST_DIR, distBundle, locateBundle } from "../bin/dist-layout.mjs";
@@ -272,13 +276,21 @@ async function expectPackagedWebApp(installed: string, target: string, node: str
     expect(source.status, server.log()).toBe(200);
     expect((await source.json()).linesHtml[0]).toContain("--shiki-light");
 
-    const valid = await server.post("/api/revalidate/page", { slug: "request-routing" });
+    const wikiDir = join(target, ".codewiki");
+    const page = join(wikiDir, "request-routing.mdx");
+    const revalidate = async () => {
+      const text = readFileSync(page, "utf8");
+      const review = await reviewOf(text, splitPage(text)!.frontmatter, target);
+      const checkout = await readerCheckoutToken({ cwd: target, wikiDir });
+      return server.post("/api/revalidate/page", { slug: "request-routing", review }, { [PROJECT_CHECKOUT_HEADER]: checkout });
+    };
+    expect((await server.post("/api/revalidate/page", { slug: "request-routing" })).status).toBe(409);
+    const valid = await revalidate();
     expect(valid.status, server.log()).toBe(200);
     expect(await valid.json()).toMatchObject({ status: "revalidated", slug: "request-routing" });
 
-    const page = join(target, ".codewiki", "request-routing.mdx");
     writeFileSync(page, readFileSync(page, "utf8").replace("A --> B", "A -- broken"));
-    const broken = await server.post("/api/revalidate/page", { slug: "request-routing" });
+    const broken = await revalidate();
     expect(broken.status, server.log()).toBe(409);
     expect(await broken.json()).toMatchObject({
       status: "invalid",

@@ -18,7 +18,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
-import { PROJECT_ID_HEADER } from "@/lib/http/project-header";
+import { PROJECT_CHECKOUT_HEADER, PROJECT_ID_HEADER } from "@/lib/http/project-header";
+import { withCheckoutGuard } from "@/lib/wiki/store/checkout-guard";
 import { classifyError, type FailureOutcome, type Outcome } from "@/lib/outcome";
 import type { CheckoutRemedyRefusal, RefusalCarrier } from "@/lib/wiki/placement/checkout-refusal";
 import { BoundedTextError, readBoundedText } from "@/lib/util/bounded-text";
@@ -137,7 +138,7 @@ function toResponse(err: unknown, context = "api"): Response {
  *  Lets a handler read as a straight sequence that throws on the bad paths.
  *  `context` names the surface in the log line of an unexpected failure. */
 export function handle(fn: () => Promise<Response>, context?: string): Promise<Response> {
-  return fn().catch((err: unknown) => toResponse(err, context));
+  return withCheckoutGuard(fn).catch((err: unknown) => toResponse(err, context));
 }
 
 /**
@@ -189,7 +190,7 @@ export function etagJson<T>(
     "Cache-Control": CACHE_CONTROL[options.cache ?? "revalidate"],
     // One URL answers for whichever project the header names, so a stored
     // answer is one project's: two tabs on two projects must not share it.
-    Vary: PROJECT_ID_HEADER,
+    Vary: `${PROJECT_ID_HEADER}, ${PROJECT_CHECKOUT_HEADER}`,
   };
   if (matchesEtag(req.headers.get("if-none-match"), etag)) {
     return new Response(null, { status: 304, headers });

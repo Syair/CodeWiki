@@ -133,7 +133,7 @@ export function registerWriteTools(
           verifiedAtSha: z.string().optional(),
           sourceClean: z.boolean().optional(),
           errors: z.array(z.string()).optional(),
-          target: z.enum(["source"]).optional(),
+          target: z.enum(["source", "page"]).optional(),
           message: z.string().optional(),
           ...CheckoutRefusalFieldsShape,
         },

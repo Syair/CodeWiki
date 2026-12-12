@@ -36,7 +36,8 @@ vi.mock("@/lib/git", async (importOriginal) => {
   return { ...actual, systemGit };
 });
 
-const { default: DriftPage } = await import("./page");
+const { default: Route } = await import("./page");
+const DriftPage = async (props: Parameters<typeof Route>[0]) => (await Route(props))?.props.children;
 const { _resetPlacementMemoForTests } = await import("@/lib/wiki/placement/evidence-placement");
 const { _resetTrunkOrderCacheForTests } = await import("@/lib/wiki/freshness/lag-trunk");
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { RefStatus } from "@/lib/drift/check";
 import type { PageSummary } from "@/lib/wiki/store/read";
 import { readConsolidation } from "@/lib/wiki/consolidation/consolidate-client";
 import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
+import { CorpusRevision } from "./corpus-revision";
 import { isTerminal, type OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 import {
   refreshOutlineState,
@@ -29,24 +30,20 @@ import {
  * It is the shared `readDriftRollup`, so the Graph's drift rings, mounted on
  * the same route, ride the same request.
  *
- * The dependency key includes each page's `generatedAt`, not just its slug, so
- * the dots refetch after a *regeneration* too: overwriting a page in place
- * leaves the slug set unchanged but bumps `generated_at`, and a
- * `router.refresh()` re-renders this sidebar from the server layout with the
- * new value. Keying on slug alone left the rail's dot stale while the reader
- * already showed the page as fresh.
+ * In a reader, the key covers all Page bytes, including verification
+ * stamps. Standalone rails fall back to the Page summaries they have.
  */
 export function useResidentDriftSummary(
   pages: readonly PageSummary[],
 ): Record<string, RefStatus> {
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
-  const driftKey = pages.map((p) => `${p.slug}:${p.generatedAt ?? ""}`).join(",");
+  const driftKey = useContext(CorpusRevision) || pages.map((p) => `${p.slug}:${p.generatedAt ?? ""}`).join(",");
 
   useEffect(() => {
     let cancelled = false;
     // A failed rollup leaves the dots as they were: a freshness dot that
     // cannot be computed has nothing better to show than its last answer.
-    void readDriftRollup().then((result) => {
+    void readDriftRollup(driftKey).then((result) => {
       if (!cancelled && result.ok) setDriftBySlug(result.data);
     });
     return () => {

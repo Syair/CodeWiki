@@ -4,7 +4,7 @@ import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { inspectPlanningQueue } from "@/lib/wiki/planning/planning-ops";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
 import { parsePlanScope } from "@/lib/wiki/page/page-url";
-import { servedScope, type ReaderParams } from "../scope";
+import { pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ type PlanPageProps = {
   }>;
 };
 
-export default async function PlanPage({ params, searchParams }: PlanPageProps) {
+async function PlanPage({ params, searchParams }: PlanPageProps) {
   const query = await searchParams;
   const scope = await servedScope(params, { wikiUrl: "/wiki/plan", searchParams: query });
   if (!scope) return null;
@@ -55,3 +55,5 @@ export default async function PlanPage({ params, searchParams }: PlanPageProps) 
     />
   );
 }
+
+export default pinnedReaderPage(PlanPage);

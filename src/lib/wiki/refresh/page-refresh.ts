@@ -33,7 +33,7 @@ import { checkoutRemedy, remedyInstruction } from "@/lib/wiki/placement/placemen
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
 import { checkMonotoneCapture } from "@/lib/wiki/publication/monotone-capture";
 import { readPage } from "@/lib/wiki/store/read";
-import { withWikiWriteOrBusy } from "@/lib/wiki/store/write-lock";
+import { withPreparedWikiWrite, withWikiWriteOrBusy } from "@/lib/wiki/store/write-lock";
 import { mapBounded } from "@/lib/util/async";
 import {
   mayRefresh,
@@ -78,6 +78,7 @@ import {
   revision,
   sourceSnapshot,
   type RefreshEvidenceContext,
+  type PageReview,
   type PreparedRefresh,
 } from "./refresh-evidence";
 import {
@@ -193,7 +194,7 @@ export type RevalidatePageResult =
   | ({ status: "needs-checkout-remedy"; slug: string } & CheckoutRemedyRefusal)
   | { status: "not-found"; slug: string }
   | { status: "invalid"; errors: string[] }
-  | { status: "conflict"; target: "source"; message: string }
+  | { status: "conflict"; target: "source" | "page"; message: string }
   | { status: "busy" };
 
 export type RefreshPageOptions = {
@@ -332,6 +333,7 @@ function refreshGroupConcurrency(
 
 type RevalidatePageOptions = {
   slug: string;
+  review?: PageReview;
   /** Only human or direct authority may Revalidate. */
   authority: CallerAuthority;
   /**
@@ -1008,7 +1010,7 @@ async function runRefreshPage(
   if (context.deferPublish) return { kind: "deferred", decide };
 
   const locked = await clock.measure("publish", () =>
-    withWikiWriteOrBusy<RefreshPageResult>(opts.wikiDir, async () => {
+    withPreparedWikiWrite<RefreshPageResult>(opts.wikiDir, async () => {
       const decision = await decide(publicationPlacement(opts));
       if (decision.page === null) return decision.value;
       return decision.landed(
@@ -1017,7 +1019,7 @@ async function runRefreshPage(
           context: "page refresh update",
         }),
       );
-    }),
+    }, { signal: opts.abortSignal }),
   );
   return locked.ok ? locked.value : { status: "busy" };
 }
@@ -1428,6 +1430,7 @@ async function runRefreshBatch(run: {
     const committed = await commit(
       opts.wikiDir,
       deferred.map(({ publication }) => () => publication.decide(placement)),
+      { keepPending: true },
     );
     if (!committed.ok) {
       for (const { slug } of deferred) recordResult(slug, { status: "busy" });
@@ -1625,6 +1628,13 @@ export async function revalidatePage(
     opts.wikiDir,
     async () => {
       const current = await readPage(opts.slug, opts.wikiDir);
+      if (opts.review && (!current || revision(current.source) !== opts.review.page)) {
+        const sameId = current && (splitPage(current.source)?.frontmatter.id ?? null) === opts.review.id;
+        return {
+          status: "conflict", target: "page",
+          message: `${sameId ? "The Page text or metadata changed" : "The Page was replaced or removed"} since review. Reload to review the latest version. Nothing was written.`,
+        };
+      }
       if (!current) return { status: "not-found", slug: opts.slug };
       const page = splitPage(current.source);
       if (!page) {
@@ -1634,6 +1644,15 @@ export async function revalidatePage(
         };
       }
       const before = await sourceSnapshot(page.frontmatter, opts.cwd);
+      if (opts.review && opts.review.id !== (page.frontmatter.id ?? null)) {
+        return { status: "conflict", target: "page", message: "Page identity changed. Reload and review the new Page." };
+      }
+      if (opts.review && ("errors" in before || before.revision !== opts.review.source)) {
+        return {
+          status: "conflict", target: "source",
+          message: "Referenced source changed since review. Reload and check the citations. Nothing was written.",
+        };
+      }
       if ("errors" in before) return { status: "invalid", errors: before.errors };
 
       // Publication stamps the attestation itself — including the Trunk check

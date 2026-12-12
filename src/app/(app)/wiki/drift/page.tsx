@@ -4,13 +4,13 @@ import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import { readWikiFreshness } from "@/lib/wiki/freshness/wiki-freshness";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
 import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
-import { servedScope, type ReaderParams } from "../scope";
+import { pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Drift" };
 
-export default async function DriftPage({ params }: { params: ReaderParams }) {
+async function DriftPage({ params }: { params: ReaderParams }) {
   const scope = await servedScope(params, { wikiUrl: "/wiki/drift" });
   if (!scope) return null;
   const { target } = scope;
@@ -44,3 +44,5 @@ export default async function DriftPage({ params }: { params: ReaderParams }) {
     />
   );
 }
+
+export default pinnedReaderPage(DriftPage);

@@ -13,7 +13,7 @@
  * rather than throwing.
  */
 
-import { PROJECT_ID_HEADER, projectSegmentOfPath } from "./project-header";
+import { PROJECT_CHECKOUT_HEADER, PROJECT_ID_HEADER, projectSegmentOfPath, tabCheckout } from "./project-header";
 
 export type ActionFailure = {
   ok: false;
@@ -174,13 +174,17 @@ function send(input: string, init: JsonInit): Promise<Response> {
  * The project of the tab's own URL, as the header every request carries. The
  * URL is the one thing two tabs of one browser do not share, so it is what
  * says which project a tab's requests are about; the registry's current
- * project is machine-wide and changes under a tab that did not ask. A legacy
- * `/wiki/...` URL names no project and sends no header.
+ * project is machine-wide and changes under a tab that did not ask. Even a
+ * legacy URL has a physical checkout, pinned by the reader layout.
  */
 function tabProjectHeader(): Record<string, string> {
   if (typeof window === "undefined") return {};
   const segment = projectSegmentOfPath(window.location.pathname);
-  return segment === null ? {} : { [PROJECT_ID_HEADER]: segment };
+  const checkout = tabCheckout();
+  return {
+    ...(segment === null ? {} : { [PROJECT_ID_HEADER]: segment }),
+    ...(checkout === undefined ? {} : { [PROJECT_CHECKOUT_HEADER]: checkout }),
+  };
 }
 
 function transportFailure(err: unknown): ActionFailure {

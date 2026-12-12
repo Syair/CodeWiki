@@ -12,6 +12,7 @@ import { checkPageFormat } from "@/lib/wiki/store/format-health";
 import { openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { readPageFreshness } from "@/lib/wiki/freshness/page-freshness";
+import { reviewOf } from "@/lib/wiki/refresh/refresh-evidence";
 import { relatedPagesForReader } from "@/lib/wiki/reader/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
 import { RelatedFeatures } from "@/components/wiki/feature-map/related-features";
@@ -27,7 +28,7 @@ import { ASK_CHECKOUT_PARAM, checkoutToken } from "@/lib/wiki/workspace/checkout
 import { assertImpactDirectory, readExact, readImpactDirectory } from "@/lib/wiki/workspace-impact/snapshot";
 import { OperationError } from "@/lib/outcome";
 import { AskCitationRefused, CHECKOUT_MOVED_REASON } from "@/components/wiki/ask-citation-refused";
-import { readerScope, servedScope, type ReaderParams } from "../scope";
+import { readerScope, pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
 
 type Params = ReaderParams<{ slug: string }>;
 type SearchParams = Promise<PageSearchParams>;
@@ -80,7 +81,7 @@ const resolveRequestedPage = cache(async (
   return read.value;
 });
 
-export default async function WikiPage({
+async function WikiPage({
   params,
   searchParams,
 }: {
@@ -163,9 +164,10 @@ export default async function WikiPage({
   const featureMapPromise = loadFeatureMap(wikiDir).catch(
     degrade("could not read the Feature map", null),
   );
-  const [loaded, currentHeadSha, read] = await Promise.all([
+  const [loaded, currentHeadSha, review, read] = await Promise.all([
     loadedPromise,
     currentHeadShaPromise,
+    reviewOf(raw.source, frontmatter, cwd).catch(degrade("could not capture cited evidence", null)),
     // Drift and Lag are two questions from two sources — current file content
     // and committed trunk history — joined into the one verdict
     // every surface reads, by the one composition get_page reads through too,
@@ -207,6 +209,7 @@ export default async function WikiPage({
   return (
     <ReaderShell
       slug={raw.slug}
+      review={review}
       frontmatter={frontmatter}
       tocEntries={tocEntries}
       pages={pages}
@@ -238,3 +241,5 @@ export async function generateMetadata({ params, searchParams }: { params: Param
     return { title: parseFrontmatterScalars(raw.source).title ?? slug };
   }
 }
+
+export default pinnedReaderPage(WikiPage);

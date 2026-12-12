@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { AskPage } from "@/components/wiki/ask-page";
 import { workspacesOf } from "@/lib/wiki/workspace/hand-overs";
-import { servedScope, type ReaderParams } from "../scope";
+import { pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
 
 export const metadata: Metadata = { title: "Ask" };
 
@@ -15,10 +15,12 @@ export const dynamic = "force-dynamic";
  * conversation the overlay holds, at reading width. The slug is reserved in
  * `static-routes.ts` so no generated page can shadow this route.
  */
-export default async function Page({ params }: { params: ReaderParams }) {
+async function Page({ params }: { params: ReaderParams }) {
   const scope = await servedScope(params, { wikiUrl: "/wiki/ask" });
   if (!scope) return null;
   // Offered, never chosen: Project Ask stays this project's until the reader picks a Workspace.
   const { workspaces } = await workspacesOf(scope.target.cwd);
   return <AskPage workspaces={workspaces.map(({ id, name }) => ({ id, name }))} />;
 }
+
+export default pinnedReaderPage(Page);

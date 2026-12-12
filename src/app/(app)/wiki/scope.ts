@@ -5,7 +5,9 @@
  * sees is whether its params hold a `projectId`.
  */
 
-import { cache } from "react";
+import { cache, createElement, type ReactNode } from "react";
+import { ReaderContent } from "@/components/wiki/project-boundary";
+import { readerCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { notFound, redirect } from "next/navigation";
 import { inProject } from "@/lib/wiki/placement/reader-url";
 import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page/page-url";
@@ -22,6 +24,24 @@ export type ServedScope = Extract<ReaderScope, { kind: "served" }>;
  * one project's sidebar with another project's Page.
  */
 export const readerScope = cache(resolveReaderScope);
+
+export const readerCheckout = cache((scope: ServedScope) =>
+  readerCheckoutToken(scope.target).catch(() => "unavailable"),
+);
+
+/** Share one checkout with the layout on full loads and compare against
+ * the resident layout when Next requests only a Page. */
+export function pinnedReaderPage<Props extends { params: ReaderParams }>(
+  page: (props: Props) => Promise<ReactNode>,
+) {
+  return async function PinnedReaderPage(props: Props) {
+    const scope = await readerScope((await props.params).projectId);
+    const checkout = scope.kind === "served" ? await readerCheckout(scope) : null;
+    const children = await page(props);
+    if (checkout === null || !children) return null;
+    return createElement(ReaderContent, { checkout }, children);
+  };
+}
 
 /**
  * The scope a page renders in, or null when the layout above it is showing

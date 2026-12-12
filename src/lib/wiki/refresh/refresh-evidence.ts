@@ -93,6 +93,23 @@ export function revision(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+/** Captured at render time. A confirmation must never take a fresh snapshot
+ * as evidence of what the person read before clicking. */
+export type PageReview = { id: string | null; page: string; source: string };
+
+export async function reviewOf(
+  page: string,
+  frontmatter: Frontmatter,
+  cwd: string,
+): Promise<PageReview | null> {
+  const snapshot = await sourceSnapshot(frontmatter, cwd);
+  return "errors" in snapshot ? null : {
+    id: frontmatter.id ?? null,
+    page: revision(page),
+    source: snapshot.revision,
+  };
+}
+
 /** Every source path a Page depends on — references and capabilities, deduped. */
 function referencedPaths(frontmatter: Frontmatter): string[] {
   return [

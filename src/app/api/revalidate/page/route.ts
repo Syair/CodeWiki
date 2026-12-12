@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { ConfirmationField } from "@/app/api/confirmation";
-import { handle, outcomeResponse, parseBody } from "@/app/api/http-errors";
+import { handle, HttpError, outcomeResponse, parseBody } from "@/app/api/http-errors";
+import { PROJECT_CHECKOUT_HEADER } from "@/lib/http/project-header";
 import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
-import { requireProjectTarget } from "@/app/api/preamble";
+import { PageSlugSchema, requireProjectTarget } from "@/app/api/preamble";
 import { revalidatePageOp } from "@/lib/wiki/operations/operations";
 import { revalidationOutcome } from "@/lib/wiki/refresh/refresh-failure";
 
@@ -10,8 +11,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const BodySchema = z.object({
-  /** The Page's slug or immutable id. */
-  slug: z.string().min(1),
+  slug: PageSlugSchema,
+  review: z.object({
+    id: z.string().nullable(),
+    page: z.string().regex(/^[a-f0-9]{64}$/),
+    source: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional(),
   /**
    * A human's Missing-evidence confirmation, re-sent exactly as
    * an `evidence-missing` refusal gave its values and `readAt`.
@@ -23,11 +28,15 @@ export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, BodySchema);
     const { confirmation } = body;
+    if (!body.review || !req.headers.get(PROJECT_CHECKOUT_HEADER)) {
+      throw new HttpError(409, "Reload the Page and review its source before confirming.");
+    }
     const target = await requireProjectTarget(req);
     const result = await revalidatePageOp(target, body.slug, {
       // The web app acts for the person using it, the only
       // authority a Missing-evidence confirmation may come from.
       authority: "human",
+      review: body.review,
       ...(confirmation ? { confirmation } : {}),
     });
     // The web app's human confirms missing evidence in the Page's freshness

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/wiki/ask-page", () => ({ AskPage: () => null }));
-vi.mock("../scope", () => ({ servedScope: async () => ({ kind: "served", projectId: null, target: { cwd: "/repo/legacy" } }) }));
+vi.mock("@/lib/wiki/workspace/reader-scope", () => ({
+  resolveReaderScope: async () => ({ kind: "served", projectId: null, target: { cwd: "/repo/legacy", wikiDir: "/repo/legacy/.codewiki" } }),
+}));
 const held = vi.hoisted(() => ({ workspaces: [] as { id: string; name: string }[] }));
 vi.mock("@/lib/wiki/workspace/hand-overs", () => ({
   workspacesOf: async () => ({ identity: "/repo/legacy", workspaces: held.workspaces }),
@@ -18,10 +20,10 @@ describe("Project Ask's route (COD-305 review)", () => {
 
   it("offers the Workspaces that hold the current project as each request finds them", async () => {
     const params = Promise.resolve({});
-    const before = (await legacy.default({ params })) as { props: { workspaces: unknown[] } };
+    const before = (await legacy.default({ params }))?.props.children as { props: { workspaces: unknown[] } };
     expect(before.props.workspaces).toEqual([]);
     held.workspaces = [{ id: "w1", name: "Shop" }];
-    const after = (await legacy.default({ params })) as { props: { workspaces: unknown[] } };
+    const after = (await legacy.default({ params }))?.props.children as { props: { workspaces: unknown[] } };
     expect(after.props.workspaces).toEqual([{ id: "w1", name: "Shop" }]);
   });
 });

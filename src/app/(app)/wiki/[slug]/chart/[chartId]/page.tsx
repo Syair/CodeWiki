@@ -27,7 +27,7 @@ import { resolvePageRequest } from "@/lib/wiki/reader/page-route";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import { StateChartUnavailable } from "@/components/wiki/state-chart/state-chart-unavailable";
 import { StateChartView } from "@/components/wiki/state-chart/state-chart-view";
-import { readerScope, servedScope, type ReaderParams } from "../../../scope";
+import { readerScope, pinnedReaderPage, servedScope, type ReaderParams } from "../../../scope";
 import { compilePageCached } from "../../compile-cache";
 import { readPageCharts } from "../../page-charts";
 
@@ -79,7 +79,7 @@ async function readChartEvidence(
  * own format check and compile (`page-charts.ts`): there is no second copy
  * of a chart to serve, and nothing a Page writes is evaluated here either.
  */
-export default async function StateChartPage({
+async function StateChartPage({
   params,
   searchParams,
 }: {
@@ -161,3 +161,5 @@ export async function generateMetadata({ params }: { params: Params }) {
     title: resolution.status === "ok" ? `${resolution.model.task} · State chart` : "State chart",
   };
 }
+
+export default pinnedReaderPage(StateChartPage);

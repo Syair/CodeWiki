@@ -7,7 +7,9 @@
  */
 
 import { z } from "zod";
-import { PROJECT_ID_HEADER } from "@/lib/http/project-header";
+import { PROJECT_CHECKOUT_HEADER, PROJECT_ID_HEADER } from "@/lib/http/project-header";
+import { pinCheckout } from "@/lib/wiki/store/checkout-guard";
+import { matchesReaderCheckout } from "@/lib/wiki/workspace/checkout-token";
 import {
   effectiveWikiDir,
   getCurrentProject,
@@ -46,6 +48,25 @@ export type ProjectTarget = WikiTarget & { project: Project };
  */
 export async function requireProjectTarget(req: Request): Promise<ProjectTarget> {
   const named = req.headers.get(PROJECT_ID_HEADER);
+  const expected = req.headers.get(PROJECT_CHECKOUT_HEADER);
+  if (expected === null) return resolveTarget(named);
+
+  const checked = async () => {
+    const target = await resolveTarget(named).catch((error) => {
+      if (error instanceof HttpError && error.status !== 400) return null;
+      throw error;
+    });
+    if (!target || !await matchesReaderCheckout(target, expected).catch(() => false)) {
+      throw new HttpError(409, "The checkout or wiki changed. Reload and review the current checkout before continuing.");
+    }
+    return target;
+  };
+  const target = await checked();
+  pinCheckout(async () => { await checked(); }, req.method === "GET");
+  return target;
+}
+
+async function resolveTarget(named: string | null): Promise<ProjectTarget> {
   if (named !== null) return namedProjectTarget(named);
   const project = await getCurrentProject();
   if (!project) throw new HttpError(409, "No current project");

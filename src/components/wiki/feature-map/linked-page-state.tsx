@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { CorpusRevision } from "../corpus-revision";
 import type { RefStatus } from "@/lib/drift/classify";
 import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
 import { STATE_DOT } from "@/components/wiki/vocab";
@@ -18,16 +19,17 @@ const STATE_WORD: Record<RefStatus, string> = {
  * answers, and when it cannot.
  */
 function usePageStates(): Record<string, RefStatus> | null {
+  const revision = useContext(CorpusRevision);
   const [states, setStates] = useState<Record<string, RefStatus> | null>(null);
   useEffect(() => {
     let live = true;
-    void readDriftRollup().then((result) => {
+    void readDriftRollup(revision).then((result) => {
       if (live && result.ok) setStates(result.data);
     });
     return () => {
       live = false;
     };
-  }, []);
+  }, [revision]);
   return states;
 }
 

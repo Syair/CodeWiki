@@ -114,7 +114,8 @@ vi.mock("@/lib/git", async (importOriginal) => {
   return { ...actual, systemGit };
 });
 
-const { default: WikiPage, generateMetadata } = await import("./page");
+const { default: Route, generateMetadata } = await import("./page");
+const WikiPage = async (props: Parameters<typeof Route>[0]) => (await Route(props))?.props.children;
 const { AskCitationRefused, CHECKOUT_MOVED_REASON } = await import("@/components/wiki/ask-citation-refused");
 const { MalformedPageView } = await import("@/components/wiki/malformed-page");
 const { ReaderShell } = await import("@/components/wiki/reader-shell");

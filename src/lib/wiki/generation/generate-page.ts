@@ -76,6 +76,7 @@ import {
   type GenerationEvidence,
 } from "./generation-evidence";
 import { createGenerationTiming } from "./generation-timing";
+import { withPreparedWikiWrite } from "@/lib/wiki/store/write-lock";
 
 /**
  * The References a Page already carries, read item by item: a Page sent for
@@ -1024,7 +1025,14 @@ async function runGenerationEngine(
     return landed(written);
   };
   try {
-    return await publishPage();
+    const result = await withPreparedWikiWrite(wikiDir, publishPage, {
+      signal: abortSignal,
+      onBusy: () => emit({ kind: "agent-stderr", data: "Wiki busy. Waiting to publish the prepared Page.\n" }),
+    });
+    if (result.ok) return result.value;
+    const message = "Wiki busy. The prepared Page could not be published.";
+    emit({ kind: "error", phase: "busy", message, preserved_source: source });
+    return { ok: false, phase: "busy", errors: [message], attempts: attempt, message, preservedSource: source };
   } catch (error) {
     if (!(error instanceof PageRevisionConflict)) throw error;
     // The claimed Page was rewritten while the Agent worked: publication
