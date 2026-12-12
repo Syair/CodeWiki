@@ -2,6 +2,14 @@
 
 Use a registered Workspace to find possible HTTP-backed Connections between Features. The app holds the active run and the pending proposal in memory. A CLI process or Live endpoint can exit after starting it. Keep the same app running until a person has reviewed the result.
 
+## Review in the app
+
+Open the Workspace Feature map and choose **Discover relationships**. This scans local HTTP requests and routes without an installed Agent, credentials or model requests. Inspect the request and route locations on each candidate. A match is evidence of a possible call. It cannot establish a user Hand-over or authorize a Connection.
+
+**Evaluate** sends pending pairs, including captured code excerpts, to the selected API Agent. This optional step can incur charges. Each click permits up to four model requests. The review reports cumulative requests, estimated input, provider counts and any gaps. **Retry** keeps valid decisions, including explicit abstentions, and sends only the pairs still missing a decision. An interrupted evaluation keeps the proposal for review while the app retains it. A changed Workspace or map requires a new scan.
+
+Select eligible Connections and confirm **Approve selected** to write them together. Approval checks the map and cited sources again. Approving or discarding closes the proposal. Discarding writes nothing.
+
 ## Run from the CLI
 
 Start the app with `codewiki serve --no-open`. Use the exact save location shown by the app. Run the following commands from another terminal. Replace `<run-id>` with the `run.id` in the first reply.
@@ -15,7 +23,7 @@ The CLI accepts a shell-relative or absolute `--workspace`. When it is absent, s
 
 | Selection | What runs | Review |
 | --- | --- | --- |
-| `claude` or `codex` | The app gathers evidence. No CLI Agent is invoked and no model is billed. | Rows remain undetermined. A person can inspect and discard the pack. |
+| `claude` or `codex` | The app gathers evidence. No CLI Agent is invoked and no model is billed. | Rows remain undetermined. A person can inspect the evidence, request API evaluation in the app or discard it. |
 | `deepseek` | The app can send bounded evidence to its configured native API. Model charges may apply. | A person can select eligible Connections for approval or discard the proposal. |
 
 Use the returned `reviewUrl` to open the Workspace Feature map. The JSON result includes the run phase, progress, usage, gaps and public evidence for the proposal. A successful start means the run was accepted. Read the same id until `complete`, `cancelled` or `error`. A completed run with missing evidence is still incomplete coverage. A failed or cancelled run returns a nonzero CLI status.

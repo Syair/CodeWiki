@@ -273,6 +273,19 @@ describe("useProcessRun", () => {
     });
 
 
+    it("keeps a refusal visible when an evaluation conflict leaves the original proposal intact", async () => {
+      const proposal = snap("complete", "scan");
+      client.start.mockResolvedValue(transportError("Workspace changed", 409));
+      client.read.mockResolvedValue(ok({ run: proposal }));
+      const { result } = mount({ attach: () => true });
+      await flush();
+      await act(async () => {
+        expect((await result.current.start({ go: true }, proposal.id)).ok).toBe(false);
+      });
+      expect(result.current.error).toBe("Workspace changed");
+      expect(result.current.snapshot).toEqual(proposal);
+    });
+
     it("reattaches to an in-flight run when the server rejects a duplicate start", async () => {
       client.start.mockResolvedValue(transportError("already running", 409));
       client.read

@@ -8,9 +8,6 @@ import { WorkspaceRelationshipDiscovery } from "./workspace-relationship-discove
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ usePathname: () => "/wiki/workspace/map", useRouter: () => ({ refresh }) }));
-vi.mock("@/components/wiki/agent-model-control", () => ({
-  AgentModelField: ({ label }: { label: string }) => <p>{label} picker</p>,
-}));
 vi.mock("@/components/wiki/use-agents", async () => {
   const { stubAgentChoice, detectedAgent } = await import("@/test/agent-choice");
   return {
@@ -97,7 +94,7 @@ function snapshot(over: Partial<DiscoverySnapshot> = {}, rows: DiscoveryRow[] | 
     step: "finished",
     usage: { calls: 1, promptTokens: 10, outputTokens: 5, requests: 1, estimatedInputTokens: 10, peakInputTokens: 10, providerInputTokens: 10, providerOutputTokens: 5 },
     diagnostics: diagnostics(),
-    proposal: rows && { rows, workspaceRevision: REVISION },
+    proposal: rows && { rows, workspaceRevision: REVISION, pendingCount: 0 },
     ...over,
   } as DiscoverySnapshot;
 }
@@ -126,7 +123,7 @@ afterEach(() => {
 });
 
 describe("WorkspaceRelationshipDiscovery", () => {
-  it("starts with the picked Agent, shows progress, and cancels the run it started", async () => {
+  it("always starts locally, shows progress, and cancels the run it started", async () => {
     const running = snapshot({ phase: "running", step: "scanning", proposal: null });
     const calls = stub(({ method }) => {
       if (method === "POST") return Response.json(running, { status: 202 });
@@ -140,7 +137,7 @@ describe("WorkspaceRelationshipDiscovery", () => {
     expect(await screen.findByText(/Scanning the members' code/)).toBeInTheDocument();
     const started = calls.find((call) => call.method === "POST")!;
     expect(started.url).toBe("/api/workspaces/relationship-discovery?id=ws");
-    expect(started.body).toEqual({ agentId: "deepseek", model: "deepseek-v4-flash" });
+    expect(started.body).toEqual({ mode: "local" });
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText("Discovery was cancelled. Nothing was written.")).toBeInTheDocument();
@@ -148,6 +145,29 @@ describe("WorkspaceRelationshipDiscovery", () => {
       "/api/workspaces/relationship-discovery?id=ws&runId=relationship-discovery-1",
     );
     expect(screen.getByRole("button", { name: "Discover relationships" })).toBeEnabled();
+  });
+
+  it("only requests an evaluation after a click, and names the current proposal on each retry", async () => {
+    const item = row(1, { committable: false, decision: "undetermined", reason: "Local scan only." });
+    const scan = snapshot({
+      diagnostics: diagnostics({ mode: "local", evaluated: 0, unjudged: 1, validated: 0 }),
+      proposal: { rows: [item], workspaceRevision: REVISION, pendingCount: 1 },
+    });
+    const failed = snapshot({
+      id: "failed", diagnostics: diagnostics({ evaluated: 1, unjudged: 1, validated: 0 }),
+      proposal: { rows: [{ ...item, reason: "The Agent omitted a decision." }], workspaceRevision: REVISION, pendingCount: 1 },
+    });
+    const calls = stub(({ method }) => method === "GET" ? Response.json({ run: scan }) : Response.json(failed));
+    const user = userEvent.setup();
+    render(<WorkspaceRelationshipDiscovery workspaceId="ws" state={STATE} />);
+    const evaluate = await screen.findByRole("button", { name: "Evaluate 1 candidate" });
+    expect(screen.getByRole("button", { name: "Approve selected (0)" })).toBeDisabled();
+    expect(calls.filter(call => call.method === "POST")).toHaveLength(0);
+    await user.click(evaluate);
+    await user.click(await screen.findByRole("button", { name: "Retry 1 pending candidate" }));
+    expect(calls.filter(call => call.method === "POST").map(call => call.body)).toEqual(
+      [scan.id, failed.id].map(runId => ({ mode: "evaluate", runId, agentId: "deepseek", model: "deepseek-v4-flash" })),
+    );
   });
 
   it("reattaches to a proposal that waits for review", async () => {

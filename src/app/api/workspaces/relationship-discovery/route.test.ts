@@ -65,6 +65,22 @@ it("requires a specific current run id for cancellation", async () => {
   expect((await cancel("&runId=" + encodeURIComponent(id))).status).toBe(200);
 });
 
+it("scans locally without a selected Agent, rejects mixed input and requires an API for evaluation", async () => {
+  vi.mocked(resolveAgent).mockClear();
+  expect((await POST(post(base(), { mode: "local", agentId: "fixture" }))).status).toBe(400);
+  const started = await POST(post(base(), { mode: "local" }));
+  expect(started.status).toBe(202);
+  const { id } = await started.json();
+  await vi.waitFor(async () => {
+    const { run } = await (await GET(new Request(base()))).json();
+    expect(run).toMatchObject({ phase: "complete", diagnostics: { mode: "local" }, usage: { calls: 0, requests: 0 } });
+  });
+  const evaluation = { mode: "evaluate", runId: id, agentId: "claude" };
+  expect((await POST(post(base(), evaluation))).status).toBe(400);
+  expect((await POST(post(base(), { ...evaluation, agentId: "deepseek", rows: [] }))).status).toBe(400);
+  expect(vi.mocked(resolveAgent)).not.toHaveBeenCalled();
+});
+
 it("returns a pack-only run for a CLI selection without probing or resolving a CLI Agent", async () => {
   vi.mocked(resolveAgent).mockClear();
   const started = await POST(post(base(), { agentId: "claude" }));

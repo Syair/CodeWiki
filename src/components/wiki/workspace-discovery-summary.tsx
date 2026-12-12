@@ -22,7 +22,7 @@ export const SUMMARY_REVALIDATE_MS = 5_000;
 function worthSaying(run: DiscoverySnapshot | null, workspaceId: string): run is DiscoverySnapshot {
   if (!run || run.workspaceId !== workspaceId) return false;
   if (isRunInFlight(run.phase)) return true;
-  return run.phase === "complete" && (run.proposal?.rows.length ?? 0) > 0;
+  return (run.proposal?.rows.length ?? 0) > 0;
 }
 
 /**

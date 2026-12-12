@@ -92,7 +92,8 @@ type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
   error: string | null;
   /** `Date.now()` of the most recent successful read, for freshness readouts. */
   observedAt: number | null;
-  start(body: TStart): Promise<ActionResult<TSnapshot>>;
+  /** A conflict that leaves the same proposal in place is a refusal. */
+  start(body: TStart, replacingId?: string): Promise<ActionResult<TSnapshot>>;
   /** Stop the run shown (DELETE), whichever surface started it. */
   cancel(): Promise<void>;
   /**
@@ -236,7 +237,7 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
   }, [client, inFlight, snapshot?.id, label, lose, observe, issue, stale, fresh]);
 
   const start = useCallback(
-    async (body: TStart): Promise<ActionResult<TSnapshot>> => {
+    async (body: TStart, replacingId?: string): Promise<ActionResult<TSnapshot>> => {
       setStarting(true);
       setError(null);
       const ticket = issue();
@@ -251,7 +252,7 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
           if (started.status === 409) {
             const reread = issue();
             const current = await client.read();
-            if (current.ok && current.data.run) {
+            if (current.ok && current.data.run && current.data.run.id !== replacingId) {
               const adopt =
                 attachRef.current ?? ((s: TSnapshot) => isRunInFlight(s.phase));
               if (adopt(current.data.run) && fresh(reread)) {

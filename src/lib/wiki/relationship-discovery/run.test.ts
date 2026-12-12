@@ -35,7 +35,7 @@ import { testFeature, testMap } from "@/test/feature-map";
 import { fixedPlacement } from "@/test/fixed-placement";
 import { scratchDir } from "@/test/scratch-dir";
 import type { Decision, DiscoveryRow } from "./proposal";
-import { cancelDiscoveryRun, discardDiscoveryRun, prepareDiscoveryStart, readDiscoveryProposal, readDiscoveryRun, startDiscoveryRun } from "./run";
+import { cancelDiscoveryRun, discardDiscoveryRun, evaluateDiscoveryRun, prepareDiscoveryStart, readDiscoveryProposal, readDiscoveryRun, startDiscoveryRun } from "./run";
 
 vi.mock("@/lib/fs/atomic-file", async (actual) => {
   const fs = await actual<typeof import("@/lib/fs/atomic-file")>();
@@ -687,6 +687,109 @@ describe("Relationship Discovery approval", { timeout: APPROVAL_TIMEOUT }, () =>
 });
 
 describe("Relationship Discovery Run", () => {
+  it("keeps a local scan read-only, evaluates its sealed pairs and retries only missing decisions", async () => {
+    const { workspace, tracked } = await approvalShop({ two: true });
+    const before = await snapshotBytes(tracked);
+    const input = await prepareDiscoveryStart(workspace.id, signal());
+    const collect = vi.fn(collectWorkspaceRelationshipEvidence);
+    const scan = start({ ...input, agent: null }, collect);
+    const local = await finished(workspace.id);
+    expect(local).toMatchObject({
+      phase: "complete", usage: { calls: 0, requests: 0 },
+      diagnostics: { mode: "local", evaluated: 0, validated: 0, unjudged: 2 },
+      proposal: { pendingCount: 2 },
+    });
+    const [first, second] = local.proposal!.rows;
+    expect(first).toMatchObject({ committable: false, decision: "undetermined", reason: expect.stringMatching(/local scan/i) });
+    expect(first!.evidence[0]!.caller.line).toBe(1);
+    expect(local).not.toHaveProperty("pending");
+    expect(JSON.stringify(local)).not.toContain("fingerprint");
+    const denied = await decisionRequest(workspace.id, {
+      action: "approve", runId: scan.id, seenWorkspaceRevision: local.proposal!.workspaceRevision, candidateIds: [first!.candidateId],
+    });
+    expect(denied.ok).toBe(false);
+    const { agent, model } = native([
+      request => decisions(decide(roster(request)[0]!)),
+      judge,
+    ]);
+    const evaluate = (id: string) => {
+      const next = evaluateDiscoveryRun(input, id, agent);
+      runs.set(workspace.id, next.id);
+      return next;
+    };
+    const evaluating = evaluate(scan.id);
+    expect(() => evaluate(scan.id)).toThrow(/current/);
+    const partial = await finished(workspace.id);
+    expect(partial.proposal!.rows[0]).toMatchObject({ candidateId: first!.candidateId, committable: true });
+    expect(partial.proposal!.rows[1]).toMatchObject({ reason: expect.stringMatching(/omitted/) });
+    expect(partial.proposal!.pendingCount).toBe(1);
+    const retried = evaluate(evaluating.id);
+    const complete = await finished(workspace.id);
+    expect(complete).toMatchObject({
+      usage: { requests: 2, providerInputTokens: 1000, providerOutputTokens: 160 },
+      diagnostics: { mode: "native", evaluated: 2, validated: 2, unjudged: 0 },
+      proposal: { pendingCount: 0 },
+    });
+    expect(complete.proposal!.rows[0]).toEqual(partial.proposal!.rows[0]);
+    expect(complete.proposal!.rows[1]!.committable).toBe(true);
+    expect(model.requests.map(req => roster(req).map(row => row.candidateId))).toEqual([
+      [first!.candidateId, second!.candidateId], [second!.candidateId],
+    ]);
+    expect(collect).toHaveBeenCalledTimes(1);
+    expect(await snapshotBytes(tracked)).toEqual(before);
+    expect(() => evaluate(retried.id)).toThrow(/no .*candidate/i);
+  }, APPROVAL_TIMEOUT);
+
+  it("retains a cancelled evaluation, counts the late charge and accepts a deliberate abstention only once", async () => {
+    const { workspace, tracked } = await shop();
+    const before = await snapshotBytes(tracked);
+    const input = await prepareDiscoveryStart(workspace.id, signal());
+    const scan = start({ ...input, agent: null });
+    const local = await finished(workspace.id);
+    const reached = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const { agent, model } = native([
+      async request => {
+        reached.resolve();
+        await resume.promise;
+        return decisions(decide(roster(request)[0]!));
+      },
+      request => decisions(decide(roster(request)[0]!, "undetermined")),
+    ]);
+    const evaluation = evaluateDiscoveryRun(input, scan.id, agent);
+    runs.set(workspace.id, evaluation.id);
+    await reached.promise;
+    expect(readDiscoveryProposal(workspace.id, evaluation.id)).toBeNull();
+    cancelDiscoveryRun(workspace.id, evaluation.id);
+    resume.resolve();
+    const cancelled = await finished(workspace.id);
+    expect(cancelled).toMatchObject({ phase: "cancelled", usage: { requests: 1, providerInputTokens: 500 } });
+    expect(cancelled.proposal).toEqual(local.proposal);
+    const retry = evaluateDiscoveryRun(input, evaluation.id, agent);
+    runs.set(workspace.id, retry.id);
+    expect(await finished(workspace.id)).toMatchObject({
+      usage: { requests: 2, providerInputTokens: 1000 },
+      proposal: { pendingCount: 0, rows: [{ decision: "undetermined", committable: false }] },
+    });
+    expect(() => evaluateDiscoveryRun(input, retry.id, agent)).toThrow(/no .*candidate/i);
+    expect(model.requests).toHaveLength(2);
+    expect(await snapshotBytes(tracked)).toEqual(before);
+  });
+
+  it("refuses stale or discarded scans before a paid request", async () => {
+    const { workspace, map } = await shop();
+    const { agent, model } = native([judge]);
+    const scan = start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent: null });
+    await finished(workspace.id);
+    await writeFile(map, mapWith([]));
+    const input = await prepareDiscoveryStart(workspace.id, signal());
+    expect(() => evaluateDiscoveryRun(input, scan.id, agent)).toThrow(/changed/i);
+    expect(readDiscoveryRun(workspace.id)?.id).toBe(scan.id);
+    discardDiscoveryRun(workspace.id, scan.id);
+    expect(() => evaluateDiscoveryRun(input, scan.id, agent)).toThrow(/current/);
+    expect(model.requests).toHaveLength(0);
+  });
+
   it("seals the FastAPI decorator and retains the handler symbol as the route dependency", async () => {
     const source = '@app.get("/orders")\r\ndef orders():\r\n    return []\r\n';
     const handler: ReferenceAnchor = { kind: "symbol", path: "main.py", symbol: "orders" };
