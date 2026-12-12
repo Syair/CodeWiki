@@ -68,6 +68,7 @@ export function MapFilterBar({ totals }: { totals: CallTotals }) {
   const { hidden, toggle } = useRelationVisibility();
   const raw = useCallFoldRaw();
   const visible = visibleRequests(totals, raw, hidden);
+  const unmapped = totals.requests - totals.projectedRequests;
   const foldedRequests = hiddenFoldedRequests(totals, hidden);
   const shown = RELATION_KINDS.filter((kind) => !hidden.has(kind));
   return (
@@ -97,12 +98,15 @@ export function MapFilterBar({ totals }: { totals: CallTotals }) {
       {/* Said, not only shown: a screen reader hears what the canvas now leaves out. */}
       <p aria-live="polite" className="mt-1 text-xs text-muted-foreground" data-map-filter-status>
         {shown.length === RELATION_KINDS.length
-          ? "Every relationship is drawn."
+          ? (unmapped > 0 ? "All relationship types are enabled." : "Every relationship is drawn.")
           : `Not drawn: ${RELATION_KINDS.filter((kind) => hidden.has(kind))
               .map((kind) => RELATION_WORDS[kind])
               .join(", ")}. The lists under the map still name every one.`}
         {totals.requests > 0 && (
           <span data-visible-requests> {visible} of {totals.requests} observed HTTP {totals.requests === 1 ? "request" : "requests"} visible.</span>
+        )}
+        {unmapped > 0 && (
+          <span> {plural(unmapped, "request")} {unmapped === 1 ? "has" : "have"} no Feature pair to draw. See the gaps below.</span>
         )}
         {hidden.has("connection") && !raw && foldedRequests > 0 && (
           <>

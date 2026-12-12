@@ -235,6 +235,21 @@ describe("foldCalls", () => {
     expect(visibleRequests(totals, true, new Set(["connection"]))).toBe(2);
   });
 
+  it("counts one source request across possible destinations even when a route has no Feature", () => {
+    const first = shop();
+    const { model, folds } = fold(first, [connection(first, coveringPost)]);
+    const totals = callTotals(model.calls, folds, [
+      { from: "/web", to: "/api", evidence: [first.post, first.remove] },
+      { from: "/web", to: "/other-api", evidence: [structuredClone(first.remove)] },
+      { from: "/another-web", to: "/api", evidence: [structuredClone(first.post)] },
+    ]);
+    expect(totals).toMatchObject({ requests: 3, projectedRequests: 2 });
+    expect(visibleRequests(totals, false, new Set())).toBe(2);
+    expect(visibleRequests(totals, true, new Set())).toBe(2);
+    expect(visibleRequests(totals, false, new Set(["connection"]))).toBe(1);
+    expect(visibleRequests(totals, false, new Set(["call"]))).toBe(1);
+  });
+
   it("keeps same-line requests with different offsets distinct and refuses ambiguous routes", () => {
     const first = shop();
     const { model } = fold(first, [connection(first, coveringPost)]);

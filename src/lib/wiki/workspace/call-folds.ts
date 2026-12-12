@@ -31,7 +31,7 @@
 
 import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { ApiCallEvidence } from "./api-calls";
-import type { WorkspaceCall, WorkspaceConnection } from "./workspace-map";
+import type { MemberCalls, WorkspaceCall, WorkspaceConnection } from "./workspace-map";
 import type { ConnectionId } from "./workspace-map-file";
 
 /**
@@ -93,8 +93,8 @@ function cites(connection: WorkspaceConnection, projectId: string, sites: readon
 
 // The same source site projects onto every pair of Features citing its files.
 // Use coordinates rather than object identity so counts survive serialization.
-function requestKey(call: WorkspaceCall, { call: request }: ApiCallEvidence) {
-  return JSON.stringify([call.from.projectId, evidencePath(request.file), request.line, request.offset, request.method, request.path]);
+function requestKey(caller: string, { call: request }: ApiCallEvidence) {
+  return JSON.stringify([caller, evidencePath(request.file), request.line, request.offset, request.method, request.path]);
 }
 
 function routeKey(call: WorkspaceCall, { route }: ApiCallEvidence) {
@@ -128,7 +128,7 @@ export function foldCalls(
   calls.forEach((call, index) => {
     const along = eligible.filter((connection) => sameDirection(connection, call));
     for (const evidence of call.evidence) {
-      const request = requestKey(call, evidence);
+      const request = requestKey(call.from.projectId, evidence);
       const route = routeKey(call, evidence);
       const observation: Coverage = observations.get(request) ?? { route, uncertain: false, candidates: new Map() };
       observations.set(request, observation);
@@ -157,14 +157,13 @@ export function foldCalls(
       });
     }
   }
-  const folds = [...byConnection.values()];
-  return folds;
+  return [...byConnection.values()];
 }
 
 /** `call` without the requests `folds` cover, or null when they cover every one. */
 export function unfolded(call: WorkspaceCall, folds: readonly CallFold[]): WorkspaceCall | null {
-  const covered = new Set(folds.flatMap((fold) => fold.covered.evidence.map((entry) => requestKey(fold.covered, entry))));
-  const evidence = call.evidence.filter((entry) => !covered.has(requestKey(call, entry)));
+  const covered = new Set(folds.flatMap((fold) => fold.covered.evidence.map((entry) => requestKey(fold.covered.from.projectId, entry))));
+  const evidence = call.evidence.filter((entry) => !covered.has(requestKey(call.from.projectId, entry)));
   if (evidence.length === call.evidence.length) return call;
   if (evidence.length === 0) return null;
   return { ...call, evidence, certainty: evidence.some((entry) => entry.certainty === "certain") ? "certain" : "guess" };
@@ -179,7 +178,15 @@ export function foldedCounts(folds: readonly CallFold[]): Map<ConnectionId, numb
 
 /** A request can still have a raw arrow on another Feature pair. Keep the
  * union and each visible subset so toggling a kind never double counts it. */
-export function callTotals(calls: readonly WorkspaceCall[], folds: readonly CallFold[]) {
+export function callTotals(
+  calls: readonly WorkspaceCall[], folds: readonly CallFold[], observations?: readonly MemberCalls[],
+) {
+  // Count before projecting. Multiple route matches share a request. Different checkouts
+  // remain distinct even when they hold the same Project id and cannot be drawn.
+  const observed = new Set<string>();
+  for (const pair of observations ?? []) {
+    for (const entry of pair.evidence) observed.add(requestKey(pair.from, entry));
+  }
   const folded = new Set<string>();
   const remaining = new Set<string>();
   const foldedByCall: Record<string, number> = {};
@@ -187,7 +194,7 @@ export function callTotals(calls: readonly WorkspaceCall[], folds: readonly Call
   for (const fold of folds) {
     const keys = covered.get(fold.call) ?? new Set<string>();
     for (const evidence of fold.covered.evidence) {
-      const key = requestKey(fold.covered, evidence);
+      const key = requestKey(fold.covered.from.projectId, evidence);
       folded.add(key);
       keys.add(key);
     }
@@ -196,12 +203,14 @@ export function callTotals(calls: readonly WorkspaceCall[], folds: readonly Call
   }
   calls.forEach((call, index) => {
     for (const evidence of call.evidence) {
-      const key = requestKey(call, evidence);
+      const key = requestKey(call.from.projectId, evidence);
       if (!covered.get(index)?.has(key)) remaining.add(key);
     }
   });
+  const projectedRequests = new Set([...folded, ...remaining]).size;
   return {
-    requests: new Set([...folded, ...remaining]).size,
+    requests: observations ? observed.size : projectedRequests,
+    projectedRequests,
     foldedRequests: folded.size,
     foldedConnections: new Set(folds.map((fold) => fold.connectionId)).size,
     remainingRequests: remaining.size,
@@ -214,11 +223,11 @@ export type CallTotals = ReturnType<typeof callTotals>;
 /** A request folded on one pair may still be drawn on a different pair. */
 export function hiddenFoldedRequests(totals: CallTotals, hidden: ReadonlySet<string>): number {
   if (!hidden.has("connection")) return 0;
-  return hidden.has("call") ? totals.foldedRequests : totals.requests - totals.remainingRequests;
+  return hidden.has("call") ? totals.foldedRequests : totals.projectedRequests - totals.remainingRequests;
 }
 
 export function visibleRequests(totals: CallTotals, raw: boolean, hidden: ReadonlySet<string>): number {
-  if (raw) return hidden.has("call") ? 0 : totals.requests;
+  if (raw) return hidden.has("call") ? 0 : totals.projectedRequests;
   if (hidden.has("call")) return hidden.has("connection") ? 0 : totals.foldedRequests;
-  return hidden.has("connection") ? totals.remainingRequests : totals.requests;
+  return hidden.has("connection") ? totals.remainingRequests : totals.projectedRequests;
 }

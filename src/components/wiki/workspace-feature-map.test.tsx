@@ -658,6 +658,24 @@ describe("WorkspaceFeatureMap", () => {
 
     const callArrows = () => document.querySelectorAll("g[data-flow-arrow][data-arrow-kind='call']");
 
+    it("keeps unmatched requests in the denominator in both folded and raw views", async () => {
+      const { built, state, folds, post, remove } = folded();
+      const extra = { ...post, call: { ...post.call, file: "src/other.ts" } };
+      const view = viewOf(built, undefined, state, folds);
+      view.callTotals = callTotals(built.calls, folds, [{ from: "/web", to: "/api", evidence: [post, remove, extra] }]);
+      view.callGaps = [{ fromMember: "web", toMember: "api", evidence: extra, reason: "No Feature cites this file." }];
+      render(<WorkspaceFeatureMap workspace={WORKSPACE} view={view} />);
+      const status = document.querySelector("[data-map-filter-status]");
+      expect(status).toHaveTextContent("2 of 3 observed HTTP requests visible");
+      expect(status).toHaveTextContent("1 request has no Feature pair");
+      expect(document.querySelector("[data-call-gaps]")).toHaveTextContent("src/other.ts");
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Connections", pressed: true }));
+      expect(status).toHaveTextContent("1 of 3");
+      await user.click(screen.getByRole("button", { name: "Show raw API-call arrows" }));
+      expect(status).toHaveTextContent("2 of 3");
+    });
+
     it("does not tell the reader that a request still visible on another Feature pair is hidden", async () => {
       const user = userEvent.setup();
       const { built, state, folds } = folded(true);

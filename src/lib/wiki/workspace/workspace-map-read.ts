@@ -66,7 +66,7 @@ export type WorkspaceMapView = {
   missing: string | null;
   /** Hand-overs the map holds no target for, so it does not draw them. */
   gaps: HandOverGap[];
-  /** Requests between two members that no Feature at one end cites, so the map does not draw them. */
+  /** Requests that lack a drawable Feature at one or both ends. */
   callGaps: CallGap[];
   /** Every Connection, the ones with an end the map does not hold included, in the file's order. */
   connections: WorkspaceConnection[];
@@ -218,7 +218,7 @@ export async function readWorkspaceMap(
     laid: await layOutOverview(workspaceOverview(model, model.externals, folds)),
     rawLaid: folds.length > 0 ? await layOutOverview(workspaceOverview(model)) : null,
     folds,
-    callTotals: callTotals(model.calls, folds),
+    callTotals: callTotals(model.calls, folds, api.calls),
     truncatedMembers: api.members.filter((member) => member.truncated).map((member) => member.name),
     selection,
     selectionUrl: selection && selectedMember ? memberFeatureUrl(selectedMember, selection.feature) : null,

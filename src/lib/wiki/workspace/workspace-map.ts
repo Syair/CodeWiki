@@ -316,7 +316,7 @@ export function workspaceMapModel(
       }
     }
   }
-  const { calls, callGaps } = placeCalls(drawn, memberCalls);
+  const { calls, callGaps } = placeCalls(noted, drawn, memberCalls);
   const externals = [...(crossing.externals ?? [])];
   const connections = (crossing.connections ?? []).map(
     (connection): WorkspaceConnection => {
@@ -424,13 +424,24 @@ function citedBy(member: Drawn): Map<string, Feature[]> {
  * a gap, never guessed onto a Feature; a member that is not on the map draws
  * none of its calls, as it draws none of its Features.
  */
-function placeCalls(drawn: readonly Drawn[], memberCalls: readonly MemberCalls[]) {
+function placeCalls(members: readonly MapMember[], drawn: readonly Drawn[], memberCalls: readonly MemberCalls[]) {
+  const byMember = new Map(members.map((member) => [member.identity, member]));
   const byIdentity = new Map(drawn.map((member) => [member.identity, { member, cited: citedBy(member) }]));
   const pairs = new Map<string, WorkspaceCall>();
   const callGaps: CallGap[] = [];
   for (const between of memberCalls) {
     const [from, to] = [byIdentity.get(between.from), byIdentity.get(between.to)];
-    if (!from || !to) continue;
+    if (!from || !to) {
+      const source = byMember.get(between.from);
+      const target = byMember.get(between.to);
+      if (!source || !target) continue;
+      const missing = !from ? source : target;
+      const reason = missing.note ?? `No Feature map is available for ${missing.name}.`;
+      for (const evidence of between.evidence) {
+        callGaps.push({ fromMember: source.name, toMember: target.name, evidence, reason });
+      }
+      continue;
+    }
     for (const evidence of between.evidence) {
       const callers = from.cited.get(posix(evidence.call.file)) ?? [];
       const callees = to.cited.get(posix(evidence.route.file)) ?? [];

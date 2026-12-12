@@ -610,7 +610,9 @@ function OverviewDiagram({
           </ul>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">
-            No matching requests were found in the scanned files cited by Features.
+            {view.callGaps.length > 0
+              ? "The observed requests could not be matched to Feature pairs. See the gaps below."
+              : "No matching requests were found in the scanned files cited by Features."}
           </p>
         )}
       </section>
