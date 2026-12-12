@@ -32,7 +32,7 @@ import type { FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import { featureMapUrl, featureUrl } from "@/lib/wiki/placement/reader-url";
 import { arrowLabel, FLOW_TYPE, wrappedLines } from "@/lib/wiki/reader/feature-map-flow";
-import { accessMember, memberName } from "./members";
+import { accessMember, hasRegisteredPair, memberName } from "./members";
 import { readApiCalls, type ApiCallCertainty, type ApiCallEvidence } from "./api-calls";
 import type { DeclaredDependency } from "./npm-manifests";
 import { readPackageDependencies } from "./package-dependencies";
@@ -177,10 +177,13 @@ export async function readSystemDiagram(
   /** The cross-member Hand-overs other Workspaces store, which this one reads between its own members too. */
   elsewhere: readonly CrossMemberHandOver[] = [],
 ): Promise<SystemDiagram> {
+  // Only the arrows are used here. The cards, gaps and stored assertions
+  // still need the same reads even with a single registered checkout.
+  const pair = hasRegisteredPair(members);
   const [own, packages, api, held] = await Promise.all([
     Promise.all(members.map(readMember)),
-    readPackageDependencies(members),
-    readApiCalls(members),
+    pair ? readPackageDependencies(members) : { dependencies: [] },
+    pair ? readApiCalls(members) : { calls: [] },
     readWorkspaceMapState(location),
   ]);
   const stored = distinctHandOvers([...(held.status === "ok" ? held.handOvers : []), ...elsewhere]);

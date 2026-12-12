@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { use, useState } from "react";
 import { CircleHelp, Map as MapIcon, TriangleAlert, X } from "lucide-react";
 // Types only: the diagram is read on the server, and its module reads the members' checkouts.
 import type {
@@ -146,15 +146,16 @@ function Evidence({ arrow, names }: { arrow: SystemArrow; names: ReadonlyMap<str
  * is asked anything.
  */
 export function WorkspaceSystemDiagram({
-  diagram,
+  diagram: source,
   titleId,
   mapUrl,
 }: {
-  diagram: SystemDiagram;
+  diagram: SystemDiagram | Promise<SystemDiagram>;
   titleId: string;
   /** The Workspace's Feature map, which draws every member's Features. */
   mapUrl: string;
 }) {
+  const diagram = "then" in source ? use(source) : source;
   const { members, externals, arrows, layout, labels } = diagram;
   const [openArrow, setOpenArrow] = useState<string | null>(null);
   const names = new Map(members.map((member) => [member.identity, member.name]));

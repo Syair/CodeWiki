@@ -54,9 +54,12 @@ export async function readSelection(
   if (!entry.workspace) return { id: entry.id, name: workspaceLabel(entry), gap: entry.gap };
   const workspace = entry.workspace;
   const resolved = await resolveWorkspaceMembers(workspace);
-  const [members, system] = await Promise.all([
+  const [members, elsewhere] = await Promise.all([
     readMemberCards(resolved),
-    diagram ? readSystemDiagram(resolved, workspace.location, await handOversStoredElsewhere(workspace.id)) : null,
+    diagram ? handOversStoredElsewhere(workspace.id) : null,
   ]);
+  // Stream the diagram from the same roster. Search and the member links
+  // are usable while the server is still reading cross-member evidence.
+  const system = elsewhere ? readSystemDiagram(resolved, workspace.location, elsewhere) : null;
   return { id: workspace.id, name: workspace.name, location: workspace.location, members, system, gap: null };
 }

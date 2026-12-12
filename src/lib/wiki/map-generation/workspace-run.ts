@@ -20,6 +20,7 @@
  */
 
 import type { Agent } from "@/lib/agents/agent";
+import { workspaceCheckoutNotice } from "./workspace-checkout-notice";
 import { emptyBucket, type TokenBucket } from "@/lib/agents/token-usage";
 import type { GitPort } from "@/lib/git";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
@@ -93,6 +94,8 @@ export type WorkspaceMemberRun = {
 type WorkspaceMapRunDetail = {
   workspaceId: string;
   workspaceName: string;
+  /** Kept with the run even if the Planning Agent changes. */
+  checkoutNotice?: string;
   members: WorkspaceMemberRun[];
   /** Agent calls and tokens of every member together. */
   usage: TokenBucket;
@@ -327,6 +330,7 @@ const store = createRunStore<WorkspaceMapRunDetail, WorkspaceMapRunInput>({
     return {
       workspaceId: input.workspaceId,
       workspaceName: input.workspaceName,
+      checkoutNotice: workspaceCheckoutNotice(input.agent.id),
       members,
       usage: emptyBucket(),
     };

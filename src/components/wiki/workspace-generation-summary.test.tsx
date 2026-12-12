@@ -56,6 +56,13 @@ afterEach(() => {
 });
 
 describe("WorkspaceGenerationSummary", () => {
+  it("shows the recorded checkout notice even after the run ends", async () => {
+    const checkoutNotice = "Claude Code tools may read other checkouts.";
+    stub({ ...run("ws", "complete", [memberRun("api", "review")]), checkoutNotice });
+    render(<WorkspaceGenerationSummary workspaceId="ws" />);
+    expect(await screen.findByText(checkoutNotice)).toBeVisible();
+  });
+
   it("counts the members of the last run from its own snapshot, and sends the reader to Projects", async () => {
     const fetchMock = stub(
       run("ws", "complete", [memberRun("web", "review"), memberRun("api", "review"), memberRun("docs", "skipped")]),

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   FolderGit2,
   LayoutDashboard,
+  LoaderCircle,
   Map as MapIcon,
   MessageCircleQuestion,
   Radar,
@@ -14,8 +15,19 @@ import {
 } from "lucide-react";
 import type { WorkspaceAskMemberOption } from "@/lib/wiki/ask/workspace-contract";
 import { SECTION_SEGMENTS, workspaceUrl, WORKSPACES_URL, type WorkspaceSection } from "@/lib/wiki/workspace/workspace-url";
-import { Link } from "@/components/wiki/project-link";
+import { Link, useLinkStatus } from "@/components/wiki/project-link";
 import { WorkspaceAskOverlay, WorkspaceAskProvider } from "@/components/wiki/workspace-ask";
+
+function PendingSection({ label }: { label: string }) {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span role="status" className="ml-auto inline-flex items-center">
+      <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+      <span className="sr-only">Opening {label}…</span>
+    </span>
+  );
+}
 
 const ITEMS: { section: WorkspaceSection; label: string; icon: typeof MapIcon }[] = [
   { section: "overview", label: "Overview", icon: LayoutDashboard },
@@ -88,6 +100,7 @@ export function WorkspaceShell({
                   <li key={section} className="shrink-0">
                     <Link
                       href={workspaceUrl(workspace.id, section)}
+                      aria-label={label}
                       aria-current={active ? "page" : undefined}
                       className={`flex items-center gap-2 whitespace-nowrap rounded px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-l-2 ${
                         active
@@ -97,6 +110,7 @@ export function WorkspaceShell({
                     >
                       <Icon className="size-3.5 shrink-0" aria-hidden="true" />
                       {label}
+                      <PendingSection label={label} />
                     </Link>
                   </li>
                 );

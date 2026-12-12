@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MemberCard } from "@/lib/wiki/workspace/member-cards";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
@@ -92,6 +92,18 @@ afterEach(() => {
 });
 
 describe("WorkspaceView Overview", () => {
+  it("offers search and member links while the cross-member diagram is still being read", async () => {
+    let finish!: (diagram: SystemDiagram) => void;
+    const system = new Promise<SystemDiagram>(resolve => { finish = resolve; });
+    await act(async () => renderView("overview", { ...SHOP, system }));
+    expect(screen.getByRole("searchbox")).toBeVisible();
+    expect(screen.getByRole("list", { name: "Projects at a glance" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Reading connections");
+    await act(async () => { finish(NO_RELATION); });
+    expect(screen.getByRole("heading", { name: "How the members relate" })).toBeVisible();
+    expect(screen.queryByText(/Reading connections/)).toBeNull();
+  });
+
   it("names the Workspace and its project count, and opens search on its own screen", () => {
     renderView("overview");
     expect(screen.getByRole("heading", { level: 1, name: "Shop" })).toBeInTheDocument();

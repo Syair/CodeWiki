@@ -135,6 +135,31 @@ test("a search started in one Workspace never shows its answer in another's scre
   await expect(page.getByRole("link", { name: /Screens fixture page/ })).toHaveCount(0);
 });
 
+test("shows pending Workspace navigation while a diagram response is held", async ({ page }) => {
+  await page.goto(url(ids.b, "/settings"));
+  await page.waitForFunction(() => history.state !== null);
+  const nav = page.getByRole("navigation", { name: "Workspace sections" });
+  for (const [label, section] of [["Feature Map", "/map"], ["Overview", ""]]) {
+    const path = url(ids.b, section);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route(request => request.pathname === path, async route => {
+      await gate;
+      await route.continue();
+    }, { times: 1 });
+    const link = nav.getByRole("link", { name: label, exact: true });
+    try {
+      await link.click();
+      await expect(nav.getByRole("status")).toHaveText(`Opening ${label}…`);
+    } finally {
+      release();
+    }
+    await expect(page).toHaveURL(path);
+    await expect(link).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("status")).toHaveCount(0);
+  }
+});
+
 test("every screen of a Workspace is reached by keyboard from its navigation", async ({ page }) => {
   // Two Overview renders, each reading every member (MEMBER_READ_TIMEOUT), and three more screens.
   test.slow();

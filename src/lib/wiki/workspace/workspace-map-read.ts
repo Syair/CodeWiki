@@ -27,6 +27,7 @@ import { foldCalls, type CallFold } from "./call-folds";
 import { judgeConnections } from "./connection-drift";
 import { distinctHandOvers, nameEnd, withStoredHandOvers, type NamedHandOverEnd } from "./cross-member-hand-overs";
 import { readMapMember } from "./map-members";
+import { hasRegisteredPair } from "./members";
 import { CONNECTION_VERB_WORDS, type CrossMemberHandOver } from "./workspace-map-file";
 import { readWorkspaceMapState, type WorkspaceMapState } from "./workspace-map-store";
 import {
@@ -189,7 +190,7 @@ export async function readWorkspaceMap(
   };
   const [own, api, state] = await Promise.all([
     Promise.all(members.map(readMapMember)),
-    readApiCalls(members, scan),
+    hasRegisteredPair(members) ? readApiCalls(members, scan) : { calls: [] },
     readWorkspaceMapState(location),
   ]);
   const held = state.status === "ok" ? state.handOvers : [];

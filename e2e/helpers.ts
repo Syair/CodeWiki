@@ -85,12 +85,10 @@ export async function projectUrl(page: Page, wikiUrl: string): Promise<string> {
 }
 
 /**
- * How long a Workspace screen that reads every member's source may take to
- * answer: the Overview and the Map draw the system diagram, which scans each
- * member's checkout on every request, several seconds per screen on a dev
- * server and over the default 15s on a hosted runner. A client navigation
- * stays on the previous screen until that answer arrives, so a wait for the
- * new URL is a wait for the server (COD-319). Every navigation to such a
+ * A multi-project diagram scans members' checkouts on every request. The
+ * Overview streams its diagram after the member list, while the Map waits
+ * for the scan to judge which calls it can fold. Either can exceed the
+ * default 15s on a hosted runner (COD-319). Every navigation to such a
  * screen, `goto` and `reload` included, takes it as its own timeout: a
  * journey marked slow has a larger budget for its several screens, which a
  * navigation would otherwise inherit, so one that hangs would run on unseen.

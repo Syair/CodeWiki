@@ -610,6 +610,59 @@ async function sourceFiles(root: string, signal?: AbortSignal): Promise<{ files:
   return { files, truncated };
 }
 
+type SourceText = { text: string; fingerprint: string };
+
+async function readBoundedFile(path: string, buffer: Buffer, { signal, onScannedFile }: HttpScanOptions): Promise<SourceText | null> {
+  try {
+    const handle = await open(path, "r");
+    try {
+      if ((await handle.stat()).size > SCAN_LIMITS.bytes) return null;
+      let size = 0;
+      while (size < buffer.length) {
+        signal?.throwIfAborted();
+        const { bytesRead } = await handle.read(buffer, size, buffer.length - size, size);
+        if (bytesRead === 0) break;
+        size += bytesRead;
+      }
+      if (size > SCAN_LIMITS.bytes) return null;
+      const bytes = buffer.subarray(0, size);
+      return { text: bytes.toString("utf8"), fingerprint: onScannedFile ? sourceFingerprint(bytes) : "" };
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    signal?.throwIfAborted();
+    return null;
+  }
+}
+
+/**
+ * Overlap disk waits for the two diagrams only. Own one buffer per open
+ * file and consume each batch in directory order, before reusing the
+ * buffers. Discovery and impact keep their sequential, cancellable reads.
+ */
+async function* sourceTexts(root: string, files: readonly string[], options: HttpScanOptions) {
+  const { signal, scoped } = options;
+  if (scoped) {
+    for (const file of files) {
+      signal?.throwIfAborted();
+      yield { file, source: await scoped.read(file) };
+    }
+    return;
+  }
+  // At most eight handles and 3.2 MB of read buffers per checkout.
+  const width = options.inspectSyntax || signal || options.onSource ? 1 : 8;
+  const buffers = Array.from({ length: Math.min(width, files.length) }, () => Buffer.allocUnsafe(SCAN_LIMITS.bytes + 1));
+  for (let i = 0; i < files.length; i += width) {
+    signal?.throwIfAborted();
+    const batch = files.slice(i, i + width);
+    const sources = await Promise.all(batch.map((path, slot) => readBoundedFile(path, buffers[slot]!, options)));
+    for (const [slot, path] of batch.entries()) {
+      yield { file: manifestLabel(root, path), source: sources[slot] };
+    }
+  }
+}
+
 /** The routes and requests in the readable part of a checkout. Cancellation rejects the scan. */
 export async function readHttpSurface(root: string, options: HttpScanOptions = {}): Promise<HttpSurface> {
   const { signal, onScannedFile, onSource, inspectSyntax, scoped } = options;
@@ -617,49 +670,13 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
   let truncated = found.truncated;
   const routes: HttpRoute[] = [];
   const calls: HttpCall[] = [];
-  const buffer = Buffer.allocUnsafe(SCAN_LIMITS.bytes + 1);
-  for (const path of found.files) {
+  for await (const { file, source } of sourceTexts(root, found.files, options)) {
     signal?.throwIfAborted();
-    let text: string;
-    let fingerprint: string;
-    const file = scoped ? path : manifestLabel(root, path);
-    if (scoped) {
-      const held = await scoped.read(file);
-      signal?.throwIfAborted();
-      if (!held) {
-        truncated = true;
-        continue;
-      }
-      ({ text, fingerprint } = held);
-    } else try {
-      const handle = await open(path, "r");
-      try {
-        if ((await handle.stat()).size > SCAN_LIMITS.bytes) {
-          truncated = true;
-          continue;
-        }
-        let size = 0;
-        while (size < buffer.length) {
-          signal?.throwIfAborted();
-          const { bytesRead } = await handle.read(buffer, size, buffer.length - size, size);
-          if (bytesRead === 0) break;
-          size += bytesRead;
-        }
-        if (size > SCAN_LIMITS.bytes) {
-          truncated = true;
-          continue;
-        }
-        const bytes = buffer.subarray(0, size);
-        fingerprint = onScannedFile ? sourceFingerprint(bytes) : "";
-        text = bytes.toString("utf8");
-      } finally {
-        await handle.close();
-      }
-    } catch {
-      signal?.throwIfAborted();
+    if (!source) {
       truncated = true;
       continue;
     }
+    const { text, fingerprint } = source;
     // Files without any supported HTTP syntax do not need to load a grammar.
     if (inspectSyntax && (extname(file) === PYTHON
       ? !text.includes("@")
@@ -670,7 +687,7 @@ export async function readHttpSurface(root: string, options: HttpScanOptions = {
     const lang = inspectSyntax ? langForPath(file) : null;
     const scan = inspectSyntax
       ? lang && await withTree(text, lang, (tree) => readSyntaxSurface(tree, text, file, options)).catch(() => null)
-      : { file, text, routes: readRoutes(text, file), calls: SCRIPT.has(extname(path)) ? readCalls(text, file) : [] };
+      : { file, text, routes: readRoutes(text, file), calls: SCRIPT.has(extname(file)) ? readCalls(text, file) : [] };
     if (!scan) {
       truncated = true;
       continue;

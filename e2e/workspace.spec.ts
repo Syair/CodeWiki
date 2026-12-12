@@ -47,15 +47,26 @@ test.afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
-async function fakeAgents(page: Page) {
+async function fakeAgents(page: Page, cli?: "codex" | "claude") {
   const real = (await (await api.get("/api/agents")).json()) as { agents: { id: string; transport: string; api?: object }[] };
-  // The button waits for a Planning Agent: a hosted runner has no CLI and no key, so offer the API Agent.
+  // Offer exactly one Planning Agent, regardless of the runner's installed CLIs and keys.
   const agents = real.agents.map((agent) =>
-    agent.transport === "api"
+    !cli && agent.transport === "api"
       ? { ...agent, available: true, api: { ...agent.api, credentialSource: "environment" } }
-      : { ...agent, available: false },
+      : { ...agent, available: agent.id === cli },
   );
   await page.route("**/api/agents", (route) => route.fulfill({ json: { agents } }));
+}
+
+for (const cli of ["claude", "codex"] as const) {
+  test(`Projects explains ${cli} checkout access before starting a run`, async ({ page }) => {
+    await fakeAgents(page, cli);
+    await page.goto(`/w/${encodeURIComponent(workspaceId)}/projects`, { timeout: MEMBER_READ_TIMEOUT });
+    const generate = page.getByRole("button", { name: "Generate Feature maps" });
+    await expect(generate).toBeEnabled();
+    await expect(generate).toHaveAccessibleDescription(/other checkouts and files outside/);
+    await expect(page.getByText(/CodeWiki cannot restrict those reads/)).toBeVisible();
+  });
 }
 
 test("a Workspace starts its members' Feature map generation, and sends each review to its member", async ({ page }) => {
@@ -106,6 +117,7 @@ test("a Workspace starts its members' Feature map generation, and sends each rev
 
   const generate = section.getByRole("button", { name: "Generate Feature maps" });
   await expect(generate).toBeEnabled({ timeout: 30_000 });
+  await expect(generate).not.toHaveAccessibleDescription(/other checkouts/);
   await generate.click();
 
   const review = section.getByRole("link", { name: /^Review the proposal in / });

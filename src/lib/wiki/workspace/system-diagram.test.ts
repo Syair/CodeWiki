@@ -12,6 +12,8 @@ import { featureMapPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import { testFeature, testMap } from "@/test/feature-map";
 import { scratchDir } from "@/test/scratch-dir";
 import { readSystemDiagram } from "./system-diagram";
+import * as apiCalls from "./api-calls";
+import * as packages from "./package-dependencies";
 
 /**
  * A real registry in a scratch home and registered checkouts: `web` hands
@@ -133,7 +135,17 @@ describe("readSystemDiagram", () => {
     await writeMap(api.wikiDir, testMap([testFeature("Serve")]));
     const gone: ResolvedMember = { identity: join(scratch, "work", "gone"), project: null };
 
-    const diagram = await readSystemDiagram([api.member, gone], null);
+    const http = vi.spyOn(apiCalls, "readApiCalls");
+    const manifests = vi.spyOn(packages, "readPackageDependencies");
+    let diagram;
+    try {
+      diagram = await readSystemDiagram([api.member, gone], null);
+      expect(http).not.toHaveBeenCalled();
+      expect(manifests).not.toHaveBeenCalled();
+    } finally {
+      http.mockRestore();
+      manifests.mockRestore();
+    }
 
     expect(diagram.members[1]).toMatchObject({ name: "gone", gap: true, features: null, mapUrl: null });
     expect(diagram.members[1]!.note).toContain("No longer a registered project");

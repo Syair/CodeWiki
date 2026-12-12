@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
+import { sourceFingerprint } from "@/lib/code/hash";
 import { matchPath, readApiCalls } from "./api-calls";
-import { parsePath, readCalls, readHttpSurface, readRoutes } from "./http-routes";
+import { parsePath, readCalls, readHttpSurface, readRoutes, SCAN_LIMITS } from "./http-routes";
 
 let root: string;
 
@@ -92,6 +93,27 @@ describe("matchPath", () => {
 });
 
 describe("readApiCalls", () => {
+  it("keeps file order, the byte limit and the fingerprint of each separate read", async () => {
+    const files = Object.fromEntries(Array.from({ length: 13 }, (_, i) =>
+      [`client-${i}.ts`, `fetch("/orders/${i}");`]));
+    const path = await checkout("ordered", {
+      ...files,
+      "client-05.ts": "x".repeat(SCAN_LIMITS.bytes + 1),
+      "empty.ts": "",
+    });
+    const bytes = Buffer.from([0x2f, 0x2f, 0xff]);
+    await writeFile(join(path, "raw.ts"), bytes);
+    const observed = new Map<string, string>();
+    const surface = await readHttpSurface(path, { onScannedFile: (file, hash) => observed.set(file, hash) });
+    expect(surface.truncated).toBe(true);
+    const ordered = Object.keys(files).sort();
+    expect(surface.calls.map(call => call.file)).toEqual(ordered);
+    expect([...observed.keys()]).toEqual([...ordered, "empty.ts", "raw.ts"]);
+    for (const file of ordered) expect(observed.get(file)).toBe(sourceFingerprint(files[file]));
+    expect(observed.get("empty.ts")).toBe(sourceFingerprint(""));
+    expect(observed.get("raw.ts")).toBe(sourceFingerprint(bytes));
+  });
+
   it("joins a front end's request to the service route it reaches, and ignores calls its own routes serve", async () => {
     const web = await checkout("web", {
       "src/app/api/session/route.ts": "export function GET() {}",

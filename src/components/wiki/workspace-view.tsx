@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { Suspense, useId, useState, useTransition } from "react";
 import { ArrowUpRight, FolderGit2, FolderInput, GitBranch, Pencil, Settings, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { describeFailure } from "@/lib/http/action-result";
@@ -25,7 +25,7 @@ export type ReadableSelection = {
   location: string | null;
   members: MemberCard[];
   /** Drawn on the Overview only; the other screens do not read it. */
-  system: SystemDiagram | null;
+  system: SystemDiagram | Promise<SystemDiagram> | null;
   gap: null;
 };
 /** A Workspace whose save location cannot be read: its members are unknown. */
@@ -180,11 +180,17 @@ export function WorkspaceView({ section, selected, projects }: Props) {
               <WorkspaceSearchForm workspace={readable} idPrefix={`${ids}-search`} />
             </section>
             {readable.system && (
-              <WorkspaceSystemDiagram
-                diagram={readable.system}
-                titleId={`${ids}-system-title`}
-                mapUrl={workspaceMapUrl(readable.id)}
-              />
+              <Suspense key={readable.id} fallback={
+                <p role="status" className="mt-8 rounded-lg border border-border p-4 text-sm text-muted-foreground">
+                  Reading connections between projects…
+                </p>
+              }>
+                <WorkspaceSystemDiagram
+                  diagram={readable.system}
+                  titleId={`${ids}-system-title`}
+                  mapUrl={workspaceMapUrl(readable.id)}
+                />
+              </Suspense>
             )}
             <MemberGlance workspace={readable} titleId={`${ids}-glance-title`} />
             <WorkspaceGenerationSummary key={`generation:${readable.id}`} workspaceId={readable.id} />
