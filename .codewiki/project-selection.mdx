@@ -1,21 +1,26 @@
 ---
 title: Project selection
 type: flow
-generated_at_sha: 8c2f17f
-generated_at: 2026-08-22T07:43:15.438Z
+generated_at_sha: 003b327e7d59
+generated_at: 2026-12-12T00:48:37.955Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/components/project-switcher.tsx
     symbol: ProjectSwitcher
-    body_hash: 33c4e9fbc7d4c23d
+    body_hash: 9d0901681e34a968
     signature_hash: 69659ac5f3bd6d0e
+  - kind: symbol
+    path: src/lib/projects/projects-client.ts
+    symbol: switchProject
+    body_hash: 97e99b4c47ccce87
+    signature_hash: da3707aff3c04740
   - kind: symbol
     path: src/app/api/projects/current/route.ts
     symbol: POST
-    body_hash: 8b60ec165032e92a
+    body_hash: d7386b9a09de14b3
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/projects/registry.ts
@@ -23,195 +28,178 @@ references:
     body_hash: ed16cb986aeac4b1
     signature_hash: 4dc91f8b5d45afae
   - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: loadRegistry
-    body_hash: 4f55a8c2085d2ca8
-    signature_hash: fd2db3a46b6e9a14
+    path: src/components/project-switcher.tsx
+    symbol: openDefaultProject
+    body_hash: cc931da794e4f596
+    signature_hash: 057382c454c23938
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: getCurrentProject
     body_hash: a9c886e7dc0c609e
     signature_hash: 715a34334569e02a
   - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: effectiveWikiDir
-    body_hash: 14530f4761a09ef3
-    signature_hash: a92a65c4fda6cb71
-  - kind: symbol
-    path: src/lib/wiki/store/target.ts
-    symbol: getTargetCwd
-    body_hash: 9c77e117030c2e8e
-    signature_hash: ad04c0050fb441b0
-  - kind: symbol
     path: src/lib/wiki/store/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: 134ba0478e48b1e5
-    signature_hash: 5bcfef47f6da87a6
-  - kind: symbol
-    path: src/app/(app)/layout.tsx
-    symbol: AppLayout
-    body_hash: 8b32b2df2401d6fd
-    signature_hash: dd4fa24aaf17378d
+    body_hash: 4bc6e7678622cd96
+    signature_hash: b1f4825b93ad606c
   - kind: symbol
     path: src/app/page.tsx
     symbol: Home
-    body_hash: c5525253eb22aa43
+    body_hash: beb9d6e327293934
     signature_hash: 8637d2f6227e2b56
   - kind: symbol
-    path: src/lib/wiki/store/wiki-pages.ts
-    symbol: listPagesWithFrontmatter
-    body_hash: bd1f2ccd80771ff2
-    signature_hash: 4d93f1b49079d089
-  - kind: lines
-    path: src/components/project-switcher.tsx
-    lines:
-      - 23
-      - 34
-    body_hash: 72d2bf4b90f0f9eb
+    path: src/lib/wiki/page/page-url.ts
+    symbol: PROJECT_HOME_URL
+    body_hash: 08e21550198a9569
+    signature_hash: 91dbb13d40352a08
   - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: Registry
-    body_hash: 9311a66c208f91d8
-    signature_hash: 7aacb39fbbd9e4e7
+    path: src/lib/wiki/placement/reader-url.ts
+    symbol: scopedWikiUrl
+    body_hash: 2ffbff963fc545d4
+    signature_hash: e7cb04c0240c67e6
   - kind: symbol
-    path: src/lib/http/action-result.ts
-    symbol: readActionResponse
-    body_hash: 37424060c7a2fb14
-    signature_hash: 375882eeb4d05bd3
+    path: src/lib/wiki/workspace/reader-scope.ts
+    symbol: resolveReaderScope
+    body_hash: 09d0f6cf9e46eb62
+    signature_hash: 4e0a5e8c8cd8a45e
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: fdaac76f4adbaa21
+    signature_hash: dd4fa24aaf17378d
+  - kind: symbol
+    path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: projectIdOpenings
+    body_hash: 967d14a15890d95d
+    signature_hash: 848c84cbe4830ee0
+  - kind: symbol
+    path: src/components/project-binding.tsx
+    symbol: ProjectBinding
+    body_hash: 5a71fccdb02a564f
+    signature_hash: b5dbe147ef135b5c
+  - kind: symbol
+    path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: resolveRegisteredProjectId
+    body_hash: ea6cc32dffe5c468
+    signature_hash: e344f7754af82872
+  - kind: symbol
+    path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: bindProjectCheckout
+    body_hash: 384fdd527f0044ae
+    signature_hash: 105d6979766764ca
 capabilities:
+  - path: src/lib/projects/projects-client.ts
+    symbol: switchProject
+    purpose: Set the default project from the browser using a registered path
+    status: exported
+    body_hash: 97e99b4c47ccce87
+    signature_hash: da3707aff3c04740
   - path: src/lib/projects/registry.ts
     symbol: setCurrentProject
-    purpose: change the active/current project the app is showing, persist the selection
+    purpose: Save the registered project that the app should open by default
     status: exported
     body_hash: ed16cb986aeac4b1
     signature_hash: 4dc91f8b5d45afae
   - path: src/lib/projects/registry.ts
     symbol: getCurrentProject
-    purpose: read which project is currently selected
+    purpose: Find the registered project selected as the default
     status: exported
     body_hash: a9c886e7dc0c609e
     signature_hash: 715a34334569e02a
-  - path: src/lib/projects/registry.ts
-    symbol: loadRegistry
-    purpose: load the list of registered projects and the current selection
-    status: exported
-    body_hash: 4f55a8c2085d2ca8
-    signature_hash: fd2db3a46b6e9a14
-  - path: src/lib/projects/registry.ts
-    symbol: effectiveWikiDir
-    purpose: get the directory a project's wiki is written to and read from
-    status: exported
-    body_hash: 14530f4761a09ef3
-    signature_hash: a92a65c4fda6cb71
-  - path: src/lib/wiki/store/target.ts
-    symbol: getTargetCwd
-    purpose: get the source root path of the codebase currently being documented
-    status: exported
-    body_hash: 9c77e117030c2e8e
-    signature_hash: ad04c0050fb441b0
   - path: src/lib/wiki/store/target.ts
     symbol: resolveAppWikiTarget
-    purpose: resolve which codebase and which wiki directory the GUI request should read
+    purpose: Resolve the default project's source and wiki directories for one request
     status: exported
-    body_hash: 134ba0478e48b1e5
-    signature_hash: 5bcfef47f6da87a6
+    body_hash: 4bc6e7678622cd96
+    signature_hash: b1f4825b93ad606c
+  - path: src/lib/wiki/placement/reader-url.ts
+    symbol: scopedWikiUrl
+    purpose: Build a project-scoped wiki URL or keep the legacy route when the id is absent
+    status: exported
+    body_hash: 2ffbff963fc545d4
+    signature_hash: e7cb04c0240c67e6
+  - path: src/lib/wiki/workspace/reader-scope.ts
+    symbol: resolveReaderScope
+    purpose: Resolve the project and checkout named by a reader URL or identify an ambiguous link
+    status: exported
+    body_hash: 09d0f6cf9e46eb62
+    signature_hash: 4e0a5e8c8cd8a45e
+  - path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: projectIdOpenings
+    purpose: Find which registered checkouts open their own wiki by Project id
+    status: exported
+    body_hash: 967d14a15890d95d
+    signature_hash: 848c84cbe4830ee0
+  - path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: resolveRegisteredProjectId
+    purpose: Find the checkout that a Project id opens on this machine
+    status: exported
+    body_hash: ea6cc32dffe5c468
+    signature_hash: e344f7754af82872
+  - path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: bindProjectCheckout
+    purpose: Choose which registered checkout serves links to a shared Project id
+    status: exported
+    body_hash: 384fdd527f0044ae
+    signature_hash: 105d6979766764ca
 id: 01KXKNXBJ6VT1H3TEFB8QDYNHS
 provenance: outline
 parent: 01KVX7S6KA3MNBGNRK2X2CTZJ1
 ---
 
-Switching projects turns a single click in the top-bar switcher into one line of persisted state — the registry's `currentPath` — and then relies on Next.js server re-rendering to make every server component pick that line back up. There is no client-side project context and no prop threading: the new selection lives in a JSON file on disk, and a full router refresh re-runs the layout, header, and landing page against it.
+The **default project** determines where a visit to `/` begins. A tab with a Project id in its URL keeps reading that project when someone changes the default in another tab.
 
 <AtAGlance
-  purpose="Point the whole running app at a different codebase by clicking a switcher row."
-  inputs="A project's absolute source path (the clicked row)."
-  outputs="Persisted registry.currentPath; a re-rendered shell landing on the new project's wiki."
-  guarantees="The write is atomic (tmp+rename); every server render reads the registry fresh, so the switch is visible to the next request from any tab."
-  boundary="Selection and propagation only — not project add/remove/migrate, and not how individual wiki pages render."
+  purpose="Trace a switcher row to the Feature map that opens in the tab."
+  inputs="The registered checkout path selected in the header."
+  outputs="A saved default path and a full navigation to the project home."
+  guarantees="A URL with a Project id resolves that id independently of the default."
+  boundary="The default belongs to the registry. A separate local choice decides where a shared Project id opens."
 />
 
-## The sequence
+## A switch from the header
 
 <Mermaid
-  title="Click to re-rendered shell"
-  caption="The client never holds project state — it writes the registry, then forces a server refresh that re-reads it."
+  title="The next request chooses the landing URL"
+  caption="The selected path goes to the registry. The browser opens the root so the server can resolve the current default and its Project id."
   chart={`sequenceDiagram
-  participant U as User
-  participant SW as ProjectSwitcher (client)
-  participant API as POST /api/projects/current
-  participant REG as registry (~/.codewiki/config.json)
-  participant R as Next router
-  participant LO as AppLayout (server)
-  participant PG as Home / page.tsx (server)
-  U->>SW: click a project row
-  SW->>API: POST { path }
-  API->>REG: setCurrentProject(path)
-  REG-->>API: Project (currentPath written)
-  API-->>SW: 200 { ...project }
-  SW->>SW: refresh() re-GET /api/projects
-  SW->>R: router.push("/") + router.refresh()
-  R->>LO: re-render layout
-  LO->>REG: loadRegistry()
-  R->>PG: render "/"
-  PG->>REG: resolveAppWikiTarget → getCurrentProject
-  PG-->>U: redirect to new project's landing page`}
+  participant Tab as Project switcher
+  participant API as Projects API
+  participant Reg as Registry
+  participant Home as Root page
+  Tab->>API: POST /api/projects/current with path
+  API->>Reg: Select registered project
+  Reg-->>API: Saved project
+  API-->>Tab: Success
+  Tab->>Home: Full navigation to /
+  Home->>Reg: Read default and resolve wiki
+  alt Valid Project id
+    Home-->>Tab: Redirect to project-scoped Feature map
+  else No usable id
+    Home-->>Tab: Redirect to /wiki/features
+  end`}
 />
 
-<StepList>
-<Step number={1} title="The click fires switchTo">
-Each project row's button calls **`switchTo(path)`** in <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" />. It POSTs `{ path }` to `/api/projects/current` and reads the response through `readActionResponse`. On failure it sets the inline `error` state and stops — nothing is mutated.
-</Step>
+A row in <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" /> sends its checkout path through <Citation path="src/lib/projects/projects-client.ts" symbol="switchProject" />. The route checks for a nonempty path. Inside the registry write queue, the server looks up the registered project and copies the entry's own path spelling into `currentPath`. An unknown path fails the lookup. <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> <Citation path="src/lib/projects/registry.ts" symbol="setCurrentProject" />
 
-<Step number={2} title="The API writes currentPath">
-<Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> validates the body then calls **`setCurrentProject(path)`**. That function loads the registry, refuses a path that isn't a registered project, stores the registered entry's own path in `reg.currentPath` (`target.path`), and writes the file atomically (tmp + rename). This one field is the *entire* server-side mutation.
-</Step>
+On a failed response the switcher shows the error and stays put. On success it closes the menu and calls `window.location.assign("/")`. This resets the tab's in-memory state, including the Planning feed and Ask store, and leaves the old project's deep link behind. <Citation path="src/components/project-switcher.tsx" symbol="openDefaultProject" />
 
-<Step number={3} title="The client re-lands on /">
-Back in `switchTo`, success triggers `refresh()` (a re-GET of `/api/projects` to repaint the panel), closes the dropdown, then inside a `startTransition` runs `router.push("/")` **and** `router.refresh()`. Pushing to `/` avoids a 404 — the old project's slug almost never exists in the new project's wiki.
-</Step>
+## Why the address matters
 
-<Step number={4} title="The shell re-renders against the new registry">
-`router.refresh()` re-runs the server components. <Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> calls `loadRegistry()` again and re-feeds the switcher; `/` runs <Citation path="src/app/page.tsx" symbol="Home" /> which resolves the target from the *new* `currentPath` and redirects to that project's landing page.
-</Step>
-</StepList>
+The root page asks for a reader scope with no project segment. This reads the current registry selection and fixes the source and wiki directories for that request. With no current project, the app uses `CODEWIKI_TARGET` or the process working directory and its in-tree wiki. <Citation path="src/lib/projects/registry.ts" symbol="getCurrentProject" /> <Citation path="src/lib/wiki/store/target.ts" symbol="resolveAppWikiTarget" />
 
-<Note type="info" title="Why a file, not a React context">
-The registry is deliberately re-read on **every** server-side access rather than cached (<Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" />). A switch performed in one browser tab is therefore visible to the next request from any tab — the selection is process-wide shared state, and `router.refresh()` is the only mechanism needed to propagate it.
-</Note>
+The destination is the Feature map at `/p/<id>/wiki/features` for a valid Project id, or `/wiki/features` when the wiki has no usable id. Reading the wiki never creates an id. A request that already names a project resolves it among registered checkouts. A malformed, unknown or ambiguous id has its own outcome and cannot silently open the default. <Citation path="src/app/page.tsx" symbol="Home" /> <Citation path="src/lib/wiki/page/page-url.ts" symbol="PROJECT_HOME_URL" /> <Citation path="src/lib/wiki/placement/reader-url.ts" symbol="scopedWikiUrl" /> <Citation path="src/lib/wiki/workspace/reader-scope.ts" symbol="resolveReaderScope" />
 
-## What state is mutated
+The layout gives the switcher each registered project's id and where links to it open. A canonical tab uses its URL to name the displayed project. A Workspace has no displayed project and offers a link to a member's own wiki only if its id opens that checkout. <Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="projectIdOpenings" />
 
-The switch touches exactly two places — one durable, one ephemeral.
+## When two checkouts share an id
 
-- **Durable:** `currentPath` in `~/.codewiki/config.json`, via `setCurrentProject`. The `projects` array is untouched. The write is atomic, so a crash mid-switch leaves either the old or new selection, never a corrupt file.
-- **Ephemeral (client):** after the round-trip, `switchTo` calls `refresh()`, which replaces the switcher's local `registry` state with the freshly-enriched GET response and clears `error`/`open`.
+<WorkedExample title="Two copies of the same wiki" takeaway="Changing the default path and changing the checkout for project links have independent effects.">
+Suppose `/work/api` and `/review/api` both hold the same Project id. Set the default to `/review/api`. If links are already bound to `/work/api`, the canonical URL still opens `/work/api`. If neither copy has been chosen, the reader asks which one to use.
 
-<Note type="tip" title="The same pattern reused elsewhere">
-`remove()` uses the identical shape: mutate the registry via the API, then `router.push("/")` (only if the removed project was current) + `router.refresh()`. Removing the current project makes `removeProject` fall back to `remaining[0]?.path ?? null`, so the re-render lands on whatever project is left — or the empty state.
-</Note>
-
-## How the selection reaches the layout and header
-
-Neither the layout nor the header receives the active project as a live prop from the client. Both are **server components** that read the registry on render.
-
-**The header masthead** is built in `AppLayout`, which awaits `loadRegistry()` and passes the whole registry to `<ProjectSwitcher initial={registry} />`. The switcher derives its button label — `current?.name ?? "No project"` — from the project whose `path` matches `registry.currentPath`, falling back to `registry.projects[0]` and then `null` when there is no match. Because `router.refresh()` re-runs `AppLayout`, the freshly-loaded registry flows back in as a new `initial`, and the button relabels to the new project.
-
-**The wiki body** never sees the registry directly. Server routes that need "which codebase, which wiki dir" call <Citation path="src/lib/wiki/store/target.ts" symbol="resolveAppWikiTarget" />, which resolves the project exactly once at the request/render boundary: an explicit `cwd` uses `getProjectByPath(cwd)`, while no override uses `getCurrentProject()`. It sets `cwd` to the override or selected project's path, falling back to `CODEWIKI_TARGET` or `process.cwd()`, and sets `wikiDir` to `effectiveWikiDir(project)` when a project exists or `join(cwd, WIKI_DIR)` otherwise. Read <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for that resolved shape and <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> for the full route surface.
-
-## The landing page with and without a current project
-
-<Citation path="src/app/page.tsx" symbol="Home" /> has no landing UI of its own — it resolves the target, lists the wiki's pages, and `redirect()`s to the best entry page. Its behaviour splits on whether the resolved wiki has any pages, not on whether a project is technically "selected."
-
-<WorkedExample title="Where '/' sends the reader" takeaway="A generated wiki lands on its root overview; an empty one lands on the Plan flow.">
-`Home()` runs `resolveAppWikiTarget()`, then `listPagesWithFrontmatter(wikiDir)`, then picks:
-
-`landing = overviews.find(p => !p.parent) ?? overviews[0] ?? pages[0]`
-
-- **Current project with a generated wiki** → a root (`!parent`) overview exists → redirect to `pageUrl(that overview)`. Since the Category tier, this preferring-a-root filter keeps the reader off some nested Area mid-forest.
-- **Current project, no root overview but other pages** → redirect to the first overview, else the first page of any kind.
-- **No pages at all** (fresh or not-yet-generated project) → `landing` is `undefined` → redirect to `/wiki/plan`, the natural entry for an empty wiki.
+Open **Change checkout for links** in the displayed project's switcher. Select `/review/api` and confirm. The app now opens that checkout's Feature map for the shared id. The registry default stays as it was.
 </WorkedExample>
 
-**"No current project" is handled by `resolveAppWikiTarget()`.** If no project is found, it uses `CODEWIKI_TARGET` or `process.cwd()` as `cwd` and `join(cwd, WIKI_DIR)` as `wikiDir`; if that dir has no pages, the reader simply lands on `/wiki/plan`. The GUI adapter tolerates an ungenerated wiki by design — it never throws `WikiNotGeneratedError` the way the agent adapter does.
+The dialog sends the previously displayed path as `expectedPath`. The server checks the holders and the previous binding while updating the local choice. A conflicting confirmation requires a reload. A checkout that has since taken a different id cannot receive the old binding. <Citation path="src/components/project-binding.tsx" symbol="ProjectBinding" /> <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="resolveRegisteredProjectId" /> <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="bindProjectCheckout" />
 
-For the broader picture of where the switcher sits and how projects are registered, see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" /> and <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.
+See <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" /> for the surrounding header and <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the directories a reader uses.

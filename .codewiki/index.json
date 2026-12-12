@@ -816,32 +816,38 @@
       "url": "/wiki/app-shell-and-project-switcher--01KVX7VWB4F86C0BWZD2EKVRKK",
       "title": "App shell and project switcher",
       "type": "overview",
-      "purpose": "The app shell is the fixed top-bar chrome that wraps every route — logo, global search and \"New page\" (on a project's routes only), the global Agent control, theme toggle, and the project switcher — while a nested layout slots a project's sidebar and page, or a Workspace's shell…",
+      "purpose": "The app shell is the header shared by the project reader and Workspace screens.",
       "role": "area",
       "parent": "01M074SDHBDNHSDGCM9BGBZB33",
       "provenance": "agent-expand",
       "references": [
+        "src/app/layout.tsx",
         "src/app/(app)/layout.tsx",
         "src/lib/wiki/workspace/project-checkouts.ts",
         "src/components/wiki/header-actions.tsx",
         "src/components/wiki/agent-model-control.tsx",
         "src/components/theme-toggle.tsx",
-        "src/lib/projects/registry.ts",
         "src/components/project-switcher.tsx",
         "src/lib/projects/projects-client.ts",
         "src/app/api/projects/route.ts",
         "src/app/page.tsx",
-        "src/lib/wiki/workspace/reader-scope.ts"
+        "src/lib/wiki/workspace/reader-scope.ts",
+        "src/components/project-binding.tsx",
+        "src/lib/projects/registry.ts",
+        "src/lib/projects/project-state.ts"
       ],
       "symbols": [
         "src/app/(app)/layout.tsx#AppLayout",
         "src/app/api/projects/route.ts#PATCH",
+        "src/app/layout.tsx#RootLayout",
         "src/app/page.tsx#Home",
+        "src/components/project-binding.tsx#ProjectBinding",
         "src/components/project-switcher.tsx#ProjectSwitcher",
         "src/components/project-switcher.tsx#openDefaultProject",
         "src/components/theme-toggle.tsx#ThemeToggle",
         "src/components/wiki/agent-model-control.tsx#GlobalAgentControl",
         "src/components/wiki/header-actions.tsx#HeaderActions",
+        "src/lib/projects/project-state.ts#updateProjectStateGroup",
         "src/lib/projects/projects-client.ts#setProjectOutput",
         "src/lib/projects/registry.ts#loadRegistry",
         "src/lib/wiki/workspace/project-checkouts.ts#bindProjectCheckout",
@@ -851,7 +857,64 @@
       ],
       "files": [],
       "lines": [],
-      "capabilities": []
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/workspace/project-checkouts.ts",
+          "symbol": "readProjectCheckouts",
+          "purpose": "List registered projects and read their wiki Project ids",
+          "status": "exported",
+          "body_hash": "4389b142f525be3d",
+          "signature_hash": "7e573e26cbce55fa"
+        },
+        {
+          "path": "src/lib/wiki/workspace/project-checkouts.ts",
+          "symbol": "projectIdOpenings",
+          "purpose": "Determine where each registered project's Project id opens on this machine",
+          "status": "exported",
+          "body_hash": "967d14a15890d95d",
+          "signature_hash": "848c84cbe4830ee0"
+        },
+        {
+          "path": "src/lib/projects/projects-client.ts",
+          "symbol": "setProjectOutput",
+          "purpose": "Repoint the project's wiki directory or move its contents first",
+          "status": "exported",
+          "body_hash": "5a3bbf124c7198ba",
+          "signature_hash": "7b763ab9171cb240"
+        },
+        {
+          "path": "src/lib/wiki/workspace/reader-scope.ts",
+          "symbol": "resolveReaderScope",
+          "purpose": "Resolve the reader URL to a checkout or a request for a choice",
+          "status": "exported",
+          "body_hash": "09d0f6cf9e46eb62",
+          "signature_hash": "4e0a5e8c8cd8a45e"
+        },
+        {
+          "path": "src/lib/projects/registry.ts",
+          "symbol": "loadRegistry",
+          "purpose": "Load registered projects and bootstrap the default project on first use",
+          "status": "exported",
+          "body_hash": "4f55a8c2085d2ca8",
+          "signature_hash": "fd2db3a46b6e9a14"
+        },
+        {
+          "path": "src/lib/wiki/workspace/project-checkouts.ts",
+          "symbol": "bindProjectCheckout",
+          "purpose": "Select the checkout used by links to a shared Project id",
+          "status": "exported",
+          "body_hash": "384fdd527f0044ae",
+          "signature_hash": "105d6979766764ca"
+        },
+        {
+          "path": "src/lib/projects/project-state.ts",
+          "symbol": "updateProjectStateGroup",
+          "purpose": "Change a group of project state entries together with one locked file replacement",
+          "status": "exported",
+          "body_hash": "364ac8a2b82ee83f",
+          "signature_hash": "363ee62e88566033"
+        }
+      ]
     },
     {
       "id": "01KWBCRZ4SDTJPMEAMWSX51ECK",
@@ -1283,120 +1346,151 @@
       "parent": "01M35YPN556V424BD71RKY0MC8",
       "provenance": "outline",
       "references": [
-        "src/app/api/ask/route.ts",
-        "src/lib/wiki/ask/ask.ts",
         "src/components/wiki/ask-store.ts",
+        "src/app/api/ask/route.ts",
+        "src/app/api/http-errors.ts",
         "src/app/api/preamble.ts",
+        "src/lib/wiki/operations/project-agent.ts",
+        "src/lib/wiki/ask/project-transcript.ts",
+        "src/lib/wiki/ask/ask.ts",
         "src/lib/agents/agent-json.ts",
-        "src/app/api/http-errors.ts"
+        "src/lib/wiki/ask/workspace-scope.ts",
+        "src/lib/wiki/ask/workspace-ask.ts",
+        "src/lib/wiki/ask/workspace-retrieval.ts",
+        "src/lib/wiki/ask/workspace-corpus.ts"
       ],
       "symbols": [
         "src/app/api/ask/route.ts#POST",
-        "src/app/api/ask/route.ts#parseTranscript",
-        "src/app/api/http-errors.ts#handle",
-        "src/app/api/http-errors.ts#parseJson",
-        "src/app/api/preamble.ts#requireAgent",
+        "src/app/api/http-errors.ts#parseBody",
         "src/app/api/preamble.ts#requireProjectTarget",
-        "src/components/wiki/ask-store.ts#cancelAskTurn",
         "src/components/wiki/ask-store.ts#submitAskQuestion",
         "src/lib/agents/agent-json.ts#generateValidatedJson",
-        "src/lib/wiki/ask/ask.ts#askWindow",
-        "src/lib/wiki/ask/ask.ts#buildAskPrompt",
         "src/lib/wiki/ask/ask.ts#buildAskToolset",
         "src/lib/wiki/ask/ask.ts#runAskTurn",
         "src/lib/wiki/ask/ask.ts#validateAskResponse",
-        "src/lib/wiki/ask/ask.ts#writeAskMcpConfig"
+        "src/lib/wiki/ask/ask.ts#writeAskMcpConfig",
+        "src/lib/wiki/ask/project-transcript.ts#parseAskTranscript",
+        "src/lib/wiki/ask/workspace-ask.ts#bindAnswer",
+        "src/lib/wiki/ask/workspace-ask.ts#runWorkspaceAskTurn",
+        "src/lib/wiki/ask/workspace-corpus.ts#captureCanonicalPageProof",
+        "src/lib/wiki/ask/workspace-retrieval.ts#workspaceRetrieval",
+        "src/lib/wiki/ask/workspace-scope.ts#readAskScope",
+        "src/lib/wiki/operations/project-agent.ts#requireProjectAgent"
       ],
       "files": [],
       "lines": [],
       "capabilities": [
         {
-          "path": "src/app/api/http-errors.ts",
-          "symbol": "parseJson",
-          "purpose": "parse a JSON request and return a 400 error for malformed JSON",
+          "path": "src/components/wiki/ask-store.ts",
+          "symbol": "submitAskQuestion",
+          "purpose": "Submit one Ask question and settle it in the conversation for its scope",
           "status": "exported",
-          "body_hash": "d27c671717505794",
-          "signature_hash": "69b77aa90e8f6dc2"
+          "body_hash": "a6a8796ee16767f0",
+          "signature_hash": "1b0ca6ebc581b5c6"
+        },
+        {
+          "path": "src/app/api/http-errors.ts",
+          "symbol": "parseBody",
+          "purpose": "Read and validate a JSON request with byte and time limits",
+          "status": "exported",
+          "body_hash": "ce3a6d715886a650",
+          "signature_hash": "df02348ef9948130"
         },
         {
           "path": "src/app/api/preamble.ts",
           "symbol": "requireProjectTarget",
-          "purpose": "resolve a registered project and its effective wiki directory",
+          "purpose": "Resolve a request to one registered project and its wiki directory",
           "status": "exported",
-          "body_hash": "926bb85aac56becb",
-          "signature_hash": "fb335ce7f13e3b3f"
+          "body_hash": "ff0434acfee9a672",
+          "signature_hash": "c41d449f694c943a"
         },
         {
-          "path": "src/app/api/preamble.ts",
-          "symbol": "requireAgent",
-          "purpose": "resolve an available Agent with a requested model and effort",
+          "path": "src/lib/wiki/operations/project-agent.ts",
+          "symbol": "requireProjectAgent",
+          "purpose": "Choose an available Agent with the project's capacity and telemetry settings",
           "status": "exported",
-          "body_hash": "d1eafabff477c5ab",
-          "signature_hash": "f7ab1531fc097a11"
+          "body_hash": "b9a5520152782af9",
+          "signature_hash": "d696bc1c5ab2e243"
         },
         {
-          "path": "src/app/api/http-errors.ts",
-          "symbol": "handle",
-          "purpose": "map route errors to HTTP responses",
+          "path": "src/lib/wiki/ask/project-transcript.ts",
+          "symbol": "parseAskTranscript",
+          "purpose": "Bound project Ask history and discard malformed turns",
           "status": "exported",
-          "body_hash": "8dcbb92caacf17db",
-          "signature_hash": "178c7c5934ed1084"
+          "body_hash": "85465d088d1f3799",
+          "signature_hash": "b77f328e81969e1d"
         },
         {
           "path": "src/lib/wiki/ask/ask.ts",
           "symbol": "runAskTurn",
-          "purpose": "answer one question using wiki evidence and validate its page references",
+          "purpose": "Answer one question using a single project's wiki and validate Page links",
           "status": "exported",
-          "body_hash": "24da99ea52ed68af",
+          "body_hash": "ad1bd13a737a1367",
           "signature_hash": "473f9a1e2e56e8d7"
         },
         {
           "path": "src/lib/wiki/ask/ask.ts",
           "symbol": "buildAskToolset",
-          "purpose": "give an Agent read-only wiki search and page retrieval tools",
-          "status": "exported",
-          "body_hash": "f7a80f0e10c3aea9",
-          "signature_hash": "d4e86330f89baf72"
+          "purpose": "Bind in-process read-only wiki tools to a specific project",
+          "status": "internal",
+          "body_hash": "31fd1a427c302873",
+          "signature_hash": "5b574ce58ef77c46"
         },
         {
           "path": "src/lib/wiki/ask/ask.ts",
           "symbol": "writeAskMcpConfig",
-          "purpose": "attach a project-scoped wiki MCP server to a CLI Agent invocation",
-          "status": "exported",
-          "body_hash": "d58abcf92625325b",
-          "signature_hash": "45c5eeab1be3df73"
-        },
-        {
-          "path": "src/lib/wiki/ask/ask.ts",
-          "symbol": "askWindow",
-          "purpose": "keep the latest six Ask conversation turns",
-          "status": "exported",
-          "body_hash": "548540c33a007756",
-          "signature_hash": "b0c2eb63a79a13a3"
-        },
-        {
-          "path": "src/lib/wiki/ask/ask.ts",
-          "symbol": "buildAskPrompt",
-          "purpose": "assemble an Ask question with conversation history and wiki evidence",
-          "status": "exported",
-          "body_hash": "49828bdd2cfd6022",
-          "signature_hash": "cc24aedf64d9e344"
-        },
-        {
-          "path": "src/lib/wiki/ask/ask.ts",
-          "symbol": "validateAskResponse",
-          "purpose": "resolve answer page slugs and verify attributed quotes against page text",
-          "status": "exported",
-          "body_hash": "4255ebd15e3f66ec",
-          "signature_hash": "86d79653d795acc7"
+          "purpose": "Create a temporary read-only wiki MCP configuration for a CLI Agent",
+          "status": "internal",
+          "body_hash": "116d9b0adcd8a5a9",
+          "signature_hash": "04cfffc50ce493d0"
         },
         {
           "path": "src/lib/agents/agent-json.ts",
           "symbol": "generateValidatedJson",
-          "purpose": "invoke an Agent and retry output that fails JSON extraction or schema validation",
+          "purpose": "Request structured Agent output and validate it against a schema",
           "status": "exported",
-          "body_hash": "7eeb5994e5c333c3",
+          "body_hash": "7fee5d5bbe9cc44b",
           "signature_hash": "368f940c5715a71c"
+        },
+        {
+          "path": "src/lib/wiki/ask/ask.ts",
+          "symbol": "validateAskResponse",
+          "purpose": "Check project Page slugs and quotes against the wiki",
+          "status": "internal",
+          "body_hash": "f31dd22a83bb7735",
+          "signature_hash": "1a661a0fc37cc452"
+        },
+        {
+          "path": "src/lib/wiki/ask/workspace-scope.ts",
+          "symbol": "readAskScope",
+          "purpose": "Resolve Workspace members, their checkouts and the roster digest for Ask",
+          "status": "exported",
+          "body_hash": "c05b2c1a7749abdc",
+          "signature_hash": "dcbca106dfc4c52f"
+        },
+        {
+          "path": "src/lib/wiki/ask/workspace-ask.ts",
+          "symbol": "runWorkspaceAskTurn",
+          "purpose": "Answer a question from selected Workspace wikis with coverage and checked citations",
+          "status": "exported",
+          "body_hash": "6258355a651e73d6",
+          "signature_hash": "fe3e146de66303ff"
+        },
+        {
+          "path": "src/lib/wiki/ask/workspace-retrieval.ts",
+          "symbol": "workspaceRetrieval",
+          "purpose": "Provide bounded search and passage retrieval across Workspace members",
+          "status": "exported",
+          "body_hash": "85ddbccf835234f6",
+          "signature_hash": "b66490ed7b8c848f"
+        },
+        {
+          "path": "src/lib/wiki/ask/workspace-corpus.ts",
+          "symbol": "captureCanonicalPageProof",
+          "purpose": "Verify that cited member Pages still resolve to the canonical reader destinations",
+          "status": "exported",
+          "body_hash": "0c2a02d0347d8d8e",
+          "signature_hash": "9152f2b30c3bc4c5"
         }
       ]
     },
@@ -1415,17 +1509,20 @@
         "src/components/wiki/ask-page.tsx",
         "src/components/wiki/ask-overlay.tsx",
         "src/components/wiki/ask-turns.tsx",
-        "src/components/wiki/ask-store.ts",
-        "src/components/wiki/ask-markdown.tsx"
+        "src/components/wiki/ask-markdown.tsx",
+        "src/components/wiki/workspace-ask-turns.tsx"
       ],
       "symbols": [
         "src/components/wiki/ask-markdown.tsx#AskMarkdown",
         "src/components/wiki/ask-markdown.tsx#renderAskInline",
         "src/components/wiki/ask-overlay.tsx#AskOverlay",
         "src/components/wiki/ask-page.tsx#AskPage",
-        "src/components/wiki/ask-store.ts#AskExchange",
-        "src/components/wiki/ask-turns.tsx#AskAnswerView",
-        "src/components/wiki/ask-turns.tsx#AskExchangeView"
+        "src/components/wiki/ask-turns.tsx#AskAnswerBody",
+        "src/components/wiki/ask-turns.tsx#AskExchangeFrame",
+        "src/components/wiki/ask-turns.tsx#AskExchangeView",
+        "src/components/wiki/workspace-ask-turns.tsx#WorkspaceAskExchangeView",
+        "src/components/wiki/workspace-ask-turns.tsx#citationHref",
+        "src/components/wiki/workspace-ask-turns.tsx#citedPage"
       ],
       "files": [],
       "lines": [],
@@ -1433,34 +1530,66 @@
         {
           "path": "src/components/wiki/ask-turns.tsx",
           "symbol": "AskExchangeView",
-          "purpose": "render an Ask question with its pending, error, or answer state",
+          "purpose": "Render a project Ask question with its response, Page links and retrieval notice",
           "status": "exported",
-          "body_hash": "7001f0d0f20d45aa",
-          "signature_hash": "67e6b3286f934607"
+          "body_hash": "40349163063e73fe",
+          "signature_hash": "9b63a1e3e13983dc"
         },
         {
           "path": "src/components/wiki/ask-turns.tsx",
-          "symbol": "AskAnswerView",
-          "purpose": "render an Ask answer with copy control, Page links, sources, and retrieval notice",
+          "symbol": "AskExchangeFrame",
+          "purpose": "Display an Ask question with an optional note, error, pending state or answer",
           "status": "exported",
-          "body_hash": "62318fb01c8bfd35",
-          "signature_hash": "d18b1cb2b89e90b6"
+          "body_hash": "e413f206ee18b86f",
+          "signature_hash": "d1b2176de86f5d0f"
+        },
+        {
+          "path": "src/components/wiki/ask-turns.tsx",
+          "symbol": "AskAnswerBody",
+          "purpose": "Show answer text, copy controls, Page links and collapsible quotes",
+          "status": "exported",
+          "body_hash": "050e65ad30242f1c",
+          "signature_hash": "776316da24e5de35"
         },
         {
           "path": "src/components/wiki/ask-markdown.tsx",
           "symbol": "AskMarkdown",
-          "purpose": "render limited markdown in an Ask answer as safe React elements",
+          "purpose": "Render limited Markdown in Ask answers without HTML or embedded navigation",
           "status": "exported",
-          "body_hash": "e642b57611d58ce8",
+          "body_hash": "34a3537bf5ffc2d4",
           "signature_hash": "895eff509459704c"
         },
         {
           "path": "src/components/wiki/ask-markdown.tsx",
           "symbol": "renderAskInline",
-          "purpose": "render bold, italic, and inline code in Ask text or quotes",
+          "purpose": "Format inline code and emphasis in an answer or quote",
           "status": "exported",
-          "body_hash": "c3e62323b7d30500",
+          "body_hash": "e9e9fb3193e4dea4",
           "signature_hash": "35a02c636644b671"
+        },
+        {
+          "path": "src/components/wiki/workspace-ask-turns.tsx",
+          "symbol": "WorkspaceAskExchangeView",
+          "purpose": "Render an Ask turn with Workspace coverage and member-specific citations",
+          "status": "exported",
+          "body_hash": "3ed988dcab1a194b",
+          "signature_hash": "02bb3976e65cb7ab"
+        },
+        {
+          "path": "src/components/wiki/workspace-ask-turns.tsx",
+          "symbol": "citedPage",
+          "purpose": "Prepare a member-labelled Page chip for a Workspace answer",
+          "status": "exported",
+          "body_hash": "12c242c8e383e517",
+          "signature_hash": "171be05f8fcc0c95"
+        },
+        {
+          "path": "src/components/wiki/workspace-ask-turns.tsx",
+          "symbol": "citationHref",
+          "purpose": "Build the Workspace citation URL when the member's checkout is still openable",
+          "status": "exported",
+          "body_hash": "1a14d952206eb2e5",
+          "signature_hash": "9f71b5fd0ef2b477"
         }
       ]
     },
@@ -11023,44 +11152,57 @@
       "url": "/wiki/project-selection--01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "title": "Project selection",
       "type": "flow",
-      "purpose": "Point the whole running app at a different codebase by clicking a switcher row.",
+      "purpose": "Trace a switcher row to the Feature map that opens in the tab.",
       "role": "content",
       "parent": "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "provenance": "outline",
       "references": [
         "src/components/project-switcher.tsx",
+        "src/lib/projects/projects-client.ts",
         "src/app/api/projects/current/route.ts",
         "src/lib/projects/registry.ts",
         "src/lib/wiki/store/target.ts",
-        "src/app/(app)/layout.tsx",
         "src/app/page.tsx",
-        "src/lib/wiki/store/wiki-pages.ts",
-        "src/lib/http/action-result.ts"
+        "src/lib/wiki/page/page-url.ts",
+        "src/lib/wiki/placement/reader-url.ts",
+        "src/lib/wiki/workspace/reader-scope.ts",
+        "src/app/(app)/layout.tsx",
+        "src/lib/wiki/workspace/project-checkouts.ts",
+        "src/components/project-binding.tsx"
       ],
       "symbols": [
         "src/app/(app)/layout.tsx#AppLayout",
         "src/app/api/projects/current/route.ts#POST",
         "src/app/page.tsx#Home",
+        "src/components/project-binding.tsx#ProjectBinding",
         "src/components/project-switcher.tsx#ProjectSwitcher",
-        "src/lib/http/action-result.ts#readActionResponse",
-        "src/lib/projects/registry.ts#Registry",
-        "src/lib/projects/registry.ts#effectiveWikiDir",
+        "src/components/project-switcher.tsx#openDefaultProject",
+        "src/lib/projects/projects-client.ts#switchProject",
         "src/lib/projects/registry.ts#getCurrentProject",
-        "src/lib/projects/registry.ts#loadRegistry",
         "src/lib/projects/registry.ts#setCurrentProject",
-        "src/lib/wiki/store/target.ts#getTargetCwd",
+        "src/lib/wiki/page/page-url.ts#PROJECT_HOME_URL",
+        "src/lib/wiki/placement/reader-url.ts#scopedWikiUrl",
         "src/lib/wiki/store/target.ts#resolveAppWikiTarget",
-        "src/lib/wiki/store/wiki-pages.ts#listPagesWithFrontmatter"
+        "src/lib/wiki/workspace/project-checkouts.ts#bindProjectCheckout",
+        "src/lib/wiki/workspace/project-checkouts.ts#projectIdOpenings",
+        "src/lib/wiki/workspace/project-checkouts.ts#resolveRegisteredProjectId",
+        "src/lib/wiki/workspace/reader-scope.ts#resolveReaderScope"
       ],
       "files": [],
-      "lines": [
-        "src/components/project-switcher.tsx#L23-34"
-      ],
+      "lines": [],
       "capabilities": [
+        {
+          "path": "src/lib/projects/projects-client.ts",
+          "symbol": "switchProject",
+          "purpose": "Set the default project from the browser using a registered path",
+          "status": "exported",
+          "body_hash": "97e99b4c47ccce87",
+          "signature_hash": "da3707aff3c04740"
+        },
         {
           "path": "src/lib/projects/registry.ts",
           "symbol": "setCurrentProject",
-          "purpose": "change the active/current project the app is showing, persist the selection",
+          "purpose": "Save the registered project that the app should open by default",
           "status": "exported",
           "body_hash": "ed16cb986aeac4b1",
           "signature_hash": "4dc91f8b5d45afae"
@@ -11068,42 +11210,58 @@
         {
           "path": "src/lib/projects/registry.ts",
           "symbol": "getCurrentProject",
-          "purpose": "read which project is currently selected",
+          "purpose": "Find the registered project selected as the default",
           "status": "exported",
           "body_hash": "a9c886e7dc0c609e",
           "signature_hash": "715a34334569e02a"
         },
         {
-          "path": "src/lib/projects/registry.ts",
-          "symbol": "loadRegistry",
-          "purpose": "load the list of registered projects and the current selection",
-          "status": "exported",
-          "body_hash": "4f55a8c2085d2ca8",
-          "signature_hash": "fd2db3a46b6e9a14"
-        },
-        {
-          "path": "src/lib/projects/registry.ts",
-          "symbol": "effectiveWikiDir",
-          "purpose": "get the directory a project's wiki is written to and read from",
-          "status": "exported",
-          "body_hash": "14530f4761a09ef3",
-          "signature_hash": "a92a65c4fda6cb71"
-        },
-        {
-          "path": "src/lib/wiki/store/target.ts",
-          "symbol": "getTargetCwd",
-          "purpose": "get the source root path of the codebase currently being documented",
-          "status": "exported",
-          "body_hash": "9c77e117030c2e8e",
-          "signature_hash": "ad04c0050fb441b0"
-        },
-        {
           "path": "src/lib/wiki/store/target.ts",
           "symbol": "resolveAppWikiTarget",
-          "purpose": "resolve which codebase and which wiki directory the GUI request should read",
+          "purpose": "Resolve the default project's source and wiki directories for one request",
           "status": "exported",
-          "body_hash": "134ba0478e48b1e5",
-          "signature_hash": "5bcfef47f6da87a6"
+          "body_hash": "4bc6e7678622cd96",
+          "signature_hash": "b1f4825b93ad606c"
+        },
+        {
+          "path": "src/lib/wiki/placement/reader-url.ts",
+          "symbol": "scopedWikiUrl",
+          "purpose": "Build a project-scoped wiki URL or keep the legacy route when the id is absent",
+          "status": "exported",
+          "body_hash": "2ffbff963fc545d4",
+          "signature_hash": "e7cb04c0240c67e6"
+        },
+        {
+          "path": "src/lib/wiki/workspace/reader-scope.ts",
+          "symbol": "resolveReaderScope",
+          "purpose": "Resolve the project and checkout named by a reader URL or identify an ambiguous link",
+          "status": "exported",
+          "body_hash": "09d0f6cf9e46eb62",
+          "signature_hash": "4e0a5e8c8cd8a45e"
+        },
+        {
+          "path": "src/lib/wiki/workspace/project-checkouts.ts",
+          "symbol": "projectIdOpenings",
+          "purpose": "Find which registered checkouts open their own wiki by Project id",
+          "status": "exported",
+          "body_hash": "967d14a15890d95d",
+          "signature_hash": "848c84cbe4830ee0"
+        },
+        {
+          "path": "src/lib/wiki/workspace/project-checkouts.ts",
+          "symbol": "resolveRegisteredProjectId",
+          "purpose": "Find the checkout that a Project id opens on this machine",
+          "status": "exported",
+          "body_hash": "ea6cc32dffe5c468",
+          "signature_hash": "e344f7754af82872"
+        },
+        {
+          "path": "src/lib/wiki/workspace/project-checkouts.ts",
+          "symbol": "bindProjectCheckout",
+          "purpose": "Choose which registered checkout serves links to a shared Project id",
+          "status": "exported",
+          "body_hash": "384fdd527f0044ae",
+          "signature_hash": "105d6979766764ca"
         }
       ]
     },
@@ -15189,6 +15347,7 @@
       "01KYY8QV5YGNBC0QGMDGA7RCBV"
     ],
     "src/app/layout.tsx": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01KYY8QV5YGNBC0QGMDGA7RCBV",
       "01KYY8EMACQ13T0KKTRAYN1P85"
@@ -15278,6 +15437,10 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KXMXEGW015EXKB0GRVB9WE31"
     ],
+    "src/components/project-binding.tsx": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
+    ],
     "src/components/project-switcher.test.tsx": [
       "01KYY8X1YW914K1N2WHTFQ2D5M"
     ],
@@ -15363,7 +15526,6 @@
     "src/components/wiki/ask-store.ts": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV",
       "01M35YN56APBKZPDH29FSPEM7M",
-      "01M35YJSRXN0RWV4YE0MC13QDK",
       "01KYYC1MGDTN6GT2BDGEH6TQ47"
     ],
     "src/components/wiki/ask-turns.tsx": [
@@ -15732,7 +15894,8 @@
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/components/wiki/workspace-ask-turns.tsx": [
-      "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+      "01M35YMBWSNQ6DTRJZ24F7Q1MV",
+      "01M35YJSRXN0RWV4YE0MC13QDK"
     ],
     "src/components/wiki/workspace-ask.tsx": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
@@ -16042,7 +16205,6 @@
       "01KYYC1MGDTN6GT2BDGEH6TQ47",
       "01KY3ZVYEA97ZTMSGQ36ZS0S32",
       "01KY3W4NWFT9NSM33KS3N05MF2",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KX7PFTF5QT3WD73FKF16206N",
       "01KYYEX1MDYJMHRFA2Q4W18TZK"
@@ -16094,8 +16256,12 @@
       "01M0K71N5H1K8J8XTGBPF077M8",
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
-    "src/lib/projects/projects-client.ts": [
+    "src/lib/projects/project-state.ts": [
       "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/projects/projects-client.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/projects/registry.ts": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
@@ -16181,13 +16347,26 @@
       "01KWBCZBANEXPN4CHEKSN0NXC0"
     ],
     "src/lib/wiki/ask/project-transcript.ts": [
-      "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+      "01M35YMBWSNQ6DTRJZ24F7Q1MV",
+      "01M35YN56APBKZPDH29FSPEM7M"
     ],
     "src/lib/wiki/ask/workspace-ask-members.ts": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
+    "src/lib/wiki/ask/workspace-ask.ts": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
     "src/lib/wiki/ask/workspace-contract.ts": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+    ],
+    "src/lib/wiki/ask/workspace-corpus.ts": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
+    "src/lib/wiki/ask/workspace-retrieval.ts": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
+    "src/lib/wiki/ask/workspace-scope.ts": [
+      "01M35YN56APBKZPDH29FSPEM7M"
     ],
     "src/lib/wiki/categories/categories-rebalance.ts": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
@@ -16435,6 +16614,9 @@
       "01KX7PFTF5QT3WD73FKF16206N",
       "01KX7P5V6ZNAXH4YGWJHY0R1HE"
     ],
+    "src/lib/wiki/operations/project-agent.ts": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
     "src/lib/wiki/page/body-view.ts": [
       "01M0RW0Y682TDS5V4ZX965STVX"
     ],
@@ -16507,6 +16689,7 @@
       "01KY2SYWS3HW2X7M9QV876EN4N",
       "01KY3W4NWFT9NSM33KS3N05MF2",
       "01KY541EPBQXTEFPWR5PKE9QN9",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KY3ZWDC2MZWGNC9SZ4T7ZDZ1",
       "01M06QZPTZ4Z76YF8ABYC52NNP",
@@ -16568,6 +16751,9 @@
       "01M073F3YHJZ576XREGNEEDWB9",
       "01M06QZPTZTM52FQW0SFYF1XJH",
       "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/placement/reader-url.ts": [
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/wiki/planning-lifecycle.ts": [
       "01M0JG50KZGH8KVRHRH00067TW",
@@ -17109,7 +17295,6 @@
       "01M0RW0Y682TDS5V4ZX965STVX",
       "01KY541EPBQXTEFPWR5PKE9QN9",
       "01KY309B60DN7PZGCXJF40WC5N",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KY3VZ26G019TWVT4033J14W7"
     ],
@@ -17124,10 +17309,12 @@
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/lib/wiki/workspace/project-checkouts.ts": [
-      "01KVX7VWB4F86C0BWZD2EKVRKK"
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/wiki/workspace/reader-scope.ts": [
-      "01KVX7VWB4F86C0BWZD2EKVRKK"
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/wiki/workspace/workspace-url.ts": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S",
@@ -17331,9 +17518,6 @@
     "src/app/api/ask/route.ts#POST": [
       "01M35YN56APBKZPDH29FSPEM7M"
     ],
-    "src/app/api/ask/route.ts#parseTranscript": [
-      "01M35YN56APBKZPDH29FSPEM7M"
-    ],
     "src/app/api/categorize/route.ts#POST": [
       "01M0S32ZMWDJ6YB226G3ZBHBK4",
       "01KYYE93TFRK779Z21AE6E1PJV",
@@ -17386,7 +17570,6 @@
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/app/api/http-errors.ts#handle": [
-      "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01M35YK4ERY8M1HS3HAY1F4T1H",
       "01KY8RQR2F77RVVKAF153RSPEV",
@@ -17398,8 +17581,10 @@
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
+    "src/app/api/http-errors.ts#parseBody": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
     "src/app/api/http-errors.ts#parseJson": [
-      "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01M35YK4ERY8M1HS3HAY1F4T1H",
       "01KY8RQR2F77RVVKAF153RSPEV",
@@ -17433,7 +17618,6 @@
     ],
     "src/app/api/preamble.ts#requireAgent": [
       "01KYY74C0H768G42C9Z747NKJN",
-      "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV"
     ],
     "src/app/api/preamble.ts#requireProjectTarget": [
@@ -17497,6 +17681,7 @@
       "01KYY8QV5YGNBC0QGMDGA7RCBV"
     ],
     "src/app/layout.tsx#RootLayout": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KYY8QV5YGNBC0QGMDGA7RCBV",
       "01KYY8EMACQ13T0KKTRAYN1P85"
     ],
@@ -17609,13 +17794,18 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KXMXEGW015EXKB0GRVB9WE31"
     ],
+    "src/components/project-binding.tsx#ProjectBinding": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
+    ],
     "src/components/project-switcher.tsx#ProjectSwitcher": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
     "src/components/project-switcher.tsx#openDefaultProject": [
-      "01KVX7VWB4F86C0BWZD2EKVRKK"
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/components/theme-toggle.tsx#ThemeToggle": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
@@ -17751,8 +17941,7 @@
       "01M35YJSRXN0RWV4YE0MC13QDK"
     ],
     "src/components/wiki/ask-store.ts#AskExchange": [
-      "01M35YMBWSNQ6DTRJZ24F7Q1MV",
-      "01M35YJSRXN0RWV4YE0MC13QDK"
+      "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/components/wiki/ask-store.ts#AskScope": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
@@ -17764,8 +17953,7 @@
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/components/wiki/ask-store.ts#cancelAskTurn": [
-      "01M35YMBWSNQ6DTRJZ24F7Q1MV",
-      "01M35YN56APBKZPDH29FSPEM7M"
+      "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/components/wiki/ask-store.ts#cancelAskTurnsWhere": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
@@ -17783,7 +17971,10 @@
     "src/components/wiki/ask-store.ts#useAskConversation": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
-    "src/components/wiki/ask-turns.tsx#AskAnswerView": [
+    "src/components/wiki/ask-turns.tsx#AskAnswerBody": [
+      "01M35YJSRXN0RWV4YE0MC13QDK"
+    ],
+    "src/components/wiki/ask-turns.tsx#AskExchangeFrame": [
       "01M35YJSRXN0RWV4YE0MC13QDK"
     ],
     "src/components/wiki/ask-turns.tsx#AskExchangeView": [
@@ -18242,8 +18433,15 @@
     "src/components/wiki/workspace-ask-page.tsx#WorkspaceAskPage": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
+    "src/components/wiki/workspace-ask-turns.tsx#WorkspaceAskExchangeView": [
+      "01M35YJSRXN0RWV4YE0MC13QDK"
+    ],
     "src/components/wiki/workspace-ask-turns.tsx#citationHref": [
-      "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+      "01M35YMBWSNQ6DTRJZ24F7Q1MV",
+      "01M35YJSRXN0RWV4YE0MC13QDK"
+    ],
+    "src/components/wiki/workspace-ask-turns.tsx#citedPage": [
+      "01M35YJSRXN0RWV4YE0MC13QDK"
     ],
     "src/components/wiki/workspace-ask.tsx#WorkspaceAskProvider": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
@@ -18856,7 +19054,6 @@
     "src/lib/http/action-result.ts#readActionResponse": [
       "01KY3ZVYEA97ZTMSGQ36ZS0S32",
       "01KY3W4NWFT9NSM33KS3N05MF2",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KX7PFTF5QT3WD73FKF16206N",
       "01KYYEX1MDYJMHRFA2Q4W18TZK"
@@ -18936,14 +19133,16 @@
       "01M0K71N5H1K8J8XTGBPF077M8",
       "01KYHB003TTJ4GDXGDAACGH3GS"
     ],
+    "src/lib/projects/project-state.ts#updateProjectStateGroup": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
     "src/lib/projects/projects-client.ts#setProjectOutput": [
       "01KVX7VWB4F86C0BWZD2EKVRKK"
     ],
-    "src/lib/projects/registry.ts#Registry": [
+    "src/lib/projects/projects-client.ts#switchProject": [
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/projects/registry.ts#effectiveWikiDir": [
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
     "src/lib/projects/registry.ts#getCurrentProject": [
@@ -18952,7 +19151,6 @@
     "src/lib/projects/registry.ts#loadRegistry": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
     "src/lib/projects/registry.ts#setCurrentProject": [
@@ -19023,12 +19221,6 @@
     "src/lib/wiki/ask/ask-client.ts#askQuestion": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
-    "src/lib/wiki/ask/ask.ts#askWindow": [
-      "01M35YN56APBKZPDH29FSPEM7M"
-    ],
-    "src/lib/wiki/ask/ask.ts#buildAskPrompt": [
-      "01M35YN56APBKZPDH29FSPEM7M"
-    ],
     "src/lib/wiki/ask/ask.ts#buildAskToolset": [
       "01M35YN56APBKZPDH29FSPEM7M"
     ],
@@ -19042,13 +19234,29 @@
       "01M35YN56APBKZPDH29FSPEM7M"
     ],
     "src/lib/wiki/ask/project-transcript.ts#parseAskTranscript": [
-      "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+      "01M35YMBWSNQ6DTRJZ24F7Q1MV",
+      "01M35YN56APBKZPDH29FSPEM7M"
     ],
     "src/lib/wiki/ask/workspace-ask-members.ts#resolveWorkspaceAskCitation": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
+    "src/lib/wiki/ask/workspace-ask.ts#bindAnswer": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
+    "src/lib/wiki/ask/workspace-ask.ts#runWorkspaceAskTurn": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
     "src/lib/wiki/ask/workspace-contract.ts#WorkspaceAskResponse": [
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
+    ],
+    "src/lib/wiki/ask/workspace-corpus.ts#captureCanonicalPageProof": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
+    "src/lib/wiki/ask/workspace-retrieval.ts#workspaceRetrieval": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
+    "src/lib/wiki/ask/workspace-scope.ts#readAskScope": [
+      "01M35YN56APBKZPDH29FSPEM7M"
     ],
     "src/lib/wiki/categories/categories-rebalance.ts#matchCategories": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
@@ -19703,6 +19911,9 @@
       "01M0K71N5H1K8J8XTGBPF077M8",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
+    "src/lib/wiki/operations/project-agent.ts#requireProjectAgent": [
+      "01M35YN56APBKZPDH29FSPEM7M"
+    ],
     "src/lib/wiki/page/body-view.ts#scannableBodyLines": [
       "01M0RW0Y682TDS5V4ZX965STVX"
     ],
@@ -19803,6 +20014,9 @@
     ],
     "src/lib/wiki/page/page-structure.ts#validatePageStructure": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ"
+    ],
+    "src/lib/wiki/page/page-url.ts#PROJECT_HOME_URL": [
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/wiki/page/page-url.ts#canonicalPageSegment": [
       "01KY3ZWDC2MZWGNC9SZ4T7ZDZ1"
@@ -19939,6 +20153,9 @@
     ],
     "src/lib/wiki/placement/policy.ts#resolveTrunk": [
       "01M073F3YHJZ576XREGNEEDWB9"
+    ],
+    "src/lib/wiki/placement/reader-url.ts#scopedWikiUrl": [
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/wiki/planning-lifecycle.ts#CoverageResultOp": [
       "01KYHBEB75RR2HTGQJY7GY23RB"
@@ -21319,9 +21536,6 @@
     "src/lib/wiki/store/target.ts#WikiTarget": [
       "01KWBD2EFZC94VR7PJ69E4ESYG"
     ],
-    "src/lib/wiki/store/target.ts#getTargetCwd": [
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
-    ],
     "src/lib/wiki/store/target.ts#resolveAgentWikiTarget": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01M0K7ZDFV096FVD6FHJY4QCWK",
@@ -21350,7 +21564,6 @@
     ],
     "src/lib/wiki/store/wiki-pages.ts#listPagesWithFrontmatter": [
       "01KY309B60DN7PZGCXJF40WC5N",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KY3VZ26G019TWVT4033J14W7"
     ],
     "src/lib/wiki/store/wiki-pages.ts#loadWikiPages": [
@@ -21384,16 +21597,22 @@
       "01M35YMBWSNQ6DTRJZ24F7Q1MV"
     ],
     "src/lib/wiki/workspace/project-checkouts.ts#bindProjectCheckout": [
-      "01KVX7VWB4F86C0BWZD2EKVRKK"
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/wiki/workspace/project-checkouts.ts#projectIdOpenings": [
-      "01KVX7VWB4F86C0BWZD2EKVRKK"
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/wiki/workspace/project-checkouts.ts#readProjectCheckouts": [
       "01KVX7VWB4F86C0BWZD2EKVRKK"
     ],
+    "src/lib/wiki/workspace/project-checkouts.ts#resolveRegisteredProjectId": [
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
+    ],
     "src/lib/wiki/workspace/reader-scope.ts#resolveReaderScope": [
-      "01KVX7VWB4F86C0BWZD2EKVRKK"
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/lib/wiki/workspace/workspace-url.ts#legacyWorkspaceRedirect": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S"

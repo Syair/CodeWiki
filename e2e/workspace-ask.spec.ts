@@ -139,7 +139,9 @@ async function billingPage(path: string, owner: string) {
 
 test.beforeAll(async ({ playwright, baseURL }) => {
   origin = baseURL!;
-  api = await playwright.request.newContext({ baseURL });
+  // The same fixture spans several browser journeys. Its next read or write
+  // can otherwise reuse a socket the dev server is closing after an idle gap.
+  api = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Connection: "close" } });
   scratch = await mkdtemp(join(tmpdir(), "cw-ask-"));
   const web = await checkout("ask-web", { id: true, map: "01M9AK00000000000000000M0A" });
   const shop = await checkout("ask-api", { id: true });
