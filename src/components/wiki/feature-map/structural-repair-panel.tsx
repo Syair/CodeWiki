@@ -4,14 +4,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { describeFailure } from "@/lib/http/action-result";
 import type { FeatureChange } from "@/lib/wiki/map-integrator/diff";
-import type { StructuralRepair } from "@/lib/wiki/map-integrator/structural-repair";
+import type { StructuralRepair, StructuralRepairPreview } from "@/lib/wiki/map-integrator/structural-repair";
 import { applyRepair, previewRepair } from "@/lib/wiki/map-integrator/structural-repair-client";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/components/wiki/project-link";
 import { useMapFeatures } from "./map-features";
 
 /** One Reference of the Feature: its citation unit, how it reads, and whether it reads Broken. */
-export type RepairEvidence = { unit: string; label: string; broken: boolean };
+export type RepairEvidence = { unit: string; label: string; broken: boolean; lineRange: boolean };
 
 type Choice = StructuralRepair["kind"];
 
@@ -33,7 +33,7 @@ const FIELD = "mt-0.5 w-full max-w-full rounded-md border border-border bg-backg
 
 /**
  * The structural repair of one Feature. Every Feature can take a Reference
- * the reader names, for behaviour that grew into code it does not cite; a
+ * the reader names or replace a line range after its code moved. A
  * Feature whose evidence reads Broken can also have a Broken Reference
  * replaced or removed, or be retired. The reader picks the repair: nothing
  * reconnects a Broken Reference to a symbol with a similar name. The review
@@ -55,18 +55,21 @@ export function StructuralRepairPanel({
   const others = useMapFeatures().filter((feature) => feature.featureId !== featureId);
   const broken = evidence.filter((entry) => entry.broken);
   const onlyOne = evidence.length === 1;
-  // The repairs of a Broken Reference are offered only while one reads Broken.
-  const choices: readonly Choice[] = broken.length > 0 ? ["replace", "remove", "retire", "add"] : ["add"];
+  const replaceable = evidence.filter(entry => entry.broken || entry.lineRange);
+  const hasRange = evidence.some(entry => entry.lineRange);
+  const choices: readonly Choice[] = broken.length > 0
+    ? ["replace", "remove", "retire", "add"]
+    : hasRange ? ["replace", "add"] : ["add"];
 
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<Choice>(choices[0]!);
-  const [target, setTarget] = useState(broken[0]?.unit ?? "");
+  const [picked, setTarget] = useState(broken[0]?.unit ?? replaceable[0]?.unit);
+  const targets = choice === "remove" ? broken : replaceable;
+  const target = targets.find(entry => entry.unit === picked)?.unit ?? targets[0]?.unit ?? "";
   const [replacement, setReplacement] = useState("");
   const [addition, setAddition] = useState("");
   const [successor, setSuccessor] = useState("");
-  const [review, setReview] = useState<{ repair: StructuralRepair; revision: string; changes: FeatureChange[] } | null>(
-    null,
-  );
+  const [review, setReview] = useState<({ repair: StructuralRepair } & Omit<StructuralRepairPreview, "ok">) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [written, setWritten] = useState<Choice | null>(null);
@@ -126,7 +129,7 @@ export function StructuralRepairPanel({
       setError(describeFailure(result, "The repair"));
       return;
     }
-    setReview({ repair: asked, revision: result.data.revision, changes: result.data.changes });
+    setReview({ ...result.data, repair: asked });
   };
 
   const apply = async () => {
@@ -161,7 +164,7 @@ export function StructuralRepairPanel({
   if (!open) {
     return (
       <Button variant="outline" size="sm" className="mt-2" onClick={() => setOpen(true)}>
-        {broken.length > 0 ? "Repair this Feature" : "Add a Reference"}
+        {replaceable.length > 0 ? "Repair this Feature" : "Add a Reference"}
       </Button>
     );
   }
@@ -173,11 +176,10 @@ export function StructuralRepairPanel({
       data-structural-repair={review ? "review" : "choose"}
     >
       <p className="text-xs leading-5 text-muted-foreground">
-        {broken.length > 0
-          ? "A Reference of this Feature no longer resolves: its symbol or its file is gone. Choose the repair. " +
-            "Nothing reconnects it to a similar name, and you review the change before anything is written."
-          : "Add a Reference when the Feature's behaviour now lives partly in code it does not cite. Name the code " +
-            "yourself: nothing guesses it, and you review the change before anything is written."}
+        {broken.length > 0 && "A Reference no longer resolves. Choose which repair to make. "}
+        {hasRange && "You can replace a line range even when it still resolves. "}
+        {replaceable.length === 0 && "Add a Reference when the Feature now uses code it does not cite. "}
+        You choose the code and review the change before anything is written.
       </p>
 
       <fieldset className="mt-2 space-y-1">
@@ -195,7 +197,9 @@ export function StructuralRepairPanel({
                 onChange={() => edit(setChoice)(kind)}
               />
               <span>
-                {CHOICE_LABEL[kind]}
+                {kind === "replace" && hasRange
+                  ? broken.length > 0 ? "Replace a Broken Reference or line range" : "Replace a line range"
+                  : CHOICE_LABEL[kind]}
                 {disabled && (
                   <span className="block text-[11px] text-muted-foreground">
                     It is the Feature&apos;s only Reference, and a Feature is asserted only on evidence. Replace it, or
@@ -232,7 +236,7 @@ export function StructuralRepairPanel({
       {(choice === "replace" || choice === "remove") && (
         <div className="mt-2">
           <label htmlFor={`${id}-target`} className="block text-xs font-medium">
-            Broken Reference
+            {choice === "replace" && hasRange ? "Reference to replace" : "Broken Reference"}
           </label>
           <select
             id={`${id}-target`}
@@ -241,7 +245,7 @@ export function StructuralRepairPanel({
             onChange={(event) => edit(setTarget)(event.target.value)}
             className={`${FIELD} font-mono text-[12px]`}
           >
-            {broken.map((entry) => (
+            {targets.map((entry) => (
               <option key={entry.unit} value={entry.unit}>
                 {entry.label}
               </option>
@@ -300,6 +304,13 @@ export function StructuralRepairPanel({
               <RepairChange key={change.item} change={change} />
             ))}
           </ul>
+          {review.capture && (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {review.capture.clean ? "Captured at HEAD " : "Captured with local changes at HEAD "}
+              <code className="break-all">{review.capture.commit}</code>.
+              Apply captures the new Reference again against the current checkout.
+            </p>
+          )}
           <p className="mt-1.5 text-[11px] text-muted-foreground">
             Every other capture, of this Feature or another, stays as it is.
           </p>

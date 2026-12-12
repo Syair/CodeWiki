@@ -4,89 +4,128 @@ type: module
 capabilities:
   - path: src/components/wiki/ask-turns.tsx
     symbol: AskExchangeView
-    purpose: render an Ask question with its pending, error, or answer state
+    purpose: Render a project Ask question with its response, Page links and retrieval notice
     status: exported
-    body_hash: 7001f0d0f20d45aa
-    signature_hash: 67e6b3286f934607
+    body_hash: 40349163063e73fe
+    signature_hash: 9b63a1e3e13983dc
   - path: src/components/wiki/ask-turns.tsx
-    symbol: AskAnswerView
-    purpose: render an Ask answer with copy control, Page links, sources, and retrieval notice
+    symbol: AskExchangeFrame
+    purpose: Display an Ask question with an optional note, error, pending state or answer
     status: exported
-    body_hash: 62318fb01c8bfd35
-    signature_hash: d18b1cb2b89e90b6
+    body_hash: e413f206ee18b86f
+    signature_hash: d1b2176de86f5d0f
+  - path: src/components/wiki/ask-turns.tsx
+    symbol: AskAnswerBody
+    purpose: Show answer text, copy controls, Page links and collapsible quotes
+    status: exported
+    body_hash: 050e65ad30242f1c
+    signature_hash: 776316da24e5de35
   - path: src/components/wiki/ask-markdown.tsx
     symbol: AskMarkdown
-    purpose: render limited markdown in an Ask answer as safe React elements
+    purpose: Render limited Markdown in Ask answers without HTML or embedded navigation
     status: exported
-    body_hash: e642b57611d58ce8
+    body_hash: 34a3537bf5ffc2d4
     signature_hash: 895eff509459704c
   - path: src/components/wiki/ask-markdown.tsx
     symbol: renderAskInline
-    purpose: render bold, italic, and inline code in Ask text or quotes
+    purpose: Format inline code and emphasis in an answer or quote
     status: exported
-    body_hash: c3e62323b7d30500
+    body_hash: e9e9fb3193e4dea4
     signature_hash: 35a02c636644b671
-generated_at_sha: 16ed6a2
-generated_at: 2026-09-23T01:37:09.524Z
+  - path: src/components/wiki/workspace-ask-turns.tsx
+    symbol: WorkspaceAskExchangeView
+    purpose: Render an Ask turn with Workspace coverage and member-specific citations
+    status: exported
+    body_hash: 3ed988dcab1a194b
+    signature_hash: 02bb3976e65cb7ab
+  - path: src/components/wiki/workspace-ask-turns.tsx
+    symbol: citedPage
+    purpose: Prepare a member-labelled Page chip for a Workspace answer
+    status: exported
+    body_hash: 12c242c8e383e517
+    signature_hash: 171be05f8fcc0c95
+  - path: src/components/wiki/workspace-ask-turns.tsx
+    symbol: citationHref
+    purpose: Build the Workspace citation URL when the member's checkout is still openable
+    status: exported
+    body_hash: 1a14d952206eb2e5
+    signature_hash: 9f71b5fd0ef2b477
+generated_at_sha: 003b327e7d59
+generated_at: 2026-12-12T00:48:40.810Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.156.0
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/components/wiki/ask-page.tsx
     symbol: AskPage
-    body_hash: ac03eb63895ba1be
-    signature_hash: c809d0cc2408d158
+    body_hash: 326f1276ffcf10a4
+    signature_hash: 16010ced70ec80ae
   - kind: symbol
     path: src/components/wiki/ask-overlay.tsx
     symbol: AskOverlay
-    body_hash: 4ad973ccf1c30eb5
+    body_hash: 8697d0f9db43ed88
     signature_hash: 6c9b4c00b9cee753
   - kind: symbol
     path: src/components/wiki/ask-turns.tsx
     symbol: AskExchangeView
-    body_hash: 7001f0d0f20d45aa
-    signature_hash: 67e6b3286f934607
-  - kind: symbol
-    path: src/components/wiki/ask-store.ts
-    symbol: AskExchange
-    body_hash: 11a0927e0d43aa48
-    signature_hash: 6670dc67d05837bb
+    body_hash: 40349163063e73fe
+    signature_hash: 9b63a1e3e13983dc
   - kind: symbol
     path: src/components/wiki/ask-turns.tsx
-    symbol: AskAnswerView
-    body_hash: 62318fb01c8bfd35
-    signature_hash: d18b1cb2b89e90b6
+    symbol: AskExchangeFrame
+    body_hash: e413f206ee18b86f
+    signature_hash: d1b2176de86f5d0f
+  - kind: symbol
+    path: src/components/wiki/ask-turns.tsx
+    symbol: AskAnswerBody
+    body_hash: 050e65ad30242f1c
+    signature_hash: 776316da24e5de35
   - kind: symbol
     path: src/components/wiki/ask-markdown.tsx
     symbol: AskMarkdown
-    body_hash: e642b57611d58ce8
+    body_hash: 34a3537bf5ffc2d4
     signature_hash: 895eff509459704c
   - kind: symbol
     path: src/components/wiki/ask-markdown.tsx
     symbol: renderAskInline
-    body_hash: c3e62323b7d30500
+    body_hash: e9e9fb3193e4dea4
     signature_hash: 35a02c636644b671
+  - kind: symbol
+    path: src/components/wiki/workspace-ask-turns.tsx
+    symbol: WorkspaceAskExchangeView
+    body_hash: 3ed988dcab1a194b
+    signature_hash: 02bb3976e65cb7ab
+  - kind: symbol
+    path: src/components/wiki/workspace-ask-turns.tsx
+    symbol: citedPage
+    body_hash: 12c242c8e383e517
+    signature_hash: 171be05f8fcc0c95
+  - kind: symbol
+    path: src/components/wiki/workspace-ask-turns.tsx
+    symbol: citationHref
+    body_hash: 1a14d952206eb2e5
+    signature_hash: 9f71b5fd0ef2b477
 id: 01M35YJSRXN0RWV4YE0MC13QDK
 provenance: outline
 purpose: Document shared exchange rendering and the limited formatter for answers and quotes.
 parent: 01M35YPN556V424BD71RKY0MC8
 ---
 
-The overlay and `/wiki/ask` page render the same exchange component. The page passes `quotesDefaultOpen`, while the overlay leaves sources closed initially. <Citation path="src/components/wiki/ask-page.tsx" symbol="AskPage" /> <Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />
+The project Ask overlay and full Ask page both render a `ProjectAskExchange` through `AskExchangeView`. The two surfaces share the answer layout. The full page expands quotes on entry, while the overlay starts with them collapsed. <Citation path="src/components/wiki/ask-page.tsx" symbol="AskPage" /> <Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />
 
-## Exchange states
+## Project exchange
 
-`AskExchangeView` always shows the question. It shows an error message when `error` is set, a spinner with “Asking the wiki…” while `answer` is null, or `AskAnswerView` when an answer arrives. The exchange type defines null answer and null error as the pending state. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskExchangeView" /> <Citation path="src/components/wiki/ask-store.ts" symbol="AskExchange" />
+- `AskExchangeView` maps the answer's Pages to client-side links and its quotes to excerpts labelled with the Page title. A degraded answer carries a notice about missing live retrieval. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskExchangeView" />
+- `AskExchangeFrame` always shows the question. An error takes precedence over the pending spinner. Once the turn has an answer, the frame shows its children. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskExchangeFrame" />
+- `AskAnswerBody` keeps Page chips visible and shows **Sources** when quotes exist. The collapsed row reports nonzero verbatim and unverified counts. **Copy answer** writes the original text to the clipboard and briefly confirms success. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskAnswerBody" />
 
-## Answer and sources
+## Answer text
 
-`AskAnswerView` renders the answer, then validated Page results as title chips linked through their supplied URLs. Its “Copy answer” button copies the original answer text; successful copying briefly swaps the icon to a check, while clipboard denial leaves it unconfirmed. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskAnswerView" />
+`AskMarkdown` renders paragraphs, short headings, bullets and numbered lists as React elements. `renderAskInline` handles inline code, bold and italic text, including inside quotes. HTML stays text and Markdown links do not create navigation. The Page chips carry the validated destinations. <Citation path="src/components/wiki/ask-markdown.tsx" symbol="AskMarkdown" /> <Citation path="src/components/wiki/ask-markdown.tsx" symbol="renderAskInline" />
 
-When quotes exist, a Sources disclosure reports the counts of verbatim and unverified quotes even while closed. Open quotes use green borders and text for verified excerpts, amber for unverified ones, and a footer with the Page title and verification label. Quote text uses the inline formatter. If `degraded` is true, a notice says the answer was produced without live retrieval because the Agent has no tool channel. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskAnswerView" />
+## Workspace exchanges
 
-## Limited answer formatter
+Start at `WorkspaceAskExchangeView` for member names, coverage, context, failures and changes to the Workspace. It reuses the frame and answer body. A Workspace chip links through a document navigation only when the shell still associates the cited member with its Project id. Otherwise the chip stays visible without a link. <Citation path="src/components/wiki/workspace-ask-turns.tsx" symbol="WorkspaceAskExchangeView" /> <Citation path="src/components/wiki/workspace-ask-turns.tsx" symbol="citedPage" /> <Citation path="src/components/wiki/workspace-ask-turns.tsx" symbol="citationHref" />
 
-`AskMarkdown` groups nonblank prose lines into paragraphs, recognizes one to four leading `#` characters as heading-styled paragraphs, and renders `-` or `*` bullets and numbered items using `.` or `)` as lists. Adjacent items of the same ordered or unordered kind share a list; a paragraph, heading, or change of list kind starts another block. <Citation path="src/components/wiki/ask-markdown.tsx" symbol="AskMarkdown" />
-
-`renderAskInline` recognizes backtick code, `**bold**`, and `*italic*`, with emphasis markers required to touch nonspace content. Code contents are left opaque to other styling. The formatter builds React text and elements without HTML insertion; it does not turn markdown links into navigation. Page navigation comes from the separate chips. <Citation path="src/components/wiki/ask-markdown.tsx" symbol="renderAskInline" /> <Citation path="src/components/wiki/ask-markdown.tsx" symbol="AskMarkdown" />
+See <CrossLink id="01M35YN56APBKZPDH29FSPEM7M" page="Ask exchange" /> for the server response and <CrossLink id="01M35YMBWSNQ6DTRJZ24F7Q1MV" page="Ask conversation and overlay" /> for transcript ownership.

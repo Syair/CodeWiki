@@ -2,206 +2,247 @@
 title: Ask exchange
 type: flow
 capabilities:
-  - path: src/app/api/http-errors.ts
-    symbol: parseJson
-    purpose: parse a JSON request and return a 400 error for malformed JSON
+  - path: src/components/wiki/ask-store.ts
+    symbol: submitAskQuestion
+    purpose: Submit one Ask question and settle it in the conversation for its scope
     status: exported
-    body_hash: d27c671717505794
-    signature_hash: 69b77aa90e8f6dc2
+    body_hash: a6a8796ee16767f0
+    signature_hash: 1b0ca6ebc581b5c6
+  - path: src/app/api/http-errors.ts
+    symbol: parseBody
+    purpose: Read and validate a JSON request with byte and time limits
+    status: exported
+    body_hash: ce3a6d715886a650
+    signature_hash: df02348ef9948130
   - path: src/app/api/preamble.ts
     symbol: requireProjectTarget
-    purpose: resolve a registered project and its effective wiki directory
+    purpose: Resolve a request to one registered project and its wiki directory
     status: exported
-    body_hash: 926bb85aac56becb
-    signature_hash: fb335ce7f13e3b3f
-  - path: src/app/api/preamble.ts
-    symbol: requireAgent
-    purpose: resolve an available Agent with a requested model and effort
+    body_hash: ff0434acfee9a672
+    signature_hash: c41d449f694c943a
+  - path: src/lib/wiki/operations/project-agent.ts
+    symbol: requireProjectAgent
+    purpose: Choose an available Agent with the project's capacity and telemetry settings
     status: exported
-    body_hash: d1eafabff477c5ab
-    signature_hash: f7ab1531fc097a11
-  - path: src/app/api/http-errors.ts
-    symbol: handle
-    purpose: map route errors to HTTP responses
+    body_hash: b9a5520152782af9
+    signature_hash: d696bc1c5ab2e243
+  - path: src/lib/wiki/ask/project-transcript.ts
+    symbol: parseAskTranscript
+    purpose: Bound project Ask history and discard malformed turns
     status: exported
-    body_hash: 8dcbb92caacf17db
-    signature_hash: 178c7c5934ed1084
+    body_hash: 85465d088d1f3799
+    signature_hash: b77f328e81969e1d
   - path: src/lib/wiki/ask/ask.ts
     symbol: runAskTurn
-    purpose: answer one question using wiki evidence and validate its page references
+    purpose: Answer one question using a single project's wiki and validate Page links
     status: exported
-    body_hash: 24da99ea52ed68af
+    body_hash: ad1bd13a737a1367
     signature_hash: 473f9a1e2e56e8d7
   - path: src/lib/wiki/ask/ask.ts
     symbol: buildAskToolset
-    purpose: give an Agent read-only wiki search and page retrieval tools
-    status: exported
-    body_hash: f7a80f0e10c3aea9
-    signature_hash: d4e86330f89baf72
+    purpose: Bind in-process read-only wiki tools to a specific project
+    status: internal
+    body_hash: 31fd1a427c302873
+    signature_hash: 5b574ce58ef77c46
   - path: src/lib/wiki/ask/ask.ts
     symbol: writeAskMcpConfig
-    purpose: attach a project-scoped wiki MCP server to a CLI Agent invocation
-    status: exported
-    body_hash: d58abcf92625325b
-    signature_hash: 45c5eeab1be3df73
-  - path: src/lib/wiki/ask/ask.ts
-    symbol: askWindow
-    purpose: keep the latest six Ask conversation turns
-    status: exported
-    body_hash: 548540c33a007756
-    signature_hash: b0c2eb63a79a13a3
-  - path: src/lib/wiki/ask/ask.ts
-    symbol: buildAskPrompt
-    purpose: assemble an Ask question with conversation history and wiki evidence
-    status: exported
-    body_hash: 49828bdd2cfd6022
-    signature_hash: cc24aedf64d9e344
-  - path: src/lib/wiki/ask/ask.ts
-    symbol: validateAskResponse
-    purpose: resolve answer page slugs and verify attributed quotes against page text
-    status: exported
-    body_hash: 4255ebd15e3f66ec
-    signature_hash: 86d79653d795acc7
+    purpose: Create a temporary read-only wiki MCP configuration for a CLI Agent
+    status: internal
+    body_hash: 116d9b0adcd8a5a9
+    signature_hash: 04cfffc50ce493d0
   - path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
-    purpose: invoke an Agent and retry output that fails JSON extraction or schema validation
+    purpose: Request structured Agent output and validate it against a schema
     status: exported
-    body_hash: 7eeb5994e5c333c3
+    body_hash: 7fee5d5bbe9cc44b
     signature_hash: 368f940c5715a71c
-generated_at_sha: 16ed6a2
-generated_at: 2026-09-23T01:37:46.480Z
+  - path: src/lib/wiki/ask/ask.ts
+    symbol: validateAskResponse
+    purpose: Check project Page slugs and quotes against the wiki
+    status: internal
+    body_hash: f31dd22a83bb7735
+    signature_hash: 1a661a0fc37cc452
+  - path: src/lib/wiki/ask/workspace-scope.ts
+    symbol: readAskScope
+    purpose: Resolve Workspace members, their checkouts and the roster digest for Ask
+    status: exported
+    body_hash: c05b2c1a7749abdc
+    signature_hash: dcbca106dfc4c52f
+  - path: src/lib/wiki/ask/workspace-ask.ts
+    symbol: runWorkspaceAskTurn
+    purpose: Answer a question from selected Workspace wikis with coverage and checked citations
+    status: exported
+    body_hash: 6258355a651e73d6
+    signature_hash: fe3e146de66303ff
+  - path: src/lib/wiki/ask/workspace-retrieval.ts
+    symbol: workspaceRetrieval
+    purpose: Provide bounded search and passage retrieval across Workspace members
+    status: exported
+    body_hash: 85ddbccf835234f6
+    signature_hash: b66490ed7b8c848f
+  - path: src/lib/wiki/ask/workspace-corpus.ts
+    symbol: captureCanonicalPageProof
+    purpose: Verify that cited member Pages still resolve to the canonical reader destinations
+    status: exported
+    body_hash: 0c2a02d0347d8d8e
+    signature_hash: 9152f2b30c3bc4c5
+generated_at_sha: 003b327e7d59
+generated_at: 2026-12-12T00:48:40.181Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.156.0
+  agent_id: direct
+  version: null
 references:
-  - kind: symbol
-    path: src/app/api/ask/route.ts
-    symbol: POST
-    body_hash: 13334ab7d2f7c62f
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/lib/wiki/ask/ask.ts
-    symbol: runAskTurn
-    body_hash: 24da99ea52ed68af
-    signature_hash: 473f9a1e2e56e8d7
-  - kind: symbol
-    path: src/app/api/ask/route.ts
-    symbol: parseTranscript
-    body_hash: 86c067a776ecdefd
-    signature_hash: 10c819fb51f43d56
-  - kind: symbol
-    path: src/lib/wiki/ask/ask.ts
-    symbol: askWindow
-    body_hash: 548540c33a007756
-    signature_hash: b0c2eb63a79a13a3
   - kind: symbol
     path: src/components/wiki/ask-store.ts
     symbol: submitAskQuestion
-    body_hash: 085450d7e9e65e51
-    signature_hash: 488c3ac1887f441f
+    body_hash: a6a8796ee16767f0
+    signature_hash: 1b0ca6ebc581b5c6
+  - kind: symbol
+    path: src/app/api/ask/route.ts
+    symbol: POST
+    body_hash: 3d72b62cb12b6f7b
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/http-errors.ts
+    symbol: parseBody
+    body_hash: ce3a6d715886a650
+    signature_hash: df02348ef9948130
   - kind: symbol
     path: src/app/api/preamble.ts
     symbol: requireProjectTarget
-    body_hash: 926bb85aac56becb
-    signature_hash: fb335ce7f13e3b3f
+    body_hash: ff0434acfee9a672
+    signature_hash: c41d449f694c943a
   - kind: symbol
-    path: src/app/api/preamble.ts
-    symbol: requireAgent
-    body_hash: d1eafabff477c5ab
-    signature_hash: f7ab1531fc097a11
+    path: src/lib/wiki/operations/project-agent.ts
+    symbol: requireProjectAgent
+    body_hash: b9a5520152782af9
+    signature_hash: d696bc1c5ab2e243
   - kind: symbol
-    path: src/components/wiki/ask-store.ts
-    symbol: cancelAskTurn
-    body_hash: 47723ccc6fb410b5
-    signature_hash: cf9d8fc10e319c84
+    path: src/lib/wiki/ask/project-transcript.ts
+    symbol: parseAskTranscript
+    body_hash: 85465d088d1f3799
+    signature_hash: b77f328e81969e1d
+  - kind: symbol
+    path: src/lib/wiki/ask/ask.ts
+    symbol: runAskTurn
+    body_hash: ad1bd13a737a1367
+    signature_hash: 473f9a1e2e56e8d7
   - kind: symbol
     path: src/lib/wiki/ask/ask.ts
     symbol: buildAskToolset
-    body_hash: f7a80f0e10c3aea9
-    signature_hash: d4e86330f89baf72
-  - kind: symbol
-    path: src/lib/wiki/ask/ask.ts
-    symbol: buildAskPrompt
-    body_hash: 49828bdd2cfd6022
-    signature_hash: cc24aedf64d9e344
+    body_hash: 31fd1a427c302873
+    signature_hash: 5b574ce58ef77c46
   - kind: symbol
     path: src/lib/wiki/ask/ask.ts
     symbol: writeAskMcpConfig
-    body_hash: d58abcf92625325b
-    signature_hash: 45c5eeab1be3df73
+    body_hash: 116d9b0adcd8a5a9
+    signature_hash: 04cfffc50ce493d0
   - kind: symbol
     path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
-    body_hash: 7eeb5994e5c333c3
+    body_hash: 7fee5d5bbe9cc44b
     signature_hash: 368f940c5715a71c
   - kind: symbol
     path: src/lib/wiki/ask/ask.ts
     symbol: validateAskResponse
-    body_hash: 4255ebd15e3f66ec
-    signature_hash: 86d79653d795acc7
+    body_hash: f31dd22a83bb7735
+    signature_hash: 1a661a0fc37cc452
   - kind: symbol
-    path: src/app/api/http-errors.ts
-    symbol: parseJson
-    body_hash: d27c671717505794
-    signature_hash: 69b77aa90e8f6dc2
+    path: src/lib/wiki/ask/workspace-scope.ts
+    symbol: readAskScope
+    body_hash: c05b2c1a7749abdc
+    signature_hash: dcbca106dfc4c52f
   - kind: symbol
-    path: src/app/api/http-errors.ts
-    symbol: handle
-    body_hash: 8dcbb92caacf17db
-    signature_hash: 178c7c5934ed1084
+    path: src/lib/wiki/ask/workspace-ask.ts
+    symbol: runWorkspaceAskTurn
+    body_hash: 6258355a651e73d6
+    signature_hash: fe3e146de66303ff
+  - kind: symbol
+    path: src/lib/wiki/ask/workspace-retrieval.ts
+    symbol: workspaceRetrieval
+    body_hash: 85ddbccf835234f6
+    signature_hash: b66490ed7b8c848f
+  - kind: symbol
+    path: src/lib/wiki/ask/workspace-ask.ts
+    symbol: bindAnswer
+    body_hash: b3474de1848d73ee
+    signature_hash: 5fa64707077ce2fa
+  - kind: symbol
+    path: src/lib/wiki/ask/workspace-corpus.ts
+    symbol: captureCanonicalPageProof
+    body_hash: 0c2a02d0347d8d8e
+    signature_hash: 9152f2b30c3bc4c5
 id: 01M35YN56APBKZPDH29FSPEM7M
 provenance: outline
 purpose: Explain the request boundary, wiki evidence, Agent execution channels, and server checks for one Ask exchange.
 parent: 01M35YPN556V424BD71RKY0MC8
 ---
 
-One `POST /api/ask` request runs a blocking, read-only exchange. The route bounds client input and resolves a project and Agent; `runAskTurn` supplies wiki evidence through the Agent’s available channel, validates the returned structure, and checks page links and quotes before the route responds. <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/lib/wiki/ask/ask.ts" symbol="runAskTurn" />
+An Ask exchange is one question and its response from `POST /api/ask`. The request scope determines which wikis the Agent can search, what history it sees and how CodeWiki checks the resulting citations.
 
 <AtAGlance
-  purpose="Trace one question from HTTP input to a grounded Ask response."
-  inputs="Question, optional transcript, Agent selection, and project selection"
-  outputs="Answer text, resolved Page links, checked quotes, and channel status"
-  guarantees="Returned Page links resolve in the Routing map; quote badges reflect a text check."
-  boundary="Answer prose is not independently fact-checked."
+  purpose="Trace one question through the project or Workspace branch of the Ask endpoint."
+  inputs="A question, optional transcript and Agent selection, plus the scope and any Workspace focus."
+  outputs="One JSON response containing the outcome of the turn."
+  guarantees="The server resolves Page links from wiki evidence. A Workspace answer requires a verified destination for at least one cited Page."
+  boundary="The client owns the conversation. The endpoint handles one turn and sends no event stream."
 />
+
+## Scope comes first
 
 <Mermaid
-  title="One Ask request"
-  caption="The Agent receives wiki evidence through tools or bounded passages; the server checks its structured result before HTTP delivery."
+  title="One endpoint, two sources of evidence"
+  caption="A Workspace request goes directly to member resolution. Only a project request needs a single project target."
   chart={`sequenceDiagram
-  participant Browser
-  participant Route as POST /api/ask
-  participant Ask as runAskTurn
-  participant Agent
-  Browser->>Route: Question and transcript
-  Route->>Route: Bound input and resolve project and Agent
-  Route->>Ask: Target, question, transcript, cancellation signal
-  Ask->>Ask: Load Routing map and choose evidence channel
-  Ask->>Agent: Prompt, tools or passages
-  Agent-->>Ask: JSON answer, slugs, quotes
-  Ask->>Ask: Validate JSON, resolve slugs, check quotes
-  Ask-->>Route: Answer or failure
-  Route-->>Browser: JSON response or mapped HTTP error`}
+  participant Tab as Reader
+  participant Route as Ask route
+  participant Project as Project Ask
+  participant Workspace as Workspace Ask
+  participant Wiki as Wiki evidence
+  Tab->>Route: Question and earlier turns
+  Route->>Route: Check body, question and scope
+  alt Workspace scope
+    Route->>Workspace: Workspace id and optional member filter
+    Workspace->>Wiki: Read selected member wikis within limits
+    Workspace->>Workspace: Synthesize with an API Agent if evidence exists
+    Workspace->>Wiki: Recheck owners and canonical Pages
+    Workspace-->>Route: Outcome with coverage
+  else Project scope or omitted scope
+    Route->>Project: Resolve one target and its Agent
+    Project->>Wiki: Retrieve passages and check returned slugs and quotes
+    Project-->>Route: Answer or failure
+  end
+  Route-->>Tab: JSON response`}
 />
 
-## Request boundary
+The client keeps history and pending requests separate by scope. It drops late answers for cancelled or superseded turns. The route allows 768 KiB and 15 seconds to read the body, trims the question, caps it at 2,000 characters and rejects a blank question. <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" /> <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/app/api/http-errors.ts" symbol="parseBody" />
 
-`POST` parses JSON, trims the question, caps it at 2,000 characters, and rejects an empty result with 400. It accepts at most the last 12 transcript entries, skips malformed entries, truncates each question and answer to 8,000 characters, and keeps at most eight string slugs per entry. `runAskTurn` narrows that history again to the latest six turns. The client normally sends six settled turns, but the server applies its own bounds. <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/app/api/ask/route.ts" symbol="parseTranscript" /> <Citation path="src/lib/wiki/ask/ask.ts" symbol="askWindow" /> <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />
+## Project question
 
-`requireProjectTarget` accepts a supplied `cwd` only when it matches a registered project; otherwise it uses the current project. `requireAgent` resolves the requested Agent, model, and effort, or selects an available Agent when no ID is supplied. The route combines the request’s disconnect signal with a three-minute timeout and passes that signal into the Agent invocation. Client cancellation aborts the fetch. <Citation path="src/app/api/preamble.ts" symbol="requireProjectTarget" /> <Citation path="src/app/api/preamble.ts" symbol="requireAgent" /> <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurn" />
+Omit `scope` or set its `kind` to `project`. The `x-codewiki-project` header carries a Project id that resolves to one registered checkout. An unresolved id fails the request. Only a request without the header uses the current project. Agent selection uses that target for capacity and telemetry. <Citation path="src/app/api/preamble.ts" symbol="requireProjectTarget" /> <Citation path="src/lib/wiki/operations/project-agent.ts" symbol="requireProjectAgent" />
 
-## Wiki evidence and Agent channels
+The parser considers the last six transcript entries, discards malformed turns and bounds the question, answer and Page slugs in each. The route combines the disconnect signal with a three-minute ceiling for the project turn. <Citation path="src/lib/wiki/ask/project-transcript.ts" symbol="parseAskTranscript" /> <Citation path="src/lib/wiki/ask/ask.ts" symbol="runAskTurn" />
 
-`runAskTurn` loads a Routing map without publishing one and builds a project-bound toolset. The five allowed read operations are `search_wiki`, `get_page`, `find_related`, `get_routing_map`, and `capability_search`; source reads and wiki writes are outside that allowlist. The prompt includes the page catalog, bounded conversation, question, and a JSON response contract. <Citation path="src/lib/wiki/ask/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/ask/ask.ts" symbol="buildAskToolset" /> <Citation path="src/lib/wiki/ask/ask.ts" symbol="buildAskPrompt" />
+- An API Agent calls the read tools in process against the resolved wiki. <Citation path="src/lib/wiki/ask/ask.ts" symbol="buildAskToolset" />
+- An MCP-capable CLI Agent receives a temporary read-only server configuration for that project. The turn cleans it up on exit. <Citation path="src/lib/wiki/ask/ask.ts" symbol="writeAskMcpConfig" />
+- With no usable tool channel, CodeWiki preloads passages and sets `degraded` on the answer.
 
-For an API tool channel, the Agent receives the in-process toolset. For an MCP channel, `writeAskMcpConfig` creates a temporary, project-scoped server attachment with only the allowed Ask tools, then `runAskTurn` removes the config in `finally`. When the Agent has no usable tool channel, CodeWiki retrieves up to eight relaxed passage matches itself and asks the Agent to synthesize a single response from those passages and the catalog. That response sets `degraded: true`; the HTTP `agent.degradedChannel` field repeats the indicator for the client. <Citation path="src/lib/wiki/ask/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/ask/ask.ts" symbol="writeAskMcpConfig" /> <Citation path="src/app/api/ask/route.ts" symbol="POST" />
+CodeWiki validates the Agent's JSON, drops unknown or repeated Page slugs and derives links from the Routing map. It checks quotes against the Page prose or raw body after folding whitespace. A known Page can carry an unverified quote. A successful response includes the resolved Agent. The route maps a failed project turn to HTTP 502. <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/ask/ask.ts" symbol="validateAskResponse" />
 
-## Response checks
+## Workspace question
 
-`generateValidatedJson` invokes the Agent with the cancellation signal, extracts JSON, and checks a schema requiring a nonempty answer and at most eight page slugs and eight optional quotes. Invalid JSON or schema output gets a second attempt with validation errors in the next prompt; transient Agent failures have a separate retry path. Cancellation or an unsuccessful outcome becomes an Ask failure. <Citation path="src/lib/wiki/ask/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" />
+A `workspace` scope names a `workspaceId` and can restrict the search with `projectIds`. Optional `context` points out a project or Feature to the Agent. The server compares any supplied `authority` digest with the whole Workspace roster and checkout identities before using the transcript. The prompt retains prior questions and still-resolvable Page references, omitting earlier answer text. <Citation path="src/lib/wiki/ask/workspace-scope.ts" symbol="readAskScope" /> <Citation path="src/lib/wiki/ask/workspace-ask.ts" symbol="runWorkspaceAskTurn" />
 
-`validateAskResponse` resolves returned slugs against the loaded Routing map, drops unknown slugs, and deduplicates Page links. It drops quotes attributed to unknown Pages. For a valid Page, it folds whitespace and checks whether the quote occurs in either the search corpus prose or the raw Page body; a remaining quote is returned with `verified: false`. The returned `answer` string itself passes through unchanged, so a valid link or verified quote does **not** establish that every claim in the answer is true. <Citation path="src/lib/wiki/ask/ask.ts" symbol="validateAskResponse" /> <Citation path="src/lib/wiki/ask/ask.ts" symbol="runAskTurn" />
+Only API Agents can answer here. They receive limited wiki passages and retrieval tools with repository access disabled. Default limits include 90 seconds, eight tool calls and 24,000 characters of evidence. The server tracks gaps and discarded references in `coverage`. <Citation path="src/lib/wiki/ask/workspace-retrieval.ts" symbol="workspaceRetrieval" />
 
-## HTTP outcomes
+## Which Workspace citations survive
 
-Malformed JSON or a missing question yields 400. Agent resolution maps an unknown ID to 404, an unknown model or effort to 400, and unavailability to 409; an unresolved project also yields 409. A failed Ask result becomes 502. `handle` returns authored `HttpError` messages in `{ error }`, while unexpected exceptions become a logged, redacted 500. A successful request returns the checked Ask result plus Agent ID, model, and `degradedChannel`. <Citation path="src/app/api/http-errors.ts" symbol="parseJson" /> <Citation path="src/app/api/preamble.ts" symbol="requireAgent" /> <Citation path="src/app/api/preamble.ts" symbol="requireProjectTarget" /> <Citation path="src/app/api/http-errors.ts" symbol="handle" /> <Citation path="src/app/api/ask/route.ts" symbol="POST" />
+<WorkedExample title="Two members have a Page called Login" takeaway="The project and Page ids together identify a candidate. The evidence shown to the Agent and the final checkout checks determine whether the link survives.">
+A question about Login includes a focus on the web Feature. Both web and API are in scope. The Agent sees a passage from the API Page and cites both Pages, although no passage from the web Page was shown.
+
+CodeWiki drops the web reference and records the gap. If the API Page still opens at its canonical address in the same checkout, the answer can use it. If the evidence owner has changed during the turn, the server reports `scope-changed`.
+</WorkedExample>
+
+Workspace quotes must match both a passage the Agent saw and the cited Page's prose to count as verified. CodeWiki checks the cited Pages against the reader's canonical lookup before returning links. If no citation survives verification, the turn fails with `ungrounded`. <Citation path="src/lib/wiki/ask/workspace-ask.ts" symbol="bindAnswer" /> <Citation path="src/lib/wiki/ask/workspace-corpus.ts" symbol="captureCanonicalPageProof" />
+
+Read the Workspace response's `status` even on HTTP success. It can be `answered`, `insufficient-evidence` when the search found no usable passages, or `failed` with a reason and message. These outcomes include coverage and use `Cache-Control: no-store`. See <CrossLink id="01M35YJSRXN0RWV4YE0MC13QDK" page="Ask exchange rendering" /> for the views and <CrossLink id="01M35YMBWSNQ6DTRJZ24F7Q1MV" page="Ask conversation and overlay" /> for the next turn.

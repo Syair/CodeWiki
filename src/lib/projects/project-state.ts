@@ -67,7 +67,7 @@ async function readStateFile(readOnly?: { readText: (path: string) => Promise<st
   }
   try {
     const parsed = JSON.parse(text) as Partial<ProjectStateFile>;
-    if (parsed.version === 1 && parsed.projects && typeof parsed.projects === "object") {
+    if (parsed.version === 1 && parsed.projects && typeof parsed.projects === "object" && !Array.isArray(parsed.projects)) {
       return { version: 1, projects: parsed.projects };
     }
     throw new Error("not a project-state file");
@@ -160,5 +160,33 @@ export async function updateProjectState<T>(
     // crash in between leaves both, and the slot here wins.
     if (slot.legacy) await dropLegacyProjectFields(project.path, slot.legacy.fields);
     return next;
+  });
+}
+
+/** Publish one non-legacy slot for several registered checkouts in one
+ * replacement. Resolve the group and read the previous choices under the
+ * same lock so a queued confirmation uses the latest set of holders. */
+export async function updateProjectStateGroup<T, Result>(
+  slot: ProjectStateSlot<T> & { legacy?: never },
+  update: (read: (project: Project) => T | undefined) => Promise<{
+    changes: ReadonlyMap<Project, T>;
+    result: Result;
+  }>,
+): Promise<Result> {
+  return withCrossProcessLock(stateLockDir(), async () => {
+    const state = await readStateFile({ readText: path => readFile(path, "utf8") });
+    const { changes, result } = await update(project => project.canonicalPath
+      ? parsedSlot(state, project.canonicalPath, slot).value
+      : undefined);
+    for (const [project, value] of changes) {
+      const { canonicalPath } = await registered(project.path);
+      if (canonicalPath !== project.canonicalPath) {
+        throw new OperationError("conflict", "The project registration changed. Reload and review the choice again.");
+      }
+      state.projects[canonicalPath] = { ...state.projects[canonicalPath], [slot.name]: value };
+    }
+    await mkdir(stateDir(), { recursive: true });
+    await atomicReplace(statePath(), JSON.stringify(state, null, 2));
+    return result;
   });
 }

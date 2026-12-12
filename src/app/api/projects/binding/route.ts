@@ -16,11 +16,15 @@ export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(
       req,
-      z.object({ projectId: z.string().min(1), path: z.string().min(1) }),
+      z.object({
+        projectId: z.string().min(1),
+        path: z.string().min(1),
+        expectedPath: z.string().min(1).nullable().optional(),
+      }),
     );
     const projectId = parseProjectId(body.projectId);
     if (!projectId) throw new HttpError(400, "projectId is not a Project id");
-    const { project } = await bindProjectCheckout(projectId, body.path);
+    const { project } = await bindProjectCheckout(projectId, body.path, body.expectedPath);
     return NextResponse.json({ projectId, path: project.path });
   }, "api/projects/binding");
 }

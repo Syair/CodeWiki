@@ -132,7 +132,7 @@ references:
   - kind: symbol
     path: src/components/wiki/workspace-shell.tsx
     symbol: WorkspaceShell
-    body_hash: 6369f8cd12d0f36d
+    body_hash: 64564f20f276132d
     signature_hash: b04511a61216a236
   - kind: symbol
     path: src/components/wiki/workspace-ask-page.tsx
@@ -163,6 +163,10 @@ id: 01M35YMBWSNQ6DTRJZ24F7Q1MV
 provenance: outline
 purpose: Explain the temporary conversation shared by the Ask overlay and full page, and how readers interact with the overlay.
 parent: 01M35YPN556V424BD71RKY0MC8
+verified_at_sha: 003b327e7d59
+verified_at: 2026-12-12T00:48:15.435Z
+verified_by: direct
+verified_source_clean: true
 ---
 
 The Ask overlays and full pages read client-side conversations held in `ask-store.ts`, one per **scope**. A scope is a project, the one the tab's URL names (null on the legacy tree), or a Workspace with its member list and the explicit member selection (null for every member). `askScopeKey` turns a scope into the key its conversation is held under, ignoring member order; a Workspace key also holds the authority digest the members were read under. A changed member list, a Project id that now opens another member's checkout, another selection, or another authority is another scope. The store is a module singleton that uses no storage, so a hard reload starts every conversation fresh. <Citation path="src/components/wiki/ask-store.ts" symbol="AskScope" /> <Citation path="src/components/wiki/ask-store.ts" symbol="askScopeKey" />

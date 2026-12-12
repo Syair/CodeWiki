@@ -1,12 +1,17 @@
 ---
 title: App shell and project switcher
 type: overview
-generated_at_sha: 1fd5fcb4e3e7
-generated_at: 2026-12-11T04:17:18.450Z
+generated_at_sha: 003b327e7d59
+generated_at: 2026-12-12T00:48:41.493Z
 generated_by:
   agent_id: direct
   version: null
 references:
+  - kind: symbol
+    path: src/app/layout.tsx
+    symbol: RootLayout
+    body_hash: e416d2e5dc3a726f
+    signature_hash: 6374e639d86e8b16
   - kind: symbol
     path: src/app/(app)/layout.tsx
     symbol: AppLayout
@@ -14,14 +19,14 @@ references:
     signature_hash: dd4fa24aaf17378d
   - kind: symbol
     path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: readProjectCheckouts
+    body_hash: 4389b142f525be3d
+    signature_hash: 7e573e26cbce55fa
+  - kind: symbol
+    path: src/lib/wiki/workspace/project-checkouts.ts
     symbol: projectIdOpenings
     body_hash: 967d14a15890d95d
     signature_hash: 848c84cbe4830ee0
-  - kind: symbol
-    path: src/lib/wiki/workspace/project-checkouts.ts
-    symbol: bindProjectCheckout
-    body_hash: caf1d700f9143540
-    signature_hash: 62bbcc0e4f1abfa3
   - kind: symbol
     path: src/components/wiki/header-actions.tsx
     symbol: HeaderActions
@@ -38,20 +43,15 @@ references:
     body_hash: a43b2f1a2a1dbb4b
     signature_hash: 39d340756a7e66db
   - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: loadRegistry
-    body_hash: 4f55a8c2085d2ca8
-    signature_hash: fd2db3a46b6e9a14
-  - kind: symbol
-    path: src/lib/wiki/workspace/project-checkouts.ts
-    symbol: readProjectCheckouts
-    body_hash: 4389b142f525be3d
-    signature_hash: 7e573e26cbce55fa
-  - kind: symbol
     path: src/components/project-switcher.tsx
     symbol: ProjectSwitcher
-    body_hash: 0d98e0968326e32a
+    body_hash: 9d0901681e34a968
     signature_hash: 69659ac5f3bd6d0e
+  - kind: symbol
+    path: src/components/project-switcher.tsx
+    symbol: openDefaultProject
+    body_hash: cc931da794e4f596
+    signature_hash: 057382c454c23938
   - kind: symbol
     path: src/lib/projects/projects-client.ts
     symbol: setProjectOutput
@@ -63,11 +63,6 @@ references:
     body_hash: 7a0d5a9d6c1ae3af
     signature_hash: 7f1e444abceadba4
   - kind: symbol
-    path: src/components/project-switcher.tsx
-    symbol: openDefaultProject
-    body_hash: cc931da794e4f596
-    signature_hash: 057382c454c23938
-  - kind: symbol
     path: src/app/page.tsx
     symbol: Home
     body_hash: beb9d6e327293934
@@ -77,80 +72,121 @@ references:
     symbol: resolveReaderScope
     body_hash: 09d0f6cf9e46eb62
     signature_hash: 4e0a5e8c8cd8a45e
+  - kind: symbol
+    path: src/components/project-binding.tsx
+    symbol: ProjectBinding
+    body_hash: 5a71fccdb02a564f
+    signature_hash: b5dbe147ef135b5c
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    body_hash: 4f55a8c2085d2ca8
+    signature_hash: fd2db3a46b6e9a14
+  - kind: symbol
+    path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: bindProjectCheckout
+    body_hash: 384fdd527f0044ae
+    signature_hash: 105d6979766764ca
+  - kind: symbol
+    path: src/lib/projects/project-state.ts
+    symbol: updateProjectStateGroup
+    body_hash: 364ac8a2b82ee83f
+    signature_hash: 363ee62e88566033
 id: 01KVX7VWB4F86C0BWZD2EKVRKK
 provenance: agent-expand
 parent: 01M074SDHBDNHSDGCM9BGBZB33
 role: area
+capabilities:
+  - path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: readProjectCheckouts
+    purpose: List registered projects and read their wiki Project ids
+    status: exported
+    body_hash: 4389b142f525be3d
+    signature_hash: 7e573e26cbce55fa
+  - path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: projectIdOpenings
+    purpose: Determine where each registered project's Project id opens on this machine
+    status: exported
+    body_hash: 967d14a15890d95d
+    signature_hash: 848c84cbe4830ee0
+  - path: src/lib/projects/projects-client.ts
+    symbol: setProjectOutput
+    purpose: Repoint the project's wiki directory or move its contents first
+    status: exported
+    body_hash: 5a3bbf124c7198ba
+    signature_hash: 7b763ab9171cb240
+  - path: src/lib/wiki/workspace/reader-scope.ts
+    symbol: resolveReaderScope
+    purpose: Resolve the reader URL to a checkout or a request for a choice
+    status: exported
+    body_hash: 09d0f6cf9e46eb62
+    signature_hash: 4e0a5e8c8cd8a45e
+  - path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    purpose: Load registered projects and bootstrap the default project on first use
+    status: exported
+    body_hash: 4f55a8c2085d2ca8
+    signature_hash: fd2db3a46b6e9a14
+  - path: src/lib/wiki/workspace/project-checkouts.ts
+    symbol: bindProjectCheckout
+    purpose: Select the checkout used by links to a shared Project id
+    status: exported
+    body_hash: 384fdd527f0044ae
+    signature_hash: 105d6979766764ca
+  - path: src/lib/projects/project-state.ts
+    symbol: updateProjectStateGroup
+    purpose: Change a group of project state entries together with one locked file replacement
+    status: exported
+    body_hash: 364ac8a2b82ee83f
+    signature_hash: 363ee62e88566033
 ---
 
-The **app shell** is the fixed top-bar chrome that wraps every route — logo, global search and "New page" (on a project's routes only), the global Agent control, theme toggle, and the **project switcher** — while a nested layout slots a project's sidebar and page, or a Workspace's shell, underneath. It is the one place in the UI that spans *all* target codebases: a single running CodeWiki process can point at many repos, and the switcher in the header is how the reader moves between them.
+The **app shell** is the header shared by the project reader and Workspace screens. It shows the CodeWiki logo, model setup, theme control and project switcher. Project routes also offer Search and New page.
 
 ## Two layered layouts
 
-Next.js route groups stack two layouts before any page renders. The root `RootLayout` sets fonts and runs a no-flash theme boot script; the `(app)` group's **`AppLayout`** draws the header and the `<main>` region.
+`RootLayout` loads local fonts and applies the saved or system theme before the first paint. The app layout reads the registry and registered checkouts on the server. It passes each project's id and where it opens to the switcher. The switcher can then label a canonical tab on its first render, including a checkout selected for a shared Project id. <Citation path="src/app/layout.tsx" symbol="RootLayout" /> <Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="readProjectCheckouts" /> <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="projectIdOpenings" />
 
-<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> is an async server component: it loads the registry and reads every project's checkout up front, giving each project its Project id and where a link to that id opens, so the switcher can name the project a canonical URL shows on first paint, with no client round-trip. <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="projectIdOpenings" /> It names one only when exactly one registered project holds the URL's Project id. The reader can still open one of several holders, the checkout bound to that id, but the switcher then names none; the opening metadata is what its row links use. <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="bindProjectCheckout" /> Inside `<main>`, the wiki layer adds the sidebar and command palette — that structure is owned by <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />, so this page stops at the shell.
+<Mermaid
+  title="Where the header and reader meet"
+  caption="The header stays above the project and Workspace layouts. Each layout supplies its own navigation."
+  chart={`graph TD
+  Root["RootLayout"] --> App["AppLayout"]
+  App --> Header["Header controls and project switcher"]
+  App --> Main["Main content"]
+  Main --> Wiki["Project reader and sidebar"]
+  Main --> Workspace["Workspace shell and sections"]`}
+/>
 
-<Mermaid chart={`graph TD
-  Root["RootLayout<br/>fonts + theme boot"] --> App["AppLayout (app)<br/>header + main"]
-  App --> Header["header: logo · HeaderActions · GlobalAgentControl · ThemeToggle · ProjectSwitcher"]
-  App --> Main["main → WikiLayout (project)<br/>or WorkspaceShell (Workspace)"]`} />
+## Header controls
 
-## What lives in the header
-
-The header is a thin `flex` row assembled from four client components, each self-contained:
-
-- **`HeaderActions`** — the two global wiki actions promoted out of the sidebar. Search dispatches the `OPEN_SEARCH_EVENT` the command palette listens for; "New page" owns the generate modal locally. Both act on one project's wiki, so on a Workspace route it renders only a spacer. <Citation path="src/components/wiki/header-actions.tsx" symbol="HeaderActions" />
-- **`GlobalAgentControl`** — the app-wide Agent, model and effort choice. <Citation path="src/components/wiki/agent-model-control.tsx" symbol="GlobalAgentControl" />
-- **`ThemeToggle`** — Light / Dark / System switcher. It writes the choice to `localStorage` under the same `theme` key the root-layout boot script reads, so the page never flashes the wrong theme on reload. <Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" />
-- **`ProjectSwitcher`** — the cross-project dropdown, covered below.
-
-<Note type="info" title="Why the header is a server component but its children aren't">
-`AppLayout` runs on the server only to read the registry and the projects' checkouts (<Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" />, then `readProjectCheckouts`, which reads the registry again). <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="readProjectCheckouts" /> Everything interactive — dropdowns, modals, theme state — is a `"use client"` island mounted inside it. The registry passed down carries each project's Project id and where that id opens; the switcher fills in the rest of each project's wiki state on first open.
-</Note>
+- `HeaderActions` dispatches `OPEN_SEARCH_EVENT` to the command palette and owns the New page dialog. On a Workspace route it leaves a spacer so these actions cannot target the default project. <Citation path="src/components/wiki/header-actions.tsx" symbol="HeaderActions" />
+- `GlobalAgentControl` shows the page-writing profile and links to feature-specific Model setup. <Citation path="src/components/wiki/agent-model-control.tsx" symbol="GlobalAgentControl" />
+- `ThemeToggle` switches between light, dark and system settings. The boot script reads the same storage key. Choosing the system setting removes the override. <Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" />
 
 ## The project switcher
 
-<Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" /> is a dropdown seeded from the server-rendered registry (`initial` prop) and re-hydrated from `GET /api/projects` whenever it opens. That refresh matters because the API response is *enriched* — each project gains `effectiveWikiDir`, `wikiMigratable`, its Project id and where that id opens, and `wikiMigratable` is what enables or greys out the **Migrate now** button.
+`ProjectSwitcher` starts with the registry supplied by the server. Opening the panel refreshes it from `GET /api/projects`. The response includes each project's wiki directory, migration eligibility and the checkout its Project id opens. <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" />
 
-From the panel the reader can:
+- **Switch** saves the default through `POST /api/projects/current` and loads `/` in a new document. **Add** registers a project and then switches to it. <Citation path="src/components/project-switcher.tsx" symbol="openDefaultProject" />
+- **Remove** unregisters the project. Removing the checkout shown in this tab takes the reader to the default. Removing another checkout refreshes the list in place.
+- The folder editor uses `PATCH /api/projects` to change the wiki output directory. Choosing **Migrate now** moves the wiki before repointing the registry. <Citation path="src/lib/projects/projects-client.ts" symbol="setProjectOutput" /> <Citation path="src/app/api/projects/route.ts" symbol="PATCH" />
 
-- **Switch** — `POST /api/projects/current` sets the new current path, then the tab makes a full page load of `/` rather than staying put.
-- **Add** — a path (and optional wiki output override) creates a project and immediately switches to it.
-- **Remove** — drops a project from the registry; removing the project this tab shows opens the default project, and removing any other leaves the tab where it is.
-- **Repoint output** — the per-row folder editor drives the two output-location operations (`edit` vs `migrate`) through `setProjectOutput`, which sends `PATCH /api/projects`. <Citation path="src/lib/projects/projects-client.ts" symbol="setProjectOutput" /> <Citation path="src/app/api/projects/route.ts" symbol="PATCH" />
+The root redirects to the default project's Feature map, under `/p/<id>/wiki/features` if it has a valid id and `/wiki/features` otherwise. The reader resolves a canonical URL by its id. See <CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project selection" /> for the request sequence. <Citation path="src/app/page.tsx" symbol="Home" /> <Citation path="src/lib/wiki/workspace/reader-scope.ts" symbol="resolveReaderScope" />
 
-<Note type="warning" title="Switching always lands on /, never the current URL">
-A canonical URL names its project, so staying on it would keep showing the old one. `switchTo` loads `/` with a full page load after the swap, as `remove` does when it removed the project this tab shows: the tab's client state (the Planning feed, the Ask transcript, every module-level cache) belongs to the project it was loaded for, and a full load resets all of it. <Citation path="src/components/project-switcher.tsx" symbol="openDefaultProject" /> <Citation path="src/app/page.tsx" symbol="Home" /> then redirects to the Feature map URL that the default project's Project id names, `/p/<projectId>/wiki/features`, or to `/wiki/features` in the legacy tree when its wiki has none.
+## Shared Project ids
 
-The redirect only names the id. Which checkout that canonical URL serves is the reader's own resolution of the id: when several registered checkouts hold it, the reader serves the one bound to it, which can be another checkout than the default project, or asks which checkout should serve it. <Citation path="src/lib/wiki/workspace/reader-scope.ts" symbol="resolveReaderScope" />
-</Note>
+When several registered checkouts hold the same Project id, the reader asks which one to use unless a valid choice already resolves the link. On the chosen project's page, the switcher names that checkout and shows its path. **Change checkout for links** lets a person review and confirm another holder. <Citation path="src/components/project-binding.tsx" symbol="ProjectBinding" />
 
-<Mermaid chart={`sequenceDiagram
-  participant U as User
-  participant SW as ProjectSwitcher
-  participant API as /api/projects/current
-  participant R as Registry (~/.codewiki)
-  participant Home as / (Home)
-  U->>SW: pick a project
-  SW->>API: POST { path }
-  API->>R: setCurrentProject(path)
-  SW->>Home: full page load of /
-  Home-->>U: redirect to the project's Feature map`} />
+The registry stores the default path in `config.json` and can bootstrap from `CODEWIKI_TARGET` or the working directory. The shared-id choice lives separately in machine-local `project-state.json`. The server checks the previous choice and updates the holders together under a lock. Changing the binding leaves the registry default and wiki files alone. <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> <Citation path="src/lib/wiki/workspace/project-checkouts.ts" symbol="bindProjectCheckout" /> <Citation path="src/lib/projects/project-state.ts" symbol="updateProjectStateGroup" />
 
 ## On a Workspace route
 
-A Workspace route is inside no project, so removing a project never sends that tab to the default project, and the switcher manages no project's wiki there. In place of each row's output editor it offers a link that opens the project's own wiki, only when the project's Project id opens that very checkout, and the panel says a project is managed from its own wiki. On every route the panel ends with a **Workspace** entry that opens `/workspaces`, the list of Workspaces. <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" />
+A Workspace has no displayed project. Removing a registration keeps the tab in the Workspace. The switcher offers a link to a project's wiki only when its id opens that exact checkout. To change a wiki location or a checkout binding, open the project's wiki first. The **Workspace** entry opens `/workspaces` from either layout.
 
-## The registry behind it
+## Related Pages
 
-State for all of this lives in `~/.codewiki/config.json`, read fresh on every server access so a switch in one tab is visible to the next request from any tab. <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> also **auto-bootstraps** on first ever access — from `CODEWIKI_TARGET` or `process.cwd()` — so a fresh start lands on a project with zero setup.
-
-The registry is the same store that holds each project's catch-up baseline and consolidation markers; those uses belong to <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />. Here it matters only as the source of the switcher's list and the `currentPath` that `/` and the legacy, unprefixed reader resolve through; a canonical `/p/<projectId>` URL names its project itself.
-
-## In this section
-
-- <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" /> — the registry's per-user state: catch-up baselines, review queue, consolidation markers.
-- <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> — how the app is packaged as a standalone server.
-- <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> — the sidebar and page tree that fill the shell's `<main>` region.
-- <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> — the reader surface rendered inside the shell.
+- <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" /> covers per-user project state.
+- <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> covers the packaged server.
+- <CrossLink id="01KXKNZBMNNMFZ63STM3RQ189V" page="Wiki header actions" /> explains search and generation in the header.
+- <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> describes the reader inside the shell.

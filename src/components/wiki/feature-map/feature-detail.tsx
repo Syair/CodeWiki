@@ -323,7 +323,7 @@ export function FeatureFacts({
           <FeatureUpdatePanel featureId={feature.featureId} />
         </div>
       )}
-      {/* Every Feature can take a Reference; a Broken one is also offered the repairs of a Broken Reference. */}
+      {/* Any line range may have moved. File and symbol repairs depend on the current verdict. */}
       {verdict && (
         <div className="mb-3">
           <StructuralRepairPanel
@@ -332,6 +332,7 @@ export function FeatureFacts({
             evidence={feature.evidence.map((entry, index) => ({
               unit: referenceUnitKey(entry.reference),
               label: referenceDisplayLabel(entry.reference),
+              lineRange: entry.reference.kind === "lines",
               broken: verdict.evidence[index]?.status === "broken",
             }))}
           />
