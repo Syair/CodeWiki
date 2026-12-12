@@ -1,14 +1,21 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { FileCode2, ExternalLink, X, Loader2 } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { readSourceWindow } from "@/lib/source/source-client";
 import { pageUrl } from "@/lib/wiki/page/page-url";
-import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
+import { BACKDROP_ENTER, useDialogPanel } from "./modal-shell";
 import { useRouter } from "@/components/wiki/project-link";
+
+type CitationModalProps = {
+  target: CitationRef;
+  fromSlug: string;
+  onClose: () => void;
+};
 
 /**
  * The **Source window** reader adapter (CONTEXT.md): opens the bounded slice of
@@ -17,18 +24,69 @@ import { useRouter } from "@/components/wiki/project-link";
  * the "also cited by" reverse-index links, and an open-in-editor deep link.
  * The human counterpart to the Live endpoint's `get_source`.
  */
-export function CitationModal({
-  target,
-  fromSlug,
-  onClose,
-}: {
-  target: CitationRef;
-  fromSlug: string;
-  onClose: () => void;
-}) {
-  const router = useRouter();
+export function CitationModal({ target, fromSlug, onClose }: CitationModalProps) {
   const { panelRef, dialogProps } = useDialogPanel({ onClose });
   const titleId = useId();
+  // The Feature detail and its sticky header form a stacking context.
+  // The source also covers the app header and the floating Ask button.
+  return createPortal(
+    <>
+      <div
+        className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
+        onClick={onClose}
+      />
+      <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-6">
+        <div
+          ref={panelRef}
+          {...dialogProps}
+          aria-labelledby={titleId}
+          className="pointer-events-auto flex max-h-[80vh] md:h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl outline-none animate-in fade-in-0 duration-150"
+        >
+          <header className="flex shrink-0 items-center gap-3 border-b border-border bg-muted/30 px-5 py-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <FileCode2 className="size-4" />
+            </span>
+            <div id={titleId} className="min-w-0 flex-1">
+              <p title={target.path} className="truncate font-mono text-xs text-muted-foreground">
+                {target.path}
+              </p>
+              {target.symbol && (
+                <p title={target.symbol} className="truncate font-mono text-sm font-medium text-primary">
+                  {target.symbol}
+                </p>
+              )}
+              {target.lines && (
+                <p className="truncate font-mono text-xs text-primary">
+                  lines {target.lines[0]}–{target.lines[1]}
+                </p>
+              )}
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              <X className="size-4" />
+            </Button>
+          </header>
+          <SourceContent
+            key={JSON.stringify([fromSlug, target.path, target.symbol, target.lines])}
+            target={target}
+            fromSlug={fromSlug}
+            onClose={onClose}
+          />
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+// Keep focus and the title bar in place while a new Reference replaces the
+// source, its scroll position and its reverse links as a single unit.
+function SourceContent({ target, fromSlug, onClose }: CitationModalProps) {
+  const router = useRouter();
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; data: SourceWireResponse }
@@ -37,12 +95,6 @@ export function CitationModal({
 
   useEffect(() => {
     let cancelled = false;
-    // Reset to loading on target change. setState inside an effect is the
-    // React 19 lint rule's "don't do this" flag, but the alternative (re-
-    // keying the component on target change) is a heavier ask of the parent
-    // for the same outcome here.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState({ kind: "loading" });
     void readSourceWindow({
       path: target.path,
       from: fromSlug,
@@ -64,97 +116,71 @@ export function CitationModal({
   return (
     <>
       <div
-        className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
-        onClick={onClose}
-      />
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
-        <div
-          ref={panelRef}
-          {...dialogProps}
-          aria-labelledby={titleId}
-          className={`flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl outline-none ${PANEL_ENTER}`}
-        >
-          <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-              <FileCode2 className="size-4" />
-            </span>
-            <div id={titleId} className="min-w-0 flex-1">
-              <p className="truncate font-mono text-xs text-muted-foreground">
-                {target.path}
-              </p>
-              {target.symbol && (
-                <p className="truncate font-mono text-sm font-medium text-primary">
-                  {target.symbol}
-                </p>
-              )}
-              {target.lines && (
-                <p className="truncate font-mono text-xs text-primary">
-                  lines {target.lines[0]}–{target.lines[1]}
-                </p>
-              )}
+        className="min-h-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        tabIndex={state.kind === "ok" ? 0 : undefined}
+        role="region"
+        aria-label="Source code"
+      >
+        {state.kind === "loading" && (
+          <div className="p-5 text-xs text-muted-foreground">
+            <p role="status" className="flex items-center gap-2">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Loading source…
+            </p>
+            <div aria-hidden className="mt-5 hidden space-y-3 md:block">
+              {[42, 67, 53, 80, 64, 34, 51, 72].map((width) => (
+                <div key={width} className="flex gap-4">
+                  <span className="h-2 w-10 rounded bg-muted/70" />
+                  <span className="h-2 rounded bg-muted" style={{ width: `${width}%` }} />
+                </div>
+              ))}
             </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onClose}
-              aria-label="Close"
-            >
-              <X className="size-4" />
-            </Button>
-          </header>
-          <div className="flex-1 overflow-y-auto">
-            {state.kind === "loading" && (
-              <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
-                <Loader2 className="mr-2 size-3.5 animate-spin" />
-                Loading source…
-              </div>
-            )}
-            {state.kind === "error" && (
-              <div className="p-6 text-sm text-destructive">
-                Could not read this file: {state.message}
-              </div>
-            )}
-            {state.kind === "ok" && <SourceView data={state.data} />}
           </div>
-          {state.kind === "ok" && (
-            <footer className="border-t border-border bg-muted/20 px-5 py-2 text-[11px] text-muted-foreground">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-mono">
-                  lines {state.data.startLine}–{state.data.endLine} of{" "}
-                  {state.data.totalLines}
-                  {state.data.truncated && " (truncated)"}
-                </span>
-                <a
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                  href={state.data.editorUri}
-                >
-                  <ExternalLink className="size-3" />
-                  Open in editor
-                </a>
-              </div>
-              {state.data.citedBy.length > 0 && (
-                <p className="mt-1.5 truncate">
-                  Also cited by:{" "}
-                  {state.data.citedBy.map((p, i) => (
-                    <span key={p.slug}>
-                      {i > 0 && ", "}
-                      <button
-                        className="underline underline-offset-2 hover:text-foreground"
-                        onClick={() => {
-                          onClose();
-                          router.push(pageUrl(p));
-                        }}
-                      >
-                        {p.title}
-                      </button>
-                    </span>
-                  ))}
-                </p>
-              )}
-            </footer>
-          )}
-        </div>
+        )}
+        {state.kind === "error" && (
+          <p role="alert" className="p-6 text-sm text-destructive [overflow-wrap:anywhere]">
+            Could not read this file: {state.message}
+          </p>
+        )}
+        {state.kind === "ok" && <SourceView data={state.data} />}
       </div>
+      {state.kind === "ok" && (
+        <footer className="max-h-[25vh] shrink-0 overflow-y-auto border-t border-border bg-muted/20 px-5 py-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-mono">
+              lines {state.data.startLine}–{state.data.endLine} of{" "}
+              {state.data.totalLines}
+              {state.data.truncated && " (truncated)"}
+            </span>
+            <a
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+              href={state.data.editorUri}
+            >
+              <ExternalLink className="size-3" />
+              Open in editor
+            </a>
+          </div>
+          {state.data.citedBy.length > 0 && (
+            <p className="mt-1.5 [overflow-wrap:anywhere]">
+              Also cited by:{" "}
+              {state.data.citedBy.map((p, i) => (
+                <span key={p.slug}>
+                  {i > 0 && ", "}
+                  <button
+                    className="max-w-full text-left underline underline-offset-2 hover:text-foreground"
+                    onClick={() => {
+                      onClose();
+                      router.push(pageUrl(p));
+                    }}
+                  >
+                    {p.title}
+                  </button>
+                </span>
+              ))}
+            </p>
+          )}
+        </footer>
+      )}
     </>
   );
 }

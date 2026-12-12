@@ -153,6 +153,47 @@ describe("ReaderShell heading identity", () => {
     );
   });
 
+  it("glides only for a short pointer jump with motion enabled", async () => {
+    let reduce = false;
+    vi.stubGlobal("matchMedia", () => ({ matches: reduce }));
+    const heading = "A heading";
+    render(
+      <ReaderShell
+        slug="reader-test"
+        frontmatter={frontmatter}
+        tocEntries={[heading]}
+        pages={[]}
+        currentHeadSha={null}
+        read={null}
+        related={[]}
+        wikiLocationBase=".codewiki"
+      >
+        <h2 id={headingSlug(heading)}>{heading}</h2>
+      </ReaderShell>,
+    );
+    const target = document.getElementById(headingSlug(heading))!;
+    const container = target.closest("[data-scroll-container]")!;
+    Object.defineProperty(container, "clientHeight", { value: 600 });
+    let top = 200;
+    target.getBoundingClientRect = () => new DOMRect(0, top, 100, 20);
+    const scroll = vi.fn();
+    target.scrollIntoView = scroll;
+    const link = screen.getByRole("link", { name: heading });
+    const user = userEvent.setup();
+    await user.click(link);
+    expect(scroll).toHaveBeenLastCalledWith({ block: "start", behavior: "smooth" });
+    await user.keyboard("{Enter}");
+    expect(scroll).toHaveBeenLastCalledWith({ block: "start", behavior: "instant" });
+    reduce = true;
+    await user.click(link);
+    expect(scroll).toHaveBeenLastCalledWith({ block: "start", behavior: "instant" });
+    reduce = false;
+    top = 2_000;
+    await user.click(link);
+    expect(scroll).toHaveBeenLastCalledWith({ block: "start", behavior: "instant" });
+    expect(scroll).toHaveBeenCalledTimes(4);
+  });
+
   it("deep-links through getElementById even when visible text is formatted", async () => {
     const heading = "The `code` contract";
     const scrollIntoView = vi.fn();
@@ -179,7 +220,7 @@ describe("ReaderShell heading identity", () => {
       await act(async () => {
         window.dispatchEvent(new CustomEvent(SCROLL_HEADING_EVENT, { detail: heading }));
       });
-      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "instant", block: "start" });
     } finally {
       Element.prototype.scrollIntoView = originalScroll;
     }

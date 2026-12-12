@@ -13,7 +13,7 @@ import type {
 import { workspaceMapUrl } from "@/lib/wiki/workspace/workspace-url";
 import { Link, useProjectScope } from "@/components/wiki/project-link";
 import { ChartLinkRow, FeatureFacts, LINK, PageLinkRow } from "./feature-detail";
-import { DETAIL_ID, DETAIL_TITLE_ID, transitionName } from "./feature-dom-id";
+import { DETAIL_ID, DETAIL_TITLE_ID } from "./feature-dom-id";
 import { CloseLink } from "./layer-nav";
 import { plural } from "./plural";
 import { ReasonSentence } from "./relation-words";
@@ -223,22 +223,21 @@ export function FeatureFlowDetail({
       id={DETAIL_ID}
       data-selected-feature
       aria-labelledby={DETAIL_TITLE_ID}
-      style={{ viewTransitionName: transitionName("detail") }}
-      className="min-w-0 rounded-xl border border-foreground/70 bg-card px-4 py-4 shadow-sm sm:px-5"
+      className="@container/detail min-w-0 rounded-xl border border-border bg-card px-4 pb-4 shadow-sm [overflow-wrap:anywhere] [view-transition-name:fm-detail] sm:px-5 md:border-t-2 md:border-t-primary md:[&_:is(a,button)]:scroll-mt-32"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className={KICKER}>Feature</p>
-          {/* Focused when the Feature opens, so a keyboard reader starts here. */}
-          <h3
-            id={DETAIL_TITLE_ID}
-            tabIndex={-1}
-            className="mt-0.5 text-lg font-semibold leading-snug tracking-tight outline-none"
-          >
-            {feature.name}
-          </h3>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-b border-border bg-card py-3 md:sticky md:top-0 md:z-10">
+        <p className={`self-center ${KICKER}`}>Feature</p>
+        {/* Focused when the Feature opens, so a keyboard reader starts here. */}
+        <h3
+          id={DETAIL_TITLE_ID}
+          tabIndex={-1}
+          className="col-span-full row-start-2 mt-0.5 text-lg font-semibold leading-snug tracking-tight outline-none @min-[19rem]/detail:col-span-1"
+        >
+          {feature.name}
+        </h3>
+        <div className="col-start-2 row-start-1 @min-[19rem]/detail:row-span-2">
+          <CloseLink href={up} returnFocus={feature.featureId} />
         </div>
-        <CloseLink href={up} returnFocus={feature.featureId} />
       </div>
 
       <p className="mt-3 text-[15px] leading-relaxed">{feature.userGoal}</p>

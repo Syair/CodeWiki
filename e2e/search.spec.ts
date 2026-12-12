@@ -103,4 +103,7 @@ test("the header search control opens the same palette", async ({ page }) => {
   );
 
   await expect(page.locator(`${PALETTE} input`)).toBeFocused();
+  await expect(page.locator(PALETTE)).toHaveCSS("animation-name", "none");
+  const mac = await page.evaluate(() => navigator.platform.startsWith("Mac"));
+  await expect(page.getByRole("button", { name: "Search wiki" }).locator("kbd")).toHaveText(mac ? "⌘K" : "Ctrl + K");
 });

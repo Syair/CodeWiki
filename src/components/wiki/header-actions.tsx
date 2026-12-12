@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { parseWorkspacePath } from "@/lib/wiki/workspace/workspace-url";
 import { useWikiPathname } from "./project-link";
 import { OPEN_SEARCH_EVENT } from "./command-palette";
@@ -17,6 +18,7 @@ import { GenerateModal } from "./generate-modal";
 export function HeaderActions() {
   const [generateOpen, setGenerateOpen] = useState(false);
   const pathname = useWikiPathname();
+  const mac = useHydrated() && navigator.platform.startsWith("Mac");
   // Both act on one project's wiki, and a Workspace route is inside no project:
   // offering them there would search or write the app's current project.
   if (parseWorkspacePath(pathname) !== null) return <div className="flex-1" />;
@@ -31,7 +33,7 @@ export function HeaderActions() {
         <Search className="size-4" aria-hidden="true" />
         <span className="hidden flex-1 text-left sm:inline">Search wiki…</span>
         <kbd className="hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline">
-          ⌘K
+          {mac ? "⌘K" : "Ctrl + K"}
         </kbd>
       </button>
 

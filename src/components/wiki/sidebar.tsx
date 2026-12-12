@@ -86,8 +86,8 @@ function PageLink({
         />
       )}
       <span
-        title={page.title}
-        className={`flex-1 truncate ${roleOf(page) === "category" ? "font-semibold" : ""}`}
+        data-page-title={page.title}
+        className={`min-w-0 flex-1 ${isSelected ? "max-md:truncate md:[overflow-wrap:anywhere]" : "truncate"} ${roleOf(page) === "category" ? "font-semibold" : ""}`}
       >
         {page.title}
         {/* Comma, not a bracketed word: the accessible name concatenates
@@ -204,6 +204,88 @@ function ForestNode({
   );
 }
 
+/** A single hint for the forest. Only the title under the pointer or
+ * keyboard focus is measured, and showing it never reflows the rows. */
+function PageTitleHint({ sidebar }: { sidebar: React.RefObject<HTMLElement | null> }) {
+  const [hint, setHint] = useState<{ title: string; position: CSSProperties } | null>(null);
+
+  useEffect(() => {
+    const rail = sidebar.current;
+    if (!rail) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let focused: HTMLElement | null = null;
+    const hide = () => {
+      clearTimeout(timer);
+      focused = null;
+      setHint(null);
+    };
+    const place = (label: HTMLElement) => {
+      const box = label.getBoundingClientRect();
+      const bounds = rail.getBoundingClientRect();
+      if (box.bottom <= bounds.top || box.top >= bounds.bottom || label.scrollWidth <= label.clientWidth) {
+        setHint(null);
+        return;
+      }
+      const left = bounds.right + 8;
+      const position = box.top < window.innerHeight / 2
+        ? { left, top: Math.max(bounds.top, box.top - 6) }
+        : { left, bottom: Math.max(0, window.innerHeight - box.bottom - 6) };
+      setHint({ title: label.dataset.pageTitle!, position });
+    };
+    const show = (event: Event) => {
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (event instanceof MouseEvent && event.relatedTarget instanceof Node && link?.contains(event.relatedTarget)) return;
+      hide();
+      const label = link?.querySelector<HTMLElement>("[data-page-title]");
+      if (!label || link?.hasAttribute("aria-current")) return;
+      if (event.type === "focusin") {
+        focused = label;
+        place(label);
+      } else {
+        timer = setTimeout(() => place(label), 250);
+      }
+    };
+    // Tab can scroll the rail *after* focusin. Follow the focused row,
+    // while letting a pointer scroll dismiss its passing hint.
+    const onScroll = () => {
+      if (focused) place(focused);
+      else hide();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (focused && focused.scrollWidth > focused.clientWidth) event.preventDefault();
+      hide();
+    };
+    rail.addEventListener("pointerover", show);
+    rail.addEventListener("focusin", show);
+    rail.addEventListener("scroll", onScroll);
+    const dismiss = ["pointerleave", "focusout", "click"] as const;
+    for (const type of dismiss) rail.addEventListener(type, hide);
+    window.addEventListener("resize", hide);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      clearTimeout(timer);
+      rail.removeEventListener("pointerover", show);
+      rail.removeEventListener("focusin", show);
+      rail.removeEventListener("scroll", onScroll);
+      for (const type of dismiss) rail.removeEventListener(type, hide);
+      window.removeEventListener("resize", hide);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [sidebar]);
+
+  return hint && (
+    <div
+      aria-hidden
+      data-page-title-hint
+      style={hint.position}
+      className="pointer-events-none fixed z-30 max-w-sm rounded-md border border-border bg-popover px-3 py-1.5 text-sm text-popover-foreground shadow-md [overflow-wrap:anywhere] max-md:hidden"
+    >
+      {hint.title}
+    </div>
+  );
+}
+
 export function WikiSidebar({
   pages,
 }: {
@@ -256,7 +338,7 @@ export function WikiSidebar({
   // is already visible.
   useEffect(() => {
     selectedPageRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: "instant",
       block: "nearest",
     });
   }, [currentSlug]);
@@ -551,6 +633,7 @@ export function WikiSidebar({
         </>
       )}
       </aside>
+      <PageTitleHint key={currentSlug} sidebar={panelRef} />
       <div
         onPointerDown={startResize}
         role="separator"

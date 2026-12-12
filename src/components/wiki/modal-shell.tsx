@@ -19,7 +19,7 @@ import { X } from "lucide-react";
  */
 
 /**
- * Entrance motion for every reader overlay, so they all arrive the same way.
+ * Shared entrance motion for reader overlays. Search opens immediately.
  * Enter-only: overlays unmount on close, and an exit would mean holding them
  * mounted past `onClose`, which the focus-return in {@link useDialogPanel}
  * assumes has already happened. Reduced motion is handled globally.

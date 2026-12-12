@@ -30,7 +30,7 @@ import {
 } from "@/lib/wiki/search/search-candidates";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { highlightParts } from "./highlight";
-import { BACKDROP_ENTER, PANEL_ENTER, useDialogPanel } from "./modal-shell";
+import { useDialogPanel } from "./modal-shell";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";
 import { useRouter } from "@/components/wiki/project-link";
 
@@ -348,7 +348,7 @@ function PaletteDialog({ close }: { close: () => void }) {
   useEffect(() => {
     listRef.current
       ?.querySelector('[data-selected="true"]')
-      ?.scrollIntoView({ block: "nearest" });
+      ?.scrollIntoView({ block: "nearest", behavior: "instant" });
   }, [active]);
 
   // Unresolved covers both the debounce gap and the request itself, so the
@@ -392,7 +392,7 @@ function PaletteDialog({ close }: { close: () => void }) {
   return (
     <>
       <div
-        className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
+        className="fixed inset-0 z-40 bg-black/50"
         onClick={close}
       />
       <div className="fixed inset-x-0 top-[15vh] z-50 mx-auto w-full max-w-xl px-4">
@@ -401,7 +401,7 @@ function PaletteDialog({ close }: { close: () => void }) {
           {...dialogProps}
           aria-label="Search the wiki"
           aria-describedby={descriptionId}
-          className={`overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none ${PANEL_ENTER}`}
+          className="overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none"
         >
           <p className="sr-only" id={descriptionId}>
             Find Pages, Features and State charts in this project. Filter the results by type.

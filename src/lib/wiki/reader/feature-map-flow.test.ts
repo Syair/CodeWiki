@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { domainNodeId, featureNodeId } from "@/lib/wiki/feature-map/flow";
 import { aloneNodeId, frameNodeId } from "@/lib/wiki/feature-map/overview";
 import { FeatureMapSchema } from "@/lib/wiki/feature-map/schema";
+import { featureMapFixture } from "@/test/feature-map";
 import type { Rect } from "@/lib/util/flow-layout";
 import { arrowLabel, layOutFeatureMapFlows, wrappedLines } from "./feature-map-flow";
 
@@ -17,6 +18,29 @@ const overlap = (a: Rect, b: Rect) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 describe("layOutFeatureMapFlows", () => {
+  it("uses the edge box for one label and keeps a shared box's labels on their own arrows", async () => {
+    const { map, domains, features } = featureMapFixture();
+    const plan = map.features.find((feature) => feature.featureId === features.plan.featureId)!;
+    const read = map.features.find((feature) => feature.featureId === features.read.featureId)!;
+    plan.handsOverTo.push({ featureId: read.featureId });
+    const edge = domainNodeId(domains.reading);
+    const single = (await layOutFeatureMapFlows(map)).domains[domains.growing]!;
+    const arrow = single.flow.arrows[0]!;
+    expect(single.boxLabels[edge]).toBe(arrow.id);
+    expect(single.labels[arrow.id]).toBe(read.name);
+    expect(single.layout.arrows[arrow.id]!.label).toBeNull();
+
+    read.handsOverTo.push({ featureId: features.regenerate.featureId });
+    const shared = (await layOutFeatureMapFlows(map)).domains[domains.growing]!;
+    expect(shared.boxLabels).not.toHaveProperty(edge);
+    expect(shared.flow.arrows).toHaveLength(2);
+    for (const { id } of shared.flow.arrows) {
+      expect(shared.labels[id]).toBe(read.name);
+      expect(shared.layout.arrows[id]!.label).not.toBeNull();
+    }
+    expect(single.layout.boxes[edge]!.height).toBeGreaterThan(shared.layout.boxes[edge]!.height);
+  });
+
   it("lays out every level of the committed map with no two boxes on top of each other", async () => {
     const map = await committedMap();
 

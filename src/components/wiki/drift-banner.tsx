@@ -165,7 +165,7 @@ export function DriftBanner({
             <AlertTriangle className="size-4" />
           )}
         </span>
-        <p className="min-w-0 flex-1">
+        <p className="min-w-0 flex-1 md:flex-[1_1_18rem]">
           <span className="font-medium">{verdict.headline}.</span>{" "}
           {verdict.reason}
         </p>
