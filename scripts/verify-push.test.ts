@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
@@ -48,6 +48,9 @@ it("checks the committed tree with full history and requires the browser and pac
   try {
     await gitOk(root, "init", "-q", "-b", "main", repo);
     await gitOk(repo, "commit", "--allow-empty", "-m", "base");
+    const main = (await gitOk(repo, "rev-parse", "HEAD")).trim();
+    await gitOk(repo, "update-ref", "refs/remotes/origin/main", main);
+    await gitOk(repo, "branch", "-m", "topic");
     await writeFile(join(repo, "file"), "committed");
     await gitOk(repo, "add", "file");
     await gitOk(repo, "commit", "-m", "next");
@@ -55,6 +58,7 @@ it("checks the committed tree with full history and requires the browser and pac
     await writeFile(join(repo, "file"), "editing");
     await gitOk(repo, "config", "codewiki.e2eShards", "2");
     await gitOk(repo, "config", "codewiki.packagedNode", process.execPath);
+    await gitOk(repo, "config", "codewiki.checkTemp", root);
 
     // Substitute only the package manager. Git still creates and checks out
     // the snapshot and the runner has to deal with the real child exit codes.
@@ -64,10 +68,12 @@ it("checks the committed tree with full history and requires the browser and pac
       const git = (...args) => require("node:child_process").execFileSync("git", args, { encoding: "utf8" }).trim();
       fs.appendFileSync(process.env.CHECK_LOG, JSON.stringify({
         command: process.argv.slice(2).join(" "), cwd: process.cwd(), ci: process.env.CI,
-        tip: git("rev-parse", "HEAD"), count: git("rev-list", "--count", "HEAD"),
+        history: process.argv[2] === "install" ? git("rev-list", "HEAD") : undefined,
+        main: process.argv[2] === "install" ? git("rev-parse", "--verify", "origin/main") : undefined,
         content: fs.readFileSync("file", "utf8"), standalone: process.env.CODEWIKI_REQUIRE_STANDALONE,
         port: process.env.CODEWIKI_E2E_PORT,
         node: process.env.CODEWIKI_PACKAGED_NODE,
+        temp: require("node:os").tmpdir(),
       }) + "\\n");
       if (process.argv[2] === process.env.FAIL_STEP) process.exitCode = 1;
     `);
@@ -83,7 +89,13 @@ it("checks the committed tree with full history and requires the browser and pac
     expect(result.status, result.stdout + result.stderr).toBe(0);
     const checks = (await readFile(log, "utf8")).trim().split("\n").map(line => JSON.parse(line));
     for (const check of checks) {
-      expect(check).toMatchObject({ tip, count: "2", content: "committed", ci: "true" });
+      expect(check).toMatchObject({ content: "committed", ci: "true" });
+      if (check.command.startsWith("install ")) {
+        expect(check.history.split(/\r?\n/)).toEqual([tip, main]);
+        expect(check.main).toBe(main);
+      }
+      expect(check.temp.startsWith(join(root, "cw-check-"))).toBe(true);
+      expect(existsSync(check.temp)).toBe(false);
       expect(existsSync(check.cwd)).toBe(false);
     }
     expect(checks.map(check => check.command)).toEqual(expect.arrayContaining([
@@ -113,6 +125,7 @@ it("checks the committed tree with full history and requires the browser and pac
     const retry = run(["--hook", tip], "test:e2e");
     expect(retry.status).not.toBe(0);
     expect(retry.stderr).toContain("test:e2e");
+    expect((await readdir(root)).filter(name => name.startsWith("cw-check-"))).toEqual([]);
   } finally {
     await dispose();
     await rm(root, { recursive: true, force: true, maxRetries: 5 });

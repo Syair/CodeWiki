@@ -403,13 +403,19 @@ pnpm verify:push         # Check committed HEAD in temporary local clones
 
 ### Local checks before pushing
 
-GitHub does not run the test suite. Run `pnpm install` after pulling and `pnpm test:e2e:install` once to set up Chromium. Use a full clone with a local `main` branch so the history checks can read the wiki's evidence.
+GitHub does not run the test suite. Run `pnpm install` after pulling and `pnpm test:e2e:install` once to set up Chromium. Use a full clone with `main` or `origin/main` so the history checks can read the wiki's evidence.
 
 Run `pnpm verify:push` after committing and before connecting to the remote. It installs from the frozen lockfile in temporary clones, runs `pnpm verify`, checks TypeScript 6 and bin line endings, builds and tests the distribution, and runs Chromium in parallel. It leaves your edits, installed dependencies and `dist/` alone. Installing the packaged app requires registry access. Browser failure traces go to `test-results/`.
 
 To run the checks automatically for branch pushes, first check for existing hooks with `git config --get core.hooksPath` and inspect your hooks directory. If you have no hooks to preserve, enable the tracked hook in this clone with `git config --local core.hooksPath .githooks`. If you already use a pre-push hook, integrate `.githooks/pre-push` there and forward Git's ref updates on stdin. A prepared result covers one push of the same commit. Otherwise the hook runs the checks and blocks the push on failure.
 
-Checks run on your local OS. To exercise the Node 20.9 floor as well as your development runtime, set `git config --local codewiki.packagedNode /absolute/path/to/node` to a Node 20.9 executable. On a machine with spare memory and disk space, `git config --local codewiki.e2eShards 3` splits the browser suite across three independent clones and servers. The default is one browser server. Use one to four servers beginning at port 3210 or the port in `CODEWIKI_E2E_PORT`.
+Checks run on the host OS. Optional settings for this clone include the following.
+
+| Git setting | Effect |
+| --- | --- |
+| `git config --local codewiki.packagedNode /absolute/path/to/node` | Test the installed app with a Node 20.9 executable in addition to the development runtime. |
+| `git config --local codewiki.checkTemp /absolute/path/to/scratch` | Put temporary clones and test fixtures under an existing directory with room for dependencies. The system temp directory is the default. |
+| `git config --local codewiki.e2eShards 2` | Use two independent browser servers on a machine with spare capacity. The default is one. Each of the one to four servers takes a consecutive port starting at 3210 or `CODEWIKI_E2E_PORT`. |
 
 ## Tech stack
 

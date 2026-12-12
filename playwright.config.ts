@@ -13,9 +13,8 @@ import { isolateE2eState } from "./e2e/profile.mjs";
  * cost of them having to stay content-agnostic — they address pages by role and
  * position, never by title.
  *
- * A dev server rather than a production build: the specs assert behaviour and
- * accessibility, not bundle output, and `next build` would triple the CI time
- * for this job. The build is already covered by the `dist` job.
+ * The dev server exposes the isolated test model endpoint. The local
+ * distribution check separately tests the production build without it.
  */
 const PORT = Number(process.env.CODEWIKI_E2E_PORT ?? 3210);
 // `localhost`, not `127.0.0.1`: Next's dev server only serves `/_next/*` to
@@ -44,7 +43,7 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["github"], ["list"]] : [["list"]],
+  reporter: "list",
   use: {
     baseURL: BASE_URL,
     // Only for the failures — a trace per run would be a lot of artefact for a
