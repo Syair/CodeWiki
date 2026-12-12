@@ -4,7 +4,6 @@ import { readWorkspaceMapPlace } from "@/lib/wiki/workspace/workspace-url";
 import { handOversStoredElsewhere } from "@/lib/wiki/workspace/hand-overs";
 import { planHandOverMove } from "@/lib/wiki/workspace/hand-over-move";
 import { readWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-read";
-import { openableMemberIdentities } from "@/lib/wiki/workspace/project-checkouts";
 import { WorkspaceFeatureMap } from "@/components/wiki/workspace-feature-map";
 import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
 import { AskAboutThis } from "@/components/wiki/workspace-ask";
@@ -39,19 +38,16 @@ export default async function WorkspaceMapPage({
   }
   const { workspace } = entry;
   const members = await resolveWorkspaceMembers(workspace);
-  const [view, move, openable] = await Promise.all([
+  const [view, move] = await Promise.all([
     readWorkspaceMap(members, place, workspace.location, await handOversStoredElsewhere(workspace.id)),
     // What a move of the members' own cross-member Hand-overs into this Workspace would change; it writes nothing.
     planHandOverMove(workspace),
-    // A member's Feature is linked by its Project id only where that id opens that very member's checkout.
-    openableMemberIdentities(members),
   ]);
   return (
     <WorkspaceFeatureMap
       workspace={{ id: workspace.id, name: workspace.name }}
       view={view}
       move={move}
-      openable={openable}
       // Ask about the selection: its ids go as context, and every member stays in scope.
       subjectActions={(subject) => <AskAboutThis subject={subject} />}
     />

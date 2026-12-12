@@ -33,7 +33,7 @@ import { mapBounded } from "@/lib/util/async";
 import { newUlid } from "@/lib/wiki/page/id";
 import { checkConnection, type ConnectionInput } from "./connection-check";
 import { distinctHandOvers, handOverProblems } from "./cross-member-hand-overs";
-import { readMapMember } from "./map-members";
+import { readLocalMapMember } from "./map-members";
 import type { MapMember } from "./workspace-map";
 import {
   EMPTY_WORKSPACE_MAP,
@@ -359,7 +359,7 @@ export async function changeExternals(
 
 /** The members of a Workspace as its Feature map reads them now. */
 async function readMembers(definition: WorkspaceDefinition): Promise<MapMember[]> {
-  return Promise.all((await resolveWorkspaceMembers(definition)).map(readMapMember));
+  return Promise.all((await resolveWorkspaceMembers(definition)).map(readLocalMapMember));
 }
 
 export function requireConnection(file: WorkspaceMapFile, connectionId: string): number {

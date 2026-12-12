@@ -35,7 +35,7 @@ import { capabilitySearchHits, type CapabilityHit } from "@/lib/wiki/search/capa
 import { readWikiProjectId } from "@/lib/wiki/placement/policy";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { accessMember, memberName, type MemberAccess, type MemberGap } from "./members";
-import { resolveRegisteredProjectId, type ProjectIdResolution } from "./project-checkouts";
+import { registeredProjectResolver, type ProjectIdResolution } from "./project-checkouts";
 
 /** Page passages one member answers with. */
 export const WORKSPACE_PAGE_HITS = 5;
@@ -213,13 +213,6 @@ async function searchMember(
   ]);
   // A path can be replaced while the independent indexes load. Never
   // combine one checkout's hits with a token read from its replacement.
-  if (opening.projectId) {
-    const after = await openingOf(access, resolve).catch(() => null);
-    if (!checkout || after?.projectId !== opening.projectId ||
-      await readCheckoutToken(opening.projectId, access.target) !== checkout) {
-      return { ...base, unopenable: "The checkout changed during search. Search again." };
-    }
-  }
   if (index?.unreadableMap) failures.push({ search: "features", message: "The Feature map could not be read." });
   if (index?.skippedChartPages) failures.push({
     search: "charts", message: `State chart search skipped ${index.skippedChartPages} unreadable Pages or Pages without ids.`,
@@ -257,8 +250,22 @@ export async function searchWorkspace(
 ): Promise<WorkspaceSearchAnswer> {
   if (bodyQueryTokens(query).length === 0) return { members: [] };
   const searches = { ...systemSearches(opts.git, opts.readCharts), ...opts.searches };
-  const resolve = opts.resolveProjectId ?? resolveRegisteredProjectId;
-  return {
-    members: await Promise.all(members.map(member => searchMember(member, query, searches, resolve, opts.workspaceId ?? ""))),
-  };
+  const before = opts.resolveProjectId ?? registeredProjectResolver();
+  const results = await Promise.all(members.map(member => searchMember(member, query, searches, before, opts.workspaceId ?? "")));
+
+  // Take a new snapshot only once all searches have finished. A slow member's
+  // results must not be validated against another member's earlier binding.
+  const after = opts.resolveProjectId ?? registeredProjectResolver();
+  const checked = await Promise.all(results.map(async (result, index): Promise<MemberSearchResult> => {
+    if (!result.projectId) return result;
+    const access = await accessMember(members[index]!);
+    const opening = access.ok ? await openingOf(access, after).catch(() => null) : null;
+    if (access.ok && result.checkout && result.projectId === opening?.projectId &&
+      await readCheckoutToken(result.projectId, access.target) === result.checkout) return result;
+    return {
+      ...result, projectId: null, checkout: null, unopenable: "The checkout changed during search. Search again.",
+      pages: [], capabilities: [], features: [], charts: [], failures: [], truncated: [],
+    };
+  }));
+  return { members: checked };
 }

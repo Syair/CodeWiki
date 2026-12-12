@@ -62,6 +62,90 @@ describe("readSystemDiagram", () => {
 
   const writeMap = (wikiDir: string, map: FeatureMap) => writeFile(featureMapPath(wikiDir), serializeFeatureMap(map), "utf8");
 
+  it("keeps shared ids independent of member order and never substitutes a twin for a missing bound map", async () => {
+    const { bindProjectCheckout } = await import("./project-checkouts");
+    const { readWorkspaceMap } = await import("./workspace-map-read");
+    const { wikiPolicyPath } = await import("@/lib/wiki/store/layout");
+    const web = await checkout("web", { wiki: true, manifest: { name: "web" } });
+    const a = await checkout("alpha", { wiki: true, manifest: { name: "alpha" } });
+    const b = await checkout("beta", { wiki: true, manifest: { name: "beta" } });
+    await writeFile(wikiPolicyPath(b.wikiDir), JSON.stringify({ project: { id: a.projectId } }));
+    const pay = testFeature("Pay on beta");
+    const start = testFeature("Start");
+    start.handsOverTo = [{ projectId: a.projectId!, featureId: pay.featureId }];
+    await writeMap(web.wikiDir, testMap([start]));
+    await writeMap(b.wikiDir, testMap([pay]));
+    const members = [web.member, b.member, a.member];
+    const place = { member: a.projectId!, feature: pay.featureId };
+    const read = async () => {
+      const map = await readWorkspaceMap(members, place, null);
+      const system = await readSystemDiagram(members, null);
+      return { map, system, arrow: system.arrows.find((item) => item.kind === "hand-over") };
+    };
+    const ambiguous = await read();
+    expect(ambiguous.map.selection).toBeNull();
+    expect(ambiguous.arrow).toBeUndefined();
+    expect(ambiguous.system.members[1]!.note).toMatch(/several|ambiguous/i);
+    await bindProjectCheckout(a.projectId!, a.path);
+    const missing = await read();
+    expect(missing.map.selection).toBeNull();
+    expect(missing.map.gaps[0]?.reason).toMatch(/no Feature map/);
+    expect(missing.arrow?.to).toBe(a.member.identity);
+    expect(missing.arrow?.handOvers[0]?.to.url).toBeNull();
+    await writeMap(a.wikiDir, testMap([{ ...pay, name: "Pay on alpha" }]));
+    const alpha = await read();
+    expect(alpha.map.selection?.memberIdentity).toBe(a.member.identity);
+    expect(alpha.arrow?.handOvers[0]?.to.name).toBe("Pay on alpha");
+    await bindProjectCheckout(a.projectId!, b.path);
+    const beta = await read();
+    expect(beta.map.selection?.memberIdentity).toBe(b.member.identity);
+    expect(beta.arrow?.handOvers[0]?.to.name).toBe("Pay on beta");
+    expect(beta.arrow?.handOvers[0]?.to.url).not.toEqual(alpha.arrow?.handOvers[0]?.to.url);
+    expect(beta.system.members[2]?.mapUrl).toBeNull();
+  });
+
+  it("audit: the diagram and member cards never offer another checkout's link", async () => {
+    const { bindProjectCheckout } = await import("./project-checkouts");
+    const { readMemberCards } = await import("./member-cards");
+    const { resolveReaderScope } = await import("./reader-scope");
+    const { wikiPolicyPath } = await import("@/lib/wiki/store/layout");
+    const a = await checkout("alpha", { wiki: true, manifest: { name: "alpha" } });
+    const b = await checkout("beta", { wiki: true, manifest: { name: "beta" } });
+    await writeFile(wikiPolicyPath(b.wikiDir), JSON.stringify({ project: { id: a.projectId } }));
+    await writeMap(a.wikiDir, testMap([testFeature("Pay on alpha")]));
+    await writeMap(b.wikiDir, testMap([testFeature("Pay on beta")]));
+    await bindProjectCheckout(a.projectId!, a.path);
+    const members = [a.member, b.member];
+    const cards = await readMemberCards(members);
+    const diagram = await readSystemDiagram(members, null);
+    expect(cards[1]!.wikiUrl).toBeNull();
+    expect(await resolveReaderScope(a.projectId!)).toMatchObject({ kind: "served", target: { cwd: a.path } });
+    expect(diagram.members[1]!.mapUrl).toBeNull();
+  });
+
+  it("audit: both diagrams choose the same Hand-over target with a shared Project id", async () => {
+    const { bindProjectCheckout } = await import("./project-checkouts");
+    const { readMapMember } = await import("./map-members");
+    const { workspaceMapModel } = await import("./workspace-map");
+    const { wikiPolicyPath } = await import("@/lib/wiki/store/layout");
+    const web = await checkout("web", { wiki: true, manifest: { name: "web" } });
+    const a = await checkout("alpha", { wiki: true, manifest: { name: "alpha" } });
+    const b = await checkout("beta", { wiki: true, manifest: { name: "beta" } });
+    await writeFile(wikiPolicyPath(b.wikiDir), JSON.stringify({ project: { id: a.projectId } }));
+    await bindProjectCheckout(a.projectId!, a.path);
+    const pay = testFeature("Pay on alpha");
+    const start = testFeature("Check out");
+    start.handsOverTo = [{ projectId: a.projectId!, featureId: pay.featureId }];
+    await writeMap(web.wikiDir, testMap([start]));
+    await writeMap(a.wikiDir, testMap([pay]));
+    await writeMap(b.wikiDir, testMap([{ ...pay, name: "Pay on beta" }]));
+    const members = [web.member, a.member, b.member];
+    const map = workspaceMapModel(await Promise.all(members.map(readMapMember)));
+    const diagram = await readSystemDiagram(members, null);
+    const arrow = diagram.arrows.find(item => item.kind === "hand-over");
+    expect(arrow?.kind === "hand-over" && arrow.handOvers[0]!.to.name).toBe(map.handOvers[0]!.to.name);
+  });
+
   it("draws each member, a hand-over arrow, a package arrow and an API call arrow, each with its evidence", async () => {
     const api = await checkout("api", {
       wiki: true,
@@ -101,7 +185,7 @@ describe("readSystemDiagram", () => {
       ["api", 2, false],
       ["worker", null, false],
     ]);
-    expect(diagram.members[1]!.mapUrl).toBe(featureMapUrl(api.projectId!));
+    expect(diagram.members[1]!.mapUrl).toContain(`${featureMapUrl(api.projectId!)}?checkout=`);
     expect(diagram.members[2]!.mapUrl).toBeNull();
 
     const [handOver, ...rest] = diagram.arrows;
@@ -112,7 +196,7 @@ describe("readSystemDiagram", () => {
       ["Log in", "Issue a session", false],
       ["Log in", "Refund an order", true],
     ]);
-    expect(handOver.handOvers[0]!.to.url).toBe(featureUrl(api.projectId!, session));
+    expect(handOver.handOvers[0]!.to.url).toContain(`${featureUrl(api.projectId!, session)}?checkout=`);
     expect(diagram.labels[handOver.id]).toBe("Issue a session +1");
 
     expect(packages.map((arrow) => [arrow.kind, arrow.from, arrow.to])).toEqual([

@@ -129,6 +129,21 @@ describe("Feature route under a checked Workspace link (COD-309 review)", () => 
     }
   });
 
+  it("checks a project Feature map link again before showing its proposals", async () => {
+    const { default: MapPage } = await import("../page");
+    const checked = await request(true);
+    const response = await MapPage(checked);
+    expect(response?.props.children).toMatchObject({ type: FeatureMapScreen, props: { load: { status: "ok" } } });
+    const replacement = await replacementWiki();
+    await replacement.moveIn();
+    try {
+      const moved = await MapPage(checked);
+      expect(moved?.props.children).toMatchObject({ type: AskCitationRefused, props: { reason: CHECKOUT_MOVED_REASON } });
+    } finally {
+      await replacement.restore();
+    }
+  });
+
   it("hands the screen the one map it checked, and its title comes from that same map", async () => {
     const checked = await request(true);
     expect(await generateMetadata(checked)).toEqual({ title: "Check out · Feature map" });

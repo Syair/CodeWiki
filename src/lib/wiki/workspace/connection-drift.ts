@@ -20,6 +20,7 @@ import { awaitWithAbort, mapBounded } from "@/lib/util/async";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { connectionEvidenceState, type CitationVerdict, type ConnectionVerdicts } from "./connection-drift-model";
+import { AMBIGUOUS_MEMBER, projectOwner } from "./member-ownership";
 import type { MapMember } from "./workspace-map";
 import type { Connection, ConnectionEvidence } from "./workspace-map-file";
 
@@ -45,8 +46,6 @@ const unreachable = (projectId: string) =>
   `No member of this Workspace with the Project id ${projectId} can be read on this machine now: it may not be registered here, or its checkout cannot be read. The citation is not checked.`;
 
 /** The member a Project id names, as the write that captured the citation found it: the first one that has it. */
-const memberOf = (members: readonly MapMember[], projectId: string) =>
-  members.find((member) => member.projectId === projectId) ?? null;
 
 async function judgeGroup(
   group: Group,
@@ -57,8 +56,8 @@ async function judgeGroup(
 ): Promise<Omit<CitationVerdict, "projectId">[]> {
   signal?.throwIfAborted();
   const gap = (reason: string) => group.entries.map(({ reference }) => ({ reference, status: "gap" as const, reason }));
-  const member = memberOf(members, group.projectId);
-  if (!member) return gap(unreachable(group.projectId));
+  const member = projectOwner(members, group.projectId);
+  if (!member) return gap(members.some((m) => m.projectId === group.projectId) ? AMBIGUOUS_MEMBER : unreachable(group.projectId));
   if (!member.cwd || !member.wikiDir) {
     return gap(`${member.name}'s checkout cannot be read${member.note ? `: ${member.note}` : "."} The citation is not checked.`);
   }

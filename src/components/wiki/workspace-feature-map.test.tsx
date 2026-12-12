@@ -109,6 +109,7 @@ function viewOf(
     rawLaid: folds.length > 0 ? laidOf(workspaceOverview(built, externals)) : null,
     folds,
     selection,
+    selectionUrl: selection ? featureUrl(selection.projectId, selection.feature) : null,
     externalSelection: externalSelection ?? null,
     connectionSelection: connectionSelection ?? null,
     missing,
@@ -467,7 +468,7 @@ describe("WorkspaceFeatureMap", () => {
       it("reads a selected Feature's owner, relations and Map evidence, and links its member's map only where its id opens it", () => {
         const { model, state, logIn } = connected();
         const place = { member: W, feature: logIn.featureId };
-        const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={["/web"]} />);
+        const { unmount } = render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} />);
         const panel = screen.getByRole("complementary", { name: "Log in" });
         expect(panel.textContent).toContain("Feature of web");
         expect(panel.querySelector("[data-goes-to]")).toBeTruthy();
@@ -477,7 +478,7 @@ describe("WorkspaceFeatureMap", () => {
         unmount();
 
         // Another checkout serves web's Project id here: the link would open the wrong one.
-        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={viewOf(model, place, state)} openable={["/api"]} />);
+        render(<WorkspaceFeatureMap workspace={WORKSPACE} view={{ ...viewOf(model, place, state), selectionUrl: null }} />);
         expect(document.querySelector("[data-open-in-project]")).toBeNull();
         expect(document.querySelector("[data-open-in-project-gap]")!.textContent).toContain("does not open its checkout on this machine");
       });

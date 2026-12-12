@@ -403,9 +403,12 @@ describe("readWorkspaceMap", () => {
       await writeFile(join(dirname(web.wikiDir), "src", "login.ts"), LOGIN.replace('"/api/session", { method: "POST" }', '"/api/session", { method: "POST", body: "x" }'));
 
       const first = await readWorkspaceMap([copy.member, web.member, api.member], { member: null, feature: null }, location);
-      expect(first.connections[0]!.verdict?.state).toBe("fresh");
+      // Without a binding, the unchanged copy cannot make the citation Fresh.
+      expect(first.connections[0]!.verdict?.state).toBe("unknown");
+      expect(first.connections[0]!.verdict?.evidence[0]?.status).toBe("gap");
       expect(first.folds).toEqual([]);
       const second = await readWorkspaceMap([web.member, copy.member, api.member], { member: null, feature: null }, location);
+      expect(second.connections[0]!.verdict).toEqual(first.connections[0]!.verdict);
       expect(second.folds).toEqual([]);
     });
   });

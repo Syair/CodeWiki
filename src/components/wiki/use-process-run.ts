@@ -263,7 +263,7 @@ export function useProcessRun<TSnapshot extends ProcessRunSnapshot, TStart>(
           setError(started.error);
           return started satisfies ActionFailure;
         }
-        if (matchesRef.current?.(started.data) === false) {
+        if (!started.data || matchesRef.current?.(started.data) === false) {
           const error = `The ${label} was started for a different target.`;
           if (fresh(ticket)) lose(error, "evicted");
           return { ok: false, error };

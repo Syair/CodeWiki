@@ -5,7 +5,6 @@ import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
 import { withSearchParams } from "@/lib/wiki/page/page-url";
 import { DEFAULT_IMPACT_FORM, impactFormParams } from "@/lib/wiki/workspace-impact/request-form";
 import { workspaceImpactMemberId } from "@/lib/wiki/workspace-impact/scope";
-import { featureUrl } from "@/lib/wiki/placement/reader-url";
 import { workspaceMapUrl, workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
 import { routeName } from "@/lib/wiki/workspace/system-arrows";
 import { isDrifted } from "@/lib/wiki/workspace/connection-drift-model";
@@ -862,7 +861,7 @@ function SelectionDetail({
   reading,
   selection,
   up,
-  opensHere,
+  selectionUrl,
   actions,
 }: {
   workspace: string;
@@ -871,7 +870,7 @@ function SelectionDetail({
   /** The URL that closes it: the map with nothing selected. */
   up: string;
   /** Whether a link by its member's Project id opens that member's own checkout here. */
-  opensHere: boolean;
+  selectionUrl: string | null;
   actions?: ReactNode;
 }) {
   const { feature, projectId, memberName, goesTo, reachedFrom, calls, calledBy, connectionsOut, connectionsIn } = selection;
@@ -1005,9 +1004,9 @@ function SelectionDetail({
       )}
 
       {/* The map is read here and changed nowhere: a change is made in the member's own Feature map. */}
-      {opensHere ? (
+      {selectionUrl ? (
         // The words shrink and wrap beside the icon: a member's name may be one long unbroken token.
-        <a href={featureUrl(projectId, feature)} data-open-in-project className={`mt-5 flex max-w-full items-start gap-1.5 text-sm ${LINK}`}>
+        <a href={selectionUrl} data-open-in-project className={`mt-5 flex max-w-full items-start gap-1.5 text-sm ${LINK}`}>
           <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 [overflow-wrap:anywhere]">Open in {memberName}&rsquo;s Feature map</span>
         </a>
@@ -1148,20 +1147,12 @@ export function WorkspaceFeatureMap({
   workspace,
   view,
   move,
-  openable,
   subjectActions,
 }: {
   workspace: Workspace;
   view: WorkspaceMapView;
   /** What a move of the members' own cross-member Hand-overs into this Workspace would change; absent where it was not read. */
   move?: HandOverMovePlan;
-  /**
-   * The members, by registry identity, whose own checkout a link by their
-   * Project id opens here (`openableMemberIdentities`): a selected Feature
-   * links to its member's map only when the member it was read from is one.
-   * Absent, every member is taken to be openable.
-   */
-  openable?: readonly string[];
   /**
    * What to offer about the selected Feature, Connection or External, in its
    * panel's head beside Close. The extension point for an action such as
@@ -1253,7 +1244,7 @@ export function WorkspaceFeatureMap({
                     reading={reading}
                     selection={selection}
                     up={up}
-                    opensHere={!openable || openable.includes(selection.memberIdentity)}
+                    selectionUrl={view.selectionUrl}
                     actions={subjectActions?.({
                       kind: "feature",
                       projectId: selection.projectId,

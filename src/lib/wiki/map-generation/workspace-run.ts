@@ -20,6 +20,7 @@
  */
 
 import type { Agent } from "@/lib/agents/agent";
+import { settledMembers } from "./workspace-run-status";
 import { workspaceCheckoutNotice } from "./workspace-checkout-notice";
 import { emptyBucket, type TokenBucket } from "@/lib/agents/token-usage";
 import type { GitPort } from "@/lib/git";
@@ -31,6 +32,7 @@ import { readWikiProjectId, type ProjectId } from "@/lib/wiki/placement/policy";
 import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import { listSlugs } from "@/lib/wiki/store/read";
 import type { WikiTarget } from "@/lib/wiki/store/target";
+import { readCheckoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { handOversStoredElsewhere } from "@/lib/wiki/workspace/hand-overs";
 import { accessMember, memberName } from "@/lib/wiki/workspace/members";
 import type { RelationshipBudget } from "@/lib/wiki/workspace/relationship-candidates";
@@ -77,7 +79,8 @@ export type WorkspaceMemberRun = {
   path: string;
   /** Null when the member has none, or its wiki could not be read. */
   projectId: ProjectId | null;
-  status: "queued" | "running" | "review" | "failed" | "cancelled" | "skipped";
+  checkout?: string | null;
+  status: "queued" | "unstarted" | "running" | "review" | "failed" | "cancelled" | "skipped";
   trigger: MapRunTrigger | null;
   step: MapRunStep | null;
   failedStep: MapRunStep | null;
@@ -252,6 +255,7 @@ async function executeWorkspaceRun(
       continue;
     }
     const { target, projectId, trigger } = prepared;
+    const checkout = await awaitWithAbort(readCheckoutToken(projectId, target), signal);
     let agent: Agent;
     try {
       agent = await awaitWithAbort(input.agentFor(target), signal);
@@ -284,7 +288,7 @@ async function executeWorkspaceRun(
       continue;
     }
     const runId = started.snapshot.id;
-    set(index, { status: "running", projectId, trigger, runId, step: started.snapshot.step });
+    set(index, { status: "running", projectId, checkout, trigger, runId, step: started.snapshot.step });
 
     // A cancel reaches the member's run the moment it lands, not at the next
     // poll: by then the run may have finished, and its proposal would rest.
@@ -337,10 +341,7 @@ const store = createRunStore<WorkspaceMapRunDetail, WorkspaceMapRunInput>({
   },
   execute: executeWorkspaceRun,
   onTerminal: (snapshot) => {
-    if (snapshot.phase !== "cancelled") return;
-    for (const member of snapshot.members) {
-      if (member.status === "queued" || member.status === "running") member.status = "cancelled";
-    }
+    snapshot.members = settledMembers(snapshot);
   },
 });
 

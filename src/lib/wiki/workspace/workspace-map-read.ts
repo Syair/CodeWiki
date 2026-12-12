@@ -26,7 +26,7 @@ import { readHttpSurface } from "./http-routes";
 import { foldCalls, type CallFold } from "./call-folds";
 import { judgeConnections } from "./connection-drift";
 import { distinctHandOvers, nameEnd, withStoredHandOvers, type NamedHandOverEnd } from "./cross-member-hand-overs";
-import { readMapMember } from "./map-members";
+import { memberFeatureUrl, readMapMembers } from "./map-members";
 import { hasRegisteredPair } from "./members";
 import { CONNECTION_VERB_WORDS, type CrossMemberHandOver } from "./workspace-map-file";
 import { readWorkspaceMapState, type WorkspaceMapState } from "./workspace-map-store";
@@ -54,6 +54,8 @@ export type WorkspaceMapView = {
   /** The requests drawn as a Connection rather than an arrow of their own, by call and Connection. */
   folds: CallFold[];
   selection: WorkspaceSelection | null;
+  /** Null when the highlighted Feature has no verifiable reader link. */
+  selectionUrl: string | null;
   /** The External selected, when the place names one instead of a Feature. */
   externalSelection: WorkspaceExternalSelection | null;
   /** The Connection selected, when the place names one (COD-303). */
@@ -189,7 +191,7 @@ export async function readWorkspaceMap(
     return readHttpSurface(root, { onScannedFile: (file, fingerprint) => fingerprints.set(file, fingerprint) });
   };
   const [own, api, state] = await Promise.all([
-    Promise.all(members.map(readMapMember)),
+    readMapMembers(members),
     hasRegisteredPair(members) ? readApiCalls(members, scan) : { calls: [] },
     readWorkspaceMapState(location),
   ]);
@@ -203,6 +205,7 @@ export async function readWorkspaceMap(
   const verdicts = state.status === "ok" ? await judgeConnections(state.connections, read, { files }) : {};
   const model = workspaceMapModel(read, api.calls, state.status === "ok" ? { ...state, verdicts } : {});
   const { selection, externalSelection, connectionSelection, missing } = workspaceMapStop(model, place);
+  const selectedMember = own.find((member) => member.identity === selection?.memberIdentity);
   const sites = await readCallSites(
     model,
     (cwd) => judged.get(cwd),
@@ -214,6 +217,7 @@ export async function readWorkspaceMap(
     rawLaid: folds.length > 0 ? await layOutOverview(workspaceOverview(model)) : null,
     folds,
     selection,
+    selectionUrl: selection && selectedMember ? memberFeatureUrl(selectedMember, selection.feature) : null,
     externalSelection: externalSelection ?? null,
     connectionSelection: connectionSelection ?? null,
     missing,

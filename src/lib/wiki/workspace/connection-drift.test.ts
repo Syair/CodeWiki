@@ -157,6 +157,18 @@ describe("Drift on Connection evidence, per member checkout", () => {
     expect(opened).toEqual([api]);
   });
 
+  it("judges only the identified owner even without a map, and reports ambiguity without reading either copy", async () => {
+    const link = connection([await publishOrder()]);
+    const other = { ...members[1]!, projectId: W };
+    const owner = { ...members[0]!, map: null, note: "No map." };
+    const uncertain = await judgeConnections([link], [other, owner], { openPlacement });
+    expect(uncertain[link.connectionId]?.state).toBe("gap");
+    expect(opened).toEqual([]);
+    const bound = await judgeConnections([link], [other, { ...owner, checkout: "chosen" }], { openPlacement });
+    expect(bound[link.connectionId]?.state).toBe("fresh");
+    expect(opened).toEqual([web]);
+  });
+
   it("names a member whose checkout cannot be read as a gap, never drift", async () => {
     const citation = await publishOrder();
     await writeFile(join(web, "src", "publish.ts"), "export const nothing = 0;\n", "utf8");

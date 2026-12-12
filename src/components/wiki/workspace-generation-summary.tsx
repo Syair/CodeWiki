@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { useProcessRun } from "@/components/wiki/use-process-run";
 import { Link } from "@/components/wiki/project-link";
-import { isRunInFlight } from "@/lib/runs/run-model";
+import { workspaceGenerationStatus } from "@/lib/wiki/map-generation/workspace-run-status";
 import type { WorkspaceMapRunSnapshot, WorkspaceMemberRun } from "@/lib/wiki/map-generation/workspace-run";
 import {
   workspaceMapRunClient,
@@ -16,6 +16,7 @@ const COUNTED: { status: WorkspaceMemberRun["status"]; one: string; many: string
   { status: "review", one: "proposal waits for review in its project", many: "proposals wait for review in their projects" },
   { status: "running", one: "member is being generated", many: "members are being generated" },
   { status: "queued", one: "member waits its turn", many: "members wait their turn" },
+  { status: "unstarted", one: "member was never started", many: "members were never started" },
   { status: "failed", one: "member failed", many: "members failed" },
   { status: "skipped", one: "member was not generated", many: "members were not generated" },
   { status: "cancelled", one: "member was cancelled", many: "members were cancelled" },
@@ -39,20 +40,16 @@ export function WorkspaceGenerationSummary({ workspaceId }: { workspaceId: strin
   });
   // A run of another Workspace is never this one's.
   if (!snapshot || snapshot.workspaceId !== workspaceId) return null;
-  const running = isRunInFlight(snapshot.phase);
+  const { running, message, members } = workspaceGenerationStatus(snapshot);
   const counts = COUNTED.map((entry) => ({
     ...entry,
-    n: snapshot.members.filter((member) => member.status === entry.status).length,
+    n: members.filter((member) => member.status === entry.status).length,
   })).filter((entry) => entry.n > 0);
   return (
     <section aria-label="Feature map generation" data-generation-summary className="mt-4 rounded-lg border border-border p-4">
       <p role="status" className="flex items-center gap-1.5 text-sm font-medium">
         {running && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-        {running
-          ? "Feature maps are being generated, one member at a time."
-          : snapshot.phase === "cancelled"
-            ? "The last Feature map generation was cancelled."
-            : "The last Feature map generation has finished."}
+        {message}
       </p>
       {snapshot.checkoutNotice && (
         <p className="mt-2 max-w-2xl text-sm text-amber-800 dark:text-amber-300">{snapshot.checkoutNotice}</p>

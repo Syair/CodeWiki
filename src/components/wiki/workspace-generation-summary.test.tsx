@@ -56,6 +56,14 @@ afterEach(() => {
 });
 
 describe("WorkspaceGenerationSummary", () => {
+  it("audit: Overview reports a batch failure when no member was started", async () => {
+    stub({ ...run("ws", "error", [memberRun("web", "queued")]), error: "Evidence collection failed." });
+    const { container } = render(<WorkspaceGenerationSummary workspaceId="ws" />);
+    await waitFor(() => expect(container).not.toBeEmptyDOMElement());
+    expect(container).toHaveTextContent(/failed|failure|error|could not/i);
+    expect(container).not.toHaveTextContent(/waits its turn/i);
+  });
+
   it("shows the recorded checkout notice even after the run ends", async () => {
     const checkoutNotice = "Claude Code tools may read other checkouts.";
     stub({ ...run("ws", "complete", [memberRun("api", "review")]), checkoutNotice });

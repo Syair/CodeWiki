@@ -7,7 +7,7 @@ import { AgentModelBadge } from "@/components/wiki/agent-model-control";
 import { Link } from "@/components/wiki/project-link";
 import { useAgents } from "@/components/wiki/use-agents";
 import { useProcessRun } from "@/components/wiki/use-process-run";
-import { isRunInFlight } from "@/lib/runs/run-model";
+import { workspaceGenerationStatus } from "@/lib/wiki/map-generation/workspace-run-status";
 import type { MapRunStep } from "@/lib/wiki/map-generation/map-run";
 import { workspaceCheckoutNotice } from "@/lib/wiki/map-generation/workspace-checkout-notice";
 import type { WorkspaceMapRunSnapshot, WorkspaceMemberRun } from "@/lib/wiki/map-generation/workspace-run";
@@ -15,7 +15,7 @@ import {
   workspaceMapRunClient,
   type WorkspaceMapRunStart,
 } from "@/lib/wiki/map-generation/workspace-run-client";
-import { inProject } from "@/lib/wiki/placement/reader-url";
+import { featureMapUrl } from "@/lib/wiki/placement/reader-url";
 import type { WorkspaceMemberStatus } from "@/lib/wiki/workspace/members";
 
 const STEP: Record<MapRunStep, string> = {
@@ -27,6 +27,7 @@ const STEP: Record<MapRunStep, string> = {
 
 const STATUS: Record<WorkspaceMemberRun["status"], string> = {
   queued: "Waiting its turn",
+  unstarted: "Never started",
   running: "Generating",
   review: "Proposal ready",
   failed: "Failed",
@@ -46,7 +47,7 @@ export function WorkspaceMapGeneration({
   members,
 }: {
   workspaceId: string;
-  members: WorkspaceMemberStatus[];
+  members: (WorkspaceMemberStatus & { wikiUrl?: string | null })[];
 }) {
   const ids = useId();
   const client = useMemo(() => workspaceMapRunClient(workspaceId), [workspaceId]);
@@ -56,12 +57,14 @@ export function WorkspaceMapGeneration({
     label: "Workspace Feature map generation run",
     // The last run stays on screen: its proposals still wait in their projects.
     attach: () => true,
+    matches: (run) => run.workspaceId === workspaceId,
   });
   // A member that cannot be read is left out by default; picking it anyway shows why.
   const [picked, setPicked] = useState<ReadonlySet<string>>(
     () => new Set(members.filter((member) => !member.gap).map((member) => member.identity)),
   );
   const snapshot = process.snapshot;
+  const status = snapshot && workspaceGenerationStatus(snapshot);
   const running = process.running;
   const notice = !running && canRun ? workspaceCheckoutNotice(selection.agentId) : undefined;
 
@@ -144,21 +147,21 @@ export function WorkspaceMapGeneration({
         </p>
       )}
 
-      {snapshot && (
+      {snapshot && status && (
         <div className="mt-4">
           <p role="status" className="text-xs text-muted-foreground">
-            {snapshot.phase === "cancelled"
-              ? "The run was cancelled. No member's Feature map changed."
-              : isRunInFlight(snapshot.phase)
-                ? "Generating, one member at a time."
-                : `Done. ${snapshot.usage.calls} Agent call${snapshot.usage.calls === 1 ? "" : "s"} in all.`}
+            {status.message} {snapshot.usage.calls} Agent call{snapshot.usage.calls === 1 ? "" : "s"} in all.
           </p>
           {snapshot.checkoutNotice && snapshot.checkoutNotice !== notice && (
             <p className="mt-2 max-w-2xl text-sm text-amber-800 dark:text-amber-300">{snapshot.checkoutNotice}</p>
           )}
           <ul aria-label="Feature map generation by member" className="mt-2 space-y-2">
-            {snapshot.members.map((member) => (
-              <MemberRunRow key={member.identity} member={member} />
+            {status.members.map((member) => (
+              <MemberRunRow
+                key={member.identity}
+                member={member}
+                wikiUrl={members.find((card) => card.identity === member.identity)?.wikiUrl}
+              />
             ))}
           </ul>
         </div>
@@ -167,8 +170,9 @@ export function WorkspaceMapGeneration({
   );
 }
 
-function MemberRunRow({ member }: { member: WorkspaceMemberRun }) {
-  const { projectId } = member;
+function MemberRunRow({ member, wikiUrl }: { member: WorkspaceMemberRun; wikiUrl?: string | null }) {
+  const { projectId, checkout } = member;
+  const review = projectId && checkout && wikiUrl === featureMapUrl(projectId, checkout) ? wikiUrl : null;
 
   return (
     <li className="rounded-lg border border-border p-3" data-member-status={member.status}>
@@ -185,13 +189,17 @@ function MemberRunRow({ member }: { member: WorkspaceMemberRun }) {
         )}
       </div>
 
-      {member.status === "review" && projectId && (
+      {member.status === "review" && (
         <p className="mt-1 flex items-center gap-1.5 text-xs">
           <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           {member.addedFeatures ?? 0} Feature{member.addedFeatures === 1 ? "" : "s"} proposed.{" "}
-          <a href={inProject(projectId, "/wiki/features")} className="font-medium text-primary hover:underline">
-            Review the proposal in {member.name}
-          </a>
+          {review ? (
+            <a href={review} className="font-medium text-primary hover:underline">
+              Review the proposal in {member.name}
+            </a>
+          ) : (
+            <span>Check the Project id and checkout in Projects before opening this proposal.</span>
+          )}
         </p>
       )}
 

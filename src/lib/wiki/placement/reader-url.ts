@@ -208,8 +208,8 @@ export function featureMapWikiUrl(place: FeatureMapPlace = {}): string {
   });
 }
 
-export function featureMapUrl(projectId: ProjectId): string {
-  return inProject(projectId, featureMapWikiUrl());
+export function featureMapUrl(projectId: ProjectId, checkout?: string): string {
+  return inProject(projectId, withSearchParams(featureMapWikiUrl(), { checkout }));
 }
 
 /**
@@ -233,8 +233,9 @@ export function overviewFeatureWikiUrl(feature: { featureId: FeatureId; name: st
 export function featureUrl(
   projectId: ProjectId,
   feature: { featureId: FeatureId; name: string },
+  checkout?: string,
 ): string {
-  return inProject(projectId, featureWikiUrl(feature));
+  return inProject(projectId, withSearchParams(featureWikiUrl(feature), { checkout }));
 }
 
 const VIEW_PARAM = "view";

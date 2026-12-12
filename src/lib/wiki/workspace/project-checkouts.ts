@@ -11,6 +11,7 @@
  * the CLI read their one wiki's id through `readWikiProjectId`.
  */
 
+import { readFile } from "node:fs/promises";
 import { OperationError } from "@/lib/outcome";
 import {
   readProjectState,
@@ -152,6 +153,40 @@ async function narrowByBinding(
   return only !== undefined && bound.length === 1 ? { kind: "resolved", checkout: only } : resolution;
 }
 
+/** One registry and binding snapshot per validation pass. Never share it across requests. */
+function resolverFor(checkouts: readonly ProjectCheckout[], readStateText = (path: string) => readFile(path, "utf8")) {
+  const holders = new Map<ProjectId, ProjectCheckout[]>();
+  for (const checkout of checkouts) {
+    if (checkout.reading.kind !== "valid") continue;
+    const { id } = checkout.reading;
+    const group = holders.get(id) ?? [];
+    group.push(checkout);
+    holders.set(id, group);
+  }
+  let bindings: ReturnType<typeof readProjectStateSnapshot<CheckoutBinding>> | undefined;
+  const hasBinding = async (id: ProjectId, checkout: ProjectCheckout) => {
+    bindings ??= readProjectStateSnapshot(BINDING, readStateText);
+    return (await bindings)(checkout.project)?.projectId === id;
+  };
+  const resolutions = new Map<ProjectId, Promise<ProjectIdResolution>>();
+  return (id: ProjectId) => {
+    let resolution = resolutions.get(id);
+    if (!resolution) {
+      resolution = narrowByBinding(id, resolveProjectId(id, holders.get(id) ?? []), hasBinding);
+      resolutions.set(id, resolution);
+    }
+    return resolution;
+  };
+}
+
+export function registeredProjectResolver() {
+  let pass: Promise<ReturnType<typeof resolverFor>> | undefined;
+  return async (id: ProjectId) => {
+    pass ??= readProjectCheckouts().then((checkouts) => resolverFor(checkouts));
+    return (await pass)(id);
+  };
+}
+
 /**
  * Where a link to each checkout's own Project id opens, keyed by its
  * registered path, resolved as a `/p/<id>` request is. A link that names one
@@ -164,25 +199,7 @@ export async function projectIdOpenings(
   options?: { readStateText: (path: string) => Promise<string> },
 ): Promise<Map<string, ProjectIdOpening>> {
   const openings = new Map<string, ProjectIdOpening>();
-  let bindings: ReturnType<typeof readProjectStateSnapshot<CheckoutBinding>> | undefined;
-  const readStateText = options?.readStateText;
-  const hasBinding = readStateText
-    ? async (id: ProjectId, checkout: ProjectCheckout) => {
-      bindings ??= readProjectStateSnapshot(BINDING, readStateText);
-      return (await bindings)(checkout.project)?.projectId === id;
-    }
-    : isBoundTo;
-  // One resolution per distinct id, shared by every checkout that holds it:
-  // resolving per checkout would read each holder's binding once per holder.
-  const resolutions = new Map<ProjectId, Promise<ProjectIdResolution>>();
-  const resolve = (id: ProjectId) => {
-    let resolution = resolutions.get(id);
-    if (resolution === undefined) {
-      resolution = narrowByBinding(id, resolveProjectId(id, checkouts), hasBinding);
-      resolutions.set(id, resolution);
-    }
-    return resolution;
-  };
+  const resolve = resolverFor(checkouts, options?.readStateText);
   for (const checkout of checkouts) {
     const { path } = checkout.project;
     if (checkout.reading.kind !== "valid") {

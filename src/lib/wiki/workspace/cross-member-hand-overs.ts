@@ -22,6 +22,7 @@
 import { findFeature, findRetiredFeature } from "@/lib/wiki/feature-map/outline";
 import type { FeatureMap, HandOver } from "@/lib/wiki/feature-map/schema";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
+import { projectOwner } from "./member-ownership";
 import type { MapMember } from "./workspace-map";
 import { handOverKey, type CrossMemberHandOver, type HandOverEnd } from "./workspace-map-file";
 
@@ -30,7 +31,7 @@ export type NamedHandOverEnd = HandOverEnd & { name: string | null; memberName: 
 
 /** `end` with the names `members` give it now. */
 export function nameEnd(members: readonly MapMember[], end: HandOverEnd): NamedHandOverEnd {
-  const member = members.find((each) => each.projectId === end.projectId);
+  const member = projectOwner(members, end.projectId);
   const feature = member?.map ? findFeature(member.map, end.featureId) : null;
   return { ...end, name: feature?.name ?? null, memberName: member?.name ?? null };
 }
