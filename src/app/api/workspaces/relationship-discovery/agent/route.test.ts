@@ -5,9 +5,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { run as cli } from "@/cli/main";
+import * as agents from "@/lib/agents/resolve";
+import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
 import { createCodewikiMcpServer } from "@/lib/mcp/server";
 import { definitionPath } from "@/lib/projects/workspace-location";
 import { discardDiscoveryRun, readDiscoveryRun } from "@/lib/wiki/relationship-discovery/run";
+import { answer, createScriptedModel } from "@/test/agents";
 import { discoveryFixture } from "@/test/discovery-transport";
 import { scratchDir } from "@/test/scratch-dir";
 import { LOCAL_TOKEN_ENV, LOCAL_TOKEN_HEADER } from "../../../../../../bin/local-auth.mjs";
@@ -110,6 +113,43 @@ it("lets a read-only MCP client inspect the CLI's named proposal and leaves appr
   expect(JSON.stringify(reply)).not.toContain("previews");
   expect((await call("start", "--agent", "codex")).code).not.toBe(0);
   expect(await readFile(fixture.map, "utf8")).toBe(fixture.original);
+});
+
+it("returns a metered native decision for review without exposing source previews or writing the map", async () => {
+  const adapter = createScriptedModel([request => {
+    const prompt = request.messages.find(message => message.role === "user")!.content!;
+    const [row] = JSON.parse(prompt.split("\n").at(-1)!);
+    return answer(JSON.stringify({ decisions: [{
+      candidateId: row.candidateId, decision: "connection", evidenceIds: [row.evidence[0].id],
+      justification: "The client and handler both use GET /orders.",
+    }] }), { inputTokens: 500, outputTokens: 80 });
+  }]);
+  const agent = createNativeAgent({
+    id: "deepseek", adapter,
+    repositoryTools: {
+      definitions: [], observe: () => ({ outcome: "error" }),
+      createExecutor() { throw new Error("Discovery may only read the sealed evidence."); },
+    },
+  });
+  const resolver = vi.spyOn(agents, "resolveAgent").mockResolvedValue({ ok: true, agent });
+  try {
+    const started = await call("start", "--agent", "deepseek", "--json");
+    expect(started.code, started.err).toBe(0);
+    const { run } = JSON.parse(started.out);
+    expect(run.diagnostics.mode).toBe("native");
+    await vi.waitFor(() => expect(readDiscoveryRun(fixture.workspace.id)?.phase).toBe("complete"), { timeout: 5000 });
+    const reply = await tools(true, client =>
+      client.callTool({ name: "get_workspace_discovery", arguments: { runId: run.id } }));
+    expect(reply.structuredContent).toMatchObject({ run: {
+      id: run.id, phase: "complete", diagnostics: { mode: "native", validated: 1 },
+      usage: { requests: 1, providerInputTokens: 500, providerOutputTokens: 80 },
+      proposal: { rows: [{ decision: "connection", committable: true, ownershipConfirmed: false }] },
+    } });
+    expect(JSON.stringify(reply)).not.toContain("previews");
+    expect(await readFile(fixture.map, "utf8")).toBe(fixture.original);
+  } finally {
+    resolver.mockRestore();
+  }
 });
 
 it("starts in a direct MCP session, then rejects wrong ids, copies and changed definitions on later reads", async () => {
