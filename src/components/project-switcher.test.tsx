@@ -3,8 +3,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Project, Registry } from "@/lib/projects/registry";
 
+let pathname = "/wiki";
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/wiki",
+  usePathname: () => pathname,
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 
@@ -25,6 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  pathname = "/wiki";
   vi.unstubAllGlobals();
 });
 
@@ -164,5 +166,70 @@ describe("ProjectSwitcher removal on a reader route", () => {
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+  });
+});
+
+const id = `01M7E2E${"0".repeat(18)}A`;
+const bound = {
+  currentPath: "/repo/other",
+  projects: [
+    { ...REGISTRY.projects[0]!, projectId: id, projectIdOpens: { kind: "self" as const } },
+    { ...REGISTRY.projects[0]!, name: "Beta", path: "/repo/beta", projectId: id,
+      projectIdOpens: { kind: "elsewhere" as const, path: "/repo/alpha" } },
+    { ...REGISTRY.projects[0]!, name: "Other", path: "/repo/other" },
+  ],
+};
+
+describe("changing the checkout for a shared Project id", () => {
+  function show(failure = false) {
+    pathname = `/p/${id}/wiki/features`;
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const requests = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        expect(url).toBe("/api/projects/binding");
+        return failure ? Response.json({ error: "The checkout choice changed." }, { status: 409 }) : Response.json({});
+      }
+      return Response.json(bound);
+    });
+    vi.stubGlobal("fetch", requests);
+    render(<ProjectSwitcher initial={bound} />);
+    return { assign, mutations: () => requests.mock.calls.filter(([, init]) => init?.method === "POST") };
+  }
+
+  it("names the bound checkout and confirms a new one without changing the default", async () => {
+    const user = userEvent.setup();
+    const { assign, mutations } = show();
+    await user.click(screen.getByRole("button", { name: /Current project: Alpha/ }));
+    const change = screen.getByRole("button", { name: "Change checkout for links" });
+    await user.click(change);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("/repo/alpha")).toBeVisible();
+    expect(dialog.queryByRole("radio", { name: /Other/ })).not.toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Use this checkout" })).toBeDisabled();
+    await user.click(dialog.getByRole("radio", { name: /Beta/ }));
+    await user.keyboard("{Escape}");
+    expect(mutations()).toEqual([]);
+    expect(change).toHaveFocus();
+    await user.click(change);
+    const reopened = within(screen.getByRole("dialog"));
+    await user.click(reopened.getByRole("radio", { name: /Beta/ }));
+    await user.click(reopened.getByRole("button", { name: "Use this checkout" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/p/${id}/wiki/features`));
+    expect(mutations()).toHaveLength(1);
+    expect(JSON.parse(String(mutations()[0]![1]!.body))).toEqual({
+      projectId: id, path: "/repo/beta", expectedPath: "/repo/alpha",
+    });
+  });
+
+  it("reports a changed choice without opening another checkout", async () => {
+    const user = userEvent.setup();
+    const { assign } = show(true);
+    await user.click(screen.getByRole("button", { name: /switch project/i }));
+    await user.click(screen.getByRole("button", { name: "Change checkout for links" }));
+    await user.click(screen.getByRole("radio", { name: /Beta/ }));
+    await user.click(screen.getByRole("button", { name: "Use this checkout" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/checkout choice changed/);
+    expect(assign).not.toHaveBeenCalled();
   });
 });

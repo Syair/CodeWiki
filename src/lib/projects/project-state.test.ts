@@ -71,6 +71,19 @@ describe("project state", () => {
     expect((await state.readProjectState(projectDir, LIST))?.sort()).toEqual(["a", "b"]);
   });
 
+  it("refuses a group change when project slots are unreadable, preserving the original bytes", async () => {
+    const state = await fresh();
+    const slot = { name: "choice", parse: (value: unknown) => typeof value === "string" ? value : undefined };
+    await state.updateProjectState(projectDir, slot, () => "one");
+    const bytes = JSON.stringify({ version: 1, projects: [] });
+    await writeFile(statePath(), bytes);
+    const update = vi.fn(async () => ({ changes: new Map(), result: "unchanged" }));
+    await expect(state.updateProjectStateGroup(slot, update))
+      .rejects.toThrow(/cannot be read/i);
+    expect(update).not.toHaveBeenCalled();
+    expect(await readFile(statePath(), "utf8")).toBe(bytes);
+  });
+
   it("reads back state written under a different spelling of the project", async () => {
     const state = await fresh();
     await state.updateProjectState(projectDir + sep, LIST, () => ["a"]);

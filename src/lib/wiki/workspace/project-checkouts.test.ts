@@ -1,12 +1,17 @@
 import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addProject, setCurrentProject } from "@/lib/projects/registry";
+import { addProject, loadRegistry, setCurrentProject } from "@/lib/projects/registry";
 
-// A pass-through spy: every test reads and writes real project state, and one counts the reads.
+// Exercise real state. One test changes the wiki while a binding is queued.
+const beforeGroup = vi.hoisted(() => vi.fn<() => Promise<void>>());
 vi.mock("@/lib/projects/project-state", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/projects/project-state")>();
-  return { ...actual, readProjectState: vi.fn(actual.readProjectState) };
+  const updateProjectStateGroup: typeof actual.updateProjectStateGroup = async (...args) => {
+    await beforeGroup();
+    return actual.updateProjectStateGroup(...args);
+  };
+  return { ...actual, readProjectState: vi.fn(actual.readProjectState), updateProjectStateGroup };
 });
 import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
 import {
@@ -165,6 +170,53 @@ describe("Project id across registered checkouts", () => {
     expect(await resolveRegisteredProjectId(id)).toMatchObject({
       kind: "resolved",
       checkout: { project: { path: first } },
+    });
+  });
+
+  it("publishes one rebind and rejects a stale confirmation from another tab", async () => {
+    const { id, first, second } = await twins();
+    const third = join(work, "third");
+    await cp(first, third, { recursive: true });
+    await addProject({ path: third });
+    await setCurrentProject(first);
+    await bindProjectCheckout(id, first, null);
+    const slot = { name: "unrelated", parse: (value: unknown) => typeof value === "string" ? value : undefined };
+    await projectState.updateProjectState(first, slot, () => "keep");
+    const results = await Promise.allSettled([
+      bindProjectCheckout(id, second, first),
+      bindProjectCheckout(id, third, first),
+    ]);
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    const selected = results[0].status === "fulfilled" ? second : third;
+    const refused = results.find(result => result.status === "rejected");
+    expect(refused).toMatchObject({ reason: { message: expect.stringMatching(/checkout choice changed/i) } });
+    await expect(bindProjectCheckout(id, first, null)).rejects.toThrow(/checkout choice changed/i);
+    expect(await resolveRegisteredProjectId(id)).toMatchObject({ kind: "resolved", checkout: { project: { path: selected } } });
+    expect(await projectState.readProjectState(first, slot)).toBe("keep");
+    expect((await loadRegistry()).currentPath).toBe(first);
+    const listings = await projectIdOpenings(await readProjectCheckouts());
+    expect(listings.get(selected)).toEqual({ kind: "self" });
+    expect(listings.get(first)).toEqual({ kind: "elsewhere", path: selected });
+  });
+
+  it("rejects a rebind if the checkout the user reviewed no longer holds that id", async () => {
+    const { id, first, second } = await twins();
+    await bindProjectCheckout(id, first);
+    await establishProjectId(join(first, WIKI_DIR), { authority: "human", request: { kind: "fork", from: id } });
+    await expect(bindProjectCheckout(id, second, first)).rejects.toThrow(/checkout choice changed/i);
+  });
+
+  it("rechecks the destination when a wiki forks while the confirmation is queued", async () => {
+    const { id, first, second } = await twins();
+    await bindProjectCheckout(id, first);
+    beforeGroup.mockImplementationOnce(async () => {
+      await establishProjectId(join(second, WIKI_DIR), { authority: "human", request: { kind: "fork", from: id } });
+    });
+    await expect(bindProjectCheckout(id, second, first)).rejects.toThrow(/holds Project id/);
+    // Bring back the original copy. The previous choice must still be intact.
+    await cp(join(first, WIKI_DIR), join(second, WIKI_DIR), { recursive: true });
+    expect(await resolveRegisteredProjectId(id)).toMatchObject({
+      kind: "resolved", checkout: { project: { path: first } },
     });
   });
 

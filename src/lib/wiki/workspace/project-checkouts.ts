@@ -15,7 +15,7 @@ import { OperationError } from "@/lib/outcome";
 import {
   readProjectState,
   readProjectStateSnapshot,
-  updateProjectState,
+  updateProjectStateGroup,
   type ProjectStateSlot,
 } from "@/lib/projects/project-state";
 import { effectiveWikiDir, loadRegistry, type Project, type ProjectIdOpening } from "@/lib/projects/registry";
@@ -89,7 +89,7 @@ export function resolveProjectId(
  */
 type CheckoutBinding = { projectId: ProjectId | null };
 
-const BINDING: ProjectStateSlot<CheckoutBinding> = {
+const BINDING: ProjectStateSlot<CheckoutBinding> & { legacy?: never } = {
   name: "projectIdBinding",
   parse: (raw) => {
     if (raw === null || typeof raw !== "object") return undefined;
@@ -200,28 +200,38 @@ export async function openableMemberIdentities(
  * checkout bound to it. Refused when that checkout's wiki does not hold `id`:
  * a binding answers "which of the holders", and never makes a holder.
  *
- * The chosen checkout is written first. A failure in between leaves two
- * bound, which reads as ambiguous again and never as the wrong checkout.
+ * Publish every holder's choice together. A browser carries the checkout
+ * the person saw (null for the initial chooser), so an older confirmation
+ * cannot silently undo another tab's choice.
  */
-export async function bindProjectCheckout(id: ProjectId, path: string): Promise<ProjectCheckout> {
-  const resolution = resolveProjectId(id, await readProjectCheckouts());
-  const holders =
-    resolution.kind === "resolved"
-      ? [resolution.checkout]
-      : resolution.kind === "ambiguous"
-        ? resolution.checkouts
-        : [];
-  const chosen = holders.find((checkout) => checkout.project.path === path);
-  if (!chosen) {
-    throw new OperationError(
-      "not-found",
-      `No registered project at ${path} holds Project id ${id}.`,
-    );
-  }
-  await updateProjectState(chosen.project.path, BINDING, () => ({ projectId: id }));
-  for (const other of holders) {
-    if (other === chosen || !(await isBoundTo(id, other))) continue;
-    await updateProjectState(other.project.path, BINDING, () => ({ projectId: null }));
-  }
-  return chosen;
+export async function bindProjectCheckout(
+  id: ProjectId,
+  path: string,
+  expectedPath?: string | null,
+): Promise<ProjectCheckout> {
+  return updateProjectStateGroup(BINDING, async read => {
+    const resolution = resolveProjectId(id, await readProjectCheckouts());
+    const holders =
+      resolution.kind === "resolved"
+        ? [resolution.checkout]
+        : resolution.kind === "ambiguous"
+          ? resolution.checkouts
+          : [];
+    const chosen = holders.find(checkout => checkout.project.path === path);
+    if (!chosen) {
+      throw new OperationError(
+        "not-found",
+        `No registered project at ${path} holds Project id ${id}.`,
+      );
+    }
+    const prior = holders.filter(checkout => read(checkout.project)?.projectId === id);
+    const previous = prior.length === 1 ? prior[0]!.project.path : null;
+    if (expectedPath !== undefined && (holders.length < 2 || previous !== expectedPath)) {
+      throw new OperationError("conflict", "The checkout choice changed. Reload to review which checkout opens now.");
+    }
+    const changes = new Map<Project, CheckoutBinding>();
+    for (const old of prior) changes.set(old.project, { projectId: null });
+    changes.set(chosen.project, { projectId: id });
+    return { changes, result: chosen };
+  });
 }
