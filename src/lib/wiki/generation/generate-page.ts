@@ -70,6 +70,7 @@ import { canonicalizePageReferences, citedFileErrors } from "@/lib/wiki/page/cit
 import { applyCodeOwnedFrontmatter } from "@/lib/wiki/page/generated-frontmatter";
 import {
   buildGenerationEvidence,
+  generatedSourceRevision,
   generationEvidenceEnabled,
   generationEvidenceIsCurrent,
   type CandidateReference,
@@ -77,6 +78,8 @@ import {
 } from "./generation-evidence";
 import { createGenerationTiming } from "./generation-timing";
 import { withPreparedWikiWrite } from "@/lib/wiki/store/write-lock";
+
+class GenerationEvidenceChanged extends Error {}
 
 /**
  * The References a Page already carries, read item by item: a Page sent for
@@ -841,6 +844,12 @@ async function runGenerationEngine(
 
   emit({ kind: "phase", phase: "writing" });
 
+  // Pin the Agent's actual sources before capture, separately from the
+  // purely structural Area membership CodeWiki adds below.
+  const authored = splitPage(source)?.frontmatter;
+  const citedPaths = authored ? [...referencePaths(authored), ...authored.capabilities.map(cap => cap.path)] : [];
+  const citedRevision = await generatedSourceRevision(cwd, citedPaths);
+
   // Bootstrap Area jurisdiction is code-owned. Merge the full community with
   // whatever references the Agent authored before capture so body citations
   // remain intact and every mechanically claimed file receives its hash.
@@ -991,8 +1000,12 @@ async function runGenerationEngine(
     };
   };
   const evidenceStillCurrent = async (): Promise<void> => {
-    if (!(await timing.measure("evidence-check", () => generationEvidenceIsCurrent(cwd, evidence)))) {
-      throw new Error("Source evidence changed before publication. Regenerate with current source.");
+    const current = await timing.measure("evidence-check", async () =>
+      await generationEvidenceIsCurrent(cwd, evidence) &&
+      await generatedSourceRevision(cwd, citedPaths) === citedRevision,
+    );
+    if (!current) {
+      throw new GenerationEvidenceChanged("Source evidence changed before publication. Regenerate with current source.");
     }
   };
 
@@ -1004,17 +1017,18 @@ async function runGenerationEngine(
       ok: true,
       attempts: attempt,
       publication: async () => {
-        await evidenceStillCurrent();
         // A batch can wait for other Pages long after acceptance. The Agent
         // may also have cited files outside the initial Planning evidence.
         const errors = await citedFileErrors(bodyAfterFrontmatter(prepared.page.source), cwd);
         if (errors.length) throw new Error(errors.join("\n"));
+        await evidenceStillCurrent();
         return { page: prepared.page, landed };
       },
     };
   }
   const publishPage = async (): Promise<Extract<GenerateResult, { ok: true }>> => {
     await evidenceStillCurrent();
+    abortSignal?.throwIfAborted();
     const written = await timing.measure("publish", () => publish(prepared.page, {
       wikiDir,
       context: "generate_page publish",
@@ -1034,6 +1048,11 @@ async function runGenerationEngine(
     emit({ kind: "error", phase: "busy", message, preserved_source: source });
     return { ok: false, phase: "busy", errors: [message], attempts: attempt, message, preservedSource: source };
   } catch (error) {
+    if (error instanceof GenerationEvidenceChanged) {
+      const { message } = error;
+      emit({ kind: "error", phase: "evidence", message, preserved_source: source });
+      return { ok: false, phase: "evidence", errors: [message], attempts: attempt, message, preservedSource: source };
+    }
     if (!(error instanceof PageRevisionConflict)) throw error;
     // The claimed Page was rewritten while the Agent worked: publication
     // re-read it under its lock and wrote nothing, so everything this run

@@ -22,7 +22,7 @@
  *     are a function of the Pages on disk and the next rebuild heals a stale
  *     one, so it degrades after a short wait rather than hold a reader up.
  *
- * All three are re-entrant: the paths nest several deep (`applyConsolidation` →
+ * All four are re-entrant: the paths nest several deep (`applyConsolidation` →
  * `applyMerge` → `withStructuralChange` → the transaction's commit), and only the
  * outermost frame takes the lock.
  *
@@ -94,9 +94,10 @@ function entered<T>(wikiDir: string, fn: () => Promise<T>): () => Promise<T> {
 export function withWikiWriteOrBusy<T>(
   wikiDir: string,
   fn: () => Promise<T>,
-  opts: { waitMs?: number } = {},
+  opts: { waitMs?: number; signal?: AbortSignal } = {},
 ): Promise<LockResult<T>> {
   return withCrossProcessLock(wikiWriteLockDir(wikiDir), entered(wikiDir, fn), {
+    signal: opts.signal,
     waitMs: opts.waitMs ?? TRANSACTION_WAIT_MS,
     ttlMs: TTL_MS,
     pollMs: POLL_MS,
@@ -129,9 +130,15 @@ export async function withPreparedWikiWrite<T>(
   opts: { signal?: AbortSignal; waitMs?: number; onBusy?: () => void } = {},
 ): Promise<LockResult<T>> {
   const deadline = Date.now() + TTL_MS;
+  const publish = () => {
+    // Cancellation may land during checkout verification after acquiring the
+    // lease. Once publication starts, let it finish and report its real result.
+    opts.signal?.throwIfAborted();
+    return fn();
+  };
   for (;;) {
-    const result = await withWikiWriteOrBusy(wikiDir, fn, { waitMs: opts.waitMs });
-    if (result.ok || opts.signal?.aborted || Date.now() >= deadline) return result;
+    const result = await withWikiWriteOrBusy(wikiDir, publish, opts);
+    if (result.ok || Date.now() >= deadline) return result;
     opts.onBusy?.();
   }
 }

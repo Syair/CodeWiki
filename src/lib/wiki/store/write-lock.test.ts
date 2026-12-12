@@ -5,6 +5,7 @@ import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross
 import { scratchDir } from "@/test/scratch-dir";
 import { WIKI_DIR, wikiWriteLockDir } from "./layout";
 import {
+  _setAfterLockAcquireForTests,
   withWikiCacheWrite,
   withPreparedWikiWrite,
   withWikiWrite,
@@ -21,6 +22,7 @@ describe("wiki write lock", () => {
     await mkdir(wikiDir, { recursive: true });
   });
   afterEach(async () => {
+    _setAfterLockAcquireForTests(null);
     vi.restoreAllMocks();
     await rm(wikiWriteLockDir(wikiDir), { recursive: true, force: true });
     await rm(cwd, { recursive: true, force: true });
@@ -49,6 +51,34 @@ describe("wiki write lock", () => {
     }
     await expect(withWikiWrite(wikiDir, write)).resolves.toBe("written");
     expect(write).toHaveBeenCalledOnce();
+  });
+
+  it("does not publish a prepared candidate cancelled during lease entry, and releases the lease", async () => {
+    const controller = new AbortController();
+    const publish = vi.fn(async () => "written");
+    _setAfterLockAcquireForTests(() => controller.abort());
+    await expect(
+      withPreparedWikiWrite(wikiDir, publish, { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(publish).not.toHaveBeenCalled();
+    await expect(withWikiWrite(wikiDir, publish, { waitMs: 0 })).resolves.toBe("written");
+    expect(publish).toHaveBeenCalledOnce();
+  });
+
+  it("stops waiting for a held lease when cancelled before publication", async () => {
+    const controller = new AbortController();
+    const publish = vi.fn(async () => "written");
+    const holder = await acquireCrossProcessLock(wikiWriteLockDir(wikiDir));
+    const onBusy = vi.fn(() => controller.abort());
+    try {
+      await expect(
+        withPreparedWikiWrite(wikiDir, publish, { signal: controller.signal, onBusy, waitMs: 1 }),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(onBusy).toHaveBeenCalledOnce();
+      expect(publish).not.toHaveBeenCalled();
+    } finally {
+      await releaseCrossProcessLock(wikiWriteLockDir(wikiDir), holder!);
+    }
   });
 
   it.each([true, false])("rechecks a prepared candidate once after contention (prior changed: %s)", async (changed) => {

@@ -75,7 +75,9 @@ import {
 import {
   evidenceFor,
   createRefreshEvidenceContext,
+  pageReviewChange,
   revision,
+  sourceReviewChange,
   sourceSnapshot,
   type RefreshEvidenceContext,
   type PageReview,
@@ -1009,19 +1011,25 @@ async function runRefreshPage(
 
   if (context.deferPublish) return { kind: "deferred", decide };
 
-  const locked = await clock.measure("publish", () =>
-    withPreparedWikiWrite<RefreshPageResult>(opts.wikiDir, async () => {
-      const decision = await decide(publicationPlacement(opts));
-      if (decision.page === null) return decision.value;
-      return decision.landed(
-        await publishPrepared(decision.page, {
-          wikiDir: opts.wikiDir,
-          context: "page refresh update",
-        }),
-      );
-    }, { signal: opts.abortSignal }),
-  );
-  return locked.ok ? locked.value : { status: "busy" };
+  try {
+    const locked = await clock.measure("publish", () =>
+      withPreparedWikiWrite<RefreshPageResult>(opts.wikiDir, async () => {
+        const decision = await decide(publicationPlacement(opts));
+        if (decision.page === null) return decision.value;
+        opts.abortSignal?.throwIfAborted();
+        return decision.landed(
+          await publishPrepared(decision.page, {
+            wikiDir: opts.wikiDir,
+            context: "page refresh update",
+          }),
+        );
+      }, { signal: opts.abortSignal }),
+    );
+    return locked.ok ? locked.value : { status: "busy" };
+  } catch (error) {
+    if (opts.abortSignal?.aborted && error === opts.abortSignal.reason) return { status: "cancelled" };
+    throw error;
+  }
 }
 
 /**
@@ -1630,9 +1638,12 @@ export async function revalidatePage(
       const current = await readPage(opts.slug, opts.wikiDir);
       if (opts.review && (!current || revision(current.source) !== opts.review.page)) {
         const sameId = current && (splitPage(current.source)?.frontmatter.id ?? null) === opts.review.id;
+        const change = sameId && current
+          ? `The Page text or metadata changed since review.${pageReviewChange(opts.review, current.source)}`
+          : "The Page was replaced or removed since review.";
         return {
           status: "conflict", target: "page",
-          message: `${sameId ? "The Page text or metadata changed" : "The Page was replaced or removed"} since review. Reload to review the latest version. Nothing was written.`,
+          message: `${change} Reload to review the latest version. Nothing was written.`,
         };
       }
       if (!current) return { status: "not-found", slug: opts.slug };
@@ -1650,7 +1661,7 @@ export async function revalidatePage(
       if (opts.review && ("errors" in before || before.revision !== opts.review.source)) {
         return {
           status: "conflict", target: "source",
-          message: "Referenced source changed since review. Reload and check the citations. Nothing was written.",
+          message: `Referenced source changed since review.${sourceReviewChange(opts.review, before)} Reload to review the citations. Nothing was written.`,
         };
       }
       if ("errors" in before) return { status: "invalid", errors: before.errors };

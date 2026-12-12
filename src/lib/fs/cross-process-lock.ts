@@ -64,6 +64,8 @@ type LockMeta = { pid: number; host?: string; startedAt: number; token?: string;
 export type LockResult<T> = { ok: true; value: T } | { ok: false; reason: "busy" };
 
 type CrossProcessLockOptions = {
+  /** Cancel a pending lease without interrupting work already in progress. */
+  signal?: AbortSignal;
   /** How long a contender polls for a held lock before it is busy. */
   waitMs?: number;
   /** Age past which a holder that cannot be probed is presumed dead. */
@@ -437,6 +439,7 @@ async function acquireWithin(
   let attempt = await attemptCrossProcessLock(lockDir, acquisition);
   while (typeof attempt !== "string" && Date.now() < deadline) {
     await new Promise<void>((resolveSleep) => setTimeout(resolveSleep, pollMs));
+    opts.signal?.throwIfAborted();
     attempt = await attemptCrossProcessLock(lockDir, acquisition);
   }
   // Still pending deletion at the deadline: no holder was ever seen, so the
@@ -452,16 +455,19 @@ async function lease<T>(
   onBusy: OnBusy,
 ): Promise<LockResult<T>> {
   const lockDir = resolve(rawLockDir);
+  opts.signal?.throwIfAborted();
   if (holdsCrossProcessLock(lockDir)) return { ok: true, value: await work() };
 
   const token = await acquireWithin(lockDir, opts);
   if (token === null) {
+    opts.signal?.throwIfAborted();
     if (onBusy === "busy") return { ok: false, reason: "busy" };
     if (onBusy === "throw") throw new Error(`Timed out waiting for cross-process lock: ${lockDir}`);
     onBusy.proceed();
     return { ok: true, value: await runHolding(lockDir, null, work) };
   }
   try {
+    opts.signal?.throwIfAborted();
     return { ok: true, value: await runHolding(lockDir, token, work) };
   } finally {
     if (opts.machineLocal) await releaseLocalOwner(lockDir, token, true);
