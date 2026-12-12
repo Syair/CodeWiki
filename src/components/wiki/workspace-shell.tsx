@@ -1,6 +1,6 @@
 "use client";
 
-import { useSelectedLayoutSegment } from "next/navigation";
+import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import {
   ArrowLeft,
   FolderGit2,
@@ -14,7 +14,10 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { WorkspaceAskMemberOption } from "@/lib/wiki/ask/workspace-contract";
-import { SECTION_SEGMENTS, workspaceUrl, WORKSPACES_URL, type WorkspaceSection } from "@/lib/wiki/workspace/workspace-url";
+import {
+  carriesMapSelection, readWorkspaceMapPlace, SECTION_SEGMENTS, workspaceUrl, WORKSPACES_URL, type WorkspaceSection,
+} from "@/lib/wiki/workspace/workspace-url";
+import { WorkspacePlace } from "./workspace-place";
 import { Link, useLinkStatus } from "@/components/wiki/project-link";
 import { WorkspaceAskOverlay, WorkspaceAskProvider } from "@/components/wiki/workspace-ask";
 
@@ -63,6 +66,8 @@ export function WorkspaceShell({
 }) {
   // The segment below this layout: null on the Overview.
   const segment = useSelectedLayoutSegment();
+  const query = useSearchParams();
+  const place = readWorkspaceMapPlace(carriesMapSelection(segment) ? new URLSearchParams(query.toString()) : {});
   return (
     <WorkspaceAskProvider
       workspace={{ id: workspace.id, name: workspace.name }}
@@ -99,7 +104,7 @@ export function WorkspaceShell({
                 return (
                   <li key={section} className="shrink-0">
                     <Link
-                      href={workspaceUrl(workspace.id, section)}
+                      href={workspaceUrl(workspace.id, section, place)}
                       aria-label={label}
                       aria-current={active ? "page" : undefined}
                       className={`flex items-center gap-2 whitespace-nowrap rounded px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-l-2 ${
@@ -118,7 +123,9 @@ export function WorkspaceShell({
             </ul>
           </nav>
         </aside>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        <WorkspacePlace.Provider value={place}>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        </WorkspacePlace.Provider>
         <WorkspaceAskOverlay />
       </div>
     </WorkspaceAskProvider>

@@ -154,7 +154,7 @@ test("a Workspace draws its members, a hand-over and a package dependency betwee
   await expect(handOvers.locator("[data-arrow-evidence='hand-over'] li")).toHaveText(
     "Done with Log in in shop-web, the user goes on to Issue a session in shop-api.",
   );
-  await expect(handOvers.getByRole("link", { name: "Issue a session" })).toHaveAttribute(
+  await expect(handOvers.getByRole("link", { name: "Issue a session", exact: true })).toHaveAttribute(
     "href",
     new RegExp(`/wiki/features/issue-a-session--${API_FEATURE}\\?checkout=[a-f0-9]{64}$`),
   );
@@ -241,6 +241,31 @@ test("a Workspace's Feature map joins the Features of its members, and leaves ea
     await expect(detail).toHaveCount(0);
     await page.screenshot({ path: "screenshots/desktop-11d-workspace-feature-map.png", fullPage: true });
   }
+});
+
+test("a Hand-over destination stays selected across Overview, Projects and the Feature map", async ({ page }) => {
+  const base = `/w/${encodeURIComponent(workspaceId)}`;
+  await page.goto(base);
+  const diagram = page.locator("[data-system-diagram]");
+  await diagram.getByRole("button", { name: /Done with Log in/ }).click();
+  await diagram.getByRole("link", { name: "Show Issue a session on the Workspace map" }).click();
+  const selected = page.locator("[data-selected-feature]").getByRole("heading", { name: "Issue a session" });
+  await expect(selected).toBeVisible();
+  const fields = new URL(page.url()).search;
+  expect(new URLSearchParams(fields).get("f")).toBe(API_FEATURE);
+  const sections = page.getByRole("navigation", { name: "Workspace sections" });
+  const overview = page.getByRole("navigation", { name: "Levels of the Workspace map" })
+    .getByRole("link", { name: "E2E workspace diagram" });
+  await expect(overview).toHaveAttribute("href", base + fields);
+  await overview.click();
+  await expect(diagram.getByRole("button", { name: /Done with Log in/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(diagram.locator("[data-workspace-map-link]")).toHaveAttribute("href", base + "/map" + fields);
+  await sections.getByRole("link", { name: "Projects" }).click();
+  await expect(page).toHaveURL(base + "/projects" + fields);
+  await page.reload();
+  await expect(sections.getByRole("link", { name: "Feature Map" })).toHaveAttribute("href", base + "/map" + fields);
+  await sections.getByRole("link", { name: "Feature Map" }).click();
+  await expect(selected).toBeVisible();
 });
 
 test("an old Workspace link refuses a newly bound checkout even if it shares the Project id", async ({ page }) => {

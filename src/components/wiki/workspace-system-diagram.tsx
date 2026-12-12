@@ -11,6 +11,8 @@ import type {
   SystemMember,
 } from "@/lib/wiki/workspace/system-diagram";
 import { routeName, unsure } from "@/lib/wiki/workspace/system-arrows";
+import { workspaceMapUrl, type WorkspaceMapPlace } from "@/lib/wiki/workspace/workspace-url";
+import { useWorkspacePlace } from "./workspace-place";
 import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
@@ -72,25 +74,32 @@ export function arrowSentences(arrow: SystemArrow, names: ReadonlyMap<string, st
   return [...new Set(arrow.evidence.map((entry) => entry.packageName))].map((name) => packageSentence(from, to, name));
 }
 
-function FeatureName({ feature }: { feature: SystemFeature }) {
-  return feature.url ? (
-    <a href={feature.url} className={LINK}>
-      {feature.name}
-    </a>
-  ) : (
-    <span className="font-medium">{feature.name}</span>
+function FeatureName({ feature, workspaceId }: { feature: SystemFeature; workspaceId: string }) {
+  const label = `Show ${feature.name} on the Workspace map`;
+  return (
+    <>
+      {feature.url ? <a href={feature.url} className={LINK}>{feature.name}</a> : <span className="font-medium">{feature.name}</span>}
+      {feature.place && (
+        <Link href={workspaceMapUrl(workspaceId, feature.place)} title={label} aria-label={label}
+          className={`ml-1 inline-flex size-6 items-center justify-center rounded align-middle hover:bg-muted ${LINK} ${FOCUS}`}>
+          <MapIcon className="size-3.5" aria-hidden />
+        </Link>
+      )}
+    </>
   );
 }
 
-function Evidence({ arrow, names }: { arrow: SystemArrow; names: ReadonlyMap<string, string> }) {
+function Evidence({ arrow, names, workspaceId }: {
+  arrow: SystemArrow; names: ReadonlyMap<string, string>; workspaceId: string;
+}) {
   const [from, to] = [names.get(arrow.from)!, names.get(arrow.to)!];
   if (arrow.kind === "hand-over") {
     return (
       <ul className="mt-2 space-y-1 text-sm" data-arrow-evidence="hand-over">
         {arrow.handOvers.map((handOver, index) => (
           <li key={index}>
-            Done with <FeatureName feature={handOver.from} /> in {from}, the user goes on to{" "}
-            <FeatureName feature={handOver.to} /> in {to}.
+            Done with <FeatureName feature={handOver.from} workspaceId={workspaceId} /> in {from}, the user goes on to{" "}
+            <FeatureName feature={handOver.to} workspaceId={workspaceId} /> in {to}.
             {handOver.unverified && <span className={CHIP}>not verified</span>}
           </li>
         ))}
@@ -132,6 +141,14 @@ function Evidence({ arrow, names }: { arrow: SystemArrow; names: ReadonlyMap<str
   );
 }
 
+function selectedArrow(arrows: SystemArrow[], place: WorkspaceMapPlace) {
+  if (!place.member || !place.feature) return null;
+  const selected = (end: SystemFeature) => end.place?.member === place.member && end.place?.feature === place.feature;
+  const matches = arrows.filter((arrow) => arrow.kind === "hand-over" &&
+    arrow.handOvers.some(({ from, to }) => selected(from) || selected(to)));
+  return matches.length === 1 ? matches[0]!.id : null;
+}
+
 /**
  * A **Workspace** as one diagram: each member a box with its name and how
  * many Features its map holds, a dashed arrow for the **Hand-over**s from one
@@ -148,16 +165,17 @@ function Evidence({ arrow, names }: { arrow: SystemArrow; names: ReadonlyMap<str
 export function WorkspaceSystemDiagram({
   diagram: source,
   titleId,
-  mapUrl,
+  workspaceId,
 }: {
   diagram: SystemDiagram | Promise<SystemDiagram>;
   titleId: string;
-  /** The Workspace's Feature map, which draws every member's Features. */
-  mapUrl: string;
+  workspaceId: string;
 }) {
   const diagram = "then" in source ? use(source) : source;
   const { members, externals, arrows, layout, labels } = diagram;
-  const [openArrow, setOpenArrow] = useState<string | null>(null);
+  const place = useWorkspacePlace();
+  const mapUrl = workspaceMapUrl(workspaceId, place);
+  const [openArrow, setOpenArrow] = useState(() => selectedArrow(arrows, place));
   const names = new Map(members.map((member) => [member.identity, member.name]));
   const open = arrows.find((arrow) => arrow.id === openArrow) ?? null;
   const emphasis = (arrow: SystemArrow): FlowEmphasis =>
@@ -174,13 +192,14 @@ export function WorkspaceSystemDiagram({
         </h2>
         <Link href={mapUrl} data-workspace-map-link className={`inline-flex items-center gap-1.5 text-sm ${LINK}`}>
           <MapIcon className="size-3.5" aria-hidden />
-          Open every member&rsquo;s Features on one map
+          {place.feature || place.external || place.connection
+            ? "Return to the selection on the Feature map"
+            : "Open every member’s Features on one map"}
         </Link>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        A dashed arrow is a hand-over from one member&rsquo;s Features to another&rsquo;s; a solid arrow is a package
-        one member depends on, or a route of another member its code requests, dotted when that match is a guess. Pick a
-        label to read its evidence.
+        Dashed arrows show user Hand-overs. Solid arrows show package dependencies and observed HTTP calls.
+        Dots mark uncertain matches. Select a label to see evidence or open the Feature map for recorded Connections.
       </p>
       <p className="mt-1 text-xs text-muted-foreground" data-external-count={externals.count ?? undefined}>
         {externals.problem !== null ? (
@@ -297,7 +316,7 @@ export function WorkspaceSystemDiagram({
               Close
             </button>
           </div>
-          <Evidence arrow={open} names={names} />
+          <Evidence arrow={open} names={names} workspaceId={workspaceId} />
         </section>
       )}
 

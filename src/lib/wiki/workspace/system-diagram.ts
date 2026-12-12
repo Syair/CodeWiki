@@ -26,6 +26,9 @@
 import { layoutFlow, type FlowLayout } from "@/lib/util/flow-layout";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
 import { findFeature } from "@/lib/wiki/feature-map/outline";
+import type { Feature } from "@/lib/wiki/feature-map/schema";
+import type { WorkspaceMapPlace } from "./workspace-url";
+import type { MapMember } from "./workspace-map";
 import { memberFeatureUrl, readMapMembers, type MemberReading } from "./map-members";
 import { AMBIGUOUS_MEMBER, projectOwner } from "./member-ownership";
 import { arrowLabel, FLOW_TYPE, wrappedLines } from "@/lib/wiki/reader/feature-map-flow";
@@ -53,7 +56,7 @@ export type SystemMember = {
 };
 
 /** A Feature at one end of a hand-over between members, with the URL of its own reader when there is one. */
-export type SystemFeature = { name: string; url: string | null };
+export type SystemFeature = { name: string; url: string | null; place?: WorkspaceMapPlace };
 
 export type SystemHandOver = { from: SystemFeature; to: SystemFeature; unverified: boolean };
 
@@ -84,6 +87,14 @@ function systemMember(read: MemberReading, members: readonly MemberReading[]): S
   };
 }
 
+function systemFeature(member: MapMember, feature: Feature): SystemFeature {
+  return {
+    name: feature.name,
+    url: memberFeatureUrl(member, feature),
+    ...(member.projectId && { place: { member: member.projectId, feature: feature.featureId } }),
+  };
+}
+
 function handOverArrows(readings: readonly MemberReading[]): SystemArrow[] {
   const arrows = new Map<string, Extract<SystemArrow, { kind: "hand-over" }>>();
   for (const from of readings) {
@@ -96,8 +107,8 @@ function handOverArrows(readings: readonly MemberReading[]): SystemArrow[] {
         const target = to.map ? findFeature(to.map, entry.featureId) : null;
         const id = `hand-over:${from.identity}>${to.identity}`;
         const handOver: SystemHandOver = {
-          from: { name: source.name, url: memberFeatureUrl(from, source) },
-          to: target ? { name: target.name, url: memberFeatureUrl(to, target) } : { name: `Feature ${entry.featureId}`, url: null },
+          from: systemFeature(from, source),
+          to: target ? systemFeature(to, target) : { name: `Feature ${entry.featureId}`, url: null },
           unverified: entry.unverified === true,
         };
         const arrow = arrows.get(id);

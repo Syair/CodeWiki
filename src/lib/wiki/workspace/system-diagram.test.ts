@@ -197,6 +197,7 @@ describe("readSystemDiagram", () => {
       ["Log in", "Refund an order", true],
     ]);
     expect(handOver.handOvers[0]!.to.url).toContain(`${featureUrl(api.projectId!, session)}?checkout=`);
+    expect(handOver.handOvers[0]!.to.place).toEqual({ member: api.projectId, feature: session.featureId });
     expect(diagram.labels[handOver.id]).toBe("Issue a session +1");
 
     expect(packages.map((arrow) => [arrow.kind, arrow.from, arrow.to])).toEqual([

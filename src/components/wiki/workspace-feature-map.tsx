@@ -214,9 +214,19 @@ function CallWords({ workspace, call }: { workspace: string; call: WorkspaceCall
 }
 
 /** The way back to the Workspace, then the map, then the selected Feature; where the reader stands is no link. */
-function Crumbs({ workspace, selected }: { workspace: Workspace; selected: string | null }) {
+function Crumbs({ workspace, view }: { workspace: Workspace; view: WorkspaceMapView }) {
+  const { selection, externalSelection, connectionSelection } = view;
+  const connection = connectionSelection?.connection.connection;
+  const selected = selection?.feature.name ?? externalSelection?.external.name ??
+    (connection ? `Connection: ${CONNECTION_VERB_WORDS[connection.verb]}` : null);
+  const place = {
+    member: selection?.projectId,
+    feature: selection?.feature.featureId,
+    external: externalSelection?.external.key,
+    connection: connection?.connectionId,
+  };
   const trail: { name: string; href: string | null }[] = [
-    { name: workspace.name, href: workspaceUrl(workspace.id) },
+    { name: workspace.name, href: workspaceUrl(workspace.id, "overview", place) },
     { name: "Feature map", href: selected !== null ? workspaceMapUrl(workspace.id) : null },
     ...(selected !== null ? [{ name: selected, href: null }] : []),
   ];
@@ -1199,14 +1209,7 @@ export function WorkspaceFeatureMap({
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div className="mx-auto w-full max-w-7xl px-5 pb-24 pt-10 sm:px-8">
-        <Crumbs
-          workspace={workspace}
-          selected={
-            selection?.feature.name ??
-            externalSelection?.external.name ??
-            (connectionSelection ? `Connection: ${CONNECTION_VERB_WORDS[connectionSelection.connection.connection.verb]}` : null)
-          }
-        />
+        <Crumbs workspace={workspace} view={view} />
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <MapIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           {/* A Workspace name may be one unbroken word of 80 characters: it breaks rather than widen the page. */}

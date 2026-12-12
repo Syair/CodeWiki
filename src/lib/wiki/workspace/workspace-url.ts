@@ -127,10 +127,17 @@ export function workspaceSegment(workspace: string): string {
 }
 
 /** `workspace`'s `section`, its Overview by default. */
-export function workspaceUrl(workspace: string, section: WorkspaceSection = "overview"): string {
+export function workspaceUrl(
+  workspace: string, section: WorkspaceSection = "overview", place?: Partial<WorkspaceMapPlace>,
+): string {
   const base = `/${WORKSPACE_SEGMENT}/${workspaceSegment(workspace)}`;
   const segment = SECTION_SEGMENTS[section];
-  return segment === null ? base : `${base}/${segment}`;
+  const path = segment === null ? base : `${base}/${segment}`;
+  return place && carriesMapSelection(segment) ? withMapPlace(path, place) : path;
+}
+
+export function carriesMapSelection(segment: string | null): boolean {
+  return segment === SECTION_SEGMENTS.overview || segment === SECTION_SEGMENTS.map || segment === SECTION_SEGMENTS.projects;
 }
 
 /**
@@ -197,10 +204,14 @@ const LEGACY_WORKSPACE_PARAM = "w";
  * before a Connection, a Connection before a Feature.
  */
 export function workspaceMapUrl(workspace: string, place: Partial<WorkspaceMapPlace> = {}): string {
+  return workspaceUrl(workspace, "map", place);
+}
+
+function withMapPlace(path: string, place: Partial<WorkspaceMapPlace>): string {
   const { member = null, feature = null, external = null, connection = null } = place;
   const selectsConnection = external === null && connection !== null;
   const selectsFeature = external === null && connection === null && member !== null && feature !== null;
-  return withSearchParams(workspaceUrl(workspace, "map"), {
+  return withSearchParams(path, {
     [PARAMS.member]: selectsFeature ? member : undefined,
     [PARAMS.feature]: selectsFeature ? feature : undefined,
     [PARAMS.external]: external ?? undefined,

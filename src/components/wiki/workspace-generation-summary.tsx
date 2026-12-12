@@ -11,6 +11,7 @@ import {
   type WorkspaceMapRunStart,
 } from "@/lib/wiki/map-generation/workspace-run-client";
 import { workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
+import { useWorkspacePlace } from "./workspace-place";
 
 const COUNTED: { status: WorkspaceMemberRun["status"]; one: string; many: string }[] = [
   { status: "review", one: "proposal waits for review in its project", many: "proposals wait for review in their projects" },
@@ -30,6 +31,7 @@ const COUNTED: { status: WorkspaceMemberRun["status"]; one: string; many: string
  * approved in its own project. Draws nothing when there is no run.
  */
 export function WorkspaceGenerationSummary({ workspaceId }: { workspaceId: string }) {
+  const place = useWorkspacePlace();
   const client = useMemo(() => workspaceMapRunClient(workspaceId), [workspaceId]);
   const { snapshot } = useProcessRun<WorkspaceMapRunSnapshot, WorkspaceMapRunStart>({
     client,
@@ -65,7 +67,7 @@ export function WorkspaceGenerationSummary({ workspaceId }: { workspaceId: strin
       )}
       <p className="mt-2 text-sm">
         <Link
-          href={workspaceUrl(workspaceId, "projects")}
+          href={workspaceUrl(workspaceId, "projects", place)}
           className="font-medium text-primary underline-offset-2 hover:underline"
         >
           Follow it in Projects

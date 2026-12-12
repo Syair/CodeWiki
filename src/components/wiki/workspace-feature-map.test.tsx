@@ -243,7 +243,7 @@ describe("WorkspaceFeatureMap", () => {
     expect(detail.getByRole("link", { name: /Open in api.s Feature map/ }).getAttribute("href")).toBe(featureUrl(A, session));
 
     const crumbs = within(screen.getByRole("navigation", { name: "Levels of the Workspace map" }));
-    expect(crumbs.getByRole("link", { name: "Shop" }).getAttribute("href")).toBe("/w/ws1");
+    expect(crumbs.getByRole("link", { name: "Shop" }).getAttribute("href")).toBe(`/w/ws1?m=${A}&f=${session.featureId}`);
     expect(crumbs.getByRole("link", { name: "Feature map" }).getAttribute("href")).toBe(workspaceMapUrl("ws1"));
     expect(crumbs.getByText("Issue a session").getAttribute("aria-current")).toBe("location");
   });

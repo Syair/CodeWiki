@@ -10,6 +10,7 @@ import { discoveryRunClient } from "@/lib/wiki/relationship-discovery/discovery-
 // Types only: the run and its proposal are held on the server.
 import type { DiscoverySnapshot } from "@/lib/wiki/relationship-discovery/run";
 import { workspaceMapUrl } from "@/lib/wiki/workspace/workspace-url";
+import { useWorkspacePlace } from "./workspace-place";
 
 /** How often an open Overview asks again while no run is working: a run or a decision may happen in another tab. */
 export const SUMMARY_REVALIDATE_MS = 5_000;
@@ -36,6 +37,7 @@ function worthSaying(run: DiscoverySnapshot | null, workspaceId: string): run is
  * nothing when there is nothing to say, and keeps no history.
  */
 export function WorkspaceDiscoverySummary({ workspaceId }: { workspaceId: string }) {
+  const place = useWorkspacePlace();
   const [snapshot, setSnapshot] = useState<DiscoverySnapshot | null>(null);
 
   useEffect(() => {
@@ -108,7 +110,7 @@ export function WorkspaceDiscoverySummary({ workspaceId }: { workspaceId: string
       )}
       <p className="mt-2 text-sm">
         <Link
-          href={`${workspaceMapUrl(workspaceId)}#relationship-discovery`}
+          href={`${workspaceMapUrl(workspaceId, place)}#relationship-discovery`}
           className="font-medium text-primary underline-offset-2 hover:underline"
         >
           {running ? "Follow it on the Feature map" : "Review it on the Feature map"}
