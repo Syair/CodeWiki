@@ -24,6 +24,7 @@ import {
 } from "@/lib/wiki/map-generation/map-run-client";
 import type { MapRunTrigger } from "@/lib/wiki/map-generation/prompt";
 import type { MapProposalReview } from "@/lib/wiki/map-generation/proposal";
+import { retainedMatches, type MapReviewChoices } from "@/lib/wiki/map-generation/review-choices";
 import { Button } from "@/components/ui/button";
 import { AgentModelBadge } from "@/components/wiki/agent-model-control";
 import { Link, useRouter } from "@/components/wiki/project-link";
@@ -96,12 +97,12 @@ export function MapGenerationPanel({
     await process.start({ selection: startSelection, trigger });
   };
 
-  const approve = async (excluded: readonly string[], unknownReviews: UnknownReview[]) => {
+  const approve = async (choices: MapReviewChoices) => {
     if (!snapshot?.baseRevision) return;
     setDeciding(true);
     setDecisionError(null);
     // The approval names the map revision this review was shown against.
-    const result = await approveMapProposal(snapshot.id, snapshot.baseRevision, excluded, unknownReviews);
+    const result = await approveMapProposal(snapshot.id, snapshot.baseRevision, choices);
     setDeciding(false);
     if (!result.ok) {
       setDecisionError(result.error);
@@ -423,14 +424,14 @@ function ProposalReview({
   proposal: MapProposalReview;
   deciding: boolean;
   error: string | null;
-  onApprove: (excluded: readonly string[], reviews: UnknownReview[]) => Promise<void>;
+  onApprove: (choices: MapReviewChoices) => Promise<void>;
   onDiscard: () => Promise<void>;
 }) {
   const { diff } = proposal;
   const [declined, setDeclined] = useState<ReadonlySet<string>>(new Set());
   const [reviewedSimilar, setReviewedSimilar] = useState(false);
   const [reviews, setReviews] = useState<UnknownReview[]>([]);
-  const similar = (proposal.similar ?? []).filter(({ item, other }) => !declined.has(item) && (!other || !declined.has(other)));
+  const similar = retainedMatches(proposal.similar, declined);
   const keptFeatures = diff.features.filter((change) => !declined.has(change.item)).length;
   // The scope lines and the Feature domains are written with whatever is left.
   const nothing = reviews.length === 0 &&
@@ -562,7 +563,7 @@ function ProposalReview({
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => void onApprove([...declined], reviews)}
+        <Button size="sm" onClick={() => void onApprove({ excluded: [...declined], unknownReviews: reviews, reviewedSimilar })}
           disabled={deciding || nothing || (similar.length > 0 && !reviewedSimilar) || !reviewUnknowns(proposal.draft.unknowns, [], reviews).ok}>
           {deciding ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
           {nothing ? "Nothing to write" : "Approve and write the Feature map"}

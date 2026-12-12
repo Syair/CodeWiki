@@ -30,6 +30,7 @@ import { referenceUnitKey, type ReferenceAnchor } from "@/lib/wiki/page/schema";
 import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
 import { activeUnknowns } from "@/lib/wiki/feature-map/unknowns";
 import { normalizedTitle } from "@/lib/wiki/search/title-match";
+import type { SimilarFeature } from "./review-choices";
 import { addedItem, diffFeatureMap, type MapDiff } from "@/lib/wiki/map-integrator/diff";
 import {
   draftOfMap,
@@ -279,8 +280,6 @@ function handOverErrors(
   return errors;
 }
 
-type SimilarFeature = { item: string; other?: string; message: string };
-
 /** Keys are local to the answer. Compare the path of domain names, even
  * when the Agent has proposed an existing domain under a new key. */
 function compareFeatures(proposal: MapProposal, map: FeatureMap | null) {
@@ -303,9 +302,12 @@ function compareFeatures(proposal: MapProposal, map: FeatureMap | null) {
   }
   const references = (anchors: ReferenceAnchor[]) =>
     [...new Set(anchors.map(referenceUnitKey))].sort().join("\n");
+  // A reviewer can decline corrections individually. Check the held and corrected goals.
+  const corrections = new Map((proposal.corrections ?? []).map((change) => [change.featureId, change.userGoal]));
   const known = (map?.features ?? []).map((feature) => ({
     id: String(feature.featureId), existing: true, name: feature.name, domain: domainOf(feature.domainId),
-    goal: normalizedTitle(feature.userGoal), evidence: references(feature.evidence.map((entry) => entry.reference)),
+    goals: [feature.userGoal, corrections.get(feature.featureId) ?? ""].map(normalizedTitle),
+    evidence: references(feature.evidence.map((entry) => entry.reference)),
   }));
   const errors: string[] = [];
   const similar: SimilarFeature[] = [];
@@ -319,7 +321,7 @@ function compareFeatures(proposal: MapProposal, map: FeatureMap | null) {
     const name = normalizedTitle(feature.name);
     for (const other of known) {
       const sameName = name === normalizedTitle(other.name);
-      const sameGoal = goal === other.goal;
+      const sameGoal = other.goals.includes(goal);
       const sameDomain = !domain || !other.domain || normalizedTitle(domain) === normalizedTitle(other.domain);
       if (sameName && sameGoal && sameDomain) {
         const reason = other.existing
@@ -336,7 +338,7 @@ function compareFeatures(proposal: MapProposal, map: FeatureMap | null) {
         message: `${label(feature.name, domain, feature.key)} and ${label(other.name, other.domain, other.id)} share ${sameName ? "a name" : "a goal and evidence"}.`,
       });
     }
-    known.push({ id: feature.key, existing: false, name: feature.name, domain, goal, evidence });
+    known.push({ id: feature.key, existing: false, name: feature.name, domain, goals: [goal], evidence });
   });
   return { errors, similar };
 }

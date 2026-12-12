@@ -190,7 +190,7 @@ describe("MapGenerationPanel", () => {
 
   it("asks for explicit review of near matches unless one proposal is excluded", async () => {
     const user = userEvent.setup();
-    stubEndpoints({ existing: { ...review, proposal: { ...review.proposal!, similar: [
+    const fetchMock = stubEndpoints({ existing: { ...review, proposal: { ...review.proposal!, similar: [
       { item: "new:sign-in", other: "new:search", message: "Shared goal and evidence. Check these two Features." },
     ] } } });
     render(<MapGenerationPanel trigger="bootstrap" hasMap={false} />);
@@ -202,6 +202,12 @@ describe("MapGenerationPanel", () => {
     await user.click(screen.getByLabelText("Feature search"));
     expect(screen.queryByText(/Shared goal and evidence/)).toBeNull();
     expect(approve).toBeEnabled();
+    await user.click(screen.getByLabelText("Feature search"));
+    expect(approve).toBeDisabled();
+    await user.click(screen.getByLabelText(/reviewed the similar Features/i));
+    await user.click(approve);
+    const decision = fetchMock.mock.calls.find(([input]) => String(input).endsWith("/decision"))!;
+    expect(bodyOf(decision)).toMatchObject({ reviewedSimilar: true, excluded: [] });
   });
 
   it("approves without the Features the reviewer unticked, and refreshes the page", async () => {

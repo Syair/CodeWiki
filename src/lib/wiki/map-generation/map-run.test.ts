@@ -171,10 +171,26 @@ describe("the Feature map generation run", () => {
       })) }));
       expect(snapshot.phase).toBe("complete");
       expect(snapshot.proposal?.similar?.map((pair) => pair.item)).toEqual(expect.arrayContaining(["new:admin-search", "new:lookup"]));
-      await approve(snapshot);
+      expect(await approve(snapshot)).toMatchObject({ ok: false, code: "invalid", message: expect.stringMatching(/similar/i) });
+      expect(await mapFileOrNull()).toBeNull();
+      expect(getMapRun(root)?.id).toBe(snapshot.id);
+      expect(await approveMapProposal({
+        cwd: root, wikiDir, authority: "human", runId: snapshot.id, seenRevision: snapshot.baseRevision!,
+        reviewedSimilar: true, git: git.git,
+      })).toMatchObject({ ok: true });
       const map = await loaded();
       expect(map.features[0]!.handsOverTo).toEqual([{ featureId: map.features[1]!.featureId }]);
       expect(map.features[0]!.domainId).not.toBe(map.features[1]!.domainId);
+    });
+
+    it("can drop one side of a near match without acknowledging a pair that no longer exists", async () => {
+      const search = proposed("search", { name: "Search" });
+      const snapshot = await run(createFakeAgent({ respond: answer(proposal({
+        features: [search, { ...search, key: "lookup", name: "Find records" }],
+      })) }));
+      expect(snapshot.proposal?.similar).toHaveLength(1);
+      expect(await approve(snapshot, ["new:search"])).toMatchObject({ ok: true });
+      expect((await loaded()).features.map((f) => f.name)).toEqual(["Find records"]);
     });
 
     it("returns both keys in validation feedback for equivalent names and goals", async () => {
@@ -699,6 +715,20 @@ describe("the Feature map generation run", () => {
       expect(after.featureDomains).toEqual(before.featureDomains);
       expect(after.features.slice(0, before.features.length)).toEqual(before.features);
       expect(after.features.at(-1)).toMatchObject({ name: "Feature planning" });
+    });
+
+    it("rejects an addition that duplicates an existing Feature after correcting its goal in the same batch", async () => {
+      await withPage();
+      await approve(await run(createFakeAgent({ respond: answer(proposal()) }), { trigger: "discovery" }));
+      const held = (await loaded()).features[0]!;
+      const userGoal = "Find a command.";
+      const agent = createFakeAgent({ respond: answer(proposal({
+        domains: [], features: [proposed("find", { name: held.name, userGoal, domain: held.domainId })],
+        corrections: [{ featureId: held.featureId, reason: "Clarify the scope.", userGoal }],
+      })) });
+      expect(await run(agent, { trigger: "discovery" })).toMatchObject({ phase: "error", failedStep: "proposing" });
+      expect(agent.calls[1]?.prompt).toContain(held.featureId);
+      expect((await loaded()).features[0]).toEqual(held);
     });
 
     it("refuses to propose a Feature the map already holds", async () => {

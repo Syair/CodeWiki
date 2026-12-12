@@ -11,6 +11,7 @@ import { createRunClient } from "@/lib/runs/run-client";
 import type { UnknownReview } from "@/lib/wiki/feature-map/unknowns";
 import type { MapRunSnapshot } from "./map-run";
 import type { MapRunTrigger } from "./prompt";
+import type { MapReviewChoices } from "./review-choices";
 
 export type MapRunStart = { selection: AgentSelection; trigger: MapRunTrigger };
 
@@ -45,11 +46,11 @@ export function saveUnknownReviews(revision: string, reviews: readonly UnknownRe
 export function approveMapProposal(
   runId: string,
   revision: string,
-  excluded: readonly string[],
-  unknownReviews: readonly UnknownReview[] = [],
+  { excluded, unknownReviews = [], reviewedSimilar }: MapReviewChoices,
 ): Promise<ActionResult<MapApproval>> {
   return postJson<MapApproval>(DECISION, {
     decision: "approve", runId, revision, excluded, ...(unknownReviews.length && { unknownReviews }),
+    ...(reviewedSimilar && { reviewedSimilar }),
   }, { cache: "no-store" });
 }
 

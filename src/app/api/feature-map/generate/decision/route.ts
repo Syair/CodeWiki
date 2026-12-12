@@ -15,6 +15,7 @@ export const POST = decisionRoute({
   schema: Approval.extend({
     excluded: z.array(z.string().min(1)).default([]),
     unknownReviews: z.array(UnknownReviewSchema).optional(),
+    reviewedSimilar: z.boolean().optional(),
   }),
   discard: discardMapProposal,
   async approve(review, body) {
@@ -24,6 +25,7 @@ export const POST = decisionRoute({
       ...review,
       excluded: body.excluded,
       unknownReviews: body.unknownReviews,
+      reviewedSimilar: body.reviewedSimilar,
       foreignFeatures: foreignFeatureCheck(),
       crossMember: (workspaceId) => appHandOverStore({ projectId, workspaceId }),
     });

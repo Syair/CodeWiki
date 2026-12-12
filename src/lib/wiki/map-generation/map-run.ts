@@ -29,7 +29,7 @@ import { resolveRepositorySourcePath } from "@/lib/repository-path";
 import { withoutItems } from "@/lib/wiki/map-integrator/diff";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import type { RunSnapshot } from "@/lib/runs/run-model";
-import type { UnknownReview } from "@/lib/wiki/feature-map/unknowns";
+import { retainedMatches, type MapReviewChoices } from "./review-choices";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { NO_FEATURE_MAP, type FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
 import {
@@ -370,13 +370,11 @@ export type MapApprovalRefusal = {
  * proposal that replaced it. A refused write keeps the run, so the reviewer
  * still sees what was refused; a write that lands releases it.
  */
-export async function approveMapProposal(input: {
+export async function approveMapProposal(input: Partial<MapReviewChoices> & {
   cwd: string;
   wikiDir: string;
   authority: CallerAuthority;
   runId: string;
-  excluded?: readonly string[];
-  unknownReviews?: readonly UnknownReview[];
   seenRevision?: string;
   /** Checks a hand-over to another project's Feature; the app has one, see `MapWriteInput`. */
   foreignFeatures?: ForeignFeatureCheck;
@@ -414,6 +412,11 @@ export async function approveMapProposal(input: {
     // map that moved since is refused here, as the integrator would refuse it.
     const read = await readFeatureMap(input.wikiDir);
     if (read.revision !== baseRevision) return stale(read.revision ?? "unreadable");
+    const excluded = new Set(input.excluded);
+    if (!input.reviewedSimilar && retainedMatches(proposal.similar, excluded).length > 0) {
+      const message = "Review similar Features and confirm which ones to keep before approving.";
+      return { ok: false, code: "invalid", message, problems: [message] };
+    }
     return integrateFeatureMap({
       cwd: input.cwd,
       wikiDir: input.wikiDir,
@@ -423,7 +426,7 @@ export async function approveMapProposal(input: {
       draft: withoutItems(
         proposal.draft,
         read.load.status === "ok" ? read.load.map : null,
-        new Set(input.excluded ?? []),
+        excluded,
       ),
       ...(input.foreignFeatures ? { foreignFeatures: input.foreignFeatures } : {}),
       ...(input.crossMember ? { crossMember: input.crossMember(run.workspaceId ?? null) } : {}),
