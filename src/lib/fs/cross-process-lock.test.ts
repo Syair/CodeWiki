@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, unlink, wri
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "@/test/scratch-dir";
@@ -18,6 +19,11 @@ import {
 
 const roots: string[] = [];
 
+vi.mock("node:timers/promises", async actual => {
+  const timers = await actual<typeof import("node:timers/promises")>();
+  return { ...timers, setTimeout: vi.fn(timers.setTimeout) };
+});
+
 vi.mock("node:fs/promises", async (actual) => {
   const fs = await actual<typeof import("node:fs/promises")>();
   return {
@@ -27,6 +33,7 @@ vi.mock("node:fs/promises", async (actual) => {
 });
 
 afterEach(async () => {
+  vi.mocked(delay).mockReset();
   vi.mocked(mkdir).mockReset();
   vi.mocked(rename).mockReset();
   vi.mocked(rmdir).mockReset();
@@ -36,6 +43,18 @@ afterEach(async () => {
     roots.splice(0).map((path) => rm(path, { recursive: true, force: true })),
   );
 });
+
+async function acquireFromAnotherProcess(lockDir: string) {
+  const script = `
+    import { withCrossProcessLock } from "./src/lib/fs/cross-process-lock.ts";
+    withCrossProcessLock(process.env.CODEWIKI_TEST_LOCK, async () => "acquired", { machineLocal: true, waitMs: 3500 })
+      .then((result) => console.log(result), (error) => { console.error(error); process.exitCode = 1; });
+  `;
+  const result = await promisify(execFile)(process.execPath, [
+    join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs"), "--eval", script,
+  ], { env: { ...process.env, CODEWIKI_TEST_LOCK: lockDir }, timeout: 8_000 });
+  expect(result.stdout.trim()).toBe("acquired");
+}
 
 function holdWindowsOwnerRecord(path: string) {
   const script = `
@@ -333,17 +352,37 @@ describe("cross-process lock", () => {
 
     // The parent makes no more lock calls. Only its scheduled retry can
     // announce the release to this separate Node process.
-    const script = `
-      import { withCrossProcessLock } from "./src/lib/fs/cross-process-lock.ts";
-      withCrossProcessLock(process.env.CODEWIKI_TEST_LOCK, async () => "acquired", { machineLocal: true, waitMs: 3500 })
-        .then((result) => console.log(result), (error) => { console.error(error); process.exitCode = 1; });
-    `;
-    const result = await promisify(execFile)(process.execPath, [
-      join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs"), "--eval", script,
-    ], { env: { ...process.env, CODEWIKI_TEST_LOCK: lockDir }, timeout: 8_000 });
-    expect(result.stdout.trim()).toBe("acquired");
+    await acquireFromAnotherProcess(lockDir);
     expect(await readdir(dirname(lockDir))).toEqual([]);
   }, 10_000);
+
+  it("announces a release after the initial write and all six early retries failed", async () => {
+    const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const denied = Object.assign(new Error("filesystem outage"), { code: "EACCES" });
+    const attempts: string[] = [];
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (String(from).startsWith(join(lockDir, "owner-"))) throw denied;
+      await fs.rename(from, to);
+    });
+    // Skip only the owner's seven backoff intervals. Keep the real filesystem
+    // and a separate contender, which cannot see the in-process release set.
+    for (let i = 0; i < 7; i++) vi.mocked(delay).mockResolvedValueOnce(undefined);
+    vi.mocked(writeFile).mockImplementation(async (path, value, options) => {
+      if (String(path).startsWith(`${lockDir}.released-`)) {
+        attempts.push(String(path));
+        if (attempts.length <= 7) throw denied;
+      }
+      await fs.writeFile(path, value, options);
+    });
+    await withCrossProcessLock(lockDir, async () => {}, { machineLocal: true, waitMs: 0 });
+    await vi.waitFor(() => expect(attempts).toHaveLength(8), { timeout: 5_000 });
+    expect(new Set(attempts).size).toBe(1);
+    expect(vi.mocked(delay).mock.calls.map(([ms, , options]) => [ms, options?.ref])).toEqual(
+      [250, 500, 1000, 2000, 4000, 4000, 4000].map(ms => [ms, false]),
+    );
+    await acquireFromAnotherProcess(lockDir);
+    expect(await readdir(dirname(lockDir))).toEqual([]);
+  }, 15_000);
 
   it("retries transient Windows directory removal errors", async () => {
     for (const code of ["EBUSY", "EPERM", "ENOTEMPTY"]) {

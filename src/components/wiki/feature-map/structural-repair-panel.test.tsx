@@ -13,8 +13,8 @@ const FEATURE = "01JD0000000000000000000001";
 const PLAN = "01JD0000000000000000000002" as FeatureId;
 
 const EVIDENCE: RepairEvidence[] = [
-  { unit: "src/auth.ts#login", label: "src/auth.ts # login", broken: true },
-  { unit: "src/auth.ts#logout", label: "src/auth.ts # logout", broken: false },
+  { unit: "src/auth.ts#login", label: "src/auth.ts # login", broken: true, lineRange: false },
+  { unit: "src/auth.ts#logout", label: "src/auth.ts # logout", broken: false, lineRange: false },
 ];
 
 const replaced = {
@@ -88,6 +88,45 @@ afterEach(() => {
 });
 
 describe("StructuralRepairPanel", () => {
+  const range = { unit: "src/auth.ts#L1-1", label: "src/auth.ts L1-1", broken: false, lineRange: true };
+
+  it("offers Replace and Add for a resolving range and reviews the new capture at HEAD", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubEndpoint({
+      ...replaced,
+      changes: [{ ...replaced.changes[0], evidence: { added: ["src/auth.ts#signIn"], removed: [range.unit] } }],
+      capture: { commit: "abc12345".repeat(5), clean: true },
+    });
+    renderPanel([EVIDENCE[1]!, range]);
+    await user.click(screen.getByRole("button", { name: "Repair this Feature" }));
+    expect(screen.getByRole("radio", { name: /Replace/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Add a Reference" })).toBeVisible();
+    expect(screen.queryByRole("radio", { name: /Remove|Retire/ })).toBeNull();
+    expect(screen.getByRole("option")).toHaveValue(range.unit);
+    await user.type(screen.getByLabelText("New Reference"), "src/auth.ts#signIn");
+    await user.click(screen.getByRole("button", { name: "Review the repair" }));
+    expect(await screen.findByText(/abc12345/)).toBeVisible();
+    expect(screen.getByText(range.unit).tagName).toBe("DEL");
+    await user.click(screen.getByRole("button", { name: "Apply the repair" }));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(bodies(fetchMock)[1]).toMatchObject({
+      decision: "apply", revision: replaced.revision,
+      repair: { kind: "replace", reference: range.unit, with: "src/auth.ts#signIn" },
+    });
+  });
+
+  it("keeps Remove restricted to Broken entries after selecting a range for Replace", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubEndpoint(replaced);
+    renderPanel([...EVIDENCE, range]);
+    await user.click(screen.getByRole("button", { name: "Repair this Feature" }));
+    await user.selectOptions(screen.getByRole("combobox"), range.unit);
+    await user.click(screen.getByRole("radio", { name: /Remove a Broken Reference/ }));
+    expect(screen.getByRole("option")).toHaveValue(EVIDENCE[0]!.unit);
+    await user.click(screen.getByRole("button", { name: "Review the repair" }));
+    expect(bodies(fetchMock)[0].repair).toEqual({ kind: "remove", reference: EVIDENCE[0]!.unit });
+  });
+
   it("replaces a Broken Reference with the one the reader names, after a review, against the revision it showed", async () => {
     const user = userEvent.setup();
     const fetchMock = stubEndpoint(replaced);

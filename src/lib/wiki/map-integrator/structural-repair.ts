@@ -4,19 +4,16 @@
  *
  * A Broken Reference needs a person. Nothing here reconnects it to a symbol
  * with a similar name: the reader chooses the repair, reads it as a diff, and
- * approves it. Three repairs act on a Reference that no longer resolves, so
- * they are offered only while the Feature's evidence reads Broken:
+ * approves it. A line range can still resolve after its code has moved.
  *
- * - `replace`: the Broken Reference gives way to one the reader names. The new
- *   Reference must resolve, or the Map integrator refuses the write.
+ * - `replace`: the reader may redirect any line range, or a Broken file or
+ *   symbol. The new Reference must resolve.
  * - `remove`: the Broken Reference is dropped, when the Feature keeps another.
  *   A Feature is asserted only on evidence, so its last one is never removed:
  *   retiring is the repair then.
- * - `retire`: the behaviour is gone from the product. The Feature leaves the
+ * - `retire`: the Feature reads Broken and the behaviour is gone from the product. The Feature leaves the
  *   map, and its id stays in `retiredFeatures`, with the Features that took its
  *   place, so an old link says where it went.
- *
- * The fourth acts on a Feature in any state:
  *
  * - `add`: a Reference the reader names joins the Feature's evidence. It is
  *   for a Feature whose behaviour grew into code it does not cite, which a
@@ -38,7 +35,7 @@ import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import { readFeatureMap } from "@/lib/wiki/feature-map/load";
 import { findFeature } from "@/lib/wiki/feature-map/outline";
 import type { FeatureMapRevision } from "@/lib/wiki/feature-map/revision";
-import type { Feature, FeatureMap } from "@/lib/wiki/feature-map/schema";
+import type { Feature, FeatureMap, SourceSnapshot } from "@/lib/wiki/feature-map/schema";
 import {
   referenceOfUnitKey,
   referenceUnitKey,
@@ -84,6 +81,8 @@ export type StructuralRepairPreview = {
   revision: FeatureMapRevision;
   /** Every Feature the repair changes, as the review shows it. */
   changes: FeatureChange[];
+  /** The snapshot of the new Reference, captured in memory during review. */
+  capture?: SourceSnapshot;
 };
 
 export type StructuralRepairResult =
@@ -112,8 +111,10 @@ const refuse = (code: StructuralRepairRefusal["code"], message: string): Structu
   message,
 });
 
-/** Whether `repair` acts on a Reference that no longer resolves, and so needs the Feature to read Broken. */
-const repairsBroken = (repair: StructuralRepair): boolean => repair.kind !== "add";
+/** A line number can still resolve while pointing at different code. */
+function replacesRange(repair: StructuralRepair): boolean {
+  return repair.kind === "replace" && parseRepairReference(repair.reference)?.kind === "lines";
+}
 
 /**
  * The Feature to repair, read now and judged now. A repair of a Broken
@@ -133,10 +134,10 @@ async function resolve(input: RepairInput): Promise<({ ok: true } & Resolved) | 
     input.git ? { git: input.git } : {},
   );
   const verdict = (await judgeFeatures([feature], { cwd: input.cwd, placement }))[feature.featureId]!;
-  if (repairsBroken(input.repair) && verdict.state !== "broken") {
+  if (input.repair.kind !== "add" && !replacesRange(input.repair) && verdict.state !== "broken") {
     return refuse(
       "conflict",
-      `No Reference of "${feature.name}" reads Broken now, so it needs no structural repair. ` +
+      `No Reference of "${feature.name}" reads Broken now. Only line ranges can be replaced while they resolve. ` +
         `Reload the Feature to see how its evidence reads.`,
     );
   }
@@ -199,10 +200,13 @@ export function repairDraft(
   if (!target || at === -1) {
     return refuse("invalid", `"${feature.name}" cites no Reference ${repair.reference}.`);
   }
-  if (evidence[at]?.status !== "broken") {
+  const replacingRange = repair.kind === "replace" && feature.evidence[at]!.reference.kind === "lines";
+  if (evidence[at]?.status !== "broken" && !replacingRange) {
     return refuse(
       "invalid",
-      `${referenceUnitKey(target)} does not read Broken. A structural repair changes only a Reference that no longer resolves.`,
+      `${referenceUnitKey(target)} does not read Broken. ` + (repair.kind === "remove"
+        ? "Only a Broken Reference can be removed."
+        : "Only line ranges can be replaced while they resolve."),
     );
   }
 
@@ -247,7 +251,16 @@ export async function previewStructuralRepair(
     ...(input.git ? { git: input.git } : {}),
   });
   if (!preview.ok) return refuse(writeRefusalCode(preview.code), preview.message);
-  return { ok: true, revision: resolved.revision, changes: diffFeatureMap(resolved.map, planned.draft).features };
+  const prior = resolved.feature.evidence;
+  const capture = findFeature(preview.map, resolved.feature.featureId)?.evidence.find(
+    entry => !prior.some(held => sameReference(held.reference, entry.reference)),
+  )?.capture;
+  return {
+    ok: true,
+    revision: resolved.revision,
+    changes: diffFeatureMap(resolved.map, planned.draft).features,
+    ...(capture?.state === "captured" ? { capture: capture.snapshot } : {}),
+  };
 }
 
 /**

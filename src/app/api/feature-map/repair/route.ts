@@ -45,8 +45,8 @@ const STATUS: Record<StructuralRepairRefusal["code"], FailureOutcome> = {
 /**
  * POST /api/feature-map/repair
  *
- * The structural repair of one Feature: a Reference added to it, or a Broken
- * Reference replaced or removed, or the Feature retired.
+ * A person may add a Reference or replace a line range in any state. Other
+ * replacements, removal and retirement still require Broken evidence.
  * `preview` returns the change as the review shows it and the map revision it
  * was built on, and writes nothing. `apply` writes the same repair through the
  * Map integrator, only against that revision. No Agent is called.
