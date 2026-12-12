@@ -21,7 +21,7 @@ export type PackagedServer = {
   /** GET a path; a non-2xx status resolves, it does not throw. */
   get(path: string): Promise<Response>;
   /** POST JSON with the local token, as a non-browser caller must. */
-  post(path: string, body: unknown): Promise<Response>;
+  post(path: string, body: unknown, headers?: Record<string, string>): Promise<Response>;
   /** Everything the server printed, for a failure message. */
   log(): string;
   stop(): Promise<void>;
@@ -97,9 +97,9 @@ export async function startPackagedServer(
 
   return {
     get: (path) => fetch(`${base}${path}`),
-    post: (path, body) => fetch(`${base}${path}`, {
+    post: (path, body, headers) => fetch(`${base}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", [LOCAL_TOKEN_HEADER]: token },
+      headers: { ...headers, "content-type": "application/json", [LOCAL_TOKEN_HEADER]: token },
       body: JSON.stringify(body),
     }),
     log: () => output,
