@@ -379,8 +379,8 @@ async function scratchCheckout(dir: string, name: string, files: Record<string, 
   return path;
 }
 
-// Review finding 1 of PR #216: the map draws the first of two twins; a link by their shared id opens the bound one.
-test("a Feature read from one of two twins is not linked by a Project id bound to the other", async ({ page }) => {
+// PR #216 and COD-332: only a link back to the checkout that supplied the Feature is usable.
+test("a shared Project id selects the bound twin in either order and never links a different checkout", async ({ page }) => {
   const twinId = `01M9MS${"0".repeat(19)}T`;
   const featureId = "01M9MS000000000000000000F1";
   const drawn = await scratchCheckout("twin-drawn", "twin-drawn", {
@@ -392,19 +392,44 @@ test("a Feature read from one of two twins is not linked by a Project id bound t
     "package.json": "{}\n",
   }, twinId);
   expect((await write("post", "/api/projects/binding", { projectId: twinId, path: bound })).ok()).toBe(true);
-  const created = await write("post", "/api/workspaces", { name: "E2E twins", members: [drawn, bound], location: join(scratch, "twins") });
-  expect(created.ok()).toBe(true);
-  const id = ((await created.json()) as { id: string }).id;
-  try {
-    await page.goto(`/w/${encodeURIComponent(id)}/map?m=${twinId}&f=${featureId}`);
-    const panel = page.getByRole("complementary", { name: "Drawn twin's Feature" });
-    await expect(panel).toBeVisible();
-    // The id opens the bound twin here, so it would open the other Feature: no link, and the reason.
-    await expect(panel.locator("[data-open-in-project]")).toHaveCount(0);
-    await expect(panel.locator("[data-open-in-project-gap]")).toContainText("does not open its checkout on this machine");
-  } finally {
-    await write("delete", "/api/workspaces", { id });
+  let boundLink = "";
+  for (const [name, members] of [
+    ["bound second", [drawn, bound]],
+    ["bound first", [bound, drawn]],
+    ["bound outside", [drawn, join(scratch, "shell-web")]],
+  ] as const) {
+    await test.step(name, async () => {
+      const created = await write("post", "/api/workspaces", { name: `E2E twins ${name}`, members, location: join(scratch, name) });
+      expect(created.ok()).toBe(true);
+      const id = ((await created.json()) as { id: string }).id;
+      try {
+        await page.goto(`/w/${encodeURIComponent(id)}/map?m=${twinId}&f=${featureId}`);
+        const canOpen = members.includes(bound);
+        const panel = page.getByRole("complementary", { name: canOpen ? "Bound twin's Feature" : "Drawn twin's Feature" });
+        await expect(panel).toBeVisible();
+        const link = panel.locator("[data-open-in-project]");
+        if (canOpen) {
+          await expect(page.locator("[data-feature-box=\"Drawn twin's Feature\"]")).toHaveCount(0);
+          await expect(link).toContainText("twin-bound");
+          if (!boundLink) {
+            boundLink = (await link.getAttribute("href"))!;
+            await link.click();
+            await expect(page.locator("[data-selected-feature] h3")).toHaveText("Bound twin's Feature");
+          } else {
+            await expect(link).toHaveAttribute("href", boundLink);
+          }
+        } else {
+          await expect(link).toHaveCount(0);
+          await expect(panel.locator("[data-open-in-project-gap]")).toContainText("does not open its checkout on this machine");
+        }
+      } finally {
+        await write("delete", "/api/workspaces", { id });
+      }
+    });
   }
+  expect((await write("post", "/api/projects/binding", { projectId: twinId, path: drawn, expectedPath: bound })).ok()).toBe(true);
+  await page.goto(boundLink);
+  await expect(page.getByRole("heading", { name: "This linked Feature is not opened" })).toBeVisible();
 });
 
 // Review finding 2 of PR #216: one long unbroken token in a name or a path breaks rather than widen the panel.
