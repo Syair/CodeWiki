@@ -2,7 +2,7 @@
 
 import { composing } from "./composition";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   FileText,
   Hash,
@@ -235,6 +235,7 @@ function PaletteDialog({ close }: { close: () => void }) {
   } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const descriptionId = useId();
   const { panelRef, dialogProps } = useDialogPanel({
     onClose: close,
     initialFocus: inputRef,
@@ -399,8 +400,12 @@ function PaletteDialog({ close }: { close: () => void }) {
           ref={panelRef}
           {...dialogProps}
           aria-label="Search the wiki"
+          aria-describedby={descriptionId}
           className={`overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none ${PANEL_ENTER}`}
         >
+          <p className="sr-only" id={descriptionId}>
+            Find Pages, Features and State charts in this project. Filter the results by type.
+          </p>
           <div className="flex items-center gap-2 border-b border-border px-4">
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <input
@@ -413,7 +418,7 @@ function PaletteDialog({ close }: { close: () => void }) {
               }}
               onKeyDown={onInputKey}
               aria-label="Search or run a command"
-              placeholder="Search Features, State charts, pages, cited code…"
+              placeholder="Search Pages, Features, State charts or cited code…"
               className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
             <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">

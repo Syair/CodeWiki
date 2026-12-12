@@ -282,7 +282,7 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={() => void start()} disabled={!canStart}>
               {process.running ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
-              {process.running ? "Discovering…" : "Discover relationships"}
+              {process.running ? "Discovering…" : "Discover cross-project calls"}
             </Button>
             {snapshot && isRunInFlight(snapshot.phase) && (
               <Button variant="outline" onClick={() => void process.cancel()} disabled={snapshot.phase === "cancelling"}>

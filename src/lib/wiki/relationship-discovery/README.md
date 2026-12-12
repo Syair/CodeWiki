@@ -4,7 +4,7 @@ Use a registered Workspace to find possible HTTP-backed Connections between Feat
 
 ## Review in the app
 
-Open the Workspace Feature map and choose **Discover relationships**. This scans local HTTP requests and routes without an installed Agent, credentials or model requests. Inspect the request and route locations on each candidate. A match is evidence of a possible call. It cannot establish a user Hand-over or authorize a Connection.
+Open the Workspace Feature map and choose **Discover cross-project calls**. This scans local HTTP requests and routes without an installed Agent, credentials or model requests. Inspect the request and route locations on each candidate. A match is evidence of a possible call. It cannot establish a user Hand-over or authorize a Connection.
 
 **Evaluate** sends pending pairs, including captured code excerpts, to the selected API Agent. This optional step can incur charges. Each click permits up to four model requests. The review reports cumulative requests, estimated input, provider counts and any gaps. **Retry** keeps valid decisions, including explicit abstentions, and sends only the pairs still missing a decision. An interrupted evaluation keeps the proposal for review while the app retains it. A changed Workspace or map requires a new scan.
 

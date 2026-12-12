@@ -284,7 +284,7 @@ async function open(page: Page) {
 
 test("a person starts, cancels and reruns discovery, then approves one candidate", async ({ page }) => {
   const section = await open(page);
-  const start = section.getByRole("button", { name: "Discover relationships" });
+  const start = section.getByRole("button", { name: "Discover cross-project calls" });
   await expect(start).toBeEnabled({ timeout: 30_000 });
 
   await start.click();

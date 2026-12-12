@@ -171,7 +171,7 @@ async function scan(page: Page) {
   await page.goto(`/w/${encodeURIComponent(workspaceId)}/map`);
   await expect(page.getByRole("heading", { level: 1, name: "E2E real discovery: Feature map" })).toBeVisible();
   const section = page.getByRole("region", { name: "Relationship discovery" });
-  const start = section.getByRole("button", { name: "Discover relationships" });
+  const start = section.getByRole("button", { name: "Discover cross-project calls" });
   await expect(start).toBeEnabled({ timeout: 30_000 });
   const before = sent.length;
   const request = page.waitForRequest(req => req.method() === "POST" && new URL(req.url()).pathname === "/api/workspaces/relationship-discovery");

@@ -120,7 +120,7 @@ export function WorkspaceMapGeneration({
           aria-describedby={notice ? `${ids}-checkout` : undefined}
         >
           {running ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
-          {running ? "Generating…" : "Generate Feature maps"}
+          {running ? "Generating…" : "Generate project Feature maps"}
         </Button>
         {running && (
           <Button variant="outline" onClick={() => void process.cancel()}>

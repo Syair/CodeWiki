@@ -630,7 +630,7 @@ describe("a Feature selected inside its Feature domain", () => {
     expect(explains.getByText("A chart for the review step.")).toBeTruthy();
     expect(explains.getByText("A Page on the review queue.").closest("a")).toBeNull();
     expect(explains.getByText("A chart for the review step.").closest("a")).toBeNull();
-    const plan = explains.getByRole("link", { name: "Link an existing Page or plan one" });
+    const plan = explains.getByRole("link", { name: "Plan Pages or link an existing Page" });
     expect(plan.getAttribute("href")).toContain(`/wiki/plan?scope=feature&featureId=${features.plan.featureId}`);
     expect(explains.getAllByRole("link")).toHaveLength(3);
   });

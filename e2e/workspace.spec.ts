@@ -62,7 +62,7 @@ for (const cli of ["claude", "codex"] as const) {
   test(`Projects explains ${cli} checkout access before starting a run`, async ({ page }) => {
     await fakeAgents(page, cli);
     await page.goto(`/w/${encodeURIComponent(workspaceId)}/projects`, { timeout: MEMBER_READ_TIMEOUT });
-    const generate = page.getByRole("button", { name: "Generate Feature maps" });
+    const generate = page.getByRole("button", { name: "Generate project Feature maps" });
     await expect(generate).toBeEnabled();
     await expect(generate).toHaveAccessibleDescription(/other checkouts and files outside/);
     await expect(page.getByText(/CodeWiki cannot restrict those reads/)).toBeVisible();
@@ -117,7 +117,7 @@ test("a Workspace starts its members' Feature map generation, and sends each rev
   await buttonsSettled(page);
   expect(await blockingViolations(page)).toEqual([]);
 
-  const generate = section.getByRole("button", { name: "Generate Feature maps" });
+  const generate = section.getByRole("button", { name: "Generate project Feature maps" });
   await expect(generate).toBeEnabled({ timeout: 30_000 });
   await expect(generate).not.toHaveAccessibleDescription(/other checkouts/);
   const own = page.locator(`a[href^="/p/${member.projectId}/wiki/features?checkout="]`).first();

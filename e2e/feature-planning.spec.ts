@@ -39,7 +39,7 @@ test("a pending Feature survives bootstrap setup, review, discard and confirmed 
     const url = `/p/${projectId}${featureWikiUrl(feature)}`;
     await page.goto(url);
     const detail = page.getByRole("region", { name: "What explains it" });
-    await detail.getByRole("link", { name: "Link an existing Page or plan one" }).click();
+    await detail.getByRole("link", { name: "Plan Pages or link an existing Page" }).click();
     const setup = page.getByRole("region", { name: "Planning setup" });
     await expect(setup.getByRole("button", { name: "Build initial wiki" })).toBeDisabled();
     const planning = page.url();

@@ -91,7 +91,7 @@ describe("WorkspaceMapGeneration", () => {
     selected = id;
     const fetchMock = stub(null);
     render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web")]} />);
-    const generate = screen.getByRole("button", { name: "Generate Feature maps" });
+    const generate = screen.getByRole("button", { name: "Generate project Feature maps" });
     expect(generate).toHaveAccessibleDescription(new RegExp(name + ".*other checkouts.*outside"));
     expect(screen.getByText(/other checkouts/)).toBeVisible();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -111,7 +111,7 @@ describe("WorkspaceMapGeneration", () => {
     stub({ ...run([]), checkoutNotice: notice });
     render(<WorkspaceMapGeneration workspaceId="ws" members={[status("web")]} />);
     expect(await screen.findByText(notice)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Generate Feature maps" })).not.toHaveAccessibleDescription();
+    expect(screen.getByRole("button", { name: "Generate project Feature maps" })).not.toHaveAccessibleDescription();
   });
 
   it("picks every readable member, and starts one run over the picked ones", async () => {
@@ -123,7 +123,7 @@ describe("WorkspaceMapGeneration", () => {
     expect(screen.getByRole("checkbox", { name: "web" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "gone" })).not.toBeChecked();
     await user.click(screen.getByRole("checkbox", { name: "api" }));
-    await user.click(screen.getByRole("button", { name: "Generate Feature maps" }));
+    await user.click(screen.getByRole("button", { name: "Generate project Feature maps" }));
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
     const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;

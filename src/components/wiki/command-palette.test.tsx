@@ -393,6 +393,8 @@ describe("CommandPalette Features and State charts", () => {
     serve(MAP_INDEX);
     const user = userEvent.setup();
     await openPalette(user);
+    expect(screen.getByRole("dialog", { name: "Search the wiki" }))
+      .toHaveAccessibleDescription("Find Pages, Features and State charts in this project. Filter the results by type.");
     await type(user, "sign");
     await screen.findByRole("button", { name: /Sign in to the app/ });
 
