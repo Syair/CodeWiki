@@ -222,6 +222,7 @@ export function DomainFlowView({
 
         {selected && (
           <FeatureFlowDetail
+            key={selected.feature.featureId}
             view={selected}
             failedBindings={failedBindings}
             up={featureMapWikiUrl({ domain: flow.key })}

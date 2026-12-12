@@ -160,8 +160,8 @@ export function getRefreshRun(projectPath: string): RefreshRunSnapshot | null {
   return store.get(projectPath);
 }
 
-export function cancelRefreshRun(projectPath: string): RefreshRunSnapshot | null {
-  return store.cancel(projectPath);
+export function cancelRefreshRun(projectPath: string, runId?: string): RefreshRunSnapshot | null {
+  return store.cancel(projectPath, runId);
 }
 
 /** Override retention policy/clock for deterministic tests or an embedding host. */

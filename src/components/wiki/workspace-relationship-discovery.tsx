@@ -131,6 +131,10 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
   const process = useProcessRun<DiscoverySnapshot, DiscoveryAction>({
     client,
     label: "Relationship Discovery Run",
+    // Discovery shows the Workspace's current scan or evaluation. Review actions
+    // name the displayed proposal and the selection is keyed by its run id.
+    followLatest: true,
+    matches: (snapshot) => snapshot.workspaceId === workspaceId,
     // A proposal waits on the server until a person approves or discards it.
     attach: (snapshot) => isRunInFlight(snapshot.phase) || snapshot.proposal !== null,
   });

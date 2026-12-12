@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { judgeMap } from "@/lib/drift/map-verdict";
-import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import { systemGit, TRUNK_REMOTE_ENV } from "@/lib/git";
 import { isRunInFlight } from "@/lib/runs/run-model";
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
 import { findFeature } from "@/lib/wiki/feature-map/outline";
@@ -13,6 +13,7 @@ import { applyStructuralRepair, previewStructuralRepair } from "@/lib/wiki/map-i
 import { featureMapPath } from "@/lib/wiki/store/layout";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import { createFakeAgent } from "@/test/agents";
+import { createHermeticGit } from "@/test/hermetic-git";
 import { scratchDir } from "@/test/scratch-dir";
 import { stampingGit } from "@/test/stamping-git";
 import {
@@ -118,6 +119,10 @@ describe("the Feature update", () => {
     await writeFile(join(root, "src", "plan.ts"), PLAN, "utf8");
     git = stampingGit({ cwd: root, files: ["src/auth.ts", "src/plan.ts"], dirtyFiles: [] });
 
+    await seedMap();
+  });
+
+  async function seedMap() {
     const written = await integrateFeatureMap({
       cwd: root,
       wikiDir,
@@ -143,12 +148,110 @@ describe("the Feature update", () => {
     [signIn, planning] = written.map.features;
     // The code Sign in cites changes after its capture.
     await writeFile(join(root, "src", "auth.ts"), AUTH.replace("return 1;", "return 10;"), "utf8");
-  });
+  }
 
   afterEach(async () => {
     clearFeatureUpdates(root);
     vi.unstubAllEnvs();
     await rm(root, { recursive: true, force: true });
+  });
+
+  it.each(["dirty", "committed", "unrelated"])("checks reviewed code against a real Git checkout after a %s edit", async (kind) => {
+    const fixture = await createHermeticGit();
+    const commit = async () => {
+      await fixture.gitOk(root, "add", "--", "src/auth.ts", "src/plan.ts");
+      await fixture.gitOk(root, "commit", "-q", "-m", "Update the implementation");
+      await fixture.gitOk(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+    };
+    try {
+      await fixture.gitOk(root, "init", "-q", "-b", "main");
+      await writeFile(join(root, "src", "auth.ts"), AUTH);
+      await commit();
+      git.git = systemGit;
+      _resetPlacementMemoForTests();
+      wikiDir = join(root, "other-wiki");
+      await mkdir(wikiDir);
+      await seedMap();
+      await commit();
+      const agent = createFakeAgent({
+        respond: answer({ outcome: "corrected", reason: "It returns ten.", userGoal: "Sign in for ten." }),
+      });
+      const snapshot = await run(agent);
+      expect(snapshot.phase).toBe("complete");
+      expect(agent.calls[0].prompt).toContain("return 10;");
+      const before = await mapFile();
+      if (kind === "unrelated") await writeFile(join(root, "src", "plan.ts"), PLAN.replace("return 3;", "return 33;"));
+      else await writeFile(join(root, "src", "auth.ts"), AUTH.replace("return 1;", "return 99;"));
+      if (kind !== "dirty") await commit();
+      const written = await approve(snapshot, snapshot.baseRevision!);
+      expect(written.ok).toBe(kind === "unrelated");
+      expect(before === await mapFile()).toBe(kind !== "unrelated");
+      expect((await verdicts())[signIn.featureId]!.state).toBe(kind === "unrelated" ? "fresh" : "stale");
+    } finally {
+      await fixture.dispose();
+    }
+  }, 30_000);
+
+  it("audit: does not mark an unseen version of the cited symbol Fresh", async () => {
+    const agent = createFakeAgent({
+      respond: answer({ outcome: "corrected", reason: "It returns ten.", userGoal: "Sign in for ten." }),
+    });
+    const snapshot = await run(agent);
+    expect(snapshot.phase).toBe("complete");
+    expect(agent.calls[0].prompt).toContain("return 10;");
+    const before = await mapFile();
+    await writeFile(join(root, "src", "auth.ts"), AUTH.replace("return 1;", "return 99;"), "utf8");
+    const written = await approve(snapshot, snapshot.baseRevision!);
+    const after = (await feature(signIn.featureId)).feature;
+    const state = (await verdicts())[signIn.featureId]!.state;
+    expect({ written: written.ok, unchanged: before === await mapFile(), goal: after.userGoal, state })
+      .toEqual({ written: false, unchanged: true, goal: signIn.userGoal, state: "stale" });
+  });
+
+  it("audit: an earlier approval cannot clear a newer completed proposal", async () => {
+    const { _setAfterLockAcquireForTests } = await import("@/lib/wiki/store/write-lock");
+    const a = await run(createFakeAgent({ respond: answer({ outcome: "still-true", reason: "Holds for A." }) }));
+    expect(a.phase).toBe("complete");
+    // The second Feature also reads Stale before either run is approved.
+    await writeFile(join(root, "src", "plan.ts"), PLAN.replace("return 3;", "return 42;"), "utf8");
+    const agent = createFakeAgent({ respond: answer({ outcome: "still-true", reason: "Holds for B." }) });
+    let nextId: string | undefined;
+    _setAfterLockAcquireForTests(async () => {
+      _setAfterLockAcquireForTests(null);
+      const b = startFeatureUpdate({ ...input(agent, planning.featureId), name: "Plan" });
+      if (!b.ok) return; // Serializing the two operations is also safe.
+      nextId = b.snapshot.id;
+      await vi.waitFor(() => expect(getFeatureUpdate(root)?.phase).toBe("complete"), { timeout: 4000 });
+      expect(getFeatureUpdate(root)?.featureId).toBe(planning.featureId);
+    });
+    try {
+      const result = await approve(a, a.baseRevision!);
+      if (nextId) expect(getFeatureUpdate(root)?.id).toBe(nextId);
+      else expect(result.ok).toBe(true);
+    } finally {
+      _setAfterLockAcquireForTests(null);
+    }
+  });
+
+  it("audit: a discard during approval cannot also report success", async () => {
+    const { _setAfterLockAcquireForTests } = await import("@/lib/wiki/store/write-lock");
+    const reviewed = await run(createFakeAgent({ respond: answer({ outcome: "still-true", reason: "Holds." }) }));
+    const before = await mapFile();
+    let discarded = false;
+    let secondApproval: Awaited<ReturnType<typeof approve>> | undefined;
+    _setAfterLockAcquireForTests(async () => {
+      _setAfterLockAcquireForTests(null);
+      discarded = discardFeatureUpdate(root, reviewed.id);
+      secondApproval = await approve(reviewed);
+    });
+    try {
+      const result = await approve(reviewed, reviewed.baseRevision!);
+      expect({ discarded, published: result.ok && before !== await mapFile() })
+        .toEqual({ discarded: false, published: true });
+      expect(secondApproval).toMatchObject({ ok: false, code: "busy" });
+    } finally {
+      _setAfterLockAcquireForTests(null);
+    }
   });
 
   it("proposes a correction from the changed evidence, records why it ran and what it cost, and writes nothing", async () => {
@@ -239,6 +342,35 @@ describe("the Feature update", () => {
     expect(judged[signIn.featureId]!.state).toBe("fresh");
     expect(judged[planning.featureId]!.state).toBe("fresh");
     expect(getFeatureUpdate(root)).toBeNull();
+  });
+
+  it("keeps a proposal after a conflict during publication and accepts unrelated edits on retry", async () => {
+    const snapshot = await run(createFakeAgent({ respond: answer({ outcome: "still-true", reason: "Holds." }) }));
+    const before = await mapFile();
+    const file = join(root, "src", "auth.ts");
+    const atomic = await import("@/lib/fs/atomic-file");
+    const original = atomic.atomicReplace;
+    const spy = vi.spyOn(atomic, "atomicReplace").mockImplementation(async (path, contents, options) => {
+      if (path !== featureMapPath(wikiDir)) return original(path, contents, options);
+      return original(path, contents, {
+        ...options,
+        async beforeRename() {
+          await writeFile(file, AUTH.replace("return 1;", "return 99;"));
+          await options?.beforeRename?.();
+        },
+      });
+    });
+    try {
+      expect(await approve(snapshot)).toMatchObject({ ok: false, message: expect.stringContaining("src/auth.ts#login") });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await mapFile()).toBe(before);
+    expect(getFeatureUpdate(root)?.id).toBe(snapshot.id);
+    // Restore only the cited function, while changing its neighbour and another file.
+    await writeFile(file, AUTH.replace("return 1;", "return 10;").replace("return 2;", "return 77;"));
+    await writeFile(join(root, "src", "plan.ts"), PLAN.replace("return 3;", "return 88;"));
+    expect(await approve(snapshot)).toMatchObject({ ok: true });
   });
 
   it("captures the evidence again, and changes no text, when the Agent finds the text still true", async () => {

@@ -12,17 +12,29 @@ import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { OperationError } from "@/lib/outcome";
 import type { RunRead } from "@/lib/runs/run-model";
-import { handle, parseBody } from "./http-errors";
+import { handle, HttpError, parseBody } from "./http-errors";
 import { requireProjectTarget, type ProjectTarget } from "./preamble";
 
 /** A run store's verbs, keyed by project path. */
 type RunVerbs<TSnapshot, TInput> = {
   start(input: TInput): { ok: boolean; snapshot: TSnapshot };
   get(projectPath: string): TSnapshot | null;
-  cancel(projectPath: string): TSnapshot | null;
+  cancel(projectPath: string, runId: string): TSnapshot | null;
 };
 
-export function runRoute<TSnapshot, TInput, S extends z.ZodType>(config: {
+/** Initial attachment can discover a run. An existing observer may only see its own. */
+export function readSelectedRun<T extends { id: string }>(req: Request, current: T | null): RunRead<T> {
+  const ids = new URL(req.url).searchParams.getAll("runId");
+  return { run: !ids.length || (ids.length === 1 && current?.id === ids[0]) ? current : null };
+}
+
+export function requireRunId(req: Request): string {
+  const ids = new URL(req.url).searchParams.getAll("runId");
+  if (ids.length !== 1 || !ids[0]) throw new HttpError(400, "Name the specific run with &runId=<run id>.");
+  return ids[0];
+}
+
+export function runRoute<TSnapshot extends { id: string }, TInput, S extends z.ZodType>(config: {
   run: RunVerbs<TSnapshot, TInput>;
   /** What is in flight, as the busy refusal names it ("A Page refresh run"). */
   name: string;
@@ -48,12 +60,12 @@ export function runRoute<TSnapshot, TInput, S extends z.ZodType>(config: {
     GET: (req) =>
       handle(async () => {
         const { cwd } = await requireProjectTarget(req);
-        return NextResponse.json({ run: config.run.get(cwd) } satisfies RunRead<TSnapshot>);
+        return NextResponse.json(readSelectedRun(req, config.run.get(cwd)));
       }, context),
     DELETE: (req) =>
       handle(async () => {
         const { cwd } = await requireProjectTarget(req);
-        return NextResponse.json({ run: config.run.cancel(cwd) } satisfies RunRead<TSnapshot>);
+        return NextResponse.json({ run: config.run.cancel(cwd, requireRunId(req)) } satisfies RunRead<TSnapshot>);
       }, context),
   };
 }

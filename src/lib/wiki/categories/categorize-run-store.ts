@@ -122,8 +122,8 @@ export function getCategorizeRun(projectPath: string): CategorizeRunSnapshot | n
   return store.get(projectPath);
 }
 
-export function cancelCategorizeRun(projectPath: string): CategorizeRunSnapshot | null {
-  return store.cancel(projectPath);
+export function cancelCategorizeRun(projectPath: string, runId?: string): CategorizeRunSnapshot | null {
+  return store.cancel(projectPath, runId);
 }
 
 /** Test-only cleanup for the process-global store. */

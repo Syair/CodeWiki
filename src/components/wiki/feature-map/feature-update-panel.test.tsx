@@ -165,6 +165,28 @@ describe("FeatureUpdatePanel", () => {
     }
   });
 
+  it("audit: polling Feature A cannot offer approval for the next run on Feature B", async () => {
+    const b = snapshot({
+      ...corrected, id: "feature-update-2", featureId: "01JD0000000000000000000002", name: "Plan",
+      proposal: { outcome: "still-true", reason: "Only B was checked.", draft: {} as never, change: null },
+    });
+    let gets = 0;
+    const calls = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") return Response.json({ revision: "sha256:after" });
+      return Response.json({ run: ++gets === 1 ? snapshot() : b });
+    });
+    vi.stubGlobal("fetch", calls);
+    render(<FeatureUpdatePanel featureId={FEATURE} />);
+    await screen.findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(gets).toBeGreaterThanOrEqual(2), { timeout: 4000 });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+    const approve = screen.queryByRole("button", { name: "Approve and capture again" });
+    if (approve) await userEvent.setup().click(approve);
+    const decisions = calls.mock.calls.filter(([, init]) => init?.method === "POST").map(bodyOf);
+    expect(decisions).toEqual([]);
+    expect(screen.queryByText(/Only B was checked/)).not.toBeInTheDocument();
+  });
+
   it("does not adopt a run that belongs to another Feature", async () => {
     stubEndpoints({ existing: snapshot({ ...corrected, featureId: "01JD0000000000000000000002" }) });
     render(<FeatureUpdatePanel featureId={FEATURE} />);

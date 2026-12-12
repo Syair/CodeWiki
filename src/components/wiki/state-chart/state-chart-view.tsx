@@ -292,7 +292,7 @@ export function StateChartView({
           transitionCount={model.transitions.length}
           freshnessHref={pageWikiUrl(owner, { returnTo: returnId, freshness: true })}
           transitionHref={transitionHref}
-          update={<ChartUpdatePanel pageId={owner.id} chartId={model.id} ownerTitle={owner.title} />}
+          update={<ChartUpdatePanel key={`${owner.id}:${model.id}`} pageId={owner.id} chartId={model.id} ownerTitle={owner.title} />}
         />
 
         {focus && !focusFound && (

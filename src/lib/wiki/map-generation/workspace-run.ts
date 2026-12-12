@@ -288,7 +288,7 @@ async function executeWorkspaceRun(
 
     // A cancel reaches the member's run the moment it lands, not at the next
     // poll: by then the run may have finished, and its proposal would rest.
-    const cancelMember = () => cancelMapRun(target.cwd);
+    const cancelMember = () => cancelMapRun(target.cwd, runId);
     if (signal.aborted) cancelMember();
     else signal.addEventListener("abort", cancelMember, { once: true });
 
@@ -356,8 +356,8 @@ export function getWorkspaceMapRun(workspaceId: string): WorkspaceMapRunSnapshot
 }
 
 /** Stop the run, and the member run in flight with it. No member's map changes. */
-export function cancelWorkspaceMapRun(workspaceId: string): WorkspaceMapRunSnapshot | null {
-  return store.cancel(workspaceRunKey(workspaceId));
+export function cancelWorkspaceMapRun(workspaceId: string, runId?: string): WorkspaceMapRunSnapshot | null {
+  return store.cancel(workspaceRunKey(workspaceId), runId);
 }
 
 /** Test-only cleanup for the process-global store. */

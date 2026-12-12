@@ -186,6 +186,8 @@ export type MapWriteInput = {
   baseRevision: FeatureMapRevision;
   /** A {@link FeatureMapDraft}. Unknown on purpose: the integrator validates it, whoever built it. */
   draft: unknown;
+  /** Server-side check against the reviewed source, inside the lock and again before publication. */
+  reviewConflict?: (planned?: FeatureMap) => Promise<string | null>;
   /**
    * Checks a hand-over the write adds to another project's Feature. Omitted
    * by a writer that cannot read other projects (the Live endpoint, the CLI),
@@ -811,6 +813,8 @@ export async function integrateFeatureMap(input: MapWriteInput): Promise<MapWrit
     const read = await readFeatureMap(input.wikiDir);
     const base = baseOf(read, input.baseRevision);
     if (!base.ok) return base;
+    const conflict = await input.reviewConflict?.();
+    if (conflict) return refuse({ ok: false, code: "source-unavailable", message: conflict });
 
     const planned = await planWrite(input, base.current);
     if (!planned.ok) return planned;
@@ -837,7 +841,28 @@ export async function integrateFeatureMap(input: MapWriteInput): Promise<MapWrit
     if (revision === base.revision) return { ok: true, revision, changed: false, ...plan };
 
     await mkdir(dirname(path), { recursive: true });
-    await (input.replace ?? atomicReplace)(path, source);
+    if (input.reviewConflict) {
+      const check = input.reviewConflict;
+      let refusal: MapWriteRefusal | undefined;
+      const beforeRename = async () => {
+        const current = baseOf(await readFeatureMap(input.wikiDir), input.baseRevision);
+        if (!current.ok) refusal = current;
+        else {
+          const reason = await check(plan.map);
+          if (reason) refusal = { ok: false, code: "source-unavailable", message: reason };
+        }
+        if (refusal) throw new Error(refusal.message);
+      };
+      try {
+        if (input.replace) {
+          await beforeRename();
+          await input.replace(path, source);
+        } else await atomicReplace(path, source, { beforeRename });
+      } catch (error) {
+        if (refusal) return refusal;
+        throw error;
+      }
+    } else await (input.replace ?? atomicReplace)(path, source);
     await ensureWikiDirHygieneBestEffort(input.wikiDir, "a Feature map write");
     return { ok: true, revision, changed: true, ...plan };
   }, input.waitMs === undefined ? {} : { waitMs: input.waitMs });

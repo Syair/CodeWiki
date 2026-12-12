@@ -43,11 +43,11 @@ export function ChartUpdatePanel({ pageId, chartId, ownerTitle }: { pageId: stri
     client: chartEnhancementClient,
     label: "State chart update run",
     // One run per project: adopt it only when it updates this chart, in flight or waiting for its review.
-    attach: (snapshot) =>
+    matches: (snapshot) =>
       snapshot.target.kind === "update" &&
       snapshot.target.pageId === pageId &&
-      snapshot.target.chartId === chartId &&
-      (isRunInFlight(snapshot.phase) || snapshot.proposal !== null),
+      snapshot.target.chartId === chartId,
+    attach: (snapshot) => isRunInFlight(snapshot.phase) || snapshot.proposal !== null,
   });
   const { snapshot, running } = process;
   const proposal = snapshot && snapshot.phase === "complete" ? snapshot.proposal : null;

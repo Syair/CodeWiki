@@ -343,8 +343,8 @@ export function getMapRun(projectPath: string): MapRunSnapshot | null {
   return store.get(projectPath);
 }
 
-export function cancelMapRun(projectPath: string): MapRunSnapshot | null {
-  return store.cancel(projectPath);
+export function cancelMapRun(projectPath: string, runId?: string): MapRunSnapshot | null {
+  return store.cancel(projectPath, runId);
 }
 
 /** Test-only cleanup for the process-global store. */
@@ -406,33 +406,31 @@ export async function approveMapProposal(input: {
   if (input.seenRevision !== undefined && input.seenRevision !== run.baseRevision) {
     return stale(input.seenRevision);
   }
-  // Declining an item is judged against the map the draft was built on. A
-  // map that moved since is refused here, as the integrator would refuse it.
-  const read = await readFeatureMap(input.wikiDir);
-  if (read.revision !== run.baseRevision) return stale(read.revision ?? "unreadable");
-  const result = await integrateFeatureMap({
-    cwd: input.cwd,
-    wikiDir: input.wikiDir,
-    authority: input.authority,
-    baseRevision: run.baseRevision,
-    draft: withoutItems(
-      run.proposal.draft,
-      read.load.status === "ok" ? read.load.map : null,
-      new Set(input.excluded ?? []),
-    ),
-    ...(input.foreignFeatures ? { foreignFeatures: input.foreignFeatures } : {}),
-    ...(input.crossMember ? { crossMember: input.crossMember(run.workspaceId ?? null) } : {}),
-    ...(input.git ? { git: input.git } : {}),
-    ...(input.now ? { now: input.now } : {}),
+  const { baseRevision, proposal } = run;
+  return store.decide<MapWriteResult>(input.cwd, input.runId, async () => {
+    // Declining an item is judged against the map the draft was built on. A
+    // map that moved since is refused here, as the integrator would refuse it.
+    const read = await readFeatureMap(input.wikiDir);
+    if (read.revision !== baseRevision) return stale(read.revision ?? "unreadable");
+    return integrateFeatureMap({
+      cwd: input.cwd,
+      wikiDir: input.wikiDir,
+      authority: input.authority,
+      baseRevision,
+      draft: withoutItems(
+        proposal.draft,
+        read.load.status === "ok" ? read.load.map : null,
+        new Set(input.excluded ?? []),
+      ),
+      ...(input.foreignFeatures ? { foreignFeatures: input.foreignFeatures } : {}),
+      ...(input.crossMember ? { crossMember: input.crossMember(run.workspaceId ?? null) } : {}),
+      ...(input.git ? { git: input.git } : {}),
+      ...(input.now ? { now: input.now } : {}),
+    });
   });
-  if (result.ok) store.release(input.cwd);
-  return result;
 }
 
 /** Drop the proposal a run rests on. The map is as it was: nothing had written it. */
 export function discardMapProposal(projectPath: string, runId: string): boolean {
-  const run = store.get(projectPath);
-  if (!run || run.id !== runId) return false;
-  store.release(projectPath);
-  return true;
+  return store.release(projectPath, runId);
 }

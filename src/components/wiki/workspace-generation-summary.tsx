@@ -34,6 +34,8 @@ export function WorkspaceGenerationSummary({ workspaceId }: { workspaceId: strin
     client,
     label: "Workspace Feature map generation run",
     attach: () => true,
+    followLatest: true,
+    matches: (snapshot) => snapshot.workspaceId === workspaceId,
   });
   // A run of another Workspace is never this one's.
   if (!snapshot || snapshot.workspaceId !== workspaceId) return null;

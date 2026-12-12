@@ -57,8 +57,8 @@ export function FeatureUpdatePanel({ featureId }: { featureId: string }) {
     client: featureUpdateClient,
     label: "Feature update run",
     // One run per project: adopt it only when it is this Feature's, in flight or waiting for its review.
-    attach: (snapshot) =>
-      snapshot.featureId === featureId && (isRunInFlight(snapshot.phase) || snapshot.proposal !== null),
+    matches: (snapshot) => snapshot.featureId === featureId,
+    attach: (snapshot) => isRunInFlight(snapshot.phase) || snapshot.proposal !== null,
   });
   const snapshot = process.snapshot;
   const running = process.running;

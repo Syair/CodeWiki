@@ -14,6 +14,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AgentSelectionFields } from "@/app/api/preamble";
+import { readSelectedRun, requireRunId } from "@/app/api/run-route";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
 import { OperationError } from "@/lib/outcome";
 import { readWorkspace, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
@@ -80,10 +81,7 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   return handle(
-    async () =>
-      NextResponse.json({
-        run: getWorkspaceMapRun(workspaceId(req)),
-      } satisfies RunRead<WorkspaceMapRunSnapshot>),
+    async () => NextResponse.json(readSelectedRun(req, getWorkspaceMapRun(workspaceId(req)))),
     CONTEXT,
   );
 }
@@ -92,7 +90,7 @@ export async function DELETE(req: Request) {
   return handle(
     async () =>
       NextResponse.json({
-        run: cancelWorkspaceMapRun(workspaceId(req)),
+        run: cancelWorkspaceMapRun(workspaceId(req), requireRunId(req)),
       } satisfies RunRead<WorkspaceMapRunSnapshot>),
     CONTEXT,
   );
