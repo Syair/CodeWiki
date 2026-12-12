@@ -49,10 +49,27 @@ test("a maintainer reviews a shifted range and replaces it with a symbol without
     page.on("request", req => {
       if (req.method() === "POST") writes.push(new URL(req.url()).pathname);
     });
-    await page.goto(`/p/${projectId}/wiki/features/sign-in--${feature.featureId}`);
+    // Hold the client bundle so the first click cannot race hydration.
+    const scripts = /\/_next\/static\/.*\.js(?:\?|$)/;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route(scripts, async route => {
+      await gate;
+      await route.continue();
+    });
+    const open = page.getByRole("button", { name: "Repair this Feature" });
+    try {
+      await page.goto(`/p/${projectId}/wiki/features/sign-in--${feature.featureId}`, { waitUntil: "commit" });
+      await expect(open).toBeVisible();
+      expect(await open.isDisabled(), "A click before the handler attaches would be lost").toBe(true);
+    } finally {
+      release();
+    }
+    await page.waitForLoadState("load");
+    await page.unroute(scripts);
     const verdict = page.getByRole("heading", { name: /Map evidence/ });
     await expect(verdict).toContainText(/Stale/i);
-    await page.getByRole("button", { name: "Repair this Feature" }).click();
+    await open.click();
     await page.getByLabel("New Reference").fill("auth.ts#login");
     await page.getByRole("button", { name: "Review the repair" }).click();
     const review = page.locator("[data-structural-repair-review]");

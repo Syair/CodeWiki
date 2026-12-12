@@ -1,4 +1,5 @@
 import { readEnvFlag } from "@/lib/util/fail-closed-env";
+import { readProjectFile } from "@/lib/code/read-source";
 import { resolveSymbol, indexSymbols } from "@/lib/code/symbol-index";
 import { locateSymbolLine } from "@/lib/code/fallback-locate";
 import { langForPath } from "@/lib/code/treesitter";
@@ -104,6 +105,18 @@ Supplied ${included} of ${requested} approved locations.${omittedNotes.length ? 
 
 ${sections.join("\n")}`;
   return { prompt, snapshots, requested, included, omitted };
+}
+
+/** The Agent may cite files outside the Planning excerpts. Keep only their
+ * fingerprints across the wait for publication. Generation's lenient capture
+ * leaves an unsupported file hashless, so also track its availability. */
+export async function generatedSourceRevision(cwd: string, paths: readonly string[]): Promise<string> {
+  const revisions: string[] = [];
+  for (const path of new Set(paths)) {
+    const file = await readProjectFile(cwd, path, { fingerprint: true });
+    revisions.push(file.kind === "ok" ? file.fingerprint! : file.kind);
+  }
+  return sha256Hex(JSON.stringify(revisions));
 }
 
 /** An excerpt changed during generation: do not publish prose against new evidence. */

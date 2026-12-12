@@ -234,7 +234,7 @@ export function WikiSidebar({
     filter: pageFilter,
     collapsed,
   });
-  const driftBySlug = useResidentDriftSummary(pages);
+  const { states: driftBySlug, failed, retry } = useResidentDriftSummary(pages);
   const { phase: outlinePhase, active: planActive } = useResidentPlanningPhase();
   const consolidationDue = useResidentConsolidationDue({
     pageCount: pages.length,
@@ -542,7 +542,12 @@ export function WikiSidebar({
             </nav>
           )}
 
-          <FreshnessLegend states={Object.values(driftBySlug)} />
+          {failed ? (
+            <p role="status" className="mt-4 border-t border-border px-1 pt-3 text-xs text-muted-foreground">
+              Freshness unavailable.{" "}
+              <button type="button" className="font-medium underline" onClick={retry}>Retry freshness</button>
+            </p>
+          ) : <FreshnessLegend states={Object.values(driftBySlug)} />}
         </>
       )}
       </aside>

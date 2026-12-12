@@ -4,13 +4,16 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { newPageId } from "../src/lib/wiki/page/id";
+import { canonicalPageUrl } from "../src/lib/wiki/page/page-url";
+import { featureWikiUrl } from "../src/lib/wiki/placement/reader-url";
+import { testFeature, testMap } from "../src/test/feature-map";
 
 const scenarios = [
   "same page", "unrelated default", "legacy switch", "shared rebind",
-  "replaced page", "changed text", "changed citation", "unrelated file",
+  "replaced page", "changed text", "changed citation", "unrelated file", "rollup unavailable",
 ] as const;
 
-async function repo(cwd: string, projectId: string | null, pageId: string, name: string) {
+async function repo(cwd: string, projectId: string | null, pageId: ReturnType<typeof newPageId>, name: string, link = false) {
   const wiki = join(cwd, ".codewiki");
   await mkdir(wiki, { recursive: true });
   const git = (...args: string[]) => execFileSync("git", [
@@ -33,9 +36,11 @@ async function repo(cwd: string, projectId: string | null, pageId: string, name:
     "", "## Details", "", "The checkout is " + name + ".", "",
   ].join("\n");
   await writeFile(file, original);
+  const feature = testFeature("Open account", { files: ["account.ts"], pages: [{ state: "linked", pageId }] });
+  if (link) await writeFile(join(wiki, "feature-map.json"), JSON.stringify(testMap([feature])));
   git("add", ".codewiki");
   git("commit", "-qm", "Test Page");
-  return { cwd, source, file, original };
+  return { cwd, source, file, original, feature };
 }
 
 test.describe.configure({ mode: "default" });
@@ -52,7 +57,8 @@ for (const scenario of scenarios) {
     const shared = scenario === "shared rebind";
     const projectId = scenario === "legacy switch" ? null : newPageId();
     const pageId = newPageId();
-    const a = await repo(testInfo.outputPath("north"), projectId, pageId, "north");
+    const offline = scenario === "rollup unavailable";
+    const a = await repo(testInfo.outputPath("north"), projectId, pageId, "north", offline);
     const b = await repo(testInfo.outputPath("south"), shared ? projectId : null, shared ? pageId : newPageId(), "south");
     const previous = (await (await request.get("/api/projects", { headers })).json()).currentPath;
     const registered: string[] = [];
@@ -65,12 +71,21 @@ for (const scenario of scenarios) {
       if (shared) await post("/api/projects/binding", { projectId, path: a.cwd });
       const prefix = projectId ? "/p/" + projectId : "";
       await page.goto(prefix + "/wiki/account");
+      // The legacy slug can redirect in the browser after the loading shell
+      // appears. Finish that navigation before interacting with the reader.
+      const canonical = prefix + canonicalPageUrl({ id: pageId, title: "north account" });
+      await page.waitForURL(url => url.pathname === canonical, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "north account", exact: true })).toBeVisible();
       const stale = page.getByRole("link", { name: "north account" }).getByTitle(/^Stale/);
-      if (scenario === "same page") await expect(stale.first()).toBeVisible();
+      if (scenario === "same page" || offline) await expect(stale.first()).toBeVisible();
+      if (offline) await page.route("**/api/drift?all=1", route => route.fulfill({ status: 503, json: { error: "busy" } }));
       await page.getByRole("button", { name: "Regenerate…" }).click();
       const confirm = page.getByRole("button", { name: "Content is still accurate" });
       await expect(confirm).toBeVisible();
+      if (scenario === "changed citation") {
+        await page.getByText("Confirmation checks 1 source file").click();
+        await expect(page.getByRole("dialog").getByText("account.ts", { exact: true })).toBeVisible();
+      }
 
       // Change state after the person reads the Page but before the click.
       if (shared) await post("/api/projects/binding", { projectId, path: b.cwd, expectedPath: a.cwd });
@@ -84,19 +99,36 @@ for (const scenario of scenarios) {
       const response = page.waitForResponse(r => r.url().endsWith("/api/revalidate/page"));
       await confirm.click();
       const answer = await response;
-      const control = scenario === "same page" || scenario === "unrelated default" || scenario === "unrelated file";
+      const control = offline || scenario === "same page" || scenario === "unrelated default" || scenario === "unrelated file";
       expect.soft(await readFile(b.file, "utf8"), "No other repository may be stamped").toBe(b.original);
       if (control) {
         expect(answer.status()).toBe(200);
         expect(await readFile(a.file, "utf8")).toContain("verified_at_sha:");
-        if (scenario === "same page") {
+        if (scenario === "same page" || offline) {
           await page.getByRole("button", { name: "Done — show Page" }).click();
+          await expect(page.getByText("fresh", { exact: true }).first()).toBeVisible();
           await expect(stale).toHaveCount(0);
+          if (offline) {
+            const retry = page.getByRole("button", { name: "Retry freshness" });
+            await expect(retry).toBeVisible();
+            await page.unroute("**/api/drift?all=1");
+            await retry.click();
+          }
+          await expect(page.getByText("Fresh — citations match the code", { exact: true })).toBeVisible();
+          if (offline) {
+            await page.goto(prefix + featureWikiUrl(a.feature));
+            await expect(page.locator("[data-linked-page-state=fresh]").first()).toBeVisible();
+            await page.goto(prefix + "/wiki/drift");
+            await expect(page.getByRole("region", { name: "Wiki freshness summary" })).toContainText("0 of 1 citing");
+          }
         }
       } else {
         expect.soft(await readFile(a.file, "utf8"), "Require a new review if the target changed").toBe(prior);
         expect(answer.status(), "Reject a stale confirmation").toBe(409);
         await expect(page.getByRole("button", { name: "Reload to review" })).toBeVisible();
+        if (scenario === "changed citation") await expect(page.getByRole("dialog")).toContainText("Check account.ts");
+        if (scenario === "changed text") await expect(page.getByRole("dialog")).toContainText("MDX line 16");
+        if (scenario === "replaced page") await expect(page.getByRole("dialog")).toContainText("replaced or removed");
         if (scenario === "shared rebind" || scenario === "legacy switch") {
           await page.keyboard.press("Escape");
           const citation = page.waitForResponse(r => new URL(r.url()).pathname === "/api/source");

@@ -6,6 +6,7 @@ import { type Agent, type AgentResult } from "@/lib/agents/agent";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
+import { _setAfterLockAcquireForTests } from "@/lib/wiki/store/write-lock";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import {
   refreshPage,
@@ -15,6 +16,7 @@ import {
   type RefreshPagesOptions,
 } from "./page-refresh";
 import { extractGroupedRefreshProposals } from "./refresh-proposal";
+import { reviewOf } from "./refresh-evidence";
 import { stampingGit, type StampingGitOptions } from "@/test/stamping-git";
 import { commitWikiBatch, type CommitWikiBatch } from "@/lib/wiki/publication/batch-commit";
 import { REFRESH_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
@@ -149,6 +151,27 @@ describe("incremental Page refresh", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
+  it.each(["page", "source"] as const)("locates the %s change that prevented confirmation", async (target) => {
+    const original = await readFile(pagePath, "utf8");
+    const review = await reviewOf(original, splitPage(original)!.frontmatter, cwd);
+    if (!review) throw new Error("Missing Page review");
+    const line = original.split("\n").findIndex(row => row.includes("hand-written")) + 1;
+    if (target === "page") {
+      await writeFile(pagePath, original.replace("hand-written", "revised"));
+    } else {
+      await writeFile(join(cwd, "src", "auth.ts"), INITIAL_SOURCE);
+    }
+    const before = await readFile(pagePath, "utf8");
+    const result = await revalidatePage({ authority: "human", slug: "login-flow", cwd, wikiDir, review, git: cleanGit(cwd) });
+    expect(result).toMatchObject({
+      status: "conflict", target,
+      message: expect.stringContaining(target === "page" ? `MDX line ${line}` : "src/auth.ts"),
+    });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+    expect(JSON.stringify(review)).not.toContain("hand-written");
+    expect(JSON.stringify(review)).not.toContain("export function");
+  });
+
   // Runs the real incremental refresh, including parsing evidence and publishing the Page.
   it("applies an exact localized patch and preserves unaffected Page content", async () => {
     const agent = createFakeAgent({ respond: patch });
@@ -214,6 +237,31 @@ describe("incremental Page refresh", () => {
     );
     expect(agent.calls[0].prompt).toContain("Return JSON only");
   }, 15_000);
+
+  it("leaves a single Page untouched when cancelled during lease entry after Agent work", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const controller = new AbortController();
+    const agent = createFakeAgent({ respond: patch });
+    _setAfterLockAcquireForTests(() => {
+      if (agent.calls.length) controller.abort();
+    });
+    try {
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit(cwd, { changedFiles: ["src/auth.ts"] }),
+        abortSignal: controller.signal,
+      });
+      expect(result).toEqual({ status: "cancelled" });
+      expect(agent.calls).toHaveLength(1);
+      expect(await readFile(pagePath, "utf8")).toBe(before);
+    } finally {
+      _setAfterLockAcquireForTests(null);
+    }
+  });
 
   it("keeps a State chart its edits do not touch byte for byte", async () => {
     // The chart cites only what this Page cites: its transitions rest on `login`.

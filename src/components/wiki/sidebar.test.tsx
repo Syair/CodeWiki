@@ -14,6 +14,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { WikiSidebar } from "./sidebar";
+import { CorpusRevision } from "./corpus-revision";
+import { LinkedPageState } from "./feature-map/linked-page-state";
 import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
 
 const PAGES: PageSummary[] = [
@@ -294,6 +296,40 @@ describe("WikiSidebar page tree controls", () => {
 });
 
 describe("WikiSidebar freshness legend", () => {
+  it("drops old badges on a new revision, then retries sidebar and linked Page together", async () => {
+    const user = userEvent.setup();
+    const held = Promise.withResolvers<Response>();
+    let reads = 0;
+    vi.mocked(globalThis.fetch).mockImplementation(async input => {
+      if (!String(input).startsWith("/api/drift")) return Response.json({ phase: "idle" });
+      reads++;
+      if (reads === 2) return held.promise;
+      return Response.json({ pages: [{ slug: "auth-flow", state: reads === 1 ? "fresh" : "stale" }] });
+    });
+    const reader = (revision: string) => (
+      <CorpusRevision value={revision}>
+        <WikiSidebar pages={PAGES} />
+        <LinkedPageState slug="auth-flow" />
+      </CorpusRevision>
+    );
+    const { rerender } = render(reader("north-v1"));
+    expect(await screen.findByText("Page Fresh")).toBeVisible();
+    expect(screen.getByText(STATE_LABEL.fresh)).toBeVisible();
+    expect(reads).toBe(1);
+    rerender(reader("north-v2"));
+    expect(screen.queryByText("Page Fresh")).toBeNull();
+    expect(screen.queryByText(STATE_LABEL.fresh)).toBeNull();
+    held.resolve(new Response(null, { status: 503 }));
+    const retry = await screen.findByRole("button", { name: "Retry freshness" });
+    expect(screen.queryByText("Page Fresh")).toBeNull();
+    expect(screen.queryByText(STATE_LABEL.fresh)).toBeNull();
+    expect(reads).toBe(2);
+    await user.click(retry);
+    expect(await screen.findByText("Page Stale")).toBeVisible();
+    expect(screen.getByText(STATE_LABEL.stale)).toBeVisible();
+    expect(reads).toBe(3);
+  });
+
   it("does not show inactive freshness states", async () => {
     vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
       const url = String(input);

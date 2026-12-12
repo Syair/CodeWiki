@@ -95,7 +95,43 @@ export function revision(value: string): string {
 
 /** Captured at render time. A confirmation must never take a fresh snapshot
  * as evidence of what the person read before clicking. */
-export type PageReview = { id: string | null; page: string; source: string };
+export type PageReview = {
+  id: string | null;
+  page: string;
+  source: string;
+  /** Bounded hints for explaining conflicts. Only the complete revisions
+   * above decide whether this review still applies. */
+  detail?: {
+    lines: string[];
+    files: { path: string; hash: string }[];
+    fileCount: number;
+  };
+};
+
+const lineHashes = (page: string) => page.split("\n", 256).map(line => revision(line).slice(0, 16));
+
+export function pageReviewChange(review: PageReview, current: string): string {
+  if (!review.detail) return "";
+  const after = lineHashes(current);
+  const before = review.detail.lines;
+  for (let i = 0; i < Math.max(before.length, after.length); i++) {
+    if (before[i] !== after[i]) return ` First change at MDX line ${i + 1}.`;
+  }
+  return "";
+}
+
+export function sourceReviewChange(review: PageReview, current: SourceSnapshot | { errors: string[] }): string {
+  if ("errors" in current) return current.errors.length ? ` ${current.errors[0]}` : "";
+  const hashes = new Map(review.detail?.files.map(file => [file.path, file.hash]));
+  const changed: string[] = [];
+  // Only read and display paths belonging to the current Page. Detail from
+  // the request never chooses a file to open.
+  for (const [path, text] of current.files) {
+    if (hashes.has(path) && hashes.get(path) !== revision(text)) changed.push(path);
+    if (changed.length === 3) break;
+  }
+  return changed.length ? ` Check ${changed.join(", ")}.` : "";
+}
 
 export async function reviewOf(
   page: string,
@@ -107,6 +143,11 @@ export async function reviewOf(
     id: frontmatter.id ?? null,
     page: revision(page),
     source: snapshot.revision,
+    detail: {
+      lines: lineHashes(page),
+      files: [...snapshot.files].slice(0, 32).map(([path, text]) => ({ path, hash: revision(text) })),
+      fileCount: snapshot.files.size,
+    },
   };
 }
 

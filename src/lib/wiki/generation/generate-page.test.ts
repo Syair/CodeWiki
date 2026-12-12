@@ -15,6 +15,7 @@ import { resolveAnchor } from "@/lib/wiki/publication/publication";
 import { commitWikiBatch } from "@/lib/wiki/publication/batch-commit";
 import { CODEWIKI_PAGE_COMPLETE } from "@/lib/wiki/page/page-completeness";
 import { WIKI_DIR } from "@/lib/wiki/store/layout";
+import { _setAfterLockAcquireForTests } from "@/lib/wiki/store/write-lock";
 import { roleOf } from "@/lib/wiki/page/schema";
 import { writeRoutingMap } from "@/lib/wiki/store/routing-map";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
@@ -95,6 +96,7 @@ describe("generatePage (fake agent)", () => {
     ({ git: fakeGit, stamp } = stampingGit({ cwd }));
   });
   afterEach(async () => {
+    _setAfterLockAcquireForTests(null);
     vi.unstubAllEnvs();
     await rm(cwd, { recursive: true, force: true });
   });
@@ -261,6 +263,28 @@ describe("generatePage (fake agent)", () => {
     expect(result).toMatchObject({ ok: false, phase: "validation", attempts: 2 });
     expect(agent.calls[1].prompt).toContain('"missing.ts": cited file does not exist');
     expect(await readFile(path, "utf8")).toBe(prior);
+  });
+
+  it.each([false, true])("refuses a changed Agent citation outside Planning evidence at handoff (batch: %s)", { timeout: PUBLICATION_TIMEOUT }, async (batch) => {
+    const file = join(cwd, "auth.ts");
+    await writeFile(file, "export function login() { return true; }\n");
+    const edit = () => writeFile(file, "export function login() { return false; }\n");
+    const agent = createFakeAgent({
+      respond: validPage("Authentication", 'See <Citation path="auth.ts" symbol="login" />.'),
+    });
+    const request = { authority: "human" as const, agent, topic: "Authentication", cwd, wikiDir, git: fakeGit };
+    if (batch) {
+      const result = await generatePage({ ...request, deferPublish: true });
+      if (!result.ok || !("publication" in result)) throw new Error("Expected a deferred Page");
+      await edit();
+      await expect(result.publication()).rejects.toThrow(/evidence changed/i);
+    } else {
+      _setAfterLockAcquireForTests(async () => { if (agent.calls.length) await edit(); });
+      const result = await generatePage(request);
+      expect(result).toMatchObject({ ok: false, phase: "evidence", preservedSource: expect.stringContaining("auth.ts") });
+    }
+    expect(agent.calls).toHaveLength(1);
+    await expect(readFile(join(wikiDir, "authentication.mdx"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("retries a missing Citation on creation and rechecks the file at batch handoff", { timeout: PUBLICATION_TIMEOUT }, async () => {

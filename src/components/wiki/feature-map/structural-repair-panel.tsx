@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { describeFailure } from "@/lib/http/action-result";
 import type { FeatureChange } from "@/lib/wiki/map-integrator/diff";
@@ -14,6 +14,8 @@ import { useMapFeatures } from "./map-features";
 export type RepairEvidence = { unit: string; label: string; broken: boolean; lineRange: boolean };
 
 type Choice = StructuralRepair["kind"];
+
+const neverChanges = () => () => {};
 
 const CHOICE_LABEL: Record<Choice, string> = {
   add: "Add a Reference",
@@ -51,6 +53,9 @@ export function StructuralRepairPanel({
   evidence: readonly RepairEvidence[];
 }) {
   const router = useRouter();
+  // The server can show the control before its click handler is attached.
+  // Keep it disabled through hydration. Client-only navigations are ready.
+  const interactive = useSyncExternalStore(neverChanges, () => true, () => false);
   const id = useId();
   const others = useMapFeatures().filter((feature) => feature.featureId !== featureId);
   const broken = evidence.filter((entry) => entry.broken);
@@ -163,7 +168,7 @@ export function StructuralRepairPanel({
 
   if (!open) {
     return (
-      <Button variant="outline" size="sm" className="mt-2" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" className="mt-2" disabled={!interactive} onClick={() => setOpen(true)}>
         {replaceable.length > 0 ? "Repair this Feature" : "Add a Reference"}
       </Button>
     );
