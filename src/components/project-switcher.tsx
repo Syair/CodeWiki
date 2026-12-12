@@ -31,6 +31,7 @@ import { parseWorkspacePath, WORKSPACES_URL } from "@/lib/wiki/workspace/workspa
 import { inProject, parseProjectSegment } from "@/lib/wiki/placement/reader-url";
 import { Link, useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { describeFailure } from "@/lib/http/action-result";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { ProjectBinding } from "./project-binding";
 
 type Props = {
@@ -66,6 +67,7 @@ function openDefaultProject(): void {
 export function ProjectSwitcher({ initial }: Props) {
   const router = useRouter();
   const scope = useProjectScope();
+  const hydrated = useHydrated();
   const [registry, setRegistry] = useState<ShownRegistry>(initial);
   const [openedDefault] = useState(initial.currentPath);
   const [open, setOpen] = useState(false);
@@ -261,7 +263,7 @@ export function ProjectSwitcher({ initial }: Props) {
         onClick={toggleOpen}
         aria-label={`Switch project. Current project: ${current?.name ?? "No project"}`}
         className="flex h-8 items-center gap-2 rounded-md border border-border bg-background px-2 text-xs font-medium hover:bg-muted disabled:opacity-50 sm:px-2.5"
-        disabled={isPending}
+        disabled={!hydrated || isPending}
       >
         <Folder className="size-3.5 text-muted-foreground" />
         <span className="hidden max-w-[180px] truncate md:inline">

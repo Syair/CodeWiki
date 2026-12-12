@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { contentHash } from "../src/lib/code/hash";
 import { newPageId } from "../src/lib/wiki/page/id";
 import { testFeature, testMap } from "../src/test/feature-map";
+import { openWithScriptsHeld } from "./helpers";
 
 test("a maintainer reviews a shifted range and replaces it with a symbol without an Agent", async ({
   page, request, baseURL,
@@ -49,24 +50,8 @@ test("a maintainer reviews a shifted range and replaces it with a symbol without
     page.on("request", req => {
       if (req.method() === "POST") writes.push(new URL(req.url()).pathname);
     });
-    // Hold the client bundle so the first click cannot race hydration.
-    const scripts = /\/_next\/static\/.*\.js(?:\?|$)/;
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    await page.route(scripts, async route => {
-      await gate;
-      await route.continue();
-    });
     const open = page.getByRole("button", { name: "Repair this Feature" });
-    try {
-      await page.goto(`/p/${projectId}/wiki/features/sign-in--${feature.featureId}`, { waitUntil: "commit" });
-      await expect(open).toBeVisible();
-      expect(await open.isDisabled(), "A click before the handler attaches would be lost").toBe(true);
-    } finally {
-      release();
-    }
-    await page.waitForLoadState("load");
-    await page.unroute(scripts);
+    await openWithScriptsHeld(page, `/p/${projectId}/wiki/features/sign-in--${feature.featureId}`, open);
     const verdict = page.getByRole("heading", { name: /Map evidence/ });
     await expect(verdict).toContainText(/Stale/i);
     await open.click();
