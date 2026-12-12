@@ -308,6 +308,22 @@ describe("CommandPalette Features and State charts", () => {
       .filter((button) => button.hasAttribute("data-hit-field"))
       .map((button) => button.textContent ?? "");
 
+  it("reports incomplete map coverage by kind without hiding other chart matches", async () => {
+    serve({ features: [], charts: MAP_INDEX.charts, unreadableMap: true, skippedChartPages: 2 });
+    const user = userEvent.setup();
+    await openPalette(user);
+    await type(user, "sign");
+    expect(await screen.findByRole("button", { name: /Sign in with a password/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry Feature map" })).toBeEnabled();
+    expect(screen.getByText(/State chart search skipped 2 Pages/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Features" }));
+    expect(screen.queryByText(/State chart search skipped/)).toBeNull();
+    expect(screen.queryByText(/No matches/)).toBeNull();
+    serve(MAP_INDEX);
+    await user.click(screen.getByRole("button", { name: "Retry Feature map" }));
+    expect(await screen.findByRole("button", { name: /Sign in to the app/ })).toBeVisible();
+  });
+
   it("lists a Feature and a State chart in the one list of results, each with its kind", async () => {
     serve(MAP_INDEX);
     const user = userEvent.setup();

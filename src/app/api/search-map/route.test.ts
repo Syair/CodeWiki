@@ -48,9 +48,9 @@ describe("GET /api/search-map", () => {
     expect(await index()).toEqual({ features: [], charts: [] });
   });
 
-  it("answers an empty index, and no error, for a Feature map that cannot be read", async () => {
+  it("distinguishes an unreadable map from an absent one without failing the chart search", async () => {
     await writeFile(featureMapPath(target.wikiDir), "{ not json", "utf8");
-    expect(await index()).toEqual({ features: [], charts: [] });
+    expect(await index()).toEqual({ features: [], charts: [], unreadableMap: true });
   });
 
   it("indexes every Feature, and a chart two Features link once", async () => {
