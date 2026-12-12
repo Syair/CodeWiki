@@ -243,6 +243,13 @@ describe("dist/ assembly", () => {
     expect(config(PHASE_DEVELOPMENT_SERVER).compiler?.defineServer).toEqual({ __CODEWIKI_TEST_ENDPOINTS__: true });
   });
 
+  it("limits the route cache workaround to Windows development restarts", () => {
+    const dev = config(PHASE_DEVELOPMENT_SERVER);
+    expect(dev.experimental?.turbopackFileSystemCacheForDev).toBe(process.platform === "win32" ? false : undefined);
+    expect(nextConfig.experimental?.turbopackFileSystemCacheForDev).toBeUndefined();
+    expect(nextConfig.experimental?.turbopackFileSystemCacheForBuild).toBeUndefined();
+  });
+
   it("keeps Mermaid external so server validation initializes DOMPurify after JSDOM", () => {
     expect(nextConfig.serverExternalPackages).toEqual(
       expect.arrayContaining(["web-tree-sitter", ...MERMAID_RENDER_PACKAGES]),
