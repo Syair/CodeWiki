@@ -1,8 +1,8 @@
 ---
 title: jsdom scrollIntoView shim
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:25.721Z
+generated_at_sha: 0fa984d3c225
+generated_at: 2026-12-12T17:05:32.117Z
 generated_by:
   agent_id: direct
   version: null
@@ -10,34 +10,33 @@ references:
   - kind: lines
     path: vitest.config.ts
     lines:
-      - 24
       - 31
-    body_hash: 28a04a0b3b69c8dd
+      - 39
+    body_hash: 2d5fb7ed78155077
   - kind: lines
     path: src/test/setup-dom.ts
     lines:
-      - 22
-      - 34
+      - 25
+      - 37
     body_hash: 92985c9b768f0591
-  - kind: lines
+  - kind: symbol
     path: src/components/wiki/sidebar.tsx
-    lines:
-      - 418
-      - 425
-    body_hash: e24546d090d0fc52
+    symbol: WikiSidebar
+    body_hash: d718169125971d6d
+    signature_hash: d9761addb4ba5538
 id: 01KYY8D7Q5C8G1TY2QYD8MW8DS
 provenance: outline
 purpose: Describes the conditional scrollIntoView no-op shim that keeps components invoking scroll behavior on mount testable in jsdom's layout-less environment.
 parent: 01KYY8X1YW914K1N2WHTFQ2D5M
 ---
 
-`src/test/setup-dom.ts` is the shared setup module for the DOM Vitest project. `vitest.config.ts` assigns `src/**/*.test.tsx` to `environment: "jsdom"` and loads this setup before component tests mount. <Citation path="vitest.config.ts" lines={[24, 31]} /> The scroll compatibility behavior is the conditional prototype patch at the end of the setup file. <Citation path="src/test/setup-dom.ts" lines={[22, 34]} />
+`src/test/setup-dom.ts` is the shared setup module for the DOM Vitest project. `vitest.config.ts` assigns `src/**/*.test.tsx` to `environment: "jsdom"` and loads this setup before component tests mount. <Citation path="vitest.config.ts" lines={[31, 39]} /> The scroll compatibility behavior is the conditional prototype patch in the setup file. <Citation path="src/test/setup-dom.ts" lines={[25, 37]} />
 
 ## Why the shim exists
 
 jsdom provides browser-like DOM objects but has no layout engine. Because `scrollIntoView` depends on layout and scrolling geometry, jsdom leaves it absent from `Element.prototype`; calling it from a component effect throws instead of becoming a harmless no-op.
 
-The sidebar is one concrete caller. After the active route changes, its effect asks the selected row to scroll with `{ behavior: "smooth", block: "nearest" }`. <Citation path="src/components/wiki/sidebar.tsx" lines={[418, 425]} /> Without the setup shim, tests of the sidebar fail during the effect before they can assert anything else.
+The sidebar is one concrete caller. After the active route changes, its effect asks the selected row to scroll with `{ behavior: "instant", block: "nearest" }`. <Citation path="src/components/wiki/sidebar.tsx" symbol="WikiSidebar" /> Without the setup shim, tests of the sidebar fail during the effect before they can assert anything else.
 
 ## Conditional no-op
 
@@ -46,7 +45,7 @@ The setup checks `typeof Element.prototype.scrollIntoView !== "function"` before
 The stub intentionally does not simulate scrolling. It only lets mount and update effects complete in a layout-less DOM.
 
 <Note type="warning" title="The stub does not prove scrolling">
-If scrolling itself is the behavior under test, assert that the method was called with the expected options rather than checking visual movement.
+Check the requested scroll options in jsdom. Use browser tests for the final position of a row or a heading.
 </Note>
 
 ## Spying on the stub
@@ -65,7 +64,7 @@ it("asks the active row to scroll into view", () => {
   render(<ComponentThatScrollsOnMount />);
 
   expect(scrollSpy).toHaveBeenCalledWith({
-    behavior: "smooth",
+    behavior: "instant",
     block: "nearest",
   });
 });

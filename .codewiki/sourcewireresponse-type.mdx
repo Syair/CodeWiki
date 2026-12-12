@@ -1,38 +1,57 @@
 ---
 title: SourceWireResponse type
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T02:11:26.521Z
+generated_at_sha: 0fa984d3c225
+generated_at: 2026-12-12T17:05:40.380Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
-  - kind: symbol
-    path: src/lib/source/wire.ts
-    symbol: SourceWireResponse
-    body_hash: 4e74b6aca26db5b9
-    signature_hash: 8cf8495f604d082f
   - kind: symbol
     path: src/lib/source/window.ts
     symbol: SourceWindow
     body_hash: 49ab36c6ac1f9d85
     signature_hash: 5225547b6e1dd487
   - kind: symbol
+    path: src/lib/source/wire.ts
+    symbol: SourceWireResponse
+    body_hash: 4e74b6aca26db5b9
+    signature_hash: 8cf8495f604d082f
+  - kind: symbol
     path: src/app/api/source/route.ts
     symbol: GET
-    body_hash: 35101fd311ba39a3
+    body_hash: e575b0223ff36550
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
-    path: src/components/wiki/citation-modal.tsx
-    symbol: CitationModal
-    body_hash: 37669a0ccb911d87
-    signature_hash: b613a4a683b33e91
+    path: src/lib/wiki/operations/operations.ts
+    symbol: getSourceOp
+    body_hash: 857bd1cc49f0a2af
+    signature_hash: 31e972d0ceba3cf9
   - kind: symbol
     path: src/lib/source/editor-uri.ts
     symbol: vscodeFileUri
-    body_hash: a6c7ac5f5849119b
+    body_hash: bb7cac948975ad9d
     signature_hash: be40ded2bb58c669
-capabilities: []
+  - kind: symbol
+    path: src/components/wiki/citation-modal.tsx
+    symbol: CitationModal
+    body_hash: 8e40af65b2d2a4db
+    signature_hash: 905b57d4b8c0f667
+  - kind: symbol
+    path: src/components/wiki/citation-modal.tsx
+    symbol: SourceContent
+    body_hash: dc543e49c77ba710
+    signature_hash: 6f901af103fab355
+  - kind: symbol
+    path: src/lib/source/source-client.ts
+    symbol: readSourceWindow
+    body_hash: 5a4b9786a780750e
+    signature_hash: 0cae3678462f5b5a
+  - kind: symbol
+    path: src/components/wiki/citation-modal.tsx
+    symbol: SourceView
+    body_hash: d38c527509177462
+    signature_hash: ad8fd885db47a3b6
 id: 01KY8R35BT8375C7H2RGRDBXA4
 provenance: outline
 purpose: "The SourceWireResponse type in src/lib/source/wire.ts is the compile-time-only contract for GET /api/source: it extends the transport-neutral SourceWindow with the two enrichments only the HTTP adapter can produce — an absolute editorUri deep link, per-line Shiki HTML (or null w…"
@@ -51,7 +70,7 @@ parent: 01KX7P7BH0MM7NP7BXM9SYFNJA
 
 ## Shape
 
-`SourceWireResponse` is defined as an intersection: the full `SourceWindow` type, plus three fields only an HTTP adapter can produce.
+`SourceWireResponse` is defined as an intersection: the full <Citation path="src/lib/source/window.ts" symbol="SourceWindow" /> type, plus three fields supplied by the HTTP adapter.
 
 <Citation path="src/lib/source/wire.ts" symbol="SourceWireResponse" />
 
@@ -93,14 +112,15 @@ The only things `wire.ts` adds are the fields that are specifically HTTP-and-rea
 
 ## Producer: the route handler
 
-`GET` in <Citation path="src/app/api/source/route.ts" symbol="GET" /> is the sole producer. It calls `openSourceWindow` to get a `SourceWindow`, then assembles the three extra fields and returns the whole thing typed as `SourceWireResponse`:
+`GET` in <Citation path="src/app/api/source/route.ts" symbol="GET" /> is the sole producer. It passes the project target, path, optional symbol or line range, and the referring Page to <Citation path="src/lib/wiki/operations/operations.ts" symbol="getSourceOp" />. That operation opens the Source window and looks up reverse links, excluding the referring Page. The handler uses the successful result to build the typed response.
 
 ```ts
+const w = result.window;
 const body: SourceWireResponse = {
   ...w,
-  editorUri: vscodeFileUri(resolve(cwd, w.path), w.symbolLine),
-  linesHtml,
-  citedBy: citers,
+  editorUri: vscodeFileUri(resolve(target.cwd, w.path), w.symbolLine),
+  linesHtml: await highlightLines(w.body, w.path),
+  citedBy: result.citedBy,
 };
 return NextResponse.json(body);
 ```
@@ -113,7 +133,9 @@ Because the `body: SourceWireResponse = { ... }` annotation is checked at compil
 
 ## Consumer: CitationModal
 
-<Citation path="src/components/wiki/citation-modal.tsx" symbol="CitationModal" /> is the sole consumer. It `fetch`es `/api/source` and types the parsed response as `SourceWireResponse`:
+<Citation path="src/components/wiki/citation-modal.tsx" symbol="CitationModal" /> keeps the dialog, file label and Close button mounted. The desktop panel reserves 80% of the viewport height for all three request states, including failure. The overlay renders at the document body so that the reader header and floating controls stay behind the backdrop.
+
+<Citation path="src/components/wiki/citation-modal.tsx" symbol="SourceContent" /> reads the window through <Citation path="src/lib/source/source-client.ts" symbol="readSourceWindow" />. Its key covers the referring Page, path, symbol and line range. Changing the key replaces the request and source pane. A late response from the previous Reference cannot overwrite the current one. The state carries the response on success.
 
 ```ts
 const [state, setState] = useState<
@@ -123,7 +145,7 @@ const [state, setState] = useState<
 >({ kind: "loading" });
 ```
 
-Everything the modal renders — the line gutter and highlighted code in `SourceView`, the truncation notice in the footer, the "Open in editor" link's `href`, the "Also cited by" list of `citedBy` entries — reads directly off this typed `data`. Because both sides import the same `SourceWireResponse`, there is exactly one place that can go wrong: the type itself. If the route stopped returning `citedBy`, or the modal tried to read a field that doesn't exist, `tsc` would catch it — no runtime schema, no manual sync, no drift between what the server sends and what the client expects.
+The keyboard-scrollable source pane uses <Citation path="src/components/wiki/citation-modal.tsx" symbol="SourceView" /> for the line gutter, symbol highlight and code. If the returned HTML is absent or its length differs from the line count, the pane shows the original text. The footer reads the line interval, truncation notice, editor URI and reverse links from the same response. TypeScript checks the producer and consumer against the shared type. This check does not independently validate incoming JSON at runtime.
 
 ## Why this differs from SourceWindow
 

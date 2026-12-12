@@ -1,19 +1,19 @@
 ---
 title: Modal shell and focus management
 type: module
-generated_at_sha: 8c2f17f
-generated_at: 2026-08-21T14:41:48.173Z
+generated_at_sha: 0fa984d3c225
+generated_at: 2026-12-12T17:05:47.681Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
   - kind: file
     path: src/components/wiki/modal-shell.tsx
-    body_hash: 1f7d796d4d0d2942
+    body_hash: dac6d3fe61310a42
   - kind: symbol
     path: src/components/wiki/modal-shell.tsx
     symbol: ModalShell
-    body_hash: acef8a5e9185abce
+    body_hash: 4d1cf2246025290f
     signature_hash: 481cfcf513cc1a09
   - kind: symbol
     path: src/components/wiki/modal-shell.tsx
@@ -25,12 +25,22 @@ references:
     symbol: trapTabTarget
     body_hash: aa5ce0dc297ca7bf
     signature_hash: f34989eb24f64dc7
+  - kind: symbol
+    path: src/components/wiki/command-palette.tsx
+    symbol: PaletteDialog
+    body_hash: 24c059e8c6b4282d
+    signature_hash: 97ebe93fd56b8b06
+  - kind: symbol
+    path: src/components/wiki/citation-modal.tsx
+    symbol: CitationModal
+    body_hash: 8e40af65b2d2a4db
+    signature_hash: 905b57d4b8c0f667
 capabilities:
   - path: src/components/wiki/modal-shell.tsx
     symbol: ModalShell
     purpose: render a labeled modal with a scrim, close control, scrollable body, and footer
     status: exported
-    body_hash: acef8a5e9185abce
+    body_hash: 4d1cf2246025290f
     signature_hash: 481cfcf513cc1a09
   - path: src/components/wiki/modal-shell.tsx
     symbol: useDialogPanel
@@ -50,7 +60,7 @@ purpose: Document the shared modal, dialog, and focus-management primitives reus
 parent: 01KXHNWGXCKM89XA43QBFDN85W
 ---
 
-The `modal-shell.tsx` module provides three reusable layers: `ModalShell` for the standard modal frame, `useDialogPanel` for shared dialog behavior, and `trapTabTarget` for the pure focus-cycle calculation. <Citation path="src/components/wiki/modal-shell.tsx" symbol="ModalShell" /> <Citation path="src/components/wiki/modal-shell.tsx" symbol="useDialogPanel" /> <Citation path="src/components/wiki/modal-shell.tsx" symbol="trapTabTarget" />
+The <Citation path="src/components/wiki/modal-shell.tsx" /> module provides three reusable layers. Use `ModalShell` for the standard modal frame, `useDialogPanel` for shared dialog behavior, and `trapTabTarget` for the pure focus-cycle calculation. <Citation path="src/components/wiki/modal-shell.tsx" symbol="ModalShell" /> <Citation path="src/components/wiki/modal-shell.tsx" symbol="useDialogPanel" /> <Citation path="src/components/wiki/modal-shell.tsx" symbol="trapTabTarget" />
 
 <Mermaid
   title="Dialog focus lifecycle"
@@ -93,7 +103,9 @@ When `open` becomes true, the hook records the current `document.activeElement`.
 
 The effect cleanup restores the recorded element when the dialog closes or unmounts. If a control has already claimed focus through `autoFocus` before the effect runs, the hook detects that focus is already inside the panel and leaves it there. Prefer `initialFocus` when the opener must be reliably restored.
 
-With `open={false}`, the focus-entry effect and document key listener are inactive. This lets mounted overlays such as search surfaces share the hook without trapping the page while hidden.
+With `open={false}`, the focus-entry effect and document key listener are inactive. A caller can also mount a fresh dialog for each opening.
+
+The shared focus behavior is independent of the entrance animation. <Citation path="src/components/wiki/command-palette.tsx" symbol="PaletteDialog" /> supplies its input as the initial focus target and opens immediately. <Citation path="src/components/wiki/citation-modal.tsx" symbol="CitationModal" /> fades in and keeps the panel mounted while source data loads. Its desktop frame stays the same height when the response arrives. Closing either overlay returns focus to the opener.
 
 ## Tab trapping
 

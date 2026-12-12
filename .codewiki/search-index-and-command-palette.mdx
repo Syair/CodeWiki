@@ -1,32 +1,47 @@
 ---
 title: Search index and command palette
 type: flow
-generated_at_sha: 8c2f17f
-generated_at: 2026-08-22T07:43:19.581Z
+generated_at_sha: 0fa984d3c225
+generated_at: 2026-12-12T17:05:54.763Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/app/api/search-index/route.ts
     symbol: GET
-    body_hash: 8c02785a6c358dce
+    body_hash: 20e6cf23db61eea1
     signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
+    path: src/app/api/preamble.ts
+    symbol: requireProjectTarget
+    body_hash: 98ef0a008d44a1a9
+    signature_hash: c41d449f694c943a
   - kind: symbol
     path: src/lib/wiki/store/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: 134ba0478e48b1e5
-    signature_hash: 5bcfef47f6da87a6
+    body_hash: 4bc6e7678622cd96
+    signature_hash: b1f4825b93ad606c
   - kind: symbol
     path: src/lib/wiki/search/search-index.ts
     symbol: buildSearchIndex
-    body_hash: 7b010c90265ec053
+    body_hash: 581914f624d21cc1
     signature_hash: 2b7760ffdc914703
+  - kind: symbol
+    path: src/app/api/search-index/route.ts
+    symbol: boundedAnswer
+    body_hash: 27c5c6dcc84d1dbd
+    signature_hash: 2bcbba9cc84593fd
+  - kind: symbol
+    path: src/lib/wiki/search/search-payload.ts
+    symbol: unpackSearchIndex
+    body_hash: 1fd9baf646ce3144
+    signature_hash: 3f32cbe44a1d6f2c
   - kind: symbol
     path: src/lib/wiki/store/wiki-pages.ts
     symbol: loadWikiPages
-    body_hash: fa56916d14642dcc
-    signature_hash: 09123909ed9305da
+    body_hash: 609e466aec871abc
+    signature_hash: e29f03bbf59b06fc
   - kind: symbol
     path: src/lib/wiki/store/read.ts
     symbol: extractH2Headings
@@ -35,49 +50,94 @@ references:
   - kind: symbol
     path: src/lib/wiki/search/search-payload.ts
     symbol: SearchEntry
-    body_hash: 7f0b438f89422832
+    body_hash: 76571f0f531df34a
     signature_hash: 4b8bc081de7045eb
   - kind: symbol
-    path: src/components/wiki/command-palette.tsx
-    symbol: CommandPalette
-    body_hash: 0fb9c3fe5e1db31f
-    signature_hash: cfb30a63ddab31ce
+    path: src/lib/wiki/search/search-client.ts
+    symbol: readSearchIndex
+    body_hash: 8a1160a7b632f129
+    signature_hash: 205f37e22893432f
+  - kind: symbol
+    path: src/lib/wiki/search/search-client.ts
+    symbol: readMapSearchIndex
+    body_hash: 553546a0d6a7e6b7
+    signature_hash: 15c5d025a1c55aa8
+  - kind: symbol
+    path: src/lib/wiki/search/search-client.ts
+    symbol: searchBodies
+    body_hash: 71d546b9756aa1ec
+    signature_hash: 057496ab5167968b
   - kind: symbol
     path: src/app/(app)/wiki/layout.tsx
     symbol: WikiLayout
-    body_hash: 2af829eed27dae9f
-    signature_hash: 42f9fc4fa89aa740
+    body_hash: b294719bcf692b05
+    signature_hash: 420b5e3d8e5bdcf5
+  - kind: symbol
+    path: src/components/wiki/command-palette.tsx
+    symbol: CommandPalette
+    body_hash: 8622df33d8a6896a
+    signature_hash: cfb30a63ddab31ce
   - kind: symbol
     path: src/components/wiki/command-palette.tsx
     symbol: OPEN_SEARCH_EVENT
     body_hash: ecd3f345032af789
     signature_hash: f213f947a5400bb3
   - kind: symbol
+    path: src/components/wiki/header-actions.tsx
+    symbol: HeaderActions
+    body_hash: 297aa3d141e6377e
+    signature_hash: 2c769f084e36bd7c
+  - kind: symbol
+    path: src/components/wiki/command-palette.tsx
+    symbol: PaletteDialog
+    body_hash: 24c059e8c6b4282d
+    signature_hash: 97ebe93fd56b8b06
+  - kind: symbol
+    path: src/components/wiki/command-palette.tsx
+    symbol: useSearchSource
+    body_hash: f1d660700cddd31e
+    signature_hash: 5b523768bd054a24
+  - kind: symbol
+    path: src/lib/wiki/search/search-candidates.ts
+    symbol: pageCandidates
+    body_hash: d4eaed6ac5a54c85
+    signature_hash: 70722f98e49bfc84
+  - kind: symbol
+    path: src/lib/wiki/search/search-candidates.ts
+    symbol: mapCandidates
+    body_hash: 42660468e9932ee2
+    signature_hash: 704ab509a013e366
+  - kind: symbol
+    path: src/lib/wiki/search/ranked-search.ts
+    symbol: rankCandidates
+    body_hash: 943bb819d46131ca
+    signature_hash: 937504a526046848
+  - kind: symbol
+    path: src/lib/wiki/search/ranked-search.ts
+    symbol: compareRanked
+    body_hash: 3d12abb0e6e56954
+    signature_hash: 9578997d1b7f1703
+  - kind: symbol
+    path: src/lib/wiki/page/page-url.ts
+    symbol: pageUrl
+    body_hash: 233064d2ea7a50aa
+    signature_hash: c906396745d1e58a
+  - kind: symbol
     path: src/components/wiki/command-palette.tsx
     symbol: SCROLL_HEADING_EVENT
     body_hash: a0f4043a8cf59290
     signature_hash: 24322cf7f11ced3b
   - kind: symbol
-    path: src/components/wiki/header-actions.tsx
-    symbol: HeaderActions
-    body_hash: 1fe43b8da360ae62
-    signature_hash: 2c769f084e36bd7c
-  - kind: symbol
-    path: src/components/wiki/command-palette.tsx
-    symbol: matchScore
-    body_hash: 7500f858db6753c2
-    signature_hash: 071f4139cec6035c
-  - kind: symbol
-    path: src/lib/wiki/page/page-url.ts
-    symbol: pageUrl
-    body_hash: 0789323df72f3080
-    signature_hash: c906396745d1e58a
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: 16235a430e5475cd
+    signature_hash: 423aa57b6fedc48d
 capabilities:
   - path: src/lib/wiki/search/search-index.ts
     symbol: buildSearchIndex
     purpose: build the flattened page/heading/reference search corpus for a wiki directory
     status: exported
-    body_hash: 7b010c90265ec053
+    body_hash: 581914f624d21cc1
     signature_hash: 2b7760ffdc914703
   - path: src/lib/wiki/store/read.ts
     symbol: extractH2Headings
@@ -89,7 +149,7 @@ capabilities:
     symbol: pageUrl
     purpose: build a page's canonical /wiki URL from its id, title, and legacy slug
     status: exported
-    body_hash: 0789323df72f3080
+    body_hash: 233064d2ea7a50aa
     signature_hash: c906396745d1e58a
 id: 01KY3W0MQ3AHT9690ES01CPEYA
 provenance: outline
@@ -97,19 +157,21 @@ purpose: "Documents the full path of the /wiki command palette's search corpus: 
 parent: 01M35YPN556V424BD71RKY0MC8
 ---
 
-The `/wiki` command palette (Cmd/Ctrl+K) searches the entire wiki — page titles, section headings, and cited code references — through a whole-corpus request: the Route Handler resolves the active wiki and returns a bounded JSON corpus, while the client fetches, ranks, and navigates it locally. The server fingerprints the page corpus and reuses an in-memory index, including same-key in-flight work, and HTTP ETag revalidation lets an unchanged response return `304`; there is still no server-side query parameter, and every keystroke matches locally against the last fetched entries.
+The command palette opens with Cmd/Ctrl+K or the header search button. It searches Page titles, section headings, cited code, passages, Features and State charts. Metadata can answer while a prose search is in flight. Choosing a match opens the best target for that result.
 
 <AtAGlance
-  purpose="Let a reader jump to any page, heading, or cited reference by typing a fuzzy query."
-  inputs="Keyboard shortcut or header search button; free-text query"
-  outputs="Client-side router.push() to a page URL, optionally with a heading anchor"
-  guarantees="The corpus reflects pages on disk as of the moment the palette opened"
-  boundary="Client-side matching over a server-built index — no full-text search engine, no persisted index"
+  purpose="Open a Page, section, Feature, State chart or command from a single search field."
+  inputs="Shortcut or header event, query terms and an optional kind filter"
+  outputs="Navigation to the selected result, including a heading or chart focus when applicable"
+  guarantees="Results from a previous prose query cannot replace matches for the current query"
+  boundary="The server builds bounded indexes and finds passages. The palette ranks candidates and handles navigation."
 />
 
 ## The route: GET /api/search-index
 
-<Citation path="src/app/api/search-index/route.ts" symbol="GET" /> is a thin adapter. It resolves the active codebase and wiki directory with <Citation path="src/lib/wiki/store/target.ts" symbol="resolveAppWikiTarget" /> (the registry-aware app adapter — see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" />), passes `wikiDir` straight into <Citation path="src/lib/wiki/search/search-index.ts" symbol="buildSearchIndex" />, and returns `{ entries }` as JSON. The handler serializes a bounded response body and computes an ETag. A matching `If-None-Match` returns `304`; otherwise the JSON body includes `ETag` and `Cache-Control: private, no-cache`, so each request can revalidate while an unchanged corpus avoids retransmitting the full payload.
+<Citation path="src/app/api/search-index/route.ts" symbol="GET" /> obtains the registered project through <Citation path="src/app/api/preamble.ts" symbol="requireProjectTarget" />. The app's current-project helper <Citation path="src/lib/wiki/store/target.ts" symbol="resolveAppWikiTarget" /> describes the wider <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> boundary. The request's project supplies the wiki directory here.
+
+The route passes that directory to <Citation path="src/lib/wiki/search/search-index.ts" symbol="buildSearchIndex" />. The response contains `{ index, truncated }`. <Citation path="src/app/api/search-index/route.ts" symbol="boundedAnswer" /> limits it to 20,000 entries and 512 KiB of serialized JSON. When entries must be dropped, Pages take priority, followed by headings and then cited code. A binary search finds the largest priority prefix that fits the byte limit. The reader unpacks the response with <Citation path="src/lib/wiki/search/search-payload.ts" symbol="unpackSearchIndex" /> and warns when the index was truncated.
 
 `buildSearchIndex` does the real work:
 
@@ -121,7 +183,7 @@ It fingerprints `wikiDir` (or derives a key from a caller-supplied page snapshot
 A page whose frontmatter fence didn't parse is skipped entirely — the same rule the sidebar uses, so a malformed page silently disappears from search instead of breaking the response.
 </Step>
 <Step number={3} title="Emit one page entry">
-Each valid page becomes a `{ kind: "page", id, slug, title, type }` entry.
+Each valid Page supplies an id, slug, title and type. Its purpose is included when present.
 </Step>
 <Step number={4} title="Emit one entry per H2 heading">
 <Citation path="src/lib/wiki/store/read.ts" symbol="extractH2Headings" /> strips the frontmatter fence and any fenced code blocks from the source, then regex-matches lines starting with `## `. Each surviving heading becomes a `{ kind: "heading", id, slug, pageTitle, heading }` entry.
@@ -136,113 +198,95 @@ The tagged corpus union is defined by <Citation path="src/lib/wiki/search/search
 <DataShape name="SearchEntry" description="The tagged union every corpus entry belongs to — discriminated by kind.">
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
-| kind | `"page" \| "heading" \| "reference"` | Discriminant driving grouping, icon, and navigation | `"heading"` |
+| kind | `"page" \| "heading" \| "reference"` | Identifies the metadata used to build a Page candidate | `"heading"` |
 | id | `string \| null` | Page's immutable id, used to build the canonical URL | `"01KY309B..."` |
 | slug | `string` | Legacy on-disk key, fallback URL only | `"plan-page-entry"` |
 | title / pageTitle | `string` | Page title (page entries use `title`; heading/reference use `pageTitle`) | `"Plan page entry"` |
 | type | `PageType` | Only on `page` entries — flow/overview/module/glossary | `"flow"` |
+| purpose | `string` | Optional primary text for a Page | `"Outline the batch"` |
 | heading | `string` | Only on `heading` entries — the H2 text | `"Batch progress"` |
 | label | `string` | Only on `reference` entries — the display string for a cited path/symbol | `"src/lib/wiki/store/read.ts # extractH2Headings"` |
 </DataShape>
 
 ## Cache and query boundaries
 
-The doc comments on both the route and <Citation path="src/lib/wiki/search/search-index.ts" symbol="buildSearchIndex" /> still point at the same design call: the reader is framed as a docs site, and this endpoint remains that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus and matching client-side remains simpler than a server-side query API or persisted inverted index. The implementation now avoids repeated extraction with a page-corpus-keyed in-memory cache and avoids retransmitting unchanged responses through ETag revalidation.
+The palette starts two requests per opening. <Citation path="src/lib/wiki/search/search-client.ts" symbol="readSearchIndex" /> loads the Page index and <Citation path="src/lib/wiki/search/search-client.ts" symbol="readMapSearchIndex" /> requests Features and State charts. Both use `cache: "no-cache"` so the browser can revalidate a stored response.
 
 <Note type="info" title="Revalidated per open, cached when unchanged">
-The route still serves the whole corpus on every open, but `buildSearchIndex` reuses a fingerprint-matched in-memory index and the client request can use ETag revalidation; an unchanged corpus may therefore return `304` instead of retransmitting the blob. A cache hit skips page loading and extraction, while a changed corpus triggers a new extraction; once the response is available, matching against the array is local and instant. Revalidation keeps a recently saved page visible without a persisted invalidation scheme.
+An unchanged Page index can return 304. The server can reuse a matching corpus fingerprint and share concurrent work. Metadata matching runs locally as the user types. A separate call to <Citation path="src/lib/wiki/search/search-client.ts" symbol="searchBodies" /> retrieves prose hits after a 160 ms pause. A new query cancels the pending timer or request. The palette uses prose results only if their query still matches.
 </Note>
 
 ## Opening the palette
 
-<Citation path="src/components/wiki/command-palette.tsx" symbol="CommandPalette" /> is mounted once, unconditionally, by <Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" /> alongside the sidebar — so it's present on every `/wiki/*` route and can be summoned from anywhere. It renders nothing (`return null`) while closed.
+<Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" /> mounts <Citation path="src/components/wiki/command-palette.tsx" symbol="CommandPalette" /> with the sidebar and Ask overlay for a served project. While closed, the palette keeps its event listeners mounted and returns `null`.
 
-Two independent triggers open it, both wired in a single `useEffect` (the event constants are <Citation path="src/components/wiki/command-palette.tsx" symbol="OPEN_SEARCH_EVENT" /> and <Citation path="src/components/wiki/command-palette.tsx" symbol="SCROLL_HEADING_EVENT" />):
+The same effect subscribes to the keyboard shortcut and <Citation path="src/components/wiki/command-palette.tsx" symbol="OPEN_SEARCH_EVENT" />.
 
 - A `keydown` listener on `window` that checks `(e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k"`, calls `preventDefault()`, and toggles `open`.
 - A `window` listener for `OPEN_SEARCH_EVENT` (`"codewiki:open-search"`), a plain `CustomEvent` that <Citation path="src/components/wiki/header-actions.tsx" symbol="HeaderActions" />'s search button dispatches on click. The palette and the header button share no props or context — the event is the only coupling, so the button (or any future trigger) doesn't need a reference to the palette component.
 
-When `open` flips true, a second effect resets `entries` to `null`, clears the query and selection, fetches `/api/search-index`, and focuses the input on the next animation frame. Closing and reopening always re-fetches — there's no in-memory reuse of a prior corpus across opens.
+The header shows Ctrl + K at desktop widths, or ⌘K on a Mac after hydration. Each opening mounts a fresh <Citation path="src/components/wiki/command-palette.tsx" symbol="PaletteDialog" /> with an empty query and initial selection. The focus hook targets the input immediately. <Citation path="src/components/wiki/command-palette.tsx" symbol="useSearchSource" /> keeps the two index requests independent, so a failed source can be retried alone.
 
 <Mermaid
-  title="Open → fetch → match → navigate"
-  caption="Every open re-fetches the corpus; every keystroke re-ranks it locally, with no network round trip in between."
+  title="Open, match and navigate"
+  caption="The input is ready before the indexes arrive. Prose matches refine the results for the current query."
   chart={`sequenceDiagram
-  participant User
-  participant Header as HeaderActions
-  participant Palette as CommandPalette
-  participant API as GET /api/search-index
-  participant Router as next/navigation router
-
-  User->>Header: click search button
-  Header->>Palette: dispatch OPEN_SEARCH_EVENT
-  User->>Palette: or press Cmd/Ctrl+K
-  Palette->>Palette: setOpen(true), reset query/selection
-  Palette->>API: fetch (cache: no-store)
-  API-->>Palette: { entries: SearchEntry[] }
-  User->>Palette: type query
-  Palette->>Palette: matchScore() rank, client-side only
-  User->>Palette: ArrowDown/Up, Enter
-  Palette->>Router: router.push(pageUrl(...))
-  alt heading result
-    Palette->>Palette: dispatch SCROLL_HEADING_EVENT
+  participant U as Reader
+  participant P as Palette
+  participant API as Search routes
+  participant R as Router
+  U->>P: Cmd/Ctrl+K or header event
+  P->>P: Mount dialog and focus input
+  par Page metadata
+    P->>API: GET /api/search-index
+    API-->>P: Bounded Page index
+  and Features and charts
+    P->>API: GET /api/search-map
+    API-->>P: Map index
+  end
+  U->>P: Type a query
+  P->>P: Rank available candidates
+  P->>API: GET /api/search-body after a pause
+  API-->>P: Matching passages
+  P->>P: Rank again if the query still matches
+  U->>P: Select a row and press Enter
+  P->>R: Open its target
+  opt Heading target
+    P->>P: Dispatch SCROLL_HEADING_EVENT
   end`}
 />
 
 ## Browse mode vs. ranked search
 
-The `results` memo branches on whether the query has any non-whitespace tokens. With an empty query — **browse mode** — it filters `entries` down to `kind === "page"` and takes the first `MAX_RESULTS` (12), preserving the corpus's original order (which follows sidebar/page order). This gives a reader who just wants to glance at what pages exist a usable list before typing anything.
+With no search terms, **All** shows commands followed by up to 12 Pages in index order. **Pages** shows the Page rows alone. A kind filter removes commands. Typing a query brings in candidates from the selected sources.
 
-Once there's a query, every entry is scored by <Citation path="src/components/wiki/command-palette.tsx" symbol="matchScore" /> and non-matches (`null`) are dropped.
+<Citation path="src/lib/wiki/search/search-candidates.ts" symbol="pageCandidates" /> gathers each Page's title, purpose, headings, cited code and passages into a single candidate. Each part keeps its own navigation target. <Citation path="src/lib/wiki/search/search-candidates.ts" symbol="mapCandidates" /> does the same for Features and State charts.
 
-### Ranking: matchScore
+### Ranking candidates
 
-The query is split on whitespace into lowercase tokens; **every** token must appear somewhere in the entry's searchable text or it's excluded entirely. The haystack is `searchText(entry) + " " + contextText(entry)` — for a page that's `"title type"`; for a heading or reference it's `"heading/label pageTitle"`. Each token contributes to the total score based on where it matched:
+<Citation path="src/lib/wiki/search/ranked-search.ts" symbol="rankCandidates" /> deduplicates identities and calculates coverage over distinct query terms. One- and two-term queries require all terms. Longer queries allow one term to be absent. A term can match part of a word.
 
-- **0** — the token starts at index 0 (a true prefix match on the haystack).
-- **1** — the character before the match is a non-alphanumeric boundary (a word-boundary match, e.g. matching "coverage" after a space or slash).
-- **2** — any other substring match (mid-word).
+<Citation path="src/lib/wiki/search/ranked-search.ts" symbol="compareRanked" /> orders candidates by term coverage, exact title or alias, title coverage and primary-field coverage. Further ties favor more terms together, then the shorter span and a deterministic identity order. The default budget recalls up to five Features, five State charts and eight Pages, then returns up to 12 ranked matches. A single-kind filter allows up to 20. Matching commands appear separately.
 
-Lower totals rank higher. Results are sorted by total score, then by `KIND_ORDER` (page=0, heading=1, reference=2) as a tie-break, then alphabetically by `searchText`.
-
-<WorkedExample title="Ranking 'cov' against three entries" takeaway="A prefix match beats a word-boundary match, which beats a mid-word substring — even though all three entries contain the token.">
-Query: `"cov"` → tokens `["cov"]`.
-
-1. Page entry `title: "Coverage dashboard"` → haystack starts with `"coverage dashboard overview"`. The token matches at index 0 → score **0**.
-2. Heading entry `heading: "Live coverage"`, `pageTitle: "..."` → haystack is `"live coverage ..."`. The token matches at index 5, preceded by a space → score **1**.
-3. Reference entry `label: "src/lib/discover.ts"` → haystack contains "cov" inside "discover", preceded by a letter → score **2**.
-
-Sorted output: the page entry first (score 0), then the heading (score 1), then the reference (score 2) — even though the reference matched too.
+<WorkedExample title="Coverage in a short query" takeaway="A Page that matches in several fields still contributes one result.">
+For `cov dash`, a Page titled **Coverage** with the heading **Dashboard** covers both terms. A Page containing only **Coverage batch** falls short. A matching passage under a heading can supply the best target for its Page.
 </WorkedExample>
 
-<WorkedExample title="Multi-token query 'cov dash'" takeaway="Every whitespace token is a separate AND-ed filter — an entry missing any one token is excluded, not just penalized.">
-Query: `"cov dash"` → tokens `["cov", "dash"]`.
-
-An entry with haystack `"coverage dashboard overview"` matches both tokens (`"cov"` at index 0 → +0, `"dash"` at index 9 preceded by a space → +1), giving total score **1**.
-
-An entry with haystack `"coverage batch"` matches `"cov"` (+0) but `haystack.indexOf("dash")` returns `-1`, so `matchScore` returns `null` and the entry is dropped — no partial credit for matching one of two tokens.
+<WorkedExample title="A longer query" takeaway="The third distinct term changes the coverage threshold.">
+For `cov dash count`, a candidate matching two terms can be listed. A candidate matching all three ranks higher on coverage.
 </WorkedExample>
 
 ## Grouping and keyboard navigation
 
-Results render as a flat `<ul>`, but a group label (`"Pages"`, `"Headings"`, or `"Code references"` from `GROUP_LABEL`) is inserted above the first row of each `kind` whenever it differs from the previous row's kind — since results are already sorted by `KIND_ORDER`, this produces contiguous Pages/Headings/Code references sections without a second data structure.
+Rows share a single list. Its labels distinguish **Commands**, **Pages** for browsing, and **Results** for ranked matches. Page headings and cited code contribute to the matching Page.
 
-Keyboard handling lives in `onInputKey` on the search `<input>`:
-
-- **ArrowDown / ArrowUp** — move `selected` by one, clamped to `[0, results.length - 1]`.
-- **Enter** — call `navigate(results[selected])` if a result is selected.
-- **Escape** — close the palette.
-
-A separate effect scrolls the selected `<li>` into view (`block: "nearest"`) whenever `selected` changes, so keyboard paging never leaves the highlighted row off-screen. Mouse users get the same `selected` state via `onMouseMove` on each row, and clicking a row calls `navigate` directly.
+The focused input handles arrow keys and Enter outside text composition. Arrow keys move one row and stop at either end. The active index stays in bounds as results shrink. The selected row scrolls into view immediately with `block: "nearest"`. Moving the pointer over a row selects it, and clicking navigates directly. The shared dialog hook handles Escape even when focus has moved away from the input.
 
 ## Navigating to a result
 
-`navigate(entry)` always closes the palette first, then branches on `entry.kind`:
+Selecting a row closes the dialog. A command supplies a route. A browsed Page uses <Citation path="src/lib/wiki/page/page-url.ts" symbol="pageUrl" /> with an immutable id or the legacy slug. A ranked result supplies the winning part's URL. A chart match may focus a state or transition.
 
-- **Page or reference** — resolve the destination title (`entry.title` for a page, `entry.pageTitle` for a reference) and `router.push(pageUrl({ id, title, slug }))` using <Citation path="src/lib/wiki/page/page-url.ts" symbol="pageUrl" />, which prefers the immutable-id canonical URL and falls back to the legacy slug only when `id` is null.
-- **Heading** — this is the special case. It does two things, not one:
-  1. `router.push` to the page URL **plus** a `?h=<heading>` query param (URL-encoded).
-  2. Dispatch `SCROLL_HEADING_EVENT` (`"codewiki:scroll-heading"`) on `window` with the heading text as `detail`, in the same call.
+For a heading hit the destination includes the encoded `h` parameter. The palette also dispatches <Citation path="src/components/wiki/command-palette.tsx" symbol="SCROLL_HEADING_EVENT" /> with the heading text. <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> positions a search hit immediately.
 
 <Note type="warning" title="Why both a URL param and an event">
 If the selected heading is on a **different** page, Next.js navigates and remounts the reader, which can read the `?h=` param on mount to scroll to the right anchor. But if the heading is on the page the reader is **already viewing**, the router push doesn't remount anything — there's no mount effect to read the fresh query param. `SCROLL_HEADING_EVENT` covers exactly that gap: the reader page also listens for the event directly and scrolls immediately, regardless of whether a navigation/remount happened.
