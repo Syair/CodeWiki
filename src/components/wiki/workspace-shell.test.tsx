@@ -156,6 +156,7 @@ describe("the project chrome around a Workspace", () => {
     render(<ProjectSwitcher initial={REGISTRY} />);
     await user.click(screen.getByRole("button", { name: /switch project/i }));
 
+    expect(screen.queryByRole("button", { name: "Change checkout for links" })).not.toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: /to manage its wiki$/ });
     expect(links.map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")])).toEqual([
       ["Open Beta to manage its wiki", `/p/${BETA_ID}/wiki/features`],

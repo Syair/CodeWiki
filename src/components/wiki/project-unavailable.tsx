@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { FolderSearch, GitFork } from "lucide-react";
 import { bindProjectCheckout } from "@/lib/projects/projects-client";
 import { describeFailure } from "@/lib/http/action-result";
 import { actionButtonVariants } from "@/components/ui/button";
-import { useRouter } from "@/components/wiki/project-link";
 
 /** A registered directory whose wiki holds the Project id a link named. */
 export type CheckoutChoice = { name: string; path: string; wikiDir: string };
@@ -76,22 +75,20 @@ function AmbiguousProject({
   projectId: string;
   checkouts: CheckoutChoice[];
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [binding, setBinding] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
 
   const bind = async (path: string) => {
     setError(null);
     setBinding(path);
-    const result = await bindProjectCheckout({ projectId, path });
+    const result = await bindProjectCheckout({ projectId, path, expectedPath: null });
     if (!result.ok) {
       setBinding(null);
       setError(describeFailure(result, "Choosing the checkout"));
       return;
     }
-    // The same URL now resolves to the chosen checkout.
-    startTransition(() => router.refresh());
+    // Reload the exact deep link and the switcher's checkout snapshot together.
+    window.location.reload();
   };
 
   return (
@@ -107,7 +104,7 @@ function AmbiguousProject({
       <p className="mt-4 text-sm leading-relaxed">
         {checkouts.length} registered directories hold a wiki with this Project id, and a link
         does not say which one it means. Choose the checkout this machine opens for it. The
-        choice is kept on this machine only and you can change it by choosing again.
+        choice stays on this machine. Change it later in the project switcher.
       </p>
       <ul className="mt-5 space-y-2">
         {checkouts.map((checkout) => (
@@ -124,7 +121,7 @@ function AmbiguousProject({
             <button
               type="button"
               className={actionButtonVariants({ variant: "secondary" })}
-              disabled={binding !== null || isPending}
+              disabled={binding !== null}
               onClick={() => void bind(checkout.path)}
             >
               {binding === checkout.path ? "Opening…" : "Use this checkout"}

@@ -30,6 +30,7 @@ import { parseWorkspacePath, WORKSPACES_URL } from "@/lib/wiki/workspace/workspa
 import { inProject, parseProjectSegment } from "@/lib/wiki/placement/reader-url";
 import { Link, useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { describeFailure } from "@/lib/http/action-result";
+import { ProjectBinding } from "./project-binding";
 
 type Props = {
   /**
@@ -94,8 +95,8 @@ export function ProjectSwitcher({ initial }: Props) {
   // The project this tab shows. A canonical URL names it, and the app's
   // default project (`currentPath`) says nothing about such a tab: another
   // tab may have changed the default since. Only a legacy URL, which names no
-  // project, shows the default one. A Project id that several projects hold,
-  // or none, shows no project here; the page says why.
+  // project, shows the default one. A shared id shows only the checkout
+  // the user chose to serve it. The initial chooser handles an unbound id.
   const named =
     scope.projectId === null
       ? null
@@ -107,12 +108,13 @@ export function ProjectSwitcher({ initial }: Props) {
         null)
       : named.length === 1
         ? (named[0] ?? null)
-        : null;
+        : named.find(project => project.projectIdOpens?.kind === "self") ?? null;
   // A Workspace route is inside no project (COD-301): it shows none, so a
   // change to the registry's default leaves it where it is, and a project's
   // own wiki is managed from that project's pages, never from here.
   const onWorkspace = parseWorkspacePath(scope.wikiPath) !== null;
   const shown = onWorkspace ? null : current;
+  const linkId = shown?.projectId ? parseProjectSegment(shown.projectId) : null;
   const [idError, setIdError] = useState<string | null>(null);
 
   const refresh = async () => {
@@ -251,6 +253,7 @@ export function ProjectSwitcher({ initial }: Props) {
             <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Projects
             </p>
+            {linkId && <ProjectBinding key={linkId} projectId={linkId} projects={registry.projects} />}
             {onWorkspace && (
               <p className="px-2 pb-1.5 text-[11px] text-muted-foreground" data-manage-elsewhere>
                 A project&rsquo;s wiki location and Project id are managed from its own wiki: open it first.

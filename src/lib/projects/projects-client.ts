@@ -29,6 +29,7 @@ export function switchProject(path: string): Promise<ActionResult<unknown>> {
 export function bindProjectCheckout(input: {
   projectId: string;
   path: string;
+  expectedPath: string | null;
 }): Promise<ActionResult<unknown>> {
   return postJson(`${PROJECTS}/binding`, input);
 }
