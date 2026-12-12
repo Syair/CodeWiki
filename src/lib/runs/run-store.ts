@@ -39,12 +39,12 @@
  * `.codewiki/`.
  */
 
-import type { Agent } from "@/lib/agents/agent";
 import { createRunOwnership, type RunRetentionOptions } from "./run-ownership";
 import {
   isRunInFlight,
   isRunTerminal,
   RUN_HEARTBEAT_MS,
+  type RunAgentRef,
   type RunPhase,
   type RunSnapshot,
 } from "./run-model";
@@ -111,7 +111,7 @@ type RunStore<TDetail, TInput> = {
   clear(projectPath?: string): void;
 };
 
-export function createRunStore<TDetail, TInput extends { cwd: string; agent: Agent }>(config: {
+export function createRunStore<TDetail, TInput extends { cwd: string; agent: RunAgentRef }>(config: {
   /**
    * Stable identity for this operation's store. Used as the `globalThis`
    * registry key and the run-id prefix, so changing it orphans in-flight runs

@@ -20,7 +20,11 @@ function workspaceId(req: Request): string {
 export async function POST(req: Request) {
   return handle(async () => {
     const id = workspaceId(req);
-    const selection = await parseBody(req, z.strictObject(AgentSelectionFields));
+    const selection = await parseBody(req, z.union([
+      z.strictObject({ mode: z.literal("local") }),
+      z.strictObject({ mode: z.literal("evaluate"), runId: z.string().min(1), ...AgentSelectionFields }),
+      z.strictObject(AgentSelectionFields),
+    ]));
     return NextResponse.json(await startWorkspaceDiscovery(id, selection, req.signal), { status: 202 });
   }, CONTEXT);
 }

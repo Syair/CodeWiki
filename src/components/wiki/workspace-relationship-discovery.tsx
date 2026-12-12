@@ -3,12 +3,11 @@
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { CheckCircle2, Loader2, Radar, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AgentModelField } from "@/components/wiki/agent-model-control";
+import { AgentPicker } from "@/components/wiki/agent-picker";
 import { plural } from "@/components/wiki/feature-map/plural";
-import { useRouter } from "@/components/wiki/project-link";
+import { Link, useRouter } from "@/components/wiki/project-link";
 import { useAgents } from "@/components/wiki/use-agents";
 import { useProcessRun } from "@/components/wiki/use-process-run";
-import { AGENTS } from "@/lib/agents/catalog";
 import type { AgentSelection } from "@/lib/agents/preferences";
 import { describeFailure, type ActionFailure } from "@/lib/http/action-result";
 import { isRunInFlight } from "@/lib/runs/run-model";
@@ -16,6 +15,7 @@ import {
   approveDiscovery,
   discardDiscovery,
   discoveryRunClient,
+  type DiscoveryAction,
 } from "@/lib/wiki/relationship-discovery/discovery-client";
 // Types only: the run, its proposal and the Workspace map are read on the server.
 import type { DiscoveryGap } from "@/lib/wiki/relationship-discovery/evidence";
@@ -40,7 +40,7 @@ type Outcome =
  */
 type Recovery = { status: "reading" } | { status: "failed"; error: string } | { status: "done" };
 type Unsettled = Extract<Outcome, { recovery: Recovery }>;
-type Deciding = "approve" | "discard" | "rerun" | "reread" | null;
+type Deciding = "approve" | "discard" | "rerun" | "reread" | "evaluate" | null;
 
 /** No answer reached the browser: the server may still have acted on the request. */
 const unanswered = (failure: ActionFailure) => failure.status === undefined && !failure.aborted;
@@ -112,13 +112,10 @@ export function candidateSentence(row: Pick<DiscoveryRow, "from" | "to">): strin
   return `${row.from.featureName} in ${row.from.memberName} calls ${row.to.featureName} in ${row.to.memberName}`;
 }
 
-/** A CLI Agent is never invoked by discovery: its review shows evidence and approves nothing. */
-const isCliAgent = (agentId: string) => AGENTS.some(({ id, transport }) => id === agentId && transport === "cli");
-
 /**
  * Relationship discovery on a **Workspace** Feature map (COD-295). A run scans
  * the members' code for HTTP requests one member makes to another's routes,
- * asks an **Agent** to judge each candidate, and holds the result on the server
+ * optionally asks an API Agent to judge sealed pairs, and holds the result on the server
  * as a proposal. Nothing is written until a person selects candidates and
  * approves them, once, against the Workspace map revision the review was shown
  * at; each becomes an approved **Connection** with the verb `calls`.
@@ -131,8 +128,7 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
   const router = useRouter();
   const [refreshing, startTransition] = useTransition();
   const client = useMemo(() => discoveryRunClient(workspaceId), [workspaceId]);
-  const choice = useAgents({ profile: "planning" });
-  const process = useProcessRun<DiscoverySnapshot, AgentSelection>({
+  const process = useProcessRun<DiscoverySnapshot, DiscoveryAction>({
     client,
     label: "Relationship Discovery Run",
     // A proposal waits on the server until a person approves or discards it.
@@ -144,13 +140,23 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
   // Bumped on each recovery, so a proposal read back is reviewed from a fresh selection.
   const [generation, setGeneration] = useState(0);
   const snapshot = process.snapshot;
-  const review = snapshot?.phase === "complete" && snapshot.proposal ? (snapshot as ReviewSnapshot) : null;
+  const review = snapshot?.proposal && !isRunInFlight(snapshot.phase) ? (snapshot as ReviewSnapshot) : null;
   const unavailable = state.status === "ok" ? null : state.message;
 
   const start = async () => {
     setRefusal(null);
     setOutcome(null);
-    await process.start(choice.selection);
+    await process.start({ mode: "local" });
+  };
+
+  const evaluate = async (selection: AgentSelection) => {
+    if (!review || process.running || deciding !== null) return;
+    setDeciding("evaluate");
+    setRefusal(null);
+    setOutcome(null);
+    const result = await process.start({ mode: "evaluate", runId: review.id, ...selection }, review.id);
+    if (!result.ok && (result.status === 404 || unanswered(result))) await process.reread();
+    setDeciding(null);
   };
 
   /**
@@ -241,7 +247,7 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
 
   // An outcome not yet confirmed holds back a new run as well as a new decision.
   const unsettled = outcome !== null && "recovery" in outcome && outcome.recovery.status !== "done";
-  const canStart = choice.canRun && !process.running && !review && unavailable === null && deciding === null && !unsettled;
+  const canStart = !process.running && !review && unavailable === null && deciding === null && !unsettled;
 
   return (
     // `id`: the Overview's discovery status links here (COD-303).
@@ -251,9 +257,9 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
         Relationship discovery
       </h2>
       <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-        Scan the members&rsquo; code for HTTP requests one member makes to another&rsquo;s routes, and have an Agent
-        judge each candidate. The result is a proposal to review: nothing is written to workspace-map.json until you
-        select candidates and approve them, and each approved one becomes a Connection with the verb &ldquo;calls&rdquo;.
+        Find HTTP calls between projects locally. The scan needs no Agent or API key and makes no model requests.
+        You can then ask an API Agent to evaluate the evidence. Only Connections you select and approve are written
+        to the Workspace map.
       </p>
 
       {unavailable !== null && (
@@ -269,13 +275,6 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
 
       {!review && (
         <div className="mt-3 max-w-2xl space-y-2">
-          <AgentModelField choice={choice} label="Agent" availableOnly disabled={process.running} />
-          {choice.canRun && isCliAgent(choice.selection.agentId) && (
-            <p className="text-xs text-amber-800 dark:text-amber-300">
-              A CLI Agent cannot be limited to the evidence here, so it is not asked: its review shows the evidence and no
-              candidate can be approved. Choose an API Agent to have each candidate judged.
-            </p>
-          )}
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={() => void start()} disabled={!canStart}>
               {process.running ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
@@ -377,6 +376,7 @@ export function WorkspaceRelationshipDiscovery({ workspaceId, state }: { workspa
           deciding={deciding}
           refusal={refusal}
           onApprove={approve}
+          onEvaluate={evaluate}
           onDiscard={discard}
           onRerun={rerun}
         />
@@ -394,6 +394,7 @@ export function DiscoveryReview({
   deciding,
   refusal,
   onApprove,
+  onEvaluate,
   onDiscard,
   onRerun,
 }: {
@@ -401,6 +402,7 @@ export function DiscoveryReview({
   deciding: Deciding;
   refusal: Refusal | null;
   onApprove: (candidateIds: string[]) => Promise<boolean>;
+  onEvaluate: (selection: AgentSelection) => Promise<void>;
   onDiscard: () => Promise<void>;
   onRerun: () => Promise<void>;
 }) {
@@ -437,6 +439,14 @@ export function DiscoveryReview({
     <div className="mt-4 rounded-lg border border-border p-4" data-discovery-review>
       <h3 className="text-sm font-semibold">Review the discovered relationships</h3>
       <DiscoverySummary snapshot={snapshot} committable={committable} />
+      {snapshot.proposal.pendingCount > 0 && (
+        <Evaluation
+          snapshot={snapshot}
+          disabled={locked}
+          hasSelection={chosen.length > 0}
+          onEvaluate={onEvaluate}
+        />
+      )}
 
       {rows.length === 0 ? (
         <p className="mt-3 text-xs text-muted-foreground">No candidate is ready for review.</p>
@@ -555,6 +565,57 @@ export function DiscoveryReview({
   );
 }
 
+/** Choose an API only after scanning. Edits here belong to this review and
+ * leave the saved Planning and Ask profiles alone. */
+function Evaluation({ snapshot, disabled, hasSelection, onEvaluate }: {
+  snapshot: ReviewSnapshot;
+  disabled: boolean;
+  hasSelection: boolean;
+  onEvaluate: (selection: AgentSelection) => Promise<void>;
+}) {
+  const { agents, selection: saved } = useAgents({ profile: "planning" });
+  const [picked, setPicked] = useState<AgentSelection | null>(null);
+  const available = agents?.filter(agent => agent.available && agent.transport === "api");
+  const preferred = picked ?? saved;
+  const selection = available?.some(agent => agent.id === preferred.agentId) ? preferred :
+    { agentId: available?.[0]?.id ?? "", model: "", effort: "" };
+  const retry = snapshot.diagnostics.mode === "native";
+  const count = snapshot.proposal.pendingCount;
+  return (
+    <fieldset disabled={disabled} className="mt-4 min-w-0 space-y-2 rounded-lg border border-border p-3 text-xs">
+      <legend className="px-1 font-semibold">Optional API evaluation</legend>
+      <p className="leading-5 text-muted-foreground">
+        Only pending candidates and their captured evidence, including code excerpts, go to the selected provider.
+        Each click allows up to four model requests. Charges may apply. You still review and approve each Connection.
+      </p>
+      {!available ? <p>Checking for API Agents…</p> : !available.length ? (
+        <p>
+          No API Agent is available. You can review the evidence below without a key.{" "}
+          <Link href="/wiki/models" className="font-medium underline underline-offset-2">Open Model setup</Link>
+        </p>
+      ) : (
+        <>
+          <AgentPicker
+            agents={available}
+            agentId={selection.agentId}
+            model={selection.model}
+            effort={selection.effort}
+            onSelect={agentId => {
+              if (agentId !== selection.agentId) setPicked({ agentId, model: "", effort: "" });
+            }}
+            onSelectModel={model => setPicked({ ...selection, model, effort: "" })}
+            onSelectEffort={effort => setPicked({ ...selection, effort })}
+          />
+          <Button size="sm" disabled={hasSelection} onClick={() => void onEvaluate(selection)}>
+            {retry ? `Retry ${plural(count, "pending candidate")}` : `Evaluate ${plural(count, "candidate")}`}
+          </Button>
+          {hasSelection && <p>Clear the selection before retrying. Approving it closes this proposal.</p>}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 /** What the scan and the Agent covered, and what they left out, so a short list is never read as complete. */
 function DiscoverySummary({ snapshot, committable }: { snapshot: ReviewSnapshot; committable: number }) {
   const { diagnostics: d, usage, proposal } = snapshot;
@@ -569,8 +630,8 @@ function DiscoverySummary({ snapshot, committable }: { snapshot: ReviewSnapshot;
       `Skipped because the Workspace map already holds them: ${count(d.duplicateApproved, "approved Connection")} and ${count(d.duplicateUnverified, "unverified Connection")}.`,
     );
   }
-  lines.push(
-    `The Agent evaluated ${plural(d.evaluated, "candidate")} and returned a valid decision for ${d.validated}; ${plural(d.unjudged, "listed candidate")} ${d.unjudged === 1 ? "has" : "have"} none.`,
+  if (d.mode === "native") lines.push(
+    `The Agent evaluated ${plural(d.evaluated, "candidate")} and returned a valid decision for ${d.validated}. ${plural(d.unjudged, "listed candidate")} ${d.unjudged === 1 ? "has" : "have"} none.`,
   );
   if (deferred + d.remainingUnattempted > 0) {
     lines.push(
@@ -595,8 +656,10 @@ function DiscoverySummary({ snapshot, committable }: { snapshot: ReviewSnapshot;
   ].filter(Boolean);
   if (requests.length) lines.push(`Requests: ${requests.join("; ")}.`);
   if (d.budgetStop) lines.push(`The Agent stopped at ${BUDGET_STOP[d.budgetStop]}.`);
-  lines.push(
-    `${plural(usage.requests, "Agent request")} in all, with ${snapshot.agent.id}${snapshot.agent.model ? ` (${snapshot.agent.model})` : ""}.`,
+  if (d.mode === "local") lines.push("Local scan complete. 0 model requests. No Connections written.");
+  else if (d.mode === "native") lines.push(
+    `${plural(usage.requests, "model request")} across all attempts. Latest Agent ${snapshot.agent.id}${snapshot.agent.model ? ` (${snapshot.agent.model})` : ""}.`,
+    `Estimated input for all requests was ${usage.estimatedInputTokens} tokens. Providers reported ${usage.providerInputTokens} input and ${usage.providerOutputTokens} output tokens.`,
   );
 
   return (
@@ -608,8 +671,8 @@ function DiscoverySummary({ snapshot, committable }: { snapshot: ReviewSnapshot;
       )}
       {d.mode === "pack-only" && (
         <p className="font-medium text-amber-800 dark:text-amber-300">
-          This Agent was not asked: it cannot be limited to the evidence here, so no candidate has a decision and none
-          can be approved. Run discovery again with an API Agent to have each candidate judged.
+          This Agent could not be limited to the evidence here. No model requests were made. Choose an API Agent
+          to evaluate pending candidates.
         </p>
       )}
       <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
@@ -700,10 +763,12 @@ function CandidateItem({
             )}
           </div>
 
-          <p className="mt-2 text-xs">
-            <span className="text-muted-foreground">The Agent&rsquo;s decision: </span>
-            <span className="font-medium">{DECISION[row.decision]}</span>
-          </p>
+          {row.justification && (
+            <p className="mt-2 text-xs">
+              <span className="text-muted-foreground">The Agent&rsquo;s decision: </span>
+              <span className="font-medium">{DECISION[row.decision]}</span>
+            </p>
+          )}
           {row.justification && (
             <p className="mt-1 whitespace-pre-wrap break-words border-l-2 border-border pl-2 text-xs text-muted-foreground" data-justification>
               {row.justification}

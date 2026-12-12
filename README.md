@@ -146,6 +146,8 @@ Project-scoped commands take `--source <dir>` and `--wiki <dir>`. These override
 
 `workspace-impact summary` returns potential Workspace impact and coverage for two local commits, a declared diff, or file, symbol and Feature seeds. `workspace-impact detail` expands selected item or evidence ids in a later process. The operation uses the explicitly selected save location and verifies its registered membership. See the [Workspace impact API and CLI guide](src/lib/wiki/workspace-impact/README.md#http-and-cli) for request shapes, limits and the Agent recipe.
 
+The Workspace Feature map offers **Discover relationships** without installing an Agent or providing a key. Review the local HTTP evidence first. API evaluation is optional and may incur charges. Only a person can approve eligible Connections. See [Review in the app](src/lib/wiki/relationship-discovery/README.md#review-in-the-app).
+
 `workspace-discovery start` asks the running local app to gather evidence for human review. `workspace-discovery read` retrieves that run by id. Choose `--agent claude` or `--agent codex` for evidence only. Selecting `--agent deepseek` can incur model charges. See [Workspace Relationship Discovery](src/lib/wiki/relationship-discovery/README.md).
 
 Exit statuses are shared across commands: `0` success, `1` a check that found a difference or a step that failed, `2` a refusal, `3` a partial result, `64` a usage error, `78` missing or invalid target configuration. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.

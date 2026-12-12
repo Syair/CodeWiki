@@ -16,9 +16,12 @@ import type { DiscoverySnapshot } from "./run";
 
 const endpoint = (workspaceId: string) => `/api/workspaces/relationship-discovery?id=${encodeURIComponent(workspaceId)}`;
 
-export function discoveryRunClient(workspaceId: string): RunClient<DiscoverySnapshot, AgentSelection> {
+export type DiscoveryAction = { mode: "local" } | ({ mode: "evaluate"; runId: string } & AgentSelection);
+
+export function discoveryRunClient(workspaceId: string): RunClient<DiscoverySnapshot, DiscoveryAction> {
   return {
-    ...createRunClient<DiscoverySnapshot, AgentSelection>(endpoint(workspaceId), agentSelectionBody),
+    ...createRunClient<DiscoverySnapshot, DiscoveryAction>(endpoint(workspaceId), action =>
+      action.mode === "local" ? action : { mode: action.mode, runId: action.runId, ...agentSelectionBody(action) }),
     cancel: async (current) =>
       current
         ? deleteJson<RunRead<DiscoverySnapshot>>(`${endpoint(workspaceId)}&runId=${encodeURIComponent(current.id)}`)

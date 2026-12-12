@@ -1,4 +1,5 @@
 import { realpath } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import type { Agent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { meteredAgent } from "@/lib/agents/metered";
@@ -7,7 +8,7 @@ import { answerSchemaOf } from "@/lib/agents/structured-output";
 import { CHARS_PER_TOKEN, emptyBucket, recordCall } from "@/lib/agents/token-usage";
 import { OperationError } from "@/lib/outcome";
 import { resolveWorkspaceMembers, withWorkspaceLocation, type ResolvedMember } from "@/lib/projects/workspaces";
-import { isRunInFlight, type RunSnapshot } from "@/lib/runs/run-model";
+import { isRunInFlight, type RunAgentRef, type RunSnapshot } from "@/lib/runs/run-model";
 import { createRunStore, type RunContext } from "@/lib/runs/run-store";
 import { processGlobal } from "@/lib/util/process-global";
 import type { WorkspaceMapRevision } from "@/lib/wiki/workspace/workspace-map-file";
@@ -19,7 +20,7 @@ import {
 } from "./evidence";
 import {
   applyDiscoveryDecision, checkDiscoveryAnswer, DiscoveryAnswerSchema, discoveryCandidateId, publicText,
-  type Decision, type DiscoveryProposal, type DiscoveryRow,
+  type DiscoveryProposal, type DiscoveryRow,
 } from "./proposal";
 import { checkDiscoveryScope } from "./agent-scope";
 import { createSourceSealer, isExactSourcePath } from "./sealed-source";
@@ -43,8 +44,9 @@ const NO_NATIVE_BUDGET = "Insufficient evidence for an Agent decision. This Agen
 const OMITTED = "The Agent omitted a decision for this candidate.";
 const INVALID = "The Agent did not return a validated decision.";
 const BUDGET = "The Agent budget stopped evaluation before a decision was validated.";
+const LOCAL = "Local scan only. An API Agent must evaluate this evidence before you can approve a Connection.";
 
-function discoveryDiagnostics(agent: Agent) {
+function discoveryDiagnostics(agent: Agent | null) {
   return {
     discovered: 0,
     lowerBound: false,
@@ -68,7 +70,8 @@ function discoveryDiagnostics(agent: Agent) {
     gaps: [] as DiscoveryGap[],
     gapsOmitted: 0,
     budgetStop: null as RequestBudgetStop | null,
-    mode: agent.toolChannel === "api" && agent.runtimePolicy ? "native" as const : "pack-only" as const,
+    mode: !agent ? "local" as const :
+      agent.toolChannel === "api" && agent.runtimePolicy ? "native" as const : "pack-only" as const,
   };
 }
 
@@ -83,17 +86,22 @@ function discoveryUsage() {
   };
 }
 
+// Keep only the unjudged sealed pairs for continuation. They are private to
+// the process and never come back from the client. Preserve batch boundaries
+// so that a retry stays within the same per-request size limits.
+type PendingBatch = Map<string, Awaited<ReturnType<typeof sealCandidate>>["pairs"]>;
+type HeldProposal = DiscoveryProposal & { pending: PendingBatch[]; attempted: Set<string> };
 type Detail = {
   agentScope?: string;
   workspaceId: string;
   step: "scanning" | "preparing" | "evaluating" | "finished";
   usage: ReturnType<typeof discoveryUsage>;
   diagnostics: ReturnType<typeof discoveryDiagnostics>;
-  proposal: DiscoveryProposal | null;
+  proposal: HeldProposal | null;
 };
 
 export type DiscoverySnapshot = Omit<RunSnapshot<Detail>, "proposal" | "projectPath" | "agentScope"> & {
-  proposal: { rows: DiscoveryRow[]; workspaceRevision: WorkspaceMapRevision } | null;
+  proposal: { rows: DiscoveryRow[]; workspaceRevision: WorkspaceMapRevision; pendingCount: number } | null;
 };
 
 type DiscoveryStart = {
@@ -104,7 +112,13 @@ type DiscoveryStart = {
   agentCwd: string;
 };
 
-type Start = DiscoveryStart & { cwd: string; agent: Agent; collect: typeof collectWorkspaceRelationshipEvidence };
+type Start = DiscoveryStart & {
+  cwd: string;
+  agent: RunAgentRef;
+  evaluator: Agent | null;
+  collect: typeof collectWorkspaceRelationshipEvidence;
+  previous?: Pick<Detail, "diagnostics" | "usage"> & { proposal: HeldProposal };
+};
 
 const unavailable = (error: unknown): never => {
   if (error instanceof OperationError) {
@@ -191,9 +205,23 @@ function publicSnapshot(snapshot: RunSnapshot<Detail> | null): DiscoverySnapshot
       model: agent.model === null ? null : publicText(agent.model, 120),
       effort: agent.effort === null ? null : publicText(agent.effort, 80),
     },
-    proposal: snapshot.phase === "complete" && proposal
-      ? { rows: proposal.rows, workspaceRevision: proposal.basis.workspaceMapRevision }
+    proposal: !isRunInFlight(snapshot.phase) && proposal
+      ? {
+          rows: proposal.rows,
+          workspaceRevision: proposal.basis.workspaceMapRevision,
+          pendingCount: proposal.pending.reduce((sum, batch) => sum + batch.size, 0),
+        }
       : null,
+  };
+}
+
+function withLedger(usage: Detail["usage"], ledger: ReturnType<typeof createRequestLedger>) {
+  const current = ledger.usage();
+  return {
+    ...usage,
+    requests: usage.requests + current.requests,
+    estimatedInputTokens: usage.estimatedInputTokens + current.estimatedInputTokens,
+    peakInputTokens: Math.max(usage.peakInputTokens, current.peakInputTokens),
   };
 }
 
@@ -203,10 +231,10 @@ async function evaluate(
   usage: ReturnType<typeof discoveryUsage>,
   ledger: ReturnType<typeof createRequestLedger>,
 ) {
-  const { basis, members, location, agent } = input;
+  const { basis, members, location, evaluator: agent, previous } = input;
   const { signal } = ctx;
-  const diagnostics = discoveryDiagnostics(agent);
-  const metered = meteredAgent(agent, (call) => {
+  const diagnostics = previous ? { ...previous.diagnostics, mode: "native" as const, budgetStop: null } : discoveryDiagnostics(agent);
+  const metered = agent && meteredAgent(agent, (call) => {
     // A denied outbound request is an invocation, but its prompt was not billed.
     if (!call.invocation || call.invocation.apiRounds || call.usage) recordCall(usage, call);
     usage.providerInputTokens += call.usage?.inputTokens ?? 0;
@@ -220,15 +248,100 @@ async function evaluate(
     if (diagnostics.gaps.length === MAX_PUBLIC_GAPS) diagnostics.gapsOmitted++;
     else diagnostics.gaps.push(item);
   };
-  const publish = (step: Detail["step"], proposal?: DiscoveryProposal) => {
+  const publish = (step: Detail["step"], proposal?: HeldProposal) => {
     signal.throwIfAborted();
     ctx.update((snapshot) => {
       snapshot.step = step;
       snapshot.diagnostics = structuredClone(diagnostics);
-      snapshot.usage = { ...usage, ...ledger.usage() };
-      if (proposal) snapshot.proposal = proposal;
+      snapshot.usage = withLedger(usage, ledger);
+      if (proposal) snapshot.proposal = structuredClone(proposal);
     });
   };
+
+  const proposal: HeldProposal = previous?.proposal ?? {
+    basis, rows: [], dependencies: new Map(), pending: [], attempted: new Set(),
+  };
+  const retrievalFor = createEvidenceRetrieval(signal);
+  const coverage = () => JSON.stringify({
+    lowerBound: diagnostics.lowerBound,
+    gaps: diagnostics.gaps.slice(0, 4),
+    moreGaps: Math.max(0, diagnostics.gaps.length - 4) + diagnostics.gapsOmitted,
+  });
+  const judgeBatch = async (batch: PendingBatch) => {
+    if (!metered || !batch.size) return;
+    publish("evaluating");
+    const roster = new Map([...batch].map(([id, pairs]) => [id, new Set(pairs.keys())]));
+    const before = ledger.remaining;
+    let previewChars = PREVIEW_ALLOWANCE_TOKENS * CHARS_PER_TOKEN;
+    const rows = proposal.rows.filter(row => batch.has(row.candidateId)).map(
+      ({ candidateId, verb, from, to, evidence, omittedSamples }) => ({
+        candidateId, verb, from, to, omittedSamples,
+        evidence: evidence.map(({ previews, ...sample }) => {
+          const cost = JSON.stringify(JSON.stringify(previews)).length + 20;
+          if (cost > previewChars) return sample;
+          previewChars -= cost;
+          return { ...sample, previews };
+        }),
+      }),
+    );
+    const result = await generateValidatedJson({
+      agent: metered,
+      label: "Relationship discovery",
+      cwd: input.agentCwd,
+      signal,
+      repositoryAccess: { mode: "none" },
+      toolset: retrievalFor(batch),
+      requestLedger: ledger,
+      requiredKey: "decisions",
+      schema: DiscoveryAnswerSchema,
+      buildPrompt: (errors) => [
+        INSTRUCTIONS,
+        SCHEMA,
+        coverage(),
+        errors.length ? RETRY_FEEDBACK : "",
+        JSON.stringify(rows),
+      ].join("\n"),
+      transform: (answer) => checkDiscoveryAnswer(answer, roster),
+    });
+    signal.throwIfAborted();
+    if (ledger.remaining < before) {
+      for (const id of batch.keys()) proposal.attempted.add(id);
+      diagnostics.evaluated = proposal.attempted.size;
+    }
+    const reason = result.ok ? OMITTED : result.budgetStop ? BUDGET : INVALID;
+    if (!result.ok && result.budgetStop) diagnostics.budgetStop = result.budgetStop;
+    proposal.rows = proposal.rows.map(row => {
+      const id = row.candidateId;
+      if (!batch.has(id)) return row;
+      const decision = result.ok ? result.value.get(id) : undefined;
+      const reviewed = applyDiscoveryDecision(row, proposal.dependencies.get(id)!, decision, reason);
+      // Even an explicit "undetermined" is a validated answer. Do not pay
+      // to ask that row again when the Agent omitted other decisions.
+      if (decision) {
+        batch.delete(id);
+        diagnostics.validated++;
+        diagnostics.unjudged--;
+      }
+      return reviewed;
+    });
+    proposal.pending = proposal.pending.filter(held => held.size);
+  };
+
+  if (previous) {
+    // A continuation has a new id and request budget. Save each finished
+    // batch so a cancellation or error cannot erase earlier judgments.
+    for (const batch of [...proposal.pending]) {
+      if (ledger.remaining === 0 || diagnostics.budgetStop) {
+        diagnostics.budgetStop ??= "request-limit";
+        for (const row of proposal.rows) if (batch.has(row.candidateId)) row.reason = BUDGET;
+        continue;
+      }
+      await judgeBatch(batch);
+      publish("evaluating", proposal);
+    }
+    publish("finished", proposal);
+    return;
+  }
 
   const evidence = await input.collect({
     workspaceId: basis.workspaceId, members, location, signal, includeExisting: false, includeExcerptDetails: true,
@@ -278,11 +391,6 @@ async function evaluate(
     if (!unverified) duplicates.set(key, "approved");
     else if (!duplicates.has(key)) duplicates.set(key, "unverified");
   }
-  const coverage = JSON.stringify({
-    lowerBound: diagnostics.lowerBound,
-    gaps: diagnostics.gaps.slice(0, 4),
-    moreGaps: Math.max(0, diagnostics.gaps.length - 4) + diagnostics.gapsOmitted,
-  });
   const keys = new Map<string, string>();
   const evidenceKeys = new Map<string, string>();
   let pending = ranked.flatMap((candidate) => {
@@ -301,15 +409,13 @@ async function evaluate(
     return [{ ...candidate, observations }];
   });
 
-  const proposal: DiscoveryProposal = { basis, rows: [], dependencies: new Map() };
   const sealer = createSourceSealer(signal);
-  const retrievalFor = createEvidenceRetrieval(signal);
   try {
     while (proposal.rows.length < REVIEW_ROWS && pending.length > 0 && ledger.remaining > 0 && !diagnostics.budgetStop) {
       publish("preparing");
       // JSON inside the wire request is escaped again. Budget that exact
       // projection here and leave room for fixed framing, previews and tools.
-      const fixedChars = JSON.stringify(INSTRUCTIONS + SCHEMA + RETRY_FEEDBACK + coverage).length + MAX_RETRIEVAL_CHARS;
+      const fixedChars = JSON.stringify(INSTRUCTIONS + SCHEMA + RETRY_FEEDBACK + coverage()).length + MAX_RETRIEVAL_CHARS;
       const selection = selectRelationshipCandidates(pending, {
         tokens: LIMITS.inputTokens - Math.ceil(fixedChars / CHARS_PER_TOKEN) - PREVIEW_ALLOWANCE_TOKENS - 500,
         candidates: Math.min(BATCH_ROWS, REVIEW_ROWS - proposal.rows.length),
@@ -329,64 +435,20 @@ async function evaluate(
         }));
       }
       signal.throwIfAborted();
-      const complete = pack.filter(({ pairs }) => pairs.size > 0);
-      const sealed = new Map(complete.map(({ row, pairs }) => [row.candidateId, pairs]));
-      const roster = new Map(complete.map(({ row, pairs }) => [row.candidateId, new Set(pairs.keys())]));
-      let reason = OMITTED;
-      if (diagnostics.mode === "pack-only") reason = agent.toolChannel === "api" ? NO_NATIVE_BUDGET : PACK_ONLY;
-      let decisions: Map<string, Decision> | undefined;
-      if (diagnostics.mode === "native" && complete.length > 0) {
-        publish("evaluating");
-        const before = ledger.remaining;
-        let previewChars = PREVIEW_ALLOWANCE_TOKENS * CHARS_PER_TOKEN;
-        const rows = complete.map(({ row: { candidateId, verb, from, to, evidence, omittedSamples } }) => ({
-          candidateId, verb, from, to, omittedSamples,
-          evidence: evidence.map(({ previews, ...sample }) => {
-            const cost = JSON.stringify(JSON.stringify(previews)).length + 20;
-            if (cost > previewChars) return sample;
-            previewChars -= cost;
-            return { ...sample, previews };
-          }),
-        }));
-        const result = await generateValidatedJson({
-          agent: metered,
-          label: "Relationship discovery",
-          cwd: input.agentCwd,
-          signal,
-          repositoryAccess: { mode: "none" },
-          toolset: retrievalFor(sealed),
-          requestLedger: ledger,
-          requiredKey: "decisions",
-          schema: DiscoveryAnswerSchema,
-          buildPrompt: (errors) => [
-            INSTRUCTIONS,
-            SCHEMA,
-            coverage,
-            errors.length ? RETRY_FEEDBACK : "",
-            JSON.stringify(rows),
-          ].join("\n"),
-          transform: (answer) => checkDiscoveryAnswer(answer, roster),
-        });
-        signal.throwIfAborted();
-        if (ledger.remaining < before) diagnostics.evaluated += complete.length;
-        if (result.ok) {
-          decisions = result.value;
-          diagnostics.validated += decisions.size;
-        } else if (result.budgetStop) {
-          diagnostics.budgetStop = result.budgetStop;
-          reason = BUDGET;
-        } else {
-          reason = INVALID;
-        }
-      }
-
+      const batch: PendingBatch = new Map();
       for (const { row, dependencies, pairs } of pack) {
-        const reviewed = applyDiscoveryDecision(row, dependencies, decisions?.get(row.candidateId),
-          pairs.size ? reason : row.reason!);
-        proposal.rows.push(reviewed);
+        if (pairs.size) {
+          batch.set(row.candidateId, pairs);
+          row.reason = !agent ? LOCAL : agent.toolChannel === "api" ? NO_NATIVE_BUDGET : PACK_ONLY;
+        }
+        proposal.rows.push(row);
         proposal.dependencies.set(row.candidateId, dependencies);
-        diagnostics.samplesOmitted += reviewed.omittedSamples;
-        if (!decisions?.has(row.candidateId)) diagnostics.unjudged++;
+        diagnostics.samplesOmitted += row.omittedSamples;
+        diagnostics.unjudged++;
+      }
+      if (batch.size) {
+        proposal.pending.push(batch);
+        if (diagnostics.mode === "native") await judgeBatch(batch);
       }
       if (diagnostics.mode === "pack-only") {
         diagnostics.deferredByRows += selection.deferredForCandidateLimit;
@@ -410,16 +472,16 @@ async function evaluate(
 
 const store = createRunStore<Detail, Start>({
   kind: "workspace-relationship-discovery",
-  initialDetail: ({ basis, agentScope, agent }) => ({
+  initialDetail: ({ basis, agentScope, evaluator, previous }) => ({
     agentScope,
     workspaceId: basis.workspaceId,
-    step: "scanning",
-    usage: discoveryUsage(),
-    diagnostics: discoveryDiagnostics(agent),
-    proposal: null,
+    step: previous ? "evaluating" : "scanning",
+    usage: previous?.usage ?? discoveryUsage(),
+    diagnostics: previous ? { ...previous.diagnostics, mode: "native", budgetStop: null } : discoveryDiagnostics(evaluator),
+    proposal: previous ? structuredClone(previous.proposal) : null,
   }),
   async execute(input, ctx) {
-    const usage = discoveryUsage();
+    const usage = input.previous ? { ...input.previous.usage } : discoveryUsage();
     const ledger = createRequestLedger(LIMITS);
     try {
       await evaluate(input, ctx, usage, ledger);
@@ -430,11 +492,8 @@ const store = createRunStore<Detail, Start>({
     } finally {
       // Paid turns can settle after cancellation. Account for them even when
       // the signal prevents publishing the proposal.
-      ctx.update((snapshot) => { snapshot.usage = { ...usage, ...ledger.usage() }; });
+      ctx.update((snapshot) => { snapshot.usage = withLedger(usage, ledger); });
     }
-  },
-  onTerminal(snapshot) {
-    if (snapshot.phase !== "complete") snapshot.proposal = null;
   },
   dispose: (snapshot) => { snapshot.proposal = null; },
 });
@@ -459,12 +518,39 @@ export function requireDiscoverySlot(workspaceId: string): void {
 }
 
 export function startDiscoveryRun(
-  input: DiscoveryStart & { agent: Agent },
+  input: DiscoveryStart & { agent: Agent | null },
   collect = collectWorkspaceRelationshipEvidence,
 ): DiscoverySnapshot {
   requireDiscoverySlot(input.basis.workspaceId);
-  const started = store.start({ ...input, cwd: runKey(input.basis.workspaceId), collect });
+  const started = store.start({
+    ...input, cwd: runKey(input.basis.workspaceId), collect, evaluator: input.agent,
+    agent: input.agent ?? { id: "local", model: null, effort: null },
+  });
   if (!started.ok) throw new OperationError("busy", "A Relationship Discovery Run is already active.");
+  return publicSnapshot(started.snapshot)!;
+}
+
+/** Reuse only private evidence from the named proposal. A second tab can
+ * finish or discard it while an API Agent is being resolved. Recheck here,
+ * immediately before taking the slot, without awaiting between the two. */
+export function evaluateDiscoveryRun(input: DiscoveryStart, runId: string, agent: Agent): DiscoverySnapshot {
+  const id = input.basis.workspaceId;
+  requireNoDecision(id);
+  const current = requireRun(id, runId);
+  if (isRunInFlight(current.phase) || !current.proposal?.pending.length) {
+    throw new OperationError("conflict", "This proposal has no pending candidates to evaluate.");
+  }
+  if (agent.toolChannel !== "api" || !agent.runtimePolicy) {
+    throw new OperationError("bad-request", "Choose an API Agent with a bounded runtime for evaluation.");
+  }
+  if (!isDeepStrictEqual(current.proposal.basis, input.basis)) {
+    throw new OperationError("conflict", "The Workspace or its maps changed. Discard this proposal and scan again.");
+  }
+  const started = store.start({
+    ...input, cwd: runKey(id), agent, evaluator: agent, collect: collectWorkspaceRelationshipEvidence,
+    previous: { diagnostics: current.diagnostics, usage: current.usage, proposal: current.proposal },
+  });
+  if (!started.ok) throw new OperationError("busy", "An evaluation is already running.");
   return publicSnapshot(started.snapshot)!;
 }
 
@@ -487,7 +573,7 @@ export async function readAgentDiscoveryRun(workspaceId: string, runId: string, 
 
 export function readDiscoveryProposal(workspaceId: string, runId: string): DiscoveryProposal | null {
   const current = store.get(runKey(workspaceId));
-  return current?.id === runId && current.phase === "complete" ? current.proposal : null;
+  return current?.id === runId && !isRunInFlight(current.phase) ? current.proposal : null;
 }
 
 function requireRun(workspaceId: string, runId: string) {
@@ -517,7 +603,7 @@ export async function withDiscoveryDecision<T>(
 ): Promise<T> {
   requireNoDecision(workspaceId);
   const current = requireRun(workspaceId, runId);
-  if (current.phase !== "complete" || !current.proposal) {
+  if (isRunInFlight(current.phase) || !current.proposal) {
     throw new OperationError("conflict", "This Relationship Discovery Run has no completed proposal to approve.");
   }
   decisions.set(workspaceId, runId);

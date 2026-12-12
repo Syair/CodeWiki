@@ -18,8 +18,8 @@ import { blockingViolations } from "./helpers";
  * Only the model is faked. The DeepSeek API Agent is pointed at a stub server
  * this spec starts, with a fake key, through the e2e profile's model endpoint
  * (`src/lib/agents/test-endpoint.ts`): a file in the test state directory
- * that a production build never reads. The stub answers "connection" for
- * every candidate in the batch it is sent, citing each one's first pair.
+ * that a production build never reads. One response skips the last row to
+ * exercise a partial result and an explicit retry.
  *
  * shop-web's Check out posts to a route shop-api's Fulfil an order serves, and
  * its Follow an order reads one Report order status serves. Everything is
@@ -34,7 +34,8 @@ let workspaceId: string;
 let web: string;
 let stub: Server;
 const paths: string[] = [];
-const sent: { authorization: string | undefined; candidates: number }[] = [];
+const sent: { authorization: string | undefined; candidates: string[] }[] = [];
+let omitNext = false;
 
 const KEY = "codewiki-e2e-discovery";
 const endpointFile = () => join(process.env.CODEWIKI_TEST_STATE_DIR!, "test-model-endpoints.json");
@@ -102,7 +103,7 @@ async function checkout(name: string, mapId: string, features: (typeof FEATURES)
   return { path, projectId: ((await minted.json()) as { projectId: string }).projectId };
 }
 
-/** DeepSeek's chat completion, deciding "connection" for every candidate the prompt's batch carries. */
+/** A chat completion citing one pair for every candidate it judges. */
 async function answer(body: string) {
   const { messages } = JSON.parse(body) as { messages: { role: string; content: string }[] };
   const prompt = messages.find(({ role }) => role === "user")!.content;
@@ -113,6 +114,10 @@ async function answer(body: string) {
     evidenceIds: [row.evidence[0]!.id],
     justification: "The caller's request reaches the route the other member serves.",
   }));
+  if (omitNext) {
+    decisions.pop();
+    omitNext = false;
+  }
   return { rows, completion: {
     choices: [{ finish_reason: "stop", message: { role: "assistant", content: JSON.stringify({ decisions }) } }],
     usage: { prompt_tokens: Math.ceil(body.length / 4), completion_tokens: 120 },
@@ -133,12 +138,10 @@ test.beforeAll(async ({ playwright, baseURL }) => {
       return;
     }
     const { rows, completion } = await answer(body);
-    sent.push({ authorization: req.headers.authorization, candidates: rows.length });
+    sent.push({ authorization: req.headers.authorization, candidates: rows.map(row => row.candidateId) });
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(completion));
   }).listen(0, "127.0.0.1");
   await once(stub, "listening");
-  const { port } = stub.address() as AddressInfo;
-  await writeFile(endpointFile(), JSON.stringify({ deepseek: { baseUrl: `http://127.0.0.1:${port}`, apiKey: KEY } }));
 
   web = (await checkout("shop-web", "01M9RQ00000000000000000M0A", [FEATURES.checkOut, FEATURES.follow])).path;
   const shopApi = await checkout("shop-api", "01M9RQ00000000000000000M0B", [FEATURES.fulfil, FEATURES.status]);
@@ -164,21 +167,65 @@ const mapBytes = async () => {
   return (await stat(file).catch(() => null)) ? readFile(file, "utf8") : null;
 };
 
-/** Open the map, have the DeepSeek API Agent judge, and wait for the review. */
-async function discover(page: Page) {
+async function scan(page: Page) {
   await page.goto(`/w/${encodeURIComponent(workspaceId)}/map`);
   await expect(page.getByRole("heading", { level: 1, name: "E2E real discovery: Feature map" })).toBeVisible();
   const section = page.getByRole("region", { name: "Relationship discovery" });
-  await section.getByRole("button", { name: "Change profile" }).click();
-  // The Agent, not its model: once selected, the picker also lists DeepSeek's models.
-  await section.getByRole("button", { name: /^DeepSeek API\b/ }).click();
-  await section.getByRole("button", { name: "Done" }).click();
   const start = section.getByRole("button", { name: "Discover relationships" });
   await expect(start).toBeEnabled({ timeout: 30_000 });
   const before = sent.length;
+  const request = page.waitForRequest(req => req.method() === "POST" && new URL(req.url()).pathname === "/api/workspaces/relationship-discovery");
   await start.click();
+  expect((await request).postDataJSON()).toEqual({ mode: "local" });
   const review = section.locator("[data-discovery-review]");
   await expect(review).toBeVisible({ timeout: 45_000 });
+  await expect(review).toContainText("0 model requests");
+  await expect(review.getByRole("button", { name: "Approve selected (0)" })).toBeDisabled();
+  await expect(review.getByRole("checkbox")).toHaveCount(0);
+  expect(sent).toHaveLength(before);
+  return { section, review };
+}
+
+test("a local scan with no available Agent shows code and survives setup without approving anything", async ({ page }) => {
+  const before = await mapBytes();
+  await page.route("**/api/agents*", route => route.fulfill({ json: { agents: [] } }));
+  const { section, review } = await scan(page);
+  await expect(review.locator("[data-discovery-row]")).toHaveCount(2);
+  await expect(review).toContainText(FEATURES.checkOut.file);
+  await expect(review).toContainText("Local scan only");
+  await expect(review.getByRole("button", { name: /Evaluate/ })).toHaveCount(0);
+  await review.getByRole("link", { name: "Open Model setup" }).click();
+  await page.getByRole("link", { name: /Return to task/ }).click();
+  await expect(review.locator("[data-discovery-row]")).toHaveCount(2);
+  await review.getByRole("button", { name: "Discard proposal" }).click();
+  await expect(section.locator("[data-discovery-outcome='discarded']")).toBeVisible();
+  expect(sent).toHaveLength(0);
+  expect(await mapBytes()).toBe(before);
+});
+
+/** An explicit evaluation uses the local API stub with a fake key. */
+async function discover(page: Page, partial = false) {
+  const { port } = stub.address() as AddressInfo;
+  await writeFile(endpointFile(), JSON.stringify({ deepseek: { baseUrl: `http://127.0.0.1:${port}`, apiKey: KEY } }));
+  const { section, review } = await scan(page);
+  const before = sent.length;
+  const original = await mapBytes();
+  await section.getByRole("button", { name: /^DeepSeek API\b/ }).click();
+  omitNext = partial;
+  await review.getByRole("button", { name: /^Evaluate \d+ candidate/ }).click();
+  if (partial) {
+    await expect(review).toContainText("omitted a decision");
+    await expect(review.getByRole("checkbox")).toHaveCount(1);
+    await page.reload();
+    await review.getByRole("button", { name: "Retry 1 pending candidate" }).click();
+    await expect(review).toContainText("2 model requests across all attempts");
+    const [first, retry] = sent.slice(before);
+    expect(first!.candidates).toHaveLength(2);
+    expect(retry!.candidates).toEqual(first!.candidates.slice(1));
+  }
+  await expect(review).toContainText("Providers reported");
+  await expect(review.locator("[data-committable=true]").first()).toBeVisible();
+  expect(await mapBytes()).toBe(original);
   // The real run asked the stub, with the fake key only.
   expect(sent.length).toBeGreaterThan(before);
   expect(sent.slice(before).every(({ authorization }) => authorization === `Bearer ${KEY}`)).toBe(true);
@@ -191,7 +238,7 @@ const rowFrom = (review: ReturnType<Page["locator"]>, from: string) =>
 
 test("a person approves one committable candidate the real run proposed, and exactly that Connection is written", async ({ page }) => {
   const before = await mapBytes();
-  const { section, review } = await discover(page);
+  const { section, review } = await discover(page, true);
   const row = rowFrom(review, FEATURES.checkOut.name);
   await expect(row).toHaveAttribute("data-committable", "true");
   await expect(rowFrom(review, FEATURES.follow.name)).toHaveAttribute("data-committable", "true");
