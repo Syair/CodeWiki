@@ -1,8 +1,10 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { get } from "node:http";
 import { join, normalize } from "node:path";
 import { createInterface } from "node:readline";
+import { text } from "node:stream/consumers";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { hermeticEnv } from "@/test/hermetic-git";
@@ -153,7 +155,13 @@ it("keeps state for an HTTP server that survives a runner-only stop", async () =
     ]);
     const { profile, pid, port } = JSON.parse(line) as { profile: string; pid: number; port: number };
     serverPid = pid;
-    const readRegistry = async () => (await fetch(`http://127.0.0.1:${port}`)).text();
+    // The OS can assign a port that Fetch refuses. Each probe should open
+    // a fresh HTTP connection to the child, even after its parent exits.
+    const readRegistry = () => new Promise<string>((resolve, reject) => {
+      get({ host: "127.0.0.1", port, agent: false }, response => {
+        text(response).then(resolve, reject);
+      }).on("error", reject);
+    });
     expect(await readRegistry()).toBe("{}");
 
     owner.kill("SIGKILL");
