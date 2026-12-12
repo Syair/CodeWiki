@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+# Git exports paths to this checkout. The checks use their own repositories.
+unset $(git rev-parse --local-env-vars)
+set --
+while read -r local_ref oid remote_ref old_oid; do
+  [ "$local_ref" = "(delete)" ] && continue
+  case "$remote_ref" in
+    refs/heads/*) set -- "$@" "$oid" ;;
+  esac
+done
+if [ "$#" -gt 0 ]; then
+  exec pnpm verify:push --hook "$@" </dev/null
+fi
