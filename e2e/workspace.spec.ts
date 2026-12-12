@@ -72,6 +72,7 @@ for (const cli of ["claude", "codex"] as const) {
 test("a Workspace starts its members' Feature map generation, and sends each review to its member", async ({ page }) => {
   test.skip(!member.projectId, "the wiki under test has no Project id, so its proposal has no address");
   await fakeAgents(page);
+  let checkout: string | null = null;
   let started: unknown = null;
   await page.route("**/api/workspaces/feature-map?id=*", async (route) => {
     const request = route.request();
@@ -88,6 +89,7 @@ test("a Workspace starts its members' Feature map generation, and sends each rev
           name: "This project",
           path: member.identity,
           projectId: member.projectId,
+          checkout,
           status: "review",
           trigger: "discovery",
           step: "review",
@@ -118,10 +120,14 @@ test("a Workspace starts its members' Feature map generation, and sends each rev
   const generate = section.getByRole("button", { name: "Generate Feature maps" });
   await expect(generate).toBeEnabled({ timeout: 30_000 });
   await expect(generate).not.toHaveAccessibleDescription(/other checkouts/);
+  const own = page.locator(`a[href^="/p/${member.projectId}/wiki/features?checkout="]`).first();
+  const href = await own.getAttribute("href");
+  checkout = new URL(href!, origin).searchParams.get("checkout");
+  expect(checkout).toMatch(/^[a-f0-9]{64}$/);
   await generate.click();
 
   const review = section.getByRole("link", { name: /^Review the proposal in / });
-  await expect(review).toHaveAttribute("href", `/p/${member.projectId}/wiki/features`);
+  await expect(review).toHaveAttribute("href", href!);
   expect(started).toMatchObject({ members: [member.identity] });
   expect(await blockingViolations(page)).toEqual([]);
 
