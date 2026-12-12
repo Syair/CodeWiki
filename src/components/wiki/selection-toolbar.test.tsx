@@ -48,6 +48,20 @@ afterEach(() => {
   run.mockReset();
 });
 
+it("offers a retry when related Page retrieval fails", async () => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ related: [] })));
+  render(<Article />);
+  await selectArticleText();
+  fireEvent.click(screen.getByRole("button", { name: /Find related/ }));
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.queryByText(/No related pages/)).toBeNull();
+  fireEvent.click(retry);
+  expect(await screen.findByText(/No related pages/)).toBeVisible();
+  expect(run).not.toHaveBeenCalled();
+});
+
 describe("SelectionToolbar Expand", () => {
   it("names a failed Agent detection request instead of reporting no Agent installed", async () => {
     vi.stubGlobal(

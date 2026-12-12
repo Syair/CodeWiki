@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Maximize2,
   MessageCircleQuestion,
-  SendHorizontal,
   X,
 } from "lucide-react";
 import {
@@ -12,11 +11,11 @@ import {
   OPEN_ASK_EVENT,
   cancelAskTurn,
   isAskShortcut,
-  submitAskQuestion,
   useAskConversation,
   type AskScope,
 } from "./ask-store";
 import { AskExchangeView } from "./ask-turns";
+import { ProjectAskComposer } from "./project-ask-composer";
 import { useAgents } from "./use-agents";
 import { useProjectScope, useRouter } from "@/components/wiki/project-link";
 
@@ -42,16 +41,15 @@ import { useProjectScope, useRouter } from "@/components/wiki/project-link";
  */
 export function AskOverlay() {
   const [open, setOpen] = useState(false);
-  const [question, setQuestion] = useState("");
   const { projectId, wikiPath: pathname } = useProjectScope();
   const scope = useMemo<AskScope>(() => ({ kind: "project", projectId }), [projectId]);
-  const { exchanges, pending } = useAskConversation(scope);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const { exchanges } = useAskConversation(scope);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   // Agents are only detected once the reader actually opens Ask — the panel is
   // collapsed on most page views and the scan is not free.
-  const { selection } = useAgents({ profile: "ask", enabled: open });
+  const choice = useAgents({ profile: "ask", enabled: open });
 
   const close = useCallback(() => {
     setOpen(false);
@@ -108,19 +106,6 @@ export function AskOverlay() {
     if (list) list.scrollTop = list.scrollHeight;
   }, [exchanges]);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const asked = question.trim();
-    if (!asked || pending) return;
-    setQuestion("");
-    const outcome = await submitAskQuestion({ question: asked, agent: selection, scope });
-    // A failed turn is worth re-sending as typed — put the question back
-    // rather than making the reader retype it out of the transcript.
-    if (!outcome.ok) setQuestion(outcome.question);
-  };
-
-  // The full page owns the conversation on its route; a second surface over
-  // it would double-render the same store.
   if (onAskRoute) return null;
 
   if (!open) {
@@ -180,28 +165,7 @@ export function AskOverlay() {
         )}
       </div>
 
-      <form
-        onSubmit={submit}
-        className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2"
-      >
-        <input
-          ref={inputRef}
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          disabled={pending}
-          aria-label="Question"
-          placeholder="Ask about this wiki…"
-          className="h-9 w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:opacity-60"
-        />
-        <button
-          type="submit"
-          disabled={pending || !question.trim()}
-          aria-label="Send question"
-          className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <SendHorizontal className="size-4" />
-        </button>
-      </form>
+      <ProjectAskComposer scope={scope} choice={choice} inputRef={inputRef} compact onSetup={close} />
     </div>
   );
 }

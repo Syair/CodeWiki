@@ -39,10 +39,12 @@ import {
   cancelAskTurnsWhere,
   isAskShortcut,
   submitAskQuestion,
+  useAskDraft,
   useAskConversation,
   type AskScope,
 } from "./ask-store";
 import { WorkspaceAskExchangeView } from "./workspace-ask-turns";
+import { composing } from "./composition";
 import { AgentModelBadge, AgentModelField } from "./agent-model-control";
 import { useAgents, type AgentChoice } from "./use-agents";
 import { Link, useRouter } from "@/components/wiki/project-link";
@@ -52,6 +54,10 @@ const WRAP = "[overflow-wrap:anywhere]";
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 type WorkspaceScope = Extract<AskScope, { kind: "workspace" }>;
+
+// Only needed while Model setup replaces the shell. Never put a question,
+// its scope or a map selection into the settings URL.
+let setupResume: { scope: WorkspaceScope; focus: WorkspaceAskFocus | null } | null = null;
 
 /** What the reader is looking at, carried into a question as context and a cue for it. */
 export type WorkspaceAskFocus = {
@@ -110,8 +116,6 @@ export function WorkspaceAskProvider({
   onAskPage: boolean;
   children: ReactNode;
 }) {
-  const [selection, setSelection] = useState<readonly string[] | null>(null);
-  const [focus, setFocus] = useState<WorkspaceAskFocus | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const opens = useMemo(
     () =>
@@ -123,6 +127,16 @@ export function WorkspaceAskProvider({
     () => (members ?? []).map((m) => ({ memberId: m.memberId, projectId: opens.get(m.memberId) ?? null })),
     [members, opens],
   );
+  const [resume] = useState(() => {
+    if (!setupResume || !authority) return null;
+    const { scope } = setupResume;
+    return askScopeKey(scope) === askScopeKey({ ...scope, workspaceId: workspace.id, members: scopeMembers, authority })
+      ? setupResume
+      : null;
+  });
+  useEffect(() => { setupResume = null; }, []);
+  const [selection, setSelection] = useState<readonly string[] | null>(resume?.scope.projectIds ?? null);
+  const [focus, setFocus] = useState<WorkspaceAskFocus | null>(resume?.focus ?? null);
   // A checked member that is no longer searchable here is taken out of the
   // subset; the subset is never widened to every member behind the reader's back.
   const projectIds = useMemo(() => {
@@ -169,18 +183,18 @@ export function useWorkspaceAskAgent(enabled = true): {
   /** An API Agent is set up: the reader can switch the Ask profile to it. */
   switchable: boolean;
 } {
-  const choice = useAgents({ profile: "ask", enabled });
+  const choice = useAgents({ profile: "workspaceAsk", enabled });
   const { agents, selection } = choice;
   if (agents === null) return { choice, blocked: null, switchable: false };
   const selected = agents.find((agent) => agent.id === selection.agentId);
   const anyApi = agents.some((agent) => agent.transport === "api" && agent.available);
-  if (selected?.transport === "api") return { choice, blocked: null, switchable: false };
-  const using = selected ? `The Ask profile uses ${selected.name}, a CLI Agent, which cannot keep to the Workspace's read boundary.` : "";
+  if (selected?.transport === "api" && selected.available) return { choice, blocked: null, switchable: false };
+  const using = selected?.transport === "cli" ? `${selected.name} is a CLI Agent and cannot keep to the Workspace's read boundary.` : "";
   return {
     choice,
     switchable: anyApi,
     blocked: anyApi
-      ? `Workspace Ask needs an API Agent. ${using} Choose an API Agent for the Ask profile in Model setup.`.replace(/\s+/g, " ")
+      ? `Workspace Ask needs an API Agent. ${using} Choose an API Agent for Workspace Ask in Model setup.`.replace(/\s+/g, " ")
       : `Workspace Ask needs an API Agent, and none is set up. ${using} Save an API key in Model setup.`.replace(/\s+/g, " "),
   };
 }
@@ -375,7 +389,7 @@ export function WorkspaceAskComposer({
   const { members, scope, focus } = useWorkspaceAsk();
   const { pending } = useAskConversation(scope);
   const { choice, blocked: agentBlocked, switchable } = useWorkspaceAskAgent();
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useAskDraft(scope, focus?.context);
   // Every checked member stopped being searchable: an empty subset asks nothing, and is not widened to all.
   const emptySubset =
     scope.projectIds !== null && scope.projectIds.length === 0
@@ -388,13 +402,13 @@ export function WorkspaceAskComposer({
       : null;
   const blocked = workspaceAskBlocked(members) ?? emptySubset ?? unchecked ?? agentBlocked;
   const router = useRouter();
-  const [changed, setChanged] = useState(false);
+  const [changed, setChanged] = useState<string | null>(null);
 
   const submit = async () => {
     const asked = question.trim();
-    if (!asked || pending || blocked) return;
+    if (!asked || pending || blocked || !choice.canRun) return;
     setQuestion("");
-    setChanged(false);
+    setChanged(null);
     const outcome = await submitAskQuestion({
       question: asked,
       agent: choice.selection,
@@ -402,11 +416,11 @@ export function WorkspaceAskComposer({
       context: focus?.context ?? null,
     });
     // A turn that did not answer is worth re-sending as typed.
-    if (!outcome.ok) setQuestion((typed) => typed || outcome.question);
+    if (!outcome.ok) setQuestion((typed) => typed || question);
     // The Workspace changed under the conversation: its members are read
     // again before the question, handed back, is asked again.
     if (!outcome.ok && outcome.scopeChanged) {
-      setChanged(true);
+      setChanged(question);
       router.refresh();
     }
   };
@@ -414,7 +428,7 @@ export function WorkspaceAskComposer({
   const field = {
     value: question,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setQuestion(e.target.value),
-    disabled: pending || blocked !== null,
+    disabled: pending || (blocked !== null && blocked !== agentBlocked),
     "aria-label": "Question",
     placeholder,
     className:
@@ -425,14 +439,19 @@ export function WorkspaceAskComposer({
       {agentBlocked && workspaceAskBlocked(members) === null && (
         <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300" data-ask-agent-blocked>
           {agentBlocked}{" "}
-          <Link href="/wiki/models" className="font-medium underline underline-offset-2">
+          <Link
+            href="/wiki/models"
+            setupReturnTo={variant === "panel" ? workspaceUrl(scope.workspaceId, "ask") : undefined}
+            onClick={() => { setupResume = { scope, focus }; }}
+            className="font-medium underline underline-offset-2"
+          >
             Open Model setup
           </Link>
         </p>
       )}
-      {/* The Ask profile's own control, here where its CLI Agent is refused (it changes Project Ask's Agent too). */}
+      {/* Workspace Ask keeps an independent API-only preference. */}
       {agentBlocked && switchable && variant === "page" && workspaceAskBlocked(members) === null && (
-        <AgentModelField choice={choice} label="Ask profile" availableOnly />
+        <AgentModelField choice={choice} label="Workspace Ask" availableOnly />
       )}
       {unchecked && workspaceAskBlocked(members) === null && (
         <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300" data-ask-unchecked>
@@ -458,23 +477,19 @@ export function WorkspaceAskComposer({
             : "flex items-center gap-2"
         }
       >
-        {variant === "page" ? (
           <textarea
             {...field}
             ref={inputRef as RefObject<HTMLTextAreaElement>}
             rows={Math.min(4, Math.max(1, question.split("\n").length))}
             onKeyDown={(e) => {
               // Enter sends; Shift+Enter makes room for a longer question.
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (!composing(e.nativeEvent) && e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 void submit();
               }
             }}
             className={`${field.className} max-h-32 resize-none py-1`}
           />
-        ) : (
-          <input {...field} ref={inputRef as RefObject<HTMLInputElement>} className={`${field.className} h-9`} />
-        )}
         {pending ? (
           <button
             type="button"
@@ -487,7 +502,7 @@ export function WorkspaceAskComposer({
         ) : (
           <button
             type="submit"
-            disabled={!question.trim() || blocked !== null}
+            disabled={!question.trim() || blocked !== null || !choice.canRun}
             aria-label="Send question"
             className={`rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
           >
@@ -500,8 +515,12 @@ export function WorkspaceAskComposer({
       )}
       {changed && (
         <p role="status" className="text-xs text-muted-foreground" data-ask-scope-changed>
-          The Workspace&rsquo;s members or checkouts changed, so they were read again. Your question is back in the
-          field: asking it again sends none of the earlier turns.
+          Members or checkouts changed. Check the new scope before asking again. Earlier turns will stay out of the request.{" "}
+          {!question && (
+            <button type="button" className="underline" onClick={() => { setQuestion(changed); setChanged(null); }}>
+              Restore previous question
+            </button>
+          )}
         </p>
       )}
     </div>

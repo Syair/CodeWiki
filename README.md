@@ -98,7 +98,15 @@ codewiki /absolute/path/to/repo --no-open
 
 `--port` names the first port to try; the shim walks forward until it finds a free one. `--no-open` prints the URL instead of launching a browser, as does setting `CODEWIKI_NO_OPEN=1`. Every on/off `CODEWIKI_*` variable reads the same spellings, trimmed and in any case: `1`, `true`, `yes` or `on` for on, `0`, `false`, `no` or `off` for off; any other value keeps the default and warns. Browser opening is also suppressed automatically on Linux when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, so a headless or WSL session prints the URL rather than hanging on `xdg-open`.
 
-The shim forwards its environment to the server, so `CODEWIKI_TARGET` seeds the target when no path argument is given, and `CODEWIKI_WIKI_DIR` reaches the server process. Note that the app resolves its own wiki directory from the project registry (including a project's `outputPath` override), so `CODEWIKI_WIKI_DIR` is the binding honored by the headless surfaces — `codewiki-mcp` and `codewiki-drift-nudge` — where it must be an absolute path paired with an absolute `CODEWIKI_TARGET`.
+The packaged launcher uses the first available target in this order.
+
+1. The path argument.
+2. A nonblank `CODEWIKI_TARGET`.
+3. The directory you launched from.
+
+It prints the resolved path and its source, registers the project and selects it as the default, including on machines with a saved default. If links to a shared Project id already open another checkout, change the checkout for links in the app before selecting this copy. Rebinding alone leaves the default unchanged. The app uses the registered wiki output location. The headless `codewiki-mcp` and `codewiki-drift-nudge` commands accept an absolute `CODEWIKI_WIKI_DIR` paired with an absolute `CODEWIKI_TARGET`.
+
+The development server (`pnpm dev`) uses the saved default. It seeds an empty registry from `CODEWIKI_TARGET` or the working directory. In the project menu, opening a Project id leaves the default alone. Use **Set as default** to change it. A project with no id needs the default to open its legacy URL, so the menu labels that combined action.
 
 Once the server answers, the CLI writes a discovery record to `~/.codewiki/server.json` — the URL, port, pid, target, and a local API token — so an Agent skill can find the running instance. It is created private (mode `0600`), replaced atomically, and removed on exit, but only when the record still belongs to that process, so a newer instance's record is never clobbered by an older one shutting down.
 
@@ -176,8 +184,11 @@ pnpm dev
 
 ## Usage
 
+The app opens the Feature map. An empty project can start with a map or open Planning to propose its first Pages. Select a proposal and approve it before generation. Model setup configures the Agent for each task and offers a way back to the task that opened it.
+
 | Surface | Purpose |
 | --- | --- |
+| `/wiki/features` | Explore or generate the project's Feature map. |
 | `/wiki/<page>` | Read Pages, follow cross-links, and open cited source windows. |
 | `/wiki/plan` | Review Coverage-driven proposals and approve generation. |
 | `/wiki/coverage` | See Documented, Mapped, and Unmapped files and the ranked Gap list. |
@@ -197,7 +208,7 @@ Open Ask from a Workspace's navigation, with its button on any Workspace screen,
 - **Context.** **Ask about this** on a Feature or a Connection in the Feature map adds that selection as context, shown apart from the scope. Context guides the answer but does not narrow the projects searched. Use **Clear** to remove it.
 - **Answers.** Each cited Page names the project that supplied it, so two Pages with the same title stay distinct, even when two checkouts share a Project id. When you follow a cited Page, Ask first checks that its Project id still opens that project's checkout. If the id now opens another checkout, Ask explains why instead of opening it. Under each answer, Ask lists the projects it searched and keeps matched, no matches, not searched and unavailable apart.
 - **Conversations.** Each scope has its own conversation. A changed scope starts empty or returns to its earlier turns, and a turn's question is never sent with another scope's history. Changing the scope stops a pending answer in the old scope. A late answer is discarded. If the Workspace's members or their checkouts change, for example in another tab, Ask refuses the follow-up before any Agent runs. It then reads the members again, puts your question back in the field, and does not send the earlier turns.
-- **Agents.** Workspace Ask runs only an API Agent (DeepSeek). If the Ask profile uses a CLI Agent, Ask says so and sends nothing. Choose an API Agent in Model setup.
+- **Agents.** Workspace Ask uses its own API Agent preference. Configure it in Model setup (`/models`) even without a default project. Choosing an API Agent here leaves the Project Ask preference unchanged.
 - **Nothing is stored.** Conversations live in the tab's memory. A reload starts afresh.
 
 ### Workspace impact

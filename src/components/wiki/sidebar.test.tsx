@@ -10,6 +10,7 @@ import { STATE_LABEL } from "./vocab";
 const pathname = vi.hoisted(() => ({ current: "/wiki/auth-flow" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname.current,
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 import { WikiSidebar } from "./sidebar";

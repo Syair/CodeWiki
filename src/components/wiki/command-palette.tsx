@@ -1,5 +1,7 @@
 "use client";
 
+import { composing } from "./composition";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FileText,
@@ -12,13 +14,13 @@ import {
   Waypoints,
 } from "lucide-react";
 import { type SearchEntry, unpackSearchIndex } from "@/lib/wiki/search/search-payload";
+import type { ActionResult } from "@/lib/http/action-result";
 import type { BodyHit } from "@/lib/wiki/search/body-search";
 import {
   readMapSearchIndex,
   readSearchIndex,
   searchBodies,
 } from "@/lib/wiki/search/search-client";
-import { EMPTY_MAP_SEARCH_INDEX, type MapSearchIndex } from "@/lib/wiki/search/map-search";
 import { queryTerms, rankCandidates, type RankBudget, type RankedCandidate } from "@/lib/wiki/search/ranked-search";
 import {
   mapCandidates,
@@ -194,16 +196,32 @@ export function CommandPalette() {
   return open ? <PaletteDialog close={close} /> : null;
 }
 
+/** An index is loaded once per open. Retrying one index leaves the other intact. */
+function useSearchSource<T>(read: () => Promise<ActionResult<T>>) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<ActionResult<T> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void read().then(value => { if (!cancelled) setResult(value); });
+    return () => { cancelled = true; };
+  }, [read, attempt]);
+  return {
+    pending: !result,
+    failed: result !== null && !result.ok,
+    data: result?.ok ? result.data : null,
+    retry: () => { setResult(null); setAttempt(n => n + 1); },
+  };
+}
+
 function PaletteDialog({ close }: { close: () => void }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
-  const [entries, setEntries] = useState<SearchEntry[] | null>(null);
-  /** The Feature map's corpus. Empty for a wiki with no readable Feature map. */
-  const [mapIndex, setMapIndex] = useState<MapSearchIndex>(EMPTY_MAP_SEARCH_INDEX);
+  const pages = useSearchSource(readSearchIndex);
+  const map = useSearchSource(readMapSearchIndex);
+  const entries = useMemo(() => pages.data ? unpackSearchIndex(pages.data.index) : [], [pages.data]);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
-  /** The route shed part of the corpus to stay under its ceilings. */
-  const [truncated, setTruncated] = useState(false);
+  const [bodyAttempt, setBodyAttempt] = useState(0);
   /**
    * Prose results *and the query they answer*. Keeping the query alongside them
    * is what makes a stale group impossible: results whose query no longer
@@ -213,6 +231,7 @@ function PaletteDialog({ close }: { close: () => void }) {
   const [bodyResult, setBodyResult] = useState<{
     query: string;
     hits: BodyHit[];
+    failed: boolean;
   } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -221,56 +240,32 @@ function PaletteDialog({ close }: { close: () => void }) {
     initialFocus: inputRef,
   });
 
-  // Fresh corpus per open — pages may have been generated since last time.
-  useEffect(() => {
-    let cancelled = false;
-    void readSearchIndex().then((result) => {
-      if (cancelled) return;
-      setEntries(result.ok ? unpackSearchIndex(result.data.index) : []);
-      setTruncated(result.ok && result.data.truncated);
-    });
-    // Beside the Page index and never ahead of it: a Feature map that fails
-    // to load leaves this empty, and Page search is what it always was.
-    void readMapSearchIndex().then((result) => {
-      if (cancelled || !result.ok) return;
-      setMapIndex({
-        features: result.data.features ?? [],
-        charts: result.data.charts ?? [],
-      });
-    });
-    // Focus is placed by useDialogPanel, which also has to restore it on close.
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   // Prose search. Every state write happens inside the timer so a keystroke
   // never re-renders synchronously from the effect body; the abort keeps a
   // superseded query from landing after the one that replaced it. Each result
-  // is stamped with the query that produced it — a failure stamps an empty
-  // result rather than leaving the previous query's rows standing.
+  // is stamped with its query, including failures.
   useEffect(() => {
     const q = query.trim();
+    if (!q) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      if (!q) {
-        setBodyResult({ query: q, hits: [] });
-        return;
-      }
       void searchBodies(q, controller.signal).then((result) => {
-        if (!result.ok && result.aborted) return;
-        setBodyResult({ query: q, hits: result.ok ? result.data.hits : [] });
+        if (controller.signal.aborted || (!result.ok && result.aborted)) return;
+        setBodyResult({ query: q, hits: result.ok ? result.data.hits : [], failed: !result.ok });
       });
     }, BODY_SEARCH_DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, bodyAttempt]);
 
   const tokens = useMemo(() => queryTerms(query), [query]);
   /** The Feature map's candidates: rebuilt when the index arrives, not per keystroke. */
-  const mapPool = useMemo(() => mapCandidates(mapIndex), [mapIndex]);
+  const mapPool = useMemo(() => mapCandidates({
+    features: map.data?.features ?? [],
+    charts: map.data?.charts ?? [],
+  }), [map.data]);
 
   /** Prose results for the query as it stands now, or null while they lag. */
   const prose = useMemo(
@@ -279,7 +274,6 @@ function PaletteDialog({ close }: { close: () => void }) {
   );
 
   const results = useMemo<PaletteRow[]>(() => {
-    if (!entries) return [];
     const wants = (kind: Exclude<KindFilter, "all">) =>
       kindFilter === "all" || kindFilter === kind;
     // Commands lead: they are a short fixed list, so they neither crowd the
@@ -335,9 +329,10 @@ function PaletteDialog({ close }: { close: () => void }) {
   };
 
   const onInputKey = (e: React.KeyboardEvent) => {
+    if (composing(e.nativeEvent)) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setSelected(Math.min(active + 1, results.length - 1));
+      setSelected(Math.min(active + 1, Math.max(0, results.length - 1)));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setSelected(Math.max(active - 1, 0));
@@ -357,8 +352,19 @@ function PaletteDialog({ close }: { close: () => void }) {
 
   // Unresolved covers both the debounce gap and the request itself, so the
   // "no matches" line can never flash in the window before the spinner.
-  const searchingProse =
-    tokens.length > 0 && prose === null && (kindFilter === "all" || kindFilter === "page");
+  const includePages = kindFilter === "all" || kindFilter === "page";
+  const includeMap = kindFilter !== "page" && (tokens.length > 0 || kindFilter !== "all");
+  const searchingProse = tokens.length > 0 && prose === null && includePages;
+  const indexing = (includePages && pages.pending) || (includeMap && map.pending);
+  const failures = [
+    { name: "Page index", failed: includePages && pages.failed, retry: pages.retry },
+    { name: "Feature map", failed: includeMap && map.failed, retry: map.retry },
+    {
+      name: "Page text",
+      failed: includePages && prose !== null && bodyResult?.failed,
+      retry: () => { setBodyResult(null); setBodyAttempt(n => n + 1); },
+    },
+  ].filter(source => source.failed);
   /** A snippet with the typed terms emphasized, as a prose row draws its passage. */
   const emphasized = (text: string) =>
     highlightParts(text, tokens).map((part, index) =>
@@ -391,6 +397,7 @@ function PaletteDialog({ close }: { close: () => void }) {
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
+                setBodyResult(null);
                 setSelected(0);
               }}
               onKeyDown={onInputKey}
@@ -431,12 +438,20 @@ function PaletteDialog({ close }: { close: () => void }) {
             ))}
           </div>
 
-          {entries === null ? (
+          {failures.map(({ name, retry }) => (
+            <p key={name} role="status" className="border-b border-border px-4 py-2 text-xs">
+              {name} unavailable. Results may be incomplete.{" "}
+              <button type="button" aria-label={`Retry ${name}`} onClick={retry} className="font-medium underline">
+                Retry
+              </button>
+            </p>
+          ))}
+          {results.length === 0 && indexing ? (
             <div className="flex h-24 items-center justify-center text-xs text-muted-foreground">
               <Loader2 className="mr-2 size-3.5 animate-spin" />
               Indexing…
             </div>
-          ) : results.length === 0 && !searchingProse ? (
+          ) : results.length === 0 && !searchingProse && failures.length === 0 && !(includePages && pages.data?.truncated) ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
               {query ? (
                 <>No matches for &ldquo;{query}&rdquo;.</>
@@ -512,12 +527,12 @@ function PaletteDialog({ close }: { close: () => void }) {
               )}
             </ul>
           )}
-          {entries !== null && truncated && (
+          {includePages && pages.data?.truncated && (
             // The index ships whole only up to a ceiling; past it the route
             // sheds cited code first, then headings, so Pages go last.
             <p className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
               This wiki&rsquo;s index was truncated: some headings and cited code
-              may be missing. Page text search still covers every Page.
+              may be missing.
             </p>
           )}
         </div>

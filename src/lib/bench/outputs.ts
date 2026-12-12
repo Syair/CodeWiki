@@ -71,7 +71,7 @@ function validationAttempt(attempts: number): 1 | 2 {
  * between annotation and run still matches, with no slug lookup in between.
  */
 export function qaOutputOf(result: AskResult): QaOutput | null {
-  if (result.status === "failed") return null;
+  if (result.status !== "answered") return null;
 
   return {
     pages: result.pages.map((page) => page.id),

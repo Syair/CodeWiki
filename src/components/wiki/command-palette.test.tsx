@@ -54,6 +54,19 @@ async function openPalette(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("CommandPalette commands", () => {
+  it("leaves composing Enter to the input method", async () => {
+    const user = userEvent.setup();
+    await openPalette(user);
+    const input = screen.getByLabelText("Search or run a command");
+    await user.type(input, "auth");
+    await screen.findByText("Auth flow");
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(router.push).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(router.push).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps input received as soon as the dialog focuses and starts the next open clean", async () => {
     const user = userEvent.setup();
     // Focus is the earliest instant a keystroke can reach the field. A user
@@ -123,6 +136,74 @@ describe("CommandPalette commands", () => {
       expect(screen.getByRole("button", { name: /Auth flow/ })).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: /Ask the wiki/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Partial search results", () => {
+  const match = { id: null, slug: "tokens", pageTitle: "Tokens", heading: null, passage: "Under rotation", missing: [] };
+
+  it("ignores a failed search that resolves after its query has been superseded", async () => {
+    let release: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      if (input.startsWith("/api/search-index")) return Response.json({ index: packSearchIndex(ENTRIES) });
+      if (input.startsWith("/api/search-map")) return Response.json({ features: [], charts: [] });
+      if (input.includes("first")) {
+        return new Promise<Response>(resolve => { release = () => resolve(new Response(null, { status: 503 })); });
+      }
+      return Response.json({ hits: [match] });
+    }));
+    const user = userEvent.setup();
+    await openPalette(user);
+    const input = screen.getByLabelText("Search or run a command");
+    await user.type(input, "first");
+    await waitFor(() => expect(release).toBeDefined());
+    await user.clear(input);
+    await user.type(input, "rotation");
+    expect(await screen.findByRole("button", { name: /Tokens/ })).toBeVisible();
+    release!();
+    await user.click(input);
+    expect(screen.getByRole("button", { name: /Tokens/ })).toBeVisible();
+    expect(screen.queryByText(/unavailable/)).toBeNull();
+  });
+
+  it("retries just the failed body search without claiming there are no matches", async () => {
+    let bodies = 0;
+    const fetcher = vi.fn(async (input: string) => {
+      if (input.startsWith("/api/search-index")) return Response.json({ index: packSearchIndex(ENTRIES) });
+      if (input.startsWith("/api/search-map")) return Response.json({ features: [], charts: [] });
+      return ++bodies === 1 ? new Response(null, { status: 503 }) : Response.json({ hits: [match] });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const user = userEvent.setup();
+    await openPalette(user);
+    await user.type(screen.getByLabelText("Search or run a command"), "rotation");
+    const retry = await screen.findByRole("button", { name: "Retry Page text" });
+    expect(screen.queryByText(/No matches/)).toBeNull();
+    await user.click(retry);
+    expect(await screen.findByRole("button", { name: /Tokens/ })).toBeVisible();
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps prose hits when the Page index fails, then recovers the index", async () => {
+    let failed = true;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      if (input.startsWith("/api/search-index")) {
+        return failed ? new Response(null, { status: 500 }) : Response.json({ index: packSearchIndex(ENTRIES) });
+      }
+      if (input.startsWith("/api/search-map")) return Response.json({ features: [], charts: [] });
+      return Response.json({ hits: [match] });
+    }));
+    const user = userEvent.setup();
+    await openPalette(user);
+    await user.click(screen.getByRole("button", { name: "Pages" }));
+    const retry = await screen.findByRole("button", { name: "Retry Page index" });
+    expect(screen.queryByText("No pages yet.")).toBeNull();
+    await user.type(screen.getByLabelText("Search or run a command"), "rotation");
+    expect(await screen.findByRole("button", { name: /Tokens/ })).toBeVisible();
+    failed = false;
+    await user.click(retry);
+    await user.clear(screen.getByLabelText("Search or run a command"));
+    expect(await screen.findByRole("button", { name: /Auth flow/ })).toBeVisible();
   });
 });
 
@@ -322,6 +403,14 @@ describe("CommandPalette Features and State charts", () => {
 
     expect(await screen.findByRole("button", { name: /Auth flow/ })).toBeInTheDocument();
     expect(groups()).toEqual(["Results"]);
+    const retry = await screen.findByRole("button", { name: "Retry Feature map" });
+    await user.click(screen.getByRole("button", { name: "Features" }));
+    expect(screen.queryByText(/No matches/)).toBeNull();
+    serve(MAP_INDEX);
+    await user.click(retry);
+    await user.clear(screen.getByLabelText("Search or run a command"));
+    await type(user, "sign");
+    expect(await screen.findByRole("button", { name: /Sign in to the app/ })).toBeVisible();
   });
 
   it("lists no Feature with no query typed", async () => {

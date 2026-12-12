@@ -26,6 +26,7 @@ import {
   useDialogPanel,
 } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
+import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
 import { parseWorkspacePath, WORKSPACES_URL } from "@/lib/wiki/workspace/workspace-url";
 import { inProject, parseProjectSegment } from "@/lib/wiki/placement/reader-url";
 import { Link, useProjectScope, useRouter } from "@/components/wiki/project-link";
@@ -66,6 +67,7 @@ export function ProjectSwitcher({ initial }: Props) {
   const router = useRouter();
   const scope = useProjectScope();
   const [registry, setRegistry] = useState<ShownRegistry>(initial);
+  const [openedDefault] = useState(initial.currentPath);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState("");
@@ -103,7 +105,7 @@ export function ProjectSwitcher({ initial }: Props) {
       : registry.projects.filter((p) => p.projectId === scope.projectId);
   const current =
     named === null
-      ? (registry.projects.find((p) => p.path === registry.currentPath) ??
+      ? (registry.projects.find((p) => p.path === openedDefault) ??
         registry.projects[0] ??
         null)
       : named.length === 1
@@ -120,6 +122,7 @@ export function ProjectSwitcher({ initial }: Props) {
   const refresh = async () => {
     const result = await readProjects();
     if (result.ok) setRegistry(result.data);
+    return result;
   };
 
   useEffect(() => {
@@ -144,17 +147,37 @@ export function ProjectSwitcher({ initial }: Props) {
     if (next) void refresh();
   };
 
-  const switchTo = async (path: string) => {
+  const setDefault = async (path: string, openAfter = false) => {
     setError(null);
     const result = await switchProject(path);
     if (!result.ok) {
       setError(result.error);
+      await refresh();
       return;
     }
-    setOpen(false);
-    // Land on `/`, which opens the new default project. Staying on the
-    // current URL would keep showing the project it names.
-    openDefaultProject();
+    if (openAfter) openDefaultProject();
+    else await refresh();
+  };
+
+  const openProject = async (path: string) => {
+    setError(null);
+    // Another tab may have changed a binding since this menu opened.
+    const result = await refresh();
+    if (!result.ok) return setError(result.error);
+    const project = result.data.projects.find(p => p.path === path);
+    if (!project) return setError("This project is no longer registered.");
+    const id = project.projectId && parseProjectSegment(project.projectId);
+    if (project.projectIdOpens?.kind === "elsewhere") {
+      return setError(`Links open ${project.projectIdOpens.path}. Change the checkout for links first.`);
+    }
+    if (id) {
+      window.location.assign(inProject(id, PROJECT_HOME_URL));
+    } else if (path === result.data.currentPath) {
+      openDefaultProject();
+    } else {
+      // A legacy URL has no id and can only open the machine's default.
+      await setDefault(path, true);
+    }
   };
 
   const giveProjectId = async (path: string) => {
@@ -188,7 +211,7 @@ export function ProjectSwitcher({ initial }: Props) {
     setNewPath("");
     setNewOutput("");
     setAdding(false);
-    await switchTo(project.path);
+    await openProject(project.path);
   };
 
   const remove = async (path: string) => {
@@ -248,7 +271,7 @@ export function ProjectSwitcher({ initial }: Props) {
       </button>
 
       {open && (
-        <div className="fixed inset-x-2 top-14 z-50 rounded-lg border border-border bg-popover shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-9 sm:w-80">
+        <div className="fixed inset-x-2 top-14 z-50 max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-lg border border-border bg-popover shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-9 sm:w-80">
           <div className="border-b border-border p-2">
             <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Projects
@@ -261,15 +284,20 @@ export function ProjectSwitcher({ initial }: Props) {
             )}
             <ul className="space-y-0.5">
               {registry.projects.map((p) => {
-                const isCurrent = p.path === current?.path;
+                const isCurrent = p.path === shown?.path;
+                const isDefault = p.path === registry.currentPath;
                 const isManaging = managingPath === p.path;
                 // Offered only where a link to the id opens this very checkout: another
                 // checkout may hold the same id and have been chosen to serve it.
                 const ownWiki =
-                  onWorkspace && p.projectId && p.projectIdOpens?.kind === "self"
+                  p.projectId && p.projectIdOpens?.kind === "self"
                     ? parseProjectSegment(p.projectId)
                     : null;
-                const opensElsewhere = onWorkspace && p.projectId ? p.projectIdOpens : null;
+                const opensElsewhere = p.projectId ? p.projectIdOpens : null;
+                const blocked = opensElsewhere?.kind === "elsewhere";
+                const action = blocked ? "Shared link opens elsewhere" :
+                  opensElsewhere?.kind === "ambiguous" ? "Choose checkout" :
+                  p.projectId || isDefault ? "Open" : "Open and set default";
                 return (
                   <li
                     key={p.path}
@@ -277,8 +305,9 @@ export function ProjectSwitcher({ initial }: Props) {
                   >
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => switchTo(p.path)}
-                        className={`flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/60 ${
+                        onClick={() => void openProject(p.path)}
+                        disabled={blocked}
+                        className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/60 disabled:cursor-not-allowed ${
                           isCurrent ? "bg-muted/40" : ""
                         }`}
                       >
@@ -290,6 +319,9 @@ export function ProjectSwitcher({ initial }: Props) {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-xs font-medium">
                             {p.name}
+                          </span>
+                          <span className="block text-[10px] text-muted-foreground">
+                            {action}{isDefault && " · Default"}
                           </span>
                           <span className="block truncate font-mono text-[10px] text-muted-foreground">
                             {p.path}
@@ -335,13 +367,25 @@ export function ProjectSwitcher({ initial }: Props) {
                       </button>
                     </div>
 
+                    {!isDefault && !blocked && opensElsewhere?.kind !== "ambiguous" && (ownWiki || onWorkspace || linkId) && (
+                      <button
+                        type="button"
+                        aria-label={`Set ${p.name} as default`}
+                        onClick={() => void setDefault(p.path)}
+                        className="mb-1 ml-8 text-[11px] text-primary hover:underline"
+                      >
+                        Set as default
+                      </button>
+                    )}
+                    {!onWorkspace && ownWiki && ownWiki !== linkId && (
+                      <ProjectBinding projectId={ownWiki} projects={registry.projects} />
+                    )}
                     {opensElsewhere?.kind === "elsewhere" && (
                       <p className="px-2 pb-1.5 pl-8 text-[10px] text-muted-foreground" data-id-opens-elsewhere>
-                        {/* What a link does, and no more: picking this row would open the
-                            shared id's URL, which is the other checkout's. */}
                         Links to its Project id open{" "}
                         <span className="break-all font-mono">{opensElsewhere.path}</span>, the checkout chosen to serve
-                        that id on this machine.
+                        that id on this machine. {onWorkspace && "Open that project to manage its links. "}
+                        Change the checkout for links to open this copy.
                       </p>
                     )}
                     {opensElsewhere?.kind === "ambiguous" && (

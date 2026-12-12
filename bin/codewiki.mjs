@@ -13,7 +13,7 @@
  * time by scripts/prepare-standalone.mjs.
  *
  * Flags:
- *   [path]      target codebase to document (default: current directory)
+ *   [path]      target codebase (falls back to CODEWIKI_TARGET, then cwd)
  *   --port N    first port to try (default: 3000; falls back to next free)
  *   --no-open   print the URL instead of opening a browser
  *               (also suppressed by CODEWIKI_NO_OPEN=1, or on Linux when
@@ -34,7 +34,7 @@ import { RESERVED_COMMAND_NAMES } from "./command-names.mjs";
 import { nodeFloorFailure } from "./node-floor.mjs";
 import { bundleMissingMessage, DIST_DIR, distBundle } from "./dist-layout.mjs";
 import { LOCAL_TOKEN_ENV } from "./local-auth.mjs";
-import { insideGitWorkTree, shouldOpenBrowser } from "./launch-environment.mjs";
+import { insideGitWorkTree, launchTarget, shouldOpenBrowser } from "./launch-environment.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -111,8 +111,7 @@ for (let i = 0; i < argv.length; i++) {
   }
 }
 
-const explicitTarget = targetArg !== null;
-const target = resolve(targetArg ?? process.cwd());
+const { target, source } = launchTarget(targetArg, process.env.CODEWIKI_TARGET, process.cwd());
 
 if (!existsSync(target) || !statSync(target).isDirectory()) {
   fail(`target is not a directory: ${target}`);
@@ -194,13 +193,9 @@ async function waitForReady() {
 }
 
 /**
- * An explicitly-passed path must win even when the registry already has a
- * current project (the env var only seeds an *empty* registry). Register
- * and select it through the running server so registry logic stays in one
- * place.
+ * Register and select the resolved target even with a saved default.
  */
 async function selectTarget() {
-  if (!explicitTarget) return;
   try {
     const { selectExplicitTarget } = await import("./select-target.mjs");
     await selectExplicitTarget({ url, target, localToken });
@@ -256,9 +251,9 @@ function clearServerInfo() {
 process.on("exit", clearServerInfo);
 
 await waitForReady();
-await writeServerInfo();
 await selectTarget();
-console.log(`\n  CodeWiki reading ${target}`);
+await writeServerInfo();
+console.log(`\n  CodeWiki reading ${target} (from ${source})`);
 console.log(`  ${url}\n`);
 if (shouldOpenBrowser({ noOpenFlag, env: process.env, platform: process.platform })) {
   openBrowser();

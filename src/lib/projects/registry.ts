@@ -221,7 +221,7 @@ async function readBootstrapped(): Promise<{ registry: Registry; needsWrite: boo
   if (reg.projects.length > 0 && reg.currentPath) {
     return { registry: reg, needsWrite };
   }
-  const fallback = storedPath(process.env.CODEWIKI_TARGET ?? process.cwd());
+  const fallback = storedPath(process.env.CODEWIKI_TARGET?.trim() ? process.env.CODEWIKI_TARGET : process.cwd());
   if (!(await pathIsDirectory(fallback))) return { registry: reg, needsWrite };
 
   const root = await registeredProjectRoot(fallback);
@@ -636,9 +636,13 @@ export async function repointOutput(
   );
 }
 
-export async function setCurrentProject(path: string): Promise<Project> {
-  return mutateRegistry((reg) => {
+export async function setCurrentProject(
+  path: string,
+  validate?: (target: Project, projects: readonly Project[]) => Promise<void>,
+): Promise<Project> {
+  return mutateRegistry(async (reg) => {
     const target = requireProject(reg, path);
+    await validate?.(target, reg.projects);
     // The entry's own spelling, not the caller's: `currentPath` is matched
     // against `projects[].path` by the switcher's client-side render too, and
     // that comparison has no samePath to lean on.

@@ -267,7 +267,7 @@ export function useProfileAgent(
   );
   const canRun = selection.agentId !== "";
   return {
-    agents,
+    agents: profile === "workspaceAsk" && agents ? agents.filter(agent => agent.transport === "api") : agents,
     selection,
     set,
     canRun,

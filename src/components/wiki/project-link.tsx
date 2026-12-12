@@ -21,6 +21,7 @@ import { usePathname as useNextPathname, useRouter as useNextRouter } from "next
 import { useMemo, type ComponentProps } from "react";
 import { scopedWikiUrl, splitProjectPath } from "@/lib/wiki/placement/reader-url";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
+import { setupReturn } from "@/lib/wiki/placement/setup-return";
 
 export { useLinkStatus } from "next/link";
 
@@ -52,12 +53,34 @@ export function useScopedHref(): (href: string) => string {
   return useMemo(() => (href: string) => scopedHref(projectId, href), [projectId]);
 }
 
-type LinkProps = Omit<ComponentProps<typeof NextLink>, "href"> & { href: string };
+type LinkProps = Omit<ComponentProps<typeof NextLink>, "href"> & {
+  href: string;
+  /** A panel may resume on its full page after setup. */
+  setupReturnTo?: string;
+};
 
 /** `next/link`, for a URL that stays inside the tab's project. */
-export function Link({ href, ...rest }: LinkProps) {
+export function Link({ href, setupReturnTo, ...rest }: LinkProps) {
   const scoped = useScopedHref();
+  if (href === "/wiki/models") return <SetupLink {...rest} setupReturnTo={setupReturnTo && scoped(setupReturnTo)} />;
   return <NextLink href={scoped(href)} {...rest} />;
+}
+
+/** Capture the live query on navigation so a scope or map selection
+ * changed with replaceState is preserved too. */
+function SetupLink({ setupReturnTo, ...props }: Omit<LinkProps, "href">) {
+  const { projectId, wikiPath } = useProjectScope();
+  const href = WIKI_URL.test(wikiPath) ? scopedHref(projectId, "/wiki/models") : "/models";
+  const router = useNextRouter();
+  return (
+    <NextLink {...props} href={href} onNavigate={(event) => {
+      const { pathname, search, hash } = window.location;
+      const back = setupReturn(setupReturnTo ?? pathname + search + hash);
+      if (!back) return;
+      event.preventDefault();
+      router.push(`${href}?returnTo=${encodeURIComponent(back)}`);
+    }} />
+  );
 }
 
 type NextRouter = ReturnType<typeof useNextRouter>;

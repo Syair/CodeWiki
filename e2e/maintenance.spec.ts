@@ -150,7 +150,8 @@ test.describe("Model setup", () => {
       page.getByRole("heading", { name: "Page writing" }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Maintenance" })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Ask" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Ask", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Workspace Ask", exact: true })).toBeVisible();
 
     // The DeepSeek credential control, in whatever state this machine holds.
     const deepseekSection = page.getByRole("heading", {
@@ -185,9 +186,30 @@ test.describe("Model setup", () => {
 });
 
 test.describe("Ask", () => {
-  test("full page: loads with an h1, no console errors, and typing enables Send without submitting", async ({
+  test("keeps a draft across promotion and Agent setup, without sending before setup", async ({ page }) => {
+    await page.route("**/api/agents*", route => route.fulfill({ json: { agents: [] } }));
+    await page.goto(await projectUrl(page, "/wiki/features"));
+    const dialog = page.getByRole("dialog", { name: "Ask the wiki" });
+    await clickUntil(page.getByRole("button", { name: "Ask the wiki" }), dialog);
+    const draft = "How is a changed checkout handled?";
+    await dialog.getByRole("textbox", { name: "Question" }).fill(draft);
+    await expect(dialog.getByRole("button", { name: "Send question" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Open as full page" }).click();
+    await expect(page.getByRole("heading", { name: "Ask", exact: true })).toBeVisible();
+    const field = page.getByRole("textbox", { name: "Question" });
+    await expect(field).toHaveValue(draft);
+    await page.getByRole("link", { name: "Set up an Agent for Ask" }).click();
+    await page.getByRole("link", { name: /Return to task/ }).click();
+    await expect(field).toHaveValue(draft);
+    await expect(page.getByRole("button", { name: "Send question" })).toBeDisabled();
+  });
+
+  test("full page: loads with an h1, no console errors, and typing enables Send with an Agent", async ({
     page,
   }) => {
+    await page.route("**/api/agents*", route => route.fulfill({ json: { agents: [
+      { id: "codex", name: "Codex", transport: "cli", available: true, version: null },
+    ] } }));
     const errors = await collectConsoleErrors(page, async () => {
       await page.goto(await projectUrl(page, "/wiki/ask"));
       await expect(page.locator("h1")).toHaveText("Ask");
@@ -206,6 +228,44 @@ test.describe("Ask", () => {
     // configured, which this suite must not depend on.
     await input.fill("What does this wiki cover?");
     await expect(send).toBeEnabled();
+  });
+
+  test("a composing Enter keeps the question, Shift+Enter adds a line, and Enter sends once", async ({ page }) => {
+    await page.route("**/api/agents*", route => route.fulfill({ json: { agents: [
+      { id: "codex", name: "Codex", transport: "cli", available: true, version: null },
+    ] } }));
+    const asked: string[] = [];
+    await page.route("**/api/ask", route => {
+      asked.push(route.request().postDataJSON().question);
+      return route.fulfill({ status: 503, json: { error: "Try again shortly" } });
+    });
+    await page.goto(await projectUrl(page, "/wiki/ask"));
+    const input = page.getByRole("textbox", { name: "Question" });
+    await input.fill("Test ");
+    await expect(page.getByRole("button", { name: "Send question" })).toBeEnabled();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", { text: "pin", selectionStart: 3, selectionEnd: 3 });
+    await expect(input).toHaveValue("Test pin");
+    // The IME consumes the character event. Send the physical key events
+    // during Chromium composition, then let the IME commit its candidate.
+    await input.evaluate(el => el.addEventListener("keydown", e => {
+      if (!(e instanceof KeyboardEvent)) return;
+      el.setAttribute("data-composing-key", `${e.key}:${e.isComposing}`);
+    }, { once: true }));
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    await cdp.send("Input.dispatchKeyEvent", { ...enter, type: "rawKeyDown" });
+    await cdp.send("Input.dispatchKeyEvent", { ...enter, type: "keyUp" });
+    await expect(input).toHaveAttribute("data-composing-key", "Enter:true");
+    await cdp.send("Input.insertText", { text: "拼" });
+    await expect(input).toHaveValue("Test 拼");
+    await input.press("Shift+Enter");
+    await page.keyboard.insertText("音");
+    await expect(input).toHaveValue("Test 拼\n音");
+    expect(asked).toEqual([]);
+    await input.press("Enter");
+    await expect(page.getByText("Try again shortly")).toBeVisible();
+    await expect(input).toHaveValue("Test 拼\n音");
+    expect(asked).toEqual(["Test 拼\n音"]);
   });
 
   test("overlay: opens from the reader, shows the input, and Escape closes it", async ({

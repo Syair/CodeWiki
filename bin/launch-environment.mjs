@@ -8,8 +8,17 @@
  */
 
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { readEnvFlag } from "./env-flag.mjs";
+
+/** @param {string | null} argument @param {string | undefined} env @param {string} cwd */
+export function launchTarget(argument, env, cwd) {
+  const configured = env?.trim() ? env : null;
+  return {
+    target: resolve(cwd, argument ?? configured ?? "."),
+    source: argument !== null ? "path" : configured ? "CODEWIKI_TARGET" : "cwd",
+  };
+}
 
 /**
  * Whether to open the default browser on the served URL: not under
