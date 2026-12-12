@@ -21,6 +21,7 @@ import {
   applyDiscoveryDecision, checkDiscoveryAnswer, DiscoveryAnswerSchema, discoveryCandidateId, publicText,
   type Decision, type DiscoveryProposal, type DiscoveryRow,
 } from "./proposal";
+import { checkDiscoveryScope } from "./agent-scope";
 import { createSourceSealer, isExactSourcePath } from "./sealed-source";
 
 const LIMITS = { requests: 4, inputTokens: 8_000, outputTokens: 4_096 };
@@ -43,7 +44,7 @@ const OMITTED = "The Agent omitted a decision for this candidate.";
 const INVALID = "The Agent did not return a validated decision.";
 const BUDGET = "The Agent budget stopped evaluation before a decision was validated.";
 
-function discoveryDiagnostics() {
+function discoveryDiagnostics(agent: Agent) {
   return {
     discovered: 0,
     lowerBound: false,
@@ -67,7 +68,7 @@ function discoveryDiagnostics() {
     gaps: [] as DiscoveryGap[],
     gapsOmitted: 0,
     budgetStop: null as RequestBudgetStop | null,
-    mode: "native" as "native" | "pack-only",
+    mode: agent.toolChannel === "api" && agent.runtimePolicy ? "native" as const : "pack-only" as const,
   };
 }
 
@@ -83,6 +84,7 @@ function discoveryUsage() {
 }
 
 type Detail = {
+  agentScope?: string;
   workspaceId: string;
   step: "scanning" | "preparing" | "evaluating" | "finished";
   usage: ReturnType<typeof discoveryUsage>;
@@ -90,11 +92,12 @@ type Detail = {
   proposal: DiscoveryProposal | null;
 };
 
-export type DiscoverySnapshot = Omit<RunSnapshot<Detail>, "proposal" | "projectPath"> & {
+export type DiscoverySnapshot = Omit<RunSnapshot<Detail>, "proposal" | "projectPath" | "agentScope"> & {
   proposal: { rows: DiscoveryRow[]; workspaceRevision: WorkspaceMapRevision } | null;
 };
 
 type DiscoveryStart = {
+  agentScope?: string;
   basis: WorkspaceBasis;
   members: ResolvedMember[];
   location: string;
@@ -110,14 +113,16 @@ const unavailable = (error: unknown): never => {
   throw error;
 };
 
-export async function prepareDiscoveryStart(workspaceId: string, signal: AbortSignal): Promise<DiscoveryStart> {
+export async function prepareDiscoveryStart(workspaceId: string, signal: AbortSignal, agentScope?: string): Promise<DiscoveryStart> {
   try {
     // Hold the save-location lock only for the definition and Workspace map.
-    const start = await withWorkspaceLocation(workspaceId, async (location, definition) => ({
-      basis: await readWorkspaceDefinitionBasis(definition, location),
-      definition,
-      location,
-    }), { readOnly: true });
+    const start = await withWorkspaceLocation(workspaceId, async (location, definition) => {
+      if (agentScope !== undefined) {
+        await checkDiscoveryScope(agentScope, location, definition);
+        requireDiscoverySlot(workspaceId);
+      }
+      return { basis: await readWorkspaceDefinitionBasis(definition, location), definition, location };
+    }, { readOnly: true });
     signal.throwIfAborted();
     const members = await resolveWorkspaceMembers(start.definition, { readOnly: true });
     signal.throwIfAborted();
@@ -127,6 +132,7 @@ export async function prepareDiscoveryStart(workspaceId: string, signal: AbortSi
       signal.throwIfAborted();
     }
     return {
+      agentScope,
       basis: { ...start.basis, members: memberBasis },
       members,
       location: start.location,
@@ -176,6 +182,7 @@ async function matchMembers(
 function publicSnapshot(snapshot: RunSnapshot<Detail> | null): DiscoverySnapshot | null {
   if (!snapshot) return null;
   const { proposal, projectPath, agent, ...publicFields } = snapshot;
+  delete publicFields.agentScope;
   return {
     ...publicFields,
     workspaceId: projectPath.slice("workspace:".length),
@@ -198,7 +205,7 @@ async function evaluate(
 ) {
   const { basis, members, location, agent } = input;
   const { signal } = ctx;
-  const diagnostics = discoveryDiagnostics();
+  const diagnostics = discoveryDiagnostics(agent);
   const metered = meteredAgent(agent, (call) => {
     // A denied outbound request is an invocation, but its prompt was not billed.
     if (!call.invocation || call.invocation.apiRounds || call.usage) recordCall(usage, call);
@@ -297,7 +304,6 @@ async function evaluate(
   const proposal: DiscoveryProposal = { basis, rows: [], dependencies: new Map() };
   const sealer = createSourceSealer(signal);
   const retrievalFor = createEvidenceRetrieval(signal);
-  diagnostics.mode = agent.toolChannel === "api" && agent.runtimePolicy ? "native" : "pack-only";
   try {
     while (proposal.rows.length < REVIEW_ROWS && pending.length > 0 && ledger.remaining > 0 && !diagnostics.budgetStop) {
       publish("preparing");
@@ -404,11 +410,12 @@ async function evaluate(
 
 const store = createRunStore<Detail, Start>({
   kind: "workspace-relationship-discovery",
-  initialDetail: ({ basis }) => ({
+  initialDetail: ({ basis, agentScope, agent }) => ({
+    agentScope,
     workspaceId: basis.workspaceId,
     step: "scanning",
     usage: discoveryUsage(),
-    diagnostics: discoveryDiagnostics(),
+    diagnostics: discoveryDiagnostics(agent),
     proposal: null,
   }),
   async execute(input, ctx) {
@@ -463,6 +470,19 @@ export function startDiscoveryRun(
 
 export function readDiscoveryRun(workspaceId: string): DiscoverySnapshot | null {
   return publicSnapshot(store.get(runKey(workspaceId)));
+}
+
+/** Each stateless read names the exact run as well as the selected folder.
+ * A moved or edited Workspace requires a new review in the app. */
+export async function readAgentDiscoveryRun(workspaceId: string, runId: string, scope: string): Promise<DiscoverySnapshot> {
+  return withWorkspaceLocation(workspaceId, async (location, definition) => {
+    await checkDiscoveryScope(scope, location, definition);
+    const current = requireRun(workspaceId, runId);
+    if (current.agentScope !== scope) {
+      throw new OperationError("conflict", "This run does not belong to the selected Workspace definition.");
+    }
+    return publicSnapshot(current)!;
+  }, { readOnly: true });
 }
 
 export function readDiscoveryProposal(workspaceId: string, runId: string): DiscoveryProposal | null {

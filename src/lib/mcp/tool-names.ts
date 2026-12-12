@@ -32,6 +32,7 @@ export const MCP_READ_TOOL_NAMES = [
   "get_page",
   "get_routing_map",
   "get_source",
+  "get_workspace_discovery",
   "get_workspace_impact",
   "get_workspace_impact_detail",
   "get_workspace_map",
@@ -51,6 +52,7 @@ const MCP_WRITE_TOOL_NAMES = [
   "repair_crosslink",
   "revalidate_page",
   "save_page",
+  "start_workspace_discovery",
 ] as const;
 
 export type McpToolName =
@@ -61,11 +63,13 @@ export type McpToolName =
  * Write tools only a direct-authority server registers. An Unattended run
  * never Revalidates and never edits the Feature map, so the unattended Live
  * endpoint drops `revalidate_page` and `edit_feature_map`; `save_page` stays,
- * refusing updates and taking creates.
+ * refusing updates and taking creates. Discovery starts may incur model costs
+ * and reserve a review slot, so only a direct endpoint can start them.
  */
 const MCP_DIRECT_ONLY_TOOL_NAMES = [
   "edit_feature_map",
   "revalidate_page",
+  "start_workspace_discovery",
 ] as const satisfies readonly (typeof MCP_WRITE_TOOL_NAMES)[number][];
 
 /** Every tool the default (writable) server lists, in `tools/list` sort order. */

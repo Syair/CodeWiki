@@ -21,6 +21,7 @@ import { revalidateCommand, REVALIDATE_USAGE } from "./revalidate";
 import { statusCommand, STATUS_USAGE } from "./status";
 import { sweepCommand, SWEEP_USAGE } from "./sweep";
 import { workspaceMapCommand, WORKSPACE_MAP_USAGE } from "./workspace-map";
+import { workspaceDiscoveryCommand, WORKSPACE_DISCOVERY_USAGE } from "./workspace-discovery";
 import { workspaceImpactCommand, WORKSPACE_IMPACT_USAGE } from "./workspace-impact";
 
 type Command = {
@@ -81,6 +82,11 @@ const RESERVED_COMMANDS = {
     summary: "read a Workspace's Externals and Connections, or add, edit or remove one (marked unverified)",
     usage: WORKSPACE_MAP_USAGE,
   },
+  "workspace-discovery": {
+    run: workspaceDiscoveryCommand,
+    summary: "start or read a Relationship Discovery Run for human review in the app",
+    usage: WORKSPACE_DISCOVERY_USAGE,
+  },
   "workspace-impact": {
     run: workspaceImpactCommand,
     summary: "summarize potential Workspace impact and expand its evidence",
@@ -98,13 +104,14 @@ function cliUsage(): string {
     const command: Command | null = RESERVED_COMMANDS[name];
     return command ? [[name, command] as const] : [];
   });
+  const width = Math.max(...shipped.map(([name]) => name.length)) + 2;
   return [
     "Usage: codewiki <command> [options]",
     "       codewiki [serve] [path] [--port N] [--no-open]",
     "",
     "Commands:",
-    ...shipped.map(([name, command]) => `  ${name.padEnd(14)}${command.summary}`),
-    `  ${"serve".padEnd(14)}start the web app on a codebase (the default without a command)`,
+    ...shipped.map(([name, command]) => `  ${name.padEnd(width)}${command.summary}`),
+    `  ${"serve".padEnd(width)}start the web app on a codebase (the default without a command)`,
     "",
     "Run `codewiki <command> --help` for a command's options.",
     "",

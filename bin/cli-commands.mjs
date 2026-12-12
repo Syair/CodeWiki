@@ -30,8 +30,8 @@ export function collisionMessage(argv, cwd = process.cwd()) {
   if (!existsSync(path) || !statSync(path).isDirectory()) return null;
   return (
     `"${name}" is a CodeWiki command and also a directory here.\n` +
-    (name === "workspace-impact"
-      ? "To run the command, choose a subcommand: codewiki workspace-impact summary --help\n"
+    (name === "workspace-impact" || name === "workspace-discovery"
+      ? `To run the command, choose a subcommand: codewiki ${name} ${name === "workspace-impact" ? "summary" : "start"} --help\n`
       : `To run the command, name the source: codewiki ${name} --source .\n`) +
     `To open the web app on that directory, run: codewiki serve ${name}`
   );

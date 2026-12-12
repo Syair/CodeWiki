@@ -138,6 +138,8 @@ Project-scoped commands take `--source <dir>` and `--wiki <dir>`. These override
 
 `workspace-impact summary` returns potential Workspace impact and coverage for two local commits, a declared diff, or file, symbol and Feature seeds. `workspace-impact detail` expands selected item or evidence ids in a later process. The operation uses the explicitly selected save location and verifies its registered membership. See the [Workspace impact API and CLI guide](src/lib/wiki/workspace-impact/README.md#http-and-cli) for request shapes, limits and the Agent recipe.
 
+`workspace-discovery start` asks the running local app to gather evidence for human review. `workspace-discovery read` retrieves that run by id. Choose `--agent claude` or `--agent codex` for evidence only. Selecting `--agent deepseek` can incur model charges. See [Workspace Relationship Discovery](src/lib/wiki/relationship-discovery/README.md).
+
 Exit statuses are shared across commands: `0` success, `1` a check that found a difference or a step that failed, `2` a refusal, `3` a partial result, `64` a usage error, `78` missing or invalid target configuration. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
 
 ### Generate a wiki
@@ -255,6 +257,7 @@ The endpoint provides read operations such as:
 - `get_coverage`, `check_dedup`, and `check_drift`
 - `get_feature_map` and `get_workspace_map`
 - `get_workspace_impact` and `get_workspace_impact_detail` for potential Workspace impact and its evidence
+- `get_workspace_discovery` to read a named Relationship Discovery Run and the evidence behind its proposal
 - `get_authoring_guide`
 
 It also provides validated write operations:
@@ -270,6 +273,8 @@ The calling Agent authors the Page body; CodeWiki validates that References reso
 Set `CODEWIKI_WORKSPACE_DIR` to the optional exact absolute path of a Workspace's save location, the folder holding `workspace.json`. The Workspace tools report when it is unset. Workspace map edits use the map file and the server's own project to check evidence and mark each edit unverified. A person approves or rejects each edit in the app's Workspace Feature map after checks against the members.
 
 Workspace impact uses that save location and the local registry to verify the Workspace and its member checkouts. Request `get_workspace_impact`, inspect coverage, then pass its context and selected ids to `get_workspace_impact_detail`. Detail can run in a later process using the same Workspace and local CodeWiki user state. Use the indicated code locations and widen the investigation where coverage is missing. See the [MCP schema and examples](src/lib/wiki/workspace-impact/README.md#live-endpoint-mcp).
+
+Direct, writable sessions can also call `start_workspace_discovery` to request a scan by the running local app. Read the result with `get_workspace_discovery` and review it in the Workspace Feature map. Only a person in the app approves eligible Connections. See the [Agent workflow](src/lib/wiki/relationship-discovery/README.md#use-the-live-endpoint).
 
 Set `CODEWIKI_MCP_READONLY=1` to expose only the read surface: the write tools are withheld from `tools/list` entirely, and the read operations that would otherwise persist a derived import-graph cache compute it in memory instead, so the wiki directory is left untouched. The variable accepts `1`, `true`, `yes`, or `on` to enable read-only and `0`, `false`, `no`, `off`, or empty to disable it (case-insensitive). Any other value enables read-only and logs a warning on stderr — an unreadable setting of a write gate is resolved by keeping the gate closed.
 
@@ -394,7 +399,7 @@ bin/                  CLI, MCP, and drift-nudge shims
 scripts/              Build and validation scripts
 skills/               Portable CodeWiki Agent skills
 src/app/              Next.js routes and API endpoints
-src/cli/              Headless commands (codewiki status, sweep, index, pr, revalidate, project-id, feature-map, workspace-map, workspace-impact)
+src/cli/              Headless commands (codewiki status, sweep, index, pr, revalidate, project-id, feature-map, workspace-map, workspace-impact, workspace-discovery)
 src/components/       Reader, planning, and UI components
 src/lib/agents/       Local Agent detection and invocation
 src/lib/code/         Tree-sitter grammars, symbol index, hashing, import graph

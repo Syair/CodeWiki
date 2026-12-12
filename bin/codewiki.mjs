@@ -228,12 +228,9 @@ function openBrowser() {
   opener.unref();
 }
 
-// Advertise the live server so an Agent skill can find the running instance
-// and its local token (README, "~/.codewiki/server.json"). The record was
-// added for the expand endpoint, since retired; nothing in this repository
-// reads it now, but it is a documented record of the published CLI, so it
-// stays until that contract is withdrawn. One global file: the server
-// resolves the project per request.
+// The headless CLI and Live endpoint use this private record to reach the
+// running app for Workspace Relationship Discovery. The app verifies the
+// requested save location independently of the launcher’s current project.
 const serverInfoPath = join(stateDir, "server.json");
 async function writeServerInfo() {
   try {

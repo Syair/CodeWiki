@@ -22,7 +22,9 @@ import { parseProjectId } from "@/lib/wiki/placement/policy";
 import { featureMapPath, wikiPolicyPath, WIKI_DIR } from "@/lib/wiki/store/layout";
 import type { ReferenceAnchor } from "@/lib/wiki/page/schema";
 import { collectWorkspaceRelationshipEvidence } from "@/lib/wiki/workspace/relationship-evidence";
+import { judgeConnections } from "@/lib/wiki/workspace/connection-drift";
 import { readHttpSurface } from "@/lib/wiki/workspace/http-routes";
+import { readMapMember } from "@/lib/wiki/workspace/map-members";
 import { agentChangeExternals } from "@/lib/wiki/workspace/workspace-map-agent";
 import { readWorkspaceMap } from "@/lib/wiki/workspace/workspace-map-read";
 import { ConnectionIdSchema, MAX_CONNECTIONS, serializeWorkspaceMap, type Connection, type External } from "@/lib/wiki/workspace/workspace-map-file";
@@ -30,6 +32,7 @@ import { readWorkspaceMapFile, workspaceMapPath, workspaceMapRevision } from "@/
 import { POST as postDecision } from "@/app/api/workspaces/relationship-discovery/decision/route";
 import { answer, callTools, createFakeAgent, createScriptedModel, type ScriptedTurn } from "@/test/agents";
 import { testFeature, testMap } from "@/test/feature-map";
+import { fixedPlacement } from "@/test/fixed-placement";
 import { scratchDir } from "@/test/scratch-dir";
 import type { Decision, DiscoveryRow } from "./proposal";
 import { cancelDiscoveryRun, discardDiscoveryRun, prepareDiscoveryStart, readDiscoveryProposal, readDiscoveryRun, startDiscoveryRun } from "./run";
@@ -325,7 +328,6 @@ describe("Relationship Discovery approval", { timeout: APPROVAL_TIMEOUT }, () =>
     expect((await read()).connections[0]?.verdict?.state).toBe("stale");
   }, 15_000);
 
-  // Creates two Git histories and recaptures Python decorator and handler evidence.
   it("captures both the FastAPI decorator and handler and detects decorator-only Drift", async () => {
     const source = '@app.get("/orders")\r\ndef orders():\r\n    return []\r\n';
     const handler: ReferenceAnchor = { kind: "symbol", path: "main.py", symbol: "orders" };
@@ -334,18 +336,27 @@ describe("Relationship Discovery approval", { timeout: APPROVAL_TIMEOUT }, () =>
     expect(rows[0]?.evidence[0]?.previews?.route).toBe('@app.get("/orders")');
     const response = await approve();
     expect(response.status, await response.clone().text()).toBe(200);
-    const members = await resolveWorkspaceMembers(fixture.workspace);
-    const read = () => readWorkspaceMap(members, { member: null, feature: null }, fixture.workspace.location);
-    const saved = (await read()).connections[0]!;
+    const saved = await readWorkspaceMapFile(fixture.workspace.location!);
+    if (saved.status !== "ok") throw new Error("Expected a readable Workspace map");
+    expect(saved.file.connections).toHaveLength(1);
+    const connection = saved.file.connections[0]!;
     const decorator = reference("main.py", 1);
-    expect(saved.connection.evidence.map(({ reference }) => reference)).toEqual([reference("Client.ts", 1), handler, decorator]);
-    expect(saved.verdict?.state).toBe("fresh");
+    expect(connection.evidence.map(({ reference }) => reference)).toEqual([reference("Client.ts", 1), handler, decorator]);
+
+    // Approval captured both checkouts at HEAD. Only the decorator changes.
+    // Keep the real source reads and parser, and leave the two full map
+    // reads (including Git history placement) to the integration case above.
+    const members = await Promise.all((await resolveWorkspaceMembers(fixture.workspace)).map(readMapMember));
+    const read = async () => (await judgeConnections(saved.file.connections, members, {
+      openPlacement: async () => fixedPlacement(),
+    }))[connection.connectionId];
+    expect((await read())?.state).toBe("fresh");
     await writeFile(join(fixture.api.path, "main.py"), source.replace("/orders", "/other"));
-    expect((await read()).connections[0]?.verdict).toMatchObject({
+    expect(await read()).toMatchObject({
       state: "stale",
       evidence: [{ status: "fresh" }, { reference: handler, status: "fresh" }, { reference: decorator, status: "stale" }],
     });
-  }, 15_000);
+  });
 
   it("refuses both malformed UTF-8 sequences FFFD would otherwise equate", async () => {
     const fixture = await approvalShop();
