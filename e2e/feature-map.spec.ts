@@ -155,6 +155,43 @@ test("the breadcrumb, the browser's Back and a copied URL each restore the level
   await expect(domainCards(page).first()).toBeVisible();
 });
 
+test("the rightmost and lowest Features stay in view on resize, and Escape restores the diagram", async ({ page }) => {
+  const large = { width: 1920, height: 1080 };
+  await page.setViewportSize(large);
+  await page.goto(await projectUrl(page, "/wiki/features?view=overview"));
+  const canvas = diagram(page);
+  const cards = canvas.locator(FEATURE_CARD);
+  await expect(cards.first()).toBeVisible();
+  const position = () =>
+    canvas.evaluate((el) => [el.scrollLeft, el.scrollTop, el.closest("[data-relation-root]")!.scrollTop]);
+  const arrows = canvas.locator("[data-flow-arrow]");
+  const cardCount = await cards.count();
+  const arrowCount = await arrows.count();
+  for (const edge of ["right", "bottom"] as const) {
+    const index = await cards.evaluateAll((links, side) => {
+      const edges = links.map((link) => link.getBoundingClientRect()[side]);
+      return edges.indexOf(Math.max(...edges));
+    }, edge);
+    const card = cards.nth(index);
+    await card.scrollIntoViewIfNeeded();
+    const before = await position();
+    await card.click();
+    await expect(featureTitle(page)).toBeFocused();
+    await expect(featureTitle(page)).toBeInViewport({ ratio: 0.99 });
+    await expect(card).toBeInViewport({ ratio: 0.99 });
+    await expect(cards).toHaveCount(cardCount);
+    await expect(arrows).toHaveCount(arrowCount);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(card).toBeInViewport({ ratio: 0.99 });
+    await expect(featureTitle(page)).toBeInViewport({ ratio: 0.99 });
+    await page.setViewportSize(large);
+    await featureMap(page).evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await page.keyboard.press("Escape");
+    await expect(card).toBeFocused();
+    await expect.poll(position).toEqual(before);
+  }
+});
+
 test("two loads of one Feature domain lay out the same diagram", async ({ page }) => {
   await openFirstDomain(page);
   // Measured from the panel, so where the map happens to be scrolled to does not count.
@@ -256,6 +293,14 @@ test("the overview draws every hand-over at once and lights the whole path throu
   await overview.locator("[data-alone-list] a").first().click();
   await expect(featureTitle(page)).toBeVisible();
   await expect(page).toHaveURL(/[?&]view=overview(&|$)/);
+
+  // A direct link starts with the list collapsed. Its group represents
+  // the selected Feature on the diagram and takes focus on returning.
+  await page.reload();
+  await expect(featureTitle(page)).toBeFocused();
+  await expect(alone).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Escape");
+  await expect(alone).toBeFocused();
 });
 
 test("a Feature names the Features it shares a State chart, a Page or a source file with, each with a reason", async ({
@@ -384,11 +429,31 @@ test("an evidence name on a Feature and on a transition opens the cited source",
   const source = page.getByRole("dialog");
 
   // A piece of the Feature's Map evidence opens the window a Citation opens.
-  await selectedFeature(page).getByRole("button", { name: /^Open the source of / }).first().click();
-  await expect(source).toBeVisible();
+  const opener = selectedFeature(page).getByRole("button", { name: /^Open the source of / }).first();
+  let release!: () => void;
+  const loading = new Promise<void>((done) => { release = done; });
+  await page.route("**/api/source?*", async (route) => {
+    await loading;
+    await route.continue();
+  });
+  const frame = async () => [
+    await source.boundingBox(),
+    await source.getByRole("button", { name: "Close", exact: true }).boundingBox(),
+  ];
+  await opener.click();
+  let before: Awaited<ReturnType<typeof frame>>;
+  try {
+    await expect(source.getByRole("status")).toBeVisible();
+    before = await frame();
+  } finally {
+    release();
+  }
   await expect(source.getByText(/^lines \d+–\d+ of \d+/)).toBeVisible({ timeout: FIRST_RENDER_TIMEOUT_MS });
+  expect(await frame()).toEqual(before);
+  await expect(source.getByRole("link", { name: "Open in editor" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(source).toBeHidden();
+  await expect(opener).toBeFocused();
   // The window took that Escape: the map is still on the Feature.
   await expect(page).toHaveURL(urlEnding(feature.href));
   await expect(selectedFeature(page)).toBeVisible();

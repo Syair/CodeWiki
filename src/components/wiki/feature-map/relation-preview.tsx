@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useRouter } from "@/components/wiki/project-link";
-import { mapMoveSettled, takeMapMoveGlide, useMapGo } from "./map-go";
+import { DETAIL_ID, PANEL_ID } from "./feature-dom-id";
+import { useMapGo } from "./map-go";
 
 /** One card a card or a tie lights: its Feature id or Feature domain key, the relation's kind, and its tag. */
 export type PreviewEntry = { id: string; kind: string; tag: string };
@@ -15,11 +16,14 @@ let returnFocus: string | null = null;
 
 /** Set by the navigator when it moves on a click, before the move renders. */
 export function rememberReturnFocus(id: string | null): void {
-  if (id) returnFocus = id;
+  returnFocus = id;
 }
 
+// A collapsed overview group stands in for each of its Features, including on a direct link.
 const cardsOf = (root: ParentNode, id: string) =>
-  root.querySelectorAll<HTMLElement>(`[data-feature-id="${id}"], [data-domain-key="${id}"]`);
+  root.querySelectorAll<HTMLElement>(
+    `[data-feature-id="${id}"], [data-domain-key="${id}"], [data-alone-features~="${id}"]`,
+  );
 
 /**
  * The Feature map's relation preview. Under the pointer or the keyboard
@@ -121,31 +125,68 @@ export function RelationPreview({
     };
   }, []);
 
+  const beforeDetail = useRef<{ panel: HTMLElement; top: number; left: number; pan: number } | null>(null);
   const [scrollId, focusId, block] = [arrival?.scrollId ?? null, arrival?.focusId ?? null, arrival?.block];
-  useEffect(() => {
+  useLayoutEffect(() => {
     clear.current();
     const back = returnFocus;
-    // Forgotten after this task and not at once: the level above is often a
-    // new route, so the view mounts afresh, and a development build runs a
-    // fresh mount's effects twice.
+    // A new route can mount twice in development. Remember the card for
+    // both passes, and forget it before the next navigation.
     setTimeout(() => {
       if (returnFocus === back) returnFocus = null;
     }, 0);
-    const card = back ? cardsOf(document, back)[0] : undefined;
+    const root = document.querySelector<HTMLElement>("[data-relation-root]");
+    const panel = document.getElementById(PANEL_ID);
+    const canvas = panel?.querySelector<HTMLElement>("[data-flow-diagram]");
+    const card = back ? cardsOf(root ?? document, back)[0] : undefined;
     const target = card ?? (scrollId ? document.getElementById(scrollId) : null);
-    // Focus lands at once and never scrolls; the view is brought to it once the move has settled.
     (card ?? (focusId ? document.getElementById(focusId) : null))?.focus({ preventScroll: true });
-    let live = true;
-    // Landing from another page jumps straight there; an animated move on the map glides on from where it settled.
-    const glide = takeMapMoveGlide();
-    void mapMoveSettled().then(() => {
-      if (!live || !target?.isConnected) return;
-      target.scrollIntoView({ block: card ? "nearest" : block, behavior: glide ? "smooth" : "auto" });
-    });
-    return () => {
-      live = false;
-    };
-  }, [level, scrollId, focusId, block]);
+
+    // Position both the box and the first lines of the detail before the
+    // browser takes its snapshot. Scrolling the entire article into view
+    // would move an already visible diagram every time the article is long.
+    if (root && panel && target?.id === DETAIL_ID) {
+      if (beforeDetail.current?.panel !== panel) {
+        beforeDetail.current = { panel, top: root.scrollTop, left: canvas?.scrollLeft ?? 0, pan: canvas?.scrollTop ?? 0 };
+      }
+      const reveal = (resizing: boolean) => {
+        const bounds = root.getBoundingClientRect();
+        const reading = resizing && target.getBoundingClientRect().top < bounds.top;
+        const offset = root.scrollTop;
+        // Let the browser account for both scrollbars, including when a
+        // sidebar resize moves the detail from beside the diagram to below.
+        const selected = from ? cardsOf(panel, from)[0] : undefined;
+        selected?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        if (reading) {
+          // Resizing should pan the diagram without losing our place in a long detail.
+          root.scrollTop = offset;
+          return;
+        }
+        const top = target.getBoundingClientRect().top;
+        const latest = bounds.bottom - Math.min(180, bounds.height);
+        if (top < bounds.top) root.scrollTop += top - bounds.top - 12;
+        else if (top > latest) root.scrollTop += top - latest;
+      };
+      reveal(false);
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(() => reveal(true));
+        observer.observe(root);
+        return () => observer.disconnect();
+      }
+      return;
+    }
+
+    const previous = beforeDetail.current;
+    beforeDetail.current = null;
+    if (previous && root && previous.panel === panel) {
+      root.scrollTop = previous.top;
+      if (canvas) {
+        canvas.scrollLeft = previous.left;
+        canvas.scrollTop = previous.pan;
+      }
+    }
+    target?.scrollIntoView({ block: card ? "nearest" : block, inline: "nearest", behavior: "instant" });
+  }, [level, scrollId, focusId, block, from]);
 
   useEffect(() => {
     if (!up) return;

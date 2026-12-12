@@ -12,9 +12,9 @@ import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
 import { Link } from "@/components/wiki/project-link";
 import { handOverSentence } from "./app-flow";
 import { LINK } from "./feature-detail";
-import { PANEL_ID, PANEL_TITLE_ID, transitionName } from "./feature-dom-id";
+import { PANEL_ID, PANEL_TITLE_ID } from "./feature-dom-id";
 import { FeatureFlowDetail } from "./feature-flow-detail";
-import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "./flow-canvas";
+import { BOX_EMPHASIS, FLOW_COLUMNS, FLOW_PANE, FlowCanvas, placed, type FlowEmphasis } from "./flow-canvas";
 import { plural } from "./plural";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -32,8 +32,7 @@ function FeatureNode({ feature, emphasis, selected }: { feature: FeatureBox; emp
       data-links-state-chart={feature.chart === "linked" ? "" : undefined}
       data-emphasis={selected ? "selected" : emphasis}
       aria-current={selected ? "true" : undefined}
-      style={{ viewTransitionName: transitionName("feature", feature.featureId) }}
-      className={`flex h-full flex-col justify-center rounded-lg border px-2.5 text-center shadow-sm transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 ${FOCUS} ${BOX_EMPHASIS[selected ? "selected" : emphasis]}`}
+      className={`flex h-full scroll-m-2 flex-col justify-center rounded-lg border px-2.5 text-center shadow-sm transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 ${FOCUS} ${BOX_EMPHASIS[selected ? "selected" : emphasis]}`}
     >
       <span className="line-clamp-4 text-[13px] font-medium leading-[18px]">{feature.name}</span>
       {feature.chart !== null && (
@@ -80,7 +79,6 @@ export function OverviewFlowView({
       id={PANEL_ID}
       aria-labelledby={PANEL_TITLE_ID}
       data-overview
-      style={{ viewTransitionName: transitionName("panel") }}
       className="@container"
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -92,9 +90,10 @@ export function OverviewFlowView({
         </span>
       </div>
 
-      <div className={`mt-3 grid items-start gap-4 ${selected ? "@4xl:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
-        <div className="hidden min-w-0 md:block">
+      <div className={`mt-3 grid items-start gap-4 ${selected ? FLOW_COLUMNS : ""}`}>
+        <div className={FLOW_PANE}>
           <FlowCanvas
+            selectable
             layout={layout}
             label="Every hand-over of the map, by Feature domain"
             arrows={flow.arrows.map((arrow) => ({
@@ -147,8 +146,9 @@ export function OverviewFlowView({
                         aria-expanded={isOpen}
                         aria-controls={isOpen ? ALONE_PANEL_ID : undefined}
                         data-alone-box={frame.key}
+                        data-alone-features={isOpen ? undefined : frame.alone.map((item) => item.featureId).join(" ")}
                         onClick={() => setOpenFrame(isOpen ? null : frame.key)}
-                        className={`rounded-lg border border-dashed px-2 text-center text-[13px] ${FOCUS} ${
+                        className={`scroll-m-2 rounded-lg border border-dashed px-2 text-center text-[13px] ${FOCUS} ${
                           holdsSelected
                             ? BOX_EMPHASIS.selected
                             : isOpen
@@ -196,7 +196,13 @@ export function OverviewFlowView({
               <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm" data-alone-list>
                 {shown.alone.map((feature) => (
                   <li key={feature.featureId}>
-                    <Link href={overviewFeatureWikiUrl(feature)} scroll={false} data-feature-id={feature.featureId} className={LINK}>
+                    <Link
+                      href={overviewFeatureWikiUrl(feature)}
+                      scroll={false}
+                      data-feature-id={feature.featureId}
+                      aria-current={feature.featureId === selectedId ? "true" : undefined}
+                      className={LINK}
+                    >
                       {feature.name}
                     </Link>
                   </li>

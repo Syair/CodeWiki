@@ -3,6 +3,13 @@ import type { FlowLayout, Point, Rect } from "@/lib/util/flow-layout";
 /** How an arrow or a box stands while a Feature is selected: on its path, faded, or neither. */
 export type FlowEmphasis = "lit" | "faded" | "plain";
 
+// Leave room for a three-column flow at its native size. The reader can
+// resize the sidebar, so the available map width decides when to stack.
+export const FLOW_COLUMNS =
+  "@min-[60rem]:gap-3 @min-[64rem]:gap-4 @min-[60rem]:grid-cols-[minmax(0,1fr)_clamp(18rem,calc(100%_-_42.25rem),22.75rem)]";
+export const FLOW_PANE =
+  "hidden min-w-0 md:block @min-[60rem]:sticky @min-[60rem]:top-3 @min-[60rem]:max-h-[calc(100dvh-5rem)] @min-[60rem]:overflow-y-auto";
+
 /** One arrow to draw: its id in the layout, how it stands, and the facts the tests and the styles read. */
 export type CanvasArrow = {
   id: string;
@@ -70,12 +77,15 @@ export function FlowCanvas({
   layout,
   arrows,
   label,
+  selectable = false,
   children,
 }: {
   layout: FlowLayout;
   arrows: readonly CanvasArrow[];
   /** What the diagram shows, for the scrollable frame's name. */
   label: string;
+  /** A Feature can open beside this canvas, including on diagrams many screens tall. */
+  selectable?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -83,9 +93,11 @@ export function FlowCanvas({
       role="group"
       aria-label={label}
       data-flow-diagram
-      className="max-w-full overflow-x-auto overflow-y-hidden rounded-xl border border-border bg-card/40 p-3"
+      className={`max-w-full rounded-xl border border-border bg-card/40 p-3 ${selectable
+        ? "[view-transition-name:fm-flow] max-h-[max(15rem,calc(100dvh-22rem))] overflow-auto @min-[60rem]:max-h-[max(15rem,calc(100dvh-16rem))]"
+        : "overflow-x-auto overflow-y-hidden"}`}
     >
-      <div className="relative" style={{ width: layout.width, height: layout.height }}>
+      <div className={selectable ? "relative mx-auto" : "relative"} style={{ width: layout.width, height: layout.height }}>
         <svg
           aria-hidden
           width={layout.width}

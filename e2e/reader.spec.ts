@@ -23,6 +23,33 @@ test("opens a page from the sidebar forest", async ({ page }) => {
   await expect(page.locator("main h1").first()).toBeVisible();
 });
 
+test("a clipped Page title is readable on hover and focus, then wraps on the active row", async ({ page }) => {
+  await page.goto("/");
+  const pages = page.getByRole("navigation", { name: "Wiki pages" });
+  const labels = pages.locator("[data-page-title]");
+  await expect(labels.first()).toBeVisible();
+  const index = await labels.evaluateAll((rows) => rows.findIndex((row) => row.scrollWidth > row.clientWidth));
+  expect(index).toBeGreaterThanOrEqual(0);
+  const row = pages.getByRole("link").nth(index);
+  const title = await labels.nth(index).getAttribute("data-page-title");
+  const hint = page.locator("[data-page-title-hint]");
+  await row.scrollIntoViewIfNeeded();
+  const before = await row.boundingBox();
+  await row.hover();
+  await expect(hint).toHaveText(title!);
+  expect(await row.boundingBox()).toEqual(before);
+  await page.mouse.move(600, 100);
+  await expect(hint).toBeHidden();
+  await pages.evaluate((nav) => { nav.closest("aside")!.scrollTop = nav.scrollHeight; });
+  await row.focus();
+  await expect(hint).toHaveText(title!);
+  await page.keyboard.press("Escape");
+  await expect(hint).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await expect.poll(() => labels.nth(index).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
 test("every wiki route names itself with an h1", async ({ page }) => {
   // Plan server-rendered zero headings before AUD-010, and a route that
   // renders its title only after hydration looks fine in a browser while

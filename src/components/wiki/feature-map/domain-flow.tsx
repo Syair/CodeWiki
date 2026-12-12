@@ -8,13 +8,13 @@ import {
 } from "@/lib/wiki/feature-map/flow";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureMapWikiUrl, featureWikiUrl } from "@/lib/wiki/placement/reader-url";
-import type { LaidOut } from "@/lib/wiki/reader/feature-map-flow";
+import type { LaidOutDomain } from "@/lib/wiki/reader/feature-map-flow";
 import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
 import { Link } from "@/components/wiki/project-link";
 import { handOverSentence } from "./app-flow";
-import { PANEL_ID, PANEL_TITLE_ID, transitionName } from "./feature-dom-id";
+import { PANEL_ID, PANEL_TITLE_ID } from "./feature-dom-id";
 import { FeatureFlowDetail } from "./feature-flow-detail";
-import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "./flow-canvas";
+import { BOX_EMPHASIS, FLOW_COLUMNS, FLOW_PANE, FlowCanvas, placed, type FlowEmphasis } from "./flow-canvas";
 import { plural } from "./plural";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -46,8 +46,7 @@ function FeatureNode({ feature, emphasis, selected }: { feature: FeatureBox; emp
       data-links-state-chart={feature.chart === "linked" ? "" : undefined}
       data-emphasis={selected ? "selected" : emphasis}
       aria-current={selected ? "true" : undefined}
-      style={{ viewTransitionName: transitionName("feature", feature.featureId) }}
-      className={`flex h-full flex-col justify-center rounded-lg border px-2.5 text-center shadow-sm transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 ${FOCUS} ${BOX_EMPHASIS[selected ? "selected" : emphasis]}`}
+      className={`flex h-full scroll-m-2 flex-col justify-center rounded-lg border px-2.5 text-center shadow-sm transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 ${FOCUS} ${BOX_EMPHASIS[selected ? "selected" : emphasis]}`}
     >
       <span className="line-clamp-4 text-[13px] font-medium leading-[18px]">{feature.name}</span>
       {feature.chart !== null && (
@@ -76,12 +75,12 @@ export function DomainFlowView({
   selected,
   failedBindings,
 }: {
-  laid: LaidOut<DomainFlow>;
+  laid: LaidOutDomain;
   /** The Feature the URL names, when it sits in this Feature domain. */
   selected: FeatureView | null;
   failedBindings: readonly FailedBinding[];
 }) {
-  const { flow, layout, labels } = laid;
+  const { flow, layout, labels, boxLabels } = laid;
   const selectedId = selected?.feature.featureId ?? null;
   const light = lighting(flow, selectedId);
   const handOvers = flow.arrows.flatMap((arrow) => arrow.handOvers);
@@ -91,7 +90,6 @@ export function DomainFlowView({
     <section
       id={PANEL_ID}
       aria-labelledby={PANEL_TITLE_ID}
-      style={{ viewTransitionName: transitionName("panel") }}
       className="@container"
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -103,11 +101,12 @@ export function DomainFlowView({
         </span>
       </div>
 
-      <div className={`mt-3 grid items-start gap-4 ${selected ? "@4xl:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
+      <div className={`mt-3 grid items-start gap-4 ${selected ? FLOW_COLUMNS : ""}`}>
         {/* A narrow screen reads the list form instead; a selected Feature is still read in its panel. */}
-        <div className="hidden min-w-0 md:block">
+        <div className={FLOW_PANE}>
           {flow.arrows.length > 0 ? (
             <FlowCanvas
+              selectable
               layout={layout}
               label={`The hand-overs of ${flow.name}`}
               arrows={flow.arrows.map((arrow) => ({
@@ -139,6 +138,7 @@ export function DomainFlowView({
                   const id = domainNodeId(other.key);
                   const box = layout.boxes[id];
                   if (!box) return null;
+                  const label = flow.arrows.find((arrow) => arrow.id === boxLabels[id]);
                   return (
                     <li key={other.key} style={placed(box)}>
                       <Link
@@ -146,13 +146,21 @@ export function DomainFlowView({
                         scroll={false}
                         data-domain-key={other.key}
                         data-edge-domain
-                        style={{ viewTransitionName: transitionName("domain", other.key) }}
                         className={`flex h-full flex-col justify-center rounded-lg border border-dashed px-3 text-center hover:border-foreground/60 ${FOCUS} ${
                           light.box(id) === "faded" ? "border-border text-muted-foreground" : light.box(id) === "lit" ? "border-primary/70" : "border-muted-foreground/60"
                         }`}
                       >
                         <span className="text-sm leading-5">{other.name}</span>
                         <span className="text-xs text-muted-foreground">Another Feature domain</span>
+                        {label && (
+                          <span
+                            aria-hidden
+                            title={label.handOvers.map(handOverSentence).join("\n")}
+                            className="truncate text-[11px] leading-[18px] text-muted-foreground"
+                          >
+                            {labels[label.id]}
+                          </span>
+                        )}
                       </Link>
                     </li>
                   );

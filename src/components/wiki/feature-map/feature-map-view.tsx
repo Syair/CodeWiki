@@ -13,7 +13,7 @@ import type { FeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
 import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
 import { AppFlowDiagram } from "./app-flow";
 import { DomainFlowView } from "./domain-flow";
-import { DETAIL_ID, DETAIL_TITLE_ID, PANEL_ID, PANEL_TITLE_ID } from "./feature-dom-id";
+import { DETAIL_ID, DETAIL_TITLE_ID, PANEL_TITLE_ID } from "./feature-dom-id";
 import { FeatureMapList } from "./feature-map-list";
 import { FeatureDomainGoneNotice } from "./feature-map-notices";
 import { LayerBreadcrumb, MapFormSwitch, type Crumb } from "./layer-nav";
@@ -181,9 +181,9 @@ export function FeatureMapView({
       tabIndex={0}
       data-scroll-container
       data-relation-root
-      className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <div className={`mx-auto px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${list ? "max-w-3xl" : "max-w-7xl"}`}>
+      <div className={`mx-auto px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${list ? "max-w-3xl" : "max-w-[99rem] md:px-5 md:pt-6"}`}>
         <div className={MAP_CONTAINER}>
           <div className="mb-2 flex items-center gap-2">
             <LayoutGrid className="size-4 text-muted-foreground" aria-hidden />
@@ -242,6 +242,7 @@ export function FeatureMapView({
                 <OverviewFlowView laid={flows.overview} selected={selected} failedBindings={failedBindings} />
               ) : open && flows.domains[open.key] ? (
                 <DomainFlowView
+                  key={open.key}
                   laid={flows.domains[open.key]!}
                   selected={selected}
                   failedBindings={failedBindings}
@@ -307,7 +308,7 @@ export function FeatureMapView({
           selected && (open || overview)
             ? { scrollId: DETAIL_ID, focusId: DETAIL_TITLE_ID, block: "nearest" }
             : open
-              ? { scrollId: PANEL_ID, focusId: PANEL_TITLE_ID, block: "nearest" }
+              ? { scrollId: PANEL_TITLE_ID, focusId: PANEL_TITLE_ID, block: "nearest" }
               : null
         }
       />

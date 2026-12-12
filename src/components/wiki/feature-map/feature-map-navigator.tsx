@@ -21,9 +21,8 @@ import {
 import type { FeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
 import { buildFeatureView, linkStatesOf, type ResolvedLinks } from "@/lib/wiki/reader/feature-view-model";
 import { useProjectScope, useRouter } from "@/components/wiki/project-link";
-import { DETAIL_ID, PANEL_ID, transitionName } from "./feature-dom-id";
 import { FeatureMapView } from "./feature-map-view";
-import { FeatureCardsMoveContext, MapGoContext, settleMapMoveAfter, type MapGo } from "./map-go";
+import { MapGoContext, type MapGo } from "./map-go";
 import { MapFeaturesContext } from "./map-features";
 import { MapVerdictsContext } from "./map-verdicts";
 import { rememberReturnFocus } from "./relation-preview";
@@ -53,30 +52,6 @@ export function stopAt(map: FeatureMap, wikiPath: string, search: URLSearchParam
   const feature = featureId ? findFeature(map, featureId) : null;
   if (!feature || featureWikiUrl(feature) !== `${MAP_PATH}/${encodeURIComponent(segment)}`) return null;
   return { place, featureId: feature.featureId };
-}
-
-/** What opens under a card, and so unfolds from it. */
-const UNFOLDING = [
-  { id: PANEL_ID, kind: "panel" },
-  { id: DETAIL_ID, kind: "detail" },
-] as const;
-
-/**
- * A panel or a detail that opens unfolds down from the card that opened it,
- * and folds back up into it as it closes. Run on the transition's own
- * pseudo-element by script: only here is it known which of the two opened or
- * closed, and a stylesheet cannot say it (`:only-child` on a transition
- * pseudo-element does not survive the app's CSS build).
- */
-function unfold(kind: "panel" | "detail", opening: boolean) {
-  const open = { clipPath: "inset(0 0 0 0)", opacity: 1 };
-  const shut = { clipPath: "inset(0 0 100% 0)", opacity: opening ? 0.3 : 0 };
-  document.documentElement.animate(opening ? [shut, open] : [open, shut], {
-    duration: opening ? 280 : 200,
-    easing: opening ? "cubic-bezier(0.2, 0.8, 0.2, 1)" : "cubic-bezier(0.4, 0, 1, 1)",
-    fill: "both",
-    pseudoElement: `::view-transition-${opening ? "new" : "old"}(${transitionName(kind)})`,
-  });
 }
 
 /** The Feature domain a stop opens, as feature-map-view.tsx opens it; null for the first level and the list. */
@@ -109,11 +84,8 @@ const sameStop = (a: MapStop, b: MapStop) =>
  * real hrefs, so a new tab, a reload or a shared URL lands on the same stop
  * from the server.
  *
- * The change runs inside a View Transition where the browser has one: the
- * cards that stay are the same elements, named by their key (see the
- * `view-transition-name`s in app-flow.tsx and domain-flow.tsx), so the
- * open card grows into its place and the others slide to theirs. A reader
- * who asks for reduced motion gets the same change with no movement.
+ * A pointer opens the flow and detail in a single View Transition. Keyboard,
+ * history and reduced-motion navigation move directly to the same stop.
  */
 export function FeatureMapNavigator({
   map,
@@ -195,7 +167,6 @@ export function FeatureMapNavigator({
     return () => clearTimeout(timer);
   }, []);
 
-  const [cardsMove, setCardsMove] = useState(true);
   const shown = useRef(stop);
   useEffect(() => {
     shown.current = stop;
@@ -216,36 +187,47 @@ export function FeatureMapNavigator({
     setStop(here);
   }, [wikiPath, routerQuery, locate, setStop]);
 
-  const show = useCallback((next: MapStop) => {
+  // Capture the final scroll positions with the new view. The browser can
+  // skip the animation and still run its callback after a newer navigation.
+  const moving = useRef<ViewTransition | null>(null);
+  const show = useCallback((next: MapStop, pointer = false) => {
     wanted.current = next;
-    const from = openDomainOf(map, shown.current);
-    const inside = from !== null && from === openDomainOf(map, next);
-    const update = () =>
-      flushSync(() => {
-        setStop(next);
-        setCardsMove(inside);
-      });
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    if (typeof document.startViewTransition !== "function" || reduce) {
+    moving.current?.skipTransition();
+    const update = () => {
+      if (wanted.current === next) flushSync(() => setStop(next));
+    };
+    if (
+      !pointer ||
+      (shown.current.featureId && next.featureId) ||
+      typeof document.startViewTransition !== "function" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
       update();
       return;
     }
-    // Set before the old state is captured: the cards of a domain that opens or closes go with its panel.
-    flushSync(() => setCardsMove(inside));
-    const before = UNFOLDING.map(({ id }) => document.getElementById(id) !== null);
-    const transition = document.startViewTransition(update);
-    settleMapMoveAfter(transition.finished);
-    void transition.ready.then(
-      () => {
-        UNFOLDING.forEach(({ id, kind }, index) => {
-          const now = document.getElementById(id) !== null;
-          if (now !== before[index]) unfold(kind, now);
-        });
-      },
-      // A transition the browser skipped has nothing to animate.
-      () => {},
-    );
-  }, [map, setStop]);
+    // A key can beat the browser's snapshot. Commit the clicked stop in
+    // capture so Escape sees its parent, not the previous stop's parent.
+    let pending = true;
+    const commit = () => {
+      window.removeEventListener("keydown", beforeKey, true);
+      if (!pending) return;
+      pending = false;
+      update();
+    };
+    const beforeKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || wanted.current !== next) return;
+      moving.current?.skipTransition();
+      commit();
+    };
+    window.addEventListener("keydown", beforeKey, true);
+    const transition = document.startViewTransition(commit);
+    moving.current = transition;
+    // Skipping an in-flight snapshot rejects ready even though the stop was committed.
+    void transition.ready.catch(() => {});
+    void transition.finished.then(() => {
+      if (moving.current === transition) moving.current = null;
+    });
+  }, [setStop]);
 
   const go = useCallback<MapGo>(
     (wikiUrl) => {
@@ -267,12 +249,18 @@ export function FeatureMapNavigator({
   useEffect(() => {
     const onPop = () => {
       const next = locate();
-      if (next) show(next);
-      else if (splitProjectPath(window.location.pathname).wikiPath.startsWith(MAP_PATH)) router.refresh();
+      if (next) {
+        const previous = shown.current;
+        const domain = openDomainOf(map, previous);
+        const returning = !next.featureId && !next.place.list &&
+          (next.place.overview ? previous.place.overview : domain !== null && domain === next.place.domain);
+        rememberReturnFocus(returning ? previous.featureId : null);
+        show(next);
+      } else if (splitProjectPath(window.location.pathname).wikiPath.startsWith(MAP_PATH)) router.refresh();
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [locate, show, router]);
+  }, [locate, show, router, map]);
 
   // The routes' metadata names the stop the server rendered; a stop opened here names itself the same way.
   const title = titleOf(map, stop);
@@ -297,34 +285,32 @@ export function FeatureMapNavigator({
     // Recorded before the move: with no transition to wait for, the move renders before relation-preview.tsx hears the click.
     rememberReturnFocus(anchor.closest<HTMLElement>("[data-return-focus]")?.dataset.returnFocus ?? null);
     window.history.pushState(null, "", `${url.pathname}${url.search}`);
-    show(next);
+    show(next, event.detail > 0);
   };
 
   return (
     <MapGoContext.Provider value={go}>
-      <FeatureCardsMoveContext.Provider value={cardsMove}>
-        <MapVerdictsContext.Provider value={verdicts}>
-          <MapFeaturesContext.Provider value={featureChoices}>
-            <div className="contents" onClickCapture={onClickCapture}>
-              <FeatureMapView
-                map={map}
-                place={stop.place}
-                selected={selected}
-                flows={flows}
-                linkStates={linkStates}
-                failedBindings={ownBindings}
-                generate={generate}
-                notice={
-                  <>
-                    {!moved && arrivalNotice}
-                    {notice}
-                  </>
-                }
-              />
-            </div>
-          </MapFeaturesContext.Provider>
-        </MapVerdictsContext.Provider>
-      </FeatureCardsMoveContext.Provider>
+      <MapVerdictsContext.Provider value={verdicts}>
+        <MapFeaturesContext.Provider value={featureChoices}>
+          <div className="contents" onClickCapture={onClickCapture}>
+            <FeatureMapView
+              map={map}
+              place={stop.place}
+              selected={selected}
+              flows={flows}
+              linkStates={linkStates}
+              failedBindings={ownBindings}
+              generate={generate}
+              notice={
+                <>
+                  {!moved && arrivalNotice}
+                  {notice}
+                </>
+              }
+            />
+          </div>
+        </MapFeaturesContext.Provider>
+      </MapVerdictsContext.Provider>
     </MapGoContext.Provider>
   );
 }

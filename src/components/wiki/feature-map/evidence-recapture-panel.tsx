@@ -70,7 +70,7 @@ export function EvidenceRecapturePanel({ count }: { count: number }) {
     <div
       role="note"
       data-evidence-recapture={review ? "review" : "offer"}
-      className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+      className={`mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm md:border-l-[3px] md:border-l-primary md:py-2.5 ${!review && !error ? "@3xl:flex @3xl:items-center @3xl:gap-4" : ""}`}
     >
       <p>
         {plural(count, "Feature")} {count === 1 ? "holds" : "hold"}{" "}
@@ -100,7 +100,7 @@ export function EvidenceRecapturePanel({ count }: { count: number }) {
           {error}
         </p>
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className={`mt-2 flex flex-wrap items-center gap-2 ${!review && !error ? "@3xl:mt-0 @3xl:shrink-0" : ""}`}>
         {review ? (
           <>
             <Button size="sm" onClick={() => void apply()} disabled={busy || recapture.length === 0}>

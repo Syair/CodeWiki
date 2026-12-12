@@ -148,11 +148,17 @@ export function ReaderShell({
   // sides (see heading-anchor.ts), so a heading carrying inline code or
   // emphasis — whose rendered text never equals the markdown the rail was
   // built from — still scrolls.
-  const scrollToHeading = (text: string) => {
+  const scrollToHeading = (text: string, pointer = false) => {
     const id = headingSlug(text);
     const heading = contentRef.current?.ownerDocument.getElementById(id);
     if (!heading || !contentRef.current?.contains(heading)) return;
-    heading.scrollIntoView({ behavior: "smooth", block: "start" });
+    const container = heading.closest("[data-scroll-container]");
+    // A short pointer jump can show direction. A search hit or keyboard
+    // jump should be ready to read before the next keystroke.
+    const glide = pointer && container &&
+      !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches &&
+      Math.abs(heading.getBoundingClientRect().top - container.getBoundingClientRect().top) < container.clientHeight;
+    heading.scrollIntoView({ behavior: glide ? "smooth" : "instant", block: "start" });
     setActiveHeading(text);
   };
 
@@ -341,8 +347,9 @@ export function ReaderShell({
                         <a
                           href={`#${headingSlug(e)}`}
                           onClick={(event) => {
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
                             event.preventDefault();
-                            scrollToHeading(e);
+                            scrollToHeading(e, event.detail > 0);
                           }}
                           aria-current={isActive ? "location" : undefined}
                           className={`block w-full border-l-2 px-3 py-1 text-left text-xs transition-colors ${

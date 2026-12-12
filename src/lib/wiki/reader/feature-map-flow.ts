@@ -77,12 +77,17 @@ function featureBoxHeight(name: string, chart: boolean): number {
 /** One level's flow, with its geometry and the words of each arrow's label. */
 export type LaidOut<Flow> = { flow: Flow; layout: FlowLayout; labels: Record<string, string> };
 
+export type LaidOutDomain = LaidOut<DomainFlow> & {
+  /** The one arrow named inside an edge box, by box id. Shared boxes keep their labels on the arrows. */
+  boxLabels: Record<string, string>;
+};
+
 export type FeatureMapFlows = {
   app: LaidOut<AppFlow>;
   /** Every hand-over path in one diagram, framed by Feature domain. */
   overview: LaidOut<OverviewFlow>;
   /** By Feature domain key; a key the map does not hold has none. */
-  domains: Record<string, LaidOut<DomainFlow>>;
+  domains: Record<string, LaidOutDomain>;
 };
 
 /**
@@ -111,12 +116,20 @@ async function layOutApp(flow: AppFlow): Promise<LaidOut<AppFlow>> {
   return { flow, layout: await layoutFlow({ boxes, arrows }), labels };
 }
 
-async function layOutDomain(flow: DomainFlow): Promise<LaidOut<DomainFlow>> {
+async function layOutDomain(flow: DomainFlow): Promise<LaidOutDomain> {
   const labels: Record<string, string> = {};
+  const atEdge = new Map<string, string | null>();
   for (const arrow of flow.arrows) {
-    // An arrow inside the Feature domain points at a box that names its Feature; one to the edge names the Feature there.
-    if (arrow.crosses) labels[arrow.id] = namedTargets(arrow.handOvers.map((pair) => farEnd(arrow, pair).name));
+    if (!arrow.crosses) continue;
+    labels[arrow.id] = namedTargets(arrow.handOvers.map((pair) => farEnd(arrow, pair).name));
+    const edge = arrow.from.startsWith("domain:") ? arrow.from : arrow.to;
+    atEdge.set(edge, atEdge.has(edge) ? null : arrow.id);
   }
+  // An inline label costs an entire layer in ELK. A single arrow can name
+  // its far end in the dashed box without obscuring which hand-over it is.
+  const boxLabels: Record<string, string> = {};
+  for (const [id, arrow] of atEdge) if (arrow) boxLabels[id] = arrow;
+  const inBox = new Set(Object.values(boxLabels));
   const boxes: FlowBox[] = [
     ...flow.features.map((feature) => ({
       id: featureNodeId(feature.featureId),
@@ -126,16 +139,16 @@ async function layOutDomain(flow: DomainFlow): Promise<LaidOut<DomainFlow>> {
     ...flow.others.map((other) => ({
       id: domainNodeId(other.key),
       width: FLOW_TYPE.domain.width,
-      height: domainBoxHeight(other.name),
+      height: domainBoxHeight(other.name) + (boxLabels[domainNodeId(other.key)] ? FLOW_TYPE.label.height : 0),
     })),
   ];
   const arrows: LayoutArrow[] = flow.arrows.map((arrow) => ({
     id: arrow.id,
     from: arrow.from,
     to: arrow.to,
-    ...(labels[arrow.id] ? { label: labelSize(labels[arrow.id]!) } : {}),
+    ...(labels[arrow.id] && !inBox.has(arrow.id) ? { label: labelSize(labels[arrow.id]!) } : {}),
   }));
-  return { flow, layout: await layoutFlow({ boxes, arrows }), labels };
+  return { flow, layout: await layoutFlow({ boxes, arrows }), labels, boxLabels };
 }
 
 /**

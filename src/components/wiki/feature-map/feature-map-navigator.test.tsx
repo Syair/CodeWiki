@@ -158,6 +158,38 @@ describe("FeatureMapNavigator", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("lets Escape close a Feature even if the browser has not taken its snapshot yet", async () => {
+    const href = featureMapWikiUrl({ domain: domains.planning });
+    window.history.replaceState(null, "", href);
+    render(<Navigator initial={{ ...firstLevel, place: { ...firstLevel.place, domain: domains.planning } }} />);
+    const original = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+    let snapshot!: () => void;
+    const skipTransition = vi.fn();
+    const start = vi.fn((update: () => void) => {
+      snapshot = update;
+      return { skipTransition, ready: Promise.resolve(), finished: new Promise(() => {}) };
+    });
+    Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
+    try {
+      const user = userEvent.setup();
+      const card = featureCard(features.plan.featureId);
+      await user.click(card);
+      expect(start).toHaveBeenCalledOnce();
+      await user.keyboard("{Escape}");
+      expect(skipTransition).toHaveBeenCalled();
+      act(() => snapshot());
+      expect(detailTitle()).toBeNull();
+      expect(card).toHaveFocus();
+      expect(window.location.pathname + window.location.search).toBe(href);
+      await user.keyboard("{Enter}");
+      expect(detailTitle()).toHaveFocus();
+      expect(start).toHaveBeenCalledOnce();
+    } finally {
+      if (original) Object.defineProperty(document, "startViewTransition", original);
+      else Reflect.deleteProperty(document, "startViewTransition");
+    }
+  });
+
   it("lets a modified click open its own tab", async () => {
     const push = vi.spyOn(window.history, "pushState");
     render(<Navigator />);

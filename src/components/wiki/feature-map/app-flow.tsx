@@ -7,7 +7,6 @@ import { featureMapWikiUrl, featureWikiUrl } from "@/lib/wiki/placement/reader-u
 import type { LaidOut } from "@/lib/wiki/reader/feature-map-flow";
 import { Link } from "@/components/wiki/project-link";
 import { LINK } from "./feature-detail";
-import { transitionName } from "./feature-dom-id";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "./flow-canvas";
 import { plural } from "./plural";
 
@@ -74,7 +73,6 @@ export function AppFlowDiagram({ laid }: { laid: LaidOut<AppFlow> }) {
                   scroll={false}
                   data-domain-key={domain.key}
                   data-has-state-chart={domain.withStateChart > 0 ? "" : undefined}
-                  style={{ viewTransitionName: transitionName("domain", domain.key) }}
                   className={`flex h-full flex-col justify-center rounded-lg border px-3 text-center shadow-sm transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${BOX_EMPHASIS[boxEmphasis(domain.key)]}`}
                 >
                   <span className="text-sm font-medium leading-5">{domain.name}</span>

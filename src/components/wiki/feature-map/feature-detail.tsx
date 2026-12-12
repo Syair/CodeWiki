@@ -196,7 +196,7 @@ function EvidenceRow({ evidence, verdict }: { evidence: MapEvidence; verdict: Ma
           Not captured
         </span>
       ) : (
-        <span className={BADGE}>
+        <span className={`${BADGE} max-w-full whitespace-normal [overflow-wrap:anywhere]`}>
           Captured <time dateTime={capture.capturedAt}>{captureTime(capture.capturedAt)}</time> at commit{" "}
           {capture.snapshot.commit.slice(0, LABEL_SHA_LENGTH)}
           {capture.snapshot.clean ? "" : ", over uncommitted changes"}
