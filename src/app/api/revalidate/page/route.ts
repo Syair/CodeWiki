@@ -16,6 +16,11 @@ const BodySchema = z.object({
     id: z.string().nullable(),
     page: z.string().regex(/^[a-f0-9]{64}$/),
     source: z.string().regex(/^[a-f0-9]{64}$/),
+    detail: z.object({
+      lines: z.array(z.string().regex(/^[a-f0-9]{16}$/)).max(256),
+      files: z.array(z.object({ path: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/) })).max(32),
+      fileCount: z.number().int().nonnegative(),
+    }).optional(),
   }).optional(),
   /**
    * A human's Missing-evidence confirmation, re-sent exactly as

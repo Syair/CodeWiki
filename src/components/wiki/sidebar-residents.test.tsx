@@ -71,7 +71,7 @@ describe("useResidentDriftSummary", () => {
   it("paints every page's freshness from one rollup fetch", async () => {
     const { result } = renderHook(() => useResidentDriftSummary([page("alpha")]));
     await flush();
-    expect(result.current).toEqual({ alpha: "stale" });
+    expect(result.current.states).toEqual({ alpha: "stale" });
     expect(requests.filter((u) => u.startsWith("/api/drift"))).toHaveLength(1);
   });
 
@@ -95,13 +95,13 @@ describe("useResidentDriftSummary", () => {
     expect(requests).toHaveLength(2);
   });
 
-  it("leaves the dots blank when the rollup fails rather than reporting it", async () => {
+  it("leaves the dots blank and offers a retry after a failed read", async () => {
     vi.stubGlobal("fetch", async () => {
       throw new Error("offline");
     });
     const { result } = renderHook(() => useResidentDriftSummary([page("alpha")]));
     await flush();
-    expect(result.current).toEqual({});
+    expect(result.current).toMatchObject({ states: {}, failed: true });
   });
 });
 

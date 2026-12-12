@@ -1,9 +1,7 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
-import { CorpusRevision } from "../corpus-revision";
+import { useCorpusFreshness } from "../corpus-revision";
 import type { RefStatus } from "@/lib/drift/classify";
-import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
 import { STATE_DOT } from "@/components/wiki/vocab";
 
 const STATE_WORD: Record<RefStatus, string> = {
@@ -12,26 +10,6 @@ const STATE_WORD: Record<RefStatus, string> = {
   broken: "Broken",
   unknown: "Unknown",
 };
-
-/**
- * Every Page's freshness, from the rollup the sidebar already reads: one
- * shared request, answered by its ETag when nothing changed. Null until it
- * answers, and when it cannot.
- */
-function usePageStates(): Record<string, RefStatus> | null {
-  const revision = useContext(CorpusRevision);
-  const [states, setStates] = useState<Record<string, RefStatus> | null>(null);
-  useEffect(() => {
-    let live = true;
-    void readDriftRollup(revision).then((result) => {
-      if (live && result.ok) setStates(result.data);
-    });
-    return () => {
-      live = false;
-    };
-  }, [revision]);
-  return states;
-}
 
 /**
  * The freshness of a Page a Feature links, judged on the Page's own evidence.
@@ -47,8 +25,11 @@ export function LinkedPageState({
   /** What the Page is to the link: the Page itself, or a State chart's owner. */
   label?: "Page" | "Owner Page";
 }) {
-  const states = usePageStates();
-  const state = slug ? states?.[slug] : undefined;
+  const { states, failed, retry } = useCorpusFreshness();
+  if (failed && slug) {
+    return <button type="button" onClick={retry} className="text-xs underline">Retry {label} freshness</button>;
+  }
+  const state = slug ? states[slug] : undefined;
   if (!state) return null;
   return (
     <span

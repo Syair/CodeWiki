@@ -138,6 +138,29 @@ afterEach(() => {
 });
 
 describe("DriftDashboard refresh progress", () => {
+  it("reloads totals once after a live batch finishes and never on a historical result", async () => {
+    const finished = {
+      ...activeRun(), phase: "complete",
+      pages: [
+        { slug: "alpha", status: "done", result: {
+          status: "updated", slug: "alpha", url: "/wiki/alpha", attempts: 1, editsApplied: 1,
+          anchor: { sha: "abc123", trunk: "main", ref: "main" },
+        } },
+        { slug: "beta", status: "done", result: { status: "busy" } },
+      ],
+    } satisfies RefreshRunSnapshot;
+    refreshApi.read.mockResolvedValueOnce({ run: activeRun() }).mockResolvedValue({ run: finished });
+    const view = <DriftDashboard pages={pages} graph={{ dangling: [], orphans: [] }} malformed={[]} headSha="abc123" summary={summary} trunk={trunk} />;
+    const live = render(view);
+    await screen.findByRole("region", { name: "Page refresh progress" });
+    expect(router.refresh).not.toHaveBeenCalled();
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1), { timeout: 4_000 });
+    live.unmount();
+    render(view);
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalledTimes(3));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("restores the active server run after the dashboard remounts", async () => {
     const props = {
       pages,

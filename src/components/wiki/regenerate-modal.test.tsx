@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepairAction } from "@/lib/wiki/freshness/freshness-verdict";
@@ -70,7 +70,8 @@ function refusedRebuild(refusal: CheckoutRemedyRefusal): GenRunSnapshot {
   };
 }
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => ({ refresh: vi.fn() }) }));
+const refreshReader = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ usePathname: () => "/wiki", useRouter: () => ({ refresh: refreshReader }) }));
 vi.mock("@/lib/wiki/refresh/page-refresh-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki/refresh/page-refresh-client")>()),
   runPageRefresh: refreshClient.runPageRefresh,
@@ -342,6 +343,46 @@ describe("RegenerateModal actions", () => {
     expect(screen.queryByText(/was not found/)).toBeNull();
     // Not a localized repair that went wrong, so no rebuild is pushed.
     expect(screen.queryByRole("button", { name: "Rebuild full Page" })).toBeNull();
+  });
+});
+
+describe("Refresh the reader after publication", () => {
+  const changed = { anchorSha: "aaaa111", revalidated: false, headSha: "cccc333" };
+
+  it("refreshes on a published edit before the modal closes", async () => {
+    refreshClient.runPageRefresh.mockResolvedValueOnce(answer(200, {
+      status: "updated", slug: "auth", editsApplied: 1, attempts: 1,
+    }));
+    renderModal({ ...changed, recommended: "refresh" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh affected content" }));
+    expect(await screen.findByRole("button", { name: "Done — show Page" })).toBeVisible();
+    expect(refreshReader).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not refresh or claim success when publication is rolled back", async () => {
+    refreshClient.runPageRefresh.mockResolvedValueOnce(answer(409, { error: "Publication rolled back." }));
+    renderModal({ ...changed, recommended: "refresh" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh affected content" }));
+    expect(await screen.findByText("Publication rolled back.")).toBeVisible();
+    expect(screen.queryByText(/Refreshed 1 localized/)).toBeNull();
+    expect(refreshReader).not.toHaveBeenCalled();
+  });
+
+  it("refreshes after a rebuild reports its published Page", async () => {
+    const at = new Date().toISOString();
+    generationRoute.answers.push({
+      id: "rebuilt", projectPath: "/repo", phase: "complete",
+      agent: { id: "codex", model: null, effort: null },
+      startedAt: at, updatedAt: at, lastActivityAt: at, heartbeatAt: at,
+      target: { topic: "Auth", type: null, overwriteSlug: "auth", reformat: false, provenance: null },
+      progress: {
+        ...INITIAL_GEN_PROGRESS, phase: "done",
+        result: { slug: "auth", url: "/wiki/auth", attempts: 1, autoFiledUnder: null },
+      },
+    } satisfies GenRunSnapshot);
+    renderModal({ ...changed, recommended: "regenerate" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Rebuild full Page" }));
+    await waitFor(() => expect(refreshReader).toHaveBeenCalledTimes(1));
   });
 });
 

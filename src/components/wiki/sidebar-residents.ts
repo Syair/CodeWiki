@@ -1,11 +1,9 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
-import type { RefStatus } from "@/lib/drift/check";
+import { useEffect, useState } from "react";
 import type { PageSummary } from "@/lib/wiki/store/read";
 import { readConsolidation } from "@/lib/wiki/consolidation/consolidate-client";
-import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
-import { CorpusRevision } from "./corpus-revision";
+import { useCorpusFreshness } from "./corpus-revision";
 import { isTerminal, type OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 import {
   refreshOutlineState,
@@ -27,31 +25,11 @@ import {
 
 /**
  * One rollup read paints every page's freshness dot ("Check all").
- * It is the shared `readDriftRollup`, so the Graph's drift rings, mounted on
- * the same route, ride the same request.
- *
  * In a reader, the key covers all Page bytes, including verification
  * stamps. Standalone rails fall back to the Page summaries they have.
  */
-export function useResidentDriftSummary(
-  pages: readonly PageSummary[],
-): Record<string, RefStatus> {
-  const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
-  const driftKey = useContext(CorpusRevision) || pages.map((p) => `${p.slug}:${p.generatedAt ?? ""}`).join(",");
-
-  useEffect(() => {
-    let cancelled = false;
-    // A failed rollup leaves the dots as they were: a freshness dot that
-    // cannot be computed has nothing better to show than its last answer.
-    void readDriftRollup(driftKey).then((result) => {
-      if (!cancelled && result.ok) setDriftBySlug(result.data);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [driftKey]);
-
-  return driftBySlug;
+export function useResidentDriftSummary(pages: readonly PageSummary[]) {
+  return useCorpusFreshness(pages.map(p => `${p.slug}:${p.generatedAt ?? ""}`).join(","));
 }
 
 /**

@@ -553,6 +553,7 @@ export function RegenerateModal({
       {showingConfirm && (
         <ConfirmView
           slug={slug}
+          detail={review?.detail}
           anchorSha={anchorSha}
           revalidated={revalidated}
           headSha={headSha}
@@ -615,7 +616,7 @@ export function RegenerateModal({
         <div className="space-y-3 p-5">
           <div className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-3 text-sm text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <span>{local.message}</span>
+            <span className="min-w-0 break-words">{local.message}</span>
           </div>
           {local.needsFullRepair && (
             <p className="text-xs text-muted-foreground">
@@ -734,6 +735,7 @@ const HUMAN_ACTIONS_NOTE =
 
 function ConfirmView({
   slug,
+  detail,
   anchorSha,
   revalidated,
   headSha,
@@ -751,6 +753,7 @@ function ConfirmView({
   wikiLocationBase,
 }: {
   slug: string;
+  detail?: PageReview["detail"];
   anchorSha: string;
   revalidated: boolean;
   headSha: string | null;
@@ -805,6 +808,19 @@ function ConfirmView({
             </dd>
           </div>
         </dl>
+        {detail && detail.fileCount > 0 && (
+          <details className="mt-3 text-xs">
+            <summary className="cursor-pointer text-muted-foreground">
+              Confirmation checks {detail.fileCount} source {detail.fileCount === 1 ? "file" : "files"}
+            </summary>
+            <ul className="mt-2 space-y-1 break-all font-mono">
+              {detail.files.map(file => <li key={file.path}>{file.path}</li>)}
+            </ul>
+            {detail.fileCount > detail.files.length && (
+              <p className="mt-1 text-muted-foreground">And {detail.fileCount - detail.files.length} more files</p>
+            )}
+          </details>
+        )}
         {configurationError ? (
           // The one configuration error: no reading of this
           // Page here is about its own code, so no freshness advice is given.
