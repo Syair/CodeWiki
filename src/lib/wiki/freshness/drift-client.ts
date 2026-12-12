@@ -8,23 +8,25 @@
  */
 
 import type { DriftRollupAnswer, RefStatus } from "@/lib/drift/check";
-import { fetchJson, sharedRead, type ActionResult } from "@/lib/http/action-result";
+import { fetchJson, type ActionResult } from "@/lib/http/action-result";
 
 type DriftRollup = Record<string, RefStatus>;
 
-const readRollup = sharedRead(
-  async (): Promise<ActionResult<DriftRollup>> => {
-    const result = await fetchJson<DriftRollupAnswer>("/api/drift?all=1", {
-      cache: "no-cache",
-    });
-    if (!result.ok) return result;
-    return {
-      ok: true,
-      data: Object.fromEntries(result.data.pages.map((p) => [p.slug, p.state])),
-    };
-  },
-);
+async function readRollup(): Promise<ActionResult<DriftRollup>> {
+  const result = await fetchJson<DriftRollupAnswer>("/api/drift?all=1", { cache: "no-cache" });
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: Object.fromEntries(result.data.pages.map((p) => [p.slug, p.state])),
+  };
+}
 
-export function readDriftRollup(): Promise<ActionResult<DriftRollup>> {
-  return readRollup();
+const inFlight = new Map<string, ReturnType<typeof readRollup>>();
+
+export function readDriftRollup(revision = ""): Promise<ActionResult<DriftRollup>> {
+  const prior = inFlight.get(revision);
+  if (prior) return prior;
+  const pending = readRollup().finally(() => inFlight.delete(revision));
+  inFlight.set(revision, pending);
+  return pending;
 }

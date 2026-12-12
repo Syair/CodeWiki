@@ -12,11 +12,74 @@
  * changes it.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { dirname, relative, resolve } from "node:path";
 import { readSaveDirectory, type SaveDirectory } from "@/lib/projects/workspace-location";
+import { processGlobal } from "@/lib/util/process-global";
 
 /** The query parameter a followed Ask citation carries to the Page reader. */
 export const ASK_CHECKOUT_PARAM = "checkout";
+
+function identity(directory: SaveDirectory) {
+  return [directory.path, String(directory.device), String(directory.inode)];
+}
+
+type ReaderTarget = { cwd: string; wikiDir: string };
+
+function digest(target: ReaderTarget, source: SaveDirectory, wiki: SaveDirectory): string {
+  return createHash("sha256")
+    .update(JSON.stringify([target.cwd, target.wikiDir, identity(source), identity(wiki)]))
+    .digest("hex");
+}
+
+// Planning can create a wiki after the reader opens. Until then pin its
+// existing ancestor and exact destination. Promote once, on the first read
+// of the created directory. Eviction or a server restart requires a reload.
+type Bootstrap = { parent: string; prior: string; created?: string };
+const pending = processGlobal("reader.bootstrap", () => new Map<string, Bootstrap>());
+
+async function directory(path: string) {
+  try {
+    return await readSaveDirectory(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+export async function readerCheckoutToken(target: ReaderTarget): Promise<string> {
+  const [source, wiki] = await Promise.all([readSaveDirectory(target.cwd), directory(target.wikiDir)]);
+  if (wiki) return digest(target, source, wiki);
+  let parent = dirname(target.wikiDir);
+  for (;;) {
+    const ancestor = await directory(parent);
+    if (ancestor) {
+      const prior = digest(target, source, ancestor);
+      for (const [key, pin] of pending) {
+        if (!pin.created && pin.prior === prior) return key;
+      }
+      const key = `new-${randomUUID()}`;
+      if (pending.size >= 256) pending.delete(pending.keys().next().value!);
+      pending.set(key, { parent, prior });
+      return key;
+    }
+    if (dirname(parent) === parent) throw new Error("Wiki parent unavailable");
+    parent = dirname(parent);
+  }
+}
+
+export async function matchesReaderCheckout(target: ReaderTarget, expected: string): Promise<boolean> {
+  const [source, wiki] = await Promise.all([readSaveDirectory(target.cwd), directory(target.wikiDir)]);
+  const pin = pending.get(expected);
+  if (!pin) return !!wiki && digest(target, source, wiki) === expected;
+  const parent = await readSaveDirectory(pin.parent);
+  if (digest(target, source, parent) !== pin.prior) return false;
+  if (!wiki) return pin.created === undefined;
+  if (wiki.path !== resolve(parent.path, relative(pin.parent, target.wikiDir))) return false;
+  const current = digest(target, source, wiki);
+  pin.created ??= current;
+  return current === pin.created;
+}
 
 export function checkoutToken(projectId: string, source: SaveDirectory, wiki: SaveDirectory): string {
   return createHash("sha256")

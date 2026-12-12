@@ -9,7 +9,7 @@ import {
   parseFeatureSegment,
   scopedWikiUrl,
 } from "@/lib/wiki/placement/reader-url";
-import { readerScope, servedScope, type ReaderParams } from "../../scope";
+import { readerScope, pinnedReaderPage, servedScope, type ReaderParams } from "../../scope";
 import { FeatureMapScreen } from "../screen";
 import { ASK_CHECKOUT_PARAM, checkoutToken } from "@/lib/wiki/workspace/checkout-token";
 import { assertImpactDirectory, readExact, readImpactDirectory } from "@/lib/wiki/workspace-impact/snapshot";
@@ -61,7 +61,7 @@ const loadCheckedFeatureMap = cache(async (
  * matches the Feature's name is corrected by a redirect and never decides
  * which Feature is shown.
  */
-export default async function FeaturePage({
+async function FeaturePage({
   params,
   searchParams,
 }: {
@@ -102,3 +102,5 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const feature = load.status === "ok" ? findFeature(load.map, featureId) : null;
   return { title: feature ? `${feature.name} · Feature map` : "Feature map" };
 }
+
+export default pinnedReaderPage(FeaturePage);

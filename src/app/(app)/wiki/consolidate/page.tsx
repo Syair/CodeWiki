@@ -1,10 +1,10 @@
 import { ConsolidateView } from "@/components/wiki/consolidate-view";
 import { parseConsolidateMode, type PageSearchParams } from "@/lib/wiki/page/page-url";
-import { servedScope, type ReaderParams } from "../scope";
+import { pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
 
-export default async function ConsolidatePage({
+async function ConsolidatePage({
   params,
   searchParams,
 }: {
@@ -21,3 +21,5 @@ export default async function ConsolidatePage({
     </div>
   );
 }
+
+export default pinnedReaderPage(ConsolidatePage);

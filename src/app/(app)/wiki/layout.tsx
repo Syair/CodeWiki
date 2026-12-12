@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
+import { CorpusRevision } from "@/components/wiki/corpus-revision";
 import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import { ProjectBoundary } from "@/components/wiki/project-boundary";
 import { ProjectUnavailable } from "@/components/wiki/project-unavailable";
-import { readerScope, type ReaderParams } from "./scope";
+import { readerCheckout, readerScope, type ReaderParams } from "./scope";
 import { WikiSidebar } from "@/components/wiki/sidebar";
 import { CommandPalette } from "@/components/wiki/command-palette";
 import { AskOverlay } from "@/components/wiki/ask-overlay";
@@ -38,6 +40,7 @@ export default async function WikiLayout({
   // nothing of any project is drawn around that.
   if (scope.kind !== "served") return children;
   const { wikiDir } = scope.target;
+  const checkout = await readerCheckout(scope);
   // `loadWikiPagesCached` is the one page read shared across this render
   // (COD-47) — the sidebar here, the page's own sidebar, and the related-pages
   // rail all draw on it through cache(). The nav listing derives from that
@@ -46,17 +49,23 @@ export default async function WikiLayout({
   // navigation.
   const loaded = await loadWikiPagesCached(wikiDir);
   const pages = await listPagesWithFrontmatter(wikiDir, loaded);
+  // Revalidation changes neither the slug nor the generation time. Hash
+  // the bytes already loaded for this render, without another disk walk.
+  const corpus = createHash("sha256").update(checkout);
+  for (const { slug, source } of loaded) corpus.update(JSON.stringify([slug, source]));
   return (
-    <ProjectBoundary>
-      <div className="relative flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
-        <WikiSidebar pages={pages} />
-        <div className="flex min-w-0 flex-1 flex-col pt-11 md:pt-0">{children}</div>
-        <CommandPalette />
-        {/* Mounted with the palette so Ask spans every reader route from one
-            instance — its transcript is client state that must outlive a
-            navigation. */}
-        <AskOverlay />
-      </div>
+    <ProjectBoundary checkout={checkout}>
+      <CorpusRevision value={corpus.digest("hex")}>
+        <div data-codewiki-checkout={checkout} className="relative flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
+          <WikiSidebar pages={pages} />
+          <div className="flex min-w-0 flex-1 flex-col pt-11 md:pt-0">{children}</div>
+          <CommandPalette />
+          {/* Mounted with the palette so Ask spans every reader route from one
+              instance — its transcript is client state that must outlive a
+              navigation. */}
+          <AskOverlay />
+        </div>
+      </CorpusRevision>
     </ProjectBoundary>
   );
 }

@@ -62,6 +62,7 @@ import type { DeploymentShape } from "@/lib/wiki/placement/deployment-shape";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { withWikiWrite } from "@/lib/wiki/store/write-lock";
+import { verifyCheckout } from "@/lib/wiki/store/checkout-guard";
 import { checkMonotoneCapture, confirmationMisuseMessage } from "./monotone-capture";
 import { validatePageCompleteness } from "@/lib/wiki/page/page-completeness";
 import { normalizePagePurpose } from "@/lib/wiki/page/page-purpose";
@@ -1961,10 +1962,9 @@ export function openWikiTransaction(wikiDir: string, opts: TransactionOptions): 
       removals = [];
       // Every prior before the first write: a moved Page, or a file standing
       // where a create meant to go, refuses the whole flush before anything
-      // lands. The lock can degrade to none when another writer holds it too
-      // long, and then this re-read is what stands between the flush and
-      // bytes another writer landed since this flow read them.
+      // lands. Preparation may have run before the lock was acquired.
       await Promise.all(pages.map((page) => assertPriorStands(page, wikiDir)));
+      await verifyCheckout();
       if (pages.length > 0 || slugs.length > 0) landedAny = true;
       if (slugs.length > 0 || pages.some((page) => PUBLICATION_POLICY[page.intent].rebuild === "awaited")) {
         rebuild = "awaited";

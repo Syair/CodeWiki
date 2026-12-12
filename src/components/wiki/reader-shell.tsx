@@ -20,6 +20,7 @@ import { roleOf } from "@/lib/wiki/page/schema";
 import type { RelatedPageView } from "@/lib/wiki/reader/related";
 import { Button } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
+import type { PageReview } from "@/lib/wiki/refresh/refresh-evidence";
 import { OrganizeModal } from "./organize-modal";
 import { AreaDetailPanel } from "./area-detail-panel";
 import { CategoryIndex } from "./category-index";
@@ -40,6 +41,7 @@ import { useRouter } from "@/components/wiki/project-link";
 
 type Props = {
   slug: string;
+  review?: PageReview | null;
   frontmatter: Frontmatter;
   tocEntries: string[];
   pages: PageSummary[];
@@ -68,6 +70,7 @@ type Props = {
 
 export function ReaderShell({
   slug,
+  review,
   frontmatter,
   tocEntries,
   pages,
@@ -88,7 +91,8 @@ export function ReaderShell({
   const identityError = read?.identityError ?? null;
   const router = useRouter();
   const [openCitation, setOpenCitation] = useState<CitationRef | null>(null);
-  const [regenOpen, setRegenOpen] = useState(false);
+  // Keep the original evidence through a refresh of the underlying reader.
+  const [dialog, setDialog] = useState<{ review?: PageReview | null } | null>(null);
   // A link may open the Page with its freshness dialog showing, as a State
   // chart's link to its owner Page does. Read once on arrival, and dropped
   // from the address so a reload or a shared link does not open it again.
@@ -96,10 +100,10 @@ export function ReaderShell({
     const url = new URL(window.location.href);
     if (url.searchParams.get(FRESHNESS_PARAM) !== FRESHNESS_OPEN) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is the browser's: the server renders it closed
-    setRegenOpen(true);
+    setDialog({ review });
     url.searchParams.delete(FRESHNESS_PARAM);
     window.history.replaceState(window.history.state, "", url);
-  }, []);
+  }, [review]);
   const [organizeMode, setOrganizeMode] = useState<null | "move" | "merge">(null);
   const [activeHeading, setActiveHeading] = useState<string>(
     tocEntries[0] ?? "",
@@ -235,7 +239,7 @@ export function ReaderShell({
                   trunk={trunk}
                   identityError={identityError}
                   stamps={frontmatter}
-                  onRegenerate={() => setRegenOpen(true)}
+                  onRegenerate={() => setDialog({ review })}
                   onOpenRef={setOpenCitation}
                 />
               )}
@@ -426,7 +430,7 @@ export function ReaderShell({
                   variant="outline"
                   size="sm"
                   aria-haspopup="dialog"
-                  onClick={() => setRegenOpen(true)}
+                  onClick={() => setDialog({ review })}
                   className="mt-3 w-full"
                 >
                   <RefreshCw className="size-3" />
@@ -473,8 +477,9 @@ export function ReaderShell({
         )}
 
         <RegenerateModal
-          open={regenOpen}
-          onClose={() => setRegenOpen(false)}
+          open={dialog !== null}
+          review={dialog?.review}
+          onClose={() => setDialog(null)}
           slug={slug}
           title={frontmatter.title}
           anchorSha={anchorSha}

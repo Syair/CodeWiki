@@ -12,7 +12,7 @@ import {
   type WrittenPage,
 } from "./publication";
 import { reportRoutingMapRebuildFailure } from "@/lib/wiki/store/routing-map";
-import { withWikiWriteOrBusy } from "@/lib/wiki/store/write-lock";
+import { withPreparedWikiWrite, withWikiWriteOrBusy } from "@/lib/wiki/store/write-lock";
 
 /** A member's accepted Page, for the batch to land. */
 export type WikiBatchWrite<T> = {
@@ -65,11 +65,12 @@ type WikiBatchCommitResult<T> =
 export async function commitWikiBatch<T>(
   wikiDir: string,
   members: readonly WikiBatchMember<T>[],
-  opts: { afterMembers?: WikiBatchAfterMembers<T> } = {},
+  opts: { afterMembers?: WikiBatchAfterMembers<T>; keepPending?: boolean } = {},
 ): Promise<WikiBatchCommitResult<T>> {
   if (members.length === 0) return { ok: true, results: [] };
 
-  const locked = await withWikiWriteOrBusy<WikiBatchCommitResult<T>>(wikiDir, async () => {
+  const acquire = opts.keepPending ? withPreparedWikiWrite : withWikiWriteOrBusy;
+  const locked = await acquire<WikiBatchCommitResult<T>>(wikiDir, async () => {
     const transaction = openWikiTransaction(wikiDir, { context: "batch commit" });
     const results: WikiBatchMemberResult<T>[] = [];
     let landedAny = false;

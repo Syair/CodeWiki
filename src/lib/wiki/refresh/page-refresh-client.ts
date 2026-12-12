@@ -13,6 +13,7 @@ import {
   type RefusableResult,
 } from "@/lib/wiki/placement/checkout-refusal";
 import type { RefreshPageResult, RevalidatePageResult } from "./page-refresh";
+import type { PageReview } from "./refresh-evidence";
 import type { RefreshRunSnapshot } from "./refresh-run";
 import { createRunClient } from "@/lib/runs/run-client";
 
@@ -94,10 +95,11 @@ export function runPageRevalidation(
   slug: string,
   signal?: AbortSignal,
   confirmation?: MissingEvidenceConfirmation,
+  review?: PageReview,
 ) {
   return post<PageRevalidationAnswer>(
     "/api/revalidate/page",
-    confirmation ? { slug, confirmation } : { slug },
+    { slug, confirmation, review },
     signal,
   );
 }

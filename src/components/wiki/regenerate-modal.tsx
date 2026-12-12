@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { GenProgress } from "@/lib/wiki/generation/gen-events";
+import type { PageReview } from "@/lib/wiki/refresh/refresh-evidence";
 import { GEN_PHASE_LABEL } from "./vocab";
 import {
   needsFullRepair,
@@ -58,6 +59,7 @@ type Props = {
   open: boolean;
   onClose: () => void;
   slug: string;
+  review?: PageReview | null;
   title: string;
   /**
    * The Page's Freshness anchor (`freshnessAnchor`): its Revalidation stamp
@@ -109,7 +111,7 @@ type LocalState =
    * The action wrote nothing. `retryable` is false for a Checkout refusal,
    * which every other action here would meet too until the checkout moves.
    */
-  | { phase: "error"; message: string; needsFullRepair: boolean; retryable: boolean };
+  | { phase: "error"; message: string; needsFullRepair: boolean; retryable: boolean; reload?: boolean };
 
 /**
  * Per-Page freshness modal. Localized Page refresh is the default
@@ -131,6 +133,7 @@ export function RegenerateModal({
   open,
   onClose,
   slug,
+  review,
   title,
   anchorSha,
   revalidated,
@@ -173,6 +176,7 @@ export function RegenerateModal({
     onOutcome: (outcome) => {
       if (!outcome.ok && outcome.cancelled) return;
       confirmable.settle("regenerate", outcome.ok ? null : outcome.refusal);
+      if (outcome.ok) startTransition(() => router.refresh());
     },
   });
   const [local, setLocal] = useState<LocalState>({ phase: "idle" });
@@ -233,6 +237,7 @@ export function RegenerateModal({
     confirmable.settle("refresh", null);
     const answer = result.data;
     if (answer.status === "updated") {
+      startTransition(() => router.refresh());
       setLocal({
         phase: "done",
         message: `Refreshed ${answer.editsApplied} localized edit${answer.editsApplied === 1 ? "" : "s"} in ${answer.attempts} attempt${answer.attempts === 1 ? "" : "s"}.`,
@@ -253,7 +258,7 @@ export function RegenerateModal({
     const abort = new AbortController();
     abortRef.current = abort;
     setLocal({ phase: "running", action: "revalidate" });
-    const result = await runPageRevalidation(slug, abort.signal, confirmation);
+    const result = await runPageRevalidation(slug, abort.signal, confirmation, review ?? undefined);
     abortRef.current = null;
     if (!result.ok) {
       if (confirmable.settle("revalidate", result.refusal)) {
@@ -264,11 +269,14 @@ export function RegenerateModal({
           message: result.error,
           needsFullRepair: false,
           retryable: result.refusal === null,
+          reload: result.status === 409 && result.refusal === null &&
+            (result.body as { status?: string } | undefined)?.status !== "busy",
         });
       }
       return;
     }
     confirmable.settle("revalidate", null);
+    startTransition(() => router.refresh());
     const { verifiedAtSha, sourceClean } = result.data;
     setLocal({
       phase: "done",
@@ -287,12 +295,6 @@ export function RegenerateModal({
       overwriteSlug: slug,
       ...(confirmation ? { confirmation } : {}),
     });
-  };
-
-  const finishAndRefresh = () => {
-    resetAll();
-    onClose();
-    startTransition(() => router.refresh());
   };
 
   if (!open) return null;
@@ -385,10 +387,12 @@ export function RegenerateModal({
               {permits("revalidate") && (
                 <button
                   onClick={() => void revalidate()}
+                  disabled={review === null}
+                  title={review === null ? "Some referenced files could not be read. Restore them and reload before confirming." : undefined}
                   className={actionButtonVariants({ variant: primary === "revalidate" ? "primary" : "secondary" })}
                 >
                   <FileCheck2 className="size-3" />
-                  Content is still accurate
+                  {review === null ? "Cannot confirm missing source" : "Content is still accurate"}
                 </button>
               )}
               {refreshOffered && (
@@ -461,7 +465,7 @@ export function RegenerateModal({
 
           {local.phase === "done" && (
             <button
-              onClick={finishAndRefresh}
+              onClick={closeAndReset}
               className={actionButtonVariants()}
             >
               Done — show Page
@@ -476,7 +480,11 @@ export function RegenerateModal({
               >
                 Close
               </button>
-              {local.needsFullRepair && !withheld ? (
+              {local.reload ? (
+                <button onClick={() => window.location.reload()} className={actionButtonVariants()}>
+                  Reload to review
+                </button>
+              ) : local.needsFullRepair && !withheld ? (
                 <button
                   onClick={() => rebuild()}
                   disabled={!canRunAgent}
@@ -511,7 +519,7 @@ export function RegenerateModal({
 
           {generationDone && (
             <button
-              onClick={finishAndRefresh}
+              onClick={closeAndReset}
               className={actionButtonVariants()}
             >
               Done — show rebuilt Page

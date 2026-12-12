@@ -408,6 +408,31 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(new Set(map?.pages.map((entry) => entry.id)).size).toBe(2);
   });
 
+  it("leaves both id and role migration pending past the full writer timeout", async () => {
+    const wikiDir = join(dir, WIKI_DIR);
+    const path = join(wikiDir, "core-area.mdx");
+    const before = page("Core", "overview", "references: []\n");
+    await writeFile(path, before);
+    const token = await acquireCrossProcessLock(wikiWriteLockDir(wikiDir));
+    try {
+      const results = await Promise.allSettled([ensurePageIds(wikiDir), ensureRoles(wikiDir)]);
+      for (const result of results) {
+        expect(result).toMatchObject({ status: "rejected", reason: { outcome: "busy" } });
+      }
+      expect(await readFile(path, "utf8")).toBe(before);
+      await writeFile(path, before.replace("body", "concurrent edit"));
+    } finally {
+      await releaseCrossProcessLock(wikiWriteLockDir(wikiDir), token!);
+    }
+    await ensurePageIds(wikiDir);
+    await ensureRoles(wikiDir);
+    const latest = await readFile(path, "utf8");
+    expect(latest).toContain("concurrent edit");
+    expect(splitPage(latest)?.frontmatter).toMatchObject({ id: expect.any(String), role: "area" });
+    expect(await ensurePageIds(wikiDir)).toEqual([]);
+    expect(await ensureRoles(wikiDir)).toEqual([]);
+  }, 30_000);
+
   it("does not stamp ids while another writer still holds the lock past a plain write's wait", async () => {
     // A slow disk (CI's Windows runners) can keep one stamper inside the lock
     // past the short wait a plain write gets before degrading to unlocked. A

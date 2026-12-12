@@ -1,6 +1,6 @@
 import type { PageSearchParams } from "@/lib/wiki/page/page-url";
 import { featureMapWikiUrl } from "@/lib/wiki/placement/reader-url";
-import { servedScope, type ReaderParams } from "../scope";
+import { pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
 import { FeatureMapScreen } from "./screen";
 
 // The map and the Pages it links are read from disk on every request: a
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Feature map" };
 
-export default async function FeatureMapPage({
+async function FeatureMapPage({
   params,
   searchParams,
 }: {
@@ -21,3 +21,5 @@ export default async function FeatureMapPage({
   if (!scope) return null;
   return <FeatureMapScreen scope={scope} query={query} featureId={null} />;
 }
+
+export default pinnedReaderPage(FeatureMapPage);

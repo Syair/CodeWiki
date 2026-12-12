@@ -3,7 +3,7 @@
  * It is `fs/cross-process-lock` at {@link wikiWriteLockDir} with the wiki's
  * policy; the lock's mechanics live there, once.
  *
- * Three entry points sit on the one lock, because they want different
+ * Four entry points sit on the one lock, because they want different
  * things from a busy wiki:
  *
  *   - {@link withWikiWriteOrBusy} guards a read-decide-publish transaction
@@ -14,9 +14,10 @@
  *     transaction or proceeding on a stale read.
  *   - {@link withWikiWrite} is the seam every *mutation* goes through (a
  *     Publication transaction, a structural change, an identity stamp). Each
- *     decides what to write from what it read under the lock, so it waits as
- *     long as a transaction before degrading: degraded early, its read and its
- *     write race the holder it gave up on.
+ *     decides from what it read under the lock. Contention throws a
+ *     recoverable busy refusal before entering the mutation.
+ *   - {@link withPreparedWikiWrite} keeps completed Agent work pending while
+ *     waiting for the lease. Only lock acquisition is retried.
  *   - {@link withWikiCacheWrite} is the Routing map rebuild alone. Its bytes
  *     are a function of the Pages on disk and the next rebuild heals a stale
  *     one, so it degrades after a short wait rather than hold a reader up.
@@ -37,6 +38,8 @@ import {
   type LockResult,
 } from "@/lib/fs/cross-process-lock";
 import { wikiWriteLockDir } from "./layout";
+import { OperationError } from "@/lib/outcome";
+import { verifyCheckout } from "./checkout-guard";
 
 /**
  * Today's holders are Publication transactions and structural commits: they
@@ -47,13 +50,7 @@ import { wikiWriteLockDir } from "./layout";
  */
 const TTL_MS = 10 * 60_000;
 /**
- * How long a transaction waits for the lock before it is busy, and how long a
- * mutation waits before it degrades to unlocked. Every mutation decides what
- * it writes from what it read under the lock (a Page's prior, a free slug, the
- * corpus a structural change or an identity stamp is computed from), so
- * degrading it after a short wait would let two writers act on the same read:
- * two stampers each minting a different immutable id for one Page, or a
- * change landing over bytes it never saw.
+ * A mutation and a transaction both refuse to enter after this wait.
  */
 const TRANSACTION_WAIT_MS = 8_000;
 /**
@@ -78,12 +75,13 @@ export function _setAfterLockAcquireForTests(
   afterLockAcquireForTests = hook;
 }
 
-/** `fn`, preceded at the top level only by the test seam. */
+/** Re-resolve after waiting for a lease, before reading or mutating its corpus. */
 function entered<T>(wikiDir: string, fn: () => Promise<T>): () => Promise<T> {
-  if (holdsCrossProcessLock(wikiWriteLockDir(wikiDir)) || !afterLockAcquireForTests) return fn;
+  if (holdsCrossProcessLock(wikiWriteLockDir(wikiDir))) return fn;
   const hook = afterLockAcquireForTests;
   return async () => {
-    await hook(wikiDir);
+    await hook?.(wikiDir);
+    await verifyCheckout();
     return fn();
   };
 }
@@ -107,22 +105,35 @@ export function withWikiWriteOrBusy<T>(
 }
 
 /**
- * Run a wiki **mutation** under the lock.
- *
- * A write is never *failed* because the lock is busy: after the wait it warns
- * and proceeds unlocked. Throwing would discard work that already succeeded
- * (an Agent run, a user's authored Page) whenever a long transaction happened
- * to hold the lock. Proceeding risks the interleaving the lock prevents, which
- * is why the wait is a transaction's and why Publication re-reads every prior
- * before it writes: what is left is a Routing map that omits this write until
- * the next rebuild, and the Pages are the source of truth.
+ * A wiki mutation must acquire a lease even for a single metadata stamp.
  */
-export function withWikiWrite<T>(
+export async function withWikiWrite<T>(
   wikiDir: string,
   fn: () => Promise<T>,
   opts: { waitMs?: number } = {},
 ): Promise<T> {
-  return degradingLock(wikiDir, fn, opts.waitMs ?? TRANSACTION_WAIT_MS);
+  const locked = await withWikiWriteOrBusy(wikiDir, fn, opts);
+  if (!locked.ok) throw new OperationError("busy", "Another wiki write is in progress. Nothing changed. Try again shortly.");
+  return locked.value;
+}
+
+/**
+ * Retain already generated candidates in their owning run. A busy result
+ * means the callback never started, so it is safe to wait for another lease.
+ * The callback rechecks its prior and evidence under that lease, exactly once.
+ * Never retry an exception or a partial publication.
+ */
+export async function withPreparedWikiWrite<T>(
+  wikiDir: string,
+  fn: () => Promise<T>,
+  opts: { signal?: AbortSignal; waitMs?: number; onBusy?: () => void } = {},
+): Promise<LockResult<T>> {
+  const deadline = Date.now() + TTL_MS;
+  for (;;) {
+    const result = await withWikiWriteOrBusy(wikiDir, fn, { waitMs: opts.waitMs });
+    if (result.ok || opts.signal?.aborted || Date.now() >= deadline) return result;
+    opts.onBusy?.();
+  }
 }
 
 /**
@@ -131,19 +142,14 @@ export function withWikiWrite<T>(
  * rebuild redoes; anything decided from a read takes {@link withWikiWrite}.
  */
 export function withWikiCacheWrite<T>(wikiDir: string, fn: () => Promise<T>): Promise<T> {
-  return degradingLock(wikiDir, fn, CACHE_WRITE_WAIT_MS);
-}
-
-function degradingLock<T>(wikiDir: string, fn: () => Promise<T>, waitMs: number): Promise<T> {
   return withCrossProcessLock(wikiWriteLockDir(wikiDir), entered(wikiDir, fn), {
-    waitMs,
+    waitMs: CACHE_WRITE_WAIT_MS,
     ttlMs: TTL_MS,
     pollMs: POLL_MS,
     onBusy: {
       proceed: () =>
         console.warn(
-          `codewiki: wiki write lock busy for ${wikiDir}; writing unlocked. ` +
-            `A concurrent writer may publish a routing map that omits this write.`,
+          `codewiki: wiki write lock busy for ${wikiDir}. Rebuilding the disposable routing map without a lease.`,
         ),
     },
   });

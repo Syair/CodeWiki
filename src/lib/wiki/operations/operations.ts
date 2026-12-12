@@ -47,6 +47,7 @@ import { findDuplicates } from "@/lib/wiki/search/expand";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/search/find-related";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
 import { revalidatePage, type RevalidatePageResult } from "@/lib/wiki/refresh/page-refresh";
+import type { PageReview } from "@/lib/wiki/refresh/refresh-evidence";
 import { pageFreshness, type PageFreshness } from "@/lib/wiki/freshness/page-freshness";
 import { listSlugs, readPage } from "@/lib/wiki/store/read";
 import {
@@ -464,10 +465,14 @@ export async function revalidatePageOp(
   ref: string,
   opts: {
     authority: CallerAuthority;
+    review?: PageReview;
     confirmation?: MissingEvidenceConfirmation;
     git?: GitPort;
   },
 ): Promise<RevalidatePageResult> {
+  // The reader supplies the exact slug it opened. Resolving a now-missing
+  // slug as another Page's id would silently change the subject of review.
+  if (opts.review) return revalidatePage({ ...target, ...opts, slug: ref });
   const resolved = await resolvePageRef(target.wikiDir, ref);
   if (!resolved) return { status: "not-found", slug: ref };
   return revalidatePage({

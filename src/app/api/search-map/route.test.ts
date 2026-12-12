@@ -102,7 +102,7 @@ describe("GET /api/search-map", () => {
     await writeFile(featureMapPath(target.wikiDir), JSON.stringify(map), "utf8");
 
     const forA = await GET(new Request("http://localhost/api/search-map", { headers: { "x-codewiki-project": "A" } }));
-    expect(forA.headers.get("vary")).toBe("x-codewiki-project");
+    expect(forA.headers.get("vary")).toBe("x-codewiki-project, x-codewiki-checkout");
     expect(((await forA.json()) as MapSearchIndex).features).toHaveLength(map.features.length);
 
     // Project B's tab revalidates the answer the browser stored for project A.
@@ -112,7 +112,7 @@ describe("GET /api/search-map", () => {
       }),
     );
     expect(forB.status).toBe(200);
-    expect(forB.headers.get("vary")).toBe("x-codewiki-project");
+    expect(forB.headers.get("vary")).toBe("x-codewiki-project, x-codewiki-checkout");
     expect(await forB.json()).toEqual({ features: [], charts: [] });
   });
 
