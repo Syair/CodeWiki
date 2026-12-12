@@ -222,6 +222,7 @@ export async function runScoutAhead(input: {
     if (validResults.length > 0) {
       const brief = buildPlanningBrief({
         map: graph.map,
+        rotateAfter: getState(input.projectPath).featureCursor,
         focusFiles: validSlices.flatMap((slice) => slice.seedGaps),
         focusAreaIds: validSlices.flatMap((slice) => slice.areaIds),
         featureMap: await briefFeatureMap(input.wikiDir),

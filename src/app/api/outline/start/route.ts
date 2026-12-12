@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { startPlanning } from "@/lib/wiki/planning/planning-ops";
+import { FeatureIdSchema } from "@/lib/wiki/feature-map/schema";
 import type { PlanningIntent } from "@/lib/wiki/page/page-url";
 import type { Same } from "@/lib/wiki/operations/wire-schemas";
 import { handle, parseBody } from "@/app/api/http-errors";
@@ -19,6 +20,7 @@ true satisfies Same<z.infer<typeof PlanningIntentSchema>, PlanningIntent>;
 
 const Body = z.object({
   ...AgentSelectionFields,
+  initialFeature: z.strictObject({ featureId: FeatureIdSchema, token: z.string().min(1).max(100) }).optional(),
   intent: PlanningIntentSchema.default({ kind: "default" }),
   /** Clamped by the operation; the wire only has to send a number. */
   scoutBudget: z.number().optional(),

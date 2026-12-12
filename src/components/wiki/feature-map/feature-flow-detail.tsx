@@ -1,6 +1,7 @@
 import { ArrowRightLeft, FileText, Link2, Map as MapIcon, Waypoints } from "lucide-react";
 import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureWikiUrl } from "@/lib/wiki/placement/reader-url";
+import { featurePlanUrl } from "@/lib/wiki/page/page-url";
 import type { FeatureId } from "@/lib/wiki/feature-map/id";
 import type {
   FeatureView,
@@ -301,6 +302,11 @@ export function FeatureFlowDetail({
           </ul>
         ) : (
           <p className="text-sm text-muted-foreground">No Page explains this Feature yet.</p>
+        )}
+        {(pages.length === 0 || pages.some(link => link.state === "pending")) && !failedBindings?.some(f => f.linkPage) && (
+          <Link className={`${LINK} mt-2 inline-block text-sm`} href={featurePlanUrl(feature.featureId)}>
+            Link an existing Page or plan one
+          </Link>
         )}
         <h4 className={`${HEADING} mb-1.5 mt-5`}>
           <Waypoints className="size-3.5" aria-hidden />

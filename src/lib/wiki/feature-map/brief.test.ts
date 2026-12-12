@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { featureMapFixture, FIXTURE_CHART_ID } from "@/test/feature-map";
+import { featureMapFixture, FIXTURE_CHART_ID, testFeature, testMap } from "@/test/feature-map";
 import { hasStateChartIdFormat } from "@/lib/wiki/page/id-format";
 import { buildFeatureBrief, pendingChartId, pendingChartsOf } from "./brief";
 
@@ -28,6 +28,47 @@ describe("pendingChartId", () => {
 });
 
 describe("buildFeatureBrief", () => {
+  function oversized() {
+    return testMap(Array.from({ length: 60 }, (_, i) => testFeature(`Item ${i}`, {
+      files: [`src/${i}.ts`],
+      pages: i < 31 ? [] : [{ state: "pending", description: "Explain." }],
+    })));
+  }
+
+  it("reserves the named tail, follows file focus, and counts pending omissions separately", () => {
+    const map = oversized();
+    const focus = { featureId: map.features[59].featureId, focusFiles: ["src/45.ts"] };
+    const first = buildFeatureBrief(map, 900, focus);
+    expect(first.features.slice(0, 2).map(f => f.name)).toEqual(["Item 59", "Item 45"]);
+    expect(first.omittedPending).toBe(29 - first.features.length);
+    expect(first.omitted).toBe(60 - first.features.length);
+    expect(buildFeatureBrief(map, 900, focus)).toEqual(first);
+    expect(buildFeatureBrief(map, 900, { focusFiles: ["src/57.ts"] }).features[0].name).toBe("Item 57");
+  });
+
+  it("rotates equally relevant work and skips oversized entries without hiding a lost target", () => {
+    const map = oversized();
+    const first = buildFeatureBrief(map, 900);
+    const next = buildFeatureBrief(map, 900, { rotateAfter: first.nextAfter });
+    expect(next.features[0].name).toBe(`Item ${31 + first.features.length}`);
+    map.features[59].boundary = "a".repeat(2000);
+    const huge = buildFeatureBrief(map, 900, { featureId: map.features[59].featureId });
+    expect(huge.targetOmitted).toBe("budget");
+    expect(huge.features.length).toBeGreaterThan(0);
+    expect(buildFeatureBrief(map, 900, { featureId: "retired" }).targetOmitted).toBe("missing");
+  });
+
+  it("includes local hand-offs and peers in the same domain ahead of unrelated work", () => {
+    const { map, features } = featureMapFixture();
+    features.read.handsOverTo = [{ featureId: features.plan.featureId }];
+    // The fixture's schema has parsed its own copy.
+    map.features.find(f => f.featureId === features.read.featureId)!.handsOverTo = features.read.handsOverTo;
+    const brief = buildFeatureBrief(map, 100_000, { focusFiles: ["src/plan.ts"] });
+    expect(brief.features.slice(0, 3).map(f => f.id)).toEqual([
+      features.plan.featureId, features.read.featureId, features.build.featureId,
+    ]);
+  });
+
   it("says what each Feature has and what it is waiting for", () => {
     const { map, features, pages } = featureMapFixture();
     const brief = buildFeatureBrief(map, 100_000);

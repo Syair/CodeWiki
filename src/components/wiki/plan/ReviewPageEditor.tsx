@@ -90,7 +90,7 @@ export function ReviewPageEditor({
                       await editApi({ op: "update", id: selected.id, type: t });
                     }}
                   />
-                  <div className="ml-auto">
+                  {state.scope?.kind !== "feature" && <div className="ml-auto">
                     <button
                       onClick={() => deletePage(selected.id)}
                       className="flex items-center gap-1 rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
@@ -99,7 +99,7 @@ export function ReviewPageEditor({
                     >
                       <Trash2 className="size-3.5" />
                     </button>
-                  </div>
+                  </div>}
                 </div>
 
                 {editing === "title" ? (

@@ -143,7 +143,8 @@ export type PlanningBatchInfo = {
 export type CoverageScope = CoverageSnapshot;
 
 export type PlanningScope =
-  | { kind: "bootstrap" }
+  | { kind: "bootstrap"; feature?: { featureId: string; name: string; href: string } }
+  | { kind: "feature"; featureId: string; name: string; href: string; token: string }
   | { kind: "discovery"; existingPageCount: number }
   | {
       kind: "batch";
@@ -163,6 +164,7 @@ export type PlanningScope =
 
 export type PreparedPlanningRun =
   | { kind: "bootstrap" }
+  | { kind: "feature"; brief: PlanningBrief; map: RoutingMap }
   | { kind: "discovery"; brief: PlanningBrief; map: RoutingMap }
   | {
       kind: "batch" | "area";
@@ -353,6 +355,8 @@ export type OutlineState = {
   scope?: PlanningScope;
   /** Server-only frozen input for scope-aware Re-propose; omitted from snapshots. */
   preparedRun?: PreparedPlanningRun;
+  /** Checkout-local, as short-lived as the run store. Never sent to readers. */
+  featureCursor?: string;
   /** Successful terminal result when Planning intentionally produced no draft. */
   outcome?: PlanningOutcome;
   /** Active personal decisions applied to this run and shown by the review UI. */
@@ -423,7 +427,8 @@ export type OutlineState = {
  * minus the two server-only fields. Producing one is {@link publicSnapshot}'s
  * job — this type states the contract, it cannot enforce it (see there).
  */
-export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId"> & {
+export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId" | "featureCursor"> & {
+  featureOmissions?: { total: number; pending: number; unknowns: number };
   /** Opaque identity of the reviewed run and its complete ordered draft. */
   reviewRevision?: string;
 };
@@ -550,10 +555,17 @@ export function getState(projectPath: string): OutlineState {
  * runtime strip, and it lives here — once — rather than at each call site.
  */
 export function publicSnapshot(projectPath: string): OutlineStateSnapshot {
-  const { preparedRun: _preparedRun, runId: _runId, ...snapshot } = getState(projectPath);
-  void _preparedRun;
+  const { preparedRun, featureCursor, runId: _runId, ...snapshot } = getState(projectPath);
+  void featureCursor;
   void _runId;
-  return snapshot.phase === "review" ? { ...snapshot, reviewRevision: reviewRevision(projectPath) } : snapshot;
+  const brief = preparedRun && "brief" in preparedRun ? preparedRun.brief?.features : undefined;
+  return {
+    ...snapshot,
+    ...(brief && (brief.omitted || brief.omittedUnknowns) ? {
+      featureOmissions: { total: brief.omitted, pending: brief.omittedPending, unknowns: brief.omittedUnknowns },
+    } : {}),
+    ...(snapshot.phase === "review" ? { reviewRevision: reviewRevision(projectPath) } : {}),
+  };
 }
 
 /** Identity of the project's current run — see {@link OutlineState.runId}. */
@@ -568,7 +580,12 @@ export function currentRunId(projectPath: string): number {
  */
 export function resetState(projectPath: string): OutlineState {
   owner.prune();
-  return installFreshState(projectPath);
+  // Start over clears the run, but the next explicit plan should have a
+  // chance to see pending Features that did not fit in the previous brief.
+  const cursor = owner.get(projectPath)?.entry.featureCursor;
+  const next = installFreshState(projectPath);
+  if (cursor) next.featureCursor = cursor;
+  return next;
 }
 
 /**

@@ -438,7 +438,11 @@ async function prepareFeatureBinding(projectPath: string, wikiDir: string): Prom
     (page) => page.status === "queued" && (page.features?.length ?? 0) > 0,
   );
   if (rows.length === 0) return;
-  patchState(projectPath, { featureBinding: await readBindingExpectation(wikiDir) });
+  // Direct Feature proposals already captured the map the reader reviewed.
+  // A map change during generation must leave a retryable refusal.
+  if (!getState(projectPath).featureBinding) {
+    patchState(projectPath, { featureBinding: await readBindingExpectation(wikiDir) });
+  }
 
   const load = await loadFeatureMap(wikiDir).catch(() => null);
   if (load?.status !== "ok") return;

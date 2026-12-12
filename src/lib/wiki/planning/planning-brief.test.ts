@@ -58,6 +58,20 @@ describe("buildPlanningBrief with a Feature map", () => {
     expect(text.pages).toHaveLength(40);
   });
 
+  it("keeps a selected Feature ahead of unbounded unknowns within the existing share", () => {
+    const { map: featureMap, features } = featureMapFixture();
+    featureMap.unknowns = ["x".repeat(40_000), "short"];
+    const brief = buildPlanningBrief({
+      map: corpus(), featureMap, featureId: features.stray.featureId, charBudget: 2_400,
+    });
+    expect(brief.text.length).toBeLessThanOrEqual(2_400);
+    expect(brief.features?.features[0].id).toBe(features.stray.featureId);
+    expect(brief.features?.omittedUnknowns).toBe(1);
+    expect(brief.includedPages).toBeGreaterThan(0);
+    const focused = buildPlanningBrief({ map: corpus(), featureMap, focusFiles: ["src/Read a Page.ts"] });
+    expect(focused.features?.features[0].id).toBe(features.read.featureId);
+  });
+
   it("keeps the whole brief inside the budget, with the Pages taking what the Features leave", () => {
     const { map: featureMap } = featureMapFixture();
     const brief = buildPlanningBrief({ map: corpus(), featureMap, charBudget: 2_400 });

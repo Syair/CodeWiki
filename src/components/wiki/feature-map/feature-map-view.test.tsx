@@ -628,7 +628,11 @@ describe("a Feature selected inside its Feature domain", () => {
     expect(explains.getByText("A Page on the review queue.")).toBeTruthy();
     expect(explains.getByText("Waiting for a State chart:")).toBeTruthy();
     expect(explains.getByText("A chart for the review step.")).toBeTruthy();
-    expect(explains.getAllByRole("link")).toHaveLength(2);
+    expect(explains.getByText("A Page on the review queue.").closest("a")).toBeNull();
+    expect(explains.getByText("A chart for the review step.").closest("a")).toBeNull();
+    const plan = explains.getByRole("link", { name: "Link an existing Page or plan one" });
+    expect(plan.getAttribute("href")).toContain(`/wiki/plan?scope=feature&featureId=${features.plan.featureId}`);
+    expect(explains.getAllByRole("link")).toHaveLength(3);
   });
 
   it("offers to write a State chart the Feature waits for into a Page it links", async () => {

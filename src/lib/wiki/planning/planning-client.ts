@@ -28,6 +28,7 @@ import type { CoveragePlanResult } from "./coverage-result";
 import type { OutlinePhase } from "./outline-phase";
 import type { OutlineStateSnapshot } from "./outline-state";
 import type { PlanningIntent } from "@/lib/wiki/page/page-url";
+import type { FeaturePlanRequest } from "./feature-plan";
 import type { PlanningBatchPreset } from "./planning-contract";
 import type { EditAction, PlanningDecisionAction } from "./planning-ops";
 
@@ -37,7 +38,12 @@ import type { EditAction, PlanningDecisionAction } from "./planning-ops";
 
 type PlanningAnswer = Promise<ActionResult<OutlineStateSnapshot>>;
 
+export function planFeature(input: FeaturePlanRequest): PlanningAnswer {
+  return postJson("/api/outline/feature", input);
+}
+
 export function startPlanning(input: {
+  initialFeature?: Pick<FeaturePlanRequest, "featureId" | "token">;
   intent: PlanningIntent;
   agent: AgentSelection;
   pageBudget?: PlanningBatchPreset;
@@ -45,6 +51,7 @@ export function startPlanning(input: {
   return postJson("/api/outline/start", {
     ...agentSelectionBody(input.agent),
     intent: input.intent,
+    ...(input.initialFeature ? { initialFeature: input.initialFeature } : {}),
     ...(input.pageBudget === undefined ? {} : { pageBudget: input.pageBudget }),
   });
 }
