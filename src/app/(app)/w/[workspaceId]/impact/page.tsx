@@ -1,6 +1,8 @@
 import { Radar } from "lucide-react";
 import type { PageSearchParams } from "@/lib/wiki/page/page-url";
 import { impactFormFromParams } from "@/lib/wiki/workspace-impact/request-form";
+import { readWorkspaceMapPlace, workspaceMapUrl } from "@/lib/wiki/workspace/workspace-url";
+import { Link } from "@/components/wiki/project-link";
 import { WorkspaceLocationGap } from "@/components/wiki/workspace-location-gap";
 import { WorkspaceImpactView } from "@/components/wiki/workspace-impact-view";
 import { workspaceEntry, workspaceMetadata, type WorkspaceParams } from "../scope";
@@ -28,7 +30,9 @@ export default async function WorkspaceImpactRoute({
   const { entry } = await workspaceEntry((await params).workspaceId);
   // The layout is naming the missing Workspace.
   if (!entry) return null;
-  const initial = impactFormFromParams(await searchParams);
+  const query = await searchParams;
+  const initial = impactFormFromParams(query);
+  const origin = readWorkspaceMapPlace(query);
   return (
     <div
       role="region"
@@ -37,6 +41,11 @@ export default async function WorkspaceImpactRoute({
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div className="mx-auto w-full max-w-4xl px-4 pb-24 pt-8 sm:px-8 sm:pt-10">
+        {origin.member && origin.feature && (
+          <Link href={workspaceMapUrl(entry.id, origin)} className="mb-3 inline-block text-sm underline underline-offset-4">
+            Back to selected Feature
+          </Link>
+        )}
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <Radar className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
           Impact
@@ -45,6 +54,10 @@ export default async function WorkspaceImpactRoute({
           Which projects and Features a change may affect, and why: the same analysis an Agent gets from{" "}
           <code className="font-mono text-xs">codewiki workspace-impact</code>. Direct changes are listed apart from what
           they may reach in other projects, each with its evidence. It reads code, maps and wikis and changes none of them.
+        </p>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          HTTP calls come from code. Approved Connections record relationships a person reviewed.
+          A caller depends on a provider, so changing the provider may affect the caller. The reverse is not implied.
         </p>
         <details className="mt-3 max-w-2xl rounded-lg border border-border px-3 py-2 text-xs leading-5" data-impact-limits>
           <summary className="cursor-pointer font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -63,6 +76,7 @@ export default async function WorkspaceImpactRoute({
             workspace={{ id: entry.id, name: entry.workspace.name }}
             members={await readImpactMembers(entry.workspace)}
             initial={initial}
+            origin={origin}
           />
         ) : (
           <WorkspaceLocationGap gap={entry.gap} />

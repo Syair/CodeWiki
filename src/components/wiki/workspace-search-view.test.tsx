@@ -9,6 +9,11 @@ const BACKEND = "01M7PK86KVDGX0ZMQ0XSJ84VEB" as ProjectId;
 
 const result = (over: Partial<MemberSearchResult> & { name: string }): MemberSearchResult => ({
   identity: `/repo/${over.name}`,
+  checkout: over.projectId ? "pin-" + over.name : null,
+  memberId: "member-" + over.name,
+  features: [],
+  charts: [],
+  truncated: [],
   path: `/repo/${over.name}`,
   projectId: null,
   unopenable: null,
@@ -33,6 +38,7 @@ describe("SearchResults", () => {
   it("groups results by member, in each member's own order, and says which member was not searched", () => {
     render(
       <SearchResults
+        workspaceId="shop"
         query="checkout"
         members={[
           result({ name: "frontend", projectId: FRONTEND, pages: [page("cart-screen", "Cart screen", { id: "CART", heading: "Submitting" })] }),
@@ -56,15 +62,18 @@ describe("SearchResults", () => {
     ]);
     const worker = screen.getByRole("region", { name: "Results in worker" });
     expect(within(worker).getByText(/Not searched\. Source root not found/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Cart screen/ })).toHaveAttribute(
-      "href",
-      `/p/${FRONTEND}/wiki/cart-screen--CART?h=Submitting`,
-    );
+    const link = new URL((screen.getByRole("link", { name: /Cart screen/ }) as HTMLAnchorElement).href);
+    expect(link.pathname).toBe("/w/shop/search/open");
+    expect(Object.fromEntries(link.searchParams)).toEqual({
+      m: "member-frontend", p: FRONTEND, to: `/p/${FRONTEND}/wiki/cart-screen--CART?h=Submitting`,
+      c: "pin-frontend", q: "checkout",
+    });
   });
 
   it("opens two projects' Pages of the same slug each in its own project", () => {
     render(
       <SearchResults
+        workspaceId="shop"
         query="readme"
         members={[
           result({ name: "frontend", projectId: FRONTEND, pages: [page("readme", "Readme")] }),
@@ -75,13 +84,16 @@ describe("SearchResults", () => {
     const hrefs = ["frontend", "backend"].map((name) =>
       within(screen.getByRole("region", { name: `Results in ${name}` })).getByRole("link").getAttribute("href"),
     );
-    expect(hrefs).toEqual([`/p/${FRONTEND}/wiki/readme`, `/p/${BACKEND}/wiki/readme`]);
+    expect(hrefs.map(h => new URL(h!, location.href).searchParams.get("to"))).toEqual([
+      `/p/${FRONTEND}/wiki/readme`, `/p/${BACKEND}/wiki/readme`,
+    ]);
   });
 
   it("says why a member's hits cannot be opened, and does not link them", () => {
     const unopenable = "This wiki has no Project id yet, so its results cannot be opened under it.";
     render(
       <SearchResults
+        workspaceId="shop"
         query="checkout"
         members={[result({ name: "backend", unopenable, pages: [page("orders-api", "Orders API")] })]}
       />,

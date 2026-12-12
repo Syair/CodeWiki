@@ -9,6 +9,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { readPageCharts } from "@/app/(app)/wiki/[slug]/page-charts";
 import { handle } from "@/app/api/http-errors";
 import { readWorkspace, resolveWorkspaceMembers } from "@/lib/projects/workspaces";
 import { MAX_BODY_QUERY_CHARS } from "@/lib/wiki/search/body-search";
@@ -29,7 +30,7 @@ export async function GET(req: Request) {
     const workspace = await readWorkspace(id);
     const members = await resolveWorkspaceMembers(workspace);
     return NextResponse.json(
-      (await searchWorkspace(members, query)) satisfies WorkspaceSearchAnswer,
+      (await searchWorkspace(members, query, { workspaceId: id, readCharts: readPageCharts })) satisfies WorkspaceSearchAnswer,
     );
   }, "api/workspaces/search");
 }

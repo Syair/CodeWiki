@@ -20,6 +20,11 @@ import { processGlobal } from "@/lib/util/process-global";
 /** The query parameter a followed Ask citation carries to the Page reader. */
 export const ASK_CHECKOUT_PARAM = "checkout";
 
+/** The same checkout can be a member of several Workspaces. Keep its path off links. */
+export function workspaceMemberId(workspaceId: string, identity: string): string {
+  return createHash("sha256").update(JSON.stringify([workspaceId, identity])).digest("hex");
+}
+
 function identity(directory: SaveDirectory) {
   return [directory.path, String(directory.device), String(directory.inode)];
 }

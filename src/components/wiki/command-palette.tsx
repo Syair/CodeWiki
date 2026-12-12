@@ -356,9 +356,20 @@ function PaletteDialog({ close }: { close: () => void }) {
   const includeMap = kindFilter !== "page" && (tokens.length > 0 || kindFilter !== "all");
   const searchingProse = tokens.length > 0 && prose === null && includePages;
   const indexing = (includePages && pages.pending) || (includeMap && map.pending);
+  const skipped = map.data?.skippedChartPages ?? 0;
   const failures = [
     { name: "Page index", failed: includePages && pages.failed, retry: pages.retry },
-    { name: "Feature map", failed: includeMap && map.failed, retry: map.retry },
+    {
+      name: "Feature map",
+      failed: includeMap && kindFilter !== "state-chart" && (map.failed || map.data?.unreadableMap),
+      retry: map.retry,
+    },
+    {
+      name: "State charts",
+      failed: includeMap && kindFilter !== "feature" && (map.failed || skipped > 0),
+      message: skipped ? `State chart search skipped ${skipped} ${skipped === 1 ? "Page" : "Pages"}.` : undefined,
+      retry: map.retry,
+    },
     {
       name: "Page text",
       failed: includePages && prose !== null && bodyResult?.failed,
@@ -438,9 +449,9 @@ function PaletteDialog({ close }: { close: () => void }) {
             ))}
           </div>
 
-          {failures.map(({ name, retry }) => (
+          {failures.map(({ name, retry, message }) => (
             <p key={name} role="status" className="border-b border-border px-4 py-2 text-xs">
-              {name} unavailable. Results may be incomplete.{" "}
+              {message ?? `${name} unavailable. Results may be incomplete.`}{" "}
               <button type="button" aria-label={`Retry ${name}`} onClick={retry} className="font-medium underline">
                 Retry
               </button>

@@ -1,7 +1,7 @@
 /**
  * **Workspace search**: one query, answered once per member by the
- * two searches a single project already has, body search over Page prose and
- * **Capability search**, each against that member's own **WikiTarget**.
+ * searches a single project already has, over Pages, capabilities, Features
+ * and State charts, each against that member's own **WikiTarget**.
  *
  * Results stay grouped by member. They are not merged into one ranking: a
  * score is relative to its own corpus, and body search exposes none at all,
@@ -23,7 +23,14 @@
 import type { GitPort } from "@/lib/git";
 import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ResolvedMember } from "@/lib/projects/workspaces";
-import { bodyQueryTokens, pageBodyHits, type BodyHit } from "@/lib/wiki/search/body-search";
+import { foldCase } from "@/lib/util/text-fold";
+import { bodyQueryTokens, loadPageBodyCorpus, searchPageBodies, type BodyHit } from "@/lib/wiki/search/body-search";
+import { searchMap, type ChartHit, type FeatureHit, type MapSearchIndex } from "@/lib/wiki/search/map-search";
+import { loadMapSearchIndex, type ReadCharts } from "@/lib/wiki/search/map-search-index";
+import { isValidSlug } from "@/lib/wiki/store/read";
+import { parseReaderUrl, splitProjectPath } from "@/lib/wiki/placement/reader-url";
+import { ASK_CHECKOUT_PARAM, readCheckoutToken, workspaceMemberId } from "./checkout-token";
+import type { WorkspaceAskCitation } from "./workspace-url";
 import { capabilitySearchHits, type CapabilityHit } from "@/lib/wiki/search/capability-search";
 import { readWikiProjectId } from "@/lib/wiki/placement/policy";
 import type { WikiTarget } from "@/lib/wiki/store/target";
@@ -35,10 +42,14 @@ export const WORKSPACE_PAGE_HITS = 5;
 /** Capabilities one member answers with. */
 export const WORKSPACE_CAPABILITY_HITS = 5;
 
-export type MemberSearchFailure = { search: "pages" | "capabilities"; message: string };
+export const WORKSPACE_MAP_HITS = 5;
+type SearchKind = "pages" | "capabilities" | "features" | "charts";
+export type MemberSearchFailure = { search: SearchKind | "map"; message: string };
 
 export type MemberSearchResult = {
   identity: string;
+  memberId: string;
+  checkout: string | null;
   name: string;
   /** The member's source root; null when the project is not registered. */
   path: string | null;
@@ -50,6 +61,9 @@ export type MemberSearchResult = {
   gap: MemberGap | null;
   pages: BodyHit[];
   capabilities: CapabilityHit[];
+  features: FeatureHit[];
+  charts: ChartHit[];
+  truncated: SearchKind[];
   /** A search that ran and failed, beside whatever the other one found. */
   failures: MemberSearchFailure[];
 };
@@ -57,21 +71,62 @@ export type MemberSearchResult = {
 /** What `/api/workspaces/search` answers: every member, in the workspace's order. */
 export type WorkspaceSearchAnswer = { members: MemberSearchResult[] };
 
-/** The two searches, injectable so a test can fail one without a broken wiki on disk. */
+/** Accept only reader targets produced by search. A legacy Page can still
+ * have a storage slug. Preserve the matched section or chart focus, and
+ * supply all checkout and return fields from the checked outer link. */
+export function searchDestination(workspace: string, hit: WorkspaceAskCitation, query: string): string | null {
+  if (!hit.url.startsWith("/p/") || /[\\\r\n\t#]/.test(hit.url)) return null;
+  const url = new URL(hit.url, "http://reader.local");
+  const { projectId, wikiPath } = splitProjectPath(url.pathname);
+  if (!projectId || projectId !== hit.projectId) return null;
+  const parsed = parseReaderUrl(url.pathname, url.searchParams);
+  const legacy = wikiPath.match(/^\/wiki\/([^/]+)$/)?.[1];
+  if (parsed.kind === "canonical") {
+    if (!["page", "feature", "state-chart"].includes(parsed.target.kind)) return null;
+  } else if (!legacy || !isValidSlug(legacy)) return null;
+  for (const key of url.searchParams.keys()) {
+    if (!["h", "state", "transition"].includes(key)) return null;
+  }
+  url.searchParams.set(ASK_CHECKOUT_PARAM, hit.checkout);
+  url.searchParams.set("searchWorkspace", workspace);
+  url.searchParams.set("searchMember", hit.memberId);
+  url.searchParams.set("q", query);
+  return url.pathname + url.search;
+}
+
+/** Independently fallible sources, all read-only. */
 type Searches = {
   pages: (target: WikiTarget, query: string) => Promise<BodyHit[]>;
   capabilities: (target: WikiTarget, query: string) => Promise<CapabilityHit[]>;
+  map: (target: WikiTarget) => Promise<MapSearchIndex>;
 };
 
-function systemSearches(git: GitPort | undefined): Searches {
+const readChartModels: ReadCharts = async source => {
+  const { checkPageRenderability } = await import("@/lib/wiki/page/renderability");
+  const read = await checkPageRenderability(source);
+  return read.ok ? { ok: true, charts: read.stateCharts } : { ok: false, errors: read.errors };
+};
+
+function systemSearches(git: GitPort | undefined, readCharts: ReadCharts = readChartModels): Searches {
   return {
     // Relaxed like the Live endpoint's `search_wiki`: a reader types a phrase
     // here, and a partial hit names what it is `missing`.
-    pages: (target, query) =>
-      pageBodyHits(target.wikiDir, query, { limit: WORKSPACE_PAGE_HITS, relax: true }),
+    pages: async (target, query) => {
+      const corpus = await loadPageBodyCorpus(target.wikiDir);
+      const tokens = bodyQueryTokens(query);
+      const titles = corpus.filter(doc => tokens.every(term => foldCase(doc.title).includes(term)));
+      const bodies = searchPageBodies(corpus, query, { limit: WORKSPACE_PAGE_HITS + 1, relax: true });
+      const bySlug = new Map(bodies.map(hit => [hit.slug, hit]));
+      const hits = new Map(titles.map(doc => [doc.slug, bySlug.get(doc.slug) ?? {
+        id: doc.id, slug: doc.slug, pageTitle: doc.title, heading: null, passage: "Page title", missing: [],
+      }]));
+      for (const hit of bodies) hits.set(hit.slug, hit);
+      return [...hits.values()];
+    },
+    map: target => loadMapSearchIndex(target.wikiDir, readCharts),
     capabilities: (target, query) =>
       capabilitySearchHits(target.cwd, target.wikiDir, query, {
-        limit: WORKSPACE_CAPABILITY_HITS,
+        limit: WORKSPACE_CAPABILITY_HITS + 1,
         ...(git ? { git } : {}),
       }),
   };
@@ -98,7 +153,8 @@ async function openingOf(
     };
   }
   const resolution = await resolve(reading.id);
-  if (resolution.kind === "resolved" && resolution.checkout.project.path === access.project.path) {
+  if (resolution.kind === "resolved" && resolution.checkout.project.path === access.project.path &&
+    resolution.checkout.wikiDir === access.target.wikiDir) {
     return { projectId: reading.id, unopenable: null };
   }
   return {
@@ -117,43 +173,71 @@ async function searchMember(
   query: string,
   searches: Searches,
   resolve: ResolveProjectId,
+  workspaceId: string,
 ): Promise<MemberSearchResult> {
   const access = await accessMember(member);
-  const base = {
+  const base: MemberSearchResult = {
     identity: member.identity,
+    memberId: workspaceMemberId(workspaceId, member.identity),
     name: memberName(member),
     path: access.project?.path ?? null,
+    projectId: null, checkout: null, unopenable: null, gap: null,
+    pages: [], capabilities: [], features: [], charts: [], failures: [], truncated: [],
   };
-  if (!access.ok) {
-    return { ...base, projectId: null, unopenable: null, gap: access.gap, pages: [], capabilities: [], failures: [] };
-  }
+  if (!access.ok) return { ...base, gap: access.gap };
 
+  const opening = await openingOf(access, resolve).catch(() => ({
+    projectId: null, unopenable: "Could not check which checkout serves this Project id.",
+  }));
+  const checkout = opening.projectId ? await readCheckoutToken(opening.projectId, access.target) : null;
   const failures: MemberSearchFailure[] = [];
   const guarded = async <T>(
     search: MemberSearchFailure["search"],
     message: string,
-    run: () => Promise<T[]>,
-  ): Promise<T[]> => {
+    run: () => Promise<T>,
+    fallback: T,
+  ): Promise<T> => {
     try {
       return await run();
     } catch (error) {
-      // The thrown text stays server-side, like any unauthored error.
       console.warn(`codewiki: workspace ${search} search failed for ${access.target.cwd}:`, error);
       failures.push({ search, message });
-      return [];
+      return fallback;
     }
   };
-  const [opening, pages, capabilities] = await Promise.all([
-    openingOf(access, resolve),
-    guarded("pages", "Page search could not read this wiki", () =>
-      searches.pages(access.target, query),
-    ),
+  const [pages, capabilities, index] = await Promise.all([
+    guarded("pages", "Page search could not read this wiki", () => searches.pages(access.target, query), []),
     guarded("capabilities", "Capability search could not read this wiki", () =>
-      searches.capabilities(access.target, query),
-    ),
+      searches.capabilities(access.target, query), []),
+    guarded("map", "Feature and State chart search could not read this wiki", () => searches.map(access.target), null),
   ]);
+  // A path can be replaced while the independent indexes load. Never
+  // combine one checkout's hits with a token read from its replacement.
+  if (opening.projectId) {
+    const after = await openingOf(access, resolve).catch(() => null);
+    if (!checkout || after?.projectId !== opening.projectId ||
+      await readCheckoutToken(opening.projectId, access.target) !== checkout) {
+      return { ...base, unopenable: "The checkout changed during search. Search again." };
+    }
+  }
+  if (index?.unreadableMap) failures.push({ search: "features", message: "The Feature map could not be read." });
+  if (index?.skippedChartPages) failures.push({
+    search: "charts", message: `State chart search skipped ${index.skippedChartPages} unreadable Pages or Pages without ids.`,
+  });
+  const { features, charts } = index ? searchMap(index, query) : { features: [], charts: [] };
   failures.sort((a, b) => a.search.localeCompare(b.search));
-  return { ...base, ...opening, gap: null, pages, capabilities, failures };
+  const truncated: SearchKind[] = [];
+  const limited = <T>(kind: SearchKind, hits: T[], limit: number) => {
+    if (hits.length > limit) truncated.push(kind);
+    return hits.slice(0, limit);
+  };
+  return {
+    ...base, ...opening, checkout, failures, truncated,
+    pages: limited("pages", pages, WORKSPACE_PAGE_HITS),
+    capabilities: limited("capabilities", capabilities, WORKSPACE_CAPABILITY_HITS),
+    features: limited("features", features, WORKSPACE_MAP_HITS),
+    charts: limited("charts", charts, WORKSPACE_MAP_HITS),
+  };
 }
 
 /**
@@ -163,12 +247,18 @@ async function searchMember(
 export async function searchWorkspace(
   members: readonly ResolvedMember[],
   query: string,
-  opts: { git?: GitPort; searches?: Partial<Searches>; resolveProjectId?: ResolveProjectId } = {},
+  opts: {
+    workspaceId?: string;
+    readCharts?: ReadCharts;
+    git?: GitPort;
+    searches?: Partial<Searches>;
+    resolveProjectId?: ResolveProjectId;
+  } = {},
 ): Promise<WorkspaceSearchAnswer> {
   if (bodyQueryTokens(query).length === 0) return { members: [] };
-  const searches = { ...systemSearches(opts.git), ...opts.searches };
+  const searches = { ...systemSearches(opts.git, opts.readCharts), ...opts.searches };
   const resolve = opts.resolveProjectId ?? resolveRegisteredProjectId;
   return {
-    members: await Promise.all(members.map((member) => searchMember(member, query, searches, resolve))),
+    members: await Promise.all(members.map(member => searchMember(member, query, searches, resolve, opts.workspaceId ?? ""))),
   };
 }

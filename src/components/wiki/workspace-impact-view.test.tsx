@@ -123,6 +123,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("WorkspaceImpactView", () => {
+  it("never substitutes the first member for a removed map selection, even with the same Feature id", async () => {
+    const calls = heldFetch();
+    const user = userEvent.setup();
+    render(view({ ...DEFAULT_IMPACT_FORM, member: id("im", "e"), mode: "seeds", seeds: [{ kind: "feature", featureId: F1 }] }));
+    expect(screen.getByRole("combobox", { name: "Project" })).toHaveValue("");
+    expect(screen.getByRole("alert")).toHaveTextContent(/no longer/);
+    await analyse(user);
+    expect(calls).toHaveLength(0);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Project" }), A);
+    expect(screen.getByRole("combobox", { name: "Feature" })).toHaveValue("");
+  });
+
   it("asks the shared V1 summary route and keeps the inputs, not the result, in the URL", async () => {
     const user = userEvent.setup();
     const calls = heldFetch();

@@ -221,6 +221,39 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
+test("a selected Feature prefills Impact, waits for a click and returns to the same map selection", async ({ page }) => {
+  test.setTimeout(150_000);
+  const selected = FEATURES.consumer;
+  const map = `/w/${workspaceId}/map?m=${checkouts.consumer.projectId}&f=${selected.id}`;
+  let analyses = 0;
+  page.on("request", req => { if (new URL(req.url()).pathname === "/api/workspaces/impact") analyses++; });
+  await page.goto(map);
+  const detail = page.locator("[data-selected-feature]");
+  await detail.getByRole("link", { name: "Analyse impact" }).click();
+  const member = page.getByRole("combobox", { name: "Project" });
+  const feature = page.getByRole("combobox", { name: "Feature" });
+  await expect(member.locator("option:checked")).toHaveText("impact-web");
+  await expect(feature).toHaveValue(selected.id);
+  const memberId = await member.inputValue();
+  await page.reload();
+  await expect(feature).toHaveValue(selected.id);
+  await buttonsSettled(page);
+  expect(analyses).toBe(0);
+  const reply = await analyse(page);
+  expect(reply.status()).toBe(200);
+  expect(reply.request().postDataJSON()).toMatchObject({
+    member: memberId, input: { kind: "seeds", seeds: [{ kind: "feature", featureId: selected.id }] },
+  });
+  await expect(page.locator("[data-impact-summary]")).toBeVisible();
+  await page.reload();
+  await expect(member).toHaveValue(memberId);
+  await expect(feature).toHaveValue(selected.id);
+  expect(analyses).toBe(1);
+  await page.getByRole("link", { name: "Back to selected Feature" }).click();
+  await expect(page).toHaveURL(map);
+  await expect(detail).toContainText(selected.name);
+});
+
 test("a commit in one member shows its direct changes and what it may reach in the other, with typed paths and exact links", async ({ page }) => {
   const before = await untouched();
   const writes = writesOf(page);

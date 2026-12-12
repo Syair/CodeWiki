@@ -10,9 +10,8 @@
  * built once and kept until a Page or the Feature map changes
  * (`map-search-index.ts`).
  *
- * Read-only, and never an error for a wiki whose Feature map cannot be
- * read: that wiki has no Feature to find, and its charts and Page search go
- * on as before.
+ * An unreadable Feature map or skipped chart Page is reported alongside
+ * usable results so readers can distinguish incomplete and empty indexes.
  */
 
 import { etagJson, handle } from "@/app/api/http-errors";

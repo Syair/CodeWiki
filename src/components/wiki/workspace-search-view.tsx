@@ -2,7 +2,7 @@ import { Search, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { pageUrl, slugPageUrl, withSearchParams } from "@/lib/wiki/page/page-url";
 import { inProject } from "@/lib/wiki/placement/reader-url";
-import { workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
+import { workspaceAskCitationUrl, workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
 import type { MemberSearchResult } from "@/lib/wiki/workspace/workspace-search";
 import { FIELD } from "@/components/wiki/workspace-editor";
 
@@ -46,7 +46,7 @@ export function WorkspaceSearchForm({
         type="search"
         required
         defaultValue={query}
-        placeholder="Search page text and capabilities in every member…"
+        placeholder="Search Pages, capabilities, Features and State charts…"
         className={FIELD}
       />
       <Button type="submit" variant="outline">
@@ -67,25 +67,36 @@ const HIT =
  */
 function Hit({
   member,
+  workspaceId,
+  query,
   wikiUrl,
   children,
 }: {
   member: MemberSearchResult;
+  workspaceId: string;
+  query: string;
   wikiUrl: string;
   children: React.ReactNode;
 }) {
-  if (!member.projectId) return <div className={`${HIT} hover:bg-transparent`}>{children}</div>;
+  if (!member.projectId || !member.checkout) return <div className={`${HIT} hover:bg-transparent`}>{children}</div>;
+  const href = workspaceAskCitationUrl(workspaceId, {
+    memberId: member.memberId, projectId: member.projectId, checkout: member.checkout,
+    url: inProject(member.projectId, wikiUrl),
+  }, "search", query);
   return (
-    <a href={inProject(member.projectId, wikiUrl)} className={HIT}>
+    <a href={href} className={HIT}>
       {children}
     </a>
   );
 }
 
-export function SearchResults({ query, members }: { query: string; members: MemberSearchResult[] }) {
+export function SearchResults({ workspaceId, query, members }: {
+  workspaceId: string; query: string; members: MemberSearchResult[];
+}) {
   const searched = members.filter((member) => !member.gap);
   const skipped = members.length - searched.length;
-  const hits = members.reduce((n, m) => n + m.pages.length + m.capabilities.length, 0);
+  const count = (m: MemberSearchResult) => m.pages.length + m.capabilities.length + m.features.length + m.charts.length;
+  const hits = members.reduce((n, m) => n + count(m), 0);
   return (
     <div className="mt-4">
       {/* It echoes the query, which may be one unbroken token. */}
@@ -103,8 +114,8 @@ export function SearchResults({ query, members }: { query: string; members: Memb
           >
             <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-4 py-2">
               <h2 className={`min-w-0 text-sm font-semibold ${WRAP}`}>{member.name}</h2>
-              {member.projectId && (
-                <span className="text-xs text-muted-foreground">results open in this project</span>
+              {member.path && (
+                <span className={`text-xs text-muted-foreground ${WRAP}`}>{member.path}</span>
               )}
             </div>
             <div className="p-2">
@@ -131,18 +142,46 @@ export function SearchResults({ query, members }: { query: string; members: Memb
                   {failure.message}
                 </p>
               ))}
-              {!member.gap &&
-                member.failures.length === 0 &&
-                member.pages.length === 0 &&
-                member.capabilities.length === 0 && (
+              {member.truncated.length > 0 && (
+                <p className="px-2 py-1 text-xs text-muted-foreground">
+                  Only the first five matches are shown for {member.truncated.join(", ")}. Narrow your search for more.
+                </p>
+              )}
+              {!member.gap && !member.unopenable && member.failures.length === 0 && count(member) === 0 && (
                   <p className="px-2 py-2 text-sm text-muted-foreground">No matches.</p>
                 )}
+              {member.features.length > 0 && (
+                <ul aria-label={`Features in ${member.name}`}>
+                  {member.features.map(hit => (
+                    <li key={hit.featureId}>
+                      <Hit workspaceId={workspaceId} query={query} member={member} wikiUrl={hit.url}>
+                        <span className="text-sm font-medium">Feature · {hit.title}</span>
+                        <span className="block text-xs text-muted-foreground">{hit.snippet}</span>
+                      </Hit>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {member.charts.length > 0 && (
+                <ul aria-label={`State charts in ${member.name}`}>
+                  {member.charts.map(hit => (
+                    <li key={`${hit.ownerPageId}#${hit.chartId}`}>
+                      <Hit workspaceId={workspaceId} query={query} member={member} wikiUrl={hit.url}>
+                        <span className="text-sm font-medium">State chart · {hit.title}</span>
+                        <span className="block text-xs text-muted-foreground">{hit.ownerTitle} · {hit.snippet}</span>
+                      </Hit>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {member.pages.length > 0 && (
                 <ul aria-label={`Pages in ${member.name}`}>
                   {member.pages.map((hit) => (
                     <li key={`${hit.slug}-${hit.heading ?? ""}`}>
                       <Hit
                         member={member}
+                        workspaceId={workspaceId}
+                        query={query}
                         wikiUrl={withSearchParams(pageUrl({ id: hit.id, title: hit.pageTitle, slug: hit.slug }), {
                           h: hit.heading ?? undefined,
                         })}
@@ -168,7 +207,7 @@ export function SearchResults({ query, members }: { query: string; members: Memb
                 <ul aria-label={`Capabilities in ${member.name}`} className="mt-1">
                   {member.capabilities.map((hit) => (
                     <li key={`${hit.path}#${hit.symbol}`}>
-                      <Hit member={member} wikiUrl={slugPageUrl(hit.page.slug)}>
+                      <Hit workspaceId={workspaceId} query={query} member={member} wikiUrl={slugPageUrl(hit.page.slug)}>
                         <span className="font-mono text-xs">
                           {hit.path} # {hit.symbol}
                         </span>

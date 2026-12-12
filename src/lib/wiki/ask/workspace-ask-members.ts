@@ -89,9 +89,20 @@ export async function resolveWorkspaceAskCitation(
       (target.target.kind !== "page" && target.target.kind !== "feature")) {
     return { kind: "refused", reason: "This is not the address of a Page or Feature under the cited project." };
   }
+  const refused = await workspaceCheckoutRefusal(workspaceId, citation);
+  if (refused) return refused;
+  return { kind: "open", url: withSearchParams(citation.url, { [ASK_CHECKOUT_PARAM]: citation.checkout }) };
+}
+
+/** The same live membership and checkout guard for Ask, Impact and Search.
+ * Each caller validates its own permitted target kinds before redirecting. */
+export async function workspaceCheckoutRefusal(
+  workspaceId: string,
+  citation: Omit<WorkspaceAskCitation, "url">,
+): Promise<{ kind: "refused"; reason: string } | null> {
   let members: Awaited<ReturnType<typeof readAskScope>>["members"];
   try {
-    members = (await readAskScope({ kind: "workspace", workspaceId }, AbortSignal.timeout(SCOPE_READ_MS))).members;
+    members = (await readAskScope({ kind: "workspace", workspaceId }, AbortSignal.timeout(SCOPE_READ_MS), { recheck: true })).members;
   } catch {
     return { kind: "refused", reason: "This Workspace's projects could not be checked, so the Page is not opened." };
   }
@@ -111,8 +122,7 @@ export async function resolveWorkspaceAskCitation(
       reason: `${member.info.name} is now another checkout or wiki than the one this answer read, so the Page is not opened: it would show that checkout's Page.`,
     };
   }
-  // The reader checks the same token again when it serves the Page.
-  return { kind: "open", url: withSearchParams(citation.url, { [ASK_CHECKOUT_PARAM]: citation.checkout }) };
+  return null;
 }
 
 export async function readWorkspaceAskMembers(

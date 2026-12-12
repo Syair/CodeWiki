@@ -28,6 +28,7 @@ import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import { StateChartUnavailable } from "@/components/wiki/state-chart/state-chart-unavailable";
 import { StateChartView } from "@/components/wiki/state-chart/state-chart-view";
 import { readerScope, pinnedReaderPage, servedScope, type ReaderParams } from "../../../scope";
+import { checkedSearchResult } from "../../../search-result";
 import { compilePageCached } from "../../compile-cache";
 import { readPageCharts } from "../../page-charts";
 
@@ -149,7 +150,8 @@ async function StateChartPage({
   );
 }
 
-export async function generateMetadata({ params }: { params: Params }) {
+export async function generateMetadata({ params, searchParams }: { params: Params; searchParams?: Promise<PageSearchParams> }) {
+  if ((await searchParams)?.searchWorkspace !== undefined) return { title: "Workspace search result" };
   const { slug, chartId, projectId } = await params;
   const scope = await readerScope(projectId);
   const ownerPageId = parseCanonicalPageSegment(slug)?.id as PageId | undefined;
@@ -162,4 +164,4 @@ export async function generateMetadata({ params }: { params: Params }) {
   };
 }
 
-export default pinnedReaderPage(StateChartPage);
+export default pinnedReaderPage(checkedSearchResult(StateChartPage));

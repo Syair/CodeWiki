@@ -12,6 +12,7 @@ import {
 import { readerScope, pinnedReaderPage, servedScope, type ReaderParams } from "../../scope";
 import { FeatureMapScreen } from "../screen";
 import { ASK_CHECKOUT_PARAM, checkoutToken } from "@/lib/wiki/workspace/checkout-token";
+import { checkedSearchResult } from "../../search-result";
 import { assertImpactDirectory, readExact, readImpactDirectory } from "@/lib/wiki/workspace-impact/snapshot";
 import { featureMapPath } from "@/lib/wiki/store/layout";
 import { AskCitationRefused, CHECKOUT_MOVED_REASON } from "@/components/wiki/ask-citation-refused";
@@ -91,6 +92,7 @@ async function FeaturePage({
 }
 
 export async function generateMetadata({ params, searchParams }: { params: Params; searchParams: Promise<PageSearchParams> }) {
+  if ((await searchParams)?.searchWorkspace !== undefined) return { title: "Workspace search result" };
   const { feature: segment, projectId } = await params;
   const scope = await readerScope(projectId);
   const featureId = parseFeatureSegment(segment);
@@ -103,4 +105,4 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   return { title: feature ? `${feature.name} · Feature map` : "Feature map" };
 }
 
-export default pinnedReaderPage(FeaturePage);
+export default pinnedReaderPage(checkedSearchResult(FeaturePage));

@@ -39,7 +39,7 @@ import type {
   WorkspaceImpactSummary,
 } from "@/lib/wiki/workspace-impact/schema";
 import { withSearchParams } from "@/lib/wiki/page/page-url";
-import { workspaceUrl } from "@/lib/wiki/workspace/workspace-url";
+import { workspaceUrl, type WorkspaceMapPlace } from "@/lib/wiki/workspace/workspace-url";
 import { FIELD } from "@/components/wiki/workspace-editor";
 import { useRouter } from "@/components/wiki/project-link";
 import { ImpactSummaryView, type DetailState, type ResultContext } from "./workspace-impact-result";
@@ -318,14 +318,16 @@ export function WorkspaceImpactView({
   workspace,
   members,
   initial,
+  origin,
 }: {
   workspace: { id: string; name: string };
   members: readonly ImpactMemberOption[];
   initial: ImpactForm;
+  origin?: WorkspaceMapPlace;
 }) {
   const [form, setForm] = useState<ImpactForm>(() => ({
     ...initial,
-    member: members.some(({ id }) => id === initial.member) ? initial.member : (members[0]?.id ?? ""),
+    member: initial.member || (members[0]?.id ?? ""),
   }));
   const [problems, setProblems] = useState<string[]>([]);
   // Inputs too long for the address stay in the form only; a reload or a copied link will not bring them back.
@@ -354,6 +356,7 @@ export function WorkspaceImpactView({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selected) return;
     const outcome = impactRequest(workspace.id, form, { features: featureIds });
     if (!outcome.ok) {
       setProblems(outcome.problems);
@@ -361,7 +364,7 @@ export function WorkspaceImpactView({
     }
     setProblems([]);
     // The inputs, not the analysis, are kept in the URL for a reload or Back.
-    const address = withSearchParams(workspaceUrl(workspace.id, "impact"), impactFormParams(form));
+    const address = withSearchParams(workspaceUrl(workspace.id, "impact"), impactFormParams(form, origin));
     const keep = address.length <= MAX_KEPT_ADDRESS;
     setUnkept(!keep);
     if (keep) router.replace(address, { scroll: false });
@@ -388,26 +391,31 @@ export function WorkspaceImpactView({
         <h2 id="impact-form-title" className="text-sm font-semibold">
           What changed, or will change
         </h2>
+        {!selected && form.member && (
+          <p role="alert" className="mt-2 text-sm">
+            The selected project is no longer in this Workspace. Choose a project and review the inputs before continuing.
+          </p>
+        )}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-xs" htmlFor="impact-member">
             <span className="block text-muted-foreground">Project</span>
             <select
               id="impact-member"
-              value={form.member}
+              value={selected ? form.member : ""}
               onChange={(e) => {
                 const member = e.target.value;
-                const known = new Set(byId.get(member)?.features.map(({ featureId }) => featureId) ?? []);
                 // A Feature chosen in another project is no choice in this one: cleared, never carried over.
                 setForm((was) => ({
                   ...was,
                   member,
                   seeds: was.seeds.map((seed) =>
-                    seed.kind === "feature" && !known.has(seed.featureId) ? { kind: "feature", featureId: "" } : seed,
+                    seed.kind === "feature" ? { kind: "feature", featureId: "" } : seed,
                   ),
                 }));
               }}
               className={`${FIELD} mt-0.5`}
             >
+              {!selected && <option disabled value="">Choose a project</option>}
               {members.map((member) => (
                 <option key={member.id} value={member.id}>
                   {member.name}
@@ -507,7 +515,7 @@ export function WorkspaceImpactView({
           </ul>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button type="submit" variant="outline" disabled={run.status === "running" || members.length === 0}>
+          <Button type="submit" variant="outline" disabled={run.status === "running" || !selected}>
             <Radar className="size-3.5" aria-hidden="true" />
             Analyse impact
           </Button>

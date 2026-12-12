@@ -48,7 +48,12 @@ export type ChartSearchEntry = {
   parts: SearchPart<{ focus: ChartFocus | null; url: string }>[];
 };
 
-export type MapSearchIndex = { features: FeatureSearchEntry[]; charts: ChartSearchEntry[] };
+export type MapSearchIndex = {
+  features: FeatureSearchEntry[];
+  charts: ChartSearchEntry[];
+  unreadableMap?: boolean;
+  skippedChartPages?: number;
+};
 
 /** An index with nothing in it: what a wiki with no readable Feature map has. */
 export const EMPTY_MAP_SEARCH_INDEX: MapSearchIndex = { features: [], charts: [] };
