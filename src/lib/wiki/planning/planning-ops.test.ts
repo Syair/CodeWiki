@@ -339,6 +339,24 @@ describe("lifecycle-aware Planning Module", () => {
     }
   });
 
+  it("uses the reader's Page count without another corpus walk, including on an empty wiki", async () => {
+    const wikiDir = join(cwd, ".codewiki");
+    let builds = 0;
+    const readers = {
+      listPages: async () => { throw new Error("unexpected second read"); },
+      buildCoverageGraph: async () => {
+        builds++;
+        return graph([]);
+      },
+      loadDecisions: async () => [],
+    };
+    const empty = await inspectPlanningQueue({ cwd, wikiDir, pageCount: 0 }, readers);
+    expect(builds).toBe(0);
+    const full = await inspectPlanningQueue({ cwd, wikiDir, pageCount: 1 }, readers);
+    expect(builds).toBe(1);
+    expect(full).toEqual(empty);
+  });
+
   it("reports an Agent-free live queue summary", async () => {
     const wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });

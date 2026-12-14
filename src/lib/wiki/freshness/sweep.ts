@@ -103,17 +103,17 @@ export async function sweepDrift(input: DriftSweepInput): Promise<DriftSweepResu
 
   if (input.selection.kind === "all") {
     const sweep = input.cached ? checkAllPagesDetailedCached : checkAllPagesDetailed;
-    const placement = await opened;
-    return {
-      ok: true,
-      paths: [],
-      pages: await sweep(input.target, placement, {
+    // Reading the Page corpus and the working tree doesn't need the
+    // Trunk tips. Both sweeps still await this exact open before judging.
+    const [placement, pages] = await Promise.all([
+      opened,
+      sweep(input.target, opened, {
         git,
         ...(input.pages ? { pages: input.pages } : {}),
         ...(input._resolver ? { resolver: input._resolver } : {}),
       }),
-      placement,
-    };
+    ]);
+    return { ok: true, paths: [], pages, placement };
   }
 
   if (input.selection.kind === "slugs") {

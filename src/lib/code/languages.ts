@@ -115,13 +115,15 @@ function isInsideFunctionScope(node: Node): boolean {
  * value in `handler = handler`).
  */
 export function declarationNameNode(node: Node): Node | null {
-  if (DECLARATION_TYPES.has(node.type)) {
+  // Node.type is a WASM call, including for non-declarations.
+  const type = node.type;
+  if (DECLARATION_TYPES.has(type)) {
     const named =
       node.childForFieldName("name") ?? node.childForFieldName("property");
     if (named) return named;
     // JavaScript class fields use a `property_identifier` as their first
     // named child rather than exposing a `name` field.
-    if (node.type === "field_definition" || node.type === "property_definition") {
+    if (type === "field_definition" || type === "property_definition") {
       return node.namedChild(0);
     }
     return null;
@@ -129,12 +131,12 @@ export function declarationNameNode(node: Node): Node | null {
   // `const foo = ...` — the declarator carries the name; hashTarget chooses
   // the whole statement for a standalone declaration and this declarator for
   // a multi-declarator group so the initializer is covered without siblings.
-  if (node.type === "variable_declarator") {
+  if (type === "variable_declarator") {
     if (isInsideFunctionScope(node)) return null;
     return node.childForFieldName("name");
   }
   // Python module-level `FOO = ...`
-  if (node.type === "assignment" || node.type === "assignment_expression") {
+  if (type === "assignment" || type === "assignment_expression") {
     if (isInsideFunctionScope(node)) return null;
     const left = node.childForFieldName("left");
     if (left?.type === "identifier") return left;

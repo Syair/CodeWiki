@@ -139,6 +139,35 @@ describe("loadWikiPages", () => {
     expect(pages[0].frontmatter).toBe(pages[1].frontmatter);
   });
 
+  it("shares pure parses across production route bundles but rereads edits and isolates development reloads", async () => {
+    const wikiDir = join(dir, WIKI_DIR);
+    const file = join(wikiDir, "login.mdx");
+    await writeFile(file, GOOD, "utf8");
+    const readBundle = async () => {
+      vi.resetModules();
+      return import("./wiki-pages");
+    };
+    try {
+      vi.stubEnv("NODE_ENV", "production");
+      const reader = await readBundle();
+      const api = await readBundle();
+      const first = await reader.loadWikiPage("login", wikiDir);
+      expect(first?.frontmatter?.title).toBe("Login");
+      expect((await api.loadWikiPage("login", wikiDir))?.frontmatter).toBe(first?.frontmatter);
+      await writeFile(file, GOOD.replace("Login", "Other"), "utf8");
+      expect((await api.loadWikiPage("login", wikiDir))?.frontmatter?.title).toBe("Other");
+      reader._clearPageParseCache();
+      vi.stubEnv("NODE_ENV", "development");
+      const previous = await (await readBundle()).loadWikiPage("login", wikiDir);
+      const current = await (await readBundle()).loadWikiPage("login", wikiDir);
+      expect(current?.frontmatter).toEqual(previous?.frontmatter);
+      expect(current?.frontmatter).not.toBe(previous?.frontmatter);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it("loads one Page in the same read view, or null when it is not on disk", async () => {
     await writeFile(join(dir, WIKI_DIR, "login.mdx"), GOOD, "utf8");
     await writeFile(join(dir, WIKI_DIR, "bad.mdx"), "not frontmatter", "utf8");

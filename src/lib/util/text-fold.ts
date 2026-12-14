@@ -19,6 +19,8 @@
  * sit on opposite sides of the server/client boundary and must not disagree.
  */
 export function foldCase(text: string): string {
+  // ASCII has neither length-changing nor context-sensitive lowercasing.
+  if (/^\p{ASCII}*$/u.test(text)) return text.toLowerCase();
   let out = "";
   for (const character of text) {
     const lower = character.toLowerCase();

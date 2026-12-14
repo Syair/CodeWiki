@@ -178,14 +178,19 @@ export async function deriveDeploymentShape(
 
   const segments = wikiRel.split("/");
   const components = segments.map((_, index) => segments.slice(0, index + 1).join("/"));
-  const gitlinks = await git.gitlinksAmong(realTop, components);
+  // Only probe paths confirmed inside the same work tree. The two Git
+  // queries are independent, but a gitlink still takes precedence over
+  // check-ignore (which can fail for a path inside that submodule).
+  const [gitlinks, ignored] = await Promise.all([
+    git.gitlinksAmong(realTop, components),
+    git.isIgnored(realTop, `${wikiRel}/`),
+  ]);
   if (!gitlinks.ok) {
     return unknown(`Git could not list the index entries above the wiki dir (${causeOf(gitlinks)}).`, "git");
   }
   const gitlinkRel = components.find((component) => gitlinks.value.includes(component));
   if (gitlinkRel !== undefined) return { kind: "wiki-repository", why: "gitlink", gitlinkRel };
 
-  const ignored = await git.isIgnored(realTop, `${wikiRel}/`);
   if (!ignored.ok) {
     return unknown(`Git could not say whether the wiki dir is ignored (${causeOf(ignored)}).`, "git");
   }

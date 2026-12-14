@@ -85,6 +85,26 @@ export function searchWords(text: string): string[] {
   return foldCase(text).split(WORD).filter(Boolean);
 }
 
+// Metadata survives keystrokes. A new list of parts (e.g. on a prose
+// match) gets its own index, released with the list when the query changes.
+type TokenizedPart = { text: string; words: string[]; phrase: string };
+type Parts = readonly CandidatePart<unknown>[];
+type SearchText = { parts: TokenizedPart[]; full: string };
+const textByParts = new WeakMap<Parts, SearchText>();
+
+function searchText(parts: Parts): SearchText {
+  const hit = textByParts.get(parts);
+  // Targets and fields are read live. Only the ordered text is cached.
+  if (hit && hit.parts.length === parts.length && parts.every((p, i) => p.text === hit.parts[i]!.text)) return hit;
+  const tokens = parts.map(({ text }) => {
+    const words = searchWords(text);
+    return { text, words, phrase: words.join(" ") };
+  });
+  const result = { parts: tokens, full: tokens.map((part) => part.phrase).join(" ") };
+  textByParts.set(parts, result);
+  return result;
+}
+
 /** The distinct terms of a query, in the order typed. */
 export function queryTerms(query: string): string[] {
   return [...new Set(searchWords(query))];
@@ -98,30 +118,27 @@ export function requiredCoverage(terms: readonly string[]): number {
   return terms.length <= 2 ? terms.length : terms.length - 1;
 }
 
-type PartMatch = { held: number; span: number };
-
-/** The query terms a part holds, and the fewest words a window holding all of them spans. */
-function matchPart(words: readonly string[], terms: readonly string[]): PartMatch & { which: Set<number> } {
-  const hits: { at: number; term: number }[] = [];
-  words.forEach((word, at) => terms.forEach((term, index) => word.includes(term) && hits.push({ at, term: index })));
-  const which = new Set(hits.map((hit) => hit.term));
-  if (which.size <= 1) return { held: which.size, span: 0, which };
-  // The smallest window over the hits that still holds every term found.
+/** The fewest words a window holding all the matched terms spans. */
+function matchSpan(words: readonly string[], terms: readonly string[], held: number): number {
+  if (held === 1) return 0;
+  // For a window ending at this word the latest possible start is the
+  // earliest of the last occurrences. Several terms can hit the same word.
+  const last = new Array<number>(terms.length).fill(-1);
+  let seen = 0;
   let span = Infinity;
-  const inWindow = new Map<number, number>();
-  let start = 0;
-  for (let end = 0; end < hits.length; end++) {
-    inWindow.set(hits[end]!.term, (inWindow.get(hits[end]!.term) ?? 0) + 1);
-    while (inWindow.size === which.size) {
-      span = Math.min(span, hits[end]!.at - hits[start]!.at);
-      const left = hits[start]!.term;
-      const count = inWindow.get(left)! - 1;
-      if (count === 0) inWindow.delete(left);
-      else inWindow.set(left, count);
-      start++;
+  for (let end = 0; end < words.length; end++) {
+    let start = end;
+    for (let i = 0; i < terms.length; i++) {
+      if (words[end]!.includes(terms[i]!)) {
+        if (last[i] === -1) seen++;
+        last[i] = end;
+      }
+      if (last[i]! >= 0) start = Math.min(start, last[i]!);
     }
+    if (seen === held) span = Math.min(span, end - start);
+    if (span === 0) return 0;
   }
-  return { held: which.size, span, which };
+  return span;
 }
 
 /** The candidate's signals for `terms`, and the part a hit on it leads to; null when it holds no term. */
@@ -129,46 +146,74 @@ export function matchCandidate<Target, Data>(
   candidate: SearchCandidate<Target, Data>,
   terms: readonly string[],
 ): RankedCandidate<Target, Data> | null {
+  return score(candidate, searchText(candidate.parts), terms, 1);
+}
+
+function score<Target, Data>(
+  candidate: SearchCandidate<Target, Data>,
+  text: SearchText,
+  terms: readonly string[],
+  required: number,
+): RankedCandidate<Target, Data> | null {
+  // Rule out a miss with one substring search per term before collecting
+  // signals for individual fields. Spaces separate both words and parts.
+  let missing = 0;
+  for (const term of terms) {
+    if (!text.full.includes(term) && ++missing > terms.length - required) return null;
+  }
   const all = new Set<number>();
   const inTitle = new Set<number>();
   const inPrimary = new Set<number>();
-  let best: { part: CandidatePart<Target>; match: PartMatch } | null = null;
+  let best: CandidatePart<Target> | null = null;
+  let togetherCount = 0;
+  let togetherSpan = 0;
   const joined = terms.join(" ");
   let completeMatch = false;
 
-  for (const part of candidate.parts) {
-    const words = searchWords(part.text);
+  for (let index = 0; index < candidate.parts.length; index++) {
+    const part = candidate.parts[index]!;
+    const { words, phrase } = text.parts[index]!;
     if (words.length === 0) continue;
-    if ((part.field === "title" || part.field === "alias") && words.join(" ") === joined) completeMatch = true;
-    const match = matchPart(words, terms);
-    if (match.held === 0) continue;
-    for (const term of match.which) {
-      all.add(term);
-      if (part.field === "title" || part.field === "alias") inTitle.add(term);
-      if (part.field === "primary") inPrimary.add(term);
+    const title = part.field === "title" || part.field === "alias";
+    if (title && phrase === joined) completeMatch = true;
+    // Terms contain no word separators, so a substring of the joined
+    // phrase must occur inside a word. Only a competitive multi-term
+    // part needs the word positions for a proximity window.
+    let held = 0;
+    for (let i = 0; i < terms.length; i++) {
+      const term = terms[i]!;
+      if (!phrase.includes(term) || term.includes(" ")) continue;
+      held++;
+      all.add(i);
+      if (title) inTitle.add(i);
+      if (part.field === "primary") inPrimary.add(i);
     }
+    if (held === 0 || held < togetherCount) continue;
+    if (best && held === togetherCount && togetherSpan === 0 && FIELD_ORDER[part.field] >= FIELD_ORDER[best.field]) continue;
+    const span = matchSpan(words, terms, held);
     // Parts come in field order, so on a tie the earlier field keeps the lead.
     if (
       !best ||
-      match.held > best.match.held ||
-      (match.held === best.match.held &&
-        (match.span < best.match.span ||
-          (match.span === best.match.span && FIELD_ORDER[part.field] < FIELD_ORDER[best.part.field])))
+      held > togetherCount ||
+      span < togetherSpan ||
+      (span === togetherSpan && FIELD_ORDER[part.field] < FIELD_ORDER[best.field])
     ) {
-      best = { part, match };
+      best = part;
+      togetherCount = held;
+      togetherSpan = span;
     }
   }
   if (!best) return null;
   return {
     candidate,
-    best: best.part,
+    best,
     signals: {
       coverage: all.size,
       completeMatch,
       titleCoverage: inTitle.size,
       primaryCoverage: inPrimary.size,
-      togetherCount: best.match.held,
-      togetherSpan: best.match.span,
+      togetherCount,
+      togetherSpan,
     },
   };
 }
@@ -208,18 +253,41 @@ export function rankCandidates<Target, Data>(
 ): RankedCandidate<Target, Data>[] {
   const terms = queryTerms(query);
   if (terms.length === 0) return [];
-  const required = requiredCoverage(terms);
+  return prepareRanking(candidates)(terms, budget);
+}
 
+/**
+ * Rank successive queries over one immutable set of candidates. Keep every
+ * match before the per-kind and overall cuts: a result below either cut on
+ * "s" may be the strongest hit on "sign".
+ */
+export function prepareRanking<Target, Data>(candidates: readonly SearchCandidate<Target, Data>[]) {
   // The first candidate of an identity wins: a caller merges what it knows into one.
   const unique = new Map<string, SearchCandidate<Target, Data>>();
   for (const candidate of candidates) if (!unique.has(candidate.identity)) unique.set(candidate.identity, candidate);
+  const all = [...unique.values()].map((candidate) => ({ candidate, text: searchText(candidate.parts) }));
+  let previous: { terms: string[]; matches: typeof all } = { terms: [], matches: [] };
 
-  const byKind = new Map<CandidateKind, RankedCandidate<Target, Data>[]>();
-  for (const candidate of unique.values()) {
-    const ranked = matchCandidate(candidate, terms);
-    if (!ranked || ranked.signals.coverage < required) continue;
-    byKind.set(candidate.kind, [...(byKind.get(candidate.kind) ?? []), ranked]);
-  }
-  const recalled = [...byKind].flatMap(([kind, ranked]) => ranked.sort(compareRanked).slice(0, budget.recall[kind]));
-  return recalled.sort(compareRanked).slice(0, budget.limit);
+  return (terms: readonly string[], budget: RankBudget): RankedCandidate<Target, Data>[] => {
+    if (terms.length === 0) return [];
+    // Extending the same distinct terms can only remove hits. A term-count
+    // change can also relax required coverage, so start over in that case.
+    const narrower = terms.length === previous.terms.length &&
+      terms.every((term, i) => term.startsWith(previous.terms[i]!));
+    const required = requiredCoverage(terms);
+    const matches: typeof all = [];
+    const byKind = new Map<CandidateKind, RankedCandidate<Target, Data>[]>();
+    for (const item of narrower ? previous.matches : all) {
+      const { candidate, text } = item;
+      const ranked = score(candidate, text, terms, required);
+      if (!ranked || ranked.signals.coverage < required) continue;
+      matches.push(item);
+      const group = byKind.get(candidate.kind);
+      if (group) group.push(ranked);
+      else byKind.set(candidate.kind, [ranked]);
+    }
+    previous = { terms: [...terms], matches };
+    const recalled = [...byKind].flatMap(([kind, ranked]) => ranked.sort(compareRanked).slice(0, budget.recall[kind]));
+    return recalled.sort(compareRanked).slice(0, budget.limit);
+  };
 }

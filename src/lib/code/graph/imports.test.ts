@@ -31,6 +31,17 @@ describe("extractSpecifiers", () => {
     );
   });
 
+  it("keeps nested imports in source order with duplicates and ignores nonliteral calls", async () => {
+    const source = [
+      'export const load = () => wrap(require("./a"), import("./b"));',
+      'function inner() { return condition ? require("./a") : require(name); }',
+      'export * from "./c";',
+    ].join("\n");
+    await expect(extractSpecifiers(source, "typescript")).resolves.toEqual(["./a", "./b", "./a", "./c"]);
+    await expect(extractSpecifiers("def load():\n    import a\n    from .b import c\nimport a", "python"))
+      .resolves.toEqual(["a", ".b", ".b.c", "a"]);
+  });
+
   it("pulls from-imports (Python), keeping relative dots", async () => {
     const src = ["from .foo import bar", "from ..pkg import baz", "import os"].join("\n");
     const specs = await extractSpecifiers(src, "python");

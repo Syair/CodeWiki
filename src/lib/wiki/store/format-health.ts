@@ -19,6 +19,7 @@
 import { createHash } from "node:crypto";
 import { mapBounded } from "@/lib/util/async";
 import { LruMap, memoAsync } from "@/lib/util/memo";
+import { productionMemo } from "@/lib/util/process-global";
 import { checkPageRenderability } from "@/lib/wiki/page/renderability";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import { listPageFiles } from "./read";
@@ -52,7 +53,9 @@ type FormatCheck = { ok: true } | { ok: false; errors: string[] };
  * future mutation into a loud TypeError instead of corrupting later hits.
  */
 const FORMAT_CACHE_MAX = 512;
-const formatCache = new LruMap<string, Promise<FormatCheck>>(FORMAT_CACHE_MAX);
+// A State chart's owner is checked in both the reader and the search
+// route. Share only the frozen verdict, never the React component tree.
+const formatCache = productionMemo("wiki.page-format", () => new LruMap<string, Promise<FormatCheck>>(FORMAT_CACHE_MAX));
 
 /**
  * Run one page source through the generation-time renderability gate so a

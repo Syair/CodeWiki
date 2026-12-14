@@ -307,6 +307,9 @@ describe("cross-link scan at scale and its memo (COD-159)", () => {
     const bodyScan = await scanCrossLinks(wikiDir, map, changedBody);
     expect(bodyScan.edges).toEqual([]);
     expect(bodyScan.unresolved.map((link) => link.target)).toEqual(["Ghost"]);
+    changedBody[0].body = '<CrossLink page="Other" />';
+    const edited = await scanCrossLinks(wikiDir, map, changedBody);
+    expect(edited.unresolved.map((link) => link.target)).toEqual(["Other"]);
 
     // A routing-map title mutation invalidates title resolution, independent
     // of the page-source snapshot.

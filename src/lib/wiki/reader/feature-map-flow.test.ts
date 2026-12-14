@@ -5,8 +5,8 @@ import { domainNodeId, featureNodeId } from "@/lib/wiki/feature-map/flow";
 import { aloneNodeId, frameNodeId } from "@/lib/wiki/feature-map/overview";
 import { FeatureMapSchema } from "@/lib/wiki/feature-map/schema";
 import { featureMapFixture } from "@/test/feature-map";
-import type { Rect } from "@/lib/util/flow-layout";
-import { arrowLabel, layOutFeatureMapFlows, wrappedLines } from "./feature-map-flow";
+import { routeBetween, type Rect } from "@/lib/util/flow-layout";
+import { arrowLabel, FLOW_TYPE, layOutFeatureMapFlows, wrappedLines } from "./feature-map-flow";
 
 /** The map this repository commits: real names, real hand-overs. */
 async function committedMap() {
@@ -18,6 +18,38 @@ const overlap = (a: Rect, b: Rect) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 describe("layOutFeatureMapFlows", () => {
+  it("keeps nested membership, ungrouped Features and current chart status across repeated layouts", async () => {
+    const { map, domains, features } = featureMapFixture();
+    const live = await layOutFeatureMapFlows(map);
+    const missing = await layOutFeatureMapFlows(map, { page: () => "live", chart: () => "missing" });
+    expect(live.app.flow.domains[0]!.withStateChart).toBe(2);
+    expect(missing.app.flow.domains[0]!.withStateChart).toBe(0);
+    expect(missing.domains.none!.flow.alone[0]!.featureId).toBe(features.stray.featureId);
+    const nested = missing.domains[domains.planning]!.flow;
+    expect(nested.ancestors.map((domain) => domain.domainId)).toEqual([domains.growing]);
+    expect(nested.alone.map((feature) => [feature.featureId, feature.chart])).toEqual([
+      [features.build.featureId, null], [features.plan.featureId, "waiting"],
+    ]);
+    expect(missing.domains[domains.growing]!.flow.alone.map((feature) => feature.featureId)).toEqual([
+      features.build.featureId, features.plan.featureId, features.regenerate.featureId,
+    ]);
+  });
+
+  it("shares a gap in both directions without counting arrows through a different gap", async () => {
+    const { map, features } = featureMapFixture();
+    const read = map.features.find((f) => f.featureId === features.read.featureId)!;
+    const plan = map.features.find((f) => f.featureId === features.plan.featureId)!;
+    read.handsOverTo.push({ featureId: plan.featureId }, { featureId: features.stray.featureId });
+    plan.handsOverTo.push({ featureId: read.featureId });
+    const { flow, layout } = (await layOutFeatureMapFlows(map)).overview;
+    const offset = FLOW_TYPE.frame.laneGap / 2;
+    expect(flow.arrows).toHaveLength(3);
+    const lanes = [-offset, 0, offset];
+    for (const [index, { id, from, to }] of flow.arrows.entries()) {
+      expect(layout.arrows[id]!.points).toEqual(routeBetween(layout.boxes[from]!, layout.boxes[to]!, lanes[index]!));
+    }
+  });
+
   it("uses the edge box for one label and keeps a shared box's labels on their own arrows", async () => {
     const { map, domains, features } = featureMapFixture();
     const plan = map.features.find((feature) => feature.featureId === features.plan.featureId)!;

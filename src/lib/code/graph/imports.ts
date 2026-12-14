@@ -707,9 +707,15 @@ function collectSpecifiers(root: Node, lang: LangId): string[] {
   const out: string[] = [];
   const py = lang === "python";
 
-  const visit = (node: Node) => {
+  // Let tree-sitter walk the whole tree in WASM. The matches are still in
+  // document order, including calls inside re-exports and nested scopes.
+  const types = py
+    ? ["import_statement", "import_from_statement"]
+    : ["import_statement", "export_statement", "call_expression"];
+  for (const node of root.descendantsOfType(types)) {
+    const type = node.type;
     if (py) {
-      if (node.type === "import_from_statement") {
+      if (type === "import_from_statement") {
         // `from .x import y` — the module sits in the module_name field; a
         // `relative_import` keeps its leading dots, which resolution needs.
         // Every from-import contributes its base module (`M`), which covers
@@ -724,7 +730,7 @@ function collectSpecifiers(root: Node, lang: LangId): string[] {
           out.push(mod.text);
           for (const name of names) out.push(joinPythonSpecifier(mod.text, name));
         }
-      } else if (node.type === "import_statement") {
+      } else if (type === "import_statement") {
         // Plain `import a.b.c` (including a single-segment package).  Whether a
         // name is external is a resolver question: a known `app.py` or
         // `app/__init__.py` in the repo is evidence, while `os`/`json` simply
@@ -741,10 +747,10 @@ function collectSpecifiers(root: Node, lang: LangId): string[] {
         }
       }
     } else {
-      if (node.type === "import_statement" || node.type === "export_statement") {
+      if (type === "import_statement" || type === "export_statement") {
         const src = node.childForFieldName("source");
         if (src) out.push(unquote(src.text));
-      } else if (node.type === "call_expression") {
+      } else if (type === "call_expression") {
         // `require("x")` and dynamic `import("x")`.
         const fn = node.childForFieldName("function");
         if (fn && (fn.text === "require" || fn.type === "import")) {
@@ -754,12 +760,7 @@ function collectSpecifiers(root: Node, lang: LangId): string[] {
         }
       }
     }
-    for (let i = 0; i < node.namedChildCount; i++) {
-      const child = node.namedChild(i);
-      if (child) visit(child);
-    }
-  };
-  visit(root);
+  }
   return out;
 }
 

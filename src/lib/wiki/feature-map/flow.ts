@@ -19,7 +19,7 @@
  */
 
 import type { FeatureId } from "./id";
-import { appLayer, chartMarkOf, domainLayer, NO_DOMAIN, type ChartMark, type DomainKey } from "./layers";
+import { chartMarkOf, domainMembership, NO_DOMAIN, topGroups, withStateChart, type ChartMark, type DomainKey } from "./layers";
 import { ALL_LINKS_LIVE, type LinkStates } from "./link-states";
 import type { HandOverEnd } from "./relations";
 import type { FeatureDomain, FeatureMap } from "./schema";
@@ -68,18 +68,18 @@ export type DomainArrow = {
 export type AppFlow = { domains: DomainBox[]; arrows: DomainArrow[] };
 
 /** The first level's boxes, and the Feature domain each Feature's box is in. */
-function firstLevel(map: FeatureMap, states: LinkStates) {
-  const { domains } = appLayer(map, states);
+function firstLevel(map: FeatureMap) {
+  const domains = topGroups(map);
   const groupOf = new Map<string, DomainKey>();
   for (const domain of domains) {
-    for (const featureId of domain.featureIds) groupOf.set(featureId, domain.key);
+    for (const feature of domain.features) groupOf.set(feature.featureId, domain.key);
   }
   return { domains, groupOf };
 }
 
 /** The first level: the app's top-level Feature domains, and the hand-overs between them. */
 export function appFlow(map: FeatureMap, states: LinkStates = ALL_LINKS_LIVE): AppFlow {
-  const { domains, groupOf } = firstLevel(map, states);
+  const { domains, groupOf } = firstLevel(map);
   const inside = new Map<DomainKey, number>();
   const arrows = new Map<string, DomainArrow>();
   for (const handOver of handOversOf(map)) {
@@ -99,9 +99,9 @@ export function appFlow(map: FeatureMap, states: LinkStates = ALL_LINKS_LIVE): A
     domains: domains.map((domain) => ({
       key: domain.key,
       name: domain.name,
-      features: domain.features,
+      features: domain.features.length,
       handOversInside: inside.get(domain.key) ?? 0,
-      withStateChart: domain.withStateChart,
+      withStateChart: withStateChart(domain.features, states),
     })),
     arrows: [...arrows.values()],
   };
@@ -143,16 +143,13 @@ export type DomainFlow = {
 
 /**
  * The second level: one Feature domain's Features and the hand-overs that
- * touch them. Null for a key the map does not hold, as {@link domainLayer}.
+ * touch them. Null for a key the map does not hold, as {@link domainMembership}.
  */
 export function domainFlow(map: FeatureMap, key: DomainKey, states: LinkStates = ALL_LINKS_LIVE): DomainFlow | null {
-  const layer = domainLayer(map, key, states);
-  if (!layer) return null;
-  const { domains, groupOf } = firstLevel(map, states);
-  const insideIds = new Set<string>([
-    ...layer.features.map(({ feature }) => feature.featureId),
-    ...layer.children.flatMap((child) => child.featureIds),
-  ]);
+  const membership = domainMembership(map, key);
+  if (!membership) return null;
+  const { domains, groupOf } = firstLevel(map);
+  const insideIds = new Set<string>(membership.all.map((feature) => feature.featureId));
   const nodeOf = (featureId: string): string | null => {
     if (insideIds.has(featureId)) return featureNodeId(featureId);
     const group = groupOf.get(featureId);
@@ -182,15 +179,12 @@ export function domainFlow(map: FeatureMap, key: DomainKey, states: LinkStates =
     else arrows.set(id, { id, from, to, handOvers: [handOver], crosses: !(fromIn && toIn) });
   }
 
-  const order = new Map(map.features.map((feature, index) => [feature.featureId as string, index]));
-  const inside = map.features
-    .filter((feature) => insideIds.has(feature.featureId))
-    .sort((a, b) => order.get(a.featureId)! - order.get(b.featureId)!)
+  const inside = membership.all
     .map((feature): FeatureBox => ({ featureId: feature.featureId, name: feature.name, chart: chartMarkOf(feature, states) }));
   return {
-    key: layer.key,
-    name: layer.name,
-    ancestors: layer.ancestors,
+    key,
+    name: membership.name,
+    ancestors: membership.ancestors,
     features: inside.filter((feature) => joined.has(feature.featureId)),
     alone: inside.filter((feature) => !joined.has(feature.featureId)),
     others: domains

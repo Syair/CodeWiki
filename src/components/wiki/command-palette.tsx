@@ -2,7 +2,7 @@
 
 import { composing } from "./composition";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   FileText,
   Hash,
@@ -21,8 +21,9 @@ import {
   readSearchIndex,
   searchBodies,
 } from "@/lib/wiki/search/search-client";
-import { queryTerms, rankCandidates, type RankBudget, type RankedCandidate } from "@/lib/wiki/search/ranked-search";
+import { prepareRanking, queryTerms, rankCandidates, type RankBudget, type RankedCandidate } from "@/lib/wiki/search/ranked-search";
 import {
+  indexPageCandidates,
   mapCandidates,
   pageCandidates,
   type CandidateData,
@@ -220,6 +221,7 @@ function PaletteDialog({ close }: { close: () => void }) {
   const pages = useSearchSource(readSearchIndex);
   const map = useSearchSource(readMapSearchIndex);
   const entries = useMemo(() => pages.data ? unpackSearchIndex(pages.data.index) : [], [pages.data]);
+  const pagePool = useMemo(() => indexPageCandidates(entries), [entries]);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [bodyAttempt, setBodyAttempt] = useState(0);
   /**
@@ -267,6 +269,10 @@ function PaletteDialog({ close }: { close: () => void }) {
     features: map.data?.features ?? [],
     charts: map.data?.charts ?? [],
   }), [map.data]);
+  const rankMetadata = useMemo(
+    () => prepareRanking([...mapPool, ...pagePool.candidates]),
+    [mapPool, pagePool],
+  );
 
   /** Prose results for the query as it stands now, or null while they lag. */
   const prose = useMemo(
@@ -274,9 +280,8 @@ function PaletteDialog({ close }: { close: () => void }) {
     [bodyResult, query],
   );
 
+  const includePages = kindFilter === "all" || kindFilter === "page";
   const results = useMemo<PaletteRow[]>(() => {
-    const wants = (kind: Exclude<KindFilter, "all">) =>
-      kindFilter === "all" || kindFilter === kind;
     // Commands lead: they are a short fixed list, so they neither crowd the
     // matches nor move as a query narrows. They are not a kind of result, so
     // a narrowed list leaves them out.
@@ -288,21 +293,21 @@ function PaletteDialog({ close }: { close: () => void }) {
       // Browse mode: the commands, then just the pages in sidebar order.
       return [
         ...commandRows,
-        ...(wants("page") ? entries : [])
+        ...(includePages ? entries : [])
           .filter((e): e is Extract<SearchEntry, { kind: "page" }> => e.kind === "page")
           .slice(0, BROWSE_LIMIT)
           .map((entry): PaletteRow => ({ kind: "browse", entry })),
       ];
     }
 
-    // Every kind in one list, by one rule; the filter narrows the candidates.
-    const candidates = [
-      ...(wants("feature") || wants("state-chart") ? mapPool : []),
-      ...(wants("page") ? pageCandidates(entries, prose ?? []) : []),
-    ];
-    const ranked = rankCandidates(candidates, query, budgetFor(kindFilter));
+    // A passage can surface a Page that had no metadata hit. Rank that
+    // query against the full merged pool and keep metadata reusable.
+    const budget = budgetFor(kindFilter);
+    const ranked = includePages && prose?.length
+      ? rankCandidates([...mapPool, ...pageCandidates(pagePool, prose)], query, budget)
+      : rankMetadata(tokens, budget);
     return [...commandRows, ...ranked.map((result): PaletteRow => ({ kind: "result", result }))];
-  }, [entries, tokens, prose, mapPool, query, kindFilter]);
+  }, [entries, tokens, prose, mapPool, pagePool, rankMetadata, query, kindFilter, includePages]);
 
   // Results shrink as a query narrows; clamp rather than tracking the cursor
   // with an effect, so the highlighted row is always one that exists.
@@ -353,7 +358,6 @@ function PaletteDialog({ close }: { close: () => void }) {
 
   // Unresolved covers both the debounce gap and the request itself, so the
   // "no matches" line can never flash in the window before the spinner.
-  const includePages = kindFilter === "all" || kindFilter === "page";
   const includeMap = kindFilter !== "page" && (tokens.length > 0 || kindFilter !== "all");
   const searchingProse = tokens.length > 0 && prose === null && includePages;
   const indexing = (includePages && pages.pending) || (includeMap && map.pending);
@@ -377,18 +381,6 @@ function PaletteDialog({ close }: { close: () => void }) {
       retry: () => { setBodyResult(null); setBodyAttempt(n => n + 1); },
     },
   ].filter(source => source.failed);
-  /** A snippet with the typed terms emphasized, as a prose row draws its passage. */
-  const emphasized = (text: string) =>
-    highlightParts(text, tokens).map((part, index) =>
-      part.match ? (
-        <mark key={index} className="bg-transparent font-semibold text-foreground">
-          {part.text}
-        </mark>
-      ) : (
-        <span key={index}>{part.text}</span>
-      ),
-    );
-
   return (
     <>
       <div
@@ -529,7 +521,7 @@ function PaletteDialog({ close }: { close: () => void }) {
                           </span>
                         </span>
                       ) : (
-                        <ResultRow result={row.result} emphasized={emphasized} />
+                        <ResultRow result={row.result} tokens={tokens} />
                       )}
                     </button>
                   </li>
@@ -557,44 +549,56 @@ function PaletteDialog({ close }: { close: () => void }) {
   );
 }
 
+const ICON_CLASS = "size-3.5 shrink-0 text-muted-foreground";
 const RESULT_ICON = {
-  feature: LayoutGrid,
-  "state-chart": Waypoints,
-  page: FileText,
+  feature: <LayoutGrid className={ICON_CLASS} />,
+  "state-chart": <Waypoints className={ICON_CLASS} />,
+  page: <FileText className={ICON_CLASS} />,
+  heading: <Hash className={ICON_CLASS} />,
+  text: <TextSearch className={ICON_CLASS} />,
 } as const;
+
+// Query edits often move a result or change only its highlighted passage.
+const ResultHeading = memo(function ResultHeading({
+  icon, title, label,
+}: {
+  icon: keyof typeof RESULT_ICON; title: string; label: string;
+}) {
+  return (
+    <span className="flex items-center gap-2.5">
+      {RESULT_ICON[icon]}
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <span className="max-w-[45%] shrink-0 truncate text-[11px] text-muted-foreground">{label}</span>
+    </span>
+  );
+});
 
 /**
  * One ranked result. Its kind is written on every row, so a Feature or a
  * chart is never mistaken for a Page; a Page that matched in a section or in
  * its text says where.
  */
-function ResultRow({
-  result,
-  emphasized,
-}: {
-  result: RankedResult;
-  emphasized: (text: string) => React.ReactNode;
-}) {
+const ResultRow = memo(function ResultRow({ result, tokens }: { result: RankedResult; tokens: string[] }) {
   const { candidate, best } = result;
   const snippet = snippetOf(result);
-  const Icon =
+  const icon =
     candidate.kind === "page" && best.field !== "title"
       ? best.target.heading
-        ? Hash
-        : TextSearch
-      : RESULT_ICON[candidate.kind];
+        ? "heading"
+        : "text"
+      : candidate.kind;
   return (
     <>
-      <span className="flex items-center gap-2.5">
-        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
-        <span className="max-w-[45%] shrink-0 truncate text-[11px] text-muted-foreground">{resultLabel(result)}</span>
-      </span>
+      <ResultHeading icon={icon} title={candidate.title} label={resultLabel(result)} />
       {snippet && (
         <span className="mt-0.5 line-clamp-2 block pl-6 text-xs leading-snug text-muted-foreground">
-          {emphasized(snippet)}
+          {highlightParts(snippet, tokens).map((part, index) => part.match ? (
+            <mark key={index} className="bg-transparent font-semibold text-foreground">
+              {part.text}
+            </mark>
+          ) : part.text)}
         </span>
       )}
     </>
   );
-}
+});

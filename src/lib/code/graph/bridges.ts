@@ -24,6 +24,7 @@
  * any path is counted.
  */
 
+import { LruMap } from "@/lib/util/memo";
 import { isBarrel } from "./god-nodes";
 import type { ImportEdge } from "./imports";
 
@@ -97,46 +98,7 @@ export function rankBridges(
     for (let s = 0; s < n; s++) sources.push(s);
   }
 
-  const score = new Float64Array(n);
-  // Buffers reused across sources; Brandes' single-source pass.
-  const sigma = new Float64Array(n);
-  const dist = new Int32Array(n);
-  const delta = new Float64Array(n);
-  const order = new Int32Array(n);
-  const queue = new Int32Array(n);
-  for (const s of sources) {
-    sigma.fill(0);
-    dist.fill(-1);
-    delta.fill(0);
-    sigma[s] = 1;
-    dist[s] = 0;
-    let head = 0;
-    let tail = 0;
-    let visited = 0;
-    queue[tail++] = s;
-    while (head < tail) {
-      const v = queue[head++];
-      order[visited++] = v;
-      for (const w of adj[v]) {
-        if (dist[w] < 0) {
-          dist[w] = dist[v] + 1;
-          queue[tail++] = w;
-        }
-        if (dist[w] === dist[v] + 1) sigma[w] += sigma[v];
-      }
-    }
-    // Back-propagate dependencies in reverse BFS order. Predecessors are
-    // recovered from `dist` instead of stored, which keeps memory O(n).
-    for (let i = visited - 1; i > 0; i--) {
-      const w = order[i];
-      const coeff = (1 + delta[w]) / sigma[w];
-      for (const v of adj[w]) {
-        if (dist[v] === dist[w] - 1) delta[v] += sigma[v] * coeff;
-      }
-      score[w] += delta[w];
-    }
-  }
-
+  const score = bridgeScores(adj, sources);
   // Each undirected pair is counted from both ends, hence the halving; then
   // normalize by the pair count among the other n−1 files.
   const scale = approximate ? n / sources.length : 1;
@@ -153,4 +115,58 @@ export function rankBridges(
   }
   ranked.sort((a, b) => b.betweenness - a.betweenness || a.file.localeCompare(b.file));
   return { bridges: ranked.slice(0, limit), approximate };
+}
+
+// Coverage and Planning often see the same graph with a different set of
+// documented files. Only Brandes' numeric scores depend solely on the
+// ordered adjacency lists and sampled sources. Names, filters, limits and
+// the caller's mutable result are handled outside the memo.
+const scoresByGraph = new LruMap<string, Float64Array>(4);
+const MAX_GRAPH_KEY_CHARS = 1024 * 1024;
+
+function bridgeScores(adj: number[][], sources: number[]): Float64Array {
+  const key = JSON.stringify([adj, sources]);
+  const hit = scoresByGraph.get(key);
+  if (hit) return hit;
+
+  const n = adj.length;
+  const score = new Float64Array(n);
+  // Buffers reused across sources; Brandes' single-source pass.
+  const sigma = new Float64Array(n);
+  const dist = new Int32Array(n);
+  const delta = new Float64Array(n);
+  const queue = new Int32Array(n);
+  for (const s of sources) {
+    sigma.fill(0);
+    dist.fill(-1);
+    delta.fill(0);
+    sigma[s] = 1;
+    dist[s] = 0;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = s;
+    while (head < tail) {
+      const v = queue[head++];
+      for (const w of adj[v]) {
+        if (dist[w] < 0) {
+          dist[w] = dist[v] + 1;
+          queue[tail++] = w;
+        }
+        if (dist[w] === dist[v] + 1) sigma[w] += sigma[v];
+      }
+    }
+    // Back-propagate dependencies in reverse BFS order. Predecessors are
+    // recovered from `dist` instead of stored, which keeps memory O(n).
+    for (let i = tail - 1; i > 0; i--) {
+      const w = queue[i];
+      const coeff = (1 + delta[w]) / sigma[w];
+      for (const v of adj[w]) {
+        if (dist[v] === dist[w] - 1) delta[v] += sigma[v] * coeff;
+      }
+      score[w] += delta[w];
+    }
+  }
+
+  if (key.length <= MAX_GRAPH_KEY_CHARS) scoresByGraph.set(key, score);
+  return score;
 }

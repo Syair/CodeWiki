@@ -77,25 +77,24 @@ function crossLinkScanKey(
   map: RoutingMap,
   pages: readonly LoadedPage[],
 ): string {
-  const material = JSON.stringify({
+  const hash = createHash("sha256").update(JSON.stringify({
     wikiDir,
     // `computeCrossLinkScan` only reads these ordered page fields. Keeping the
     // key to them avoids hashing large, irrelevant citation/reverse-index
     // payloads on every reader/drift call while preserving duplicate
     // first-match semantics and invalidating on any routing identity change.
     routingMap: map.pages.map((page) => [page.id, page.slug, page.title]),
-    pages: pages.map((page) => [
-      page.slug,
-      page.source,
-      // Injected callers normally derive these from `source`, but include the
-      // parsed read projection too so a test/tool that edits a LoadedPage body
-      // or identity without rewriting source cannot receive a stale result.
-      page.id,
-      page.frontmatter?.title ?? null,
-      page.body,
-    ]),
-  });
-  return createHash("sha256").update(material).digest("hex");
+  }));
+  // Length-prefix the exact UTF-16 strings so a hit needn't allocate and
+  // escape a second copy of the corpus. A body normally names a suffix of
+  // source. An injected body can change independently, even at equal length.
+  for (const { slug, source, id, frontmatter, body } of pages) {
+    const suffix = body !== null && source.endsWith(body);
+    hash.update(JSON.stringify([slug, id, frontmatter?.title ?? null, source.length, body?.length ?? null, suffix]));
+    hash.update(source, "utf16le");
+    if (body !== null && !suffix) hash.update(body, "utf16le");
+  }
+  return hash.digest("hex");
 }
 
 function computeCrossLinkScan(

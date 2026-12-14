@@ -33,6 +33,7 @@ import { resolve } from "node:path";
 import { parseFrontmatterScalars, splitPage } from "@/lib/wiki/page/frontmatter";
 import { mapBounded } from "@/lib/util/async";
 import { LruMap, VersionedCache } from "@/lib/util/memo";
+import { productionMemo } from "@/lib/util/process-global";
 import { pagePath } from "./layout";
 import {
   PAGE_TYPES,
@@ -113,14 +114,10 @@ const READ_CONCURRENCY = 32;
  * another (or the process-level memo).
  */
 const PARSE_CACHE_MAX = 2048;
-const parseCache = new LruMap<
-  string,
-  { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null
->(PARSE_CACHE_MAX);
+type PageParse = { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null;
+const parseCache = productionMemo("wiki.page-parse", () => new LruMap<string, PageParse>(PARSE_CACHE_MAX));
 
-function parseRead(
-  source: string,
-): { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null {
+function parseRead(source: string): PageParse {
   const key = createHash("sha1").update(source).digest("hex");
   const hit = parseCache.get(key);
   if (hit !== undefined) return hit;
@@ -140,9 +137,7 @@ function parseRead(
  * intentional here rather than cloning the validated `frontmatter`: the raw
  * object preserves unknown YAML keys that structural writers must round-trip.
  */
-function parseWrite(
-  source: string,
-): { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null {
+function parseWrite(source: string): PageParse {
   const parsed = parseRead(source);
   if (!parsed) return null;
   return {

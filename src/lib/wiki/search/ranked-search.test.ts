@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   compareRanked,
   matchCandidate,
+  prepareRanking,
   queryTerms,
   rankCandidates,
   requiredCoverage,
@@ -76,9 +77,54 @@ describe("the tokenizer", () => {
     expect(requiredCoverage(["a", "b"])).toBe(2);
     expect(requiredCoverage(["a", "b", "c", "d"])).toBe(3);
   });
+
+  it("keeps per-character folding for non-ASCII words and never matches across a separator", () => {
+    expect(searchWords("ΣΟΣ İ/ID-123 登录页")).toEqual(["σοσ", "İ", "id", "123", "登录页"]);
+    const item = candidate("page", "page:1", [["title", "Sign-in 登录页"]]);
+    expect(matchCandidate(item, ["igni"])).toBeNull();
+    expect(matchCandidate(item, ["gn in"])).toBeNull();
+    expect(matchCandidate(item, ["登录"])?.signals.togetherSpan).toBe(0);
+    expect(matchCandidate(item, ["gn", "in"])?.signals.togetherSpan).toBe(1);
+  });
+
+  it("retokenizes a reused part after an edit, even when its length stays the same", () => {
+    const item = candidate("page", "page:1", [["alias", "Start"]]);
+    expect(matchCandidate(item, ["start"])?.signals.completeMatch).toBe(true);
+    item.parts[0]!.text = "Close";
+    expect(matchCandidate(item, ["start"])).toBeNull();
+    expect(matchCandidate(item, ["close"])?.signals.completeMatch).toBe(true);
+  });
 });
 
 describe("one ranked list of Features, State charts and Pages", () => {
+  it("narrows the full matching set before recall cuts, including results hidden by a kind filter", () => {
+    const pool = [
+      candidate("feature", "feature:A", [["title", "Sign"]]),
+      candidate("page", "page:B", [["title", "Signal"]]),
+      candidate("page", "page:C", [["title", "Signature"]]),
+    ];
+    const rank = prepareRanking(pool);
+    const narrow = { recall: { page: 1, feature: 0, "state-chart": 0 }, limit: 1 };
+    expect(rank(["s"], narrow).map((hit) => hit.candidate.identity)).toEqual(["page:B"]);
+    expect(rank(["sign"], BUDGET)[0]?.candidate.identity).toBe("feature:A");
+    expect(rank(["signat"], narrow)[0]?.candidate.identity).toBe("page:C");
+    expect(rank(["sign"], BUDGET)).toEqual(rankCandidates(pool, "sign", BUDGET));
+  });
+
+  it("starts over when a third term relaxes coverage or a query is edited", () => {
+    const rank = prepareRanking(SAMPLES);
+    for (const query of ["password nowhere", "password nowhere form", "form", "form error", "FORM form", "sign in"]) {
+      expect(rank(queryTerms(query), BUDGET)).toEqual(rankCandidates(SAMPLES, query, BUDGET));
+    }
+    expect(rank(["si", "in"], BUDGET)).toEqual(rankCandidates(SAMPLES, "si in", BUDGET));
+  });
+
+  it("finds the tightest repeated window and counts overlapping terms in a single word", () => {
+    const item = candidate("page", "page:W", [["body", "a far from b near a b"]]);
+    expect(matchCandidate(item, ["a", "b", "absent"])?.signals.togetherSpan).toBe(1);
+    expect(matchCandidate(item, ["far", "ar"])?.signals.togetherSpan).toBe(0);
+  });
+
   it("lists the sample set in the rule's order", () => {
     expect(order("sign in")).toEqual(["feature:sign-in", "chart:P1 sign-in", "feature:sessions"]);
     expect(order("error form")).toEqual(["chart:P1 sign-in", "page:P1", "page:P2"]);

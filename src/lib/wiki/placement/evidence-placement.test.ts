@@ -123,6 +123,34 @@ async function classes(
 }
 
 describe("openEvidencePlacement over a commit graph", () => {
+  it("reads both tips and ignore status while the index is pending, with the gitlink still decisive", async () => {
+    const fixture = graph({ workTree: { toplevel: scratch, gitlinks: [".codewiki"] } });
+    const git = createFakeGit({ graph: fixture });
+    const pending = Promise.withResolvers<void>();
+    const list = git.gitlinksAmong;
+    const links = vi.spyOn(git, "gitlinksAmong").mockImplementation(async (cwd, paths) => {
+      await pending.promise;
+      return list(cwd, paths);
+    });
+    const ignored = vi.spyOn(git, "isIgnored").mockResolvedValue({ ok: false, cause: "git-failed" });
+    const tips = vi.spyOn(git, "refTips");
+    const reading = open(fixture, git);
+    try {
+      await vi.waitFor(() => {
+        expect(links).toHaveBeenCalledOnce();
+        expect(ignored).toHaveBeenCalledOnce();
+        expect(tips).toHaveBeenCalledWith(scratch, ["refs/heads/main", "refs/remotes/origin/main"]);
+      });
+    } finally {
+      pending.resolve();
+    }
+    const { facts } = await reading;
+    expect(tips).toHaveBeenCalledOnce();
+    expect(facts.shape).toEqual({ kind: "wiki-repository", why: "gitlink", gitlinkRel: ".codewiki" });
+    expect(facts.tracking?.tip).toBe(m4);
+    expect(facts.local?.tip).toBe(m2);
+  });
+
   it("places a value in each class", async () => {
     const placement = await open(
       graph({ workTree: { toplevel: scratch } }),

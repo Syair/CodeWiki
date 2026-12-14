@@ -13,7 +13,7 @@
  * nowhere. Free of Node imports.
  */
 
-import { appLayer, chartMarkOf, type DomainKey } from "./layers";
+import { chartMarkOf, topGroups, type DomainKey } from "./layers";
 import { ALL_LINKS_LIVE, type LinkStates } from "./link-states";
 import { featureNodeId, handOversOf, type FeatureBox, type HandOverPair } from "./flow";
 import type { FeatureMap } from "./schema";
@@ -39,12 +39,10 @@ export const aloneNodeId = (key: string) => `alone:${key}`;
 export function overviewFlow(map: FeatureMap, states: LinkStates = ALL_LINKS_LIVE): OverviewFlow {
   const handOvers = handOversOf(map);
   const joined = new Set(handOvers.flatMap(({ from, to }) => [from.featureId as string, to.featureId as string]));
-  const byId = new Map(map.features.map((feature) => [feature.featureId as string, feature]));
-  const frames = appLayer(map, states).domains.map((domain): OverviewFrame => {
-    const boxes = domain.featureIds.map((featureId): FeatureBox => {
-      const feature = byId.get(featureId)!;
-      return { featureId, name: feature.name, chart: chartMarkOf(feature, states) };
-    });
+  const frames = topGroups(map).map((domain): OverviewFrame => {
+    const boxes = domain.features.map((feature): FeatureBox => ({
+      featureId: feature.featureId, name: feature.name, chart: chartMarkOf(feature, states),
+    }));
     return {
       key: domain.key,
       name: domain.name,
@@ -80,17 +78,19 @@ export function pathThroughBox(
   start: string,
 ): { boxes: Set<string>; arrows: Set<string> } {
   const reach = (forward: boolean): Set<string> => {
+    const next = new Map<string, string[]>();
+    for (const { from, to } of edges) {
+      const here = forward ? from : to;
+      const there = forward ? to : from;
+      const adjacent = next.get(here);
+      if (adjacent) adjacent.push(there);
+      else next.set(here, [there]);
+    }
+    // Set iteration visits new entries in insertion order: breadth first,
+    // even with cycles, without scanning the entire map for each box.
     const seen = new Set<string>([start]);
-    const queue = [start];
-    while (queue.length > 0) {
-      const at = queue.shift()!;
-      for (const arrow of edges) {
-        const [here, there] = forward ? [arrow.from, arrow.to] : [arrow.to, arrow.from];
-        if (here === at && !seen.has(there)) {
-          seen.add(there);
-          queue.push(there);
-        }
-      }
+    for (const at of seen) {
+      for (const there of next.get(at) ?? []) seen.add(there);
     }
     return seen;
   };

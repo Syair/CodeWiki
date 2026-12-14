@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import type { Node } from "web-tree-sitter";
 import { LruMap, memoAsync } from "@/lib/util/memo";
+import { productionMemo } from "@/lib/util/process-global";
 import { declarationName, FUNCTION_SCOPE_TYPES, hashTarget, signatureOf, SKIP_SUBTREES } from "./languages";
 import { MAX_CITED_FILE_BYTES } from "./read-source";
 import type { ResolvedSymbol } from "./symbol";
@@ -66,8 +67,10 @@ export class OversizedSourceError extends Error {
  * steady-state sweep never thrashes.
  */
 const MAX_SYMBOL_INDEX_ENTRIES = 512;
-const indexCache = new LruMap<string, Promise<Map<string, ResolvedSymbol[]>>>(
-  MAX_SYMBOL_INDEX_ENTRIES,
+// The Feature map and the drift API often cite the same files. Only the
+// extracted declarations cross bundles, never a tree or a WASM instance.
+const indexCache = productionMemo("code.symbol-index", () =>
+  new LruMap<string, Promise<Map<string, ResolvedSymbol[]>>>(MAX_SYMBOL_INDEX_ENTRIES),
 );
 
 /**
@@ -107,7 +110,8 @@ async function indexSymbolsUncached(
 export function indexSymbolsFromTree(root: Node): Map<string, ResolvedSymbol[]> {
   const out = new Map<string, ResolvedSymbol[]>();
   const visit = (node: Node, container: string | null, inBody: boolean) => {
-    if (SKIP_SUBTREES.has(node.type)) return;
+    const type = node.type;
+    if (SKIP_SUBTREES.has(type)) return;
     const name = declarationName(node);
     if (name) {
       const target = hashTarget(node);
@@ -130,8 +134,9 @@ export function indexSymbolsFromTree(root: Node): Map<string, ResolvedSymbol[]> 
     // Below a function's body everything is internal to it; a named
     // declaration that is not a function (a class, an object) starts a
     // member scope again.
-    const childInBody = FUNCTION_SCOPE_TYPES.has(node.type) ? true : name ? false : inBody;
-    for (let i = 0; i < node.namedChildCount; i++) {
+    const childInBody = FUNCTION_SCOPE_TYPES.has(type) ? true : name ? false : inBody;
+    const count = node.namedChildCount;
+    for (let i = 0; i < count; i++) {
       const child = node.namedChild(i);
       if (child) visit(child, inner, childInBody);
     }

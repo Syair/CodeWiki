@@ -164,10 +164,29 @@ async function layOutOverview(flow: OverviewFlow): Promise<LaidOut<OverviewFlow>
   for (const domain of flow.frames) {
     for (const feature of domain.features) frameOf.set(featureNodeId(feature.featureId), domain.key);
   }
-  const insideOf = (arrow: OverviewFlow["arrows"][number]) => {
-    const key = frameOf.get(arrow.from);
-    return key !== undefined && key === frameOf.get(arrow.to) ? key : null;
-  };
+  // Partition once, in map order. Frame layout is directional, but the
+  // lanes in a gap are shared by the arrows going both ways.
+  const inside = new Map<string, LayoutArrow[]>();
+  const between = new Map<string, LayoutArrow>();
+  const crossing: { arrow: LayoutArrow; gap: string; position: number }[] = [];
+  const laneCounts = new Map<string, number>();
+  for (const { id, from, to } of flow.arrows) {
+    const a = frameOf.get(from)!;
+    const b = frameOf.get(to)!;
+    const arrow = { id, from, to };
+    if (a === b) {
+      const group = inside.get(a);
+      if (group) group.push(arrow);
+      else inside.set(a, [arrow]);
+    } else {
+      const edge = `${frameNodeId(a)}>${frameNodeId(b)}`;
+      between.set(edge, { id: edge, from: frameNodeId(a), to: frameNodeId(b) });
+      const gap = [a, b].sort().join(" ");
+      const position = laneCounts.get(gap) ?? 0;
+      crossing.push({ arrow, gap, position });
+      laneCounts.set(gap, position + 1);
+    }
+  }
 
   const insides = await Promise.all(
     flow.frames.map((domain) =>
@@ -180,19 +199,11 @@ async function layOutOverview(flow: OverviewFlow): Promise<LaidOut<OverviewFlow>
           })),
           ...(domain.alone.length > 0 ? [{ id: aloneNodeId(domain.key), ...alone }] : []),
         ],
-        arrows: flow.arrows
-          .filter((arrow) => insideOf(arrow) === domain.key)
-          .map((arrow) => ({ id: arrow.id, from: arrow.from, to: arrow.to })),
+        arrows: inside.get(domain.key) ?? [],
       }),
     ),
   );
 
-  const between = new Map<string, { id: string; from: string; to: string }>();
-  for (const arrow of flow.arrows) {
-    if (insideOf(arrow) !== null) continue;
-    const [from, to] = [frameNodeId(frameOf.get(arrow.from)!), frameNodeId(frameOf.get(arrow.to)!)];
-    between.set(`${from}>${to}`, { id: `${from}>${to}`, from, to });
-  }
   const frames = await layoutFlow({
     boxes: flow.frames.map((domain, index) => ({
       id: frameNodeId(domain.key),
@@ -214,12 +225,8 @@ async function layOutOverview(flow: OverviewFlow): Promise<LaidOut<OverviewFlow>
     }
   });
   // The arrows that cross one gap, either way, each take a lane of their own across it.
-  const crossing = flow.arrows.filter((arrow) => insideOf(arrow) === null);
-  const gapOf = (arrow: OverviewFlow["arrows"][number]) =>
-    [frameOf.get(arrow.from)!, frameOf.get(arrow.to)!].sort().join(" ");
-  for (const arrow of crossing) {
-    const sharing = crossing.filter((other) => gapOf(other) === gapOf(arrow));
-    const lane = (sharing.indexOf(arrow) - (sharing.length - 1) / 2) * frame.laneGap;
+  for (const { arrow, gap, position } of crossing) {
+    const lane = (position - (laneCounts.get(gap)! - 1) / 2) * frame.laneGap;
     arrows[arrow.id] = { points: routeBetween(boxes[arrow.from]!, boxes[arrow.to]!, lane), label: null };
   }
   return { flow, layout: { width: frames.width, height: frames.height, boxes, arrows }, labels: {} };

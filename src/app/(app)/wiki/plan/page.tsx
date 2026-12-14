@@ -1,6 +1,6 @@
 import { PlanShell } from "@/components/wiki/plan/PlanShell";
 import { loadFeatureMap } from "@/lib/wiki/feature-map/load";
-import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
+import { listPagesWithFrontmatterCached, loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import { inspectPlanningQueue } from "@/lib/wiki/planning/planning-ops";
 import { describeFeaturePlan } from "@/lib/wiki/planning/feature-plan";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
@@ -32,20 +32,18 @@ async function PlanPage({ params, searchParams }: PlanPageProps) {
   const initialBudget = PLANNING_BATCH_PRESETS.find(value => String(value) === query.budget);
 
   const { cwd, wikiDir } = scope.target;
-  // The page count and the queue inspection both need only the resolved target,
-  // and the inspection is by far the slower of the two (it builds the coverage
-  // graph), so it must not wait for the count to finish.
-  //
-  // Starting it unconditionally is safe because `inspectPlanningQueue` makes the
-  // same empty-wiki check itself and returns before building anything — so a
-  // first run with no pages still does no coverage work.
+  // The sidebar, the launch descriptor and the queue's empty-wiki guard
+  // all need the same list, even when a Page was edited during the render.
+  const pageRead = loadWikiPagesCached(wikiDir).then((loaded) => listPagesWithFrontmatterCached(wikiDir, loaded));
   const [pages, featureMap, queue, featurePlan] = await Promise.all([
-    listPagesWithFrontmatter(wikiDir),
+    pageRead,
     loadFeatureMap(wikiDir),
-    query.scope === "feature" ? null : inspectPlanningQueue({ cwd, wikiDir }).catch((error: unknown) => {
-      console.error("[wiki/plan] failed to inspect Planning queue:", error);
-      return null;
-    }),
+    query.scope === "feature" ? null : pageRead
+      .then((pages) => inspectPlanningQueue({ cwd, wikiDir, pageCount: pages.length }))
+      .catch((error: unknown) => {
+        console.error("[wiki/plan] failed to inspect Planning queue:", error);
+        return null;
+      }),
     query.scope === "feature"
       ? typeof query.featureId === "string" ? describeFeaturePlan(wikiDir, query.featureId) : null
       : undefined,

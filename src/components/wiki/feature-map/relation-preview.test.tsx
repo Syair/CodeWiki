@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { Link } from "@/components/wiki/project-link";
+import { DETAIL_ID, DETAIL_TITLE_ID, PANEL_ID } from "./feature-dom-id";
 import { RelationPreview, type PreviewEntry } from "./relation-preview";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -59,6 +62,40 @@ afterEach(() => {
 });
 
 describe("RelationPreview", () => {
+  it.each(["scrolled", "focused"])("keeps a %s link in place during hydration until a different Feature opens", (state) => {
+    const { container } = render(
+      <div data-relation-root>
+        <div id={PANEL_ID}>
+          <a href="/a" data-feature-id="A">A</a>
+          <article id={DETAIL_ID}>
+            <h3 tabIndex={-1} id={DETAIL_TITLE_ID}>Title</h3>
+            <Link href="/wiki/plan">Plan</Link>
+          </article>
+        </div>
+      </div>,
+    );
+    const root = container.querySelector<HTMLElement>("[data-relation-root]")!;
+    const detail = container.querySelector("article")!;
+    const link = detail.querySelector("a")!;
+    root.getBoundingClientRect = () => new DOMRect(0, 50, 1000, 670);
+    detail.getBoundingClientRect = () => new DOMRect(0, 222 - root.scrollTop, 300, 900);
+    root.scrollTop = 334;
+    if (state === "focused") link.focus();
+    const arrival = { scrollId: DETAIL_ID, focusId: DETAIL_TITLE_ID, block: "nearest" } as const;
+    const preview = (id: string) => (
+      <StrictMode>
+        <RelationPreview level={`feature ${id}`} from={id} up="/wiki/features" arrival={arrival} />
+      </StrictMode>
+    );
+    const { rerender } = render(preview("A"));
+    expect(root.scrollTop).toBe(334);
+    if (state === "focused") expect(document.activeElement).toBe(link);
+
+    rerender(preview("B"));
+    expect(document.activeElement).toBe(detail.querySelector("h3"));
+    expect(root.scrollTop).toBeLessThan(334);
+  });
+
   it("lights the cards a card under the pointer relates to, on the same nodes, and clears them when it leaves", () => {
     render(
       <>

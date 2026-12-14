@@ -53,6 +53,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
+import { productionMemo } from "@/lib/util/process-global";
 import { sweepCacheBasisKey, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
@@ -156,8 +157,10 @@ type SweepRun = { rows: unknown[]; roots: RootsDependency };
 
 /** One cached sweep per WikiTarget; the app serves one wiki at a time, so a
  *  single slot per target is the whole working set. */
-const sweepCache = new Map<string, SweepCacheEntry>();
-const sweepInFlight = new Map<string, Promise<SweepRun>>();
+const { sweepCache, sweepInFlight } = productionMemo("drift.sweep", () => ({
+  sweepCache: new Map<string, SweepCacheEntry>(),
+  sweepInFlight: new Map<string, Promise<SweepRun>>(),
+}));
 
 /** Test/diagnostic hook. */
 export function _clearSweepCache(): void {
@@ -184,17 +187,17 @@ export async function servedFromSweepCache<Row>(
    * and whatever else the caller reads from it (Lag, the basis label, HEAD)
    * describe one reading of the clone. This module never opens one.
    */
-  placement: EvidencePlacement,
+  placementRead: EvidencePlacement | Promise<EvidencePlacement>,
   /** The corpus, or the read of it — awaited alongside the repository key so a
    *  caller that has to read the wiki still overlaps it with the git pass. */
   corpusRead: LoadedPage[] | Promise<LoadedPage[]>,
   sweep: (pages: LoadedPage[], placement: EvidencePlacement) => Promise<SweepOutcome<Row>>,
 ): Promise<Row[]> {
   const { cwd, wikiDir } = target;
-  const { repositoryContentKey } = await import("@/lib/code/repository-content");
-  const [repoKey, pages] = await Promise.all([
-    repositoryContentKey(cwd, git),
+  const [repoKey, pages, placement] = await Promise.all([
+    import("@/lib/code/repository-content").then(({ repositoryContentKey }) => repositoryContentKey(cwd, git)),
     corpusRead,
+    placementRead,
   ]);
   const basisKey = sweepCacheBasisKey(placement.facts);
   const commonDir = placement.facts.commonDir;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BodyHit } from "./body-search";
 import { rankCandidates } from "./ranked-search";
-import { pageCandidates } from "./search-candidates";
+import { indexPageCandidates, pageCandidates } from "./search-candidates";
 import { packSearchIndex, unpackSearchIndex, type SearchEntry } from "./search-payload";
 
 const ID = "01KVVYDKKCYH7BVQH2V7XA6S05";
@@ -17,6 +17,30 @@ const PROSE: BodyHit[] = [
 const BUDGET = { recall: { feature: 5, "state-chart": 5, page: 5 }, limit: 10 };
 
 describe("pageCandidates", () => {
+  it("reuses metadata across queries without letting old passages or prose-only Pages leak into the next one", () => {
+    const index = indexPageCandidates(ENTRIES);
+    const base = pageCandidates(index, []);
+    const first = pageCandidates(index, PROSE);
+    const second = pageCandidates(index, [
+      { ...PROSE[0]!, id: ID.toLowerCase(), heading: "New heading", passage: "Current passage" },
+    ]);
+
+    expect(second).toHaveLength(1);
+    expect(second[0]!.parts.at(-1)?.target.url).toBe(`/wiki/auth-flow--${ID}?h=New+heading`);
+    expect(second[0]!.parts[2]).toBe(base[0]!.parts[2]);
+    expect(rankCandidates(second, "quietly", BUDGET)).toEqual([]);
+    expect(first).toEqual(pageCandidates(ENTRIES, PROSE));
+    expect(pageCandidates(index, [])).toEqual(base);
+    expect(base[0]!.parts).toHaveLength(4);
+  });
+
+  it("preserves the first identity and adds the missing title just once for a truncated index", () => {
+    const index = indexPageCandidates(ENTRIES.slice(1));
+    const [page] = pageCandidates(index, [PROSE[0]!, { ...PROSE[0]!, heading: null }]);
+    expect(page!.parts.map((part) => part.field)).toEqual(["title", "primary", "body", "body", "body"]);
+    expect(pageCandidates(index, [])[0]!.parts).toHaveLength(2);
+  });
+
   it("makes one candidate of a Page, whatever matched: its title, purpose, sections, cited code and text", () => {
     const candidates = pageCandidates(ENTRIES, PROSE);
     expect(candidates.map((candidate) => candidate.identity)).toEqual([`page:${ID}`, "page-slug:notes"]);

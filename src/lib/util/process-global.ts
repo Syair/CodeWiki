@@ -20,3 +20,12 @@ export function processGlobal<T>(key: string, create: () => T): T {
   if (!(slot in holder)) holder[slot] = create();
   return holder[slot] as T;
 }
+
+/**
+ * Share pure, input-keyed results between the production reader and its
+ * API bundles. Development reloads can change the parser or the rules
+ * without changing any input, so their memos must die with the module.
+ */
+export function productionMemo<T>(key: string, create: () => T): T {
+  return process.env.NODE_ENV === "production" ? processGlobal(`memo.${key}`, create) : create();
+}
