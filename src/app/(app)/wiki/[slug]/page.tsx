@@ -2,8 +2,8 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { extractH2Headings, isValidSlug, type RawPage } from "@/lib/wiki/store/read";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
-import { listPagesWithFrontmatter, loadWikiPages } from "@/lib/wiki/store/wiki-pages";
-import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
+import { listPagesWithFrontmatterCached, loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import { pageFileName, pagePath } from "@/lib/wiki/store/layout";
 import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/store/routing-map";
 import type { CompiledPage } from "@/lib/wiki/page/compile-core";
@@ -162,11 +162,18 @@ async function WikiPage({
   // The Page's Features are the Feature map's to say, read on the request
   // and stored nowhere. A map that is absent, damaged or unreadable leaves
   // the Page as it is without the block.
-  const featureMapPromise = loadFeatureMap(wikiDir).catch(
-    degrade("could not read the Feature map", null),
-  );
-  const [loaded, currentHeadSha, review, read] = await Promise.all([
-    loadedPromise,
+  const pageId = (frontmatter.id ?? null) as PageId | null;
+  const [pages, related, featureMap, currentHeadSha, review, read] = await Promise.all([
+    loadedPromise.then((loaded) => listPagesWithFrontmatterCached(wikiDir, loaded)),
+    // Scoring needs the corpus and the routing map, independent of Git.
+    // A pinned citation keeps its own read-only map for both reads.
+    pageId
+      ? loadedPromise.then((loaded) => relatedPagesForReader(
+        wikiDir, pageId, {}, loaded,
+        query[ASK_CHECKOUT_PARAM] === undefined ? undefined : loadCitationMap,
+      )).catch(degrade("could not score related Pages", []))
+      : [],
+    loadFeatureMap(wikiDir).catch(degrade("could not read the Feature map", null)),
     currentHeadShaPromise,
     reviewOf(raw.source, frontmatter, cwd).catch(degrade("could not capture cited evidence", null)),
     // Drift and Lag are two questions from two sources — current file content
@@ -181,21 +188,7 @@ async function WikiPage({
         : null,
     ),
   ]);
-  // One corpus read shared with the page sidebar and related rail (COD-47).
-  const [pages, related] = await Promise.all([
-    listPagesWithFrontmatter(wikiDir, loaded),
-    // Related-pages rail (COD-18). A page with no stamped id can't be scored;
-    // relevance failures never block the read, so they degrade to an empty rail.
-    frontmatter.id
-      ? relatedPagesForReader(
-        wikiDir, frontmatter.id, {}, loaded,
-        query[ASK_CHECKOUT_PARAM] === undefined ? undefined : loadCitationMap,
-      ).catch(degrade("could not score related Pages", []))
-      : Promise.resolve([]),
-  ]);
   const tocEntries = extractH2Headings(raw.source);
-  const featureMap = await featureMapPromise;
-  const pageId = (frontmatter.id ?? null) as PageId | null;
   const returnId = readReturnContext(query);
   const relatedFeatures =
     featureMap?.status === "ok" && pageId ? (

@@ -17,11 +17,14 @@
  */
 
 import { cache } from "react";
-import { loadWikiPages } from "./wiki-pages";
+import { listPagesWithFrontmatter, loadWikiPages } from "./wiki-pages";
 import { loadOrBuildRoutingMap } from "./routing-map";
 
 /** Request-scoped `loadWikiPages` — one disk read per render (app/RSC only). */
 export const loadWikiPagesCached = cache(loadWikiPages);
+
+/** The layout and the selected Page share one navigation list for this corpus. */
+export const listPagesWithFrontmatterCached = cache(listPagesWithFrontmatter);
 
 /** Request-scoped `loadOrBuildRoutingMap` — one map materialization per render. */
 export const ensureRoutingMap = cache(loadOrBuildRoutingMap);

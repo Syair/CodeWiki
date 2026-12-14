@@ -264,6 +264,28 @@ describe("one Evidence placement per sweep", () => {
     }
   });
 
+  it("reads the working tree during the one placement open for a cached whole-wiki sweep", async () => {
+    const { git, opens } = counting(clone());
+    const pending = Promise.withResolvers<void>();
+    const facts = git.repoFacts;
+    vi.spyOn(git, "repoFacts").mockImplementation(async (dir) => {
+      await pending.promise;
+      return facts(dir);
+    });
+    const dirty = vi.spyOn(git, "dirtyFiles");
+    const sweep = sweepDrift({ target: { cwd, wikiDir }, selection: { kind: "all" }, git, cached: true });
+    try {
+      await vi.waitFor(() => expect(dirty).toHaveBeenCalledWith(cwd));
+    } finally {
+      pending.resolve();
+    }
+    const result = await sweep;
+    expect(opens()).toBe(1);
+    expect(dirty).toHaveBeenCalledOnce();
+    expect(result.ok && result.placement.facts.head).toBe(c1);
+    expect(slugs(result).sort()).toEqual(["alpha", "beta", "gamma"]);
+  });
+
   it("uses a placement the caller opened, and opens none of its own", async () => {
     const { git, opens } = counting(clone());
     const placement = fixedPlacement();

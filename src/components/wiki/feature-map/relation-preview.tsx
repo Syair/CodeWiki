@@ -126,6 +126,7 @@ export function RelationPreview({
   }, []);
 
   const beforeDetail = useRef<{ panel: HTMLElement; top: number; left: number; pan: number } | null>(null);
+  const previousLevel = useRef(level);
   const [scrollId, focusId, block] = [arrival?.scrollId ?? null, arrival?.focusId ?? null, arrival?.block];
   useLayoutEffect(() => {
     clear.current();
@@ -140,7 +141,15 @@ export function RelationPreview({
     const canvas = panel?.querySelector<HTMLElement>("[data-flow-diagram]");
     const card = back ? cardsOf(root ?? document, back)[0] : undefined;
     const target = card ?? (scrollId ? document.getElementById(scrollId) : null);
-    (card ?? (focusId ? document.getElementById(focusId) : null))?.focus({ preventScroll: true });
+    const focus = card ?? (focusId ? document.getElementById(focusId) : null);
+    // A reader can scroll to a link or press it before hydration. Moving
+    // it under the pointer loses the click. A new Feature, even one that
+    // reuses the same detail elements, still gets its title and position.
+    const sameLevel = previousLevel.current === level;
+    previousLevel.current = level;
+    const active = document.activeElement;
+    const engaged = sameLevel && target?.id === DETAIL_ID && active !== focus && target.contains(active);
+    if (!engaged) focus?.focus({ preventScroll: true });
 
     // Position both the box and the first lines of the detail before the
     // browser takes its snapshot. Scrolling the entire article into view
@@ -149,16 +158,18 @@ export function RelationPreview({
       if (beforeDetail.current?.panel !== panel) {
         beforeDetail.current = { panel, top: root.scrollTop, left: canvas?.scrollLeft ?? 0, pan: canvas?.scrollTop ?? 0 };
       }
-      const reveal = (resizing: boolean) => {
+      const reveal = (keepReadingPosition: boolean) => {
         const bounds = root.getBoundingClientRect();
-        const reading = resizing && target.getBoundingClientRect().top < bounds.top;
+        const reading = keepReadingPosition && (
+          (engaged && active === document.activeElement) || target.getBoundingClientRect().top < bounds.top
+        );
         const offset = root.scrollTop;
         // Let the browser account for both scrollbars, including when a
         // sidebar resize moves the detail from beside the diagram to below.
         const selected = from ? cardsOf(panel, from)[0] : undefined;
         selected?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
         if (reading) {
-          // Resizing should pan the diagram without losing our place in a long detail.
+          // Pan the diagram without losing our place in a long detail.
           root.scrollTop = offset;
           return;
         }
@@ -167,7 +178,7 @@ export function RelationPreview({
         if (top < bounds.top) root.scrollTop += top - bounds.top - 12;
         else if (top > latest) root.scrollTop += top - latest;
       };
-      reveal(false);
+      if (!engaged) reveal(sameLevel && root.scrollTop > 0);
       if (typeof ResizeObserver !== "undefined") {
         const observer = new ResizeObserver(() => reveal(true));
         observer.observe(root);

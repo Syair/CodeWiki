@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { testFeature as feature, testMap as mapOf } from "@/test/feature-map";
 import { featureNodeId } from "./flow";
 import { newFeatureDomainId } from "./id";
-import { overviewFlow, pathThrough } from "./overview";
+import { overviewFlow, pathThrough, pathThroughBox } from "./overview";
 import type { Feature } from "./schema";
 
 /** a → b → c in one Feature domain, d → b from another, e alone there, and x → y on a path of its own. */
@@ -44,6 +44,19 @@ describe("overviewFlow", () => {
 });
 
 describe("pathThrough", () => {
+  it("keeps breadth-first order through cycles and excludes shortcuts around the selected box", () => {
+    const path = pathThroughBox([
+      { id: "in", from: "before", to: "start" },
+      { id: "one", from: "start", to: "a" },
+      { id: "next", from: "a", to: "c" },
+      { id: "two", from: "start", to: "b" },
+      { id: "cycle", from: "c", to: "a" },
+      { id: "shortcut", from: "before", to: "b" },
+    ], "start");
+    expect([...path.boxes]).toEqual(["start", "a", "b", "c", "before"]);
+    expect([...path.arrows]).toEqual(["in", "one", "next", "two", "cycle"]);
+  });
+
   it("lights everything a Feature leads to and everything that leads to it, at any distance", () => {
     const { map, f } = chain();
     const flow = overviewFlow(map);

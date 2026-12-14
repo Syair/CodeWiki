@@ -85,15 +85,13 @@ export async function FeatureMapScreen({
 }) {
   const { wikiDir } = scope.target;
   const load = given;
-  const pages = await loadWikiPagesCached(wikiDir);
-  const shadowed = shadowedPageNotice(scope, pages);
-
   if (load.status !== "ok") {
+    const pages = await loadWikiPagesCached(wikiDir);
     return (
       <FeatureMapUnavailable
         failure={load}
         fileLabel={mapFileLabel(scope)}
-        notice={shadowed}
+        notice={shadowedPageNotice(scope, pages)}
         // The wiki's Pages decide the path: a wiki with none is initialized
         // by bootstrap, and one with Pages through Discovery.
         generate={
@@ -105,27 +103,29 @@ export async function FeatureMapScreen({
     );
   }
 
-  // The Hand-overs to other members' Features its Workspaces store, read as the map's own.
-  const map = await withWorkspaceHandOvers(load.map, { cwd: scope.target.cwd, projectId: scope.projectId });
-  const feature = featureId ? findFeature(map, featureId) : null;
-  // Every level is opened in place from here on, so every link of the map is
-  // resolved now: each State chart is read once, through the compile cache.
+  // Start the Git reads alongside the corpus. Each branch takes the same
+  // map (including Workspace Hand-overs) and the same Evidence placement.
+  const project = { cwd: scope.target.cwd, projectId: scope.projectId };
+  const pageRead = loadWikiPagesCached(wikiDir);
+  const mapRead = withWorkspaceHandOvers(load.map, project);
   const placement = openEvidencePlacement(scope.target);
-  const [links, crossProject, failedBindings, verdicts, offTrunk] = await Promise.all([
-    readPageSuccessors(wikiDir).then((successors) =>
-      resolveLinks(map.features, indexWikiPages(pages), readPageCharts, successors),
-    ),
-    // Both ends of a hand-over to another Workspace member, read from that member's map now.
-    resolveCrossProjectLinks(map, { cwd: scope.target.cwd, projectId: scope.projectId }),
+  const evidence = Promise.all([mapRead, placement]);
+  const linkRead = Promise.all([mapRead, pageRead, readPageSuccessors(wikiDir)]).then(
+    ([map, pages, successors]) => resolveLinks(map.features, indexWikiPages(pages), readPageCharts, successors),
+  );
+  // Geometry depends on current link states, but can finish while the
+  // checkout is still being compared with the captured evidence.
+  const [pages, map, links, flows, crossProject, failedBindings, verdicts, offTrunk] = await Promise.all([
+    pageRead,
+    mapRead,
+    linkRead,
+    Promise.all([mapRead, linkRead]).then(([map, links]) => layOutFeatureMapFlows(map, linkStatesOf(links))),
+    mapRead.then((map) => resolveCrossProjectLinks(map, project)),
     readFailedBindings(wikiDir),
-    // Every Feature's own evidence, judged against the checkout now; no Agent is asked.
-    placement.then((opened) => judgeMap(map, { cwd: scope.target.cwd, placement: opened })),
-    // Captures a merge left beside the Trunk's first-parent line, which the map offers to capture again.
-    placement.then((opened) => findOffTrunkFeatures(map, opened)).catch(() => []),
+    evidence.then(([map, opened]) => judgeMap(map, { cwd: scope.target.cwd, placement: opened })),
+    evidence.then(([map, opened]) => findOffTrunkFeatures(map, opened)).catch(() => []),
   ]);
-
-  // Every level's layout, from the map and where its links lead now: the reader moves between levels without asking again.
-  const flows = await layOutFeatureMapFlows(map, linkStatesOf(links));
+  const feature = featureId ? findFeature(map, featureId) : null;
 
   return (
     <FeatureMapNavigator
@@ -144,7 +144,7 @@ export async function FeatureMapScreen({
       }
       notice={
         <>
-          {shadowed}
+          {shadowedPageNotice(scope, pages)}
           {offTrunk.length > 0 && <EvidenceRecapturePanel count={offTrunk.length} />}
         </>
       }

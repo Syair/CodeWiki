@@ -405,12 +405,21 @@ type ReadFacts = {
   failure: Cause | null;
 };
 
+/** Both tips must come from one ref snapshot, but need not wait for the wiki's deployment shape. */
+async function readTrunkRefs({ cwd, wikiDir }: WikiTarget, git: GitPort) {
+  const trunk = await resolveTrunk({ cwd, wikiDir, git });
+  if (!trunk.ok) return trunk;
+  const localRef = `refs/heads/${trunk.trunk}`;
+  const trackingRef = trunk.trackingRef ? `refs/remotes/${trunk.trackingRef}` : null;
+  const tips = await git.refTips(cwd, trackingRef ? [localRef, trackingRef] : [localRef]);
+  return { ...trunk, localRef, remoteRef: trackingRef, tips };
+}
+
 async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
   const { cwd } = target;
   // The filters and the shape each begin with a question `repoFacts` already
   // answers (is this a repository; where is its top level), so they wait for
-  // it rather than spawn the same `rev-parse` again. Neither lengthens the
-  // open: the shape's own chain of calls is the longest here either way.
+  // it rather than spawn the same `rev-parse` again.
   const repoRead = git.repoFacts(cwd);
   const [repo, head, filters, gitVersion, shape, trunk] = await Promise.all([
     repoRead,
@@ -425,7 +434,7 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
         toplevel: facts.ok ? { ok: true, value: facts.value.toplevel } : facts,
       }),
     ),
-    resolveTrunk({ cwd, wikiDir: target.wikiDir, git }),
+    readTrunkRefs(target, git),
   ]);
 
   const partialFilters = filters.ok ? filters.value : [UNREADABLE_FILTERS];
@@ -460,11 +469,7 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
   };
   if (!trunk.ok) return { facts, failure: repo.ok ? null : repo.cause };
 
-  // One for-each-ref reads both tips, so the basis and both lines are named
-  // from one snapshot of the refs.
-  const localRef = `refs/heads/${trunk.trunk}`;
-  const trackingRef = trunk.trackingRef ? `refs/remotes/${trunk.trackingRef}` : null;
-  const tips = await git.refTips(cwd, trackingRef ? [localRef, trackingRef] : [localRef]);
+  const { localRef, remoteRef: trackingRef, tips } = trunk;
   if (!tips.ok) facts.tipsFailure = tips.cause;
   else {
     const localTip = tips.value.get(localRef);

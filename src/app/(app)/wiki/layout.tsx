@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { CorpusRevision } from "@/components/wiki/corpus-revision";
-import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
-import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import { listPagesWithFrontmatterCached, loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import { ProjectBoundary } from "@/components/wiki/project-boundary";
 import { ProjectUnavailable } from "@/components/wiki/project-unavailable";
 import { readerCheckout, readerScope, type ReaderParams } from "./scope";
@@ -48,11 +47,14 @@ export default async function WikiLayout({
   // every wiki route, so a second read would sit on the critical path of every
   // navigation.
   const loaded = await loadWikiPagesCached(wikiDir);
-  const pages = await listPagesWithFrontmatter(wikiDir, loaded);
+  const pages = await listPagesWithFrontmatterCached(wikiDir, loaded);
   // Revalidation changes neither the slug nor the generation time. Hash
-  // the bytes already loaded for this render, without another disk walk.
+  // the strings already loaded for this render. Length in UTF-16 code
+  // units delimits each source without JSON-escaping whole MDX bodies.
   const corpus = createHash("sha256").update(checkout);
-  for (const { slug, source } of loaded) corpus.update(JSON.stringify([slug, source]));
+  for (const { slug, source } of loaded) {
+    corpus.update(JSON.stringify([slug, source.length])).update(source, "utf16le");
+  }
   return (
     <ProjectBoundary checkout={checkout}>
       <CorpusRevision value={corpus.digest("hex")}>

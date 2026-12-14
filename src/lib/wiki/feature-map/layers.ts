@@ -78,7 +78,7 @@ function featuresIn(map: FeatureMap, node: FeatureDomainNode): Feature[] {
   return map.features.filter((feature) => inside.has(feature.featureId));
 }
 
-function withStateChart(features: readonly Feature[], states: LinkStates): number {
+export function withStateChart(features: readonly Feature[], states: LinkStates): number {
   return features.filter((feature) => linksLiveChart(feature, states)).length;
 }
 
@@ -111,7 +111,7 @@ export type DomainSummary = {
 type Group = { key: DomainKey; name: string; features: Feature[] };
 
 /** The groups of the first level: the top-level Feature domains in the file's order, then the Features of none. */
-function topGroups(map: FeatureMap): Group[] {
+export function topGroups(map: FeatureMap): Group[] {
   const { roots, ungrouped } = outlineFeatureMap(map);
   const groups: Group[] = roots.map((node) => ({
     key: node.domain.domainId,
@@ -323,6 +323,27 @@ function findNode(nodes: readonly FeatureDomainNode[], domainId: string): Featur
   return null;
 }
 
+/** Shared by the cards and the diagram. Only the cards need the full set of relations. */
+export function domainMembership(map: FeatureMap, key: DomainKey) {
+  const { roots, ungrouped } = outlineFeatureMap(map);
+  const node = key === NO_DOMAIN ? null : findNode(roots, key);
+  if (key === NO_DOMAIN ? ungrouped.length === 0 : node === null) return null;
+
+  const domainsById = new Map(map.featureDomains.map((domain) => [domain.domainId, domain]));
+  const ancestors: FeatureDomain[] = [];
+  for (let at = node?.domain.parentDomainId ?? null; at !== null; ) {
+    const domain = domainsById.get(at);
+    if (!domain) break;
+    ancestors.unshift(domain);
+    at = domain.parentDomainId;
+  }
+
+  const own = node ? node.features : ungrouped;
+  // Its Features at any depth: what its card counted, and never "in another Feature domain".
+  const all = node ? featuresIn(map, node) : ungrouped;
+  return { name: node ? node.domain.name : NO_DOMAIN_NAME, node, domainsById, ancestors, own, all };
+}
+
 /**
  * The second level: one Feature domain opened as its Features, with what
  * ties them together and the Features of other Feature domains that relate
@@ -335,25 +356,12 @@ export function domainLayer(
   key: DomainKey,
   states: LinkStates = ALL_LINKS_LIVE,
 ): DomainLayer | null {
-  const { roots, ungrouped } = outlineFeatureMap(map);
-  const node = key === NO_DOMAIN ? null : findNode(roots, key);
-  if (key === NO_DOMAIN ? ungrouped.length === 0 : node === null) return null;
-
-  const domainsById = new Map(map.featureDomains.map((domain) => [domain.domainId, domain]));
+  const membership = domainMembership(map, key);
+  if (!membership) return null;
+  const { name, node, domainsById, ancestors, own, all } = membership;
   const domainOf = (feature: Feature) =>
     feature.domainId === null ? null : (domainsById.get(feature.domainId) ?? null);
-  const ancestors: FeatureDomain[] = [];
-  for (let at = node?.domain.parentDomainId ?? null; at !== null; ) {
-    const domain = domainsById.get(at);
-    if (!domain) break;
-    ancestors.unshift(domain);
-    at = domain.parentDomainId;
-  }
-
-  const own = node ? node.features : ungrouped;
   const ownIds = new Set<string>(own.map((feature) => feature.featureId));
-  // Its Features at any depth: what its card counted, and never "in another Feature domain".
-  const all = node ? featuresIn(map, node) : ungrouped;
   const allIds = new Set<string>(all.map((feature) => feature.featureId));
   const relations = relateFeatures(map, states);
   const counts = relationCounts(relations);
@@ -404,7 +412,7 @@ export function domainLayer(
 
   return {
     key,
-    name: node ? node.domain.name : NO_DOMAIN_NAME,
+    name,
     ancestors,
     root,
     features: own.map((feature) => ({

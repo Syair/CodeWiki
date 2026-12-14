@@ -674,12 +674,12 @@ export type SweepOptions = {
  */
 export async function checkAllPagesDetailed(
   target: WikiTarget,
-  placement: EvidencePlacement,
+  placement: EvidencePlacement | Promise<EvidencePlacement>,
   opts?: SweepOptions,
 ): Promise<PageDriftDetail[]> {
   const git = opts?.git ?? systemGit;
-  const pages = opts?.pages ?? (await loadCorpus(target.wikiDir));
-  return (await sweepAllPages(target.cwd, git, pages, placement, opts?.resolver)).rows;
+  const [pages, opened] = await Promise.all([opts?.pages ?? loadCorpus(target.wikiDir), placement]);
+  return (await sweepAllPages(target.cwd, git, pages, opened, opts?.resolver)).rows;
 }
 
 /** Read the wiki corpus lazily, so `drift/` keeps no eager edge into the page
@@ -781,7 +781,7 @@ async function sweepAllPages(
  */
 export async function checkAllPagesDetailedCached(
   target: WikiTarget,
-  placement: EvidencePlacement,
+  placement: EvidencePlacement | Promise<EvidencePlacement>,
   opts?: SweepOptions,
 ): Promise<PageDriftDetail[]> {
   const git = opts?.git ?? systemGit;

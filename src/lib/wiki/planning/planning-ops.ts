@@ -850,11 +850,11 @@ const emptyQueueSummary = (remainingLiveGaps = 0): PlanningQueueSummary => ({
 
 /** Agent-free product summary for the established-wiki Plan entry surface. */
 export async function inspectPlanningQueue(
-  input: { cwd: string; wikiDir: string },
+  input: { cwd: string; wikiDir: string; pageCount?: number },
   deps: Pick<PlanningDeps, "buildCoverageGraph" | "listPages" | "loadDecisions"> = defaultDeps,
 ): Promise<PlanningQueueSummary> {
-  const pages = await deps.listPages(input.wikiDir);
-  if (pages.length === 0) return emptyQueueSummary();
+  const pageCount = input.pageCount ?? (await deps.listPages(input.wikiDir)).length;
+  if (pageCount === 0) return emptyQueueSummary();
   const graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
   if (graph.report.gaps.length === 0) return emptyQueueSummary();
   const slices = buildPlanningSlices({

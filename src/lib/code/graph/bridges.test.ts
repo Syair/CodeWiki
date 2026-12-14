@@ -10,6 +10,22 @@ const clique = (files: string[]): ImportEdge[] =>
   files.flatMap((a, i) => files.slice(i + 1).map((b) => e(a, b)));
 
 describe("rankBridges", () => {
+  it("keeps scores tied to the graph and its sources, returning fresh names and values", () => {
+    const nodes = ["a.ts", "b.ts", "c.ts", "d.ts"];
+    const edges = [e("a.ts", "b.ts"), e("b.ts", "c.ts"), e("c.ts", "d.ts")];
+    const first = rankBridges(nodes, edges, { limit: 1 });
+    first.bridges[0].betweenness = 0;
+    expect(rankBridges(nodes, edges).bridges.map((b) => b.betweenness)).toEqual([2 / 3, 2 / 3]);
+    expect(rankBridges(nodes, edges, { maxSources: 2 }).bridges.map((b) => b.betweenness)).toEqual([1, 1 / 3]);
+
+    nodes[1] = "bb.ts";
+    edges[0].to = "bb.ts";
+    edges[1].from = "bb.ts";
+    expect(rankBridges(nodes, edges).bridges.map((b) => b.file)).toEqual(["bb.ts", "c.ts"]);
+    edges[2].from = "bb.ts";
+    expect(rankBridges(nodes, edges).bridges).toEqual([{ file: "bb.ts", degree: 3, betweenness: 1 }]);
+  });
+
   it("matches hand-computed betweenness on a path", () => {
     // a — b — c — d: b is on (a,c) and (a,d), 2 of the 3 pairs among {a,c,d}.
     const nodes = ["a.ts", "b.ts", "c.ts", "d.ts"];

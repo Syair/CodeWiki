@@ -17,6 +17,7 @@
  */
 
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js";
+import { LruMap, memoAsync } from "./memo";
 
 export type FlowBox = { id: string; width: number; height: number };
 
@@ -61,7 +62,7 @@ const LAYOUT_OPTIONS = {
   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
 } as const;
 
-const EMPTY: FlowLayout = { width: 0, height: 0, boxes: {}, arrows: {} };
+const emptyLayout = (): FlowLayout => ({ width: 0, height: 0, boxes: {}, arrows: {} });
 
 /**
  * Puts `boxes` in rows under a laid-out flow, in their order, each row as
@@ -101,7 +102,7 @@ export async function layoutFlow(input: FlowLayoutInput): Promise<FlowLayout> {
   const touched = new Set(input.arrows.flatMap((arrow) => [arrow.from, arrow.to]));
   const connected = input.boxes.filter((box) => touched.has(box.id));
   const loose = input.boxes.filter((box) => !touched.has(box.id));
-  const flow = connected.length === 0 ? EMPTY : await layoutGraph({ ...input, boxes: connected });
+  const flow = connected.length === 0 ? emptyLayout() : await layoutGraph({ ...input, boxes: connected });
   return rowsBelow(flow, loose);
 }
 
@@ -119,26 +120,7 @@ async function layoutGraph(input: FlowLayoutInput): Promise<FlowLayout> {
     children: input.boxes.map(({ id, width, height }) => ({ id, width, height })),
     edges,
   };
-  const laid: ElkNode = await new ELK().layout(graph);
-
-  const boxes: Record<string, Rect> = {};
-  for (const child of laid.children ?? []) {
-    boxes[child.id] = { x: child.x ?? 0, y: child.y ?? 0, width: child.width ?? 0, height: child.height ?? 0 };
-  }
-  const arrows: FlowLayout["arrows"] = {};
-  for (const edge of (laid.edges ?? []) as ElkExtendedEdge[]) {
-    const section = edge.sections?.[0];
-    const points = section ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint] : [];
-    const label = edge.labels?.[0];
-    arrows[edge.id] = {
-      points: points.map(({ x, y }) => ({ x, y })),
-      label:
-        label && label.x !== undefined && label.y !== undefined
-          ? { x: label.x, y: label.y, width: label.width ?? 0, height: label.height ?? 0 }
-          : null,
-    };
-  }
-  return { width: laid.width ?? 0, height: laid.height ?? 0, boxes, arrows };
+  return placeGraph(graph);
 }
 
 /** A frame of boxes laid out as one box of a larger flow: room above its boxes for its title, and at least its title's width. */
@@ -161,7 +143,7 @@ export async function layoutGroupedFlow(input: {
   arrows: FlowArrow[];
 }): Promise<FlowLayout> {
   const loose = input.loose ?? [];
-  if (input.groups.length === 0 && loose.length === 0) return EMPTY;
+  if (input.groups.length === 0 && loose.length === 0) return emptyLayout();
   const graph: ElkNode = {
     id: "root",
     layoutOptions: {
@@ -192,6 +174,24 @@ export async function layoutGroupedFlow(input: {
       labels: arrow.label ? [{ id: `${arrow.id}:label`, ...arrow.label }] : [],
     })),
   };
+  return placeGraph(graph);
+}
+
+// Key on the ordered graph sent to ELK, including dimensions, labels and
+// options. Links, evidence and the rest of the view are still read live.
+// Keep a few maps' levels and bypass retention for unusually large graphs.
+const layouts = new LruMap<string, Promise<FlowLayout>>(128);
+const MAX_GRAPH_KEY_CHARS = 128 * 1024;
+
+async function placeGraph(graph: ElkNode): Promise<FlowLayout> {
+  const key = JSON.stringify(graph);
+  if (key.length > MAX_GRAPH_KEY_CHARS) return computeLayout(graph);
+  const layout = await memoAsync(layouts, key, () => computeLayout(graph));
+  // The composing caller owns its coordinates, including each bend point.
+  return structuredClone(layout);
+}
+
+async function computeLayout(graph: ElkNode): Promise<FlowLayout> {
   const laid: ElkNode = await new ELK().layout(graph);
 
   const boxes: Record<string, Rect> = {};

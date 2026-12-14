@@ -2,12 +2,16 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  FEATURE_LINK,
   featureList,
   featureMap,
+  featureTitle,
   panelTitle,
   openFeatureWithChart as walkToFeatureWithChart,
   openFirstPageWhere,
   projectUrl,
+  sidewaysOverflow,
+  urlEnding,
   wikiDirUnderTest,
   WIKI_LINK,
 } from "./helpers";
@@ -236,6 +240,14 @@ test("desktop: palette with a Feature and a State chart", async ({ page }) => {
 test("phone: a Feature at 320px, dark", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 320, height: 720 });
-  await openFeatureWithChart(page);
+  // At this width the list is the way into a Feature. The domain diagram is hidden.
+  await page.goto(await projectUrl(page, "/wiki/features"));
+  await expect(featureList(page)).toBeVisible();
+  const link = featureList(page).locator(`${FEATURE_LINK}[data-links-state-chart]`).first();
+  const href = (await link.getAttribute("href"))!;
+  await link.click();
+  await expect(page).toHaveURL(urlEnding(href));
+  await expect(featureTitle(page)).toBeVisible();
+  expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: shot("phone-04-feature-320-dark") });
 });

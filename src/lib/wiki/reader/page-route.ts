@@ -1,11 +1,10 @@
 import {
-  loadOrBuildRoutingMap,
   routingMapPageById,
   type RoutingMap,
 } from "@/lib/wiki/store/routing-map";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { readPage, type RawPage } from "@/lib/wiki/store/read";
-import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import { ensureRoutingMap, loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import {
   indexPagesById,
@@ -29,7 +28,8 @@ export type PageRouteDeps = {
 };
 
 const DEFAULT_PAGE_ROUTE_DEPS: PageRouteDeps = {
-  loadMap: loadOrBuildRoutingMap,
+  // The related rail must see the same routing identities as the Page.
+  loadMap: ensureRoutingMap,
   readOne: readPage,
   // Use the request-scoped corpus seam when the map misses a just-authored
   // id; callers that already loaded a corpus can still inject it directly.
