@@ -1,0 +1,131 @@
+{
+  "baseline": "d64c61e0c97185a8d4ffc995ad91c17ab07c56b1",
+  "rows": [
+    {
+      "case": "catalog",
+      "budget": "narrow",
+      "tokens": false,
+      "summary": "c6314ed6d9d501d0b5eab0067fb3622c31c818bfac07ee84a01d05e3f3396f72",
+      "detail": "458d92a707ba0d71a94bcccfee1ee6f00c7b9a672e24bd4e9750c3dd3817f04c"
+    },
+    {
+      "case": "catalog",
+      "budget": "narrow",
+      "tokens": true,
+      "summary": "42fe2fea1dc363099b6c512c915876b0641658d511d58b418893dace971d7f7c",
+      "detail": "458d92a707ba0d71a94bcccfee1ee6f00c7b9a672e24bd4e9750c3dd3817f04c"
+    },
+    {
+      "case": "catalog",
+      "budget": "pilot",
+      "tokens": false,
+      "summary": "e7f4f8d07f1d75f79db233d6257ad83083479749bbf8b63b906f06be6a873c5d",
+      "detail": "a89b49d46e4c57368a29c60b732c54c94b9d08237a87c07e777c4e52724d113a"
+    },
+    {
+      "case": "catalog",
+      "budget": "pilot",
+      "tokens": true,
+      "summary": "9300e0286df08ca1fbe74d682ad8347122179d1a1325dd6dab38b25162f2f3fc",
+      "detail": "a89b49d46e4c57368a29c60b732c54c94b9d08237a87c07e777c4e52724d113a"
+    },
+    {
+      "case": "catalog",
+      "budget": "defaults",
+      "tokens": false,
+      "summary": "14539b80991e0939f43d9cbe28c8d6c8b08afa36e0c6a85af60b0df8bcd8b460",
+      "detail": "3f871c4481a4babd4134ecd3300f48447b54ce462b3212949d9d2777ae977dd0"
+    },
+    {
+      "case": "catalog",
+      "budget": "defaults",
+      "tokens": true,
+      "summary": "7ab1928ee76e1098731cbbceca4bf8714b957513552de4713b9a6f69c48e543a",
+      "detail": "3f871c4481a4babd4134ecd3300f48447b54ce462b3212949d9d2777ae977dd0"
+    },
+    {
+      "case": "fares",
+      "budget": "narrow",
+      "tokens": false,
+      "summary": "aa6a6ad7792734a7d41133e24ff268761cbe457278911b28d007b6b1fc271f33",
+      "detail": "df8dc77a961c60ff46a6b25fa88c8af09c7440ca968d43c1ccfb9751cbd2fd00"
+    },
+    {
+      "case": "fares",
+      "budget": "narrow",
+      "tokens": true,
+      "summary": "29130f28e0ea8f8383f9f064556736020622fa68446b28b13537c56b21c680c7",
+      "detail": "df8dc77a961c60ff46a6b25fa88c8af09c7440ca968d43c1ccfb9751cbd2fd00"
+    },
+    {
+      "case": "fares",
+      "budget": "pilot",
+      "tokens": false,
+      "summary": "c0ba7f97c2ab12ea71783c84580bdbea3ad55bcc468659b99208fdbb99b6b6ba",
+      "detail": "fd787c827f94b6ed6fd0e2400aa4efcbe85a0badaef0cd82a2419901f1d9882e"
+    },
+    {
+      "case": "fares",
+      "budget": "pilot",
+      "tokens": true,
+      "summary": "5d445a8034a66d7762824991d64af184e41a6e0f89090bd42f1d1650b2b29d96",
+      "detail": "fd787c827f94b6ed6fd0e2400aa4efcbe85a0badaef0cd82a2419901f1d9882e"
+    },
+    {
+      "case": "fares",
+      "budget": "defaults",
+      "tokens": false,
+      "summary": "f19f6bd44653c58401a7ac6fdf5c88d78bad25964843f54f7ea8f1be0a3d2e98",
+      "detail": "9215b1e86f1e81333cf1475fdefb4805d7d75d63b2bc7a1a79bb12d9babbfb5b"
+    },
+    {
+      "case": "fares",
+      "budget": "defaults",
+      "tokens": true,
+      "summary": "53b5c205353137ef5ec0f8a7c44bfd6e40d0b2979264c4b5d15bc0257d592a70",
+      "detail": "9215b1e86f1e81333cf1475fdefb4805d7d75d63b2bc7a1a79bb12d9babbfb5b"
+    },
+    {
+      "case": "dispatch",
+      "budget": "narrow",
+      "tokens": false,
+      "summary": "a4b67875736976c72152b8b49c40f327932f50aa9db66f8ebd01d848fa33c5df",
+      "detail": "88d21666f341ddff7029127110c2b29771230568f1a1f16715fe427448a143df"
+    },
+    {
+      "case": "dispatch",
+      "budget": "narrow",
+      "tokens": true,
+      "summary": "f7eedaeb8796d578ec4116467fe3198c6371425026514c112cec6d25288fc072",
+      "detail": "88d21666f341ddff7029127110c2b29771230568f1a1f16715fe427448a143df"
+    },
+    {
+      "case": "dispatch",
+      "budget": "pilot",
+      "tokens": false,
+      "summary": "72f1739590e7b1961e5c7652b2295293a866c6d114ea57072b3638a1778f5d55",
+      "detail": "c358c2eaa24ad5db7347988928f52eca8d592356c5baa6925376f7e3a027a84a"
+    },
+    {
+      "case": "dispatch",
+      "budget": "pilot",
+      "tokens": true,
+      "summary": "986c6e8bffa53e6921c3cd812dad77398153fb6e888b665e7b3e1cf251277cf6",
+      "detail": "c358c2eaa24ad5db7347988928f52eca8d592356c5baa6925376f7e3a027a84a"
+    },
+    {
+      "case": "dispatch",
+      "budget": "defaults",
+      "tokens": false,
+      "summary": "c0c11c07b243cf3970f94034edb49be7cfc96bcf16dd421abd301548ceadb5c4",
+      "detail": "ec4d6937b38825c31fe992efad67c4c22e119ed37cdd24383f28dabc27822c1b"
+    },
+    {
+      "case": "dispatch",
+      "budget": "defaults",
+      "tokens": true,
+      "summary": "b49db54582571781f7f04e39a39384df1523ed89075c3fe0b62f5fcc0333bee3",
+      "detail": "ec4d6937b38825c31fe992efad67c4c22e119ed37cdd24383f28dabc27822c1b"
+    }
+  ]
+}

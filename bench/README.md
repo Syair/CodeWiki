@@ -2,6 +2,8 @@
 
 For cross-project change review, see the [Workspace impact study](workspace-impact/README.md).
 Run `pnpm bench:workspace-impact --score` to reproduce its accounting without a model.
+See the [compact impact follow-up](workspace-impact-progressive/README.md) for
+the separate eight-change fixtures, model-free replay and opt-in A/B/C/D study.
 
 Measures a frozen Agent configuration against hand-annotated gold evidence, so
 that a later experiment's improvement is attributable to CodeWiki's engineering

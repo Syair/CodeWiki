@@ -19,6 +19,11 @@ function boundedLabel(name: string): string {
   return label + "…";
 }
 
+export function safeMemberLabel(name: string): string | null {
+  const label = name.trim().replace(/^["'`]/, "");
+  return posix.isAbsolute(label) || win32.isAbsolute(label) || /^file:/i.test(label) ? null : boundedLabel(name);
+}
+
 export function orderedCoverage(coverage: readonly ImpactCoverage[]): ImpactCoverage[] {
   const rows = new Map<string, ImpactCoverage>();
   for (const row of coverage) {
@@ -57,11 +62,8 @@ export function fitSummary(
   const { limits } = summary;
   let clippedLabels = 0;
   const members = summary.members.map((member) => {
-    const label = member.name.trim().replace(/^["'`]/, "");
-    if (posix.isAbsolute(label) || win32.isAbsolute(label) || /^file:/i.test(label)) {
-      return { ...member, name: member.id };
-    }
-    const name = boundedLabel(member.name);
+    const name = safeMemberLabel(member.name);
+    if (name === null) return { ...member, name: member.id };
     if (name !== member.name) clippedLabels++;
     return { ...member, name };
   });

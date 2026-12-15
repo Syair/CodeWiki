@@ -32,10 +32,13 @@ as worded. This skill carries only the judgment they cannot.
   `get_file_imports` on it and read the Pages it lists for the file and its
   neighbours: they carry constraints an import edge cannot.
 - Before writing a new helper, `capability_search` for what it should do.
-- Before changing code across a Workspace, start from
-  `get_workspace_impact` and expand only what you need with
-  `get_workspace_impact_detail` (standalone:
-  `codewiki workspace-impact summary --help`).
+- For a known low-risk local change, inspect the diff and source directly.
+  For a public contract or unknown consumers, use `get_workspace_impact_hint`
+  if enabled, or `codewiki workspace-impact hint`. Verify leads in source.
+  Use `get_workspace_impact_expansion` only if anchors are insufficient.
+  For full review use `get_workspace_impact` and `get_workspace_impact_detail`.
+  Search beyond gaps and trace downstream behavior. Refresh a stale context
+  at most once, discard its ids and report any unresolved scope.
 
 ## Author only real gaps (Direct authoring)
 

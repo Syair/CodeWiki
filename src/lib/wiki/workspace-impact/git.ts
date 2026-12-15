@@ -25,11 +25,16 @@ export class ImpactGit {
   }
 
   async checkout(): Promise<string | null> {
-    const answer = await this.run(["rev-parse", "--is-inside-work-tree", "--show-prefix"], 8192);
-    const match = answer.ok ? /^true\r?\n([^\r\n]*)\r?\n$/.exec(answer.stdout) : null;
-    if (!match || (match[1] && (!match[1].endsWith("/") || !isImpactPath(match[1].slice(0, -1))))) return null;
+    // Ask the same Git process for the prefix and HEAD, both when pinning
+    // this checkout and when verifying it again at the end of analysis.
+    const answer = await this.run([
+      "rev-parse", "--is-inside-work-tree", "--show-prefix", "--verify", "--quiet", "--end-of-options", "HEAD^{commit}",
+    ], 8192);
+    const match = answer.ok ? /^true\r?\n([^\r\n]*)\r?\n([a-f0-9]+)\r?\n$/.exec(answer.stdout) : null;
+    if (!match || !isFullSha(match[2]) ||
+      (match[1] && (!match[1].endsWith("/") || !isImpactPath(match[1].slice(0, -1))))) return null;
     this.prefix = match[1];
-    return this.commit("HEAD");
+    return match[2];
   }
 
   async commit(ref: string): Promise<string | null> {

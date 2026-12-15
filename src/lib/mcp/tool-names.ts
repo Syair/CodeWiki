@@ -39,6 +39,12 @@ export const MCP_READ_TOOL_NAMES = [
   "search_wiki",
 ] as const;
 
+/** Opt-in reads add their input and output schemas only to enabled sessions. */
+export const MCP_IMPACT_HINT_TOOL_NAMES = [
+  "get_workspace_impact_expansion",
+  "get_workspace_impact_hint",
+] as const;
+
 /**
  * Tools the read-only gate withholds. Direct authoring (`save_page`), explicit
  * revalidation, the shared CrossLink repair, the Feature map edit and the
@@ -56,6 +62,7 @@ const MCP_WRITE_TOOL_NAMES = [
 ] as const;
 
 export type McpToolName =
+  | (typeof MCP_IMPACT_HINT_TOOL_NAMES)[number]
   | (typeof MCP_READ_TOOL_NAMES)[number]
   | (typeof MCP_WRITE_TOOL_NAMES)[number];
 

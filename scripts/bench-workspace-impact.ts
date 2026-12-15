@@ -11,6 +11,10 @@ import { budgets, detail, summary, type Budget } from "./impact-study/impact";
 import { live, output } from "./impact-study/live";
 import { serve } from "./impact-study/tools";
 import { summarize } from "./impact-study/report";
+import { offlineProgressive } from "./impact-study/offline";
+import { liveProgressive, plan } from "./impact-study/experiment-live";
+import { scoreProgressive } from "./impact-study/experiment-score";
+import { smoke } from "./impact-study/smoke";
 import type { StudyCase } from "./impact-study/cases";
 
 function replay(spec: StudyCase, f: Fixture, budget: Budget, phase: string) {
@@ -38,8 +42,17 @@ function replay(spec: StudyCase, f: Fixture, budget: Budget, phase: string) {
 async function run() {
   const [mode, id, arm, phase, ...extra] = process.argv.slice(2);
   if (mode === "--serve" && id) return serve(id);
+  if (mode === "--progressive-offline" && !id) return offlineProgressive();
+  if (mode === "--progressive-smoke" && !id) return smoke();
+  if (mode === "--progressive-live") return liveProgressive(process.argv.slice(3));
+  if (mode === "--progressive-score" && !id) return scoreProgressive();
+  if (mode === "--progressive-plan" && !arm) {
+    for (const c of plan(Number(id ?? 3))) console.log("--progressive-live", c.spec.id, c.arm, c.phase, c.inventory, c.repetition);
+    return;
+  }
   if (mode === "--score") return summarize(id ?? "bench/workspace-impact/trials.jsonl");
   if (mode === "--live") {
+    if (process.env.CI) throw new Error("Live study disabled in CI.");
     const spec = cases.find(c => c.id === id);
     if (!spec || (arm !== "A" && arm !== "B") || (phase !== "cold" && phase !== "warm") || extra.length) {
       throw new Error("Expected --live <catalog|fares|dispatch> <A|B> <cold|warm>");

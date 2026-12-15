@@ -21,6 +21,7 @@ const MAX_DEPENDENCIES = 256;
 
 export async function relationships(
   scope: ImpactScope, limits: ImpactLimits, reader: EvidenceReader, coverage: ImpactCoverage[], signal: AbortSignal,
+  mark?: (stage: string) => void, packageGaps?: ImpactCoverage[],
 ): Promise<ImpactStep[]> {
   const { members, workspace, workspaceMap, byProject } = scope;
   const steps: ImpactStep[] = [];
@@ -34,6 +35,21 @@ export async function relationships(
   }
   const packages = await readPackageDependencies(resolved, async (root) => manifests.get(root)!);
   signal.throwIfAborted();
+  // V1 deliberately follows every possible publisher. Retain those paths
+  // and tell compact callers where the manifest alone cannot resolve one.
+  if (packageGaps) {
+    const seen = new Set<string>();
+    const ambiguous = new Set<string>();
+    for (const { publishes } of packages.members) for (const name of new Set(publishes)) {
+      if (seen.has(name)) ambiguous.add(name);
+      seen.add(name);
+    }
+    for (const { identity, publishes } of packages.members) {
+      if (publishes.some(name => ambiguous.has(name))) packageGaps.push({
+        stage: "packages", memberId: byIdentity.get(identity)!.info.id, status: "unavailable", code: "ambiguous-package-publisher",
+      });
+    }
+  }
   for (const { identity, gap } of packages.members) {
     const member = byIdentity.get(identity)!;
     const found = packages.dependencies.some((edge) => edge.from === identity || edge.to === identity);
@@ -62,6 +78,7 @@ export async function relationships(
     }
   }
 
+  mark?.("packages");
   const prepared = new Map<string, MapMember>(members.map(({ identity, info, map, source, wiki }) => [identity, {
     identity, projectId: info.projectId, name: info.name, map, cwd: source?.root ?? null, wikiDir: wiki?.root ?? null, note: null,
   }]));
@@ -178,6 +195,7 @@ export async function relationships(
     });
   }
 
+  mark?.("http");
   let citeSlots = MAX_STORED_CITATIONS;
   let invalidEndpoints = 0;
   let processed = 0;

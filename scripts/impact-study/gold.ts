@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { sources, type CaseId, type StudyCase } from "./cases";
 
-type Witness = {
+export type Witness = {
   file: string;
   reach: "direct" | "indirect" | "negative";
   severity: "high" | "medium" | "none";
@@ -74,7 +74,7 @@ export const gold: Record<CaseId, Truth> = {
   },
 };
 
-const bootstrap = {
+export const bootstrap = {
   catalog: 'import { GET } from "pricing/app/api/quote/route.js"; globalThis.fetch = async () => GET();',
   fares: "",
   dispatch: 'import { paid } from "orders/publish.js"; import { cancel } from "orders/cancel.js";',
@@ -82,10 +82,12 @@ const bootstrap = {
 
 // Compile only the literal examples in cases.ts. A missing export is a build
 // failure at both the importer and its downstream entry point.
-async function observe(spec: StudyCase, check: Witness, after: boolean) {
-  const files = sources(spec, after);
+async function observe(
+  spec: StudyCase<string>, check: Witness, after: boolean, setup: string, fixes?: Record<string, string>,
+) {
+  const files = { ...sources(spec, after), ...fixes };
   const built = await build({
-    stdin: { contents: `import * as mod from "${check.file}"; ${bootstrap[spec.id]}
+    stdin: { contents: `import * as mod from "${check.file}"; ${setup}
       console.log(JSON.stringify((${check.run}) ?? null));` },
     bundle: true, write: false, platform: "node", format: "esm", logLevel: "silent",
     plugins: [{
@@ -107,16 +109,24 @@ async function observe(spec: StudyCase, check: Witness, after: boolean) {
 }
 
 export async function checkWitnesses(spec: StudyCase) {
-  const checks = gold[spec.id].checks;
+  return verifyBehavior(spec, gold[spec.id].checks, bootstrap[spec.id]);
+}
+
+export async function verifyBehavior(
+  spec: StudyCase<string>, checks: Witness[], setup: string, fixes?: Record<string, string>,
+) {
   const consumers = spec.repos.slice(1).flatMap(repo => Object.keys(repo.files).map(f => repo.name + "/" + f));
   if (checks.length !== consumers.length || consumers.some(f => !checks.some(w => w.file === f))) {
     throw new Error("Each consumer needs a behavioral check.");
   }
   for (const check of checks) {
-    const before = await observe(spec, check, false);
-    const after = await observe(spec, check, true);
+    const before = await observe(spec, check, false, setup);
+    const after = await observe(spec, check, true, setup);
     if (before !== check.expected || after !== (check.reach === "negative" ? before : check.failure)) {
       throw new Error(`${check.file} observed ${before} → ${after}`);
+    }
+    if (fixes && await observe(spec, check, true, setup, fixes) !== check.expected) {
+      throw new Error(`${check.file} failed after the reference fix`);
     }
   }
 }

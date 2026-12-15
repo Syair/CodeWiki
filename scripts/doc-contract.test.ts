@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MCP_TOOL_NAMES } from "../src/lib/mcp/tool-names";
+import { MCP_IMPACT_HINT_TOOL_NAMES, MCP_TOOL_NAMES } from "../src/lib/mcp/tool-names";
 import { RESERVED_COMMAND_NAMES } from "../bin/command-names.mjs";
 
 /**
@@ -106,7 +106,7 @@ const CHECKS: Check[] = [
       codeOf(md)
         .flatMap((code) => [...code.matchAll(/(?:mcp__codewiki__)?\b([a-z]+(?:_[a-z]+)+)\b/g)].map((m) => m[1]))
         .filter((name) => TOOL_VERBS.test(name)),
-    valid: (name) => (MCP_TOOL_NAMES as readonly string[]).includes(name),
+    valid: (name) => [...MCP_TOOL_NAMES, ...MCP_IMPACT_HINT_TOOL_NAMES].some(tool => tool === name),
     planted: "Call `get_page_by_file` with the path.",
   },
   {

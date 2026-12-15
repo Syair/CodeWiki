@@ -27,6 +27,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_UNATTENDED_TOOL_NAMES } from "@/lib/mcp/tool-names";
 import { MAX_IMPACT_DIFF_BYTES, WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema } from "@/lib/wiki/workspace-impact/schema";
+import { ImpactExpansionSchema, ImpactHintSchema } from "@/lib/wiki/workspace-impact/hint-schema";
 import { createImpactTransportFixture, transportSecret } from "@/test/workspace-impact-transport";
 import { expectMermaidSave } from "@/test/mcp-mermaid-save";
 import { DIST_DIR, locateBundle } from "../bin/dist-layout.mjs";
@@ -51,6 +52,7 @@ function spawnEnv(authority: "direct" | "unattended"): Record<string, string> {
     ...process.env,
     CODEWIKI_TARGET: cwd,
     CODEWIKI_MCP_AUTHORITY: authority,
+    CODEWIKI_MCP_IMPACT_HINTS: "0",
   } as Record<string, string>;
 }
 
@@ -288,6 +290,7 @@ describe("the packaged codewiki-mcp", () => {
         env: {
           ...spawnEnv("unattended"), HOME: home, USERPROFILE: home, CODEWIKI_MCP_READONLY: "1",
           CODEWIKI_WORKSPACE_DIR: fixture.location, CODEWIKI_TARGET: fixture.outside,
+          CODEWIKI_MCP_IMPACT_HINTS: "1",
           CODEWIKI_WIKI_DIR: join(fixture.outside, ".codewiki"),
           ...overrides,
         },
@@ -347,6 +350,24 @@ describe("the packaged codewiki-mcp", () => {
       }
     }, 30_000);
 
+    it("expands a compact hint across read-only stdio sessions with no V1 context or source text", async () => {
+      const first = await withImpactClient(async (client, pid) => {
+        const response = await client.callTool({ name: "get_workspace_impact_hint", arguments: { ...impactRequest(), mode: "hint" } });
+        const hint = ImpactHintSchema.parse(response.structuredContent);
+        expect(hint.status).toBe("partial");
+        expect(hint.context?.id).toMatch(/^ih_/);
+        expect(JSON.stringify(response)).not.toContain(transportSecret);
+        return { pid, context: hint.context, ids: hint.candidates.slice(0, 2).map(c => c.id) };
+      });
+      await withImpactClient(async (client, pid) => {
+        expect(pid).not.toBe(first.pid);
+        const result = await client.callTool({ name: "get_workspace_impact_expansion",
+          arguments: { version: 1, mode: "expand", context: first.context, ids: first.ids } });
+        expect(ImpactExpansionSchema.parse(result.structuredContent).items.length).toBeGreaterThan(0);
+        expect(JSON.stringify(result)).not.toContain(transportSecret);
+      });
+    }, 30_000);
+
     it("enforces version, Workspace scope and inherited output ceilings over packaged stdio", async () => {
       await withImpactClient(async (client) => {
         const request = impactRequest();
@@ -398,7 +419,7 @@ describe("the packaged codewiki-mcp", () => {
     it("redacts an oversized unknown key and returns a bounded V1 error on both impact tools", async () => {
       await withImpactClient(async (client) => {
         const key = "private-unknown-key".padEnd(17_008, "x");
-        for (const name of [summarize, expand]) {
+        for (const name of [summarize, expand, "get_workspace_impact_hint", "get_workspace_impact_expansion"]) {
           const result = await client.callTool({ name, arguments: { ...impactRequest(), [key]: true } });
           const serialized = JSON.stringify(result);
           expect(Buffer.byteLength(serialized)).toBeLessThan(512);

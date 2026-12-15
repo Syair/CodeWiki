@@ -1,9 +1,13 @@
 import { ZodError } from "zod";
 import { OperationError, type FailureOutcome } from "@/lib/outcome";
 import { WORKSPACE_DIR_VARIABLE, WorkspaceNotConfiguredError } from "@/lib/wiki/workspace/workspace-map-agent";
-import { explainWorkspaceImpact, MAX_IMPACT_DIFF_BYTES, summarizeWorkspaceImpact, summarizeWorkspaceImpactAt } from "@/lib/wiki/workspace-impact";
+import {
+  expandWorkspaceImpact, explainWorkspaceImpact, hintWorkspaceImpact, MAX_IMPACT_DIFF_BYTES,
+  summarizeWorkspaceImpact, summarizeWorkspaceImpactAt,
+} from "@/lib/wiki/workspace-impact";
 
 export { MAX_IMPACT_DIFF_BYTES, WORKSPACE_IMPACT_VERSION } from "@/lib/wiki/workspace-impact/schema";
+export { IMPACT_HINT_VERSION } from "@/lib/wiki/workspace-impact/hint-schema";
 
 // JSON escaping can use six bytes for one input byte. Leave room for the envelope.
 export const MAX_IMPACT_REQUEST_BYTES = 6 * MAX_IMPACT_DIFF_BYTES + 16 * 1024;
@@ -37,4 +41,26 @@ export function workspaceImpactSummaryOp(raw: unknown, options: ImpactOperationO
 
 export function workspaceImpactDetailOp(raw: unknown, options: ImpactOperationOptions = {}) {
   return explainWorkspaceImpact(raw, options).catch(requestError);
+}
+
+export function workspaceImpactHintOp(raw: unknown, options: ImpactOperationOptions = {}) {
+  return hintWorkspaceImpact(raw, options).catch(requestError);
+}
+
+export function workspaceImpactExpandOp(raw: unknown, options: ImpactOperationOptions = {}) {
+  return expandWorkspaceImpact(raw, options).catch(requestError);
+}
+
+// HTTP shares the two guarded, streaming upload boundaries. Only a request with
+// an explicit mode can opt into the separate compact contract.
+function hasMode(raw: unknown) {
+  return typeof raw === "object" && raw !== null && Object.hasOwn(raw, "mode");
+}
+
+export function workspaceImpactQueryOp(raw: unknown, options: ImpactOperationOptions) {
+  return hasMode(raw) ? workspaceImpactHintOp(raw, options) : workspaceImpactSummaryOp(raw, options);
+}
+
+export function workspaceImpactEvidenceOp(raw: unknown, options: ImpactOperationOptions) {
+  return hasMode(raw) ? workspaceImpactExpandOp(raw, options) : workspaceImpactDetailOp(raw, options);
 }

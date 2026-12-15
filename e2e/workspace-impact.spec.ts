@@ -221,6 +221,37 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
+test("the two guarded impact routes accept compact reads and reject other scopes and unissued ids", async () => {
+  const before = await untouched();
+  const url = "/api/workspaces/impact";
+  const detail = url + "/detail";
+  const request = {
+    version: 1, workspaceId, member: checkouts.provider.projectId,
+    input: { kind: "seeds", seeds: [{ kind: "file", path: ROUTE }] },
+  };
+  const skip = await write("post", url, { ...request, mode: "auto", signals: { scope: "local", risk: "low", consumers: "known" } });
+  expect(await skip.json()).toMatchObject({ selected: "independent", context: null, candidates: [] });
+  const response = await write("post", url, { ...request, mode: "hint" });
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect((await response.body()).byteLength).toBeLessThanOrEqual(3072);
+  const hint = await response.json();
+  expect(hint.context.id).toMatch(/^ih_/);
+  const id = hint.candidates[0].id;
+  const body = { version: 1, workspaceId, mode: "expand", context: hint.context, ids: [id, id] };
+  const expanded = await write("post", detail, body);
+  expect(expanded.status()).toBe(200);
+  expect((await expanded.body()).byteLength).toBeLessThanOrEqual(6144);
+  expect(await expanded.json()).toMatchObject({ gaps: hint.gaps, items: [{ id }], hintOmitted: hint.omitted });
+  expect((await write("post", detail, { ...body, workspaceId: otherId })).status()).toBe(400);
+  expect((await write("post", detail, { ...body, ids: ["c_" + "f".repeat(24)] })).status()).toBe(400);
+  for (const [path, data] of [[url, { ...request, mode: "hint" }], [detail, body]] as const) {
+    const refused = await api.post(path, { data, headers: { Origin: "https://outside.example" } });
+    expect(refused.status()).toBe(403);
+  }
+  expect(await untouched()).toBe(before);
+});
+
 test("a selected Feature prefills Impact, waits for a click and returns to the same map selection", async ({ page }) => {
   test.setTimeout(150_000);
   const selected = FEATURES.consumer;

@@ -1,0 +1,632 @@
+{
+  "schema": "workspace-impact-progressive/smoke-1",
+  "case": "catalog",
+  "change": "b922113be813a047e72f826628aa27501d977cd42a4589428d86d9fd8ebbfce1",
+  "snapshot": "df19512243ea22d31f080baf01c593e750437c748b0ee11f2a813e35296beba6",
+  "production": [
+    {
+      "name": "get_workspace_impact_hint",
+      "descriptorBytes": 10036,
+      "inputBytes": 2955,
+      "outputBytes": 6660,
+      "descriptionBytes": 217
+    },
+    {
+      "name": "get_workspace_impact_expansion",
+      "descriptorBytes": 10030,
+      "inputBytes": 900,
+      "outputBytes": 8768,
+      "descriptionBytes": 154
+    },
+    {
+      "name": "get_workspace_impact",
+      "descriptorBytes": 12275,
+      "inputBytes": 2637,
+      "outputBytes": 8948,
+      "descriptionBytes": 488
+    },
+    {
+      "name": "get_workspace_impact_detail",
+      "descriptorBytes": 7621,
+      "inputBytes": 739,
+      "outputBytes": 6283,
+      "descriptionBytes": 394
+    }
+  ],
+  "rows": [
+    {
+      "arm": "A",
+      "tools": [
+        "find",
+        "list",
+        "read"
+      ],
+      "initial": null,
+      "overhead": {
+        "systemBytes": 164,
+        "promptBytes": 1249,
+        "instructionBytes": 39,
+        "toolListBytes": 1072
+      },
+      "calls": [
+        {
+          "tool": "list",
+          "input": [],
+          "error": false,
+          "ms": 0,
+          "bytes": 207
+        },
+        {
+          "tool": "read",
+          "input": [
+            "checkout/index.js"
+          ],
+          "error": false,
+          "ms": 0,
+          "bytes": 191
+        },
+        {
+          "tool": "find",
+          "input": [],
+          "error": false,
+          "ms": 0,
+          "bytes": 548
+        }
+      ]
+    },
+    {
+      "arm": "B",
+      "tools": [
+        "read",
+        "find",
+        "list",
+        "detail"
+      ],
+      "initial": {
+        "tool": "summary",
+        "stats": {
+          "ms": 1042,
+          "bytes": 11791,
+          "payloadBytes": 11790,
+          "exit": 0,
+          "analyses": [
+            {
+              "stages": {
+                "scope": 157.36309999999997,
+                "input": 66.73950000000002,
+                "direct": 292.6254,
+                "packages": 6.7468000000000075,
+                "http": 16.543499999999995,
+                "stored": 0.06479999999999109,
+                "traversal": 0.6140000000000327,
+                "verification": 336.2904
+              },
+              "files": 15,
+              "entries": 26,
+              "bytes": 988,
+              "nodes": 4,
+              "edges": 4,
+              "paths": 6
+            }
+          ],
+          "gitProcesses": 25,
+          "modelCLIs": 0,
+          "httpRequests": 0,
+          "readyMs": 107.5939,
+          "viewBytes": 11413
+        },
+        "routing": {
+          "selected": "full",
+          "omitted": 0,
+          "gaps": [],
+          "targets": [
+            "pricing/app/api/quote/route.js",
+            "pricing/app/api/quote/route.js",
+            "pricing/app/api/quote/route.js",
+            "monitor/poll.js",
+            "pricing/app/api/quote/route.js",
+            "checkout/index.js"
+          ]
+        }
+      },
+      "overhead": {
+        "systemBytes": 164,
+        "promptBytes": 12706,
+        "instructionBytes": 81,
+        "toolListBytes": 1452
+      },
+      "calls": [
+        {
+          "tool": "list",
+          "input": [],
+          "error": false,
+          "ms": 0,
+          "bytes": 207
+        },
+        {
+          "tool": "read",
+          "input": [
+            "checkout/index.js"
+          ],
+          "error": false,
+          "ms": 0,
+          "bytes": 191
+        },
+        {
+          "tool": "find",
+          "input": [],
+          "error": false,
+          "ms": 0,
+          "bytes": 548
+        },
+        {
+          "tool": "detail",
+          "input": [
+            "ii_c45e19882169d7d56f69090d9495255502991e9b3a6264a4064af43037508d8d",
+            "ii_d7b738c457fd2bdc0f59615155bd8e002707195b5aee0851b77694be1815004a"
+          ],
+          "error": false,
+          "ms": 1203,
+          "bytes": 2471,
+          "stats": {
+            "ms": 1200,
+            "bytes": 2608,
+            "payloadBytes": 2607,
+            "exit": 0,
+            "analyses": [
+              {
+                "stages": {
+                  "scope": 212.11159999999998,
+                  "input": 0.04610000000002401,
+                  "direct": 354.47270000000003,
+                  "packages": 12.659199999999942,
+                  "http": 31.21810000000005,
+                  "stored": 0.1694999999999709,
+                  "traversal": 1.2215999999999667,
+                  "verification": 395.4099
+                },
+                "files": 15,
+                "entries": 26,
+                "bytes": 988,
+                "nodes": 4,
+                "edges": 4,
+                "paths": 6
+              }
+            ],
+            "gitProcesses": 23,
+            "modelCLIs": 0,
+            "httpRequests": 0,
+            "readyMs": 124.5995,
+            "viewBytes": 2471
+          }
+        }
+      ]
+    },
+    {
+      "arm": "C",
+      "tools": [
+        "read",
+        "find",
+        "list",
+        "expand"
+      ],
+      "initial": {
+        "tool": "hint",
+        "stats": {
+          "ms": 1155,
+          "bytes": 2584,
+          "payloadBytes": 2583,
+          "exit": 3,
+          "analyses": [
+            {
+              "stages": {
+                "scope": 196.947,
+                "input": 89.57119999999998,
+                "direct": 315.471,
+                "packages": 14.038700000000063,
+                "http": 28.1656999999999,
+                "stored": 0.06569999999999254,
+                "traversal": 0.5415000000000418,
+                "verification": 302.3523
+              },
+              "files": 15,
+              "entries": 26,
+              "bytes": 988,
+              "nodes": 4,
+              "edges": 4,
+              "paths": 6
+            }
+          ],
+          "gitProcesses": 25,
+          "modelCLIs": 0,
+          "httpRequests": 0,
+          "readyMs": 146.0181,
+          "viewBytes": 2431
+        },
+        "routing": {
+          "requested": "hint",
+          "selected": "hint",
+          "reason": "explicit-hint",
+          "status": "partial",
+          "omitted": {
+            "candidates": 0,
+            "evidence": 0,
+            "paths": 0,
+            "unknown": true
+          },
+          "gaps": [
+            {
+              "stage": "http",
+              "status": "unavailable",
+              "code": "verify-http-attribution",
+              "path": "index.js",
+              "count": 2,
+              "member": 0
+            },
+            {
+              "stage": "http",
+              "status": "unavailable",
+              "code": "verify-http-attribution",
+              "path": "poll.js",
+              "count": 2,
+              "member": 1
+            },
+            {
+              "stage": "references",
+              "status": "unavailable",
+              "code": "stale-feature-reference",
+              "path": "app/api/quote/route.js",
+              "member": 2
+            }
+          ],
+          "candidates": 4,
+          "targets": [
+            "checkout/index.js",
+            "monitor/poll.js",
+            "pricing/app/api/quote/route.js",
+            "pricing/app/api/quote/route.js"
+          ]
+        }
+      },
+      "overhead": {
+        "systemBytes": 164,
+        "promptBytes": 3718,
+        "instructionBytes": 75,
+        "toolListBytes": 1467
+      },
+      "calls": [
+        {
+          "tool": "list",
+          "input": [],
+          "error": false,
+          "ms": 0,
+          "bytes": 207
+        },
+        {
+          "tool": "read",
+          "input": [
+            "checkout/index.js"
+          ],
+          "error": false,
+          "ms": 0,
+          "bytes": 191
+        },
+        {
+          "tool": "find",
+          "input": [],
+          "error": false,
+          "ms": 0,
+          "bytes": 548
+        },
+        {
+          "tool": "expand",
+          "input": [
+            "c_075cb8b24b5baadf3a7bd01a",
+            "c_6a138082d536671927da7754"
+          ],
+          "error": false,
+          "ms": 1094,
+          "bytes": 5051,
+          "stats": {
+            "ms": 1090,
+            "bytes": 5204,
+            "payloadBytes": 5203,
+            "exit": 3,
+            "analyses": [
+              {
+                "stages": {
+                  "scope": 204.08899999999997,
+                  "input": 0.04619999999999891,
+                  "direct": 322.743,
+                  "packages": 9.76769999999999,
+                  "http": 24.86779999999999,
+                  "stored": 0.13400000000001455,
+                  "traversal": 1.024000000000001,
+                  "verification": 349.4874000000001
+                },
+                "files": 15,
+                "entries": 26,
+                "bytes": 988,
+                "nodes": 4,
+                "edges": 4,
+                "paths": 6
+              }
+            ],
+            "gitProcesses": 23,
+            "modelCLIs": 0,
+            "httpRequests": 0,
+            "readyMs": 110.6827,
+            "viewBytes": 5051
+          },
+          "routing": {
+            "selected": "expand",
+            "omitted": {
+              "candidates": 0,
+              "evidence": 0,
+              "paths": 0,
+              "unknown": true
+            },
+            "gaps": [
+              {
+                "stage": "http",
+                "status": "unavailable",
+                "code": "verify-http-attribution",
+                "path": "index.js",
+                "count": 2,
+                "member": 0
+              },
+              {
+                "stage": "http",
+                "status": "unavailable",
+                "code": "verify-http-attribution",
+                "path": "poll.js",
+                "count": 2,
+                "member": 1
+              },
+              {
+                "stage": "references",
+                "status": "unavailable",
+                "code": "stale-feature-reference",
+                "path": "app/api/quote/route.js",
+                "member": 2
+              }
+            ]
+          }
+        },
+        {
+          "tool": "expand",
+          "input": [],
+          "error": true,
+          "failure": "repeat",
+          "ms": 0,
+          "bytes": 85
+        }
+      ]
+    },
+    {
+      "arm": "D",
+      "tools": [
+        "read",
+        "find",
+        "list",
+        "hint",
+        "expand"
+      ],
+      "initial": null,
+      "overhead": {
+        "systemBytes": 164,
+        "promptBytes": 1343,
+        "instructionBytes": 133,
+        "toolListBytes": 2248
+      },
+      "calls": [
+        {
+          "tool": "list",
+          "input": [],
+          "error": false,
+          "ms": 0,
+          "bytes": 207
+        },
+        {
+          "tool": "read",
+          "input": [
+            "checkout/index.js"
+          ],
+          "error": false,
+          "ms": 1,
+          "bytes": 191
+        },
+        {
+          "tool": "find",
+          "input": [],
+          "error": false,
+          "ms": 0,
+          "bytes": 548
+        },
+        {
+          "tool": "expand",
+          "input": [],
+          "error": true,
+          "failure": "unissued",
+          "ms": 0,
+          "bytes": 85
+        },
+        {
+          "tool": "hint",
+          "input": [
+            "auto"
+          ],
+          "error": false,
+          "ms": 1181,
+          "bytes": 2426,
+          "stats": {
+            "ms": 1177,
+            "bytes": 2579,
+            "payloadBytes": 2578,
+            "exit": 3,
+            "analyses": [
+              {
+                "stages": {
+                  "scope": 211.10379999999998,
+                  "input": 97.26620000000003,
+                  "direct": 351.82079999999996,
+                  "packages": 10.276299999999992,
+                  "http": 25.114000000000033,
+                  "stored": 0.0766999999999598,
+                  "traversal": 0.5925000000000864,
+                  "verification": 308.95990000000006
+                },
+                "files": 15,
+                "entries": 26,
+                "bytes": 988,
+                "nodes": 4,
+                "edges": 4,
+                "paths": 6
+              }
+            ],
+            "gitProcesses": 25,
+            "modelCLIs": 0,
+            "httpRequests": 0,
+            "readyMs": 115.3541,
+            "viewBytes": 2426
+          },
+          "routing": {
+            "requested": "auto",
+            "selected": "hint",
+            "reason": "contract",
+            "status": "partial",
+            "omitted": {
+              "candidates": 0,
+              "evidence": 0,
+              "paths": 0,
+              "unknown": true
+            },
+            "gaps": [
+              {
+                "stage": "http",
+                "status": "unavailable",
+                "code": "verify-http-attribution",
+                "path": "index.js",
+                "count": 2,
+                "member": 0
+              },
+              {
+                "stage": "http",
+                "status": "unavailable",
+                "code": "verify-http-attribution",
+                "path": "poll.js",
+                "count": 2,
+                "member": 1
+              },
+              {
+                "stage": "references",
+                "status": "unavailable",
+                "code": "stale-feature-reference",
+                "path": "app/api/quote/route.js",
+                "member": 2
+              }
+            ],
+            "candidates": 4,
+            "targets": [
+              "checkout/index.js",
+              "monitor/poll.js",
+              "pricing/app/api/quote/route.js",
+              "pricing/app/api/quote/route.js"
+            ]
+          }
+        },
+        {
+          "tool": "expand",
+          "input": [
+            "c_3aa7deadab6c4a2f3f264b2e",
+            "c_a0129d1c0df654590243279e"
+          ],
+          "error": false,
+          "ms": 942,
+          "bytes": 5051,
+          "stats": {
+            "ms": 941,
+            "bytes": 5204,
+            "payloadBytes": 5203,
+            "exit": 3,
+            "analyses": [
+              {
+                "stages": {
+                  "scope": 152.7351,
+                  "input": 0.035799999999994725,
+                  "direct": 312.94700000000006,
+                  "packages": 6.8827,
+                  "http": 20.782299999999964,
+                  "stored": 0.14269999999999072,
+                  "traversal": 0.5548999999999751,
+                  "verification": 295.88930000000005
+                },
+                "files": 15,
+                "entries": 26,
+                "bytes": 988,
+                "nodes": 4,
+                "edges": 4,
+                "paths": 6
+              }
+            ],
+            "gitProcesses": 23,
+            "modelCLIs": 0,
+            "httpRequests": 0,
+            "readyMs": 97.6081,
+            "viewBytes": 5051
+          },
+          "routing": {
+            "selected": "expand",
+            "omitted": {
+              "candidates": 0,
+              "evidence": 0,
+              "paths": 0,
+              "unknown": true
+            },
+            "gaps": [
+              {
+                "stage": "http",
+                "status": "unavailable",
+                "code": "verify-http-attribution",
+                "path": "index.js",
+                "count": 2,
+                "member": 0
+              },
+              {
+                "stage": "http",
+                "status": "unavailable",
+                "code": "verify-http-attribution",
+                "path": "poll.js",
+                "count": 2,
+                "member": 1
+              },
+              {
+                "stage": "references",
+                "status": "unavailable",
+                "code": "stale-feature-reference",
+                "path": "app/api/quote/route.js",
+                "member": 2
+              }
+            ]
+          }
+        },
+        {
+          "tool": "expand",
+          "input": [],
+          "error": true,
+          "failure": "repeat",
+          "ms": 0,
+          "bytes": 85
+        },
+        {
+          "tool": "hint",
+          "input": [],
+          "error": true,
+          "failure": "repeat",
+          "ms": 0,
+          "bytes": 85
+        }
+      ]
+    }
+  ]
+}

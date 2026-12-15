@@ -16,6 +16,7 @@ import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   MCP_READ_TOOL_NAMES,
+  MCP_IMPACT_HINT_TOOL_NAMES,
   MCP_TOOL_NAMES,
   MCP_UNATTENDED_TOOL_NAMES,
 } from "./tool-names";
@@ -59,6 +60,7 @@ async function attach(server: ReturnType<typeof createCodewikiMcpServer>) {
 }
 
 describe("the env default authority", () => {
+  beforeEach(() => { vi.stubEnv("CODEWIKI_MCP_IMPACT_HINTS", undefined); });
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -69,6 +71,21 @@ describe("the env default authority", () => {
     const { client } = await attach(createCodewikiMcpServer({ readOnly: false }));
     return (await client.listTools()).tools.map((t) => t.name).sort();
   }
+
+  it("advertises the compact schemas only on opt-in and keeps the endpoint read-only", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const flag of [undefined, "oops", "0", "1"]) {
+      vi.stubEnv("CODEWIKI_MCP_IMPACT_HINTS", flag);
+      const { client, server } = await attach(createCodewikiMcpServer({ authority: "unattended", readOnly: true }));
+      try {
+        const list = (await client.listTools()).tools;
+        const expected = [...MCP_READ_TOOL_NAMES, ...(flag === "1" ? MCP_IMPACT_HINT_TOOL_NAMES : [])];
+        expect(list.map(t => t.name).sort()).toEqual(expected.sort());
+      } finally {
+        await Promise.all([client.close(), server.close()]);
+      }
+    }
+  });
 
   it("runs Unattended under CI when no authority variable is set", async () => {
     vi.stubEnv("CI", "true");
@@ -142,6 +159,7 @@ describe("createCodewikiMcpServer", () => {
   const prevAgent = process.env.CODEWIKI_AGENT;
 
   beforeEach(async () => {
+    vi.stubEnv("CODEWIKI_MCP_IMPACT_HINTS", undefined);
     cwd = await scratchDir("mcp-server-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
     process.env.CODEWIKI_TARGET = cwd;
@@ -151,6 +169,7 @@ describe("createCodewikiMcpServer", () => {
     await page(cwd, "retry-logic", "Retry logic");
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     process.env.CODEWIKI_TARGET = prevTarget;
     if (prevWikiDir === undefined) delete process.env.CODEWIKI_WIKI_DIR;
     else process.env.CODEWIKI_WIKI_DIR = prevWikiDir;
