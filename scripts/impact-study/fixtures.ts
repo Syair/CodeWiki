@@ -47,7 +47,7 @@ function gitSession(root: string) {
 }
 
 /** The study runs sequentially in a dedicated process. Never register a fixture in the user's profile. */
-export async function materialize(spec: StudyCase): Promise<Fixture> {
+export async function materialize(spec: StudyCase<string>): Promise<Fixture> {
   const start = performance.now();
   const root = await scratchDir("cw-study-");
   const git = gitSession(root);

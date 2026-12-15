@@ -221,6 +221,8 @@ Open Ask from a Workspace's navigation, with its button on any Workspace screen,
 
 ### Workspace impact
 
+For known low-risk local changes, inspect the diff and source directly. For public contracts or unknown consumers, try `codewiki workspace-impact hint` or `auto`. Use `expand` only for leads that need more evidence. Verify the indicated source, search beyond gaps and trace downstream callers. See [Compact impact hints and expansion](src/lib/wiki/workspace-impact/README.md#compact-impact-hints-and-expansion) for the CLI, HTTP and Live endpoint contracts.
+
 Open **Impact** from a Workspace's navigation. Choose the project the change is in, then either two commits (a base and a head) or what you are about to change: files, symbols or Features. **Analyse impact** asks the same V1 routes the CLI and Agents use (`codewiki workspace-impact`, `get_workspace_impact`). The screen shows what those routes return.
 
 - **Direct changes** are listed apart from **potential downstream impacts** in other projects. Both are grouped by project, and each shows its reason and the evidence paths that lead to it. **Show evidence** asks the detail route for that item only.
@@ -276,6 +278,7 @@ The endpoint provides read operations such as:
 - `get_coverage`, `check_dedup`, and `check_drift`
 - `get_feature_map` and `get_workspace_map`
 - `get_workspace_impact` and `get_workspace_impact_detail` for potential Workspace impact and its evidence
+- `get_workspace_impact_hint` and `get_workspace_impact_expansion` for compact leads when the server starts with `CODEWIKI_MCP_IMPACT_HINTS=1`
 - `get_workspace_discovery` to read a named Relationship Discovery Run and the evidence behind its proposal
 - `get_authoring_guide`
 
@@ -291,7 +294,7 @@ The calling Agent authors the Page body; CodeWiki validates that References reso
 
 Set `CODEWIKI_WORKSPACE_DIR` to the optional exact absolute path of a Workspace's save location, the folder holding `workspace.json`. The Workspace tools report when it is unset. Workspace map edits use the map file and the server's own project to check evidence and mark each edit unverified. A person approves or rejects each edit in the app's Workspace Feature map after checks against the members.
 
-Workspace impact uses that save location and the local registry to verify the Workspace and its member checkouts. Request `get_workspace_impact`, inspect coverage, then pass its context and selected ids to `get_workspace_impact_detail`. Detail can run in a later process using the same Workspace and local CodeWiki user state. Use the indicated code locations and widen the investigation where coverage is missing. See the [MCP schema and examples](src/lib/wiki/workspace-impact/README.md#live-endpoint-mcp).
+Workspace impact uses that save location and the local registry to verify the Workspace and its member checkouts. For a full review, request `get_workspace_impact`, inspect coverage, then pass its context and selected ids to `get_workspace_impact_detail`. Both forms of expansion can run in a later process using the same Workspace and local CodeWiki user state. Each accepts only the context and ids from its own operation. See the [MCP schema and examples](src/lib/wiki/workspace-impact/README.md#live-endpoint-mcp).
 
 Direct, writable sessions can also call `start_workspace_discovery` to request a scan by the running local app. Read the result with `get_workspace_discovery` and review it in the Workspace Feature map. Only a person in the app approves eligible Connections. See the [Agent workflow](src/lib/wiki/relationship-discovery/README.md#use-the-live-endpoint).
 

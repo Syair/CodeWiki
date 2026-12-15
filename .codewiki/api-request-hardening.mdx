@@ -20,12 +20,12 @@ references:
   - kind: symbol
     path: src/app/api/workspaces/impact/route.ts
     symbol: POST
-    body_hash: 2b50196c38749007
+    body_hash: 7151cb29009a3935
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/app/api/workspaces/impact/detail/route.ts
     symbol: POST
-    body_hash: d25f629b434ea0a9
+    body_hash: 0edd73bd235c75a8
     signature_hash: 33b4e7726a580bb2
 capabilities:
   - path: src/lib/http/request-origin.ts
@@ -37,6 +37,10 @@ capabilities:
 id: 01KXKQ50QJ0R6FTZTTWCW83P6S
 provenance: outline
 parent: 01KVVYE87WH82JZ5H6F9FZ3025
+verified_at_sha: d64c61e0c971
+verified_at: 2026-12-15T11:17:23.630Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 Every request under `/api/*` but the two Workspace impact uploads passes through `src/proxy.ts` before it reaches a route handler. This is Next.js 16's `proxy.ts` convention — the renamed successor to `middleware.ts` — and CodeWiki uses it as a single choke point that delegates the rejection decision to `rejectUnsafeCrossOriginRequest`. The two impact routes call the same guard themselves.

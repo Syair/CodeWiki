@@ -24,7 +24,8 @@ import { scratchDir } from "@/test/scratch-dir";
 import { parseImpactDiff } from "./diff";
 import { ImpactGit } from "./git";
 import {
-  explainWorkspaceImpact, summarizeWorkspaceImpact, WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema,
+  explainWorkspaceImpact, expandWorkspaceImpact, hintWorkspaceImpact, summarizeWorkspaceImpact,
+  WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema,
   workspaceImpactMemberId, type WorkspaceImpactRequest, type WorkspaceImpactSummary,
 } from "./index";
 
@@ -178,8 +179,21 @@ describe("Workspace impact operation", { timeout: GIT_FIXTURE_TIMEOUT }, () => {
       expect.objectContaining({ kind: "hand-over", freshness: "none", review: "unverified", effect: "review-only" }),
     ]));
     expect(JSON.stringify(expanded)).not.toContain("private note");
+    const hint = await hintWorkspaceImpact({ ...request, mode: "hint", budget: { maxResponseBytes: 8192 } });
+    const consumer = hint.candidates.filter(c => c.featureId === clientFeature.featureId);
+    expect(consumer).toHaveLength(1);
+    expect(consumer[0].via.map(i => hint.reasons[i])).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "connection", review: "approved", effect: "review-only", freshness: "stale" }),
+      expect.objectContaining({ kind: "hand-over", review: "unverified", effect: "review-only", strength: "user-transition" }),
+    ]));
+    const selected = await expandWorkspaceImpact({
+      version: 1, mode: "expand", workspaceId: request.workspaceId, context: hint.context, ids: [consumer[0].id],
+      maxResponseBytes: 8192,
+    });
+    expect(selected.items[0].paths!.length + selected.omitted.paths).toBe(consumer[0].paths);
+    expect(JSON.stringify([hint, selected])).not.toContain("private note");
     expect(await readFile(workspaceMap)).toEqual(before);
-  });
+  }, 30_000);
 
   // Creates real Git histories and checks a rename and deletion from a detached checkout.
   it("uses exact endpoint trees and names rename, deleted declaration, config, unsupported and historical gaps", async () => {

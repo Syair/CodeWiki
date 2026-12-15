@@ -2,7 +2,7 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "@/test/scratch-dir";
-import { DEFAULT_IMPACT_LIMITS, type ImpactCoverage, type ImpactEvidence, type ImpactTarget } from "./schema";
+import { DEFAULT_IMPACT_LIMITS, type ImpactCoverage, type ImpactEvidence, type ImpactLimits, type ImpactTarget } from "./schema";
 import { evidenceOf } from "./evidence";
 import { fitDetail } from "./render";
 import { ImpactSnapshot } from "./snapshot";
@@ -31,6 +31,23 @@ describe("Workspace impact bounds", () => {
     expect(graph.items[1].omittedPaths).toBe(1);
     expect(coverage).toContainEqual({ stage: "traversal", status: "truncated", code: "path-limit", count: 1 });
     expect((await traverseImpact(workspace, direct, edges, { ...limits, nodes: 1 }, signal, [])).omittedNodes).toBe(1);
+    expect(graph.omitted).toEqual({ candidates: 0, evidence: 1, paths: 1 });
+  });
+
+  it("counts a repeated rejected path once, retaining distinct paths that share a final edge", async () => {
+    const common = { freshness: "observed", review: "derived" } as const;
+    const initial = [1, 2].map(n => evidenceOf(workspace, {
+      ...common, kind: "file-seed", to: a, locations: [], tests: [],
+    }, n));
+    const direct = [initial[0], initial[0], initial[1]].map(entry => ({ target: a, evidence: [entry] }));
+    const step = { evidence: evidenceOf(workspace, {
+      ...common, kind: "http-observation", from: a, to: b, locations: [], tests: [],
+    }) };
+    const limited = (bounds: Partial<ImpactLimits>) =>
+      traverseImpact(workspace, direct, [step], { ...DEFAULT_IMPACT_LIMITS, ...bounds }, signal, []);
+    expect((await limited({ nodes: 0 })).omitted).toEqual({ candidates: 1, evidence: 2, paths: 2 });
+    expect((await limited({ paths: 0 })).omitted).toEqual({ candidates: 1, evidence: 2, paths: 2 });
+    expect((await limited({ depth: 0 })).omitted).toEqual({ candidates: 1, evidence: 1, paths: 2 });
   });
 
   it("fits a smaller evidence record after rejecting an oversized record and returns complete paths only", () => {

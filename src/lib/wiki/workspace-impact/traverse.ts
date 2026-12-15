@@ -20,6 +20,17 @@ export async function traverseImpact(
   const frontier: Visit[] = [];
   let paths = 0;
   let skippedPaths = 0;
+  // Count only alternatives we reached before the bound. Descendants of
+  // a refused step are unknown. Keep V1's narrower omittedNodes unchanged.
+  const deniedTargets = new Set<string>();
+  const deniedEvidence = new Set<string>();
+  const deniedPaths = new Set<string>();
+  function omit(key: string, ids: string[]) {
+    // As with retained visits, uniqueness includes the whole path to this target.
+    deniedPaths.add(JSON.stringify([key, ids]));
+    deniedTargets.add(key);
+    for (const id of ids) deniedEvidence.add(id);
+  }
 
   function visit(current: Visit, terminal = false) {
     const key = targetKey(current.target);
@@ -29,12 +40,14 @@ export async function traverseImpact(
     if (item?.visits.has(pathKey)) return;
     if (!item && items.size === limits.nodes) {
       omittedNodes.add(key);
+      omit(key, pathIds);
       return;
     }
     if (paths === limits.paths) {
       if (item) item.omittedPaths++;
       else omittedNodes.add(key);
       skippedPaths++;
+      omit(key, pathIds);
       return;
     }
     if (!item) {
@@ -90,6 +103,7 @@ export async function traverseImpact(
       if (current.seen.has(nextKey)) continue;
       if (current.depth >= limits.depth) {
         depthOmissions++;
+        omit(nextKey, [...current.path.map(row => row.id), step.evidence.id]);
         continue;
       }
       visit({
@@ -112,6 +126,11 @@ export async function traverseImpact(
       const finalEdges = [...visits.values()].map((path) => path.at(-1)!);
       return { ...item, suggestedReads: locationsOf(finalEdges, "locations", 3), suggestedTests: locationsOf(finalEdges, "tests", 3) };
     }),
-    evidence, omittedNodes: omittedNodes.size,
+    evidence, omittedNodes: omittedNodes.size, examined,
+    omitted: {
+      candidates: [...deniedTargets].filter(key => !items.has(key)).length,
+      evidence: [...deniedEvidence].filter(id => !evidence.has(id)).length,
+      paths: deniedPaths.size,
+    },
   };
 }

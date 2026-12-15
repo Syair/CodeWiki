@@ -19,6 +19,11 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as impactSummary } from "@/app/api/workspaces/impact/route";
 import { POST as impactDetail } from "@/app/api/workspaces/impact/detail/route";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerWorkspaceImpactTools } from "@/lib/mcp/tools/workspace-impact-tools";
+import { ImpactExpansionSchema, ImpactHintSchema } from "@/lib/wiki/workspace-impact/hint-schema";
 import { StatusReportSchema } from "@/cli/status-schema";
 import { SweepReportSchema } from "@/cli/sweep-schema";
 import { WorkspaceImpactDetailSchema, WorkspaceImpactSummarySchema, type ImpactInput } from "@/lib/wiki/workspace-impact/schema";
@@ -306,6 +311,51 @@ describe("the packaged codewiki CLI", () => {
       expect(first.stdout + second.stdout).not.toContain(fixture.outside);
       expect(first.stdout + second.stdout).not.toContain("function GET");
     }, 20_000);
+
+    it("shares the exact compact contract, refusal and partial result across packaged CLI, HTTP and MCP", async () => {
+      const server = new McpServer({ name: "impact", version: "1" });
+      registerWorkspaceImpactTools(server, true);
+      const client = new Client({ name: "review", version: "1" });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      vi.stubEnv("CODEWIKI_WORKSPACE_DIR", fixture.location);
+      try {
+        await Promise.all([client.connect(a), server.connect(b)]);
+        const signals = { risk: "http" };
+        const input = { kind: "diff", base: fixture.base, source: "external", diff: fixture.diff };
+        const first = cli(["auto", "--member", fixture.member, "--signals", JSON.stringify(signals),
+          "diff", fixture.base, "external", "-"], fixture.diff);
+        expect(first.status).toBe(3);
+        const hint = ImpactHintSchema.parse(JSON.parse(first.stdout));
+        expect(hint).toMatchObject({ requested: "auto", selected: "hint", reason: "contract", status: "partial" });
+        const args = { version: 1, mode: "auto", signals, member: fixture.member, input };
+        const response = await impactSummary(http({ ...args, workspaceId: fixture.workspace.id }));
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual(hint);
+        const tool = await client.callTool({ name: "get_workspace_impact_hint", arguments: args });
+        expect(tool.isError).toBeFalsy();
+        expect(tool.structuredContent).toEqual(hint);
+        const ids = hint.candidates.slice(0, 2).map(c => c.id!);
+        const include = ["sourceAnchors", "relationshipPaths"];
+        const follow = { version: 1, mode: "expand", context: hint.context, ids, include };
+        const second = cli(["expand", "--include", include.join(","), "--context", "-", ...ids], JSON.stringify(hint.context));
+        expect(second.status).toBe(3);
+        const expansion = ImpactExpansionSchema.parse(JSON.parse(second.stdout));
+        expect(expansion.items.length).toBeGreaterThan(0);
+        expect(await (await impactDetail(http({ ...follow, workspaceId: fixture.workspace.id }))).json()).toEqual(expansion);
+        const name = "get_workspace_impact_expansion";
+        expect((await client.callTool({ name, arguments: follow })).structuredContent).toEqual(expansion);
+        expect(first.stdout + second.stdout).not.toContain(transportSecret);
+        const invalid = { ...follow, ids: ["c_" + "0".repeat(24)] };
+        expect((await impactDetail(http({ ...invalid, workspaceId: fixture.workspace.id }))).status).toBe(400);
+        expect(cli(["expand", "--context", "-", ...invalid.ids], JSON.stringify(hint.context)).status).toBe(64);
+        expect(await client.callTool({ name, arguments: invalid })).toMatchObject({
+          isError: true, _meta: { "codewiki/workspace-impact-error": { code: "bad-request" } },
+        });
+      } finally {
+        await Promise.all([client.close(), server.close()]);
+      }
+    }, 40_000);
 
     // Three packaged CLI launches and two HTTP requests analyze Git commits and diffs.
     it("matches HTTP for explicit commits and for a provenance-bearing diff from file or stdin", async () => {

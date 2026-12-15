@@ -6,8 +6,8 @@ export type Repository = {
   dependency?: string;
   missingMap?: boolean;
 };
-export type StudyCase = {
-  id: CaseId;
+export type StudyCase<Id extends string = CaseId> = {
+  id: Id;
   input: "commits" | "diff" | "seeds";
   /** The first repository owns the changed file. */
   repos: Repository[];
@@ -80,7 +80,7 @@ export const cases: StudyCase[] = [
   },
 ];
 
-export function sources(spec: StudyCase, after: boolean): Record<string, string> {
+export function sources(spec: StudyCase<string>, after: boolean): Record<string, string> {
   const files: Record<string, string> = {};
   for (const repo of spec.repos) {
     files[repo.name + "/package.json"] = JSON.stringify({

@@ -1,6 +1,6 @@
 import {
-  MAX_IMPACT_DIFF_BYTES, MAX_IMPACT_DETAIL_REQUEST_BYTES, MAX_IMPACT_REQUEST_BYTES, WORKSPACE_IMPACT_VERSION,
-  workspaceImpactDetailOp, workspaceImpactFailure, workspaceImpactSummaryOp,
+  IMPACT_HINT_VERSION, MAX_IMPACT_DIFF_BYTES, MAX_IMPACT_DETAIL_REQUEST_BYTES, MAX_IMPACT_REQUEST_BYTES, WORKSPACE_IMPACT_VERSION,
+  workspaceImpactDetailOp, workspaceImpactExpandOp, workspaceImpactFailure, workspaceImpactHintOp, workspaceImpactSummaryOp,
 } from "@/lib/wiki/operations/workspace-impact-ops";
 import { agentWorkspacePath, WORKSPACE_DIR_VARIABLE } from "@/lib/wiki/workspace/workspace-map-agent";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
@@ -13,15 +13,24 @@ export const WORKSPACE_IMPACT_USAGE = `Usage:
   codewiki workspace-impact summary --member <id> [options] diff <base> <worktree|external> <file|->
   codewiki workspace-impact summary --member <id> [options] seeds <file|->
   codewiki workspace-impact detail --context <file|-> [options] <item-or-evidence-id> [...]
+  codewiki workspace-impact hint|auto --member <id> [options] <same input as summary>
+  codewiki workspace-impact expand --context <file|-> [options] <candidate-id> [...]
 
 Read bounded Workspace impact evidence. No browser session or model is used.
 Use a Project id or opaque Workspace member id with --member. Seeds are a JSON
 array of file, symbol or Feature objects. Detail takes the summary's context
-object as JSON and the original item or evidence ids. A changed or evicted
-context requires a new summary.
+object as JSON and the original item or evidence ids. Expand takes a hint's
+context and up to five distinct candidate ids. Never mix contexts. On conflict
+repeat the original query once or verify in source. Auto can recommend reading
+source directly or requesting a full summary. An empty list cannot prove safety.
 
   --workspace <dir>  Exact save location (default: ${WORKSPACE_DIR_VARIABLE})
-  --limits <json>    V1 limit overrides for summary and its future detail calls
+  --limits <json>    Analysis limits. V1 summary also accepts its output limits.
+  --signals <json>   Hint or auto intent, scope, consumers, risk and evidence
+  --budget <json>    Hint or auto maxCandidates and maxResponseBytes (default 8 and 3072)
+  --include <list>   Expand sections separated by commas (sourceAnchors,relationshipPaths,freshness)
+  --bytes <number>   Expand response bytes (default 6144, maximum 8192)
+  --time-ms <number> Shorten the replay deadline for expand
   --json             JSON is the default for success and errors
   --help             Print this help
 
@@ -30,9 +39,12 @@ Exit: 0 result, 3 partial result, 64 invalid request or unknown scope,
 `;
 
 const COMMON = { workspace: "string", json: "boolean", help: "boolean" } as const;
+const HINT = { ...COMMON, member: "string", limits: "string", signals: "string", budget: "string" } as const;
 const flagsFor = {
   summary: { ...COMMON, member: "string", limits: "string" },
   detail: { ...COMMON, context: "string" },
+  hint: HINT, auto: HINT,
+  expand: { ...COMMON, context: "string", include: "string", bytes: "string", "time-ms": "string" },
 } as const;
 
 function usage(message: string): never {
@@ -84,7 +96,9 @@ export async function workspaceImpactCommand(argv: readonly string[], io: CliIo)
       io.stdout(WORKSPACE_IMPACT_USAGE);
       return EXIT.ok;
     }
-    if (action !== "summary" && action !== "detail") usage("Expected summary or detail");
+    if (action !== "summary" && action !== "detail" && action !== "hint" && action !== "auto" && action !== "expand") {
+      usage("Expected summary, detail, hint, auto or expand");
+    }
     let args;
     try {
       args = parseArgs(rest, flagsFor[action]);
@@ -98,21 +112,43 @@ export async function workspaceImpactCommand(argv: readonly string[], io: CliIo)
     }
     const options = { workspaceLocation: agentWorkspacePath(cliWorkspaceConfiguration(args, io)), signal: cancellation?.signal };
 
-    if (action === "summary") {
-      const member = stringFlag(args, "member") ?? usage("Summary requires --member");
-      const rawLimits = stringFlag(args, "limits");
-      if (rawLimits !== undefined && Buffer.byteLength(rawLimits) > MAX_IMPACT_DETAIL_REQUEST_BYTES) usage("--limits exceeds the byte limit");
-      const limits = rawLimits === undefined ? undefined : parseImpactJson(rawLimits);
+    const jsonOption = (name: string) => {
+      const value = stringFlag(args, name);
+      if (value === undefined) return undefined;
+      if (Buffer.byteLength(value) > MAX_IMPACT_DETAIL_REQUEST_BYTES) usage(`--${name} exceeds the byte limit`);
+      return parseImpactJson(value);
+    };
+    if (action === "summary" || action === "hint" || action === "auto") {
+      const member = stringFlag(args, "member") ?? usage(action === "summary" ? "Summary requires --member" : "A hint requires --member");
+      const limits = jsonOption("limits");
       const input = await summaryInput(args.positionals, io, options.signal);
+      if (action !== "summary") {
+        const hint = await workspaceImpactHintOp({
+          version: IMPACT_HINT_VERSION, mode: action, member, input, limits,
+          budget: jsonOption("budget"), signals: jsonOption("signals"),
+        }, options);
+        io.stdout(JSON.stringify(hint) + "\n");
+        return hint.status === "bounded" ? EXIT.ok : EXIT.partial;
+      }
       const summary = await workspaceImpactSummaryOp({ version: WORKSPACE_IMPACT_VERSION, member, input, limits }, options);
       io.stdout(JSON.stringify(summary) + "\n");
       const partial = summary.coverage.some(({ status }) => status !== "searched" && status !== "searched-without-matches");
       return partial || summary.omittedItems ? EXIT.partial : EXIT.ok;
     }
 
-    const file = stringFlag(args, "context") ?? usage("Detail requires --context");
-    if (!args.positionals.length) usage("Detail requires at least one item or evidence id");
+    const file = stringFlag(args, "context") ?? usage(action === "detail" ? "Detail requires --context" : "Expand requires --context");
+    if (!args.positionals.length) {
+      usage(action === "detail" ? "Detail requires at least one item or evidence id" : "Expand requires at least one candidate id");
+    }
     const context = parseImpactJson(await readImpactInput(file, MAX_IMPACT_DETAIL_REQUEST_BYTES, io, options.signal));
+    if (action === "expand") {
+      const result = await workspaceImpactExpandOp({
+        version: IMPACT_HINT_VERSION, mode: action, context, ids: args.positionals,
+        include: stringFlag(args, "include")?.split(","), maxResponseBytes: jsonOption("bytes"), timeMs: jsonOption("time-ms"),
+      }, options);
+      io.stdout(JSON.stringify(result) + "\n");
+      return result.status === "bounded" ? EXIT.ok : EXIT.partial;
+    }
     const detail = await workspaceImpactDetailOp({
       version: WORKSPACE_IMPACT_VERSION, context, ids: args.positionals,
     }, options);

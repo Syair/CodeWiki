@@ -173,3 +173,7 @@ export type ImpactReplay = z.infer<typeof ImpactReplaySchema>;
 export type ImpactContext = z.infer<typeof context>;
 export type ImpactArtifact = z.infer<typeof ImpactArtifactSchema>;
 export type ImpactChange = z.infer<typeof change>;
+
+// The compact projection narrows these same wire types, including their path and revision checks.
+export { coverage as ImpactCoverageSchema, evidence as ImpactEvidenceSchema, location as ImpactLocationSchema,
+  member as ImpactMemberSchema, target as ImpactTargetSchema };

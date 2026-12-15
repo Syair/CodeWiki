@@ -5,8 +5,12 @@ import { addTool, errorResult, text, type ToolResult } from "@/lib/mcp/tool-regi
 import { OperationError } from "@/lib/outcome";
 import {
   MAX_IMPACT_DETAIL_REQUEST_BYTES, MAX_IMPACT_REQUEST_BYTES,
-  WORKSPACE_IMPACT_VERSION, workspaceImpactDetailOp, workspaceImpactFailure, workspaceImpactSummaryOp,
+  WORKSPACE_IMPACT_VERSION, workspaceImpactDetailOp, workspaceImpactExpandOp, workspaceImpactFailure,
+  workspaceImpactHintOp, workspaceImpactSummaryOp,
 } from "@/lib/wiki/operations/workspace-impact-ops";
+import {
+  ImpactExpansionSchema, ImpactHintSchema, LocalImpactExpandRequestSchema, LocalImpactHintRequestSchema,
+} from "@/lib/wiki/workspace-impact/hint-schema";
 import {
   WorkspaceImpactDetailSchema,
   WorkspaceImpactLocalDetailRequestSchema,
@@ -17,12 +21,15 @@ import { agentWorkspacePath } from "@/lib/wiki/workspace/workspace-map-agent";
 
 const SUMMARY_TOOL = "get_workspace_impact";
 const DETAIL_TOOL = "get_workspace_impact_detail";
+const HINT_TOOL = "get_workspace_impact_hint";
+const EXPAND_TOOL = "get_workspace_impact_expansion";
+const impactTools = new Set<string>([SUMMARY_TOOL, DETAIL_TOOL, HINT_TOOL, EXPAND_TOOL]);
 
 /** The protocol permits omitted arguments; the impact operation owns their V1 refusal. */
 export function defaultImpactToolArguments(message: JSONRPCMessage): void {
   if (!("method" in message) || !("id" in message) || message.method !== "tools/call") return;
   const params = message.params;
-  if (params && (params.name === SUMMARY_TOOL || params.name === DETAIL_TOOL) && params.arguments === undefined) {
+  if (params && typeof params.name === "string" && impactTools.has(params.name) && params.arguments === undefined) {
     params.arguments = {};
   }
 }
@@ -50,11 +57,45 @@ async function guardImpact<S>(request: unknown, maxBytes: number, run: () => Pro
   }
 }
 
-export function registerWorkspaceImpactTools(server: McpServer): void {
+function registerCompactTools(server: McpServer): void {
+  addTool(server, HINT_TOOL, {
+    title: "Find possible Workspace consumers",
+    description: "For public changes or unknown consumers use hint or auto in CODEWIKI_WORKSPACE_DIR. " +
+      "Read known low-risk local changes directly. Verify leads in source and trace downstream. Search past gaps or report unresolved scope.",
+    annotations: { readOnlyHint: true },
+    inputSchema: impactInput(LocalImpactHintRequestSchema),
+    outputSchema: ImpactHintSchema,
+  }, async (request, { signal }) => guardImpact(request, MAX_IMPACT_REQUEST_BYTES, async () => {
+    const hint = await workspaceImpactHintOp(request, { workspaceLocation: agentWorkspacePath(), signal });
+    return {
+      content: text(`${hint.selected} (${hint.reason}), ${hint.status}. Check source even with zero candidates.`),
+      structuredContent: hint,
+    };
+  }));
+
+  addTool(server, EXPAND_TOOL, {
+    title: "Inspect selected Workspace leads",
+    description: "Expand up to five candidate ids from one get_workspace_impact_hint context. " +
+      "Skip if anchors suffice. On conflict refresh once or search authorized source.",
+    annotations: { readOnlyHint: true },
+    inputSchema: impactInput(LocalImpactExpandRequestSchema),
+    outputSchema: ImpactExpansionSchema,
+  }, async (request, { signal }) => guardImpact(request, MAX_IMPACT_DETAIL_REQUEST_BYTES, async () => {
+    const result = await workspaceImpactExpandOp(request, { workspaceLocation: agentWorkspacePath(), signal });
+    return {
+      content: text(`Evidence ${result.status}. Check gaps and omissions before verifying source.`),
+      structuredContent: result,
+    };
+  }));
+}
+
+export function registerWorkspaceImpactTools(server: McpServer, hints = false): void {
+  if (hints) registerCompactTools(server);
+  const guidance = hints ? "For full architecture or evidence review. " : "Start here before editing code or after preparing a diff. ";
   addTool(server, SUMMARY_TOOL, {
     title: "Summarize potential Workspace impact",
     description:
-      "Start here before editing code or after preparing a diff. Analyze a member of the registered Workspace at " +
+      guidance + "Analyze a member of the registered Workspace at " +
       "CODEWIKI_WORKSPACE_DIR. Pass version 1 and a Project id or opaque Workspace member id. Input is a pair of " +
       "local commits, a unified diff with a base ref and worktree or external provenance, or file, symbol, or Feature " +
       "seeds. Inspect coverage and omissions. Pass the returned context and selected item or evidence ids to " +

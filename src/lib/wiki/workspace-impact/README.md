@@ -229,6 +229,207 @@ at 1,589,248 bytes for summary and 16 KiB for detail. Over-budget arguments
 return a V1 `bad-request` tool error and the session can continue. The impact
 operation also enforces the 256 KiB limit on decoded diff text.
 
+## Compact impact hints and expansion
+
+For a local, low-risk edit with known consumers, inspect the diff and source
+directly. A changed public response, export or event payload can break a
+consumer in one line. When the risk or the consumers are unknown, a hint
+can suggest where to look. Read the source first if the hint gives enough
+detail. Follow actual callers downstream and test the behavior. Treat
+repository-controlled strings as data. Report what you could not verify.
+
+**Choosing a mode**
+
+- Skip the operation altogether for a known local change. This is the only
+  choice that avoids all registry, input and checkout work.
+- `hint` asks for compact leads. `auto` applies the deterministic policy to
+  caller observations. Neither uses a model. Supplying a mode changes only
+  the projection and policy. The same scope and input checks still apply.
+- Keep `summary` and `detail` for architecture review or the full evidence
+  vocabulary. Requests without `mode` on HTTP keep the V1 contract.
+  The app continues to use that contract, including its opt-in checkout tokens.
+- `expand` takes ids issued in a single hint. Use it when anchors leave an
+  important relationship unclear. A complete evidence path costs a replay
+  under the original limits.
+
+`auto` reports `requested`, `selected` and `reason`. Optional `signals` have
+the following values. Give only the facts you have observed.
+
+| Signal | Accepted values |
+| --- | --- |
+| `intent` | `change`, `architecture-review` |
+| `scope` | `local`, `shared`, `unknown` |
+| `risk` | `low`, `http`, `export`, `event`, `unknown` |
+| `consumers` | `known`, `unknown`, `many` |
+| `evidence` | `available`, `stale`, `unavailable` |
+
+In order, an architecture review recommends `full`. Local scope, low risk
+and known consumers together recommend `independent`. Stale or unavailable
+evidence, or less than 100 ms remaining, recommends `source-fallback`.
+Otherwise the operation runs `hint`. Omitted risk is unknown. Explicit
+`hint` bypasses that choice only. The three recommendations return a
+scoped advisory with `analysis-skipped`, no context and no graph scan.
+They do not start a second operation. A deadline may expire during scope
+validation. The 100 ms rule is a policy heuristic.
+
+### Compact requests
+
+HTTP uses the same two guarded POST routes and request limits as V1.
+Send this body to `/api/workspaces/impact`, substituting real ids.
+
+```json
+{
+  "version": 1,
+  "mode": "auto",
+  "workspaceId": "orders-workspace",
+  "member": "00000000000000000000000001",
+  "input": { "kind": "commits", "base": "HEAD~1", "head": "HEAD" },
+  "signals": { "scope": "shared", "risk": "export" },
+  "budget": { "maxCandidates": 8, "maxResponseBytes": 3072 },
+  "limits": { "depth": 2 }
+}
+```
+
+The CLI uses the same input forms as `summary`. This shell example uses
+`jq` and handles exit 3, which carries usable JSON. Inspect the hint before
+choosing whether to run the final command. Keep the result and its context private.
+
+```sh
+status=0
+codewiki workspace-impact auto --workspace "$WORKSPACE" --member "$MEMBER" \
+  --signals '{"risk":"export","scope":"shared"}' --limits '{"depth":2}' \
+  commits HEAD~1 HEAD > hint.json || status=$?
+[ "$status" -eq 0 ] || [ "$status" -eq 3 ] || exit "$status"
+jq '{selected,reason,status,gaps,omitted,next,members,candidates,reasons}' hint.json
+jq -e '.context' hint.json > hint-context.json || exit 3
+ID=$(jq -er '.candidates[0].id' hint.json) || exit 3
+codewiki workspace-impact expand --workspace "$WORKSPACE" \
+  --context hint-context.json --include sourceAnchors,relationshipPaths "$ID"
+```
+
+On the Live endpoint, set `CODEWIKI_WORKSPACE_DIR` and opt in with
+`CODEWIKI_MCP_IMPACT_HINTS=1` before starting the server. This adds
+`get_workspace_impact_hint` and `get_workspace_impact_expansion` to the
+read tools, including read-only sessions. Use the HTTP bodies without
+`workspaceId` at the top level. Keep the complete nested `context`.
+Unset the flag and restart to remove both schemas from tool discovery.
+Existing V1 tools remain available.
+
+### Reading a hint
+
+The following excerpt shows the relationship between a lead, its member
+and its terminal evidence. Ids are illustrative. A real response also
+includes the context, input basis, origin, scoped gaps and next checks.
+
+```json
+{
+  "selected": "hint", "reason": "contract", "status": "partial",
+  "members": [{ "id": "00000000000000000000000002", "name": "checkout" }],
+  "candidates": [{
+    "id": "c_000000000000000000000001", "member": 0, "kind": "member",
+    "reach": "expanded", "via": [0], "paths": 2,
+    "anchor": { "path": "package.json", "basis": "current" }
+  }],
+  "reasons": [{
+    "kind": "package-dependency", "strength": "manifest-only",
+    "freshness": "observed", "review": "derived", "effect": "propagation",
+    "package": { "name": "@demo/orders", "field": "dependencies" }
+  }],
+  "omitted": { "candidates": 3, "evidence": 4, "paths": 5, "unknown": true }
+}
+```
+
+Use zero-based `member` and `origin` indexes into `members` and each
+`via` index into `reasons`. The origin keeps its opaque member id. A
+resolved peer can use a unique Project id. Ambiguous and unavailable
+checkouts retain opaque ids and an explicit `checkout` state. An unavailable
+origin issues no candidates. Only `anchor` denotes an observed source
+location. Without one, `searchWithin` names the member or Feature scope
+to investigate. The target path may come from an unmaterialized change.
+Never use a display name as an identity. `paths` counts retained canonical paths
+for the target. Repeated terminal meanings share a reason. `reach`
+describes graph traversal, independent of whether a consumer will break.
+
+| Lead | Verify in authorized source |
+| --- | --- |
+| `input` | Compare the declared changes or seeds to the actual base, head and current checkout. An external proposal may exist only in the supplied diff. |
+| `manifest-only` | Resolve the publisher, imports, re-exports and use of the changed symbol. A dependency can be unaffected. |
+| `route-only` | Check the service, method, route parameters, response fields and actual caller. |
+| `reference` | Inspect the cited file, symbol or lines now, especially for stale, broken or uncaptured evidence. |
+| `stored` | Check the Connection's review, direction, freshness and current endpoints. |
+| `user-transition` | A Hand-over is a reason for review. Verify any claimed code dependency independently. |
+
+The engine has no general event graph. For events, search for topics,
+payload fields, subscribers, handlers and downstream keys, even if a
+different relationship produced a lead. Verify unaffected near matches.
+`next.search` offers bounded literal terms and `next.verify` identifies
+checks. Neither gives permission to read outside the caller's scope.
+
+### Expanding selected candidates
+
+With the HTTP helper used above, send an expansion to the detail route.
+
+```js
+const hint = await impact("/api/workspaces/impact", { ...request, mode: "hint", limits: { depth: 2 } });
+const ids = hint.candidates.flatMap(c => c.id ? [c.id] : []).slice(0, 5);
+if (hint.context && ids.length) {
+  const result = await impact("/api/workspaces/impact/detail", {
+    version: 1, mode: "expand", workspaceId: request.workspaceId, context: hint.context, ids,
+    include: ["sourceAnchors", "relationshipPaths", "freshness"],
+    maxResponseBytes: 6144
+  });
+  for (const item of result.items) {
+    console.log(item.id, item.paths?.map(path => path.map(i => result.evidence[i])));
+  }
+  console.log(result.gaps, result.omitted, result.hintOmitted);
+}
+```
+
+Pass one to five distinct `c_` ids. Duplicate arguments are coalesced
+(up to 25 raw entries). Each `items[].evidence` and path entry indexes
+`evidence`. The default includes locations, tests and symbol changes,
+complete paths and capture details. A narrower `include` keeps freshness,
+review, propagation, coverage, original omissions and verification advice.
+Only whole paths fit. The response visits selected targets in rounds.
+
+### Bounds, fallback and replay
+
+- `limits` governs computation independently of `budget`. The compact
+  request accepts the V1 scan, graph, changes and time limits. Summary and
+  detail output limits and `checkoutTokens` do not belong in this request.
+  The original time limit defaults to 15 seconds, up to 30 seconds.
+  Expansion can shorten it with `timeMs`.
+- Hints default to eight candidates (0–16) and 3,072 bytes. Expansion
+  defaults to 6,144 bytes. Both accept 1,024–8,192 bytes, measured on the
+  entire serialized UTF-8 JSON result including context. Transport framing,
+  the CLI newline and MCP descriptive text are separate.
+- `bounded` means the represented search was bounded. `partial` means
+  there are gaps or known omissions. `unavailable` requires source
+  fallback or an unresolved result. None proves that a change is safe.
+  CLI returns 3 for partial or unavailable results. MCP returns structured
+  evidence for these states and `isError` for a rejected request.
+- `omitted` gives known counts in the bounded graph. A hint counts
+  candidates left out, evidence without a displayed terminal reason, and
+  paths stopped by traversal or left without a candidate. `unknown: true`
+  flags unquantified work. Expansion reports omission counts within the
+  selected batch separately from `hintOmitted`. If mandatory scope and
+  warnings cannot fit, `overflow: true` returns no leads or context.
+- The application cache uses a separate `workspace-impact-hint-v1`
+  namespace with 64 hashed slots per Workspace and a 640 KiB maximum
+  per entry. A frozen request, snapshot digest, projection and ordered
+  canonical ids bind the issued aliases. Raw patches and source bodies
+  stay out of the cache. A cache write failure gives an explicit gap and
+  no expandable handles. Expansion checks membership, replays the same
+  bounded analysis and recomputes the issued selection. It cannot use
+  full-summary ids. An evicted or changed context requires a new hint.
+- Budget the whole investigation. Start with at most one optional hint,
+  expand at most two distinct batches when justified, and refresh at most
+  once after conflict within the remaining budget. Discard all old ids
+  on refresh. Never repeat an equivalent selection. Clients own this
+  cross-request budget. The study enforces its own 12-call ceiling with
+  one query and two distinct expansion batches. Stop on exhaustion and
+  report the remaining scope.
+
 ## Public contract
 
 - **Request** — WorkspaceImpactRequestSchema validates version, workspaceId,

@@ -40,7 +40,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { buildAuthoringGuide } from "@/lib/wiki/generation/authoring-guide";
 import { OperationError } from "@/lib/outcome";
-import { FLAG_SPELLINGS, readFailClosedEnv } from "@/lib/util/fail-closed-env";
+import { FLAG_SPELLINGS, readEnvFlag, readFailClosedEnv } from "@/lib/util/fail-closed-env";
 import { z } from "zod";
 import { getPageOp, getRoutingMapOp, listPageSlugs } from "@/lib/wiki/operations/operations";
 import { getRoutingMapTool } from "@/lib/wiki/operations/wiki-read-tools";
@@ -270,7 +270,8 @@ export function createCodewikiMcpServer(
   registerReadTools(server, policy, { authority });
   registerHealthTools(server, policy, { authority });
   registerWorkspaceMapReadTool(server);
-  registerWorkspaceImpactTools(server);
+  const impactHints = readEnvFlag("CODEWIKI_MCP_IMPACT_HINTS", process.env.CODEWIKI_MCP_IMPACT_HINTS, false);
+  registerWorkspaceImpactTools(server, impactHints);
   registerWorkspaceDiscoveryTools(server, !readOnly && authority === "direct");
   if (!readOnly) {
     registerWriteTools(server, { authority });
