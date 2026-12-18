@@ -1,10 +1,9 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,43 +55,23 @@ async function acquireFromAnotherProcess(lockDir: string) {
   expect(result.stdout.trim()).toBe("acquired");
 }
 
-function holdWindowsOwnerRecord(path: string) {
-  const script = `
-    $ErrorActionPreference = 'Stop'
-    $record = [IO.File]::Open($env:CODEWIKI_TEST_OWNER_RECORD, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-    try {
-      [Console]::WriteLine('ready')
-      [void][Console]::ReadLine()
-    } finally {
-      $record.Dispose()
-    }
-  `;
-  const child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], {
-    env: { ...process.env, CODEWIKI_TEST_OWNER_RECORD: path },
-    stdio: ["pipe", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  let stderr = "";
-  child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-  const lines = createInterface({ input: child.stdout });
-  const exited = new Promise<void>((done, reject) => {
-    child.once("error", reject);
-    child.once("close", (code) => {
-      if (code === 0) done();
-      else reject(new Error(`Owner-record fixture exited ${code}: ${stderr}`));
-    });
-  });
-  const ready = Promise.race([
-    once(lines, "line").then(([line]) => { expect(line).toBe("ready"); }),
-    exited.then(() => { throw new Error("Owner-record fixture exited before opening the handle"); }),
-  ]);
-  return {
-    ready,
-    async close() {
-      if (child.exitCode === null) child.stdin.end();
-      await exited;
-    },
-  };
+/**
+ * libuv's Windows open flag for a handle that shares nothing (`include/uv/win.h`).
+ * Node passes numeric flags through but does not export this one.
+ */
+const UV_FS_O_EXLOCK = 0x1000_0000;
+
+/**
+ * Hold `path` open the way an indexer or virus scanner can: with a handle that
+ * denies delete sharing, so Windows refuses to rename the file until it closes.
+ * libuv opens every file with full sharing except under `UV_FS_O_EXLOCK`. The
+ * handle lives in this process, because an external holder (Windows
+ * PowerShell) can take seconds to start on a loaded machine and ran these
+ * tests out of time.
+ */
+async function holdWindowsOwnerRecord(path: string) {
+  const record = await open(path, constants.O_RDONLY | UV_FS_O_EXLOCK);
+  return { close: () => record.close() };
 }
 
 function runWorker(env: Record<string, string>): Promise<void> {
@@ -271,7 +250,7 @@ describe("cross-process lock", () => {
   it("announces release while a Windows handle denies deletion through every retry", async ({ skip }) => {
     if (process.platform !== "win32") return skip("POSIX permits renaming an open file and has no Windows delete-sharing mode");
     const machineLocal = { machineLocal: true, waitMs: 0 };
-    let fixture: ReturnType<typeof holdWindowsOwnerRecord> | undefined;
+    let fixture: Awaited<ReturnType<typeof holdWindowsOwnerRecord>> | undefined;
     let owner = "";
     let marker = "";
     try {
@@ -280,8 +259,7 @@ describe("cross-process lock", () => {
         const { token } = JSON.parse(await readFile(join(lockDir, record!), "utf8"));
         owner = join(lockDir, record!);
         marker = `${lockDir}.released-${token}`;
-        fixture = holdWindowsOwnerRecord(owner);
-        await fixture.ready;
+        fixture = await holdWindowsOwnerRecord(owner);
       }, machineLocal);
 
       expect(vi.mocked(rename).mock.calls.filter(([from]) => from === owner)).toHaveLength(5);
@@ -298,7 +276,7 @@ describe("cross-process lock", () => {
     await writeFile(marker, "", { flag: "wx" });
     expect(await acquireCrossProcessLock(lockDir, machineLocal)).toBeNull();
     expect(await readdir(lockDir)).toEqual([`owner-${successor}.json`]);
-  }, 10_000);
+  });
 
   it("remembers a release across bundles when both the rename and marker write fail", async () => {
     const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
@@ -327,7 +305,7 @@ describe("cross-process lock", () => {
     if (process.platform !== "win32") return skip("POSIX permits renaming an open file and has no Windows delete-sharing mode");
     const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
     const machineLocal = { machineLocal: true, waitMs: 0 };
-    let fixture: ReturnType<typeof holdWindowsOwnerRecord> | undefined;
+    let fixture: Awaited<ReturnType<typeof holdWindowsOwnerRecord>> | undefined;
     let owner = "";
     let failures = 0;
     vi.mocked(writeFile).mockImplementation(async (path, value, options) => {
@@ -341,8 +319,7 @@ describe("cross-process lock", () => {
       await withCrossProcessLock(lockDir, async () => {
         const [record] = await readdir(lockDir);
         owner = join(lockDir, record!);
-        fixture = holdWindowsOwnerRecord(owner);
-        await fixture.ready;
+        fixture = await holdWindowsOwnerRecord(owner);
       }, machineLocal);
       expect(vi.mocked(rename).mock.calls.filter(([from]) => from === owner)).toHaveLength(5);
       expect(failures).toBe(1);
@@ -354,7 +331,7 @@ describe("cross-process lock", () => {
     // announce the release to this separate Node process.
     await acquireFromAnotherProcess(lockDir);
     expect(await readdir(dirname(lockDir))).toEqual([]);
-  }, 10_000);
+  }, 15_000);
 
   it("announces a release after the initial write and all six early retries failed", async () => {
     const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
