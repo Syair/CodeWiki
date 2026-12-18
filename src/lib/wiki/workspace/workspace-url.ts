@@ -33,6 +33,37 @@ export const WORKSPACES_URL = "/workspaces";
 const WORKSPACE_SEGMENT = "w";
 
 /**
+ * The cookie naming the Workspace this browser last opened, so `/` can open
+ * that Workspace's Feature map rather than one project. Presentation only:
+ * it is held by the browser, never by the registry, so two windows or two
+ * people on one machine keep their own, and `/` checks the Workspace still
+ * exists before following it. Choosing a project in the project switcher
+ * clears it, since that choice says the reader wants a project again.
+ */
+export const LAST_WORKSPACE_COOKIE = "codewiki-last-workspace";
+
+/** The `document.cookie` assignment that remembers `workspace` for a year. */
+export function rememberWorkspaceCookie(workspace: string): string {
+  return `${LAST_WORKSPACE_COOKIE}=${encodeURIComponent(workspace)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}
+
+/** The `document.cookie` assignment that forgets the last Workspace. */
+export function forgetWorkspaceCookie(): string {
+  return `${LAST_WORKSPACE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
+/** The Workspace id a {@link LAST_WORKSPACE_COOKIE} value names, or null when it names none. */
+export function readLastWorkspaceCookie(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const id = decodeURIComponent(value);
+    return id === "" ? null : id;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The screens of one Workspace, in the order its navigation lists them. The
  * Overview is the Workspace's own URL. `ask` is Workspace Ask's full page (COD-305),
  * `impact` the Workspace impact view (COD-309).

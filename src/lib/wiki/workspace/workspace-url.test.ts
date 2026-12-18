@@ -4,7 +4,11 @@ import type { ProjectId } from "@/lib/wiki/placement/policy";
 import type { ConnectionId } from "@/lib/wiki/workspace/workspace-map-file";
 import { scopedHref } from "@/components/wiki/project-link";
 import {
+  forgetWorkspaceCookie,
+  LAST_WORKSPACE_COOKIE,
   legacyWorkspaceRedirect,
+  readLastWorkspaceCookie,
+  rememberWorkspaceCookie,
   parseWorkspacePath,
   readWorkspaceMapPlace,
   readWorkspaceSearchQuery,
@@ -203,5 +207,25 @@ describe("Workspace Ask citation URLs (COD-305 review)", () => {
     const tokenless = new URL(workspaceAskCitationUrl("w1", citation), "http://localhost");
     tokenless.searchParams.delete("c");
     expect(readWorkspaceAskCitation(tokenless.searchParams)).toBeNull();
+  });
+});
+
+describe("The last Workspace cookie", () => {
+  const valueOf = (assignment: string) => assignment.split(";")[0].slice(LAST_WORKSPACE_COOKIE.length + 1);
+
+  it("round-trips an id that needs encoding", () => {
+    const id = "team a/b; c=d";
+    expect(readLastWorkspaceCookie(valueOf(rememberWorkspaceCookie(id)))).toBe(id);
+  });
+
+  it("is scoped to the whole app and forgotten by expiring it", () => {
+    expect(rememberWorkspaceCookie("w1")).toContain("Path=/");
+    expect(forgetWorkspaceCookie()).toContain("Max-Age=0");
+    expect(readLastWorkspaceCookie(valueOf(forgetWorkspaceCookie()))).toBeNull();
+  });
+
+  it("names no Workspace when absent or malformed", () => {
+    expect(readLastWorkspaceCookie(undefined)).toBeNull();
+    expect(readLastWorkspaceCookie("%E0%A4%A")).toBeNull();
   });
 });
