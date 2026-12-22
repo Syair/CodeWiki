@@ -114,12 +114,12 @@ export function OverviewFlowView({
                     key={frame.key}
                     data-frame={frame.key}
                     style={placed(rect)}
-                    className="rounded-xl border border-border bg-muted/30"
+                    className="rounded-xl border border-border bg-background/70"
                   >
                     <Link
                       href={featureMapWikiUrl({ domain: frame.key })}
                       scroll={false}
-                      className={`absolute left-3 top-1.5 truncate rounded text-xs font-semibold text-muted-foreground hover:text-foreground ${FOCUS}`}
+                      className={`absolute left-3 top-1.5 truncate rounded text-xs font-semibold text-foreground/85 hover:text-primary ${FOCUS}`}
                       style={{ maxWidth: rect.width - 24 }}
                     >
                       {frame.name}

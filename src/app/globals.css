@@ -40,6 +40,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-canvas: var(--canvas);
+  --color-flow-line: var(--flow-line);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -60,6 +61,8 @@
   /* The ground a diagram is drawn on: a step below the page, so its white boxes lift off it. */
   --canvas: oklch(0.973 0.004 277);
   --canvas-dot: oklch(0.9 0.008 277);
+  /* An arrow at rest: brand-tinted, so the flow reads before the boxes' borders do. */
+  --flow-line: oklch(0.6 0.07 277);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.205 0 0);
   /* Indigo brand accent — drives links, primary buttons, active nav, focus
@@ -103,6 +106,7 @@
   --card-foreground: oklch(0.985 0 0);
   --canvas: oklch(0.17 0.004 277);
   --canvas-dot: oklch(0.26 0.008 277);
+  --flow-line: oklch(0.6 0.07 277);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
   /* A light indigo also has to carry small type on filled controls. */

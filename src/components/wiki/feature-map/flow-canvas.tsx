@@ -80,7 +80,7 @@ export const DASHES = { dashed: "5 4", dotted: "1.5 3", "dash-dot": "8 3 1.5 3" 
 
 const STROKE: Record<FlowEmphasis, string> = {
   lit: "stroke-primary fill-primary",
-  plain: "stroke-muted-foreground/70 fill-muted-foreground/70",
+  plain: "stroke-flow-line fill-flow-line",
   faded: "stroke-muted-foreground/25 fill-muted-foreground/25",
 };
 

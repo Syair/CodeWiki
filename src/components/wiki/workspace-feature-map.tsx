@@ -397,9 +397,9 @@ function MapCanvas({
               key={frame.identity}
               data-member-frame={frame.name}
               style={placed(rect)}
-              className={`rounded-xl border ${frame.projectId ? "border-border bg-muted/30" : "border-dashed border-border"}`}
+              className={`rounded-xl border ${frame.projectId ? "border-border bg-background/70" : "border-dashed border-border"}`}
             >
-              <p className="truncate px-2.5 pt-1 text-xs font-semibold leading-5 text-muted-foreground">{frame.name}</p>
+              <p className="truncate px-3 pt-1.5 text-xs font-semibold leading-5 text-foreground/85">{frame.name}</p>
               {note && (
                 <p
                   style={placed(inside(note, rect))}
