@@ -143,7 +143,7 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
               <Gauge className="size-3.5" />
               wiki-wide coverage
             </div>
-            <h1 className="mt-1 text-2xl font-semibold">Coverage Map</h1>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight">Coverage Map</h1>
           </div>
           <div className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
             <Link href="/wiki/coverage" className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground">
@@ -241,7 +241,7 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
             </div>
           ) : null}
 
-          <div className="relative min-h-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_center,var(--color-border)_1px,transparent_1px)] bg-[size:22px_22px]">
+          <div className="relative min-h-0 flex-1 overflow-hidden flow-ground">
             <div
               className={`h-full origin-center transition-all duration-300 ease-out motion-reduce:transition-none ${
                 phase === "out"
@@ -269,18 +269,16 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
                 </div>
               </div>
             ) : null}
-
-            <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-border bg-background/90 p-2.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur">
-              <div className="flex flex-wrap gap-3">
-                {TIER_ORDER.map((tier) => (
-                  <span key={tier} className="flex items-center gap-1.5">
-                    <span className={`size-2 rounded-full ${TIER[tier].dotBg}`} />
-                    {TIER[tier].label}
-                  </span>
-                ))}
-              </div>
-              <p className="mt-1.5">File size = import degree · aggregate bars = tier mix</p>
-            </div>
+          </div>
+          {/* Under the map, not over it: a level can fill the canvas to its last row. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-background px-4 py-2 text-[11px] text-muted-foreground">
+            {TIER_ORDER.map((tier) => (
+              <span key={tier} className="flex items-center gap-1.5">
+                <span className={`size-2 rounded-full ${TIER[tier].dotBg}`} />
+                {TIER[tier].label}
+              </span>
+            ))}
+            <span>File size = import degree · aggregate bars = tier mix</span>
           </div>
         </section>
 
