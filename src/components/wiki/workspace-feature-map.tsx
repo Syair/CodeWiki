@@ -1275,7 +1275,7 @@ export function WorkspaceFeatureMap({
     >
       <div className="mx-auto w-full max-w-[99rem] px-5 pb-24 pt-8 sm:px-8">
         <Crumbs workspace={workspace} view={view} />
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
+        <h1 className="flex items-center gap-2.5 text-3xl font-semibold tracking-tight">
           <MapIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           {/* A Workspace name may be one unbroken word of 80 characters: it breaks rather than widen the page. */}
           <span className="min-w-0 [overflow-wrap:anywhere]">{workspace.name}: Feature map</span>

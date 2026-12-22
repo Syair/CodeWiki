@@ -140,14 +140,15 @@ export function WorkspaceView({ section, selected, projects }: Props) {
       tabIndex={0}
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <div className="mx-auto w-full max-w-4xl px-4 pb-24 pt-8 sm:px-8 sm:pt-10">
+      {/* The Overview is read for its diagram, so it takes the room one needs; the other screens are lists and forms. */}
+      <div className={`mx-auto w-full px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${section === "overview" ? "max-w-6xl" : "max-w-4xl"}`}>
         <div className="mb-2 flex items-center gap-2">
           <FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className={`min-w-0 font-mono text-xs text-muted-foreground ${WRAP}`}>
             {heading ? selected.name : "Workspace"} · this machine only
           </span>
         </div>
-        <h1 className={`text-2xl font-semibold ${WRAP}`}>{heading ?? selected.name}</h1>
+        <h1 className={`text-3xl font-semibold tracking-tight ${WRAP}`}>{heading ?? selected.name}</h1>
         {section === "overview" && (
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground" data-project-count>
             {readable
@@ -439,9 +440,9 @@ function MemberGlance({ workspace, titleId }: { workspace: ReadableSelection; ti
       {members.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">This workspace has no projects.</p>
       ) : (
-        <ul aria-label="Projects at a glance" className="mt-3 divide-y divide-border rounded-lg border border-border">
+        <ul aria-label="Projects at a glance" className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {members.map((member) => (
-            <li key={member.identity} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+            <li key={member.identity} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-4 py-3 text-sm shadow-xs">
               <span className={`min-w-0 font-medium ${WRAP}`}>{member.name}</span>
               {member.gap ? (
                 <span className={CHIP_WARN}>
@@ -476,7 +477,7 @@ function MemberGlance({ workspace, titleId }: { workspace: ReadableSelection; ti
 function MemberRow({ member }: { member: MemberCard }) {
   const map = mapWords(member);
   return (
-    <li className="rounded-lg border border-border p-4" data-member-card={member.identity}>
+    <li className="rounded-lg border border-border bg-card p-4 shadow-xs" data-member-card={member.identity}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`min-w-0 text-sm font-semibold ${WRAP}`}>{member.name}</span>
         {member.gap ? (
