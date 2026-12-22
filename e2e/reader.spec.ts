@@ -114,3 +114,12 @@ test("skip link jumps past the header and the whole page forest", async ({ page 
 
   await expect(page.locator("#main-content")).toBeFocused();
 });
+
+test("a dialog opened from the header is centred on the window, not on the header", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create a new page" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
