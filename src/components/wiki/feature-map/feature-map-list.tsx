@@ -14,7 +14,7 @@ import { EvidenceMark, useFeatureVerdict } from "./map-verdicts";
 import { plural } from "./plural";
 
 const COUNT = "text-xs font-normal tabular-nums text-muted-foreground";
-const LIST = "divide-y divide-border overflow-hidden rounded-lg border border-border";
+const LIST = "divide-y divide-border overflow-hidden rounded-xl border border-border bg-card";
 const ROW =
   "px-3 py-2.5 transition-colors motion-reduce:transition-none hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4";
 

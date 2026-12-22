@@ -63,7 +63,7 @@
   /* The ground a diagram is drawn on: a step below the page, so its white boxes lift off it. */
   --canvas: oklch(0.973 0.004 277);
   --canvas-dot: oklch(0.9 0.008 277);
-  --canvas-edge: oklch(0.55 0.05 277 / 16%);
+  --canvas-edge: oklch(0.55 0.05 277 / 10%);
   /* An arrow at rest: brand-tinted, so the flow reads before the boxes' borders do. */
   --flow-line: oklch(0.58 0.06 277);
   /* A name from the code inside prose: set apart by its ground, not by a hue that competes with links. */
@@ -114,7 +114,7 @@
   --card-foreground: oklch(0.985 0 0);
   --canvas: oklch(0.15 0.007 277);
   --canvas-dot: oklch(0.25 0.012 277);
-  --canvas-edge: oklch(0.75 0.08 277 / 18%);
+  --canvas-edge: oklch(0.75 0.08 277 / 11%);
   --flow-line: oklch(0.66 0.06 277);
   --code: oklch(0.275 0.014 277);
   --code-foreground: oklch(0.88 0.03 277);
