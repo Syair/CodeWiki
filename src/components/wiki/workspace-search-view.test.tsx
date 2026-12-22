@@ -70,6 +70,26 @@ describe("SearchResults", () => {
     });
   });
 
+  it("names the members with no hit in one line, after the ones with hits", () => {
+    render(
+      <SearchResults
+        workspaceId="shop"
+        query="checkout"
+        members={[
+          result({ name: "docs" }),
+          result({ name: "backend", projectId: BACKEND, pages: [page("orders-api", "Orders API")] }),
+          result({ name: "mobile" }),
+          result({ name: "worker", failures: [{ search: "pages", message: "Page search failed" }] }),
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual([
+      "Results in backend",
+      "Results in worker",
+    ]);
+    expect(screen.getByText("No matches in docs, mobile.")).toBeVisible();
+  });
+
   it("opens two projects' Pages of the same slug each in its own project", () => {
     render(
       <SearchResults
