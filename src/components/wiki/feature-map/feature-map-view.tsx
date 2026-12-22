@@ -187,7 +187,10 @@ export function FeatureMapView({
       data-relation-root
       className="min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <div className={`mx-auto px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${list ? "max-w-3xl" : "max-w-[99rem] md:px-5 md:pt-6"}`}>
+      {/* transition-none: the reduced-motion floor in globals.css gives every
+          element a 0.01ms transition, and the width would still be the list's
+          when an opened Feature is measured and scrolled to. */}
+      <div className={`mx-auto transition-none px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${list ? "max-w-3xl" : "max-w-[99rem] md:px-5 md:pt-6"}`}>
         <div className={MAP_CONTAINER}>
           <div className="mb-2 flex items-center gap-2">
             <LayoutGrid className="size-4 text-muted-foreground" aria-hidden />
@@ -299,6 +302,7 @@ export function FeatureMapView({
       </div>
       <RelationPreview
         level={level}
+        opened={openedFrom !== null}
         up={
           selected && overview
             ? featureMapWikiUrl({ overview: true })
