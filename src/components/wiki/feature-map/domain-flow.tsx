@@ -73,11 +73,14 @@ function FeatureNode({ feature, emphasis, selected }: { feature: FeatureBox; emp
 export function DomainFlowView({
   laid,
   selected,
+  up,
   failedBindings,
 }: {
   laid: LaidOutDomain;
   /** The Feature the URL names, when it sits in this Feature domain. */
   selected: FeatureView | null;
+  /** Where closing that Feature leads; this Feature domain when the reader came from nowhere else. */
+  up?: string;
   failedBindings: readonly FailedBinding[];
 }) {
   const { flow, layout, labels, boxLabels } = laid;
@@ -233,7 +236,7 @@ export function DomainFlowView({
             key={selected.feature.featureId}
             view={selected}
             failedBindings={failedBindings}
-            up={featureMapWikiUrl({ domain: flow.key })}
+            up={up ?? featureMapWikiUrl({ domain: flow.key })}
           />
         )}
       </div>

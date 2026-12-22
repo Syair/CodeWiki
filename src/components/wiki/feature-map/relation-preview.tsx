@@ -22,7 +22,7 @@ export function rememberReturnFocus(id: string | null): void {
 // A collapsed overview group stands in for each of its Features, including on a direct link.
 const cardsOf = (root: ParentNode, id: string) =>
   root.querySelectorAll<HTMLElement>(
-    `[data-feature-id="${id}"], [data-domain-key="${id}"], [data-alone-features~="${id}"]`,
+    `[data-feature-id="${id}"], [data-domain-key="${id}"], [data-alone-features~="${id}"], [data-list-feature="${id}"]`,
   );
 
 /**

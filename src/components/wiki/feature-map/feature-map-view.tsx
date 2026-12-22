@@ -116,6 +116,7 @@ export function FeatureMapView({
   map,
   place = FIRST_LEVEL,
   selected,
+  openedFrom = null,
   notice,
   failedBindings = [],
   generate,
@@ -126,6 +127,8 @@ export function FeatureMapView({
   place?: Place;
   /** The Feature the URL names: its Feature domain is then open, whatever `place` says. */
   selected: FeatureView | null;
+  /** The list this Feature was opened from, which closing it returns to; its Feature domain otherwise. */
+  openedFrom?: Place | null;
   /** Shown above the map: a Feature the URL named and the map does not hold, a shadowed Page. */
   notice?: React.ReactNode;
   /** The refused bindings of the selected Feature. */
@@ -246,6 +249,7 @@ export function FeatureMapView({
                   key={open.key}
                   laid={flows.domains[open.key]!}
                   selected={selected}
+                  up={openedFrom ? featureMapWikiUrl(openedFrom) : undefined}
                   failedBindings={failedBindings}
                 />
               ) : (
@@ -299,7 +303,7 @@ export function FeatureMapView({
           selected && overview
             ? featureMapWikiUrl({ overview: true })
             : selected && open
-              ? featureMapWikiUrl({ domain: open.key })
+              ? featureMapWikiUrl(openedFrom ?? { domain: open.key })
               : open
                 ? featureMapWikiUrl({ domain: parent })
                 : null

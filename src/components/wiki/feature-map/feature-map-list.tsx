@@ -31,6 +31,7 @@ function FeatureRow({ feature, states }: { feature: Feature; states: LinkStates 
     <li>
       <Link
         href={featureWikiUrl(feature)}
+        data-list-feature={feature.featureId}
         // A fact of the row, apart from its words: a Feature's own name may say "State chart".
         data-links-state-chart={chart ? "" : undefined}
         className={`block ${ROW}`}
