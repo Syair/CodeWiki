@@ -36,7 +36,7 @@ import {
 } from "@/lib/wiki/workspace/workspace-map";
 import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
-import { BOX_EMPHASIS, DASHES, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
+import { BOX_EMPHASIS, DASHES, FlowCanvas, placed, placedFrame, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
 import { plural } from "@/components/wiki/feature-map/plural";
 import { connectionSentence, ConnectionEvidenceList, ConnectionWords } from "@/components/wiki/workspace-connection-words";
 import {
@@ -396,7 +396,7 @@ function MapCanvas({
             <li
               key={frame.identity}
               data-member-frame={frame.name}
-              style={placed(rect)}
+              style={placedFrame(rect)}
               className={`rounded-xl border ${frame.projectId ? "border-border bg-background/70" : "border-dashed border-border"}`}
             >
               <p className="truncate px-3 pt-1.5 text-xs font-semibold leading-5 text-foreground/85">{frame.name}</p>

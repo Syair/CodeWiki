@@ -62,7 +62,7 @@
   --canvas: oklch(0.973 0.004 277);
   --canvas-dot: oklch(0.9 0.008 277);
   /* An arrow at rest: brand-tinted, so the flow reads before the boxes' borders do. */
-  --flow-line: oklch(0.6 0.07 277);
+  --flow-line: oklch(0.58 0.06 277);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.205 0 0);
   /* Indigo brand accent — drives links, primary buttons, active nav, focus
@@ -106,7 +106,7 @@
   --card-foreground: oklch(0.985 0 0);
   --canvas: oklch(0.17 0.004 277);
   --canvas-dot: oklch(0.26 0.008 277);
-  --flow-line: oklch(0.6 0.07 277);
+  --flow-line: oklch(0.66 0.06 277);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
   /* A light indigo also has to carry small type on filled controls. */

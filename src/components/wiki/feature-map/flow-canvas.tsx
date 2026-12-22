@@ -21,9 +21,18 @@ export type CanvasArrow = {
   data?: Record<`data-${string}`, string>;
 };
 
-/** Where a box or a label goes, as an inline style over the canvas. */
+/** Where a box or a label goes, as an inline style over the canvas, above every arrow. */
 export function placed(rect: Rect): React.CSSProperties {
-  return { position: "absolute", left: rect.x, top: rect.y, width: rect.width, height: rect.height };
+  return { position: "absolute", left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: 2 };
+}
+
+/**
+ * Where a frame of boxes goes: under the arrows, which cross its ground, while
+ * the boxes placed in it stay above them. It has no layer of its own, since
+ * one would hold its boxes under the arrows too.
+ */
+export function placedFrame(rect: Rect): React.CSSProperties {
+  return { ...placed(rect), zIndex: "auto" };
 }
 
 const ARROW_HEAD = 7;
@@ -88,7 +97,7 @@ const STROKE: Record<FlowEmphasis, string> = {
 const CONNECTION_STROKE = "stroke-sky-700/80 fill-sky-700/80 dark:stroke-sky-300/80 dark:fill-sky-300/80";
 
 /**
- * A laid-out flow diagram: the arrows drawn in one SVG under the boxes,
+ * A laid-out flow diagram: the arrows drawn in one SVG under the boxes and over their frames,
  * and the boxes and labels the caller places over it with {@link placed}.
  * The SVG is a picture of what the boxes and labels already say in words,
  * so it is hidden from assistive technology; each arrow's sentence is the
@@ -119,12 +128,12 @@ export function FlowCanvas({
         ? "[view-transition-name:fm-flow] max-h-[max(15rem,calc(100dvh-22rem))] overflow-auto @min-[60rem]:max-h-[max(15rem,calc(100dvh-16rem))]"
         : "overflow-x-auto overflow-y-hidden"}`}
     >
-      <div className="relative mx-auto" style={{ width: layout.width, height: layout.height }}>
+      <div className="relative isolate mx-auto" style={{ width: layout.width, height: layout.height }}>
         <svg
           aria-hidden
           width={layout.width}
           height={layout.height}
-          className="pointer-events-none absolute inset-0 overflow-visible"
+          className="pointer-events-none absolute inset-0 z-[1] overflow-visible"
         >
           {arrows.map((arrow) => {
             const points = layout.arrows[arrow.id]?.points ?? [];
