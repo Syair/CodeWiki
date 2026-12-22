@@ -75,7 +75,8 @@ function route(points: readonly Point[]): string {
     .join(" ");
 }
 
-const DASHES = { dashed: "5 4", dotted: "1.5 3", "dash-dot": "8 3 1.5 3" } as const;
+/** The pattern each kind of line that is not solid is drawn with, here and in a legend. */
+export const DASHES = { dashed: "5 4", dotted: "1.5 3", "dash-dot": "8 3 1.5 3" } as const;
 
 const STROKE: Record<FlowEmphasis, string> = {
   lit: "stroke-primary fill-primary",

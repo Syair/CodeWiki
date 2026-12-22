@@ -33,6 +33,7 @@ import type { PageFreshnessReading } from "@/lib/wiki/freshness/page-freshness";
 import { sameCommit } from "@/lib/wiki/freshness/freshness-summary";
 import { freshnessAnchor } from "@/lib/wiki/placement/placement-summary";
 import { FRESHNESS_OPEN, FRESHNESS_PARAM } from "@/lib/wiki/placement/reader-url";
+import { InlineCode } from "./inline-code";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl, slugPageUrl } from "@/lib/wiki/page/page-url";
@@ -358,7 +359,7 @@ export function ReaderShell({
                               : "-ml-px border-transparent text-muted-foreground hover:text-foreground"
                           }`}
                         >
-                          {e}
+                          <InlineCode text={e} />
                         </a>
                       </li>
                     );

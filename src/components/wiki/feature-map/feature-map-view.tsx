@@ -11,6 +11,7 @@ import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureMapWikiUrl, type FeatureMapPlace } from "@/lib/wiki/placement/reader-url";
 import type { FeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
 import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
+import { InlineCode } from "@/components/wiki/inline-code";
 import { AppFlowDiagram } from "./app-flow";
 import { DomainFlowView } from "./domain-flow";
 import { DETAIL_ID, DETAIL_TITLE_ID, PANEL_TITLE_ID } from "./feature-dom-id";
@@ -207,8 +208,8 @@ export function FeatureMapView({
             </div>
           ) : (
             <>
-              <p className="mt-3 max-w-3xl text-sm leading-relaxed">{map.appScope}</p>
-              <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+              <p className="mt-3 max-w-3xl text-sm leading-relaxed"><InlineCode text={map.appScope} /></p>
+              <p className="mb-5 mt-2 max-w-3xl text-sm text-muted-foreground">
                 {orientation(map, linkStates)}{" "}
                 {list
                   ? "Pick a Feature to read what it is for, then follow it to its Pages and State charts."
@@ -237,7 +238,7 @@ export function FeatureMapView({
               <FeatureMapList map={map} open={place.open} linkStates={linkStates} />
             </div>
           ) : (
-            <div className={open ? "mt-2" : "mt-8"}>
+            <div className={open ? "mt-2" : "mt-5"}>
               {overview ? (
                 <OverviewFlowView laid={flows.overview} selected={selected} failedBindings={failedBindings} />
               ) : open && flows.domains[open.key] ? (

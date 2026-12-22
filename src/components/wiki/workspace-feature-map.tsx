@@ -36,7 +36,7 @@ import {
 } from "@/lib/wiki/workspace/workspace-map";
 import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
-import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
+import { BOX_EMPHASIS, DASHES, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
 import { plural } from "@/components/wiki/feature-map/plural";
 import { connectionSentence, ConnectionEvidenceList, ConnectionWords } from "@/components/wiki/workspace-connection-words";
 import {
@@ -1149,6 +1149,69 @@ function ConnectionDetail({
   );
 }
 
+/** What each kind of line and box is drawn as, beside its name. A picture of what {@link HowToRead} says in words. */
+const LEGEND: { name: string; line?: string; className?: string; box?: string }[] = [
+  { name: "Hand-over" },
+  { name: "Hand-over between members", line: DASHES.dashed },
+  { name: "API call", line: DASHES.dotted },
+  { name: "Connection", line: DASHES["dash-dot"], className: "stroke-sky-700 fill-sky-700 dark:stroke-sky-300 dark:fill-sky-300" },
+  { name: "External", box: "border-2 border-double border-sky-700/60 dark:border-sky-300/60" },
+];
+
+/**
+ * The map's key: a sample of each line at a glance, and the whole of how the
+ * map reads one click away, so the diagram and not its manual is what a
+ * reader lands on.
+ */
+function HowToRead() {
+  return (
+    <div className="mt-3">
+      <ul aria-hidden className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+        {LEGEND.map(({ name, line, className, box }) => (
+          <li key={name} className="flex items-center gap-1.5">
+            {box ? (
+              <span className={`inline-block h-3.5 w-6 rounded-sm ${box}`} />
+            ) : (
+              <svg width="28" height="8" className={className ?? "stroke-muted-foreground fill-muted-foreground"}>
+                <path d="M1 4 H21" strokeWidth="1.5" strokeDasharray={line} fill="none" />
+                <polygon points="27,4 20,0.5 20,7.5" stroke="none" />
+              </svg>
+            )}
+            {name}
+          </li>
+        ))}
+      </ul>
+      <details className="group mt-2 max-w-3xl text-sm">
+        <summary
+          className={`inline-flex cursor-pointer list-none items-center gap-1 rounded text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden ${FOCUS}`}
+        >
+          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+          How to read this map
+        </summary>
+        <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-6 text-muted-foreground">
+          <li>A solid or dashed arrow is a hand-over from one Feature to the next, dashed when it crosses members.</li>
+          <li>
+            A dotted arrow is an API call, from the Feature whose files make the request to the Feature whose files
+            serve it. A request that an approved &ldquo;calls&rdquo; Connection cites, unchanged since, is drawn as that
+            Connection, its label counting the requests; the raw arrows are one switch away.
+          </li>
+          <li>
+            A box outside every member is an External, a system the members work with. A dash-dot arrow labelled with a
+            verb is a Connection, what the system does between them; its label says &ldquo;changed&rdquo; or
+            &ldquo;broken&rdquo; when code it cites in a member changed or went away. Pick its label to read it beside
+            the map.
+          </li>
+          <li>Each kind of line can be left off the map without changing anything stored.</li>
+          <li>
+            Features are not changed here: a Feature opens in its own project to change its map. The Externals and
+            Connections are this Workspace&rsquo;s, and are added and changed below the map.
+          </li>
+        </ul>
+      </details>
+    </div>
+  );
+}
+
 /**
  * A **Workspace**'s Feature map: every member's Features on one diagram, with
  * every hand-over and API call between two of them, and the selected Feature
@@ -1210,26 +1273,18 @@ export function WorkspaceFeatureMap({
       tabIndex={0}
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <div className="mx-auto w-full max-w-7xl px-5 pb-24 pt-10 sm:px-8">
+      <div className="mx-auto w-full max-w-[99rem] px-5 pb-24 pt-8 sm:px-8">
         <Crumbs workspace={workspace} view={view} />
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <MapIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           {/* A Workspace name may be one unbroken word of 80 characters: it breaks rather than widen the page. */}
           <span className="min-w-0 [overflow-wrap:anywhere]">{workspace.name}: Feature map</span>
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Every member&rsquo;s Features on one map, read from each member&rsquo;s own Feature map and code. A solid or
-          dashed arrow is a hand-over from one Feature to the next, dashed when it crosses members; a dotted arrow is an
-          API call, from the Feature whose files make the request to the Feature whose files serve it. A box outside
-          every member is an External, a system the members work with, and a dash-dot arrow labelled with a verb is a
-          Connection, what the system does between them; its label says &ldquo;changed&rdquo; or &ldquo;broken&rdquo; when
-          code it cites in a member changed or went away. An API call request that an approved &ldquo;calls&rdquo;
-          Connection cites, unchanged since, is drawn as that Connection, its label counting the requests; the raw
-          arrows are one switch away. Pick a Feature or an External to light every path through it, or a Connection&rsquo;s
-          label to read it, in the panel beside the map; each kind of line can be left off the map without changing
-          anything stored. Features are not changed here: a Feature opens in its own project to change its map. The
-          Externals and Connections are this Workspace&rsquo;s, and are added and changed below the map.
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+          Every member&rsquo;s Features on one map, read from each member&rsquo;s own Feature map and code. Pick a Feature
+          or an External to light every path through it.
         </p>
+        <HowToRead />
 
         <MapSelectionFocus subjectKey={subjectKey} headingId={headingId} />
         {view.missing && (
