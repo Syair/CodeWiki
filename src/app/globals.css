@@ -40,6 +40,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-canvas: var(--canvas);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
   --color-flow-line: var(--flow-line);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -63,6 +65,9 @@
   --canvas-dot: oklch(0.9 0.008 277);
   /* An arrow at rest: brand-tinted, so the flow reads before the boxes' borders do. */
   --flow-line: oklch(0.58 0.06 277);
+  /* A name from the code inside prose: set apart by its ground, not by a hue that competes with links. */
+  --code: oklch(0.945 0.006 277);
+  --code-foreground: oklch(0.32 0.04 277);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.205 0 0);
   /* Indigo brand accent — drives links, primary buttons, active nav, focus
@@ -109,6 +114,8 @@
   --canvas: oklch(0.15 0.007 277);
   --canvas-dot: oklch(0.25 0.012 277);
   --flow-line: oklch(0.66 0.06 277);
+  --code: oklch(0.275 0.014 277);
+  --code-foreground: oklch(0.88 0.03 277);
   --popover: oklch(0.235 0.011 277);
   --popover-foreground: oklch(0.985 0 0);
   /* A light indigo also has to carry small type on filled controls. */
@@ -291,7 +298,7 @@
     @apply my-8 border-border;
   }
   .prose-content code {
-    @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-teal-700 dark:text-teal-300;
+    @apply rounded-[5px] bg-code px-1 py-0.5 font-mono text-[0.85em] text-code-foreground;
   }
   .prose-content pre {
     @apply my-4 overflow-x-auto rounded-lg border border-border bg-muted/50 p-4 text-[14px] leading-6;
