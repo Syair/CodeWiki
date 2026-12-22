@@ -21,12 +21,12 @@ export function AtAGlance({
   return (
     <section
       aria-label="At a glance"
-      className="my-6 overflow-hidden rounded-xl border border-border bg-card shadow-xs"
+      className="my-6 overflow-hidden rounded-xl border border-primary/25 bg-card shadow-xs"
     >
-      <p className="m-0 border-b border-border bg-primary/5 px-4 py-2 text-[11px] font-semibold uppercase leading-4 tracking-wider text-primary">
+      <p className="m-0 border-b border-primary/25 bg-primary/5 px-4 py-2 text-[11px] font-semibold uppercase leading-4 tracking-wider text-primary">
         At a glance
       </p>
-      <dl className="grid gap-px bg-border sm:grid-cols-2">
+      <dl className="grid gap-px bg-primary/15 sm:grid-cols-2">
         {items.map(([label, value], index) => (
           <div
             key={label}

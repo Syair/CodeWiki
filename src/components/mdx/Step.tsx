@@ -10,7 +10,7 @@ export function Step({ number, title, children }: MdxProps<"Step">) {
   return (
     <li className="flex gap-4">
       <div className="flex shrink-0 flex-col items-center">
-        <div className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold tabular-nums text-primary">
+        <div className="flex size-8 items-center justify-center rounded-full bg-primary/12 text-sm font-semibold tabular-nums text-primary">
           {number}
         </div>
         <div className="mt-2 w-px flex-1 bg-border" />
