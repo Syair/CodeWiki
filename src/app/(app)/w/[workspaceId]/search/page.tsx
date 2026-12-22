@@ -50,7 +50,7 @@ export default async function WorkspaceSearchPage({
             {name} · this machine only
           </span>
         </div>
-        <h1 className="text-2xl font-semibold">Search</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Search</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Search Page titles and text, capabilities, Features and State charts in each project.
           Up to five hits per type and project. Map results are navigation links and do not supply Page evidence to Ask.

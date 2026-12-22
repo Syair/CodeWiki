@@ -308,7 +308,7 @@ export function DriftDashboard({
         )}
 
         {runMetrics && !running && (
-          <div className="mt-4 rounded-lg border border-border bg-muted/30 px-4 py-3">
+          <div className="mt-4 rounded-lg border border-border bg-card px-4 py-3">
             <p className="text-xs font-medium">Last refresh run</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {runMetrics.agentCalls} Agent call
@@ -460,7 +460,7 @@ function RefreshRunProgress({
 
   return (
     <section
-      className="mt-4 rounded-lg border border-border bg-muted/20 px-4 py-3"
+      className="mt-4 rounded-lg border border-border bg-card px-4 py-3"
       aria-label="Page refresh progress"
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -584,7 +584,7 @@ function PageRow({
   const expandable = drifted.length > 0 || instruction !== null;
 
   return (
-    <li className="rounded-lg border border-border bg-background px-4 py-3">
+    <li className="rounded-lg border border-border bg-card px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span
           className={`size-2 shrink-0 rounded-full ${STATE_DOT[page.state]}`}

@@ -380,7 +380,7 @@ function FocusedPanel({
           </span>
         )}
       </div>
-      <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">{page.title}</h1>
 
       {page.status === "done" && (
         <div className="mt-6 flex items-start gap-3 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 dark:border-emerald-900 dark:bg-emerald-950/40">

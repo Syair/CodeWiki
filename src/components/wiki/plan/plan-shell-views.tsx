@@ -326,7 +326,7 @@ export function ErrorView({
         <AlertCircle className="size-8 text-red-600 dark:text-red-400" />
       </div>
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Outline run failed</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Outline run failed</h1>
         {phaseAtError && (
           <p className="mt-1 text-xs text-muted-foreground">
             during phase: <code className="font-mono">{phaseAtError}</code>
