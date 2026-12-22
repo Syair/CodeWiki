@@ -495,7 +495,7 @@ function MapCanvas({
             data-connection-label={arrow.id}
             {...(selected && { "data-selected": "true" })}
             {...(isDrifted(drift) && { "data-connection-drift": drift })}
-            className={`truncate rounded bg-background/90 px-1 text-center text-[11px] italic leading-[18px] hover:underline ${tone} ${
+            className={`truncate rounded bg-canvas px-1 text-center text-[11px] italic leading-[18px] hover:underline ${tone} ${
               selected ? "ring-2 ring-primary" : ""
             }`}
           >

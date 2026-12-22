@@ -176,7 +176,7 @@ export function DomainFlowView({
                     aria-hidden
                     style={placed(rect)}
                     title={arrow.handOvers.map(handOverSentence).join("\n")}
-                    className={`truncate rounded bg-background/90 px-1 text-[11px] leading-[18px] ${
+                    className={`truncate rounded bg-canvas px-1 text-[11px] leading-[18px] ${
                       emphasis === "lit" ? "text-foreground" : "text-muted-foreground"
                     }`}
                   >

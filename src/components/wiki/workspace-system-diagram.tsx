@@ -274,7 +274,7 @@ export function WorkspaceSystemDiagram({
                 className={`inline-flex items-center gap-1 truncate rounded border px-1 text-left text-[11px] leading-4 ${FOCUS} ${
                   isOpen
                     ? "border-primary bg-primary/10 text-foreground"
-                    : "border-transparent bg-background/90 text-muted-foreground hover:border-border hover:text-foreground"
+                    : "border-transparent bg-canvas text-muted-foreground hover:border-border hover:text-foreground"
                 }`}
               >
                 {unverified && <CircleHelp className="size-3 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />}

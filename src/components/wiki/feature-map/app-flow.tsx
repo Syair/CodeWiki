@@ -102,7 +102,7 @@ export function AppFlowDiagram({ laid }: { laid: LaidOut<AppFlow> }) {
               className={`truncate rounded border px-1 text-left text-[11px] leading-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 isOpen
                   ? "border-primary bg-primary/10 text-foreground"
-                  : "border-transparent bg-background/90 text-muted-foreground hover:border-border hover:text-foreground"
+                  : "border-transparent bg-canvas text-muted-foreground hover:border-border hover:text-foreground"
               }`}
             >
               {labels[arrow.id]}
