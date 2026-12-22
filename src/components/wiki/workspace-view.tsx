@@ -141,7 +141,7 @@ export function WorkspaceView({ section, selected, projects }: Props) {
       className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       {/* The Overview is read for its diagram, so it takes the room one needs; the other screens are lists and forms. */}
-      <div className={`mx-auto w-full px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${section === "overview" ? "max-w-6xl" : "max-w-4xl"}`}>
+      <div className={`mx-auto w-full px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${section === "overview" ? "max-w-[99rem]" : "max-w-4xl"}`}>
         <div className="mb-2 flex items-center gap-2">
           <FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className={`min-w-0 font-mono text-xs text-muted-foreground ${WRAP}`}>

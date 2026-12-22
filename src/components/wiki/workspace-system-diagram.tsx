@@ -14,6 +14,7 @@ import { routeName, unsure } from "@/lib/wiki/workspace/system-arrows";
 import { workspaceMapUrl, type WorkspaceMapPlace } from "@/lib/wiki/workspace/workspace-url";
 import { useWorkspacePlace } from "./workspace-place";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
@@ -191,7 +192,7 @@ export function WorkspaceSystemDiagram({
         <h2 id={titleId} className="text-base font-semibold">
           How the members relate
         </h2>
-        <Link href={mapUrl} data-workspace-map-link className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <Link href={mapUrl} data-workspace-map-link className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
           <MapIcon className="size-3.5" aria-hidden />
           {place.feature || place.external || place.connection
             ? "Return to the selection on the Feature map"

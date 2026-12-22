@@ -63,6 +63,7 @@
   /* The ground a diagram is drawn on: a step below the page, so its white boxes lift off it. */
   --canvas: oklch(0.973 0.004 277);
   --canvas-dot: oklch(0.9 0.008 277);
+  --canvas-edge: oklch(0.55 0.05 277 / 16%);
   /* An arrow at rest: brand-tinted, so the flow reads before the boxes' borders do. */
   --flow-line: oklch(0.58 0.06 277);
   /* A name from the code inside prose: set apart by its ground, not by a hue that competes with links. */
@@ -113,6 +114,7 @@
   --card-foreground: oklch(0.985 0 0);
   --canvas: oklch(0.15 0.007 277);
   --canvas-dot: oklch(0.25 0.012 277);
+  --canvas-edge: oklch(0.75 0.08 277 / 18%);
   --flow-line: oklch(0.66 0.06 277);
   --code: oklch(0.275 0.014 277);
   --code-foreground: oklch(0.88 0.03 277);
@@ -244,6 +246,22 @@
 ::view-transition-group(ask-overlay) {
   z-index: 1;
   animation: none;
+}
+
+/* The ground of a flow diagram: a dot grid that moves with the diagram, and a
+   shade at whichever side has more of it to scroll to. The two covers scroll
+   with the content (`local`) and hide a shade once its side is reached, so
+   the hint needs no script and no element over the boxes. */
+@layer components {
+  .flow-ground {
+    background:
+      linear-gradient(to right, var(--canvas) 40%, transparent) left / 48px 100% no-repeat local,
+      linear-gradient(to left, var(--canvas) 40%, transparent) right / 48px 100% no-repeat local,
+      linear-gradient(to right, var(--canvas-edge), transparent) left / 20px 100% no-repeat scroll,
+      linear-gradient(to left, var(--canvas-edge), transparent) right / 20px 100% no-repeat scroll,
+      radial-gradient(var(--canvas-dot) 1px, transparent 1px) 0 0 / 20px 20px local,
+      var(--canvas);
+  }
 }
 
 /* Typography for rendered wiki page bodies (and the Survey panel). MDX

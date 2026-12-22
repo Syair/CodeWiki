@@ -124,7 +124,7 @@ export function FlowCanvas({
       role="group"
       aria-label={label}
       data-flow-diagram
-      className={`max-w-full rounded-xl border border-border bg-canvas bg-[radial-gradient(var(--canvas-dot)_1px,transparent_1px)] bg-[size:20px_20px] p-4 ${selectable
+      className={`max-w-full rounded-xl border border-border flow-ground p-4 ${selectable
         ? "[view-transition-name:fm-flow] max-h-[max(15rem,calc(100dvh-22rem))] overflow-auto @min-[60rem]:max-h-[max(15rem,calc(100dvh-16rem))]"
         : "overflow-x-auto overflow-y-hidden"}`}
     >
