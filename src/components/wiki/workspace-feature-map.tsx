@@ -755,26 +755,29 @@ function PanelHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className={`${KICKER} [overflow-wrap:anywhere]`}>{kicker}</p>
-        <h2
-          id={titleId}
-          tabIndex={-1}
-          className="mt-0.5 text-lg font-semibold leading-snug tracking-tight outline-none [overflow-wrap:anywhere]"
-        >
-          {title}
-        </h2>
-      </div>
+    // The buttons share a row with the kicker, not the title, so a long name keeps the panel's full width.
+    <div className="flex flex-wrap items-start justify-between gap-x-3">
+      <p className={`min-w-0 flex-1 pt-0.5 ${KICKER} [overflow-wrap:anywhere]`}>{kicker}</p>
+      <h2
+        id={titleId}
+        tabIndex={-1}
+        className="order-last mt-1 w-full text-lg font-semibold leading-snug tracking-tight outline-none [overflow-wrap:anywhere]"
+      >
+        {title}
+      </h2>
       <div className="flex shrink-0 items-center gap-1.5">
         {actions}
         <Link
           href={up}
           scroll={false}
+          aria-keyshortcuts="Escape"
           className={`inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground ${FOCUS}`}
         >
           <X className="size-3.5" aria-hidden />
           Close
+          <kbd aria-hidden className="ml-0.5 rounded border border-border px-1 font-sans text-[10px] leading-4">
+            Esc
+          </kbd>
         </Link>
       </div>
     </div>
@@ -1041,7 +1044,7 @@ const PANEL_TITLE = {
   external: "workspace-map-external",
 } as const;
 
-const PANEL = "min-w-0 rounded-xl border border-foreground/70 bg-card px-4 py-4 shadow-sm sm:px-5";
+const PANEL = "min-w-0 rounded-xl border border-t-2 border-border border-t-primary bg-card px-4 py-4 shadow-sm sm:px-5";
 
 /** What a Connection's evidence reads now, in a sentence: drift is the code, never the claim. */
 const EVIDENCE_STATE: Record<NonNullable<WorkspaceConnection["verdict"]>["state"], string> = {
@@ -1286,7 +1289,7 @@ export function WorkspaceFeatureMap({
         </p>
         <HowToRead />
 
-        <MapSelectionFocus subjectKey={subjectKey} headingId={headingId} />
+        <MapSelectionFocus subjectKey={subjectKey} headingId={headingId} up={up} />
         {view.missing && (
           <p role="status" className="mt-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm" data-missing-place>
             {view.missing} Nothing is selected.
