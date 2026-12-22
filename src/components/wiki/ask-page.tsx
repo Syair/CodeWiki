@@ -19,6 +19,7 @@ import type { AskPageRef } from "@/lib/wiki/ask/ask";
 import {
   clearAskConversation,
   useAskConversation,
+  useAskDraft,
   type AskExchange,
   type AskScope,
 } from "./ask-store";
@@ -77,10 +78,15 @@ function WorkspaceChoice({ workspaces }: { workspaces: readonly { id: string; na
   );
 }
 
-export function AskPage({ workspaces = [] }: { workspaces?: readonly { id: string; name: string }[] }) {
+export function AskPage({ workspaces = [], topics = [] }: {
+  workspaces?: readonly { id: string; name: string }[];
+  /** Areas an empty conversation offers a first question about. */
+  topics?: readonly string[];
+}) {
   const { projectId } = useProjectScope();
   const scope = useMemo<AskScope>(() => ({ kind: "project", projectId }), [projectId]);
   const { exchanges } = useAskConversation(scope);
+  const [, setDraft] = useAskDraft(scope);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const choice = useAgents({ profile: "ask" });
@@ -137,6 +143,29 @@ export function AskPage({ workspaces = [] }: { workspaces?: readonly { id: strin
                     wiki verbatim and link to the Pages they came from — the
                     conversation is not stored and clears on reload.
                   </p>
+                  {topics.length > 0 && (
+                    <ul aria-label="Questions to start from" className="mx-auto mt-6 max-w-md space-y-2 text-left">
+                      {topics.map((topic) => {
+                        const question = `How does “${topic}” work?`;
+                        return (
+                          <li key={topic}>
+                            {/* Fills the field and stops there: an answer spends
+                                model quota, so sending stays the reader's act. */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDraft(question);
+                                inputRef.current?.focus();
+                              }}
+                              className="w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-left text-sm text-foreground transition-colors hover:border-foreground/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {question}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
               ) : (
                 exchanges.map((exchange) => exchange.kind === "project" && (

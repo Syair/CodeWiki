@@ -52,7 +52,7 @@ export function ProjectAskComposer({ scope, choice, inputRef, compact = false, o
           disabled={pending}
           rows={Math.min(4, question.split("\n").length)}
           aria-label="Question"
-          placeholder={compact ? "Ask about this wiki…" : "Ask a follow-up…"}
+          placeholder={exchanges.length === 0 ? "Ask about this wiki…" : "Ask a follow-up…"}
           className="max-h-32 w-full min-w-0 resize-none bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-60"
         />
         {pending ? (
