@@ -231,7 +231,7 @@ export function ReaderShell({
           <div className="min-w-0 flex-1">
             <article
               ref={contentRef}
-              className="mx-auto max-w-3xl px-8 pb-24 pt-10"
+              className="mx-auto max-w-3xl px-4 pb-24 pt-8 sm:px-8 sm:pt-10"
             >
               {/* Rendered whenever the verdict has something to say — which
                   includes a Fresh Page with high Lag: still

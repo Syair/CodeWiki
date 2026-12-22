@@ -31,7 +31,7 @@ export function Tabs({ children }: MdxProps<"Tabs">) {
   if (tabs.length === 0) return null;
 
   return (
-    <div className="my-5 overflow-hidden rounded-lg border border-border">
+    <div className="my-5 overflow-hidden rounded-xl border border-border">
       <div className="flex border-b border-border bg-muted/40">
         {tabs.map((t) => (
           <button
