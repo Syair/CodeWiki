@@ -58,6 +58,20 @@ async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 describe("AskPage", () => {
+  it("fills the question from a starting one without sending it", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubAsk([[PAGE_A]]);
+    render(<AskPage topics={["Drift"]} />);
+    await user.click(screen.getByRole("button", { name: "How does “Drift” work?" }));
+    expect(screen.getByLabelText("Question")).toHaveValue("How does “Drift” work?");
+    expect(screen.getByLabelText("Question")).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByLabelText("Send question"));
+    await screen.findByText("Answer 0");
+    expect(screen.queryByRole("list", { name: "Questions to start from" })).toBeNull();
+  });
+
   it("shows evidence loss with a search action, apart from request failures", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({

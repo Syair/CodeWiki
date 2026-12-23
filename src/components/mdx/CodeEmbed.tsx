@@ -34,7 +34,7 @@ export function CodeEmbed({
   const source = code ?? childrenToString(children);
   const lines = source.split("\n");
   return (
-    <div className="my-5 overflow-hidden rounded-lg border border-border bg-muted/30">
+    <div className="my-5 overflow-hidden rounded-xl border border-border bg-muted/30">
       <div className="flex items-center gap-2 border-b border-border bg-muted/60 px-3 py-1.5">
         <FileCode2 className="size-3.5 text-muted-foreground" />
         <span className="font-mono text-xs text-muted-foreground">{path}</span>

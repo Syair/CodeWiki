@@ -82,7 +82,7 @@ export function WorkspaceShell({
       onAskPage={segment === SECTION_SEGMENTS.ask}
     >
       <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col md:flex-row">
-        <aside className="shrink-0 border-b border-border bg-muted/20 md:w-60 md:border-b-0 md:border-r">
+        <aside className="shrink-0 border-b border-border bg-sidebar md:w-60 md:border-b-0 md:border-r">
           <div className="flex items-center gap-2 px-4 pt-3 md:block md:px-3 md:pt-4">
             <Link
               href={WORKSPACES_URL}
@@ -113,10 +113,10 @@ export function WorkspaceShell({
                       href={workspaceUrl(workspace.id, section, place)}
                       aria-label={label}
                       aria-current={active ? "page" : undefined}
-                      className={`flex items-center gap-2 whitespace-nowrap rounded px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-l-2 ${
+                      className={`flex items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         active
-                          ? "bg-primary/10 font-medium text-foreground md:border-primary"
-                          : "text-muted-foreground hover:bg-primary/5 hover:text-foreground md:border-transparent"
+                          ? "bg-primary/10 font-medium text-foreground [&>svg]:text-primary"
+                          : "text-muted-foreground hover:bg-primary/5 hover:text-foreground"
                       }`}
                     >
                       <Icon className="size-3.5 shrink-0" aria-hidden="true" />

@@ -51,7 +51,7 @@ export function FeaturePlanView({ plan, writing, submit }: {
     <div className="min-h-0 flex-1 overflow-y-auto" role="region" aria-label="Plan this Feature" tabIndex={0}>
       <div className="mx-auto max-w-2xl space-y-5 px-5 pt-8 pb-24 text-sm [overflow-wrap:anywhere]">
         <header>
-          <h1 className="text-2xl font-semibold tracking-tight">{plan.name}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{plan.name}</h1>
           <p className="mt-2">{plan.goal}</p>
           <p className="mt-1 text-muted-foreground">{plan.boundary}</p>
           {plan.task !== plan.goal && <p className="mt-2">{plan.task}</p>}

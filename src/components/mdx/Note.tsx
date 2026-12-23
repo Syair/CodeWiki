@@ -62,10 +62,10 @@ export function noteStyle(type: string | undefined): NoteStyle {
 export function Note({ type = "info", title, children }: MdxProps<"Note">) {
   const s = noteStyle(type);
   return (
-    <div className={`my-5 flex gap-3 rounded-lg border ${s.border} ${s.bg} p-4`}>
+    <div className={`my-5 flex gap-3 rounded-xl border ${s.border} ${s.bg} p-4`}>
       <s.Icon className={`mt-0.5 size-4 shrink-0 ${s.iconColor}`} />
       <div className="flex-1 text-sm">
-        <p className={`font-semibold ${s.iconColor}`}>{title ?? s.label}</p>
+        <p className={`m-0 font-semibold ${s.iconColor}`}>{title ?? s.label}</p>
         <div className="mt-1 leading-relaxed text-foreground/90 [&>p]:m-0">
           {children}
         </div>

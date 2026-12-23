@@ -25,7 +25,7 @@ function TierStat({
   hint: string;
 }) {
   return (
-    <div className="rounded-lg border border-border p-4" title={hint}>
+    <div className="rounded-xl border border-border bg-card p-4" title={hint}>
       <div className="flex items-center gap-2">
         <span
           className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${TIER_STYLE[tier].chip}`}
@@ -146,7 +146,7 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold">Coverage</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Coverage</h1>
           <div className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
             <span className="rounded-md bg-background px-3 py-1.5 font-medium shadow-sm">
               List
@@ -219,7 +219,7 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
                 <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                   Areas
                 </h2>
-                <ul className="mt-2 divide-y divide-border">
+                <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-card px-4 py-1">
                   {areas.map((a) => (
                     <AreaRow key={a.overview.id} area={a} />
                   ))}
@@ -254,7 +254,7 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
                     authored page, most load-bearing first. Open a gap&apos;s
                     Area to deepen it.
                   </p>
-                  <ul className="mt-2 divide-y divide-border">
+                  <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-card px-4 py-1">
                     {aboveFold.map((g) => (
                       <GapRow key={g.path} gap={g} />
                     ))}
@@ -264,7 +264,7 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
                       <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
                         Show {belowFold.length} more
                       </summary>
-                      <ul className="mt-2 divide-y divide-border">
+                      <ul className="mt-2 divide-y divide-border rounded-xl border border-border bg-card px-4 py-1">
                         {belowFold.map((g) => (
                           <GapRow key={g.path} gap={g} />
                         ))}

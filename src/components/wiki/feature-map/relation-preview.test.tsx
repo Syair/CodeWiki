@@ -96,6 +96,35 @@ describe("RelationPreview", () => {
     expect(root.scrollTop).toBeLessThan(334);
   });
 
+  it("shows a Feature opened from the scrolled list from its first line", () => {
+    const { container } = render(
+      <div data-relation-root>
+        <div id={PANEL_ID}>
+          <article id={DETAIL_ID}>
+            <h3 tabIndex={-1} id={DETAIL_TITLE_ID}>Title</h3>
+          </article>
+        </div>
+      </div>,
+    );
+    const root = container.querySelector<HTMLElement>("[data-relation-root]")!;
+    root.getBoundingClientRect = () => new DOMRect(0, 50, 1000, 670);
+    container.querySelector("article")!.getBoundingClientRect = () => new DOMRect(0, 222 - root.scrollTop, 300, 900);
+    root.scrollTop = 990;
+    render(
+      <StrictMode>
+        <RelationPreview
+          opened
+          level="feature A"
+          from="A"
+          up="/wiki/features?view=list"
+          arrival={{ scrollId: DETAIL_ID, focusId: DETAIL_TITLE_ID, block: "nearest" }}
+        />
+      </StrictMode>,
+    );
+    // The detail sits just under the top edge of what scrolls.
+    expect(222 - root.scrollTop).toBe(62);
+  });
+
   it("lights the cards a card under the pointer relates to, on the same nodes, and clears them when it leaves", () => {
     render(
       <>

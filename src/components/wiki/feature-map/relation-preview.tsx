@@ -22,7 +22,7 @@ export function rememberReturnFocus(id: string | null): void {
 // A collapsed overview group stands in for each of its Features, including on a direct link.
 const cardsOf = (root: ParentNode, id: string) =>
   root.querySelectorAll<HTMLElement>(
-    `[data-feature-id="${id}"], [data-domain-key="${id}"], [data-alone-features~="${id}"]`,
+    `[data-feature-id="${id}"], [data-domain-key="${id}"], [data-alone-features~="${id}"], [data-list-feature="${id}"]`,
   );
 
 /**
@@ -39,6 +39,7 @@ export function RelationPreview({
   up,
   from,
   arrival,
+  opened = false,
 }: {
   /** Names the level the URL opens; a new value means a navigation has rendered. */
   level: string;
@@ -48,6 +49,8 @@ export function RelationPreview({
   from: string | null;
   /** What to bring into view, and how, and what to focus on arriving at this level from anywhere but above. */
   arrival: { scrollId: string; focusId: string; block: ScrollLogicalPosition } | null;
+  /** Whether a click in the app mounted this level, so where the page is scrolled to is another level's place and not the reader's. */
+  opened?: boolean;
 }) {
   const router = useRouter();
   // Escape opens the level above in place, as a click on its crumb does.
@@ -126,7 +129,7 @@ export function RelationPreview({
   }, []);
 
   const beforeDetail = useRef<{ panel: HTMLElement; top: number; left: number; pan: number } | null>(null);
-  const previousLevel = useRef(level);
+  const previousLevel = useRef(opened ? null : level);
   const [scrollId, focusId, block] = [arrival?.scrollId ?? null, arrival?.focusId ?? null, arrival?.block];
   useLayoutEffect(() => {
     clear.current();

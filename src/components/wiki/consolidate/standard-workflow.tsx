@@ -153,7 +153,7 @@ export function StandardConsolidateView() {
     <div className="mx-auto w-full max-w-3xl px-8 pb-24 pt-10">
       <div className="mb-1 flex items-center gap-2">
         <Combine className="size-5 text-primary" />
-        <h1 className="text-2xl font-semibold tracking-tight">Consolidate</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Consolidate</h1>
       </div>
       <p className="mb-6 text-sm text-muted-foreground">
         Merge duplicate pages and re-file unparented or mis-filed content pages. Nothing is written

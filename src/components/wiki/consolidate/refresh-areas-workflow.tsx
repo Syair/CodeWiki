@@ -135,7 +135,7 @@ export function RefreshAreasView() {
     <div className="mx-auto w-full max-w-4xl px-8 pb-24 pt-10">
       <div className="mb-1 flex items-center gap-2">
         <RefreshCw className="size-5 text-primary" />
-        <h1 className="text-2xl font-semibold tracking-tight">Refresh Areas</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Refresh Areas</h1>
       </div>
       <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
         Bring Area jurisdiction back in sync with the current import graph.

@@ -127,11 +127,23 @@ export function FeatureMapNavigator({
   // the router's cached render of the first stop this view was served, which
   // may not be the stop the reader moved to and the URL now names. While
   // hydrating, the URL is the one the server rendered, so both agree.
-  const [{ stop, moved }, setShown] = useState(() => {
+  const [{ stop, moved, list }, setShown] = useState<{ stop: MapStop; moved: boolean; list: MapStop["place"] | null }>(() => {
     const here = typeof window === "undefined" ? null : locate();
-    return here && !sameStop(here, initial) ? { stop: here, moved: true } : { stop: initial, moved: false };
+    return here && !sameStop(here, initial)
+      ? { stop: here, moved: true, list: null }
+      : { stop: initial, moved: false, list: null };
   });
-  const setStop = useCallback((next: MapStop, byReader = true) => setShown({ stop: next, moved: byReader }), []);
+  // A Feature's URL says nothing of how the reader got to it, so the list one
+  // was opened from is remembered here: closing the Feature goes back to it.
+  const setStop = useCallback(
+    (next: MapStop, byReader = true) =>
+      setShown((last) => ({
+        stop: next,
+        moved: byReader,
+        list: !next.featureId || next.place.overview ? null : last.stop.featureId ? last.list : last.stop.place.list ? last.stop.place : null,
+      })),
+    [],
+  );
   const linkStates = useMemo(() => linkStatesOf(links), [links]);
   const featureChoices = useMemo(
     () => map.features.map(({ featureId, name }) => ({ featureId, name })),
@@ -252,8 +264,9 @@ export function FeatureMapNavigator({
       if (next) {
         const previous = shown.current;
         const domain = openDomainOf(map, previous);
-        const returning = !next.featureId && !next.place.list &&
-          (next.place.overview ? previous.place.overview : domain !== null && domain === next.place.domain);
+        const returning = !next.featureId &&
+          (next.place.list ||
+            (next.place.overview ? previous.place.overview : domain !== null && domain === next.place.domain));
         rememberReturnFocus(returning ? previous.featureId : null);
         show(next);
       } else if (splitProjectPath(window.location.pathname).wikiPath.startsWith(MAP_PATH)) router.refresh();
@@ -297,6 +310,7 @@ export function FeatureMapNavigator({
               map={map}
               place={stop.place}
               selected={selected}
+              openedFrom={list}
               flows={flows}
               linkStates={linkStates}
               failedBindings={ownBindings}

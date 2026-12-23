@@ -158,6 +158,23 @@ describe("FeatureMapNavigator", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("goes back to the list a Feature was opened from, onto its row, and to its Feature domain otherwise", async () => {
+    window.history.replaceState(null, "", featureMapWikiUrl({ list: true }));
+    render(<Navigator initial={{ place: { ...firstLevel.place, list: true }, featureId: null }} />);
+    await act(async () => {});
+    const row = () => document.querySelector<HTMLElement>("[data-list-feature]")!;
+    const id = row().dataset.listFeature;
+    await userEvent.click(row());
+    expect(detailTitle()).toHaveFocus();
+    // The Feature's own URL stays the one URL every link to it uses.
+    expect(window.location.search).toBe("");
+    expect(screen.getByRole("link", { name: "Close" }).getAttribute("href")).toBe(featureMapWikiUrl({ list: true }));
+
+    await userEvent.keyboard("{Escape}");
+    expect(window.location.search).toBe("?view=list");
+    expect(document.activeElement).toBe(document.querySelector(`[data-list-feature="${id}"]`));
+  });
+
   it("lets Escape close a Feature even if the browser has not taken its snapshot yet", async () => {
     const href = featureMapWikiUrl({ domain: domains.planning });
     window.history.replaceState(null, "", href);

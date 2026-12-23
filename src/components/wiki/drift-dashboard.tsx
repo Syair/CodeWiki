@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Unlink,
   XCircle,
 } from "lucide-react";
@@ -167,6 +168,16 @@ export function DriftDashboard({
   // The set `codewiki sweep` selects (amended 2026-11-06); a row's
   // own Refresh button follows the wider `mayRefresh`.
   const stalePages = pages.filter((page) => bulkRefreshable(page.verdict));
+  // Of the stale Pages, some need another repair than a refresh. Say how many
+  // the button covers, or its number seems to contradict the stale count.
+  const staleLeft =
+    stalePages.every((page) => page.state === "stale") && stalePages.length < counts.stale
+      ? counts.stale - stalePages.length
+      : 0;
+  const [wantedState, setWantedState] = useState<RefStatus | null>(null);
+  // A refresh can empty the state being read. Show every Page again then.
+  const shownState = wantedState !== null && counts[wantedState] > 0 ? wantedState : null;
+  const shownPages = shownState === null ? sorted : sorted.filter((page) => page.state === shownState);
 
   const runBulk = async (slugs: string[]) => {
     if (running || !canRun || slugs.length === 0) return;
@@ -209,14 +220,22 @@ export function DriftDashboard({
               {malformed.length} malformed
             </span>
           )}
-          {REF_STATUS_LOUDEST_FIRST.map((s) => (
-            <span
-              key={s}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATE_BADGE[s]}`}
-            >
-              {counts[s]} {s}
-            </span>
-          ))}
+          <div role="group" aria-label="Show Pages by state" className="flex flex-wrap items-center gap-2">
+            {[null, ...REF_STATUS_LOUDEST_FIRST].map((s) => (
+              <button
+                key={s ?? "all"}
+                type="button"
+                aria-pressed={shownState === s}
+                disabled={s !== null && counts[s] === 0}
+                onClick={() => setWantedState(s)}
+                className={`rounded-full px-2.5 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default ${
+                  s === null ? "border border-border bg-card text-foreground" : STATE_BADGE[s]
+                } ${shownState === s ? "ring-2 ring-foreground/60" : "enabled:hover:ring-1 enabled:hover:ring-foreground/30"}`}
+              >
+                {s === null ? `All ${pages.length}` : `${counts[s]} ${s}`}
+              </button>
+            ))}
+          </div>
           <span className="flex-1" />
           {canRun ? (
             <AgentModelBadge
@@ -231,10 +250,16 @@ export function DriftDashboard({
                 onClick={() => setConfirmingBulk(true)}
                 disabled={!canRun}
                 className={actionButtonVariants()}
+                title={
+                  staleLeft > 0
+                    ? `A refresh is not what the other ${staleLeft} need.`
+                    : undefined
+                }
               >
                 <RefreshCw className="size-3" />
-                Refresh {stalePages.length} stale page
-                {stalePages.length === 1 ? "" : "s"}…
+                Refresh {stalePages.length}
+                {staleLeft > 0 ? ` of ${counts.stale}` : ""} stale page
+                {(staleLeft > 0 ? counts.stale : stalePages.length) === 1 ? "" : "s"}…
               </button>
             </div>
           )}
@@ -308,7 +333,7 @@ export function DriftDashboard({
         )}
 
         {runMetrics && !running && (
-          <div className="mt-4 rounded-lg border border-border bg-muted/30 px-4 py-3">
+          <div className="mt-4 rounded-lg border border-border bg-card px-4 py-3">
             <p className="text-xs font-medium">Last refresh run</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {runMetrics.agentCalls} Agent call
@@ -352,7 +377,7 @@ export function DriftDashboard({
           </p>
         ) : (
           <ul className="mt-6 space-y-2">
-            {sorted.map((p) => (
+            {shownPages.map((p) => (
               <PageRow
                 key={p.slug}
                 page={p}
@@ -460,7 +485,7 @@ function RefreshRunProgress({
 
   return (
     <section
-      className="mt-4 rounded-lg border border-border bg-muted/20 px-4 py-3"
+      className="mt-4 rounded-lg border border-border bg-card px-4 py-3"
       aria-label="Page refresh progress"
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -584,7 +609,7 @@ function PageRow({
   const expandable = drifted.length > 0 || instruction !== null;
 
   return (
-    <li className="rounded-lg border border-border bg-background px-4 py-3">
+    <li className="rounded-lg border border-border bg-card px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span
           className={`size-2 shrink-0 rounded-full ${STATE_DOT[page.state]}`}
@@ -646,6 +671,16 @@ function PageRow({
             <RefreshCw className="size-3" />
             Refresh
           </button>
+        )}
+        {page.state === "stale" && page.verdict.recommended === "regenerate" && !remedy && (
+          <Link
+            href={pageUrl(page)}
+            title={page.verdict.reason}
+            className="flex items-center gap-1.5 rounded-md border border-amber-300 px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-50 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-950/40"
+          >
+            <RotateCcw className="size-3" />
+            Regenerate…
+          </Link>
         )}
         {page.state === "broken" && (
           <Link

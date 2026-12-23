@@ -74,17 +74,23 @@ export function ModelSetup({ returnTo }: { returnTo?: string | null }) {
           </p>
         </div>
 
-        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs leading-5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
-          API Agents send only the tracked source windows they request to their
-          provider. Credentials stay server-side and are never saved with model
-          preferences in this browser.
-        </div>
-
-        <DeepSeekCredentialControl
-          agent={deepseek}
-          onRefresh={refreshAgents}
-          loading={agents === null}
-        />
+        {/* The page is several screens long. The sections people rarely touch
+            (a provider key, decision acceleration) come last. */}
+        <nav aria-label="Sections of Model setup" className="mt-5 flex flex-wrap gap-2">
+          {[
+            ...AGENT_FEATURE_PROFILES.map(({ id, label }) => ({ href: `#profile-${id}`, label })),
+            { href: "#api-credential", label: "API credential" },
+            { href: "#decision-setup-title", label: "Decision acceleration" },
+          ].map(({ href, label }) => (
+            <a
+              key={href}
+              href={href}
+              className="rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
 
         <div className="mt-6 rounded-lg border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
           <div className="flex items-start gap-2.5">
@@ -102,8 +108,6 @@ export function ModelSetup({ returnTo }: { returnTo?: string | null }) {
             {loadError}
           </p>
         ) : null}
-
-        <DecisionSetup />
 
         <div className="mt-8 grid gap-5">
           {AGENT_FEATURE_PROFILES.map((profile) => {
@@ -124,7 +128,7 @@ export function ModelSetup({ returnTo }: { returnTo?: string | null }) {
                     <div className="min-w-0 flex-1">
                       <h2
                         id={`profile-${profile.id}`}
-                        className="text-base font-semibold"
+                        className="scroll-mt-10 text-base font-semibold"
                       >
                         {profile.label}
                       </h2>
@@ -171,6 +175,21 @@ export function ModelSetup({ returnTo }: { returnTo?: string | null }) {
           Provider default leaves the model or effort to the selected Agent.
           Pin both when you want predictable behavior per feature.
         </p>
+
+        <div id="api-credential" className="mt-8 scroll-mt-6">
+          <DeepSeekCredentialControl
+            agent={deepseek}
+            onRefresh={refreshAgents}
+            loading={agents === null}
+          />
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs leading-5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+            API Agents send only the tracked source windows they request to their
+            provider. Credentials stay server-side and are never saved with model
+            preferences in this browser.
+          </div>
+        </div>
+
+        <DecisionSetup />
       </div>
     </div>
   );
