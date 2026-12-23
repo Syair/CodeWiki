@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import {
   ArrowLeft,
@@ -15,7 +16,8 @@ import {
 } from "lucide-react";
 import type { WorkspaceAskMemberOption } from "@/lib/wiki/ask/workspace-contract";
 import {
-  carriesMapSelection, readWorkspaceMapPlace, SECTION_SEGMENTS, workspaceUrl, WORKSPACES_URL, type WorkspaceSection,
+  carriesMapSelection, readWorkspaceMapPlace, rememberWorkspaceCookie, SECTION_SEGMENTS, workspaceUrl, WORKSPACES_URL,
+  type WorkspaceSection,
 } from "@/lib/wiki/workspace/workspace-url";
 import { WorkspacePlace } from "./workspace-place";
 import { Link, useLinkStatus } from "@/components/wiki/project-link";
@@ -68,6 +70,10 @@ export function WorkspaceShell({
   const segment = useSelectedLayoutSegment();
   const query = useSearchParams();
   const place = readWorkspaceMapPlace(carriesMapSelection(segment) ? new URLSearchParams(query.toString()) : {});
+  // So `/` reopens this Workspace's Feature map next time.
+  useEffect(() => {
+    document.cookie = rememberWorkspaceCookie(workspace.id);
+  }, [workspace.id]);
   return (
     <WorkspaceAskProvider
       workspace={{ id: workspace.id, name: workspace.name }}

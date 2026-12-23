@@ -1,7 +1,9 @@
 import Image from "next/image";
 import { loadRegistry } from "@/lib/projects/registry";
+import { listWorkspaces, workspaceLabel } from "@/lib/projects/workspaces";
 import { projectIdOpenings, readProjectCheckouts } from "@/lib/wiki/workspace/project-checkouts";
 import { ProjectSwitcher } from "@/components/project-switcher";
+import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderActions } from "@/components/wiki/header-actions";
 import { GlobalAgentControl } from "@/components/wiki/agent-model-control";
@@ -13,7 +15,12 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [registry, checkouts] = await Promise.all([loadRegistry(), readProjectCheckouts()]);
+  const [registry, checkouts, workspaceListings] = await Promise.all([
+    loadRegistry(),
+    readProjectCheckouts(),
+    listWorkspaces(),
+  ]);
+  const workspaces = workspaceListings.map((entry) => ({ id: entry.id, name: workspaceLabel(entry) }));
   // The switcher names the project a canonical URL shows by its Project id,
   // so its first paint needs each project's id beside the registry.
   const idByPath = new Map(
@@ -64,6 +71,7 @@ export default async function AppLayout({
         <HeaderActions />
         <GlobalAgentControl />
         <ThemeToggle />
+        <WorkspaceSwitcher workspaces={workspaces} />
         <ProjectSwitcher initial={{ ...registry, projects }} />
       </header>
       {/* tabIndex so the skip link actually moves focus here, not just the

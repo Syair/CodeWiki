@@ -352,3 +352,45 @@ test("a project's own wiki is offered only where its Project id opens that check
     for (const dir of [twinOriginal, copy]) await write("delete", "/api/projects", { path: dir });
   }
 });
+
+test("`/` reopens the last Workspace's Feature map, and the header switches Workspaces in one click", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.slow();
+  await page.goto(url(ids.a));
+  await expect(page.getByRole("heading", { level: 1, name: NAMES.a })).toBeVisible({ timeout: MEMBER_READ_TIMEOUT });
+  // Remembered once the shell hydrates, which can follow the server-rendered heading.
+  const remembered = async () => (await context.cookies()).find((c) => c.name === "codewiki-last-workspace")?.value;
+  await expect.poll(remembered).toBe(encodeURIComponent(ids.a));
+
+  await page.goto("/");
+  await expect(page).toHaveURL(new RegExp(`${url(ids.a, "/map")}$`));
+  await expect(page.getByRole("heading", { level: 1, name: `${NAMES.a}: Feature map` })).toBeVisible({
+    timeout: MEMBER_READ_TIMEOUT,
+  });
+
+  const switcher = page.getByRole("button", { name: /^Switch workspace\./ });
+  await expect(switcher).toHaveAccessibleName(`Switch workspace. Current workspace: ${NAMES.a}`);
+  await switcher.click();
+  await page.getByRole("link", { name: NAMES.b, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${url(ids.b, "/map")}$`));
+  await expect(page.getByRole("heading", { level: 1, name: `${NAMES.b}: Feature map` })).toBeVisible({
+    timeout: MEMBER_READ_TIMEOUT,
+  });
+  await page.goto("/");
+  await expect(page).toHaveURL(new RegExp(`${url(ids.b, "/map")}$`));
+
+  // Choosing a project in the project switcher says the reader wants a project at `/` again.
+  await page.getByRole("button", { name: /switch project/i }).click();
+  await page.getByRole("button").filter({ hasText: original.currentPath! }).first().click();
+  await expect(page).not.toHaveURL(/\/w\//);
+  await page.goto("/");
+  await expect(page).not.toHaveURL(/\/w\//);
+
+  // A remembered Workspace this machine no longer lists falls back to the project.
+  await context.addCookies([{ name: "codewiki-last-workspace", value: "no-such-workspace", url: baseURL! }]);
+  await page.goto("/");
+  await expect(page).not.toHaveURL(/\/w\//);
+});

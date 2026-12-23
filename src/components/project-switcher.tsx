@@ -28,7 +28,7 @@ import {
 } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
 import { PROJECT_HOME_URL } from "@/lib/wiki/page/page-url";
-import { parseWorkspacePath, WORKSPACES_URL } from "@/lib/wiki/workspace/workspace-url";
+import { forgetWorkspaceCookie, parseWorkspacePath, WORKSPACES_URL } from "@/lib/wiki/workspace/workspace-url";
 import { inProject, parseProjectSegment } from "@/lib/wiki/placement/reader-url";
 import { Link, useProjectScope, useRouter } from "@/components/wiki/project-link";
 import { describeFailure } from "@/lib/http/action-result";
@@ -55,6 +55,11 @@ type ShownRegistry = {
   currentPath: string | null;
 };
 
+/** Choosing a project says the reader wants a project at `/` again, not the last Workspace. */
+function forgetLastWorkspace(): void {
+  document.cookie = forgetWorkspaceCookie();
+}
+
 /**
  * Leave for the default project with a full page load. A tab's client state
  * (the Planning feed, the Ask transcript, every module-level cache) belongs
@@ -62,6 +67,8 @@ type ShownRegistry = {
  * at once.
  */
 function openDefaultProject(): void {
+  // `/` would otherwise reopen the last Workspace instead of the project.
+  forgetLastWorkspace();
   window.location.assign("/");
 }
 
@@ -176,6 +183,7 @@ export function ProjectSwitcher({ initial }: Props) {
       return setError(`Links open ${project.projectIdOpens.path}. Change the checkout for links first.`);
     }
     if (id) {
+      forgetLastWorkspace();
       window.location.assign(inProject(id, PROJECT_HOME_URL));
     } else if (path === result.data.currentPath) {
       openDefaultProject();
