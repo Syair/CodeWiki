@@ -414,9 +414,7 @@ describe("WikiSidebar maintenance views", () => {
     pathname.current = "/wiki/ask";
     render(<WikiSidebar pages={PAGES} />);
 
-    expect(screen.getByRole("link", { name: /^Ask$/ })).toHaveClass(
-      "border-primary",
-    );
+    expect(screen.getByRole("link", { name: /^Ask$/ })).toHaveClass("bg-primary/10");
   });
 
   it("badges Consolidate with an accessible name when consolidation is due", async () => {

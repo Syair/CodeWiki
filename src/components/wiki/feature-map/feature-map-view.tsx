@@ -11,6 +11,7 @@ import type { FailedBinding } from "@/lib/wiki/map-integrator/binding-store";
 import { featureMapWikiUrl, type FeatureMapPlace } from "@/lib/wiki/placement/reader-url";
 import type { FeatureMapFlows } from "@/lib/wiki/reader/feature-map-flow";
 import type { FeatureView } from "@/lib/wiki/reader/feature-view-model";
+import { InlineCode } from "@/components/wiki/inline-code";
 import { AppFlowDiagram } from "./app-flow";
 import { DomainFlowView } from "./domain-flow";
 import { DETAIL_ID, DETAIL_TITLE_ID, PANEL_TITLE_ID } from "./feature-dom-id";
@@ -115,6 +116,7 @@ export function FeatureMapView({
   map,
   place = FIRST_LEVEL,
   selected,
+  openedFrom = null,
   notice,
   failedBindings = [],
   generate,
@@ -125,6 +127,8 @@ export function FeatureMapView({
   place?: Place;
   /** The Feature the URL names: its Feature domain is then open, whatever `place` says. */
   selected: FeatureView | null;
+  /** The list this Feature was opened from, which closing it returns to; its Feature domain otherwise. */
+  openedFrom?: Place | null;
   /** Shown above the map: a Feature the URL named and the map does not hold, a shadowed Page. */
   notice?: React.ReactNode;
   /** The refused bindings of the selected Feature. */
@@ -183,7 +187,10 @@ export function FeatureMapView({
       data-relation-root
       className="min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <div className={`mx-auto px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${list ? "max-w-3xl" : "max-w-[99rem] md:px-5 md:pt-6"}`}>
+      {/* transition-none: the reduced-motion floor in globals.css gives every
+          element a 0.01ms transition, and the width would still be the list's
+          when an opened Feature is measured and scrolled to. */}
+      <div className={`mx-auto transition-none px-4 pb-24 pt-8 sm:px-8 sm:pt-10 ${list ? "max-w-3xl" : "max-w-[99rem] md:px-5 md:pt-6"}`}>
         <div className={MAP_CONTAINER}>
           <div className="mb-2 flex items-center gap-2">
             <LayoutGrid className="size-4 text-muted-foreground" aria-hidden />
@@ -207,8 +214,8 @@ export function FeatureMapView({
             </div>
           ) : (
             <>
-              <p className="mt-3 max-w-3xl text-sm leading-relaxed">{map.appScope}</p>
-              <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+              <p className="mt-3 max-w-3xl text-sm leading-relaxed"><InlineCode text={map.appScope} /></p>
+              <p className="mb-5 mt-2 max-w-3xl text-sm text-muted-foreground">
                 {orientation(map, linkStates)}{" "}
                 {list
                   ? "Pick a Feature to read what it is for, then follow it to its Pages and State charts."
@@ -237,7 +244,7 @@ export function FeatureMapView({
               <FeatureMapList map={map} open={place.open} linkStates={linkStates} />
             </div>
           ) : (
-            <div className={open ? "mt-2" : "mt-8"}>
+            <div className={open ? "mt-2" : "mt-5"}>
               {overview ? (
                 <OverviewFlowView laid={flows.overview} selected={selected} failedBindings={failedBindings} />
               ) : open && flows.domains[open.key] ? (
@@ -245,6 +252,7 @@ export function FeatureMapView({
                   key={open.key}
                   laid={flows.domains[open.key]!}
                   selected={selected}
+                  up={openedFrom ? featureMapWikiUrl(openedFrom) : undefined}
                   failedBindings={failedBindings}
                 />
               ) : (
@@ -294,11 +302,12 @@ export function FeatureMapView({
       </div>
       <RelationPreview
         level={level}
+        opened={openedFrom !== null}
         up={
           selected && overview
             ? featureMapWikiUrl({ overview: true })
             : selected && open
-              ? featureMapWikiUrl({ domain: open.key })
+              ? featureMapWikiUrl(openedFrom ?? { domain: open.key })
               : open
                 ? featureMapWikiUrl({ domain: parent })
                 : null

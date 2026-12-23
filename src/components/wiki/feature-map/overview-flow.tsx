@@ -14,7 +14,7 @@ import { handOverSentence } from "./app-flow";
 import { LINK } from "./feature-detail";
 import { PANEL_ID, PANEL_TITLE_ID } from "./feature-dom-id";
 import { FeatureFlowDetail } from "./feature-flow-detail";
-import { BOX_EMPHASIS, FLOW_COLUMNS, FLOW_PANE, FlowCanvas, placed, type FlowEmphasis } from "./flow-canvas";
+import { BOX_EMPHASIS, FLOW_COLUMNS, FLOW_PANE, FlowCanvas, placed, placedFrame, type FlowEmphasis } from "./flow-canvas";
 import { plural } from "./plural";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -113,13 +113,13 @@ export function OverviewFlowView({
                   <li
                     key={frame.key}
                     data-frame={frame.key}
-                    style={placed(rect)}
-                    className="rounded-xl border border-border bg-muted/30"
+                    style={placedFrame(rect)}
+                    className="rounded-xl border border-border bg-background/70"
                   >
                     <Link
                       href={featureMapWikiUrl({ domain: frame.key })}
                       scroll={false}
-                      className={`absolute left-3 top-1.5 truncate rounded text-xs font-semibold text-muted-foreground hover:text-foreground ${FOCUS}`}
+                      className={`absolute left-3 top-1.5 truncate rounded text-xs font-semibold text-foreground/85 hover:text-primary ${FOCUS}`}
                       style={{ maxWidth: rect.width - 24 }}
                     >
                       {frame.name}

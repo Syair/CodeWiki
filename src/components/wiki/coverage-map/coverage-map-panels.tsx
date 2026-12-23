@@ -27,7 +27,7 @@ export function Stat({
 }) {
   const info = TIER[tier];
   return (
-    <div className="flex min-w-32 items-center gap-3 rounded-lg border border-border bg-background px-3 py-2">
+    <div className="flex min-w-32 items-center gap-3 rounded-lg border border-border bg-card px-3 py-2">
       <span className={`size-2.5 rounded-full ${info.dotBg}`} />
       <div>
         <p className="text-[10px] text-muted-foreground">{info.label}</p>

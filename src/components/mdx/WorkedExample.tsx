@@ -5,12 +5,12 @@ type Props = MdxProps<"WorkedExample">;
 /** A concrete input-to-output walkthrough rendered from ordinary Markdown. */
 export function WorkedExample({ title, takeaway, children }: Props) {
   return (
-    <section className="my-6 overflow-hidden rounded-lg border border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20">
+    <section className="my-6 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20">
       <header className="border-b border-emerald-200 px-4 py-3 dark:border-emerald-900">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+        <p className="m-0 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
           Worked example
         </p>
-        <h3 className="mt-0.5 text-base font-semibold tracking-tight text-foreground">
+        <h3 className="mb-0 mt-0.5 text-base font-semibold tracking-tight text-foreground">
           {title}
         </h3>
       </header>

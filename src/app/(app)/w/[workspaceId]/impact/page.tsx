@@ -46,7 +46,7 @@ export default async function WorkspaceImpactRoute({
             Back to selected Feature
           </Link>
         )}
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
+        <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
           <Radar className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
           Impact
         </h1>

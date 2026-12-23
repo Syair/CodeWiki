@@ -432,7 +432,7 @@ describe("DriftDashboard measured-at header", () => {
 
     const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
     expect(within(strip).getByText("2 of 2")).toBeVisible();
-    const chip = screen.getByText("2 stale", { selector: "span.rounded-full" });
+    const chip = screen.getByRole("button", { name: "2 stale" });
     expect(
       strip.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -567,13 +567,35 @@ describe("DriftDashboard Refresh eligibility", () => {
     }
   });
 
+  it("lists only the Pages in the state picked, and all of them again on All", async () => {
+    renderMixed();
+    const user = userEvent.setup();
+    const titles = () => mixed.map((page) => page.slug).filter((slug) => screen.queryByRole("link", { name: slug }));
+
+    await user.click(screen.getByRole("button", { name: "1 unknown" }));
+    expect(screen.getByRole("button", { name: "1 unknown" })).toHaveAttribute("aria-pressed", "true");
+    expect(titles()).toEqual(["unknown-page"]);
+    expect(screen.getByRole("button", { name: "0 broken" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: `All ${mixed.length}` }));
+    expect(titles()).toHaveLength(mixed.length);
+  });
+
+  it("sends a Stale row whose verdict recommends regeneration to its Page", () => {
+    renderMixed();
+    expect(within(rowOf("stale-plain")).getByRole("link", { name: "Regenerate…" })).toBeVisible();
+    for (const slug of ["stale-small", "stale-behind", "fresh-page"]) {
+      expect(within(rowOf(slug)).queryByRole("link", { name: "Regenerate…" })).toBeNull();
+    }
+  });
+
   it("bulk-refreshes exactly the Pages a codewiki sweep selects", async () => {
     refreshApi.start.mockResolvedValue({ ok: false, error: "stop here" });
     renderMixed();
 
     const swept = selectSweep(mixed).selected.map((page) => page.slug);
     expect(swept).toEqual(["stale-small"]);
-    const bulk = await screen.findByRole("button", { name: /^Refresh 1 stale page/ });
+    const bulk = await screen.findByRole("button", { name: /^Refresh 1 of 4 stale pages/ });
     await waitFor(() => expect(bulk).toBeEnabled());
     const user = userEvent.setup();
     await user.click(bulk);

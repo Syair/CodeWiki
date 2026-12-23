@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { hiddenFoldedRequests, visibleRequests, type CallTotals } from "@/lib/wiki/workspace/call-folds";
 import { plural } from "@/components/wiki/feature-map/plural";
+import { useRouter } from "@/components/wiki/project-link";
 import { useCallFoldRaw } from "@/components/wiki/workspace-call-folds";
 import {
   RELATION_KINDS,
@@ -135,7 +136,17 @@ export function MapFilterBar({ totals }: { totals: CallTotals }) {
  * - the first render, a reload or a shared link included: nothing moves, as
  *   the reader made no selection on this page yet.
  */
-export function MapSelectionFocus({ subjectKey, headingId }: { subjectKey: string | null; headingId: string | null }) {
+export function MapSelectionFocus({
+  subjectKey,
+  headingId,
+  up,
+}: {
+  subjectKey: string | null;
+  headingId: string | null;
+  /** The map with nothing selected, which Escape opens as the panel's Close does. */
+  up: string;
+}) {
+  const router = useRouter();
   const shown = useRef(subjectKey);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -157,6 +168,43 @@ export function MapSelectionFocus({ subjectKey, headingId }: { subjectKey: strin
     back?.focus();
     if (!back || document.activeElement !== back) document.querySelector<HTMLElement>("[data-map-filter]")?.focus();
   }, [subjectKey, headingId]);
+
+  // The panel takes a third of the map's width, so what was just picked can end
+  // up past the canvas's edge. Pan the canvas alone, and pan it back on close.
+  const panned = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const canvas = document.querySelector<HTMLElement>("[data-map-canvas-area] [data-flow-diagram]");
+    if (!canvas) return;
+    if (subjectKey === null) {
+      if (panned.current !== null) canvas.scrollLeft = panned.current;
+      panned.current = null;
+      return;
+    }
+    panned.current ??= canvas.scrollLeft;
+    const picked =
+      canvas.querySelector<HTMLElement>("[data-emphasis=selected]") ??
+      canvas.querySelector<HTMLElement>(`[data-connection-label="${CSS.escape(subjectKey)}"]`);
+    if (!picked) return;
+    const box = picked.getBoundingClientRect();
+    const view = canvas.getBoundingClientRect();
+    if (box.left >= view.left + 24 && box.right <= view.right - 24) return;
+    canvas.scrollLeft += box.left + box.width / 2 - (view.left + view.width / 2);
+  }, [subjectKey]);
+
+  useEffect(() => {
+    if (subjectKey === null) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select"))) return;
+      // A dialog on top, a form's or Ask, takes its own Escape.
+      if (document.querySelector("[role=dialog], [role=alertdialog]")) return;
+      event.preventDefault();
+      router.push(up, { scroll: false });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [router, subjectKey, up]);
   return null;
 }
 

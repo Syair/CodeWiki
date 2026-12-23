@@ -91,10 +91,9 @@ export function MapCanvas({
               key={`${edge.source}:${edge.target}`}
               d={`M ${source.x} ${source.y} Q ${midX} ${midY} ${target.x} ${target.y}`}
               fill="none"
-              stroke="currentColor"
-              className="text-border"
-              strokeOpacity={0.9}
-              strokeWidth={Math.min(5, 0.8 + Math.log2(edge.weight + 1))}
+              className="stroke-flow-line"
+              strokeOpacity={0.35}
+              strokeWidth={Math.min(4, 0.8 + Math.log2(edge.weight + 1) * 0.7)}
               strokeLinecap="round"
             />
           );
@@ -214,7 +213,12 @@ function FileNode({
   );
 }
 
-/** An Area or directory: a card whose bar is the tier mix of its files. */
+/**
+ * An Area or directory: a card whose bar is the tier mix of its files and
+ * whose dot is the tier that holds most of them. The card itself is neutral:
+ * filled with its tier, a level that is mostly documented was a wall of green
+ * and the one Area that needs work did not stand out from it.
+ */
 function AggregateNode({
   node,
   selected,
@@ -224,8 +228,9 @@ function AggregateNode({
   selected: boolean;
   focused: boolean;
 }) {
-  const colors = TIER[tierOf(node)];
-  const barWidth = 116;
+  const tier = tierOf(node);
+  const colors = TIER[tier];
+  const barWidth = 124;
   const documentedWidth = (node.counts.documented / node.fileCount) * barWidth;
   const mappedWidth = (node.counts.mapped / node.fileCount) * barWidth;
   return (
@@ -236,7 +241,7 @@ function AggregateNode({
           y="-45"
           width="168"
           height="90"
-          rx="22"
+          rx="16"
           fill="none"
           stroke="currentColor"
           className="text-ring"
@@ -249,43 +254,40 @@ function AggregateNode({
         y="-39"
         width="156"
         height="78"
-        rx="18"
-        stroke={selected ? undefined : "currentColor"}
-        strokeWidth={selected ? 3 : 1.5}
-        className={`${colors.soft} ${selected ? colors.stroke : "text-border"} transition-opacity duration-200 hover:opacity-80`}
+        rx="12"
+        strokeWidth={selected ? 3 : 1.25}
+        className={`${tier === "unmapped" ? colors.soft : "fill-card"} ${selected || tier === "unmapped" ? colors.stroke : "stroke-border"} drop-shadow-xs transition-[stroke] duration-200 hover:stroke-primary`}
       />
-      <text x="-61" y="-14" className="fill-foreground text-[12px] font-semibold">
+      <circle cx="-58" cy="-18" r="4" className={colors.fill} />
+      <text x="-48" y="-14" className="fill-foreground text-[12px] font-semibold">
         {shorten(node.title, 18)}
       </text>
-      <text x="-61" y="4" className="fill-muted-foreground text-[9px]">
+      <text x="-62" y="4" className="fill-muted-foreground text-[9px]">
         {shorten(node.subtitle, 29)}
       </text>
       <rect
-        x="-58"
-        y="18"
+        x="-62"
+        y="17"
         width={barWidth}
         height="6"
         rx="3"
-        className={TIER.unmapped.soft}
+        className="fill-muted"
       />
       <rect
-        x="-58"
-        y="18"
+        x="-62"
+        y="17"
         width={documentedWidth}
         height="6"
         rx="3"
         className={TIER.documented.fill}
       />
       <rect
-        x={-58 + documentedWidth}
-        y="18"
+        x={-62 + documentedWidth}
+        y="17"
         width={mappedWidth}
         height="6"
         className={TIER.mapped.fill}
       />
-      <text x="0" y="52" textAnchor="middle" className="fill-muted-foreground text-[9px]">
-        open to inspect
-      </text>
     </>
   );
 }

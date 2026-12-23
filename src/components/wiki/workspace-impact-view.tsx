@@ -515,7 +515,7 @@ export function WorkspaceImpactView({
           </ul>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button type="submit" variant="outline" disabled={run.status === "running" || !selected}>
+          <Button type="submit" disabled={run.status === "running" || !selected}>
             <Radar className="size-3.5" aria-hidden="true" />
             Analyse impact
           </Button>

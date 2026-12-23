@@ -62,14 +62,14 @@ function PageLink({
       ref={selectedRef}
       href={pageUrl(page)}
       aria-current={isSelected ? "page" : undefined}
-      className={`group flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors ${
+      className={`group flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 transition-colors ${
         isSelected
-          ? "bg-primary/15 font-medium text-foreground"
+          ? "bg-primary/10 font-medium text-foreground"
           : "text-foreground/80 hover:bg-primary/5 hover:text-foreground"
       }`}
     >
       {/* A Category reads as a section header, not a page: a small icon +
-          bolder title set it apart from the ordinary 3px type tick. */}
+          bolder title set it apart from the ordinary type tick. */}
       {roleOf(page) === "category" ? (
         // Decorative: an `aria-label` here would name the icon *inside* the
         // link, so the row's accessible name would lead with "Category" before
@@ -82,7 +82,7 @@ function PageLink({
       ) : (
         <span
           title={`${PAGE_TYPE_LABEL[page.type]} page`}
-          className={`h-4 w-[3px] shrink-0 rounded-full ${PAGE_TYPE_STYLE[page.type]?.tick ?? ""}`}
+          className={`h-3 w-0.5 shrink-0 rounded-full opacity-70 ${PAGE_TYPE_STYLE[page.type]?.tick ?? ""}`}
         />
       )}
       <span
@@ -150,7 +150,7 @@ function ForestNode({
             deep nesting (the forest runs 3–4 deep) reads as structure, not a
             flat wall of indented text. */}
         {Array.from({ length: depth }).map((_, i) => (
-          <span key={i} className="w-3 shrink-0 border-l border-border/60" aria-hidden />
+          <span key={i} className="ml-[11px] w-1 shrink-0 border-l border-border" aria-hidden />
         ))}
         <div className="flex min-w-0 flex-1 items-center gap-0">
           {hasKids ? (
@@ -450,12 +450,12 @@ export function WikiSidebar({
         <Link
           href="/wiki/plan"
           title="Survey the codebase and propose a full set of wiki pages"
-          className={`flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-sm transition-colors ${
+          className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors ${
             onPlanRoute
-              ? "border-primary bg-primary/10 font-medium text-foreground"
+              ? "bg-primary/10 font-medium text-foreground [&>svg]:text-primary"
               : planActive
-                ? "border-indigo-500 bg-indigo-50 font-medium text-indigo-900 hover:bg-indigo-100 dark:border-indigo-500 dark:bg-indigo-950/40 dark:text-indigo-100"
-                : "border-transparent text-muted-foreground hover:bg-primary/5 hover:text-foreground"
+                ? "bg-indigo-50 font-medium text-indigo-900 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-100"
+                : "text-muted-foreground hover:bg-primary/5 hover:text-foreground"
           }`}
         >
           {planActive ? (
@@ -646,7 +646,7 @@ export function WikiSidebar({
   );
 }
 
-/** Left-aligned view nav item with an active accent bar (Drift / Coverage). */
+/** Left-aligned view nav item; the active one is filled, with its icon in the brand colour. */
 function NavLink({
   href,
   active,
@@ -662,10 +662,10 @@ function NavLink({
     <Link
       href={href}
       title={title}
-      className={`flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-sm transition-colors ${
+      className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors ${
         active
-          ? "border-primary bg-primary/10 font-medium text-foreground"
-          : "border-transparent text-muted-foreground hover:bg-primary/5 hover:text-foreground"
+          ? "bg-primary/10 font-medium text-foreground [&>svg]:text-primary"
+          : "text-muted-foreground hover:bg-primary/5 hover:text-foreground"
       }`}
     >
       {children}

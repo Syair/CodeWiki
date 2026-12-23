@@ -28,7 +28,7 @@ export function HeaderActions() {
       <button
         onClick={() => window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT))}
         aria-label="Search wiki"
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-sm text-muted-foreground transition-colors hover:border-ring/40 hover:bg-muted hover:text-foreground sm:w-full sm:max-w-md sm:flex-1 sm:justify-start sm:gap-2 sm:px-3"
+        className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40 text-sm text-muted-foreground transition-colors hover:border-ring/40 hover:bg-muted hover:text-foreground sm:w-full sm:max-w-md sm:flex-1 sm:justify-start sm:gap-2 sm:px-3"
       >
         <Search className="size-4" aria-hidden="true" />
         <span className="hidden flex-1 text-left sm:inline">Search wiki…</span>
@@ -38,7 +38,7 @@ export function HeaderActions() {
       </button>
 
       <Button
-        className="shrink-0 px-0 sm:w-auto sm:px-2.5"
+        className="shrink-0 gap-1.5 rounded-md px-0 sm:w-auto sm:px-3"
         size="icon"
         aria-label="Create a new page"
         onClick={() => setGenerateOpen(true)}

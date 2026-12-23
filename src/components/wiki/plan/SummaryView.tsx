@@ -226,7 +226,7 @@ function NoWorkSummary({
       <div className="rounded-full bg-emerald-100 p-4 dark:bg-emerald-950">
         <CheckCircle2 className="size-8 text-emerald-700 dark:text-emerald-300" />
       </div>
-      <h1 className="mt-5 text-2xl font-semibold tracking-tight">
+      <h1 className="mt-5 text-3xl font-semibold tracking-tight">
         {caughtUp ? "Coverage is caught up" : "No coherent new Pages found"}
       </h1>
       <p className="mt-3 text-sm text-muted-foreground">
