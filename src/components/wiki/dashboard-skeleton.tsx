@@ -34,7 +34,7 @@ function CoverageSkeleton() {
     <>
       <div className="mt-6 grid grid-cols-3 gap-3">
         {Array.from({ length: 3 }, (_, index) => (
-          <div key={index} className="rounded-lg border border-border p-4">
+          <div key={index} className="rounded-xl border border-border bg-card p-4">
             <SkeletonLine className="h-4 w-20" />
             <SkeletonLine className="mt-3 h-7 w-12" />
             <SkeletonLine className="mt-2 h-3 w-24" />
@@ -79,7 +79,7 @@ function DriftSkeleton() {
     <>
       {/* The freshness summary strip's three rows, so the chips below do not
           jump when it arrives. */}
-      <div className="mt-6 space-y-2 rounded-lg border border-border px-4 py-3">
+      <div className="mt-6 space-y-2 rounded-lg border border-border bg-card px-4 py-3">
         {["w-3/4", "w-2/3", "w-1/2"].map((width) => (
           <div key={width} className="flex items-center gap-4">
             <SkeletonLine className="h-3 w-16 shrink-0" />
@@ -98,7 +98,7 @@ function DriftSkeleton() {
         {Array.from({ length: 6 }, (_, index) => (
           <div
             key={index}
-            className="flex items-center gap-3 rounded-lg border border-border px-4 py-3"
+            className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3"
           >
             <SkeletonLine className="size-2 shrink-0 rounded-full" />
             <div className="min-w-0 flex-1">
@@ -112,7 +112,7 @@ function DriftSkeleton() {
         ))}
       </div>
 
-      <section className="mt-8 rounded-lg border border-border p-4">
+      <section className="mt-8 rounded-xl border border-border bg-card p-4">
         <SkeletonLine className="h-4 w-28" />
         <SkeletonLine className="mt-3 h-3 w-80 max-w-full" />
       </section>
@@ -138,15 +138,7 @@ export function DashboardSkeleton({ kind }: { kind: DashboardKind }) {
             {eyebrow}
           </span>
         </div>
-        <h1
-          className={
-            kind === "drift"
-              ? "text-3xl font-semibold tracking-tight"
-              : "text-2xl font-semibold"
-          }
-        >
-          {title}
-        </h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle
             className="size-4 animate-spin motion-reduce:animate-none"

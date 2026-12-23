@@ -24,7 +24,7 @@ const CrossLinkContext = createContext<CrossLinkContextValue>({});
 export const CrossLinkProvider = CrossLinkContext.Provider;
 
 const STYLE =
-  "inline-flex items-center gap-1 rounded-md border border-dashed border-primary/40 px-1.5 py-0.5 align-baseline text-[0.85em] text-primary transition-colors";
+  "inline rounded-[5px] bg-primary/[0.07] box-decoration-clone px-1 py-0.5 text-primary no-underline transition-colors";
 
 /**
  * A link from one page to another, written as `<CrossLink page="…" />`.
@@ -46,15 +46,15 @@ export function CrossLink({ id, page }: CrossLinkTarget) {
   if (href === null) {
     return (
       <span className={`${STYLE} opacity-70`} title="This page is not in the wiki">
-        <BookOpen className="size-3 shrink-0" aria-hidden="true" />
+        <BookOpen className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" />
         {page}
       </span>
     );
   }
 
   return (
-    <Link href={href} className={`${STYLE} hover:border-primary hover:bg-primary/10`}>
-      <BookOpen className="size-3 shrink-0" aria-hidden="true" />
+    <Link href={href} className={`${STYLE} hover:bg-primary/15`}>
+      <BookOpen className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" />
       {page}
     </Link>
   );

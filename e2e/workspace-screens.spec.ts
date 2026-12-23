@@ -89,6 +89,8 @@ test("the Overview opens search on its own screen, with the query in the URL, Ba
   await expect(page.getByRole("heading", { level: 1, name: "Search" })).toBeVisible();
   const results = page.getByRole("region", { name: `Results in ${other.name}` });
   await expect(results.getByRole("link", { name: /Screens fixture page/ })).toBeVisible({ timeout: 30_000 });
+  // Member results sit one level under the screen's h1.
+  await expect(results.getByRole("heading", { level: 2, name: other.name })).toBeVisible();
   await expect(page.getByRole("status")).toContainText(`for “${WORD}” in 1 of 1 member`);
   expect(await blockingViolations(page)).toEqual([]);
 
@@ -130,7 +132,8 @@ test("a search started in one Workspace never shows its answer in another's scre
   await page.goto(url(ids.a, `/search?q=${WORD}`));
 
   await expect(page.getByText(`${NAMES.a} · this machine only`)).toBeVisible();
-  await expect(page.getByRole("region", { name: `Results in ${current.name}` })).toBeVisible({ timeout: 30_000 });
+  // The answer drawn is alpha's own: its one member, which does not hold the word.
+  await expect(page.getByText(`No matches in ${current.name}.`, { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("region", { name: `Results in ${other.name}` })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Screens fixture page/ })).toHaveCount(0);
 });
@@ -249,8 +252,7 @@ test("a query of one long unbroken token fits the Search screen on a phone", asy
   const content = page.getByRole("region", { name: "Workspace search", exact: true });
   await expect(content.getByRole("status")).toContainText(token, { timeout: 30_000 });
   expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  // Member results sit one level under the screen's h1.
-  await expect(content.getByRole("heading", { level: 2, name: other.name })).toBeVisible();
+  await expect(content.getByText(`No matches in ${other.name}.`, { exact: true })).toBeVisible();
 });
 
 test("a member whose Project id opens a checkout with a long name says so without widening Projects on a phone", async ({

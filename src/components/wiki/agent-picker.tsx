@@ -110,7 +110,7 @@ export function AgentPicker({
                   ) : (
                     <span className="text-[11px] text-muted-foreground">
                       {a.transport === "api"
-                        ? "Save an API key above or configure the environment"
+                        ? "Needs an API key. Save one in Model setup or configure the environment"
                         : "Not on PATH"}
                     </span>
                   )}

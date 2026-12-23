@@ -3,6 +3,7 @@ import { parseConsolidateMode, type PageSearchParams } from "@/lib/wiki/page/pag
 import { pinnedReaderPage, servedScope, type ReaderParams } from "../scope";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Consolidate" };
 
 async function ConsolidatePage({
   params,

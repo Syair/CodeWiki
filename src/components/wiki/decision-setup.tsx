@@ -54,7 +54,7 @@ export function DecisionSetup() {
   const provider = data?.providers.find((p) => p.id === data.settings.provider);
   const history = data?.history ?? [];
   return <section className="mt-6 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6" aria-labelledby="decision-setup-title">
-    <h2 id="decision-setup-title" className="text-base font-semibold">Decision acceleration</h2>
+    <h2 id="decision-setup-title" className="scroll-mt-10 text-base font-semibold">Decision acceleration</h2>
     <p className="mt-1 text-xs leading-5 text-muted-foreground">
       Choose each step independently. Provider and model apply across enabled steps on this server.
       Planning snapshots settings per batch; running work keeps its snapshot.

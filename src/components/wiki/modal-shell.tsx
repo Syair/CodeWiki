@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /**
@@ -163,7 +164,10 @@ export function ModalShell({
   const { panelRef, dialogProps } = useDialogPanel({ onClose, closeDisabled });
   const titleId = useId();
 
-  return (
+  // The app header blurs what scrolls under it, and an element with a
+  // backdrop-filter is the box its `fixed` descendants are placed in. A dialog
+  // opened from the header would be centred on the header, half off the screen.
+  return createPortal(
     <>
       <div
         className={`fixed inset-0 z-40 bg-black/50 ${BACKDROP_ENTER}`}
@@ -201,6 +205,7 @@ export function ModalShell({
           </footer>
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

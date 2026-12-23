@@ -61,7 +61,7 @@ export function WorkspaceList({
           <FolderGit2 className="size-4 text-muted-foreground" aria-hidden="true" />
           <span className="font-mono text-xs text-muted-foreground">this machine only</span>
         </div>
-        <h1 className="text-2xl font-semibold">Workspaces</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Workspaces</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Group projects you have registered, see how they relate and search their wikis together. Each project keeps
           its own wiki, trunk and freshness; a workspace keeps its group in a folder you pick.
@@ -104,7 +104,7 @@ export function WorkspaceList({
               <li key={workspace.id}>
                 <Link
                   href={workspaceUrl(workspace.id)}
-                  className="flex items-center gap-3 rounded-lg border border-border p-4 transition-colors motion-reduce:transition-none hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex items-center gap-3 rounded-lg border border-border bg-card p-4 shadow-xs transition-colors motion-reduce:transition-none hover:border-primary/40 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{workspace.name}</span>

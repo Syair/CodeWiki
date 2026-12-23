@@ -13,6 +13,8 @@ import type {
 import { routeName, unsure } from "@/lib/wiki/workspace/system-arrows";
 import { workspaceMapUrl, type WorkspaceMapPlace } from "@/lib/wiki/workspace/workspace-url";
 import { useWorkspacePlace } from "./workspace-place";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Link } from "@/components/wiki/project-link";
 import { LINK } from "@/components/wiki/feature-map/feature-detail";
 import { BOX_EMPHASIS, FlowCanvas, placed, type FlowEmphasis } from "@/components/wiki/feature-map/flow-canvas";
@@ -186,18 +188,18 @@ export function WorkspaceSystemDiagram({
 
   return (
     <section aria-labelledby={titleId} data-system-diagram className="mt-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 id={titleId} className="text-base font-semibold">
           How the members relate
         </h2>
-        <Link href={mapUrl} data-workspace-map-link className={`inline-flex items-center gap-1.5 text-sm ${LINK}`}>
+        <Link href={mapUrl} data-workspace-map-link className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
           <MapIcon className="size-3.5" aria-hidden />
           {place.feature || place.external || place.connection
             ? "Return to the selection on the Feature map"
             : "Open every member’s Features on one map"}
         </Link>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">
+      <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
         Dashed arrows show user Hand-overs. Solid arrows show package dependencies and observed HTTP calls.
         Dots mark uncertain matches. Select a label to see evidence or open the Feature map for recorded Connections.
       </p>
@@ -274,7 +276,7 @@ export function WorkspaceSystemDiagram({
                 className={`inline-flex items-center gap-1 truncate rounded border px-1 text-left text-[11px] leading-4 ${FOCUS} ${
                   isOpen
                     ? "border-primary bg-primary/10 text-foreground"
-                    : "border-transparent bg-background/90 text-muted-foreground hover:border-border hover:text-foreground"
+                    : "border-transparent bg-canvas text-muted-foreground hover:border-border hover:text-foreground"
                 }`}
               >
                 {unverified && <CircleHelp className="size-3 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />}

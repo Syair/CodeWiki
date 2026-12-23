@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronsUpDown,
   Check,
@@ -130,6 +131,8 @@ export function ProjectSwitcher({ initial }: Props) {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
+      // A dialog this panel opened is drawn outside it and still belongs to it.
+      if (e.target instanceof Element && e.target.closest("[role=dialog]")) return;
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         setOpen(false);
         setAdding(false);
@@ -668,7 +671,8 @@ function RemoveProjectDialog({
     initialFocus: confirmRef,
   });
 
-  return (
+  // In the header, `fixed` would mean the header's box: see ModalShell.
+  return createPortal(
     <>
       <div className={`fixed inset-0 z-[60] bg-black/50 ${BACKDROP_ENTER}`} onClick={onCancel} />
       <div className="fixed inset-0 z-[70] flex items-center justify-center p-6">
@@ -704,6 +708,7 @@ function RemoveProjectDialog({
           </div>
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

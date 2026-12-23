@@ -97,6 +97,9 @@ export function SearchResults({ workspaceId, query, members }: {
   const skipped = members.length - searched.length;
   const count = (m: MemberSearchResult) => m.pages.length + m.capabilities.length + m.features.length + m.charts.length;
   const hits = members.reduce((n, m) => n + count(m), 0);
+  // Searched in full and nothing found: one line names them all, so the hits are not spread between empty cards.
+  const quiet = (m: MemberSearchResult) => !m.gap && !m.unopenable && m.failures.length === 0 && count(m) === 0;
+  const without = members.filter(quiet);
   return (
     <div className="mt-4">
       {/* It echoes the query, which may be one unbroken token. */}
@@ -106,7 +109,7 @@ export function SearchResults({ workspaceId, query, members }: {
         {skipped > 0 && ` · ${skipped} not searched`}
       </p>
       <div className="mt-3 space-y-4">
-        {members.map((member) => (
+        {members.filter((member) => !quiet(member)).map((member) => (
           <section
             key={member.identity}
             aria-label={`Results in ${member.name}`}
@@ -147,9 +150,6 @@ export function SearchResults({ workspaceId, query, members }: {
                   Only the first five matches are shown for {member.truncated.join(", ")}. Narrow your search for more.
                 </p>
               )}
-              {!member.gap && !member.unopenable && member.failures.length === 0 && count(member) === 0 && (
-                  <p className="px-2 py-2 text-sm text-muted-foreground">No matches.</p>
-                )}
               {member.features.length > 0 && (
                 <ul aria-label={`Features in ${member.name}`}>
                   {member.features.map(hit => (
@@ -227,6 +227,11 @@ export function SearchResults({ workspaceId, query, members }: {
             </div>
           </section>
         ))}
+        {without.length > 0 && (
+          <p className={`text-sm text-muted-foreground ${WRAP}`}>
+            No matches in {without.map((member) => member.name).join(", ")}.
+          </p>
+        )}
       </div>
     </div>
   );

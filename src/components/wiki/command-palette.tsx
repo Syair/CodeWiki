@@ -527,6 +527,12 @@ function PaletteDialog({ close }: { close: () => void }) {
                   </li>
                 );
               })}
+              {tokens.length === 0 && indexing && (
+                <li className="flex items-center gap-2 px-4 py-2 text-[11px] text-muted-foreground">
+                  <Loader2 className="size-3 animate-spin" />
+                  Loading pages…
+                </li>
+              )}
               {searchingProse && (
                 <li className="flex items-center gap-2 px-4 py-2 text-[11px] text-muted-foreground">
                   <Loader2 className="size-3 animate-spin" />

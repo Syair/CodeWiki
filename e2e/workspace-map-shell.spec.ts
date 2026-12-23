@@ -175,6 +175,19 @@ test("a Feature, a Connection and an External each open in the panel, keep Back 
   expect(await saved()).toBe(before);
 });
 
+test("Escape closes the panel as its Close does, and focus returns to the box that opened it", async ({ page }) => {
+  await openMap(page);
+  const box = page.locator(`[data-feature-box='${FEATURES.web.name}']`);
+  await box.click();
+  await expect(page.getByRole("heading", { level: 2, name: FEATURES.web.name })).toBeFocused();
+  // The panel narrows the canvas; the picked box is still on it.
+  await expect(box).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`${mapUrl()}$`));
+  await expect(page.getByRole("complementary", { name: FEATURES.web.name })).toBeHidden();
+  await expect(box).toBeFocused();
+});
+
 test("each kind of line can be left off the canvas, which changes nothing stored and keeps every list", async ({ page }) => {
   const before = await saved();
   const writes = writesOf(page);
