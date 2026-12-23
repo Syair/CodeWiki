@@ -49,6 +49,7 @@ import { WorkspaceExternals } from "@/components/wiki/workspace-externals";
 import { WorkspaceReview } from "@/components/wiki/workspace-review";
 import { WorkspaceHandOverMove } from "@/components/wiki/workspace-hand-over-move";
 import { WorkspaceRelationshipDiscovery } from "@/components/wiki/workspace-relationship-discovery";
+import { WorkspaceLinking } from "@/components/wiki/workspace-linking";
 import {
   CallFoldCanvas,
   CallFoldSwitch,
@@ -1364,6 +1365,7 @@ export function WorkspaceFeatureMap({
                 />
                 {/* Keyed by Workspace, not by revision: another Workspace starts it afresh, and an approval's refresh must not. */}
                 <WorkspaceRelationshipDiscovery key={`discovery:${workspace.id}`} workspaceId={workspace.id} state={state} />
+                <WorkspaceLinking key={`linking:${workspace.id}`} workspaceId={workspace.id} state={state} />
                 <WorkspaceExternals key={revisionKey} workspaceId={workspace.id} state={state} connections={view.connections} />
                 <WorkspaceConnections
                   key={`connections:${revisionKey}`}
