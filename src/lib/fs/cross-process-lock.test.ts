@@ -19,6 +19,15 @@ import {
 
 const roots: string[] = [];
 
+// Starting PowerShell or a tsx process on a Windows worker that is running
+// the rest of the suite can take several seconds. Each child gets its own
+// bound, and a test that waits on children gets a budget that covers all of
+// them, so a slow start fails on the child that stalled rather than as an
+// anonymous test timeout. A budget below the sum of its children's bounds is
+// what made these tests flaky on Windows.
+const CHILD_START_MS = 15_000;
+const childBudget = (children: number, otherWaitsMs = 0) => children * CHILD_START_MS + otherWaitsMs + 5_000;
+
 vi.mock("node:timers/promises", async actual => {
   const timers = await actual<typeof import("node:timers/promises")>();
   return { ...timers, setTimeout: vi.fn(timers.setTimeout) };
@@ -52,7 +61,7 @@ async function acquireFromAnotherProcess(lockDir: string) {
   `;
   const result = await promisify(execFile)(process.execPath, [
     join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs"), "--eval", script,
-  ], { env: { ...process.env, CODEWIKI_TEST_LOCK: lockDir }, timeout: 8_000 });
+  ], { env: { ...process.env, CODEWIKI_TEST_LOCK: lockDir }, timeout: CHILD_START_MS });
   expect(result.stdout.trim()).toBe("acquired");
 }
 
@@ -82,10 +91,17 @@ function holdWindowsOwnerRecord(path: string) {
       else reject(new Error(`Owner-record fixture exited ${code}: ${stderr}`));
     });
   });
+  let started: NodeJS.Timeout | undefined;
   const ready = Promise.race([
     once(lines, "line").then(([line]) => { expect(line).toBe("ready"); }),
     exited.then(() => { throw new Error("Owner-record fixture exited before opening the handle"); }),
-  ]);
+    new Promise<never>((_, reject) => {
+      started = setTimeout(() => {
+        child.kill();
+        reject(new Error(`Owner-record fixture did not open the handle within ${CHILD_START_MS}ms: ${stderr}`));
+      }, CHILD_START_MS);
+    }),
+  ]).finally(() => clearTimeout(started));
   return {
     ready,
     async close() {
@@ -298,7 +314,7 @@ describe("cross-process lock", () => {
     await writeFile(marker, "", { flag: "wx" });
     expect(await acquireCrossProcessLock(lockDir, machineLocal)).toBeNull();
     expect(await readdir(lockDir)).toEqual([`owner-${successor}.json`]);
-  }, 10_000);
+  }, childBudget(1));
 
   it("remembers a release across bundles when both the rename and marker write fail", async () => {
     const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
@@ -354,7 +370,7 @@ describe("cross-process lock", () => {
     // announce the release to this separate Node process.
     await acquireFromAnotherProcess(lockDir);
     expect(await readdir(dirname(lockDir))).toEqual([]);
-  }, 10_000);
+  }, childBudget(2));
 
   it("announces a release after the initial write and all six early retries failed", async () => {
     const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
@@ -382,7 +398,7 @@ describe("cross-process lock", () => {
     );
     await acquireFromAnotherProcess(lockDir);
     expect(await readdir(dirname(lockDir))).toEqual([]);
-  }, 15_000);
+  }, childBudget(1, 5_000));
 
   it("retries transient Windows directory removal errors", async () => {
     for (const code of ["EBUSY", "EPERM", "ENOTEMPTY"]) {
