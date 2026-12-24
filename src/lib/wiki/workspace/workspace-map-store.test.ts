@@ -80,14 +80,14 @@ describe("readWorkspaceMapState", () => {
   });
 
   it("reports a corrupt file and a newer one with their path, and leaves their bytes", async () => {
-    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 5, "externals": [] }']) {
+    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 6, "externals": [] }']) {
       await writeFile(workspaceMapPath(location()), bytes);
       const read = await readWorkspaceMapState(location());
       expect(read).toMatchObject({ status: "unavailable", path: workspaceMapPath(location()) });
       expect(await fileText()).toBe(bytes);
     }
     expect(await readWorkspaceMapState(location())).toMatchObject({
-      message: expect.stringContaining("newer CodeWiki (schemaVersion 5; this one reads 4)"),
+      message: expect.stringContaining("newer CodeWiki (schemaVersion 6; this one reads 5)"),
     });
   });
 });
@@ -130,7 +130,7 @@ describe("changeExternals", () => {
     });
     expect(added.externals).toEqual([ORDER_SYNC]);
     const text = await fileText();
-    expect(JSON.parse(text)).toEqual({ schemaVersion: 4, externals: [ORDER_SYNC], connections: [], handOvers: [] });
+    expect(JSON.parse(text)).toEqual({ schemaVersion: 5, externals: [ORDER_SYNC], connections: [], handOvers: [] });
     expect(added.revision).toBe(workspaceMapRevision(text));
     expect(await readWorkspaceMapState(location())).toEqual({ status: "ok", externals: [ORDER_SYNC], connections: [], handOvers: [], revision: added.revision });
 
@@ -145,7 +145,7 @@ describe("changeExternals", () => {
 
     const removed = await changeExternals(workspace.id, edited.revision, { op: "remove", key: ORDER_SYNC.key });
     expect(removed.externals).toEqual([]);
-    expect(JSON.parse(await fileText())).toEqual({ schemaVersion: 4, externals: [], connections: [], handOvers: [] });
+    expect(JSON.parse(await fileText())).toEqual({ schemaVersion: 5, externals: [], connections: [], handOvers: [] });
   });
 
   it("refuses a key the Workspace already holds, and writes nothing", async () => {
@@ -165,7 +165,7 @@ describe("changeExternals", () => {
     const bad = async (external: typeof ORDER_SYNC) =>
       refusal(changeExternals(workspace.id, NO_WORKSPACE_MAP, { op: "add", external }));
     expect((await bad({ ...ORDER_SYNC, key: "Order Sync" })).message).toMatch(/^A key is 1 to 80 characters/);
-    expect((await bad({ ...ORDER_SYNC, kind: "database" })).message).toMatch(/^The kind is one of service, workflow/);
+    expect((await bad({ ...ORDER_SYNC, kind: "mainframe" })).message).toMatch(/^The kind is one of service, workflow/);
     expect((await bad({ ...ORDER_SYNC, name: "   " })).message).toBe("The name is empty");
     await expect(stat(workspaceMapPath(location()))).rejects.toThrow();
   });
@@ -195,7 +195,7 @@ describe("changeExternals", () => {
   });
 
   it("never writes over a corrupt file or a newer one", async () => {
-    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 5, "connections": [] }']) {
+    for (const bytes of ['{ "schemaVersion": 1, "externals": [ trunc', '{ "schemaVersion": 6, "connections": [] }']) {
       await writeFile(workspaceMapPath(location()), bytes);
       const read = await readWorkspaceMapState(location());
       expect(read.status).toBe("unavailable");
@@ -228,7 +228,7 @@ describe("changeExternals", () => {
     // A change built on the revision read before the move still lands, now in the new folder.
     const next = await changeExternals(workspace.id, revision, { op: "remove", key: ORDER_SYNC.key });
     expect(next.externals).toEqual([]);
-    expect(JSON.parse(await readFile(workspaceMapPath(moved.location!), "utf8"))).toEqual({ schemaVersion: 4, externals: [], connections: [], handOvers: [] });
+    expect(JSON.parse(await readFile(workspaceMapPath(moved.location!), "utf8"))).toEqual({ schemaVersion: 5, externals: [], connections: [], handOvers: [] });
   });
 
   it("is refused when a new save location already holds a workspace-map.json", async () => {
@@ -343,7 +343,7 @@ describe("Connections", () => {
     });
     expect(connection).not.toHaveProperty("unverified");
     expect(JSON.parse(await fileText())).toMatchObject({
-      schemaVersion: 4,
+      schemaVersion: 5,
       connections: [{ connectionId: connection!.connectionId }],
     });
 
@@ -515,7 +515,7 @@ describe("Connections", () => {
     });
     if (read.status !== "ok") throw new Error(read.status);
     await changeConnections(workspace.id, read.revision, { op: "add", connection: publishes() }, deps);
-    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 4, connections: [{ verb: "publishes-to" }] });
+    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 5, connections: [{ verb: "publishes-to" }] });
   });
 });
 

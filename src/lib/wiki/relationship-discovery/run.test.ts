@@ -225,7 +225,7 @@ function heldConnection(row: DiscoveryRow, unverified = false): Connection {
   };
 }
 
-const mapWith = (connections: Connection[]) => serializeWorkspaceMap({ schemaVersion: 4, connections, handOvers: [], externals: [] });
+const mapWith = (connections: Connection[]) => serializeWorkspaceMap({ schemaVersion: 5, connections, handOvers: [], externals: [] });
 const realReplace = async () => (await vi.importActual<typeof import("@/lib/fs/atomic-file")>("@/lib/fs/atomic-file")).atomicReplace;
 const QUEUE = { key: "queue:fixture", kind: "queue", name: "Fixture", note: "" } satisfies External;
 
@@ -320,7 +320,7 @@ describe("Relationship Discovery approval", { timeout: APPROVAL_TIMEOUT }, () =>
     expect(response.status, await response.clone().text()).toBe(200);
     const { connectionIds } = await response.json();
     const saved = await readWorkspaceMapFile(fixture.workspace.location!);
-    expect(saved).toMatchObject({ status: "ok", file: { schemaVersion: 4, connections: [{ connectionId: connectionIds[0] }] } });
+    expect(saved).toMatchObject({ status: "ok", file: { schemaVersion: 5, connections: [{ connectionId: connectionIds[0] }] } });
     const members = await resolveWorkspaceMembers(fixture.workspace);
     const read = () => readWorkspaceMap(members, { member: null, feature: null }, fixture.workspace.location);
     expect((await read()).connections[0]?.verdict?.state).toBe("fresh");
@@ -1008,7 +1008,7 @@ describe("Relationship Discovery Run", () => {
       verb: "calls", note: "Keep the human assertion.", evidence: [],
       ...(unverified && { unverified: true }),
     };
-    await writeFile(map, serializeWorkspaceMap({ schemaVersion: 4, connections: [connection], handOvers: [], externals: [] }));
+    await writeFile(map, serializeWorkspaceMap({ schemaVersion: 5, connections: [connection], handOvers: [], externals: [] }));
     const before = await snapshotBytes(tracked);
     const { agent, model } = native([]);
     start({ ...await prepareDiscoveryStart(workspace.id, signal()), agent });

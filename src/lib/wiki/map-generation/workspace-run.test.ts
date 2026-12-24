@@ -532,7 +532,7 @@ describe("Feature map generation for a Workspace", () => {
     const fromEnd = { projectId: projectId("A"), featureId: from.featureId };
     const toEnd = { projectId: projectId("B"), featureId: orders.featureId };
     const storedMap = serializeWorkspaceMap({
-      schemaVersion: 4, externals: [], handOvers: [{ from: fromEnd, to: toEnd }],
+      schemaVersion: 5, externals: [], handOvers: [{ from: fromEnd, to: toEnd }],
       connections: [{
         connectionId, verb: "calls", note: "", evidence: [],
         from: { kind: "feature", ...fromEnd }, to: { kind: "feature", ...toEnd },

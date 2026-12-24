@@ -30,8 +30,8 @@ registry, so it is pointed at the save location by its exact path, with
 --workspace or ${WORKSPACE_DIR_VARIABLE}.
 
 An External is a system outside every member (a service, a workflow, a queue, a
-scheduler or a third-party API), named by a stable key such as n8n:order-sync;
-its kind is service, workflow, queue, scheduler or third-party-api. A
+scheduler, a third-party API or a database), named by a stable key such as n8n:order-sync;
+its kind is service, workflow, queue, scheduler, third-party-api or database. A
 Connection is a link the system makes that the code does not spell out, such
 as a webhook, a queue, a cron job or a workflow in another system. Its file is
 JSON: { "from", "to", "verb", "note"?, "evidence"? }, an end being

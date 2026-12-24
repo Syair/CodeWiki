@@ -214,7 +214,7 @@ export function buildJoinPrompt(input: {
     "- Its two ends are Features of two different projects, or at least one end is an External.",
     "- An HTTP request one project makes to a route another serves: the calling Feature calls the serving Feature.",
     "- A queue, topic, stream or webhook: one External for the channel, kind queue; each publisher publishes-to it and each consumer consumes-from it, with the External as `to` in both.",
-    "- A database two projects share: one External for the database, kind service, named after it; each writer publishes-to it and each reader consumes-from it. Link it only when two or more projects touch the same table or collection.",
+    "- A database two projects share: one External for the database, kind database, named after it; each writer publishes-to it and each reader consumes-from it. Link it only when two or more projects touch the same table or collection.",
     "- A shared package is already read from the manifests: propose a Connection for it only when a Feature of one project calls code that another project's Feature provides.",
     "",
     "Rules:",
