@@ -15,7 +15,7 @@ import {
 
 const ORDER_SYNC = { key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "Pulls orders hourly." };
 const file = (body: object) =>
-  JSON.stringify({ schemaVersion: 4, externals: [ORDER_SYNC], connections: [], handOvers: [], ...body });
+  JSON.stringify({ schemaVersion: 5, externals: [ORDER_SYNC], connections: [], handOvers: [], ...body });
 
 const [WEB, API] = [newFeatureId() as string as ProjectId, newFeatureId() as string as ProjectId];
 const CHECKOUT = { kind: "feature", projectId: WEB, featureId: newFeatureId() } as const;
@@ -91,7 +91,7 @@ describe("parseWorkspaceMap", () => {
   it("reads a version 1 file as holding no Connections", () => {
     expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 1, externals: [ORDER_SYNC] }))).toEqual({
       status: "ok",
-      file: { schemaVersion: 4, externals: [ORDER_SYNC], connections: [], handOvers: [] },
+      file: { schemaVersion: 5, externals: [ORDER_SYNC], connections: [], handOvers: [] },
     });
     // Its own rules still hold: a version 1 file never had a Connection to keep.
     expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 1, externals: [], connections: [] })).status).toBe("corrupt");
@@ -99,7 +99,7 @@ describe("parseWorkspaceMap", () => {
 
   it("reads a version 2 file as this version holds it, every External checked", () => {
     const v2 = JSON.stringify({ schemaVersion: 2, externals: [ORDER_SYNC], connections: [connection()] });
-    expect(parseWorkspaceMap(v2)).toMatchObject({ status: "ok", file: { schemaVersion: 4, externals: [ORDER_SYNC], handOvers: [] } });
+    expect(parseWorkspaceMap(v2)).toMatchObject({ status: "ok", file: { schemaVersion: 5, externals: [ORDER_SYNC], handOvers: [] } });
     // A version 2 External never carried a mark, so one that does is not a version 2 file.
     const marked = JSON.stringify({ schemaVersion: 2, externals: [{ ...ORDER_SYNC, unverified: true }], connections: [] });
     expect(parseWorkspaceMap(marked).status).toBe("corrupt");
@@ -109,7 +109,7 @@ describe("parseWorkspaceMap", () => {
     const v3 = JSON.stringify({ schemaVersion: 3, externals: [{ ...ORDER_SYNC, unverified: true }], connections: [connection()] });
     expect(parseWorkspaceMap(v3)).toMatchObject({
       status: "ok",
-      file: { schemaVersion: 4, externals: [{ unverified: true }], connections: [{ verb: "publishes-to" }], handOvers: [] },
+      file: { schemaVersion: 5, externals: [{ unverified: true }], connections: [{ verb: "publishes-to" }], handOvers: [] },
     });
     // A version 3 file never held a Hand-over, so one that does is not a version 3 file.
     expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 3, externals: [], connections: [], handOvers: [] })).status).toBe("corrupt");
@@ -132,7 +132,7 @@ describe("parseWorkspaceMap", () => {
     if (parsed.status !== "ok") throw new Error(JSON.stringify(parsed));
     expect(parseWorkspaceMap(serializeWorkspaceMap(parsed.file))).toEqual(parsed);
     expect(serializeWorkspaceMap(EMPTY_WORKSPACE_MAP)).toBe(
-      '{\n  "schemaVersion": 4,\n  "externals": [],\n  "connections": [],\n  "handOvers": []\n}\n',
+      '{\n  "schemaVersion": 5,\n  "externals": [],\n  "connections": [],\n  "handOvers": []\n}\n',
     );
   });
 
@@ -158,10 +158,10 @@ describe("parseWorkspaceMap", () => {
   });
 
   it("reports a newer version as unsupported without judging its shape", () => {
-    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 5, handOvers: "anything" }))).toEqual({
+    expect(parseWorkspaceMap(JSON.stringify({ schemaVersion: 6, handOvers: "anything" }))).toEqual({
       status: "unsupported-version",
-      found: 5,
-      supported: 4,
+      found: 6,
+      supported: 5,
     });
   });
 
@@ -177,9 +177,20 @@ describe("parseWorkspaceMap", () => {
     expect(parseWorkspaceMap(file({ connections: [connection({ owner: "ops" })] })).status).toBe("corrupt");
   });
 
+  it("reads a version 4 file as this version holds it, and holds it to the kinds version 4 had", () => {
+    const v4 = (kind: string) => JSON.stringify({ schemaVersion: 4, externals: [{ ...ORDER_SYNC, kind }], connections: [], handOvers: [] });
+    expect(parseWorkspaceMap(v4("workflow"))).toMatchObject({ status: "ok", file: { schemaVersion: 5, externals: [{ kind: "workflow" }] } });
+    // `database` came with version 5: a version 4 file that holds one was not written by CodeWiki.
+    expect(parseWorkspaceMap(v4("database")).status).toBe("corrupt");
+    expect(parseWorkspaceMap(file({ externals: [{ ...ORDER_SYNC, key: "postgres:orders", kind: "database" }] }))).toMatchObject({
+      status: "ok",
+      file: { externals: [{ kind: "database" }] },
+    });
+  });
+
   it("reports an External with an unknown kind, an empty name or a bad key as corrupt", () => {
     for (const external of [
-      { ...ORDER_SYNC, kind: "database" },
+      { ...ORDER_SYNC, kind: "mainframe" },
       { ...ORDER_SYNC, name: "  " },
       { ...ORDER_SYNC, key: "Order Sync" },
     ]) {

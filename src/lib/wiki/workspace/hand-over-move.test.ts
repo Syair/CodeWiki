@@ -156,7 +156,7 @@ describe("cross-member Hand-overs in the Workspace", () => {
 
       expect(moved).toMatchObject({ moved: 1, left: [] });
       const file = JSON.parse(await readFile(workspaceMapPath(workspace.location!), "utf8"));
-      expect(file).toMatchObject({ schemaVersion: 4, handOvers: [{ from: { projectId: web.projectId }, to: { projectId: api.projectId }, unverified: true }] });
+      expect(file).toMatchObject({ schemaVersion: 5, handOvers: [{ from: { projectId: web.projectId }, to: { projectId: api.projectId }, unverified: true }] });
       const webText = await mapText(web.wikiDir);
       expect(webText).not.toContain(api.projectId);
       // The one this Workspace cannot place stays where it is.

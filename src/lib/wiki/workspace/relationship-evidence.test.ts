@@ -296,7 +296,7 @@ describe("Workspace relationship evidence", () => {
       evidence: [{ projectId: id(1), reference: lines("client.ts", 1), capture }],
     };
     await writeFile(join(root, WORKSPACE_MAP_FILE), serializeWorkspaceMap({
-      schemaVersion: 4, externals: [], connections: [connection], handOvers: [],
+      schemaVersion: 5, externals: [], connections: [connection], handOvers: [],
     }));
     const head = "a".repeat(40);
     const git = createFakeGit({ graph: { commits: [{ sha: head }], refs: { "refs/heads/main": head }, head } });
@@ -495,7 +495,7 @@ describe("Workspace relationship evidence", () => {
         { projectId: id(2), reference: lines("server.ts", 1), capture }],
     };
     await writeFile(join(root, WORKSPACE_MAP_FILE), serializeWorkspaceMap({
-      schemaVersion: 4, externals: [], connections: [connection], handOvers: [],
+      schemaVersion: 5, externals: [], connections: [connection], handOvers: [],
     }));
     const controller = new AbortController();
     const started = Promise.withResolvers<void>();
@@ -714,7 +714,7 @@ describe("Workspace relationship evidence", () => {
       evidence: [{ projectId: id(3), reference: lines("unseen.ts", 1), capture: { state: "uncaptured" } }],
     };
     const reverse = { from: handOver.to, to: handOver.from, unverified: true } as const;
-    const saved = serializeWorkspaceMap({ schemaVersion: 4, externals: [], connections: [pending, connection], handOvers: [handOver] });
+    const saved = serializeWorkspaceMap({ schemaVersion: 5, externals: [], connections: [pending, connection], handOvers: [handOver] });
     const file = join(root, WORKSPACE_MAP_FILE);
     await writeFile(file, saved);
     const members = [web.member, api.member];

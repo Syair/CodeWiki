@@ -32,9 +32,12 @@ import { ReferenceAnchorSchema } from "@/lib/wiki/page/schema";
  * Version 3 lets an External carry the `unverified` mark (COD-289): no
  * External of an older file has it, so each is read as checked. Version 4
  * adds the cross-member Hand-overs (COD-291): an older file holds none,
- * since they were stored in the members' own maps until then.
+ * since they were stored in the members' own maps until then. Version 5
+ * adds the `database` kind of External: an older file holds none, and a
+ * build that does not know the kind reads the file as newer and writes
+ * nothing to it, rather than reporting it corrupt.
  */
-export const WORKSPACE_MAP_SCHEMA_VERSION = 4;
+export const WORKSPACE_MAP_SCHEMA_VERSION = 5;
 
 /**
  * The revision of a `workspace-map.json`: a name for the exact bytes of the
@@ -47,7 +50,7 @@ export type WorkspaceMapRevision = string;
 export const NO_WORKSPACE_MAP: WorkspaceMapRevision = "none";
 
 /** What kind of system an External is. A reading aid: no rule of the map depends on it. */
-export const EXTERNAL_KINDS = ["service", "workflow", "queue", "scheduler", "third-party-api"] as const;
+export const EXTERNAL_KINDS = ["service", "workflow", "queue", "scheduler", "third-party-api", "database"] as const;
 export type ExternalKind = (typeof EXTERNAL_KINDS)[number];
 
 export const EXTERNAL_KIND_LABELS: Record<ExternalKind, string> = {
@@ -56,6 +59,7 @@ export const EXTERNAL_KIND_LABELS: Record<ExternalKind, string> = {
   queue: "Queue",
   scheduler: "Scheduler",
   "third-party-api": "Third-party API",
+  database: "Database",
 };
 
 /** Longest key: it is an identifier a Connection names, not a description. */
@@ -112,8 +116,15 @@ const unverifiedMark = z.literal(true).optional();
  */
 export const ExternalSchema = z.strictObject({ ...externalShape, unverified: unverifiedMark });
 
+/** The kinds an External of a version 1 to 4 file has: `database` came with version 5. */
+const KINDS_BEFORE_V5 = EXTERNAL_KINDS.filter((kind) => kind !== "database") as [ExternalKind, ...ExternalKind[]];
+const kindBeforeV5 = z.enum(KINDS_BEFORE_V5, { error: `The kind is one of ${KINDS_BEFORE_V5.join(", ")}` });
+
+/** An External as versions 3 and 4 hold it. */
+const ExternalV4Schema = z.strictObject({ ...externalShape, kind: kindBeforeV5, unverified: unverifiedMark });
+
 /** An External as versions 1 and 2 hold it: no mark, so each is read as checked. */
-const ExternalV2Schema = z.strictObject(externalShape);
+const ExternalV2Schema = z.strictObject({ ...externalShape, kind: kindBeforeV5 });
 
 export type External = z.infer<typeof ExternalSchema>;
 
@@ -261,8 +272,17 @@ const WorkspaceMapFileV2Schema = z
 const WorkspaceMapFileV3Schema = z
   .object({
     schemaVersion: z.literal(3),
-    externals: z.array(ExternalSchema).max(MAX_EXTERNALS),
+    externals: z.array(ExternalV4Schema).max(MAX_EXTERNALS),
     connections: z.array(ConnectionSchema).max(MAX_CONNECTIONS),
+  })
+  .strict();
+
+const WorkspaceMapFileV4Schema = z
+  .object({
+    schemaVersion: z.literal(4),
+    externals: z.array(ExternalV4Schema).max(MAX_EXTERNALS),
+    connections: z.array(ConnectionSchema).max(MAX_CONNECTIONS),
+    handOvers: z.array(CrossMemberHandOverSchema).max(MAX_HAND_OVERS),
   })
   .strict();
 
@@ -377,6 +397,11 @@ export function parseWorkspaceMap(source: string): WorkspaceMapParse {
     const parsed = (version === 2 ? WorkspaceMapFileV2Schema : WorkspaceMapFileV3Schema).safeParse(json);
     if (!parsed.success) return { status: "corrupt", problems: zodIssueLines(parsed.error) };
     return current({ ...parsed.data, schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION, handOvers: [] });
+  }
+  if (version === 4) {
+    const parsed = WorkspaceMapFileV4Schema.safeParse(json);
+    if (!parsed.success) return { status: "corrupt", problems: zodIssueLines(parsed.error) };
+    return current({ ...parsed.data, schemaVersion: WORKSPACE_MAP_SCHEMA_VERSION });
   }
   if (version !== WORKSPACE_MAP_SCHEMA_VERSION) {
     return { status: "unsupported-version", found: version, supported: WORKSPACE_MAP_SCHEMA_VERSION };

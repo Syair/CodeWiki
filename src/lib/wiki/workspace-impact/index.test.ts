@@ -156,7 +156,7 @@ describe("Workspace impact operation", { timeout: GIT_FIXTURE_TIMEOUT }, () => {
     const from = { projectId: api.projectId, featureId: providerFeature.featureId };
     const to = { projectId: web.projectId, featureId: clientFeature.featureId };
     const stored: WorkspaceMapFile = {
-      schemaVersion: 4, externals: [],
+      schemaVersion: 5, externals: [],
       connections: [{
         connectionId: ConnectionIdSchema.parse(projectId(22)), verb: "triggers", note: "private note",
         from: { kind: "feature", ...from }, to: { kind: "feature", ...to },
@@ -474,7 +474,7 @@ describe("PR 209 review regressions", { timeout: GIT_FIXTURE_TIMEOUT }, () => {
     await write(join(web.path, path), dirtyBody + "\n");
     const workspace = await createWorkspace({ name: "Independent symbols", members: [api.path, web.path], location: join(root, "saved") });
     await write(workspaceMapPath(workspace.location!), serializeWorkspaceMap({
-      schemaVersion: 4, externals: [], handOvers: [],
+      schemaVersion: 5, externals: [], handOvers: [],
       connections: [{
         connectionId: ConnectionIdSchema.parse(projectId(22)), verb: "triggers", note: "",
         from: { kind: "feature", projectId: api.projectId, featureId: provider.featureId },
@@ -617,7 +617,7 @@ describe("PR 209 review regressions", { timeout: GIT_FIXTURE_TIMEOUT }, () => {
     const index = join(root, "home", ".codewiki", "workspaces.json");
     await write(index, JSON.stringify({ version: 2, workspaces: [{ id: workspace.id, location: alias }] }));
     await write(workspaceMap, serializeWorkspaceMap({
-      schemaVersion: 4, externals: [], connections: [],
+      schemaVersion: 5, externals: [], connections: [],
       handOvers: [{
         from: { projectId: api.projectId, featureId: providerFeature.featureId },
         to: { projectId: web.projectId, featureId: clientFeature.featureId },

@@ -64,8 +64,8 @@ export function registerWorkspaceMapWriteTools(server: McpServer): void {
     {
       title: "Add, edit or remove an External of the Workspace",
       description:
-        `${WHEN} An External is a system outside every member: a service, a workflow, a queue, a scheduler or a ` +
-        "third-party API. `op: add` gives `key` (stable, lowercase letters, digits and . _ : / @ -, such as " +
+        `${WHEN} An External is a system outside every member: a service, a workflow, a queue, a scheduler, a ` +
+        "third-party API or a database. `op: add` gives `key` (stable, lowercase letters, digits and . _ : / @ -, such as " +
         "n8n:order-sync), `kind`, `name` and optionally `note` (what the system does that the code does not say). " +
         "`op: edit` names the External by `key` and gives only the fields that change; the key is never edited. " +
         "`op: remove` removes it with every Connection to and from it, only while it and those Connections are " +

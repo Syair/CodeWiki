@@ -184,7 +184,7 @@ describe("an Agent's Externals", () => {
       name: "Order sync",
     });
     expect(added.externals).toEqual([{ key: "n8n:order-sync", kind: "workflow", name: "Order sync", note: "", unverified: true }]);
-    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 4, externals: [{ unverified: true }] });
+    expect(JSON.parse(await fileText())).toMatchObject({ schemaVersion: 5, externals: [{ unverified: true }] });
 
     // An edit gives only what changes; the rest is kept.
     const edited = await agentChangeExternals(location(), added.revision, { op: "edit", key: "n8n:order-sync", note: "Hourly." });
